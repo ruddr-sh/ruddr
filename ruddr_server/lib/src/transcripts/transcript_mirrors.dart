@@ -1,0 +1,405 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:hc_client/hc_client.dart';
+
+import '../agents/agent_programs.dart';
+import '../generated/protocol.dart';
+import '../serial.dart';
+import 'session_starts.dart';
+import 'transcript_mirror.dart';
+
+/// The transcripts the server writes itself (S317; grok/p2 B), for each
+/// agent whose program has a mirror (AgentProgram.mirror), as Grok's:
+/// following hc, it labels each such agent's terminal with the session its
+/// command line names (AgentProgram.sessionIn), as a SessionStart hook
+/// would (`ruddr.s.<id>`, S268), its transcript a file of its own in
+/// [folder]. While its terminal runs, it follows that session's
+/// conversation (TranscriptMirror.follow), in its agent's home of
+/// [homes], and writes each line that's new or changed to its transcript,
+/// which the chats' transcripts read as any agent's. At each rest hc
+/// reports, `done`, `idle` or `blocked`, it reads what the agent keeps
+/// beside its conversation (TranscriptMirror.read) and appends what it
+/// adds (TranscriptMirror.linesFor) to the session's rest lines, a file
+/// beside its transcript, which its follow takes in where their times
+/// fall. A rest's read waits for its follow to catch up first
+/// (MirrorFollow.caughtUp), so its transcript holds each message that went
+/// in by then, even one its follow, just started with the server, hadn't
+/// read yet. A session's writes go one at a time, its rest reads among
+/// them, in the order they came. Each rest read is told [onRead], as a
+/// live run records it (tool/live/session.dart).
+final class TranscriptMirrors {
+  TranscriptMirrors({
+    required this.gateway,
+    required this.folder,
+    required this.homes,
+    this.onRead,
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? ((_) {});
+
+  final HcGateway gateway;
+
+  /// The folder of the mirrors' files, the server's own.
+  final String folder;
+
+  /// Each agent's own folder, as the server found it.
+  final Map<AgentKind, String> homes;
+
+  /// Told each rest of a session's as it was read, with what its agent
+  /// kept then, before its lines are written.
+  final void Function(String session, MirrorRest rest)? onRead;
+
+  final DateTime Function() _now;
+  final void Function(String message) _log;
+  StreamSubscription<HcChange>? _changes;
+
+  /// Each terminal's state as last seen, with the turn hc counted then,
+  /// and when its agent started to work after its last rest, by its
+  /// address.
+  final _states = <String, ({String? state, int turn})>{};
+  final _started = <String, DateTime>{};
+
+  /// The terminals whose session's label is being written, by address.
+  final _labelling = <String>{};
+
+  /// Each session's follow, by session, with the terminal it follows for.
+  final _follows =
+      <
+        String,
+        ({
+          String address,
+          MirrorFollow follow,
+          StreamSubscription<void> lines,
+        })
+      >{};
+
+  /// Each followed session's transcript lines as written, by their ids;
+  /// and those its follow gave that wait to be written.
+  final _given = <String, Map<String, String>>{};
+  final _pending = <String, List<Map<String, Object?>>>{};
+
+  /// Each session's writes, its transcript's and its rest lines', and its
+  /// rest reads, one at a time; and its rest reads in the order they came,
+  /// each once its follow caught up.
+  final _writes = KeyedSerial<String>();
+  final _restReads = KeyedSerial<String>();
+
+  /// The states hc reports an agent at rest in.
+  static const _rests = {'done', 'idle', 'blocked'};
+
+  /// The file [session]'s mirror writes, its transcript.
+  String fileOf(String session) => '$folder/$session.jsonl';
+
+  /// The file of [session]'s rest lines (TranscriptMirror.linesFor), which
+  /// its follow takes into its transcript.
+  String restLinesOf(String session) => '$folder/$session.rests.jsonl';
+
+  /// Follows hc. Call it before the gateway starts, so the first snapshot
+  /// counts.
+  void start() {
+    _changes = gateway.changes.listen(_onChange);
+  }
+
+  /// Stops following hc and each session, once the reads and writes under
+  /// way ended.
+  Future<void> close() async {
+    await _changes?.cancel();
+    final follows = [..._follows.values];
+    _follows.clear();
+    await Future.wait([for (final follow in follows) follow.lines.cancel()]);
+    await settled;
+  }
+
+  /// Resolves once every read and write given so far ended.
+  Future<void> get settled async {
+    await _restReads.idle;
+    await _writes.idle;
+  }
+
+  /// Reads the session of hc terminal [address] at once, as a rest at its
+  /// state now, for an agent of a mirror that hc tells no rest of, as a
+  /// pick typed at its rest (S317's probe); nothing for another.
+  void readNow(String address) {
+    final terminal = gateway.terminals[address];
+    if (terminal == null) return;
+    final program = programLabelled(terminal.labels);
+    if (program == null || program.mirror == null) return;
+    final session = program.sessionIn(terminal.argv);
+    final state = terminal.status?.state;
+    if (session == null || !_rests.contains(state)) return;
+    _read(
+      program,
+      session.id,
+      MirrorRest(
+        state: state!,
+        at: _now().toUtc(),
+        started: _started[address],
+        files: const {},
+      ),
+    );
+  }
+
+  void _onChange(HcChange change) {
+    switch (change) {
+      case HcResync(:final terminals):
+        for (final MapEntry(key: session, value: follow)
+            in _follows.entries.toList()) {
+          if (terminals[follow.address]?.live != true) _unfollow(session);
+        }
+        for (final terminal in terminals.values) {
+          _take(terminal, snapshot: true);
+        }
+      case HcAdded(:final terminal) || HcChanged(:final terminal):
+        _take(terminal);
+      case HcRemoved(:final terminal):
+        _states.remove(terminal.address);
+        _started.remove(terminal.address);
+        for (final MapEntry(key: session, value: follow)
+            in _follows.entries.toList()) {
+          if (follow.address == terminal.address) _unfollow(session);
+        }
+    }
+  }
+
+  /// Takes [terminal] as hc tells it now: in a [snapshot], the one hc
+  /// gives once it's back, a rest the turn it counts moved past too.
+  void _take(HcTerminal terminal, {bool snapshot = false}) {
+    final program = programLabelled(terminal.labels);
+    if (program == null || program.mirror == null) return;
+    final session = program.sessionIn(terminal.argv);
+    if (session == null) return;
+    _label(terminal, session);
+    final address = terminal.address;
+    if (terminal.live) {
+      _follow(program, session.id, address);
+    } else if (_follows[session.id]?.address == address) {
+      _unfollow(session.id);
+    }
+    // A rest is new once its state changed, as each change of hc's tells;
+    // a snapshot after hc came back can show the same state a turn later,
+    // its work between unseen. The turn's own change, which follows its
+    // status's, is none.
+    final state = terminal.status?.state;
+    final before = _states[address];
+    _states[address] = (state: state, turn: terminal.turn);
+    if (state == before?.state &&
+        (!snapshot || before == null || terminal.turn == before.turn)) {
+      return;
+    }
+    final now = _now().toUtc();
+    if (state == 'working') {
+      _started[address] = now;
+      return;
+    }
+    if (!_rests.contains(state)) return;
+    final started = _started[address];
+    if (state != 'blocked') _started.remove(address);
+    _read(
+      program,
+      session.id,
+      MirrorRest(state: state!, at: now, started: started, files: const {}),
+    );
+  }
+
+  /// Labels [terminal] with [session], unless it holds its label: its
+  /// transcript the mirror's file, made empty where there is none yet.
+  void _label(HcTerminal terminal, ({String id, bool resumed}) session) {
+    final key = '$sessionPrefix${session.id}';
+    if (terminal.labels.containsKey(key) ||
+        _labelling.contains(terminal.address)) {
+      return;
+    }
+    _labelling.add(terminal.address);
+    unawaited(() async {
+      try {
+        final file = File(fileOf(session.id));
+        if (!file.existsSync()) {
+          await file.create(recursive: true);
+        }
+        await gateway.label(terminal.address, {
+          key: jsonEncode({
+            'session_id': session.id,
+            'transcript_path': file.path,
+            'source': session.resumed ? 'resume' : 'startup',
+          }),
+          startedLabel: session.id,
+        });
+      } on Object catch (error) {
+        _log(
+          '${terminal.address}: its session ${session.id} waits for its '
+          'next change: $error',
+        );
+      } finally {
+        _labelling.remove(terminal.address);
+      }
+    }());
+  }
+
+  /// Follows [session] for hc terminal [address], unless it's followed:
+  /// each line its follow gives that its transcript doesn't hold as it is
+  /// now goes after what it holds. A follow that fails, or ends, is
+  /// followed again at its terminal's next change.
+  void _follow(AgentProgram program, String session, String address) {
+    if (_follows.containsKey(session)) return;
+    final home = homes[program.kind];
+    if (home == null) {
+      _log('${program.name}\'s session $session: no home to follow it in');
+      return;
+    }
+    final follow = program.mirror!.follow(
+      home,
+      session,
+      restLines: restLinesOf(session),
+    );
+    late final StreamSubscription<void> lines;
+    lines = follow.lines.listen(
+      (line) => _give(session, line),
+      onError: (Object error) {
+        _log('${program.name}\'s session $session: $error');
+        if (identical(_follows[session]?.lines, lines)) {
+          _unfollow(session);
+        }
+      },
+      onDone: () {
+        if (identical(_follows[session]?.lines, lines)) {
+          _follows.remove(session);
+          _forget(session);
+        }
+      },
+    );
+    _follows[session] = (address: address, follow: follow, lines: lines);
+  }
+
+  void _unfollow(String session) {
+    final follow = _follows.remove(session);
+    if (follow != null) unawaited(follow.lines.cancel());
+    _forget(session);
+  }
+
+  /// Lets go of [session]'s transcript as written, once the writes given
+  /// before ended, unless it's followed again by then: a follow reads it
+  /// again from its file.
+  void _forget(String session) {
+    unawaited(
+      _writes.run(session, () async {
+        if (!_follows.containsKey(session)) _given.remove(session);
+      }),
+    );
+  }
+
+  /// Takes [line] of [session]'s follow, written with those that came
+  /// with it, once the writes before them ended.
+  void _give(String session, Map<String, Object?> line) {
+    final pending = _pending[session];
+    if (pending != null) {
+      pending.add(line);
+      return;
+    }
+    _pending[session] = [line];
+    unawaited(_writes.run(session, () => _writeGiven(session)));
+  }
+
+  Future<void> _writeGiven(String session) async {
+    final lines = _pending.remove(session) ?? const [];
+    try {
+      final file = File(fileOf(session));
+      final given = _given[session] ??= {
+        for (final line in await _linesOf(file)) ?_idOf(line): line,
+      };
+      final out = StringBuffer();
+      for (final line in lines) {
+        final id = line['id'];
+        if (id is! String) continue;
+        final text = jsonEncode(line);
+        if (given[id] == text) continue;
+        given[id] = text;
+        out.writeln(text);
+      }
+      if (out.isEmpty) return;
+      await file.create(recursive: true);
+      await file.writeAsString('$out', mode: FileMode.append, flush: true);
+    } on FileSystemException catch (error) {
+      _log('session $session: ${error.message}, ${error.path}');
+    }
+  }
+
+  /// Reads [session] for [rest], once its follow caught up with what its
+  /// agent wrote by now, and the writes and reads before it ended.
+  void _read(AgentProgram program, String session, MirrorRest rest) {
+    final home = homes[program.kind];
+    if (home == null) {
+      _log('${program.name}\'s session $session: no home to read it in');
+      return;
+    }
+    // Asked now, so the read it waits for starts after the rest; the lines
+    // that read gives are on their way to its transcript once it resolves.
+    final caughtUp = _follows[session]?.follow.caughtUp() ?? Future.value();
+    unawaited(
+      _restReads.run(session, () async {
+        await caughtUp;
+        await _writes.run(
+          session,
+          () => _readRest(program, home, session, rest),
+        );
+      }),
+    );
+  }
+
+  /// Reads what [program]'s agent keeps of [session] under [home] for
+  /// [rest], and appends the rest lines it adds.
+  Future<void> _readRest(
+    AgentProgram program,
+    String home,
+    String session,
+    MirrorRest rest,
+  ) async {
+    final mirror = program.mirror!;
+    try {
+      final files = await mirror.read(home, session);
+      final read = MirrorRest(
+        state: rest.state,
+        at: rest.at,
+        started: rest.started,
+        sent: mirror.sentIn(await _linesOf(File(fileOf(session)))),
+        files: files,
+      );
+      onRead?.call(session, read);
+      final file = File(restLinesOf(session));
+      final lines = mirror.linesFor(
+        session,
+        written: await _linesOf(file),
+        rest: read,
+      );
+      if (lines.isEmpty) return;
+      await file.create(recursive: true);
+      await file.writeAsString(
+        lines.map((line) => '$line\n').join(),
+        mode: FileMode.append,
+        flush: true,
+      );
+    } on FileSystemException catch (error) {
+      _log(
+        '${program.name}\'s session $session: ${error.message}, '
+        '${error.path}',
+      );
+    }
+  }
+
+  static Future<List<String>> _linesOf(File file) async =>
+      file.existsSync() ? await file.readAsLines() : const <String>[];
+
+  /// The id [line], one of a transcript's, names; null for none.
+  static String? _idOf(String line) {
+    try {
+      return switch (jsonDecode(line)) {
+        {'id': final String id} => id,
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+}

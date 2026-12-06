@@ -135,6 +135,10 @@ WantedBy=default.target
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
+              'grok/node_modules/.ruddr-lock',
+              'grok/node_modules/@cursor/sdk/package.json',
+              'grok/package-lock.json',
+              'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -206,6 +210,10 @@ WantedBy=default.target
               'config/changes.json',
               'config/models.yaml',
               'config/production.yaml',
+              'grok/node_modules/.ruddr-lock',
+              'grok/node_modules/@cursor/sdk/package.json',
+              'grok/package-lock.json',
+              'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -1782,6 +1790,10 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
+              'grok/node_modules/.ruddr-lock',
+              'grok/node_modules/@cursor/sdk/package.json',
+              'grok/package-lock.json',
+              'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -1888,6 +1900,10 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
+              'grok/node_modules/.ruddr-lock',
+              'grok/node_modules/@cursor/sdk/package.json',
+              'grok/package-lock.json',
+              'grok/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -3809,6 +3825,7 @@ final class _Scripts {
       '$source/config',
       '$source/migrations/20261107054943678',
       '$source/hooks',
+      '$source/grok',
       '$root/bin',
       '$root/$dataFolder',
       '$root/config home',
@@ -3825,6 +3842,7 @@ final class _Scripts {
       'restore.sh',
       'install_service.sh',
       'remove_service.sh',
+      'grok_sdk.sh',
     ]) {
       copyExecutable('tool/$script', '$source/tool/$script');
     }
@@ -3845,11 +3863,21 @@ final class _Scripts {
     writeExecutable('$source/hooks/on-permission.sh', '#!/bin/sh\nexit 0\n');
     // The start of hc's core the install runs (S232), as it ships.
     copyExecutable('hooks/start-core.sh', '$source/hooks/start-core.sh');
+    // Grok's reader and the lock of the SDK it runs on, which the fake npm
+    // installs as `npm ci` does.
+    await File('$source/grok/reader.mjs').writeAsString('// reads\n');
+    await File('$source/grok/package-lock.json').writeAsString('{}\n');
+    await _script('$root/bin/npm', r'''
+#!/bin/sh
+printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/npm.log"
+mkdir -p node_modules/@cursor/sdk
+printf '{}\n' > node_modules/@cursor/sdk/package.json
+''');
     await _script('$root/bin/dart', r'''
-  #!/bin/sh
-  printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
-  if [ "$1" = run ]; then exec "$REAL_DART" "$@"; fi
-  if [ "$1" = compile ]; then
+#!/bin/sh
+printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
+if [ "$1" = run ]; then exec "$REAL_DART" "$@"; fi
+if [ "$1" = compile ]; then
   out=""
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -3865,46 +3893,46 @@ final class _Scripts {
   fi
   chmod 755 "$out"
   exit 0
-  fi
-  out=""
-  while [ $# -gt 0 ]; do
+fi
+out=""
+while [ $# -gt 0 ]; do
   case "$1" in
     --output) out="$2"; shift 2 ;;
     *) shift ;;
   esac
-  done
-  mkdir -p "$out/bundle/bin" "$out/bundle/lib"
-  printf '#!/bin/sh\nexit 0\n' > "$out/bundle/bin/main"
-  chmod 755 "$out/bundle/bin/main"
-  : > "$out/bundle/lib/libsqlite3.so"
-  if [ -e "$LOGS/build-version" ]; then cat "$LOGS/build-version" > "$out/bundle/bin/main"; fi
-  if [ -e "$LOGS/fail-build" ]; then exit 23; fi
-  ''');
+done
+mkdir -p "$out/bundle/bin" "$out/bundle/lib"
+printf '#!/bin/sh\nexit 0\n' > "$out/bundle/bin/main"
+chmod 755 "$out/bundle/bin/main"
+: > "$out/bundle/lib/libsqlite3.so"
+if [ -e "$LOGS/build-version" ]; then cat "$LOGS/build-version" > "$out/bundle/bin/main"; fi
+if [ -e "$LOGS/fail-build" ]; then exit 23; fi
+''');
     // Each restart notes whether the agents' CLI was in ~/.local/bin as
     // the server started, which looks for it then.
     await _script('$root/bin/systemctl', r'''
-  #!/bin/sh
-  printf '%s\n' "$*" >> "$LOGS/systemctl.log"
-  case "$*" in
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/systemctl.log"
+case "$*" in
   *restart*)
     if [ -x "$HOME/.local/bin/ruddr" ]; then echo 'CLI there'; else echo 'no CLI'; fi \
       >> "$LOGS/cli-at-restart.log"
     ;;
-  esac
-  ''');
+esac
+''');
     // Lingering is off until it's turned on, which fails while fail-linger
     // is there.
     await _script('$root/bin/loginctl', r'''
-  #!/bin/sh
-  printf '%s\n' "$*" >> "$LOGS/loginctl.log"
-  case "$1" in
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/loginctl.log"
+case "$1" in
   show-user) if [ -e "$LOGS/linger" ]; then echo yes; else echo no; fi ;;
   enable-linger)
     if [ -e "$LOGS/fail-linger" ]; then exit 1; fi
     : > "$LOGS/linger"
     ;;
-  esac
-  ''');
+esac
+''');
     return scripts;
   }
 

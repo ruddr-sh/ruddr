@@ -82,8 +82,8 @@ export 'live/shape.dart' show groupOf;
 /// checks read. The kit's other transcripts are earlier probes', which
 /// other tests pin, and stay as they are.
 final liveRecording = RegExp(
-  r'^(launch|resume|pick)\.json$|^(models|shortcuts)\.jsonl$'
-  r'|^(events|hooks|screens|keys|usage|terminal)/'
+  r'^(launch|resume|pick)\.json$|^(models|shortcuts|rests)\.jsonl$'
+  r'|^(events|hooks|screens|keys|usage|terminal|history)/'
   r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection'
   r'|permission)\.jsonl$',
 );
@@ -197,6 +197,11 @@ bool _runMakes(String path, Options options) =>
     (options.only.isEmpty ||
         options.only.any((step) => onlySteps[step]!.hasMatch(path)));
 
+/// Whether [path], a recording the run makes, has a shape its kit's holds
+/// it to (differences): a store its `history/` keeps, a session's own by
+/// its id and no lines, has none, and its reader's tests read it.
+bool _shaped(String path) => !path.startsWith('history/');
+
 /// One agent's live run: its kit and where it is, its CLI's version, and
 /// the recordings the run made, at their paths in [run], and those of its
 /// kit's it made none of.
@@ -249,7 +254,11 @@ Future<int> liveRun(List<String> agents, Options options) async {
         versionHome = '$own/version-home';
         await talkHome(versionHome, Platform.environment['HOME']!);
       }
-      final installed = kit.installed(cli: cli, home: versionHome);
+      final installed = kit.installed(
+        cli: cli,
+        home: versionHome,
+        env: live.updaterOff,
+      );
       if (installed == null) {
         stderr.writeln(
           '$agent: $cli: ${kit.versionCommand.join(' ')} names no version',
@@ -289,14 +298,26 @@ Future<int> liveRun(List<String> agents, Options options) async {
       // Its shape, against its kit's.
       final lost = [
         for (final path in kit.recordings.keys)
-          if (_runMakes(path, options) && !recorded.contains(path)) path,
+          if (_runMakes(path, options) &&
+              _shaped(path) &&
+              !recorded.contains(path))
+            path,
+      ];
+      // The stores of its last run's sessions, each under its own id,
+      // which this run's own replace.
+      final replaced = [
+        for (final path in kit.recordings.keys)
+          if (_runMakes(path, options) &&
+              !_shaped(path) &&
+              !recorded.contains(path))
+            path,
       ];
       final groups = <String, List<String>>{};
       for (final path in {
         ...recorded,
         ...kit.recordings.keys,
       }.toList()..sort()) {
-        if (_runMakes(path, options)) {
+        if (_runMakes(path, options) && _shaped(path)) {
           (groups[groupOf(path)] ??= []).add(path);
         }
       }
@@ -347,7 +368,7 @@ Future<int> liveRun(List<String> agents, Options options) async {
         installed: installed,
         run: run,
         recorded: recorded,
-        lost: lost,
+        lost: [...lost, ...replaced],
       );
     }
 
@@ -515,13 +536,15 @@ Future<bool> _record(
           await recordTrust(live, '$raw/trust', cli: cli, note: note),
         );
       }
-      await recordAccounts(
-        live,
-        '$raw/accounts',
-        cli: cli,
-        exports: exports,
-        note: note,
-      );
+      if (kit.unsupported['usage'] == null) {
+        await recordAccounts(
+          live,
+          '$raw/accounts',
+          cli: cli,
+          exports: exports,
+          note: note,
+        );
+      }
       if (kit.unsupported['shortcuts'] == null) {
         await recordShortcuts(live, '$raw/accounts', cli: cli, note: note);
       }
@@ -669,7 +692,7 @@ void _stamp(
   final text = yaml.readAsStringSync();
   final kept = text.substring(
     0,
-    text.indexOf(RegExp(r'^recordings:$', multiLine: true)),
+    text.indexOf(RegExp(r'^recordings:', multiLine: true)),
   );
   final head = whole
       ? kept.replaceFirst(

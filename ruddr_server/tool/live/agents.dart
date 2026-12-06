@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:ruddr_server/src/codex/codex_usage.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 
 final class LiveAgent {
@@ -31,6 +32,10 @@ final class LiveAgent {
     this.ownCli,
     this.talkHome,
     this.launchKeeps,
+    this.updaterOff = const {},
+    this.dialogMode,
+    this.asking = 'touch notes.txt',
+    this.history,
   });
 
   /// The agent a kit named [name] records.
@@ -38,6 +43,7 @@ final class LiveAgent {
     'claude' => claude,
     'codex' => codex,
     'antigravity' => antigravity,
+    'grok' => grok,
     _ => throw ArgumentError.value(name, 'agent', 'no live run of it'),
   };
 
@@ -89,6 +95,34 @@ final class LiveAgent {
       file: '.gemini/antigravity-cli/settings.json',
       key: 'trustedWorkspaces',
     ),
+  );
+
+  /// Grok (S317): its pick one command of its own, typed; its run in a
+  /// home of its own ([grokHome]), whose update it checked just now, on a
+  /// copy of its CLI ([grokCli]), which its updater may replace, never
+  /// yours, with its updater off (AGENTS.md, hc); its transcript the one
+  /// the server writes as it follows its session's store, with what its
+  /// session's files tell at each rest (TranscriptMirrors), which the run
+  /// writes as the server does, its store kept at each phase's end
+  /// ([history]); its Allow? its own dialog,
+  /// in its `default` mode, where a command that writes a file asks, as
+  /// `touch` doesn't (S317's probe); its account, models and login
+  /// S318's, unrecorded; its terminals unrecorded, which no test plays.
+  static const grok = LiveAgent(
+    kind: AgentKind.grok,
+    model: 'gpt-6-luna',
+    picked: 'gpt-6-luna',
+    typed: ['/compact', '/model gpt-6-luna[fast=false] medium'],
+    shell: 'your shell tool',
+    refusedLogin: _grokLogin,
+    ownHome: grokHome,
+    recordsTerminals: false,
+    ownCli: grokCli,
+    talkHome: grokIn,
+    updaterOff: grokUpdaterOff,
+    dialogMode: 'default',
+    asking: 'printf probe > notes.txt',
+    history: grokSessionFolder,
   );
 
   final AgentKind kind;
@@ -181,6 +215,27 @@ final class LiveAgent {
   /// `/skills` does, or whose update must be checked just now, as its
   /// version's must (Kit.updatesItself); null for one that needs none.
   final Future<void> Function(String home, String owner)? talkHome;
+
+  /// What every run of its CLI exports so its updater stays off, its
+  /// version's read too: Grok's (AGENTS.md, hc); none for one whose copy
+  /// keeps it off itself.
+  final Map<String, String> updaterOff;
+
+  /// The permission mode its Allow?'s session runs in, for an agent whose
+  /// Allow? is its own dialog, where its own mode may ask nothing: Grok's
+  /// `default`; null for the one its launch gives it.
+  final String? dialogMode;
+
+  /// The command its Allow?'s turn asks it to run, on `notes.txt`, which
+  /// its mode asks you about: `touch notes.txt`, but for Grok's, whose
+  /// `default` mode runs `touch` unasked.
+  final String asking;
+
+  /// The folder its store of session [session] is in under [home], its
+  /// own folder, for an agent whose transcript the server writes as it
+  /// follows that store (AgentProgram.mirror), as Grok's: the run keeps it
+  /// at each phase's end, its kit's `history/`; null for another.
+  final String Function(String home, String session)? history;
 
   String get name => kind.name;
 }
@@ -370,6 +425,78 @@ Future<String> antigravityCli(String scratch, String cli) async {
     '$scratch/antigravity-cli',
   ).create(recursive: true);
   final copy = await File(cli).copy('${folder.path}/agy');
+  final made = await Process.run('chmod', ['755', copy.path]);
+  if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
+  return copy.path;
+}
+
+/// Grok's login is S318's: no live run records a refused one yet.
+Headless _grokLogin(String home, String prompt, String cli) =>
+    throw UnsupportedError('no refused login of Grok\'s is recorded yet');
+
+/// Marks Grok's update checked just now in its folder [grokHome]: its
+/// `agent-host-version.json`, written fresh with its version, [version],
+/// so no grok started there looks for an update meanwhile (AGENTS.md, hc).
+void grokChecked(
+  String grokHome,
+  String version,
+) => File('$grokHome/agent-host-version.json')
+  ..createSync(recursive: true)
+  ..writeAsStringSync(
+    '${jsonEncode({'version': version, 'checked_at': DateTime.now().millisecondsSinceEpoch ~/ 1000})}\n',
+  );
+
+/// What turns Grok's updater off (AGENTS.md, hc).
+const grokUpdaterOff = {'GROK_DISABLE_AUTOUPDATER': '1'};
+
+/// Grok's folder in [home], a scratch home of the run's, made from
+/// [owner]'s (AGENTS.md, hc: a probe's Grok runs with a scratch `HOME` and
+/// `GROK_HOME`, the owner's `~/.grok/auth.json` linked): its login linked,
+/// and its update checked just now. Nothing of the owner's is written: a
+/// launch that names its model writes it as the default of this folder's.
+/// Its version is the owner's own file's, of the CLI the run copied
+/// ([grokCli]).
+Future<void> grokIn(String home, String owner) async {
+  final grok = await Directory('$home/.grok').create(recursive: true);
+  await Link('${grok.path}/auth.json').create('$owner/.grok/auth.json');
+  final installed = File('$owner/.grok/agent-host-version.json');
+  final version = installed.existsSync()
+      ? (jsonDecode(installed.readAsStringSync()) as Map)['version'] as String
+      : '0';
+  grokChecked(grok.path, version);
+}
+
+/// A home for a live run's Grok, made in [scratch] from [owner]'s
+/// ([grokIn]); what its processes export: `HOME` and `GROK_HOME`, so its
+/// sessions, its default model and its daemon stay there, never in the
+/// owner's; its updater off; and XDG folders of its own beside it.
+Future<Map<String, String>> grokHome(
+  String scratch,
+  String owner,
+  String cli,
+) async {
+  final home = '$scratch/grok-home';
+  await grokIn(home, owner);
+  return {
+    'HOME': home,
+    'GROK_HOME': '$home/.grok',
+    ...grokUpdaterOff,
+    'XDG_CONFIG_HOME': '$home/.config',
+    'XDG_DATA_HOME': '$home/.local/share',
+    'XDG_STATE_HOME': '$home/.local/state',
+    'XDG_CACHE_HOME': '$home/.cache',
+  };
+}
+
+/// A copy of [cli], Grok's, in [scratch], which the run launches, named
+/// `grok` as the server's recipe names it: the file its link resolves to,
+/// `~/.grok/downloads/agent-host-<version>-<os>`, whose updater replaces
+/// what the installed one links to (AGENTS.md, hc).
+Future<String> grokCli(String scratch, String cli) async {
+  final folder = await Directory('$scratch/grok-cli').create(recursive: true);
+  final copy = await File(
+    File(cli).resolveSymbolicLinksSync(),
+  ).copy('${folder.path}/grok');
   final made = await Process.run('chmod', ['755', copy.path]);
   if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
   return copy.path;

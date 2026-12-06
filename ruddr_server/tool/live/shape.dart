@@ -59,7 +59,7 @@ String groupOf(String path) => phaseOf(path) == null
     : '${path.substring(0, path.indexOf('/'))}/<phase>.jsonl';
 
 /// The keys whose value says what kind of line, or of item, holds them.
-const kindKeys = {'type', 'subtype', 'method', 'hook', 'hookEnded'};
+const kindKeys = {'type', 'subtype', 'method', 'hook', 'hookEnded', 'grok'};
 
 /// The keys whose object maps names to values, every name a value.
 const mapKeys = {'labels', 'input', 'tool_input', 'arguments'};

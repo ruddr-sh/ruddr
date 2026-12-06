@@ -83,6 +83,7 @@ void main() {
                   Tool.hc,
                   Tool.named('codex'),
                   Tool.named('agy'),
+                  Tool.named('grok'),
                   Tool.gh,
                   Tool.orca,
                   Tool.chromium,

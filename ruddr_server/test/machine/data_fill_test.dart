@@ -7,8 +7,8 @@ import '../support/scratch_files.dart';
 
 /// The data folder filled from the build the Mac app carries (S308;
 /// platform.md, *The app sets up its own server at its first start*):
-/// config/, migrations/ and hooks/ replaced whole by the build's, cursor/
-/// taken out since Cursor went (S316),
+/// config/, migrations/, hooks/ and grok/ replaced whole by the build's,
+/// cursor/ taken out since Cursor went (S316),
 /// the agents' CLI at ~/.local/bin/ruddr, the roles by roles.shipped's
 /// record as install.sh keeps it, and team.yaml only when the data folder
 /// has none; once for each build.
@@ -22,7 +22,7 @@ void main() {
   ).fill();
 
   group(
-    'Given the app\'s build b1, with a config, a migration, a hook, a role, team.yaml and the agents\' CLI, and no data folder,',
+    'Given the app\'s build b1, with a config, a migration, a hook, Grok\'s reader, a role, team.yaml and the agents\' CLI, and no data folder,',
     () {
       late String root;
 
@@ -35,6 +35,7 @@ void main() {
             'config/changes.json': changesOf('b1'),
             'migrations/m1/migration.sql': '-- m1\n',
             'hooks/on-stop.sh': '#!/bin/sh\nexit 0\n',
+            'grok/reader.mjs': '// reads\n',
             'roles/implementer.md': 'Implement, b1.\n',
             'team.yaml': 'team of b1\n',
             'ruddr': '#!/bin/sh\necho b1\n',
@@ -54,11 +55,13 @@ void main() {
               textAt('$root/data/config/production.yaml'),
               textAt('$root/data/migrations/m1/migration.sql'),
               textAt('$root/data/hooks/on-stop.sh'),
+              textAt('$root/data/grok/reader.mjs'),
             ],
             [
               'production of b1\n',
               '-- m1\n',
               '#!/bin/sh\nexit 0\n',
+              '// reads\n',
             ],
           );
         });

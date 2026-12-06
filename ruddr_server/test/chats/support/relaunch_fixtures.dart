@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../../grok/support/grok_lines.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../transcripts/support/fixtures.dart';
@@ -93,6 +94,44 @@ Future<AgentView> codexIn(
     codexPrompt('prompt-$session', 'Ready?', at),
     codexReply('reply-$session', 'Ready.', at),
     codexTurnEnd(at),
+  ]);
+  await world.labelSession(agent.id, sessionId: session, path: path);
+  await world.status(agent.id, state);
+  await _turnRead(world, agent, at);
+  return agent;
+}
+
+/// Launches Grok with [model] and [effort], in [role] when given, in a
+/// folder of its own, reporting session [session], its transcript, the
+/// one the server writes (GrokMirror), one turn that ended, hc saying
+/// [state]; returns its agent once its chat's row has read that turn's
+/// end.
+Future<AgentView> grokIn(
+  PauseWorld world, {
+  required String session,
+  String? model,
+  String? effort,
+  String? role,
+  required String state,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('work.');
+  addTearDown(() => folder.delete(recursive: true));
+  final agent = await world.agents.launch(
+    LaunchRequest(
+      kind: AgentKind.grok,
+      cwd: folder.path,
+      model: model,
+      effort: effort,
+      role: role,
+    ),
+  );
+  await until(() => world.agents.agents.containsKey(agent.id));
+  final path = '${(await scratchFolder()).path}/$session.jsonl';
+  final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+  await writeLines(path, [
+    grokUser(session, 0, 'Ready?', at),
+    grokReply(session, 1, 'Ready.', at),
+    grokTurn(session, 1, at, model: model),
   ]);
   await world.labelSession(agent.id, sessionId: session, path: path);
   await world.status(agent.id, state);

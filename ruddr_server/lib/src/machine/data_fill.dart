@@ -11,7 +11,7 @@ import '../changes/baked_changes.dart';
 /// one implementation of what a data folder takes from a build, the rules
 /// install.sh kept until now:
 ///
-/// - **The build's [parts]**, config/, migrations/ and hooks/: each
+/// - **The build's [parts]**, config/, migrations/, hooks/ and grok/: each
 ///   replaced whole by the build's, staged beside the data folder's in
 ///   `fill.new/` first and swapped in by a rename, so the server never
 ///   reads half of one. A part the build lacks stays as it is, but for a
@@ -45,7 +45,7 @@ final class DataFill {
   }) : _log = log ?? ((_) {});
 
   /// The parts a build's own replace whole.
-  static const parts = ['config', 'migrations', 'hooks'];
+  static const parts = ['config', 'migrations', 'hooks', 'grok'];
 
   /// The parts no build has any more, which a fill takes out of the data
   /// folder, as install.sh takes them out of the service's folder: cursor/,

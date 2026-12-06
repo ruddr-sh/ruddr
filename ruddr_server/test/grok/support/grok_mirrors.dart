@@ -1,0 +1,116 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_sessions.dart';
+import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
+import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
+import 'package:test/test.dart';
+
+import '../../contract/support/kit.dart';
+import 'grok_kit.dart';
+
+/// The transcripts a test's server writes itself for its Grok chats
+/// (TranscriptMirrors), as `run` has them, following [gateway]: its Grok
+/// home a scratch folder, whose runtime's Node is your Grok's
+/// ([grokNode]), and which a test writes as Grok keeps its sessions, its
+/// store as Grok's kit recorded it ([storesAsAt]) and its files as a
+/// recorded rest found them ([keepsAsAt]). Stopped after the test or group
+/// that started it (mechanics only).
+final class GrokMirrors {
+  GrokMirrors._(this.mirrors, this.home);
+
+  /// Follows [gateway], whose first snapshot is in, as the server does once
+  /// it starts; each rest read told [onRead].
+  static Future<GrokMirrors> follow(
+    HcGateway gateway, {
+    void Function(String session, MirrorRest rest)? onRead,
+  }) async {
+    final scratch = await Directory.systemTemp.createTemp('grok-mirrors.');
+    addTearDown(() => scratch.delete(recursive: true));
+    final home = '${scratch.path}/grok-home';
+    final node = Link('$home/runtime/test/node/bin/node');
+    await node.create(grokNode(), recursive: true);
+    final mirrors = TranscriptMirrors(
+      gateway: gateway,
+      folder: '${scratch.path}/transcripts',
+      homes: {AgentKind.grok: home},
+      onRead: onRead,
+    )..start();
+    addTearDown(mirrors.close);
+    return GrokMirrors._(mirrors, home);
+  }
+
+  final TranscriptMirrors mirrors;
+
+  /// The server's mirrors stopped, as the server stops, then following
+  /// [gateway], the restarted server's, on the same folders, as it starts
+  /// again: before [gateway] starts, so its first snapshot counts.
+  Future<GrokMirrors> restarted(HcGateway gateway) async {
+    await mirrors.close();
+    final again = TranscriptMirrors(
+      gateway: gateway,
+      folder: mirrors.folder,
+      homes: mirrors.homes,
+    )..start();
+    addTearDown(again.close);
+    return GrokMirrors._(again, home);
+  }
+
+  /// Grok's own folder, `~/.grok`, as the server found it.
+  final String home;
+
+  /// Has session [id] hold the store Grok's kit recorded of session
+  /// [recorded] at [phase], its `session.sqlite` and its `meta.json`: its
+  /// own, unless another's is named, as a chat's whose session the server
+  /// picked.
+  Future<void> storesAsAt(String id, String phase, {String? recorded}) async {
+    for (final name in const ['session.sqlite', 'meta.json']) {
+      final file = File('${grokSessionFolder(home, id)}/$name');
+      await file.create(recursive: true);
+      await file.writeAsBytes(
+        Kit.named('grok').bytes('history/$phase/${recorded ?? id}/$name'),
+      );
+    }
+  }
+
+  /// Writes [session]'s file [name] as Grok keeps it, with [text].
+  Future<void> keeps(String session, String name, String text) async {
+    final file = File('${grokSessionFolder(home, session)}/$name');
+    await file.create(recursive: true);
+    await file.writeAsString(text);
+  }
+
+  /// Has [session] keep the files Grok kept beside its store at [rest],
+  /// one of a kit's recorded rests ([grokRest]).
+  Future<void> keepsAsAt(String session, Map<String, Object?> rest) async {
+    for (final MapEntry(:key, :value)
+        in (rest['files']! as Map).cast<String, String>().entries) {
+      await keeps(session, key, value);
+    }
+  }
+
+  /// The transcript the server wrote for [session], its lines in order.
+  List<String> linesOf(String session) => _lines(mirrors.fileOf(session));
+
+  /// The server's own lines for [session], its rest lines, in order.
+  List<String> restLinesOf(String session) =>
+      _lines(mirrors.restLinesOf(session));
+
+  static List<String> _lines(String path) {
+    final file = File(path);
+    return file.existsSync() ? file.readAsLinesSync() : const [];
+  }
+}
+
+/// Grok's recorded rest [index], its kit's `rests.jsonl`'s line: the
+/// session, the state hc reported, when its messages went in, and what
+/// Grok kept then beside its store.
+Map<String, Object?> grokRest(int index) =>
+    jsonDecode(Kit.named('grok').lines('rests.jsonl').elementAt(index))
+        as Map<String, Object?>;
+
+/// Grok's recorded first session, whose store its kit keeps after its
+/// first turn (`turn`) and its second (`image`).
+const grokRecordedSession = 'da1e7074-c772-4c4f-8f3b-441078d7c7e0';

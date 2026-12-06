@@ -148,10 +148,10 @@ Future<void> _throughProxy(
     final turn = await probe.turnOf(terminal);
     await probe.send(terminal, 'Reply with one word: first.');
     await probe.rested(terminal, since: turn);
-    final transcript = (await until(
+    final transcript = await until(
       () => probe.transcriptOf(terminal),
       'its transcript',
-    ));
+    );
     await proxy.close();
     note('${agent.name}: its connection lost');
     await probe.send(terminal, 'Reply with one word: second.');

@@ -1,0 +1,135 @@
+/// A transcript the server writes itself (S317; grok/p2 B), for an agent
+/// that writes none of its own conversation as lines it can read, as
+/// Grok's (AgentProgram.mirror): what the agent keeps of its session is
+/// followed live ([follow]), each line of it written to the server's file
+/// as it comes, which the agent's adapter reads as any agent's transcript;
+/// and at each rest hc reports, what it keeps beside its conversation is
+/// read ([read]), and the lines it adds ([linesFor]) go to a file of the
+/// server's own that [follow] takes in where their times fall among the
+/// conversation's. Only [follow] and [read] know where the agent keeps its
+/// session: another source replaces them alone.
+abstract interface class TranscriptMirror {
+  /// [session]'s conversation, under [home], the agent's own folder: each
+  /// line of it, then each that's new or changed since, by its `id`, as
+  /// the agent writes it, until the subscription is cancelled; with the
+  /// lines of [restLines], the server's own file of them ([linesFor]),
+  /// each where its time falls among the conversation's, once a read that
+  /// started after it was written has gone through.
+  ///
+  /// Its lines' error is a [MirrorException] when the agent's session
+  /// can't be followed here, as with none of what its reader runs on.
+  MirrorFollow follow(
+    String home,
+    String session, {
+    required String restLines,
+  });
+
+  /// What the agent keeps of [session] beside its conversation, under
+  /// [home], now: each file's text by its name. A file it keeps none of is
+  /// left out.
+  Future<Map<String, String>> read(String home, String session);
+
+  /// When each message of a session went in, in order, as its
+  /// [transcript]'s lines so far tell it.
+  List<DateTime> sentIn(List<String> transcript);
+
+  /// The lines [session]'s rest lines, those so far [written], gain from
+  /// [rest], one read of [read]'s at a rest hc reported: none when it adds
+  /// nothing. Each has an `id` and the time it falls at, `at`. What it
+  /// wrote is told by its lines alone, so a read again, or after a
+  /// restart, adds nothing twice.
+  List<String> linesFor(
+    String session, {
+    required List<String> written,
+    required MirrorRest rest,
+  });
+}
+
+/// One rest of a mirrored agent (TranscriptMirror.linesFor): the state hc
+/// reported, `done`, `idle` or `blocked`; when, [at]; when its agent
+/// started to work before it, [started], where the server saw it; when
+/// each message of its session went in by then, [sent], as its transcript
+/// tells it (TranscriptMirror.sentIn); and what the agent kept then
+/// beside its conversation ([files], TranscriptMirror.read). As JSON, a
+/// line of a kit's rests recording (S317).
+final class MirrorRest {
+  const MirrorRest({
+    required this.state,
+    required this.at,
+    required this.files,
+    this.started,
+    this.sent = const [],
+  });
+
+  /// [json] as [toJson] writes it; null for a line that isn't one.
+  static MirrorRest? fromJson(Object? json) => switch (json) {
+    {
+      'state': final String state,
+      'at': final String at,
+      'files': final Map<String, Object?> files,
+    } =>
+      switch ((DateTime.tryParse(at), json['started'])) {
+        (final at?, final String? started) => MirrorRest(
+          state: state,
+          at: at.toUtc(),
+          started: started == null ? null : DateTime.tryParse(started)?.toUtc(),
+          sent: [
+            if (json['sent'] case final List<Object?> sent)
+              for (final at in sent)
+                if (at is String && DateTime.tryParse(at) != null)
+                  DateTime.parse(at).toUtc(),
+          ],
+          files: {
+            for (final MapEntry(:key, :value) in files.entries)
+              if (value is String) key: value,
+          },
+        ),
+        _ => null,
+      },
+    _ => null,
+  };
+
+  final String state;
+  final DateTime at;
+  final DateTime? started;
+  final List<DateTime> sent;
+  final Map<String, String> files;
+
+  /// Whether its turn ended there: hc's `done` or `idle`, never `blocked`,
+  /// where it waits on you mid-turn.
+  bool get endsTurn => state == 'done' || state == 'idle';
+
+  Map<String, Object?> toJson() => {
+    'state': state,
+    'at': at.toUtc().toIso8601String(),
+    'started': started?.toUtc().toIso8601String(),
+    'sent': [for (final at in sent) at.toUtc().toIso8601String()],
+    'files': files,
+  };
+}
+
+/// A mirror's follow of a session (TranscriptMirror.follow).
+final class MirrorFollow {
+  const MirrorFollow({required this.lines, required this.caughtUp});
+
+  /// The session's lines, each given to the listener as it was read.
+  final Stream<Map<String, Object?>> lines;
+
+  /// Asks for a read of the session's conversation at once: resolves once
+  /// a read that started after the ask has given what it read into
+  /// [lines], so what [lines] gave by then holds the conversation as it
+  /// was when asked; or once the follow ended, or at once where it never
+  /// started.
+  final Future<void> Function() caughtUp;
+}
+
+/// Why a mirror's follow or read failed: what the agent keeps couldn't be
+/// read here.
+final class MirrorException implements Exception {
+  MirrorException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}

@@ -1,0 +1,201 @@
+import 'package:ruddr_server/src/agents/agent_programs.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../chats/support/chat_world.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart';
+
+/// Grok's launch and resume (S317; other-agents.md, Grok's column): a new
+/// session names its model and effort, its role and Ruddr's skills as its
+/// own instructions (`--rules`), the session the server picked for it
+/// (`-s`), and `--trust` (grok/p1 B); a resume names its session alone,
+/// and its model and effort only on a pick, as each launch that names them
+/// writes them as your default.
+void main() {
+  group('Given Grok for chat 31,', () {
+    test(
+      'when its recipe is built for the new session c0ffee00-0000-4000-8000-000000000317 on gpt-6-luna at low, in the role "You review the change." with the skills "## ruddr: Run your team.", '
+      'then argv runs grok on that model and effort, the role then the skills as its rules, in that session, trusted.',
+      () {
+        final recipe = LaunchRecipe.forAgent(
+          kind: AgentKind.grok,
+          chatId: 31,
+          hooksDirectory: '/srv/ruddr/hooks',
+          model: 'gpt-6-luna',
+          effort: 'low',
+          instructions: 'You review the change.',
+          skillsText: '## ruddr: Run your team.',
+          newSession: 'c0ffee00-0000-4000-8000-000000000317',
+        );
+
+        expect(recipe.argv.skip(3), [
+          'grok',
+          '-m',
+          'gpt-6-luna',
+          '--effort',
+          'low',
+          '--rules',
+          'You review the change.\n\n## ruddr: Run your team.',
+          '-s',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+      },
+    );
+
+    test(
+      'when its recipe is built for a new session the server picked none for yet, '
+      'then argv names a new session of its own, which its program reads back from it as started.',
+      () {
+        final recipe = LaunchRecipe.forAgent(
+          kind: AgentKind.grok,
+          chatId: 31,
+          hooksDirectory: '/srv/ruddr/hooks',
+        );
+        final named = recipe.argv[recipe.argv.indexOf('-s') + 1];
+
+        expect(
+          (
+            RegExp(
+              r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+            ).hasMatch(named),
+            programOf(AgentKind.grok)!.sessionIn(recipe.argv),
+          ),
+          (true, (id: named, resumed: false)),
+        );
+      },
+    );
+
+    test(
+      'when its recipe resumes session c0ffee00-0000-4000-8000-000000000317 as it ran, on gpt-6-luna at low, in the role "You review the change.", '
+      'then argv runs grok resuming that session alone, trusted.',
+      () {
+        final recipe = LaunchRecipe.forAgent(
+          kind: AgentKind.grok,
+          chatId: 31,
+          hooksDirectory: '/srv/ruddr/hooks',
+          model: 'gpt-6-luna',
+          effort: 'low',
+          instructions: 'You review the change.',
+          session: 'c0ffee00-0000-4000-8000-000000000317',
+        );
+
+        expect(recipe.argv.skip(3), [
+          'grok',
+          '--resume',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+      },
+    );
+
+    test(
+      'when its recipe resumes session c0ffee00-0000-4000-8000-000000000317 on your pick of gpt-6-luna at medium, '
+      'then argv names the pick before the session it resumes.',
+      () {
+        final recipe = LaunchRecipe.forAgent(
+          kind: AgentKind.grok,
+          chatId: 31,
+          hooksDirectory: '/srv/ruddr/hooks',
+          model: 'gpt-6-luna',
+          effort: 'medium',
+          picked: true,
+          session: 'c0ffee00-0000-4000-8000-000000000317',
+        );
+
+        expect(recipe.argv.skip(3), [
+          'grok',
+          '-m',
+          'gpt-6-luna',
+          '--effort',
+          'medium',
+          '--resume',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+      },
+    );
+
+    test(
+      'when its recipe resumes session c0ffee00-0000-4000-8000-000000000317 as it ran, in the permission mode "default", '
+      'then argv names that mode, as a resume starts in Grok\'s own.',
+      () {
+        final recipe = LaunchRecipe.forAgent(
+          kind: AgentKind.grok,
+          chatId: 31,
+          hooksDirectory: '/srv/ruddr/hooks',
+          permissionMode: 'default',
+          session: 'c0ffee00-0000-4000-8000-000000000317',
+        );
+
+        expect(recipe.argv.skip(3), [
+          'grok',
+          '--permission-mode',
+          'default',
+          '--resume',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+      },
+    );
+  });
+
+  test(
+    'Given the command line of a Grok that resumes session c0ffee00-0000-4000-8000-000000000317, '
+    'when its program reads its session, '
+    'then it is that session, resumed.',
+    () {
+      expect(
+        programOf(AgentKind.grok)!.sessionIn([
+          'grok',
+          '--resume',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]),
+        (id: 'c0ffee00-0000-4000-8000-000000000317', resumed: true),
+      );
+    },
+  );
+
+  withServerpod(
+    'A Grok chat\'s launch',
+    (builder, _) {
+      group('Given a server,', () {
+        late ChatWorld world;
+
+        setUp(() async {
+          world = await ChatWorld.start(builder);
+        });
+
+        test(
+          'when you start a Grok chat on gpt-6-luna at low, '
+          'then hc runs grok on them in a new session the server named, trusted.',
+          () async {
+            final agent = await world.launch(
+              kind: AgentKind.grok,
+              model: 'gpt-6-luna',
+              effort: 'low',
+            );
+            final argv = (runOf(world.core, agent.chatId)['argv']! as List)
+                .cast<String>();
+            final session = programOf(AgentKind.grok)!.sessionIn(argv)?.id;
+
+            expect(argv.skip(3), [
+              'grok',
+              '-m',
+              'gpt-6-luna',
+              '--effort',
+              'low',
+              '-s',
+              session,
+              '--trust',
+            ]);
+          },
+        );
+      });
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

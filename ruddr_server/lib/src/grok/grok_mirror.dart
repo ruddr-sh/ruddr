@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import '../transcripts/transcript_mirror.dart';
+import 'grok_reader.dart';
+import 'grok_sessions.dart';
+
+/// Grok's transcript, which the server writes itself (S317; grok/p2 B):
+/// Grok writes its conversation into its session's store, Cursor's blob
+/// store, whose turns Ruddr's reader gives as transcript lines as they
+/// come ([follow]; [GrokReader]); what the store doesn't give, its
+/// session's own files tell, read at each rest hc reports ([read]), the
+/// lines they add ([linesFor]) taken in by the reader where their times
+/// fall among the store's, which [GrokAdapter] reads:
+///
+/// - its turn's end (`turn`), at hc's `done` or `idle`, once a message
+///   went in since the last, as its `usage.json` ended it, with the model
+///   it ran on, its tokens, its model calls' input tokens, cached ones
+///   included, and those calls' count, else at the rest; and before it,
+///   for a turn of one call of its model's, its context (`context`), that
+///   call's input tokens: a turn of more calls gives their sum, which
+///   tells no request's;
+/// - each compaction its `grok-compactions` lists (`compaction`), by its
+///   id;
+/// - what its session runs on (`runs_on`), its `grok-session-model` and
+///   `grok-session-effort`, as each changes, a pick too.
+///
+/// Each line has an id, by which the reader gives it once, and the time
+/// it falls at.
+final class GrokMirror implements TranscriptMirror {
+  const GrokMirror();
+
+  /// The files of its session's folder [read] gives.
+  static const sessionFiles = [
+    'usage.json',
+    'grok-compactions',
+    'grok-session-model',
+    'grok-session-effort',
+  ];
+
+  /// Its session's store through the reader, on Grok's own Node in [home]
+  /// ([GrokReader.nodeOf]), looked for afresh at each follow, as an update
+  /// moves it.
+  @override
+  MirrorFollow follow(
+    String home,
+    String session, {
+    required String restLines,
+  }) {
+    final node = GrokReader.nodeOf(home);
+    if (node == null) {
+      return MirrorFollow(
+        lines: Stream.error(
+          MirrorException('Grok\'s own Node isn\'t in $home/runtime'),
+        ),
+        caughtUp: () async {},
+      );
+    }
+    final following = GrokReader(
+      node: node,
+      sessions: grokSessionsFolder(home),
+    ).follow(session, restLines: restLines);
+    return MirrorFollow(
+      lines: following.lines.handleError(
+        (Object error) => throw MirrorException('$error'),
+        test: (error) => error is GrokReaderException,
+      ),
+      caughtUp: following.caughtUp,
+    );
+  }
+
+  /// Nothing for a session it keeps no folder of yet, as before its first
+  /// turn.
+  @override
+  Future<Map<String, String>> read(String home, String session) async {
+    final folder = grokSessionFolder(home, session);
+    final files = <String, String>{};
+    for (final name in sessionFiles) {
+      final file = File('$folder/$name');
+      try {
+        files[name] = await file.readAsString();
+      } on FileSystemException {
+        // One it keeps none of yet.
+      }
+    }
+    return files;
+  }
+
+  /// The times its messages went in, its transcript's `userText` lines', in
+  /// order.
+  @override
+  List<DateTime> sentIn(List<String> transcript) => [
+    for (final line in transcript)
+      if (line.contains('"userText"'))
+        if (_json(line) case {
+          'type': 'userText',
+          'at': final String at,
+        } when DateTime.tryParse(at) != null)
+          DateTime.parse(at).toUtc(),
+  ];
+
+  @override
+  List<String> linesFor(
+    String session, {
+    required List<String> written,
+    required MirrorRest rest,
+  }) {
+    final wrote = _Wrote.of(written);
+    final lines = <Map<String, Object?>>[];
+    final sentBefore = [
+      for (final at in rest.sent)
+        if (!at.isAfter(rest.at)) at,
+    ].length;
+    if (rest.endsTurn && sentBefore > wrote.sent) {
+      final turn = wrote.turns + 1;
+      // Its turn's end as its `usage.json` ended it, the turn's whose end
+      // came before the rest, as one that came after is a later turn's.
+      final usage = switch (_usageOf(rest.files['usage.json'])[turn]) {
+        final usage? when !usage.ended.isAfter(rest.at) => usage,
+        _ => null,
+      };
+      final at = _iso(usage?.ended ?? rest.at);
+      if (usage case (calls: 1, :final input, :final model, ended: _)) {
+        lines.add({
+          'grok': 'context',
+          'id': 'grok:$session:context:$turn',
+          'at': at,
+          'tokens': input,
+          'model': ?model,
+        });
+      }
+      lines.add({
+        'grok': 'turn',
+        'id': 'grok:$session:turn:$turn',
+        'turn': turn,
+        'sent': sentBefore,
+        'at': at,
+        'model': ?usage?.model,
+        'tokens': ?usage?.input,
+        'calls': ?usage?.calls,
+      });
+    }
+    for (final id in LineSplitter.split(rest.files['grok-compactions'] ?? '')) {
+      final compaction = id.trim();
+      if (compaction.isEmpty || wrote.compactions.contains(compaction)) {
+        continue;
+      }
+      lines.add({
+        'grok': 'compaction',
+        'id': 'grok:$session:compaction:$compaction',
+        'at': _iso(rest.at),
+      });
+    }
+    final model = _firstLine(rest.files['grok-session-model']);
+    final effort = _lineAt(rest.files['grok-session-effort'], 1);
+    if (model != null && (model, effort) != wrote.runsOn) {
+      lines.add({
+        'grok': 'runs_on',
+        'id': 'grok:$session:runs_on:${wrote.picks + 1}',
+        'model': model,
+        'effort': effort,
+        'at': _iso(rest.at),
+      });
+    }
+    return [for (final line in lines) jsonEncode(line)];
+  }
+
+  /// Each turn's end in [text], a `usage.json`, by its place among its
+  /// turns that called its model, from 1: the last entry's time and model
+  /// of a number, and its model's calls and their input tokens over all of
+  /// its entries, as a turn a dialog splits has two. A number whose entries
+  /// called no model is no turn: `/compact` writes one (S317's probe).
+  static Map<int, _TurnUsage> _usageOf(String? text) {
+    final turns = <int, _TurnUsage>{};
+    final json = _json(text);
+    if (json case {'turns': final List<Object?> entries}) {
+      for (final entry in entries) {
+        if (entry case {
+          'turnNumber': final int turn,
+          'endedAt': final String ended,
+        }) {
+          final at = DateTime.tryParse(ended)?.toUtc();
+          if (at == null) continue;
+          int count(String key) => switch (entry[key]) {
+            final int count => count,
+            _ => 0,
+          };
+          turns[turn] = (
+            ended: at,
+            model: switch (entry['primaryModelId']) {
+              final String model when model.isNotEmpty => model,
+              _ => turns[turn]?.model,
+            },
+            calls: (turns[turn]?.calls ?? 0) + count('modelCalls'),
+            input: (turns[turn]?.input ?? 0) + count('inputTokens'),
+          );
+        }
+      }
+    }
+    final called = [
+      for (final turn in turns.values)
+        if (turn.calls > 0) turn,
+    ];
+    return {for (final (i, turn) in called.indexed) i + 1: turn};
+  }
+
+  static Object? _json(String? text) {
+    if (text == null) return null;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static String? _firstLine(String? text) => _lineAt(text, 0);
+
+  static String? _lineAt(String? text, int index) {
+    if (text == null) return null;
+    final lines = LineSplitter.split(text).toList();
+    if (index >= lines.length) return null;
+    final line = lines[index].trim();
+    return line.isEmpty ? null : line;
+  }
+
+  static String _iso(DateTime at) => at.toUtc().toIso8601String();
+}
+
+/// A turn's end as `usage.json` tells it.
+typedef _TurnUsage = ({DateTime ended, String? model, int calls, int input});
+
+/// What a session's rest lines hold already: its turns ended, and how many
+/// of its messages they ended; its compactions; what it runs on, and how
+/// many times it was told.
+final class _Wrote {
+  _Wrote({
+    required this.turns,
+    required this.sent,
+    required this.compactions,
+    required this.runsOn,
+    required this.picks,
+  });
+
+  factory _Wrote.of(List<String> lines) {
+    var turns = 0;
+    var sent = 0;
+    var picks = 0;
+    final compactions = <String>{};
+    (String, String?)? runsOn;
+    for (final line in lines) {
+      switch (GrokMirror._json(line)) {
+        case {'grok': 'turn', 'turn': final int turn} && final json:
+          if (turn > turns) turns = turn;
+          if (json['sent'] case final int ended when ended > sent) {
+            sent = ended;
+          }
+        case {'grok': 'compaction', 'id': final String id}:
+          compactions.add(id.substring(id.lastIndexOf(':') + 1));
+        case {'grok': 'runs_on', 'model': final String model} && final json:
+          runsOn = (model, json['effort'] as String?);
+          picks++;
+      }
+    }
+    return _Wrote(
+      turns: turns,
+      sent: sent,
+      compactions: compactions,
+      runsOn: runsOn,
+      picks: picks,
+    );
+  }
+
+  final int turns;
+  final int sent;
+  final Set<String> compactions;
+  final (String, String?)? runsOn;
+  final int picks;
+}

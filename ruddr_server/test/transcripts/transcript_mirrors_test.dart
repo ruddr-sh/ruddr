@@ -1,0 +1,447 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/grok/grok_sessions.dart';
+import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
+import 'package:test/test.dart';
+
+import '../agents/support/fake_terminals.dart';
+import '../grok/support/grok_kit.dart';
+import '../grok/support/grok_mirrors.dart';
+import '../hc/support/fake_core.dart';
+import '../hc/support/waits.dart';
+
+/// The transcripts the server writes itself (S317; grok/p2 B), for an agent
+/// that writes none of its own conversation as lines, as Grok's: it labels
+/// the agent's terminal with the session its command line names, as a
+/// SessionStart hook would, its transcript a file of the server's own; it
+/// follows that session's store, writing each line new or changed as it
+/// comes, once, a restart's follow adding nothing twice; and at each rest
+/// hc reports, it reads what the agent keeps beside its store and adds its
+/// lines, which the follow takes in where their times fall, each rest read
+/// in the order it came.
+void main() {
+  late FakeHcCore core;
+  late FakeTerminals terminals;
+  late HcGateway gateway;
+
+  setUp(() async {
+    core = await FakeHcCore.start();
+    addTearDown(core.stop);
+    terminals = FakeTerminals(core);
+    gateway = HcGateway(
+      socketPath: core.socketPath,
+      filter: ServerHc.filter,
+      requiredFeatures: ServerHc.requiredFeatures,
+      minBackoff: const Duration(milliseconds: 10),
+      maxBackoff: const Duration(milliseconds: 40),
+    );
+    gateway.start();
+    addTearDown(gateway.stop);
+    await until(() => gateway.connected);
+  });
+
+  /// Runs [argv] in a new terminal of the app's, as [agent]'s; its address.
+  Future<String> runs(String agent, List<String> argv) async =>
+      (await gateway.run(
+        argv: argv,
+        labels: {'app': 'ruddr', 'ruddr.agent': agent},
+      )).address;
+
+  /// The session [address] is labelled with as its hook would tell it,
+  /// once it is.
+  Future<Map<String, Object?>> toldOn(String address, String session) async {
+    final terminal = await hcHolds(
+      gateway,
+      address: address,
+      shows: (terminal) => terminal.labels['ruddr.s.$session'] != null,
+      what: 'its session\'s label',
+    );
+    return {
+      ...jsonDecode(terminal.labels['ruddr.s.$session']!)
+          as Map<String, Object?>,
+      'ruddr.started': terminal.labels['ruddr.started'],
+    };
+  }
+
+  /// The session of Grok's recorded first turns, as its kit's store holds
+  /// it.
+  const session = 'da1e7074-c772-4c4f-8f3b-441078d7c7e0';
+
+  /// [lines], a transcript's, by their kinds: the reader's `type`, the
+  /// server's own `grok:<kind>`.
+  List<String> kinds(List<String> lines) => [
+    for (final line in lines)
+      switch (jsonDecode(line) as Map<String, Object?>) {
+        {'grok': final String kind} => 'grok:$kind',
+        final json => '${json['type']}',
+      },
+  ];
+
+  group('Given the server following hc for the transcripts it writes,', () {
+    late GrokMirrors grok;
+
+    setUp(() async {
+      grok = await GrokMirrors.follow(gateway);
+    });
+
+    test(
+      'when a Grok starts the new session c0ffee00-0000-4000-8000-000000000317, '
+      'then its terminal is labelled with it as a hook would tell its start, its transcript the server\'s own file, empty.',
+      () async {
+        final address = await runs('grok', [
+          'grok',
+          '-s',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+        final told = await toldOn(
+          address,
+          'c0ffee00-0000-4000-8000-000000000317',
+        );
+
+        expect(
+          [
+            told,
+            File(
+              grok.mirrors.fileOf('c0ffee00-0000-4000-8000-000000000317'),
+            ).readAsStringSync(),
+          ],
+          [
+            {
+              'session_id': 'c0ffee00-0000-4000-8000-000000000317',
+              'transcript_path': grok.mirrors.fileOf(
+                'c0ffee00-0000-4000-8000-000000000317',
+              ),
+              'source': 'startup',
+              'ruddr.started': 'c0ffee00-0000-4000-8000-000000000317',
+            },
+            '',
+          ],
+        );
+      },
+    );
+
+    test(
+      'when a Grok resumes the session c0ffee00-0000-4000-8000-000000000317, '
+      'then its terminal is labelled with it as a hook would tell a resume.',
+      () async {
+        final address = await runs('grok', [
+          'grok',
+          '--resume',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+
+        expect(
+          (await toldOn(
+            address,
+            'c0ffee00-0000-4000-8000-000000000317',
+          ))['source'],
+          'resume',
+        );
+      },
+    );
+
+    test(
+      'when a Claude starts, and a Grok after it, '
+      'then only the Grok\'s terminal is labelled with a session.',
+      () async {
+        final claude = await runs('claude', [
+          'claude',
+          '--session-id',
+          'c0ffee00-0000-4000-8000-000000000268',
+        ]);
+        final grokTerminal = await runs('grok', [
+          'grok',
+          '-s',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+        await toldOn(grokTerminal, 'c0ffee00-0000-4000-8000-000000000317');
+
+        expect(
+          gateway.terminals[claude]!.labels.keys.where(
+            (key) => key.startsWith('ruddr.s.'),
+          ),
+          isEmpty,
+        );
+      },
+    );
+  });
+
+  group(
+    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, and its files as that turn\'s rest found them,',
+    () {
+      late GrokMirrors grok;
+      late String address;
+      late List<MirrorRest> read;
+
+      setUp(() async {
+        read = [];
+        grok = await GrokMirrors.follow(
+          gateway,
+          onRead: (_, rest) => read.add(rest),
+        );
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+        address = await runs('grok', ['grok', '-s', session, '--trust']);
+        await toldOn(address, session);
+      });
+
+      test(
+        'when the server follows it, '
+        'then its transcript gains the store\'s lines, in order: its title, what it runs on, your message, its call and its reply, and no call\'s result.',
+        () async {
+          await until(
+            () => grok.linesOf(session).length == 5,
+            what: 'the store\'s five lines',
+          );
+
+          expect(kinds(grok.linesOf(session)), [
+            'title',
+            'runsOn',
+            'userText',
+            'toolCall',
+            'assistantText',
+          ]);
+        },
+      );
+
+      test(
+        'when hc reports it working, then done, '
+        'then its transcript gains its turn\'s end, after its reply, and what it runs on.',
+        () async {
+          await until(
+            () => grok.linesOf(session).length == 5,
+            what: 'the store\'s five lines',
+          );
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(
+            () => grok.linesOf(session).length == 7,
+            what: 'its rest\'s two lines',
+          );
+
+          expect(kinds(grok.linesOf(session)).skip(4), [
+            'assistantText',
+            'grok:turn',
+            'grok:runs_on',
+          ]);
+        },
+      );
+
+      test(
+        'when hc reports it working, then done, and done again after it worked again with nothing new, '
+        'then its rest lines gain nothing the second time.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 1, what: 'its first rest read');
+          await grok.mirrors.settled;
+          final first = grok.restLinesOf(session);
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 2, what: 'its second rest read');
+          await grok.mirrors.settled;
+
+          expect(grok.restLinesOf(session), allOf(equals(first), isNotEmpty));
+        },
+      );
+
+      test(
+        'when hc reports it working, then done, then the turn it counted, as hc tells a turn after its status, '
+        'then its rest is read once.',
+        () async {
+          final counted = gateway.changes.firstWhere(
+            (change) =>
+                change is HcChanged &&
+                change.terminal.address == address &&
+                change.terminal.turn == 1,
+          );
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          terminals.records[address]!['turn'] = 1;
+          terminals.push(address, 'turn', {'turn': 1, 'state': 'done'});
+          await counted;
+          await grok.mirrors.settled;
+
+          expect([for (final rest in read) rest.state], ['done']);
+        },
+      );
+
+      test(
+        'when hc reports it done at its first turn, goes away while Grok writes its second turn and ends it, and comes back with it done a turn later, '
+        'then its rest lines end both its turns.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done', turn: 1);
+          await until(() => read.length == 1, what: 'its first rest read');
+          await core.down();
+          final running = RunningGrok(grokSessionsFolder(grok.home), session);
+          addTearDown(running.end);
+          await running.writes('image');
+          await grok.keepsAsAt(session, grokRest(2));
+          terminals.status(address, 'working');
+          terminals.status(address, 'done', turn: 2);
+          final back = gateway.changes.firstWhere(
+            (change) => change is HcResync,
+          );
+          await core.restart(
+            seq: core.seq,
+            terminals: terminals.records.values.toList(),
+          );
+          await back;
+          await grok.mirrors.settled;
+
+          expect(
+            [
+              for (final line in grok.restLinesOf(session))
+                if (jsonDecode(line) case {
+                  'grok': 'turn',
+                  'turn': final int turn,
+                })
+                  turn,
+            ],
+            [1, 2],
+          );
+        },
+      );
+
+      test(
+        'when hc reports it done, then working and idle, then working and blocked, '
+        'then each rest is read, in the order it came: done, idle, blocked.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          terminals.status(address, 'working');
+          terminals.status(address, 'idle');
+          terminals.status(address, 'working');
+          terminals.status(address, 'blocked');
+          await until(() => read.length == 3, what: 'its three rests read');
+
+          expect(
+            [for (final rest in read) rest.state],
+            [
+              'done',
+              'idle',
+              'blocked',
+            ],
+          );
+        },
+      );
+
+      test(
+        'when hc reports it done, and it is read at once again, as after a pick typed at its rest, '
+        'then it is read twice.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 1, what: 'its rest read');
+          await grok.mirrors.settled;
+          grok.mirrors.readNow(address);
+          await until(() => read.length == 2, what: 'its read at once');
+
+          expect([for (final rest in read) rest.state], ['done', 'done']);
+        },
+      );
+
+      test(
+        'when the server restarts, following it anew, and Grok writes its second turn, '
+        'then its transcript holds each line once: the first turn\'s, then the second\'s.',
+        () async {
+          await until(
+            () => grok.linesOf(session).length == 5,
+            what: 'the store\'s five lines',
+          );
+          final restarted = HcGateway(
+            socketPath: core.socketPath,
+            filter: ServerHc.filter,
+            requiredFeatures: ServerHc.requiredFeatures,
+          );
+          final again = await grok.restarted(restarted);
+          restarted.start();
+          addTearDown(restarted.stop);
+          final running = RunningGrok(grokSessionsFolder(grok.home), session);
+          addTearDown(running.end);
+          await running.writes('image');
+          await until(
+            () => again.linesOf(session).any((line) => line.contains('"Blue"')),
+            what: 'the second turn\'s words',
+          );
+
+          expect(
+            [
+              for (final line in again.linesOf(session))
+                if ((jsonDecode(line) as Map)['type'] != 'title') line,
+            ].map((line) => (jsonDecode(line) as Map)['type']),
+            [
+              'runsOn',
+              'userText',
+              'toolCall',
+              'assistantText',
+              'userText',
+              'toolCall',
+              'assistantText',
+            ],
+          );
+        },
+      );
+    },
+  );
+  group(
+    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds what Grok kept at the end of its recorded first turn, and its files as that turn\'s rest found them, the server\'s follow held in its first read of that store, as one just started with the server,',
+    () {
+      late GrokMirrors grok;
+      late HeldMeta held;
+      late String address;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+        held = await HeldMeta.hold(grokSessionsFolder(grok.home), session);
+        address = await runs('grok', ['grok', '-s', session, '--trust']);
+        await toldOn(address, session);
+        await held.waited;
+      });
+
+      group(
+        'when hc reports it working, then done, and the follow\'s read goes on after the server took that rest,',
+        () {
+          setUp(() async {
+            terminals.status(address, 'working');
+            terminals.status(address, 'done');
+            await hcHolds(
+              gateway,
+              address: address,
+              shows: (terminal) => terminal.status?.state == 'done',
+              what: 'its rest',
+            );
+            await held.putBack(grokSessionsFolder(grok.home), 'turn', session);
+            await held.release('turn', session);
+            await until(
+              () => grok
+                  .linesOf(session)
+                  .any((line) => line.contains('"grok":"turn"')),
+              what: 'its turn\'s end',
+            );
+          });
+
+          test(
+            'then its transcript gains its turn\'s end, after its reply, and what it runs on.',
+            () {
+              expect(kinds(grok.linesOf(session)).skip(4), [
+                'assistantText',
+                'grok:turn',
+                'grok:runs_on',
+              ]);
+            },
+          );
+        },
+      );
+    },
+  );
+}

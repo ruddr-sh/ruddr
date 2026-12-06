@@ -17,7 +17,7 @@ void main() {
       });
 
       test(
-        'then they name Claude, Codex and Antigravity, in the registry\'s order.',
+        'then they name Claude, Codex, Antigravity and Grok, in the registry\'s order.',
         () {
           expect(
             [
@@ -28,6 +28,7 @@ void main() {
               (AgentKind.claude, 'Claude'),
               (AgentKind.codex, 'Codex'),
               (AgentKind.antigravity, 'Antigravity'),
+              (AgentKind.grok, 'Grok'),
             ],
           );
         },
@@ -64,7 +65,14 @@ void main() {
       );
 
       test(
-        'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Antigravity\'s /, / and none.',
+        'then Grok can only bring its own asking to Allow?\'s card.',
+        () {
+          expect(descriptors[3].can, [AgentCan.allowHook]);
+        },
+      );
+
+      test(
+        'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Antigravity\'s /, / and none, Grok\'s none of the three.',
         () {
           expect(
             [
@@ -79,6 +87,7 @@ void main() {
               ('/', '/', '@'),
               (r'$', '/', null),
               ('/', '/', null),
+              (null, null, null),
             ],
           );
         },
@@ -115,6 +124,16 @@ void main() {
       );
 
       test(
+        'then Grok\'s names its program "Grok Build", and it doesn\'t compact when idle.',
+        () {
+          expect(
+            (descriptors[3].program, descriptors[3].compactsWhenIdle),
+            ('Grok Build', false),
+          );
+        },
+      );
+
+      test(
         'then each carries a mark of its own, an SVG on a 24-unit grid.',
         () {
           expect(
@@ -125,11 +144,11 @@ void main() {
                   descriptor.mark.contains('viewBox="0 0 24 24"'),
                 ),
             ],
-            [(true, true), (true, true), (true, true)],
+            [(true, true), (true, true), (true, true), (true, true)],
           );
           expect({
             for (final descriptor in descriptors) descriptor.mark,
-          }, hasLength(3));
+          }, hasLength(4));
         },
       );
     });

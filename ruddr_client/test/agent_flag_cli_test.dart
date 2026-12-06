@@ -128,7 +128,7 @@ void main() {
       expect(result, {
         'code': 1,
         'out':
-            'refused: no agent is named gemini: claude or codex or antigravity\n',
+            'refused: no agent is named gemini: claude or codex or antigravity or grok\n',
         'err': '',
         'requests': [],
       });
@@ -224,7 +224,7 @@ void main() {
         'code': 1,
         'out': '',
         'err':
-            'refused (invalid): no agent is named gemini: claude or codex or antigravity\n',
+            'refused (invalid): no agent is named gemini: claude or codex or antigravity or grok\n',
         'requests': [],
       });
     },

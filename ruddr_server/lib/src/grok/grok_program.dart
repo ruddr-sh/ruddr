@@ -1,0 +1,304 @@
+import '../agents/agent_program.dart';
+import '../agents/left_out.dart';
+import '../agents/outside_sessions.dart';
+import '../agents/settings_file.dart';
+import '../generated/protocol.dart';
+import '../machine/system_reader.dart';
+import '../projects/agent_keeps.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/chat_work.dart';
+import '../transcripts/launch_reads.dart';
+import '../transcripts/transcript_mirror.dart';
+import 'grok_adapter.dart';
+import 'grok_dialog.dart';
+import 'grok_mirror.dart';
+import 'grok_reads.dart';
+import 'grok_sessions.dart';
+
+/// Grok behind the agents' contract (S317; other-agents.md, What each agent
+/// offers; design page 58): Grok Build's CLI, `grok`, in a terminal in hc
+/// as the others run. It tells hc its state and its step's words itself,
+/// its Allow? is its own dialog, and nothing of Ruddr's is in its home: its
+/// launch carries its role, as its session's own instructions, with
+/// Ruddr's skills; its new session's id, which the server picks; and
+/// `--trust`, so it never stops at its trust question (grok/p1 B). It
+/// writes its conversation into its session's store, which the server
+/// follows live into a transcript of its own, through Ruddr's reader on
+/// Grok's own Node ([GrokMirror]; grok/p2 B). Its models, usage, version,
+/// log in, skills and commands come in S318, its subscriptions in S319.
+final class GrokProgram extends AgentProgram {
+  const GrokProgram();
+
+  @override
+  AgentKind get kind => AgentKind.grok;
+
+  @override
+  String get name => 'Grok';
+
+  @override
+  String get productName => 'Grok Build';
+
+  /// LobeHub Icons 1.107.0's Grok mark (MIT, © LobeHub): Simple Icons has
+  /// none of Grok's or xAI's.
+  @override
+  String get mark => _mark;
+
+  // 1. Launch and resume.
+
+  @override
+  String get command => 'grok';
+
+  @override
+  int get latestLaunch => 1;
+
+  /// A new session: its model and effort, its role and Ruddr's skills as
+  /// its own instructions (`--rules`), the session the server picked for
+  /// it (`-s`), and `--trust` (grok/p1 B), which saves its folder in your
+  /// Grok's own list for good, as its question's Yes would. A resume names
+  /// its session alone (`--resume`), which comes back on the model,
+  /// effort and instructions it ran with, and its model and effort only on
+  /// a pick, as each launch that names them writes them as your default
+  /// (p9 C); its permission mode both, as a resume starts in Grok's own.
+  @override
+  List<String> launchArgv(LaunchAsked asked) {
+    final (
+      hooksDirectory: _,
+      :model,
+      :effort,
+      :permissionMode,
+      :picked,
+      :session,
+      :newSession,
+      cwd: _,
+      :instructions,
+      quiet: _,
+      :skillsText,
+      leftOut: _,
+      hooksSettings: _,
+    ) = asked;
+    final rules = [?instructions, ?skillsText].join('\n\n');
+    final names = session == null || picked;
+    return [
+      command,
+      if (names && model != null) ...['-m', model],
+      if (names && effort != null) ...['--effort', effort],
+      if (permissionMode != null) ...['--permission-mode', permissionMode],
+      if (session != null) ...[
+        resumeWord,
+        session,
+      ] else ...[
+        if (rules.isNotEmpty) ...['--rules', rules],
+        if (newSession != null) ...['-s', newSession],
+      ],
+      '--trust',
+    ];
+  }
+
+  @override
+  String get resumeWord => '--resume';
+
+  @override
+  bool get picksSession => true;
+
+  /// Its `--resume`'s ([resumedIn]), else its `-s`, a new session's.
+  @override
+  ({String id, bool resumed})? sessionIn(List<String> argv) {
+    if (resumedIn(argv) case final id?) return (id: id, resumed: true);
+    final at = argv.indexOf('-s');
+    return at < 0 || at + 1 == argv.length
+        ? null
+        : (id: argv[at + 1], resumed: false);
+  }
+
+  @override
+  ({String? model, String? effort, String? permissionMode}) choicesIn(
+    List<String> argv,
+  ) {
+    String? model;
+    String? effort;
+    String? permissionMode;
+    for (var i = 0; i + 1 < argv.length; i++) {
+      final value = argv[i + 1];
+      switch (argv[i]) {
+        case '-m' || '--model':
+          model = value;
+        case '--effort' || '--reasoning-effort':
+          effort = value;
+        case '--permission-mode':
+          permissionMode = value;
+        default:
+          continue;
+      }
+      i++;
+    }
+    return (model: model, effort: effort, permissionMode: permissionMode);
+  }
+
+  // 2. Its role and Ruddr's skills.
+
+  @override
+  LeftOut leftOutOf(AgentRole role) => const LeftOut();
+
+  /// Its terminal takes no plugin: Ruddr's skills go in its launch's
+  /// instructions, with its role, and as text once they change.
+  @override
+  bool get takesSkillsAsText => true;
+
+  /// A resume keeps the instructions its session began with, so a role
+  /// given since reaches it as a message, with its skills.
+  @override
+  bool get roleChangesAsText => true;
+
+  // 3. Its transcript, read live.
+
+  @override
+  TranscriptAdapter adapter({bool wholeToolText = false}) =>
+      const GrokAdapter();
+
+  @override
+  TranscriptMirror get mirror => const GrokMirror();
+
+  /// Nothing read yet: its reader's lines name no file a call wrote apart
+  /// from the call's own line.
+  @override
+  LineWork? workOf(String line) => null;
+
+  @override
+  ChoicesReader choicesReader() => GrokChoices();
+
+  @override
+  bool get versionOnEveryLine => false;
+
+  @override
+  BackgroundReader backgroundReaderOf(String path) => NoBackground(path);
+
+  @override
+  bool get marksCompactionTrigger => false;
+
+  // 4. Its state, where its transcript is, and how it stops.
+
+  /// What it reports to hc beside its state: its step's words, as
+  /// "Waiting for response…", a call's own words, "Compacting".
+  @override
+  StepWords get stepWords => StepWords.reported;
+
+  /// Its session's own files name its model and effort, which its
+  /// transcript's `runs_on` lines carry ([GrokMirror]).
+  @override
+  bool get labelsRunsOn => false;
+
+  /// `GROK_HOME`, else `~/.grok`.
+  @override
+  String? homeIn(Map<String, String> environment, String? home) =>
+      switch (environment['GROK_HOME']) {
+        final grok? when grok.isNotEmpty => grok,
+        _ => home == null ? null : '$home/.grok',
+      };
+
+  @override
+  SessionStore sessionsIn(String home, SystemReader processes) =>
+      GrokSessions(home, processes);
+
+  @override
+  bool get recordsRuns => false;
+
+  /// The server labels its terminal with the session its command line
+  /// names ([sessionIn]; TranscriptMirrors), as Claude's SessionStart
+  /// hook labels Claude's.
+  @override
+  bool get labelsItsSession => true;
+
+  @override
+  FolderKeeps? folderKeepsIn(
+    Map<String, String> environment,
+    String? home, {
+    int? userId,
+    void Function(String message)? log,
+  }) => null;
+
+  // 5. Its asks, and whether its limit asks a question.
+
+  /// What its mode doesn't run asks on its own dialog, which it tells hc
+  /// as a permission it's blocked on, so its Allow? is that dialog's card,
+  /// answered by its keys ([dialogAnswer]).
+  @override
+  bool get hasAllowHook => true;
+
+  /// Its dialog's keys, read off the options its [screen] shows
+  /// ([GrokDialog]); a deny's [reason] goes into its box after them.
+  @override
+  ({List<String> keys, String? words})? dialogAnswer({
+    required bool allow,
+    required String screen,
+    String? reason,
+  }) => const GrokDialog().answerOn(screen, allow: allow, reason: reason);
+
+  @override
+  bool get dialogTakesWords => true;
+
+  /// Its words while its dialog asks to change a file,
+  /// `Allow Edit to <path>?` (S317's probe): the tool and the file. Those
+  /// of a command, its own words for it, as `Write notes.txt`, name no
+  /// tool.
+  @override
+  ({String tool, String summary})? dialogAskIn(String words) =>
+      switch (_allow.firstMatch(words)) {
+        final match? => (tool: match[1]!, summary: match[2]!),
+        null => null,
+      };
+
+  static final _allow = RegExp(r'^Allow (\S+) to (.+)\?$');
+
+  // 6. Its commands.
+
+  @override
+  bool get compactsWhenIdle => false;
+
+  /// Its `/compact` takes no focus as typed after it: the focus goes after
+  /// it, as Codex's (S317's probe).
+  @override
+  bool get compactTakesFocus => false;
+
+  @override
+  String compactLine(String focus) => '/compact';
+
+  /// One command for both, its model with Grok's own setting, as its own
+  /// picker writes it, so it asks nothing after (S317's probe).
+  @override
+  List<PickStep> pickSteps(({String model, String effort}) pick) => [
+    (
+      command: '/model ${pick.model}[fast=false] ${pick.effort}',
+      modelAlone: false,
+      unlessNamed: false,
+    ),
+  ];
+
+  // 7. Its models and their efforts.
+
+  @override
+  AgentSettings settingsIn(
+    String? home, {
+    void Function(String message)? log,
+  }) => const GrokSettings();
+
+  @override
+  bool get windowInSettings => false;
+
+  // 9. Its version and log in.
+
+  @override
+  String get loginHow => 'Run `grok login` in a terminal';
+}
+
+const _mark =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path '
+    'fill-rule="evenodd" d="'
+    'M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 '
+    '5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 '
+    '2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007'
+    'c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 '
+    '3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 '
+    '1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1'
+    'A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 '
+    '2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815'
+    '"/></svg>';

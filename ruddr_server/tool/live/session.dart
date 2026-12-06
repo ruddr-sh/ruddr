@@ -8,7 +8,12 @@
 // of its own from its launch. It keeps hc's events by phase, the hooks'
 // input, the screens the server reads, the command lines hc ran and where
 // each phase's transcript ended, and Allow?'s session's transcript: raw,
-// for into_kit.dart.
+// for into_kit.dart. For an agent whose transcript the server writes
+// itself (AgentProgram.mirror), as Grok's (S317), the run writes it as
+// the server does, on its own core (TranscriptMirrors), following the
+// session's store, and keeps each rest it read, with what the agent kept
+// then beside it, and the store at each phase's end
+// (LiveAgent.history).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -16,12 +21,16 @@ import 'dart:typed_data';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:image/image.dart' as image;
+import 'package:sqlite3/sqlite3.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show roleNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show adapterFor, roleNote;
+import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 
 import '../../test/contract/support/kit.dart';
 import 'agents.dart';
@@ -56,6 +65,48 @@ Future<void> recordSession(
   final probe = await ProbeCore.start(cli: cli, exports: exports);
   var phase = 'launch';
   final events = <Map<String, Object?>>[];
+  final program = programOf(agent.kind)!;
+  // The transcript the server writes itself, for an agent that writes
+  // none of its own as lines (AgentProgram.mirror), written as the server
+  // writes it, following the run's core and the session's store in the
+  // run's home; each rest it read kept, in order.
+  final rests = <Map<String, Object?>>[];
+  HcGateway? gateway;
+  TranscriptMirrors? mirrors;
+  final environment = {...Platform.environment, ...exports};
+  final home = program.homeIn(environment, environment['HOME']);
+  if (program.mirror != null) {
+    gateway = HcGateway(
+      socketPath: probe.core.socketPath,
+      filter: const {'app': 'ruddr'},
+    );
+    mirrors = TranscriptMirrors(
+      gateway: gateway,
+      folder: '$out/mirror',
+      homes: {agent.kind: ?home},
+      onRead: (session, rest) =>
+          rests.add({'session': session, ...rest.toJson()}),
+      log: (message) => note('${agent.name}: its transcript: $message'),
+    )..start();
+    gateway.start();
+  }
+  // Its session's store as it stands at [phase]'s end, for an agent whose
+  // store the server follows (LiveAgent.history): at its first turn's, its
+  // second's, which a follow sees grow from the first's, and its Allow?'s
+  // session's, whose second call you denied. The phases between add
+  // nothing to its store's turns.
+  Future<void> keepHistory(String phase, String terminal) async {
+    final folderOf = agent.history;
+    if (folderOf == null || home == null) return;
+    if (!const {'turn', 'image', 'permission'}.contains(phase)) return;
+    final session = await probe.sessionOf(terminal);
+    if (session == null) return;
+    await _keptStore(
+      folderOf(home, session),
+      '$out/history/$phase/$session',
+    );
+  }
+
   try {
     final hooks = await recordingHooks(
       repoHooks,
@@ -134,12 +185,15 @@ Future<void> recordSession(
     String? transcript;
     final marks = <String, int>{};
     // Each phase ends once its transcript is quiet: what the agent writes
-    // after a turn of its own accord, as its title, is that turn's.
+    // after a turn of its own accord, as its title, is that turn's; what
+    // the server writes of its rest, once it read it.
     Future<void> mark(String phase) async {
+      await _written(mirrors);
       final path = transcript;
       if (path == null || !File(path).existsSync()) return;
       await _quiet(File(path));
       marks[phase] = File(path).readAsLinesSync().length;
+      await keepHistory(phase, terminal);
     }
 
     Future<void> transcriptNamed() async {
@@ -159,7 +213,6 @@ Future<void> recordSession(
     // as the server types it once it's ready (AgentProgram.takesRoleAsText):
     // a phase of its own, which the suite plays as the server types it.
     var turn = await probe.turnOf(terminal);
-    final program = programOf(agent.kind)!;
     if (program.takesRoleAsText) {
       phase = 'role';
       // With Ruddr's skills, for an agent that takes them as text too, as
@@ -232,7 +285,12 @@ Future<void> recordSession(
       if (command == '/compact') {
         await probe.rested(terminal);
         await until(
-          () async => _compacted(File(transcript!).readAsStringSync(), before)
+          () async =>
+              _compacted(
+                agent.kind,
+                File(transcript!).readAsStringSync(),
+                before,
+              )
               ? true
               : null,
           'its compaction',
@@ -248,6 +306,9 @@ Future<void> recordSession(
         );
         final effort = command.startsWith('/effort');
         await until(() async {
+          // Read again, as Picks reads it once typed: hc tells no rest of
+          // a pick (S317's probe).
+          mirrors?.readNow(terminal);
           if (kit.way('runsOn') == 'labels') {
             final labels = await probe.labels(terminal);
             return effort
@@ -417,28 +478,62 @@ Future<void> recordSession(
       // Its own dialog, which its hooks tell hc as a permission it's
       // blocked on, answered by the keys its program names, as the server
       // answers its card (AgentProgram.dialogAnswer): its home's own
-      // allowlist holds no `touch`.
-      terminal = await probe.run(recipeOf(agent.model, 'low'));
+      // allowlist holds no `touch`; in the mode where it asks, where its
+      // own may ask nothing (LiveAgent.dialogMode).
+      terminal = await probe.run(
+        recipeOf(agent.model, 'low', mode: agent.dialogMode),
+      );
       await probe.settle(terminal);
-      await probe.send(
-        terminal,
-        'Run `touch notes.txt` with ${agent.shell}, then reply done.',
-      );
-      await until(
-        () async => await probe.stateOf(terminal) == 'blocked' ? true : null,
-        'its ask',
-      );
+      // Asks it to run its command on [file], until it asks you.
+      Future<void> asks(String file) async {
+        await probe.send(
+          terminal,
+          'Run `${agent.asking.replaceAll('notes.txt', file)}` with '
+          '${agent.shell}, then reply done.',
+        );
+        await until(
+          () async => await probe.stateOf(terminal) == 'blocked' ? true : null,
+          'its ask',
+        );
+      }
+
+      await asks('notes.txt');
       await write('screen-permission.json', await probe.read(terminal));
-      final keys = programOf(agent.kind)!
-          .dialogAnswer(
-            allow: true,
-            screen: HcScreen.fromJson(await probe.read(terminal)).text,
-          )!
+      final keys = program
+          .dialogAnswer(allow: true, screen: await probe.screenText(terminal))!
           .keys;
       await probe.keys(terminal, keys);
       await write('permission_keys.json', keys);
       await probe.rested(terminal);
       note('${agent.name}: Allow? answered');
+      // One you deny, with your words, which its dialog takes in its own
+      // box, typed past hc's block, as the server types them; its turn
+      // goes on with them, and never runs it.
+      if (program.dialogTakesWords) {
+        phase = 'deny';
+        await asks('denied.txt');
+        await write('screen-deny.json', await probe.read(terminal));
+        final (keys: denying, :words) = program.dialogAnswer(
+          allow: false,
+          screen: await probe.screenText(terminal),
+          reason: deniedWith,
+        )!;
+        await probe.keys(terminal, denying);
+        if (words != null) await probe.send(terminal, words, force: true);
+        await write('deny_keys.json', {'keys': denying, 'words': words});
+        await probe.rested(terminal);
+        if (File('${probe.work}/denied.txt').existsSync()) {
+          throw StateError('${agent.name} wrote denied.txt, which you denied');
+        }
+        note('${agent.name}: Allow? denied, with your words');
+      }
+      // Allow?'s session, whole, once the server wrote its last rest.
+      await _written(mirrors);
+      if (await probe.transcriptOf(terminal) case final told?) {
+        await _quiet(File(told));
+        await File('$out/permission-transcript.txt').writeAsString(told);
+        await keepHistory('permission', terminal);
+      }
     } else {
       // Its escalations reviewed by you, rather than by itself.
       final recipe = recipeOf(agent.model, 'low');
@@ -488,7 +583,48 @@ Future<void> recordSession(
     await Future<void>.delayed(const Duration(seconds: 1));
   } finally {
     await File('$out/events.jsonl').writeAsString(jsonLines(events));
+    await mirrors?.close();
+    await gateway?.stop();
+    if (mirrors != null) {
+      await File('$out/rests.jsonl').writeAsString(jsonLines(rests));
+    }
     await probe.stop();
+  }
+}
+
+/// Until what [mirrors] read of the rests hc reported by now is written:
+/// a moment for the rest to reach it, then its reads' end. Nothing for an
+/// agent that writes its own transcript.
+Future<void> _written(TranscriptMirrors? mirrors) async {
+  if (mirrors == null) return;
+  await Future<void>.delayed(const Duration(seconds: 2));
+  await mirrors.settled;
+}
+
+/// The store in [folder], its `session.sqlite` and its `meta.json`, copied
+/// into [into] whole, its write-ahead log written into the copy, so the
+/// copy is one file as it stood: for into_kit.dart, which makes it a
+/// kit's (`grok/kit_store.mjs`).
+Future<void> _keptStore(String folder, String into) async {
+  await Directory(into).create(recursive: true);
+  for (final name in const [
+    'session.sqlite',
+    'session.sqlite-wal',
+    'meta.json',
+  ]) {
+    final file = File('$folder/$name');
+    if (file.existsSync()) await file.copy('$into/$name');
+  }
+  final store = sqlite3.open('$into/session.sqlite');
+  try {
+    store.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    store.execute('PRAGMA journal_mode = DELETE');
+  } finally {
+    store.close();
+  }
+  for (final name in const ['session.sqlite-wal', 'session.sqlite-shm']) {
+    final file = File('$into/$name');
+    if (file.existsSync()) await file.delete();
   }
 }
 
@@ -505,11 +641,24 @@ Future<void> _quiet(File file) async {
   }
 }
 
-/// Whether [text], a transcript, says a compaction past [from].
-bool _compacted(String text, int from) {
+/// Whether [text], a transcript of [kind]'s agent, says a compaction past
+/// [from]: as Claude's and Codex's lines name it, or as its adapter reads
+/// a compaction's line.
+bool _compacted(AgentKind kind, String text, int from) {
   final since = text.substring(from);
-  return since.contains('"compact_boundary"') ||
-      since.contains('"type":"compacted"');
+  if (since.contains('"compact_boundary"') ||
+      since.contains('"type":"compacted"')) {
+    return true;
+  }
+  final adapter = adapterFor(kind);
+  return since
+      .split('\n')
+      .any(
+        (line) => switch (adapter.parse(line)) {
+          ItemEntry(:final item) => item.kind == ChatItemKind.compaction,
+          _ => false,
+        },
+      );
 }
 
 /// [key] in the JSON object [file] holds, encoded, to compare.

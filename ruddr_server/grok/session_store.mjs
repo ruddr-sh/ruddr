@@ -1,0 +1,134 @@
+// A Grok session's store as Grok writes it, read only, as Cursor's SDK
+// reads one (S317, from S186's Cursor reader; other-agents.md, What each
+// agent offers; grok/p2 B): Grok keeps each session in
+// `<sessions>/<its id>/`, its `session.sqlite` Cursor's blob store, its
+// `cursorDiskKV` holding the conversation's checkpoints by id, each as
+// `agentKv:blob:<id>`, and its `ItemTable` the session's manifest,
+// `agentHost:sessionManifest`, which names its latest root, and the model
+// its turns take, `agentHost:turnModel`; its `meta.json` the session's
+// folders and title. The SDK reads them through its own store interface,
+// LocalAgentStore, which is how it's told where they are: nothing here
+// decodes a blob.
+import { DatabaseSync } from 'node:sqlite';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { composeLocalAgentStore } from '@cursor/sdk';
+
+// The key of blob [id] in the store's cursorDiskKV.
+const blobKey = (id) => `agentKv:blob:${id}`;
+
+// The folder of session [id] among [sessions], as Grok made it; null for
+// none.
+export function sessionFolderOf(sessions, id) {
+  const folder = join(sessions, id);
+  return existsSync(join(folder, 'session.sqlite')) ? folder : null;
+}
+
+// What a session whose store holds no manifest yet throws, as a new
+// session's store is there before its manifest (S317's probe): no
+// conversation yet.
+export class NoManifest extends Error {}
+
+// The session in [folder] as it stands now: its id, its folder of work, its
+// title, the model its turns take, and a store the SDK reads it from,
+// closed by [close]. The store's file is opened afresh for each read, so
+// one Grok wrote anew reads as it is now. The blobs whose ids are
+// [withheld] read as none, as the kit's sanitizer asks which the
+// conversation's turns need (kit_store.mjs).
+export function openSession(folder, { withheld = new Set() } = {}) {
+  const db = new DatabaseSync(join(folder, 'session.sqlite'), { readOnly: true });
+  try {
+    const item = (key) =>
+      db.prepare('SELECT value FROM ItemTable WHERE key = ?').get(key)?.value;
+    const manifestText = item('agentHost:sessionManifest');
+    if (manifestText === undefined) {
+      throw new NoManifest(`${folder}/session.sqlite has no manifest yet`);
+    }
+    const manifest = JSON.parse(manifestText);
+    let turnModel = null;
+    try {
+      turnModel = JSON.parse(item('agentHost:turnModel') ?? 'null');
+    } catch {
+      // One cut short names no model.
+    }
+    let file = {};
+    try {
+      file = JSON.parse(readFileSync(join(folder, 'meta.json'), 'utf8'));
+    } catch {
+      // A session whose meta.json isn't written yet has no title.
+    }
+    const agent = {
+      agentId: manifest.sessionId,
+      cwd: file.workspacePaths?.[0] ?? '',
+      status: 'idle',
+      name: file.title,
+      createdAt: manifest.createdAtMs,
+      updatedAt: file.updatedAtMs ?? manifest.createdAtMs,
+      latestCheckpoint: {
+        schemaVersion: 1,
+        rootBlobId: manifest.latestRootBlobIdHex,
+      },
+      sdkMetadata: {},
+    };
+    const blob = db.prepare('SELECT value FROM cursorDiskKV WHERE key = ?');
+    const refused = (what) => async () => {
+      throw new Error(`Grok's store is read only here: ${what}`);
+    };
+    const store = composeLocalAgentStore({
+      agents: {
+        get: async ({ agentId }) => (agentId === agent.agentId ? agent : null),
+        list: async () => ({ items: [agent] }),
+        create: refused('agents.create'),
+        update: refused('agents.update'),
+        delete: refused('agents.delete'),
+      },
+      checkpoints: {
+        get: async ({ blobId }) => {
+          if (withheld.has(blobId)) return null;
+          const found = blob.get(blobKey(blobId));
+          if (!found) return null;
+          return typeof found.value === 'string'
+            ? new Uint8Array(Buffer.from(found.value, 'utf8'))
+            : new Uint8Array(found.value);
+        },
+        // Every blob's id, as the SDK reads a conversation's turns only
+        // through the ids it lists (S317's probe).
+        list: async () => ({ items: blobIdsOf(db) }),
+        create: refused('checkpoints.create'),
+        update: refused('checkpoints.update'),
+        delete: refused('checkpoints.delete'),
+      },
+      runs: {
+        get: async () => null,
+        list: async () => ({ items: [] }),
+        create: refused('runs.create'),
+        update: refused('runs.update'),
+        delete: refused('runs.delete'),
+      },
+      runEvents: {
+        append: refused('runEvents.append'),
+        list: async () => ({ items: [] }),
+        delete: refused('runEvents.delete'),
+      },
+    });
+    return {
+      id: agent.agentId,
+      cwd: agent.cwd,
+      title: file.title ?? null,
+      model: turnModel?.modelId ?? null,
+      store,
+      close: () => db.close(),
+    };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+// The ids of the blobs the store [db] holds, in order.
+export function blobIdsOf(db) {
+  return db
+    .prepare("SELECT key FROM cursorDiskKV WHERE key LIKE 'agentKv:blob:%' ORDER BY key")
+    .all()
+    .map((found) => found.key.slice(blobKey('').length));
+}

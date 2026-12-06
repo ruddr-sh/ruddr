@@ -526,6 +526,51 @@ String event(String line) {
   return jsonEncode(event);
 }
 
+/// A rest a mirror read (S317; TranscriptMirrors), as a kit keeps it: its
+/// session, state and times, when its messages went in, and what its agent
+/// kept then, each file as its mirror reads it: Grok's compactions, model
+/// and effort whole; of its `usage.json`, each turn's number, end, model,
+/// calls and input tokens. Nothing else of its session's, such as the
+/// folders it worked in, goes in.
+String rest(String line) {
+  final rest = jsonDecode(line) as Map<String, Object?>;
+  final files = (rest['files'] as Map? ?? const {}).cast<String, Object?>();
+  Object? json(Object? text) {
+    if (text is! String) return null;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  return jsonEncode({
+    ...rest,
+    'files': {
+      for (final MapEntry(:key, :value) in files.entries)
+        key: switch ((key, json(value))) {
+          ('usage.json', {'turns': final List turns}) => jsonEncode({
+            'turns': [
+              for (final turn in turns)
+                if (turn is Map)
+                  {
+                    for (final field in const [
+                      'turnNumber',
+                      'endedAt',
+                      'primaryModelId',
+                      'modelCalls',
+                      'inputTokens',
+                    ])
+                      if (turn.containsKey(field)) field: turn[field],
+                  },
+            ],
+          }),
+          _ => value,
+        },
+    },
+  });
+}
+
 /// A hook's input, as the hooks read it: its event, its tool, and its
 /// tool's input, which Allow?'s card and a question's decisions show; a
 /// session's start's session, transcript and source, which its labels
@@ -553,10 +598,7 @@ Map<String, Object?> hook(Object? input) {
 /// input's, so a text that two chunks split is hidden too, and each chunk
 /// keeps its length and its place.
 String terminal(String text, Map<String, String> hides) {
-  final sameLength = {
-    for (final MapEntry(:key, :value) in hides.entries)
-      key: _ofLength(value, utf8.encode(key).length),
-  };
+  final ofLength = sameLength(hides);
   final entries = [
     for (final line in const LineSplitter().convert(text))
       if (line.isNotEmpty) jsonDecode(line) as Map<String, Object?>,
@@ -568,7 +610,7 @@ String terminal(String text, Map<String, String> hides) {
       for (final entry in entries)
         if (entry[way] case final String bytes) ...base64.decode(bytes),
     ];
-    streams[way] = hiddenBytes(stream, sameLength);
+    streams[way] = hiddenBytes(stream, ofLength);
   }
   // Where each way's next chunk starts in its hidden stream.
   final at = {'out': 0, 'in': 0};
@@ -587,6 +629,14 @@ String terminal(String text, Map<String, String> hides) {
       })}\n',
   ].join();
 }
+
+/// [hides] with each stand-in made as many bytes as the text it stands
+/// for, in UTF-8, as a recording whose bytes keep their places takes them:
+/// a terminal's ([terminal]), a store's (`grok/kit_store.mjs`).
+Map<String, String> sameLength(Map<String, String> hides) => {
+  for (final MapEntry(:key, :value) in hides.entries)
+    key: _ofLength(value, utf8.encode(key).length),
+};
 
 /// [standIn]'s ASCII characters, repeated or cut to [length]: as many
 /// bytes as the text it stands for, in UTF-8.

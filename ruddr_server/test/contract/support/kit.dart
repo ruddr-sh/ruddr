@@ -270,9 +270,13 @@ final class Kit {
   ///
   /// A CLI that updates itself ([updatesItself]) runs only as [cli], the
   /// copy its live run made, in [home], the home it made, whose update it
-  /// checked just now: never the installed one, so the kit tier tells no
-  /// live run due for it.
-  String? installed({String? cli, String? home}) {
+  /// checked just now, exporting [env] besides, as Grok's updater's off:
+  /// never the installed one, so the kit tier tells no live run due for it.
+  String? installed({
+    String? cli,
+    String? home,
+    Map<String, String> env = const {},
+  }) {
     final owner = home ?? Platform.environment['HOME']!;
     final String first;
     if (versionCommand.first != program) {
@@ -297,6 +301,7 @@ final class Kit {
         'HOME=$owner',
         'PATH=${livePath(home: owner)}',
         'LANG=C.UTF-8',
+        for (final MapEntry(:key, :value) in env.entries) '$key=$value',
         ...command,
       ]);
     } on ProcessException {

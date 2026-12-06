@@ -92,6 +92,7 @@ import 'src/team/worktrees.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/session_starts.dart';
+import 'src/transcripts/transcript_mirrors.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/session_titles.dart';
@@ -1092,6 +1093,17 @@ Future<Serverpod> run(List<String> args) async {
     'Session starts',
     sessionStarts.close,
   );
+  // The transcripts the server writes itself, for an agent that writes
+  // none of its own as lines, following what it keeps of its session, as
+  // Grok's store (S317; grok/p2 B).
+  final mirrors = TranscriptMirrors(
+    gateway: gateway,
+    folder: '${thisMachine.dataFolder}/transcripts',
+    homes: thisMachine.homes,
+    log: (message) => stderr.writeln('mirrors: $message'),
+  )..start();
+  pod.experimental.shutdownTasks.addTask('Mirrors', mirrors.close);
+  agents.readMirror = mirrors.readNow;
   pod.experimental.shutdownTasks.addTask('Status lines', linesGone.cancel);
   transcripts.start();
   approvals.start();

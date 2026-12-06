@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are sixty-two of them.', () {
-      expect(fixtures.length, 62);
+        'then there are sixty-seven of them.', () {
+      expect(fixtures.length, 67);
     });
 
     test(
@@ -252,6 +252,28 @@ void main() {
           'tool_calls[].args.*',
           'content',
         };
+        // Grok's (S317): its reader's lines, from its store, what draws
+        // them, its words, its calls and its title, none of a call's
+        // result; and the server's own, each turn's end, with its tokens
+        // and model calls, and its context, its compactions and what it
+        // runs on.
+        const grok = {
+          'type',
+          'id',
+          'at',
+          'title',
+          'text',
+          'note',
+          'tool',
+          'args.*',
+          'grok',
+          'turn',
+          'sent',
+          'model',
+          'effort',
+          'tokens',
+          'calls',
+        };
         // The maps whose keys are values, as a patch's paths: each key
         // reads as `{}`.
         const keyed = {'payload.item.changes'};
@@ -300,6 +322,8 @@ void main() {
                         ? codex
                         : file.contains('/antigravity/')
                         ? antigravity
+                        : file.contains('/grok/')
+                        ? grok
                         : claude,
                     path,
                   ))

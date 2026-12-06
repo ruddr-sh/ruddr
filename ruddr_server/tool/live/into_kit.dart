@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_reader.dart';
 
 import '../../test/contract/support/kit.dart';
 import '../sanitize_recording.dart' as recording;
@@ -132,9 +133,11 @@ Future<List<String>> intoKit(
     }
     for (final (from, to) in const [
       ('screen-permission', 'screens/permission'),
+      ('screen-deny', 'screens/deny'),
       ('screen-question', 'screens/question'),
       ('screen-switch-model', 'screens/switch_model'),
       ('permission_keys', 'keys/permission'),
+      ('deny_keys', 'keys/deny'),
     ]) {
       final file = File('$session/$from.json');
       if (file.existsSync()) {
@@ -169,6 +172,36 @@ Future<List<String>> intoKit(
         'transcripts/permission.jsonl',
         lines(await File(asked.readAsStringSync().trim()).readAsLines()),
       );
+    }
+    // What an agent whose transcript the server writes kept of its
+    // sessions beside their conversations at each rest the server read
+    // (TranscriptMirrors), in order.
+    final rests = File('$session/rests.jsonl');
+    if (rests.existsSync()) {
+      await write(
+        'rests.jsonl',
+        [
+          for (final line in await rests.readAsLines())
+            if (line.isNotEmpty)
+              '${recording.rest(recording.hidden(line, hides))}\n',
+        ].join(),
+      );
+    }
+    // Its session's store at each phase's end, for an agent whose store
+    // the server follows (LiveAgent.history): each made a kit's by its
+    // reader's own kit_store.mjs, only the blobs its turns need, each
+    // hidden text a stand-in of its length.
+    final history = Directory('$session/history');
+    if (history.existsSync()) {
+      for (final store in history.listSync(recursive: true)) {
+        if (store is! File || !store.path.endsWith('/session.sqlite')) {
+          continue;
+        }
+        final from = store.parent.path;
+        final path = from.substring(session.length + 1);
+        await _kitStore(kind, from, '$run/$path', hides);
+        written.addAll(['$path/session.sqlite', '$path/meta.json']);
+      }
     }
   }
 
@@ -281,4 +314,35 @@ String _terminal(String folder, Map<String, String> hides) {
     events.add(marks[next++].$2);
   }
   return [for (final event in events) '${jsonEncode(event)}\n'].join();
+}
+
+/// The store a run kept in [from] made a kit's in [into], by the reader's
+/// own `kit_store.mjs` beside it, on its agent's own Node, as the reader
+/// runs: Grok's, of your Grok's home ([GrokReader.nodeOf]).
+///
+/// Throws [StateError] when there's no Node to run it on, or it fails.
+Future<void> _kitStore(
+  AgentKind kind,
+  String from,
+  String into,
+  Map<String, String> hides,
+) async {
+  if (kind != AgentKind.grok) {
+    throw StateError('no kit store of ${kind.name}\'s history');
+  }
+  final node = GrokReader.nodeOf('${Platform.environment['HOME']}/.grok');
+  if (node == null) {
+    throw StateError('Grok\'s own Node isn\'t in ~/.grok/runtime');
+  }
+  final script = '${File(GrokReader.scriptHere()).parent.path}/kit_store.mjs';
+  final ran = await Process.run(node, [
+    '--no-warnings',
+    script,
+    from,
+    into,
+    jsonEncode(recording.sameLength(hides)),
+  ]);
+  if (ran.exitCode != 0) {
+    throw StateError('kit_store.mjs $from: ${ran.stderr}'.trim());
+  }
 }

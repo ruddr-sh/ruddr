@@ -347,6 +347,37 @@ final class ApprovalService {
           break;
         case '':
           await gateway.keys(address, const ['enter']);
+        // Into its dialog's own box, which the reject's keys just opened, as
+        // Grok's takes your words (S317): the one input the server forces
+        // into a blocked agent, your own answer to its dialog, only once
+        // hc, asked again after those keys, shows that turn still blocked
+        // (SPEC §10, §15); hc's `if` takes no `blocked`, so that check is
+        // the guard. At that turn out of its block, the empty line skips
+        // the words, as the other agents' path does; a turn that moved on
+        // takes no key, since Enter would choose the next dialog's marked
+        // option.
+        case final words when program.dialogTakesWords:
+          final fresh = await gateway.get(address);
+          final sameTurn =
+              keys.turn == turn && fresh.turn == turn && _ours(fresh);
+          if (sameTurn && fresh.status?.state == 'blocked') {
+            await gateway.call('terminal.send', {
+              'terminal': address,
+              'text': words,
+              'force': true,
+            });
+          } else if (sameTurn) {
+            _log(
+              '$address: out of its block at turn $turn after its dialog\'s '
+              'keys, so its words were skipped',
+            );
+            await gateway.keys(address, const ['enter']);
+          } else {
+            _log(
+              '$address: the dialog of turn $turn moved on after its keys, '
+              'so its words were skipped, with no key',
+            );
+          }
         // hc refuses words to a program it reports blocked: they go once
         // its question has gone, as its hooks tell hc; else an empty line
         // skips it, with no reason, rather than leave it asking for one.

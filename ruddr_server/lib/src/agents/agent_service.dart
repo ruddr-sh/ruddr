@@ -6568,8 +6568,10 @@ final class AgentService {
     required String? body,
     required String? skills,
   }) {
+    final program = programOf(kind);
     final role =
-        (programOf(kind)?.takesRoleAsText ?? false) &&
+        ((program?.takesRoleAsText ?? false) ||
+                (program?.roleChangesAsText ?? false)) &&
             body != null &&
             body.trim().isNotEmpty
         ? body
@@ -6608,15 +6610,18 @@ final class AgentService {
 
   /// The hash a new session of [kind] keeps from its start, its role's body
   /// [body] and the [skills] it's taught as text: what it's held at its
-  /// start's ([_heldAtStart]), else, for an agent whose launch takes its
-  /// skills, theirs; null for neither.
+  /// start's ([_heldAtStart]); for an agent whose launch gives it both,
+  /// typed again once either changed (AgentProgram.roleChangesAsText), as
+  /// Grok's, what it would be typed of them ([_asText]); else, for an agent
+  /// whose launch takes its skills, theirs; null for neither.
   String? _hashAtStart(
     AgentKind kind, {
     required String? body,
     required String? skills,
-  }) =>
-      _heldAtStart(kind, body: body, skills: skills)?.hash ??
-      (skills == null ? null : TaughtSkills.hashOf(skills));
+  }) => (programOf(kind)?.roleChangesAsText ?? false)
+      ? _asText(kind, body: body, skills: skills)?.hash
+      : _heldAtStart(kind, body: body, skills: skills)?.hash ??
+            (skills == null ? null : TaughtSkills.hashOf(skills));
 
   /// What [chat]'s new session is given as its first message, ahead of what
   /// else is held for it ([_heldAtStart]), starting a new session, as
@@ -7770,6 +7775,13 @@ final class AgentService {
     RunsOn pick,
   )?
   typePick;
+
+  /// Reads at once what the agent in hc terminal `agentId` keeps of its
+  /// session, for an agent whose transcript the server writes itself
+  /// (AgentProgram.mirror; TranscriptMirrors.readNow), as a pick typed at
+  /// its rest brings it no rest of hc's (S317's probe). Set where the
+  /// server writes them; with none, nothing is read.
+  void Function(String agentId)? readMirror;
 
   /// Types chat [chatId]'s pick for [attempt], its ask [ask], into
   /// [terminal] (S168), and asks what came of it.
@@ -9369,6 +9381,7 @@ final class AgentService {
       model: pick?.model ?? chat.model,
       effort: pick?.effort ?? chat.effort,
       permissionMode: chat.permissionMode,
+      picked: pick != null,
       session: session,
       cwd: chat.cwd,
       instructions: body,

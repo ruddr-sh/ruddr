@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:serverpod/serverpod.dart' show Uuid;
+
 import '../generated/protocol.dart';
 import '../machine/login_shell.dart';
 import '../machine/this_machine.dart';
@@ -47,6 +49,12 @@ final class LaunchRecipe {
   /// path is, a link to its new one.
   /// An [effort] of a model that takes none ([noEffort]) names none, as no
   /// [effort] does (S324).
+  /// A resume on a pick that waited ([picked], S85) names it; one as it ran
+  /// names no more than its program needs to come back as it ran. A fresh
+  /// launch of an agent whose launch names its new session
+  /// (AgentProgram.picksSession) starts [newSession], else a new id of
+  /// the recipe's, which the agent's session is from then
+  /// (AgentProgram.sessionIn).
   /// Its terminal is labelled with the recipe's [version] (§8.6), and with
   /// [cliVersion], the version of its program installed as it launches,
   /// when known (S147; [cliLabel]).
@@ -76,7 +84,9 @@ final class LaunchRecipe {
     String? model,
     String? effort,
     String? permissionMode,
+    bool picked = false,
     String? session,
+    String? newSession,
     String? cwd,
     String? instructions,
     String? token,
@@ -98,7 +108,11 @@ final class LaunchRecipe {
       model: model,
       effort: effort == noEffort ? null : effort,
       permissionMode: permissionMode,
+      picked: picked,
       session: session,
+      newSession: session == null && agent.picksSession
+          ? newSession ?? const Uuid().v4()
+          : null,
       cwd: cwd,
       instructions: instructions,
       quiet: quiet,
@@ -319,9 +333,9 @@ final class LaunchRecipe {
       (model: null, effort: null, permissionMode: null);
 
   /// The session a launch of [kind] resumed, as [argv], its command line as
-  /// hc keeps it, names it (S314; AgentProgram.resumedIn): Claude's
-  /// `--resume`, Codex's `resume`, Antigravity's `--conversation`. Null for
-  /// a fresh launch's, and for a kind the server doesn't know.
+  /// hc keeps it, names it (S314; AgentProgram.resumedIn): Claude's and
+  /// Grok's `--resume`, Codex's `resume`, Antigravity's `--conversation`.
+  /// Null for a fresh launch's, and for a kind the server doesn't know.
   static String? resumedIn(AgentKind kind, List<String> argv) =>
       programOf(kind)?.resumedIn(argv);
 

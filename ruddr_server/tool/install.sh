@@ -22,16 +22,16 @@
 # ruddr_client/lib/local_server.dart): ruddr in $XDG_DATA_HOME when that's an
 # absolute path, else in ~/.local/share. The database there, ruddr.db,
 # outlives every reinstall. Beside it go the bundle's server, bundle/, and its
-# config/, migrations/ and hooks/. An install stages all four in
-# build.new/ first; only once they're all there does it stop the service,
-# swap them in and start it, so the service never runs a half-new set. What it
-# replaces, the four parts, the agents' CLI and the unit, waits in
-# build.old/ until the new server has started, with cursor/, Cursor's
-# reader, which an earlier release installed and none ships since Cursor
-# went (S316): the CLI goes in with the
-# parts, so the new server finds it as it starts (S267), and a swap or a
-# start that fails puts it all back, takes away what the install added where
-# there was none, and starts the old server again.
+# config/, migrations/, hooks/ and grok/, Grok's reader (S317). An install
+# stages all five in build.new/ first; only once they're all there does it
+# stop the service, swap them in and start it, so the service never runs a
+# half-new set. What it replaces, the five parts, the agents' CLI and the
+# unit, waits in build.old/ until the new server has started, with cursor/,
+# Cursor's reader, which an earlier release installed and none ships since
+# Cursor went (S316): the CLI goes in with the parts, so the new server
+# finds it as it starts (S267), and a swap or a start that fails puts it all
+# back, takes away what the install added where there was none, and starts
+# the old server again.
 # An install cut short, killed or with the machine down, is taken up by the
 # next one, which first puts back the whole set the cut one replaced, and
 # starts it. Only once the new server runs do the uninstall.sh and
@@ -102,7 +102,7 @@ stage=$service_dir/build.new
 old=$service_dir/build.old
 unpacked=$service_dir/archive.new
 record=$service_dir/roles.shipped
-parts="bundle config migrations hooks"
+parts="bundle config migrations hooks grok"
 # The parts an earlier release installed and this one doesn't ship: the swap
 # sets each aside in build.old/ with the rest, so it goes once the new server
 # starts, and comes back with them when it doesn't.

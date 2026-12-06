@@ -297,6 +297,16 @@ dart test
 
 Tests take free ports, never 8080 to 8082 or 8740 to 8742.
 
+The tests of Grok's reader (`test/grok`) read Grok's sessions through
+Cursor's own SDK, by the Node reader beside the server (`grok/reader.mjs`,
+S317). `tool/grok_sdk.sh` installs the SDK beside it, as `dart pub get`
+gets the server's packages: what `grok/package-lock.json` locks, with `npm
+ci`, into `grok/node_modules`, once until the lock changes, with the npm on
+your PATH or nvm's newest. `tool/test_server.sh` runs it too. Without it
+those tests fail, naming it. They run the reader on Grok's own Node, the
+newest runtime's in your `~/.grok`; where there's none they fail too, never
+skip.
+
 A test that starts the server as a process, here or in the app's
 `--tags server` tests, runs one executable, which `tool/test_server.sh`
 builds with `dart build cli` into `.dart_tool/test_server/`. The build is

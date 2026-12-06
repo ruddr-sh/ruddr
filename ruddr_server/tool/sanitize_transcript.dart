@@ -6,7 +6,7 @@
 // CLAUDE.md, memory, the prompt snapshot, account ids, Codex's injected
 // context, the classifier's context.
 //
-//   dart run tool/sanitize_transcript.dart <claude|codex|antigravity> <in.jsonl> <out.jsonl>
+//   dart run tool/sanitize_transcript.dart <claude|codex|antigravity|grok> <in.jsonl> <out.jsonl>
 //
 // Run it on probe sessions only, never on the owner's own transcripts.
 import 'dart:convert';
@@ -242,6 +242,24 @@ const antigravityClassified = {
   'created_at',
 };
 
+/// The fields the Grok adapter reads of its reader's line to draw it
+/// (S317; GrokAdapter, `grok/transcript_lines.mjs`): its words, a call's
+/// tool and arguments, its title.
+const grokDrawn = {
+  'type',
+  'id',
+  'at',
+  'title',
+  'text',
+  'note',
+  'tool',
+  'args.*',
+};
+
+/// The fields the Grok adapter reads of its reader's line it draws nothing
+/// of, as the store's model alone: its kind and its place.
+const grokClassified = {'type', 'id', 'at'};
+
 /// The fields the Codex adapter reads to skip a line.
 const codexClassified = {
   'timestamp',
@@ -255,7 +273,7 @@ Future<void> main(List<String> args) async {
   if (args.length != 3) {
     stderr.writeln(
       'usage: dart run tool/sanitize_transcript.dart '
-      '<claude|codex|antigravity> <in.jsonl> <out.jsonl>',
+      '<claude|codex|antigravity|grok> <in.jsonl> <out.jsonl>',
     );
     exit(64);
   }
@@ -274,6 +292,16 @@ Future<void> main(List<String> args) async {
 String sanitizeLine(AgentKind kind, String line) {
   final json = jsonObject(line);
   if (json == null) return '{}';
+  if (kind == AgentKind.grok) {
+    // The server's own lines (GrokMirror) hold only what draws them.
+    if (json.containsKey('grok')) return jsonEncode(json);
+    return jsonEncode(
+      project(
+        json,
+        adapterFor(kind).parse(line) is Skipped ? grokClassified : grokDrawn,
+      ),
+    );
+  }
   if (kind == AgentKind.antigravity) {
     return jsonEncode(
       project(json, switch (adapterFor(kind).parse(line)) {

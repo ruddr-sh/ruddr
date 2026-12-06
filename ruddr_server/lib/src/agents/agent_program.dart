@@ -9,6 +9,7 @@ import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
+import '../transcripts/transcript_mirror.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
 import 'outside_sessions.dart';
@@ -113,6 +114,18 @@ abstract base class AgentProgram {
   /// that runs it (LaunchRecipe.forAgent).
   List<String> launchArgv(LaunchAsked asked);
 
+  /// Whether its launch names the new session it starts, which the server
+  /// picks for it ([LaunchAsked.newSession]), as Grok's `-s` does (S317).
+  /// Else the agent picks its own.
+  bool get picksSession => false;
+
+  /// The session [argv], its command line as hc keeps it, starts or
+  /// resumes, where it names it: Grok's `-s` or `--resume` (S317), which
+  /// the server labels its terminal with as its hooks would
+  /// (TranscriptMirrors); null for one that names none, as an agent's whose
+  /// hooks tell its session.
+  ({String id, bool resumed})? sessionIn(List<String> argv) => null;
+
   /// What its launch's environment adds for what its role leaves out
   /// ([leftOut]), beside Ruddr's own variables.
   Map<String, String> launchEnv(LeftOut leftOut) => const {};
@@ -129,8 +142,8 @@ abstract base class AgentProgram {
   );
 
   /// The word its command line names the session it resumes after, as
-  /// [launchArgv] writes it: Claude's `--resume`, Codex's `resume`,
-  /// Antigravity's `--conversation`.
+  /// [launchArgv] writes it: Claude's and Grok's `--resume`, Codex's
+  /// `resume`, Antigravity's `--conversation`.
   String get resumeWord;
 
   /// The session a launch resumed, as [argv], its command line as hc keeps
@@ -177,6 +190,14 @@ abstract base class AgentProgram {
   /// its own at launch (S259); Claude's and Codex's launches give it them.
   bool get takesRoleAsText => false;
 
+  /// Whether its launch gives it its role and Ruddr's skills
+  /// ([takesSkillsAsText]) in its own instructions, which a resume keeps as
+  /// its session began, so a role or skills that changed since go in as
+  /// text, one message of both, as Grok's do (S317; other-agents.md,
+  /// *Grok's role is its launch's `--rules`*); Antigravity's go as text from
+  /// its first message on ([takesRoleAsText]).
+  bool get roleChangesAsText => false;
+
   /// Whether its transcript ends every call it starts, with the call's
   /// result or its turn's end, as Claude's and Codex's do; not
   /// Antigravity's, which writes neither for a call you deny on its dialog
@@ -215,6 +236,14 @@ abstract base class AgentProgram {
   /// The reader of the commands it left running in the background, as its
   /// transcript at [path] tells (S58; BackgroundReader).
   BackgroundReader backgroundReaderOf(String path);
+
+  /// How the server writes its transcript itself, for an agent that writes
+  /// none of its own conversation as lines, as Grok's (S317; grok/p2 B):
+  /// following what the agent keeps of its session, and at each rest hc
+  /// reports what it keeps beside it (TranscriptMirrors), into a file of
+  /// the server's own that its session is labelled with. Null for an agent
+  /// whose own transcript is read.
+  TranscriptMirror? get mirror => null;
 
   /// Whether its compaction lines mark what started them, its own
   /// (`auto`) or a `/compact` (`manual`), as Claude's do: one that marks
@@ -311,6 +340,29 @@ abstract base class AgentProgram {
     required String screen,
     String? reason,
   }) => null;
+
+  /// Whether the words of its dialog's answer ([dialogAnswer]) go into the
+  /// dialog itself while it still asks, typed past hc's block, as Grok's
+  /// reject takes your words in its own box (S317's probe); else they go
+  /// once hc reports it out of its block, at the question it asks then, as
+  /// Antigravity's.
+  bool get dialogTakesWords => false;
+
+  /// What its own dialog asks, for its card, as [words], those it reports
+  /// to hc while it's blocked on it, name it: the tool, and what it asks
+  /// to run or change; null for words that name no tool, whose card shows
+  /// them as they are. Claude's and Antigravity's say
+  /// `approve <tool>: <what>` (S259).
+  ({String tool, String summary})? dialogAskIn(String words) =>
+      switch (_approve.firstMatch(words)) {
+        final match? => (tool: match[1]!, summary: match[2]!),
+        null => null,
+      };
+
+  static final _approve = RegExp(
+    r'^approve ([^:]+):\s*(.*)$',
+    caseSensitive: false,
+  );
 
   /// The state hc reports its agent in while its permission hook holds an
   /// ask on Allow?'s card (S31): Claude's `blocked`, as it shows its
@@ -568,16 +620,22 @@ abstract interface class LostEnter {
 typedef PickStep = ({String command, bool modelAlone, bool unlessNamed});
 
 /// What a launch asks of an agent's program (LaunchRecipe.forAgent): the
-/// hooks' folder, its model, effort and permission mode, the session it
-/// resumes in [cwd], its role's [instructions], whether it runs [quiet],
-/// the skills' text for an agent with no plugins ([skillsText]), what its
-/// role leaves out, and the hooks' settings as read from their file.
+/// hooks' folder, its model, effort and permission mode, whether a resume
+/// comes back on a pick ([picked]) rather than as it ran, the session it
+/// resumes in [cwd], or the new one it starts, which the server picked
+/// for an agent whose launch names it ([newSession];
+/// AgentProgram.picksSession), its role's [instructions], whether it runs
+/// [quiet], the skills' text for an agent with no plugins ([skillsText]),
+/// what its role leaves out, and the hooks' settings as read from their
+/// file.
 typedef LaunchAsked = ({
   String hooksDirectory,
   String? model,
   String? effort,
   String? permissionMode,
+  bool picked,
   String? session,
+  String? newSession,
   String? cwd,
   String? instructions,
   bool quiet,

@@ -20,6 +20,7 @@ const transcriptFormats = {
   'claude-code',
   'codex-rollout',
   'antigravity-steps',
+  'grok-lines',
 };
 
 /// What [lines], a transcript in [format], hold.
@@ -37,6 +38,8 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
   var turnEnds = 0;
   final words = <String>[];
   final calls = <String>[];
+  // Grok's words by their lines' ids, a line given again as it grew.
+  final grokWords = <String, String>{};
   for (final line in lines) {
     final json = _object(line);
     if (json == null) continue;
@@ -112,9 +115,29 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
         for (var k = 0; k < called.length; k++) {
           calls.add('agy-call:${step + 1 + k}');
         }
+      // The transcript the server writes as it follows Grok's store (S317):
+      // a turn's end the server's line; its words its reader's, each by its
+      // id, as it is last; its calls each by its line's id.
+      case ('grok-lines', {'grok': 'turn'}):
+        turnEnds++;
+      case (
+        'grok-lines',
+        {
+          'type': 'assistantText',
+          'id': final String id,
+          'text': final String text,
+        },
+      ):
+        if (text.trim().isNotEmpty) grokWords[id] = text;
+      case ('grok-lines', {'type': 'toolCall', 'id': final String id}):
+        if (!calls.contains(id)) calls.add(id);
     }
   }
-  return (turnEnds: turnEnds, words: words, calls: calls);
+  return (
+    turnEnds: turnEnds,
+    words: [...words, ...grokWords.values],
+    calls: calls,
+  );
 }
 
 /// What a transcript holds of the commands its agent's shell tool asked to

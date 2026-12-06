@@ -1,0 +1,16 @@
+{
+  "name": "ruddr-grok-reader",
+  "private": true,
+  "description": "Grok's conversation, read from its session's store through Cursor's SDK, as Ruddr's transcript lines (S317, from S186's Cursor reader).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "ruddr-grok-reader": "reader.mjs"
+  },
+  "dependencies": {
+    "@cursor/sdk": "1.4.2",
+    "zod": "4.6.7"
+  }
+}

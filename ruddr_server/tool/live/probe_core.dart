@@ -174,11 +174,19 @@ final class ProbeCore {
   Future<String> screenText(String terminal) async =>
       HcScreen.fromJson(await read(terminal)).text;
 
-  Future<void> send(String terminal, String text) => hc.call(
-    'terminal.send',
-    {'terminal': terminal, 'text': text},
-    timeout: const Duration(seconds: 60),
-  );
+  /// Sends [text] to [terminal], as the server sends a message; with
+  /// [force], into a terminal hc holds blocked too, as the server types
+  /// your words into an agent's own dialog (AgentProgram.dialogTakesWords).
+  Future<void> send(String terminal, String text, {bool force = false}) =>
+      hc.call(
+        'terminal.send',
+        {
+          'terminal': terminal,
+          'text': text,
+          if (force) 'force': true,
+        },
+        timeout: const Duration(seconds: 60),
+      );
 
   Future<void> keys(String terminal, List<String> keys) =>
       hc.call('terminal.keys', {'terminal': terminal, 'keys': keys});

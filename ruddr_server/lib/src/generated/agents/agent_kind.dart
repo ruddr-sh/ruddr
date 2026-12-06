@@ -17,6 +17,7 @@ enum AgentKind implements _is.SerializableModel {
   claude,
   codex,
   antigravity,
+  grok,
   unknown;
 
   static AgentKind fromJson(String name) {
@@ -27,6 +28,8 @@ enum AgentKind implements _is.SerializableModel {
         return AgentKind.codex;
       case 'antigravity':
         return AgentKind.antigravity;
+      case 'grok':
+        return AgentKind.grok;
       case 'unknown':
         return AgentKind.unknown;
       default:

@@ -20,8 +20,10 @@ import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
 import 'package:test/test.dart';
 
+import '../../../tool/live/into_kit.dart' show sessionPhases;
 import '../../../tool/recordings_hold.dart';
 import '../../agents/support/fleet_shows.dart';
 import '../../approvals/support/approval_world.dart';
@@ -91,6 +93,13 @@ void contract(Kit kit) {
   /// The model lists the server reads: its own config's, and the agent's
   /// own list, as recorded.
   ModelLists models() => ModelLists(path: 'config/models.yaml', reads: reads);
+
+  /// Why a check of the agent's pick is skipped while the server lists
+  /// none of its models, as a pick names one of them: Grok's, which S318
+  /// lists (S317).
+  final unlisted = (models().current[kit.kind]?.models ?? const []).isEmpty
+      ? 'Ruddr lists none of its models yet (S318)'
+      : null;
 
   /// Whether the agent blocks while it asks your permission, as Claude does,
   /// rather than working on while its hook waits, as Codex does
@@ -185,6 +194,56 @@ void contract(Kit kit) {
     },
     // Its launch's first turn.
     skip: kit.skipOf('words', needs: const ['launch']),
+  );
+
+  group(
+    'Given the agent\'s recorded rests, what it kept of each session beside '
+    'its conversation at each rest hc reported,',
+    () {
+      late List<String> written;
+      late List<String> kept;
+
+      setUpAll(() {
+        final mirror = programOf(kit.kind)!.mirror!;
+        final sessions = <String, List<String>>{};
+        for (final line in kit.lines('rests.jsonl')) {
+          final json = jsonDecode(line) as Map<String, Object?>;
+          final session = json['session']! as String;
+          final lines = sessions[session] ??= [];
+          lines.addAll(
+            mirror.linesFor(
+              session,
+              written: lines,
+              rest: MirrorRest.fromJson(json)!,
+            ),
+          );
+        }
+        written = [for (final lines in sessions.values) ...lines];
+        kept = [
+          for (final phase in [...sessionPhases, 'permission'])
+            if (kit.holds('transcripts/$phase.jsonl'))
+              for (final line in kit.lines('transcripts/$phase.jsonl'))
+                if (jsonDecode(line) case {'grok': _}) line,
+        ];
+      });
+
+      test(
+        'when the server\'s mirror reads each in turn, '
+        'then it writes the lines of its own its kit\'s transcripts hold, '
+        'line for line, in order.',
+        () {
+          expect(written, allOf(equals(kept), isNotEmpty));
+        },
+      );
+    },
+    // What it keeps beside its conversation, read at each rest, with its
+    // words' transcripts: an agent whose transcript the server writes
+    // (AgentProgram.mirror).
+    skip:
+        kit.skipOf('words', needs: const ['launch']) ??
+        (programOf(kit.kind)?.mirror == null
+            ? 'the agent writes its own transcript'
+            : null),
   );
 
   test(
@@ -596,17 +655,32 @@ void contract(Kit kit) {
 
       /// [argv], a command line the server had hc run in [folder], with the
       /// recorded run's folder and session, [recorded]'s, in place of the
-      /// replay's.
+      /// replay's: for an agent whose launch names its new session, the
+      /// one the server picked for it (AgentProgram.picksSession) as the
+      /// recorded one.
       List<String> normalized(
         List<String> argv,
         String folder,
         Map<String, Object?> recorded,
-      ) => [
-        for (final word in argv)
-          word
-              .replaceAll(folder, '${recorded['cwd']}')
-              .replaceAll(replaySession, '${recorded['session']}'),
-      ];
+      ) {
+        final program = programOf(kit.kind)!;
+        final picked = program.sessionIn(argv);
+        final ran = program.sessionIn([
+          for (final word in recorded['argv']! as List) '$word',
+        ]);
+        return [
+          for (final word in argv)
+            if (picked != null &&
+                ran != null &&
+                !picked.resumed &&
+                word == picked.id)
+              ran.id
+            else
+              word
+                  .replaceAll(folder, '${recorded['cwd']}')
+                  .replaceAll(replaySession, '${recorded['session']}'),
+        ];
+      }
 
       group(
         'Given the agent\'s recorded launch, its model, effort and role, '
@@ -863,7 +937,7 @@ void contract(Kit kit) {
             });
           });
         },
-        skip: kit.skipOf('pick', needs: const ['launch']),
+        skip: kit.skipOf('pick', needs: const ['launch']) ?? unlisted,
       );
 
       group(
@@ -923,7 +997,9 @@ void contract(Kit kit) {
             });
           });
         },
-        skip: kit.skipOf('resume', needs: const ['launch']),
+        skip:
+            kit.skipOf('resume', needs: const ['launch']) ??
+            (kit.skipOf('pick') == null ? unlisted : null),
       );
 
       group(
@@ -1330,32 +1406,22 @@ void contract(Kit kit) {
               });
 
               test(
-                'then its card names the tool and the command it asked.',
+                'then its card names the tool and the command it asked, '
+                'as its words to hc name them.',
                 () {
-                  final asked =
-                      RegExp(
-                        r'^approve ([^:]+):\s*(.*)$',
-                        caseSensitive: false,
-                      ).firstMatch(
-                        [
-                          for (final line in kit.lines(
-                            'events/permission.jsonl',
-                          ))
-                            if (jsonDecode(line)
-                                case final Map<String, Object?> event
-                                when _blocks(event))
-                              ((event['data']! as Map)['status']! as Map)['msg']
-                                  as String,
-                        ].first,
-                      );
+                  final words = [
+                    for (final line in kit.lines('events/permission.jsonl'))
+                      if (jsonDecode(line) case final Map<String, Object?> event
+                          when _blocks(event))
+                        ((event['data']! as Map)['status']! as Map)['msg']
+                            as String,
+                  ].first;
+
+                  final (tool, summary) = _dialogAsk(words);
 
                   expect(
                     (card.kind, card.tool, card.summary),
-                    (
-                      ApprovalKind.dialog,
-                      asked?[1],
-                      asked?[2],
-                    ),
+                    (ApprovalKind.dialog, tool, summary),
                   );
                 },
               );
@@ -1378,6 +1444,89 @@ void contract(Kit kit) {
             (kit.way('allow') == 'dialog'
                 ? null
                 : 'its kit asks no dialog of its own as a card'),
+      );
+
+      // An agent whose own dialog takes a deny's words in its own box,
+      // typed past hc's block (AgentProgram.dialogTakesWords), as Grok's:
+      // the keys and words its live run gave it, its file not written and
+      // its turn gone on with them.
+      group(
+        'Given a watched chat of the agent, whose dialog takes a deny\'s words, and its recorded turn that asked to run a second command,',
+        () {
+          late ApprovalWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await ApprovalWorld.start(builder);
+            agent = await world.launch(kind: kit.kind);
+          });
+
+          group(
+            'when its screen and its block play, and you deny its card with your words,',
+            () {
+              late List<String> pressed;
+              late List<Map<String, Object?>> sent;
+
+              setUpAll(() async {
+                player.screen(world.terminals, agent.id, 'screens/deny.json');
+                player.events(
+                  world.terminals,
+                  agent.id,
+                  'events/deny.jsonl',
+                  through: _blocks,
+                );
+                await until(
+                  () => world.pendingIds(agent.id).isNotEmpty,
+                  what: 'its card',
+                );
+                final card =
+                    world.agents.agents[agent.id]!.pendingApprovals.single;
+                await world.approvals.answer(
+                  card.id,
+                  allow: false,
+                  reason: deniedWith,
+                );
+                pressed = [...world.terminals.pressed];
+                sent = [
+                  for (final (method, params) in world.core.calls)
+                    if (method == 'terminal.send' &&
+                        params['terminal'] == agent.id)
+                      params,
+                ];
+              });
+
+              test(
+                'then the keys its run pressed reach its terminal, in one press.',
+                () {
+                  expect(pressed, [
+                    '${agent.id} '
+                        '${(kit.json('keys/deny.json')['keys']! as List).join(' ')}',
+                  ]);
+                },
+              );
+
+              test(
+                'then your words go into its dialog as its run typed them, '
+                'past its block.',
+                () {
+                  expect(sent, [
+                    {
+                      'terminal': agent.id,
+                      'text': kit.json('keys/deny.json')['words'],
+                      'force': true,
+                    },
+                  ]);
+                },
+              );
+            },
+          );
+        },
+        skip:
+            kit.skipOf('allow') ??
+            (kit.way('allow') == 'dialog' &&
+                    programOf(kit.kind)!.dialogTakesWords
+                ? null
+                : 'its kit\'s dialog takes no words of a deny in its own box'),
       );
 
       group(
@@ -1738,3 +1887,22 @@ bool _blocks(Map<String, Object?> event) => switch (event) {
     true,
   _ => false,
 };
+
+/// What a dialog's [words], those its agent reported to hc while it asked,
+/// name of its ask, read as its recordings say them:
+/// `approve <tool>: <what>`, Claude's and Antigravity's;
+/// `Allow <tool> to <what>?`, Grok's to change a file; else no tool, its
+/// words whole, as its card shows them.
+(String, String) _dialogAsk(String words) {
+  if (RegExp(
+        r'^approve ([^:]+):\s*(.*)$',
+        caseSensitive: false,
+      ).firstMatch(words)
+      case final match?) {
+    return (match[1]!, match[2]!);
+  }
+  if (RegExp(r'^Allow (\S+) to (.+)\?$').firstMatch(words) case final match?) {
+    return (match[1]!, match[2]!);
+  }
+  return ('?', words);
+}

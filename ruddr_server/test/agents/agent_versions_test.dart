@@ -17,7 +17,7 @@ import '../transcripts/support/fixtures.dart';
 /// was first read as it is.
 void main() {
   group(
-    'Given claude printing "2.1.330 (Claude Code)", codex printing "codex-cli 0.169.0" and agy printing "1.5.15",',
+    'Given claude printing "2.1.330 (Claude Code)", codex printing "codex-cli 0.169.0", agy printing "1.5.15" and no grok installed,',
     () {
       late InstalledPrograms programs;
 
@@ -26,6 +26,7 @@ void main() {
           claude: '2.1.330 (Claude Code)',
           codex: 'codex-cli 0.169.0',
           antigravity: '1.5.15',
+          grok: null,
         );
       });
 
@@ -73,6 +74,7 @@ void main() {
             'claude --version',
             'codex --version',
             'agy --version',
+            'grok --version',
           ]);
         });
       });

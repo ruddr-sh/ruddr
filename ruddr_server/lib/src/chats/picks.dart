@@ -172,6 +172,9 @@ final class Picks {
     final waited = Stopwatch()..start();
     while (true) {
       if (took()) return _Typed.took;
+      // What an agent whose transcript the server writes keeps of its
+      // session, read again, as hc tells no rest after a pick (S317).
+      agents.readMirror?.call(agentId);
       if (!_live(chatId) || waited.elapsed >= takeWithin) {
         return _Typed.refused;
       }

@@ -70,19 +70,18 @@ List<ApprovalRequest> approvalsOf(
   final from = dialogFrom(terminal, dialogAfter);
   if (from == null || now.isBefore(from)) return const [];
   final status = terminal.status!;
-  // Its words, `approve <tool>: <what>`, as Claude's say them,
-  // or `Approve …`, as Antigravity's own say them (S259).
-  final action = RegExp(
-    r'^approve ([^:]+):\s*(.*)$',
-    caseSensitive: false,
-  ).firstMatch(status.msg ?? '');
+  // What its words name of its ask, as its program reads them
+  // (AgentProgram.dialogAskIn).
+  final asked = programLabelled(
+    terminal.labels,
+  )?.dialogAskIn(status.msg ?? '');
   return [
     ApprovalRequest(
       id: dialogId(terminal.address, terminal.turn),
       agentId: terminal.address,
       kind: ApprovalKind.dialog,
-      tool: action?[1] ?? '?',
-      summary: action?[2] ?? status.msg ?? '',
+      tool: asked?.tool ?? '?',
+      summary: asked?.summary ?? status.msg ?? '',
       requestedAt: _at(terminal.statusMs ?? terminal.createdMs),
     ),
   ];

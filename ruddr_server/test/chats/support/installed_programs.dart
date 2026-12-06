@@ -1,20 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// What `claude --version`, `codex --version` and `agy --version` print as
-/// a test sets them (S147, S259), each run as hc's login shell would run
-/// it: [claude], [codex] and [antigravity], or, for null, a program the
-/// shell can't find.
+/// What `claude --version`, `codex --version`, `agy --version` and
+/// `grok --version` print as a test sets them (S147, S259), each run as
+/// hc's login shell would run it: [claude], [codex], [antigravity] and
+/// [grok], or, for null, a program the shell can't find.
 final class InstalledPrograms {
   InstalledPrograms({
     required this.claude,
     required this.codex,
     this.antigravity,
+    this.grok,
   });
 
   String? claude;
   String? codex;
   String? antigravity;
+  String? grok;
 
   /// Each command asked, in order, as `claude --version`.
   final asked = <String>[];
@@ -25,6 +27,7 @@ final class InstalledPrograms {
       'claude' => claude,
       'codex' => codex,
       'agy' => antigravity,
+      'grok' => grok,
       _ => null,
     };
     return printed == null
