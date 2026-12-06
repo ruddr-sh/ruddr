@@ -86,7 +86,8 @@ final class DecisionWorld {
   /// its [terminals], with the data
   /// [directory] a first one left, it is a server started again (S154).
   /// Each read of a chat's recorded lines waits for [recordedLinesWait],
-  /// given that chat's id, first, when given.
+  /// given that chat's id, first, when given. Each agent's home is in
+  /// [homes], none without.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -117,6 +118,7 @@ final class DecisionWorld {
     String? wslDistro,
     Future<void>? Function(int chatId)? tailPace,
     RowReads? reads,
+    Map<AgentKind, String> homes = const {},
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -142,6 +144,7 @@ final class DecisionWorld {
       maps: maps,
       tailPace: tailPace,
       reads: reads,
+      homes: homes,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call(chatId);
         return [

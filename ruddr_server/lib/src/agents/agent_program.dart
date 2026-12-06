@@ -488,6 +488,13 @@ abstract base class AgentProgram {
   /// "Run `claude` in a terminal and type `/login`".
   String get loginHow;
 
+  /// Whether its terminal, its login refused, stays at its own sign-in
+  /// once its login works again, as Grok's does (S318's probe): its try
+  /// relaunches it on its session, as a switch of subscriptions does
+  /// (S204), and types nothing into its sign-in. False for one whose
+  /// stopped turn takes "Continue where you stopped." as it is.
+  bool get staysAtSignIn => false;
+
   // 10. Its sessions' titles.
 
   /// The index it keeps its sessions' titles in beside them, under its

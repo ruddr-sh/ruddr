@@ -1,3 +1,4 @@
+import '../agents/versioned_commands.dart';
 import '../generated/protocol.dart';
 
 /// Codex's built-in commands (S230; shortcuts.md, Each agent lists its
@@ -143,47 +144,19 @@ abstract final class CodexSlashCommands {
     },
   };
 
+  /// Both, by version, as the agents' shared piece reads them.
+  static const _commands = VersionedCommands(
+    byVersion: byVersion,
+    kept: keptByVersion,
+  );
+
   /// The version of [byVersion] a Codex on [version] takes: the newest not
   /// newer than it, else the oldest.
-  static String listedFor(String? version) {
-    final listed = byVersion.keys.toList()..sort(compareVersions);
-    if (version == null) return listed.last;
-    String? taken;
-    for (final each in listed) {
-      if (compareVersions(each, version) <= 0) taken = each;
-    }
-    return taken ?? listed.first;
-  }
+  static String listedFor(String? version) => _commands.listedFor(version);
 
   /// The built-in commands of a Codex on [version], as shortcuts.
-  static List<AgentShortcut> of(String? version) => [
-    for (final (name, description) in byVersion[listedFor(version)]!)
-      AgentShortcut(
-        kind: ShortcutKind.command,
-        name: name,
-        description: description,
-        source: ShortcutSource.agent,
-      ),
-  ];
+  static List<AgentShortcut> of(String? version) => _commands.of(version);
 
   /// What a Codex on [version] keeps.
-  static Set<String> keptFor(String? version) =>
-      keptByVersion[listedFor(version)] ?? const {};
-
-  /// [a] against [b], versions as `0.169.0` writes them, part by part, a
-  /// part that isn't a number read as 0.
-  static int compareVersions(String a, String b) {
-    List<int> parts(String version) => [
-      for (final part in version.split(RegExp(r'[.\-+]')))
-        int.tryParse(part) ?? 0,
-    ];
-    final (x, y) = (parts(a), parts(b));
-    for (var i = 0; i < x.length || i < y.length; i++) {
-      final order = (i < x.length ? x[i] : 0).compareTo(
-        i < y.length ? y[i] : 0,
-      );
-      if (order != 0) return order;
-    }
-    return 0;
-  }
+  static Set<String> keptFor(String? version) => _commands.keptFor(version);
 }

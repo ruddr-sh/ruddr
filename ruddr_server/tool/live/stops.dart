@@ -2,7 +2,10 @@
 // live tier's), each turn's transcript kept raw for into_kit.dart:
 //
 // - a refused login: the agent run once, headless, in a scratch home of
-//   its own with a made-up key, never the owner's;
+//   its own with a made-up key, never the owner's; for an agent whose
+//   transcript the server writes, as Grok's, launched as the server
+//   launches it in a home of no login, its transcript written as the
+//   server writes it, through the stop its sign-in makes (S318);
 // - a lost connection: the agent launched as the server launches it, its
 //   HTTPS through a CONNECT proxy of the run's that relays bytes it never
 //   reads; a first turn through it, then the proxy gone and a second
@@ -10,13 +13,18 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 
 import 'accounts.dart' show clean;
 import 'agents.dart';
 import 'probe_core.dart';
+import 'session.dart' show sessionRecipe;
 
 /// Records [agent]'s refused login's transcript as `<out>/login.jsonl`,
 /// run by [cli], the run's resolved CLI.
@@ -27,6 +35,9 @@ Future<void> recordLogin(
   void Function(String line) note = print,
 }) async {
   await Directory(out).create(recursive: true);
+  if (programOf(agent.kind)?.mirror != null) {
+    return _recordMirroredLogin(agent, out, cli: cli, note: note);
+  }
   final scratch = await Directory.systemTemp.createTemp('ruddr-live-login.');
   try {
     final home = await Directory('${scratch.path}/home').create();
@@ -89,6 +100,79 @@ Future<void> recordLogin(
     }
     await transcripts.single.copy('$out/login.jsonl');
     note('${agent.name}: its refused login');
+  } finally {
+    await scratch.delete(recursive: true);
+  }
+}
+
+/// Records the refused login of [agent], whose transcript the server writes
+/// (AgentProgram.mirror), as Grok's, as `<out>/login.jsonl`, run by [cli]:
+/// launched as the server launches it, on a scratch core, in a home of no
+/// login of the run's ([LiveAgent.loggedOutEnv]), where it stays on its
+/// sign-in, which hc reports as a block on `auth` (S318's probe); its
+/// transcript written as the server writes it (TranscriptMirrors), through
+/// the line that stops its turn on its login.
+Future<void> _recordMirroredLogin(
+  LiveAgent agent,
+  String out, {
+  required String cli,
+  required void Function(String line) note,
+}) async {
+  final program = programOf(agent.kind)!;
+  final adapter = program.adapter();
+  bool stops(String line) =>
+      turnEndIn(adapter.parse(line))?.failure?.cause == InterruptionCause.login;
+  final scratch = await Directory.systemTemp.createTemp('ruddr-live-login.');
+  try {
+    final home = await Directory('${scratch.path}/home').create();
+    final exports = agent.loggedOutEnv(home.path);
+    final environment = {...Platform.environment, ...exports};
+    final agentHome = program.homeIn(environment, environment['HOME']);
+    final probe = await ProbeCore.start(cli: cli, exports: exports);
+    final gateway = HcGateway(
+      socketPath: probe.core.socketPath,
+      filter: const {'app': 'ruddr'},
+    );
+    final mirrors = TranscriptMirrors(
+      gateway: gateway,
+      folder: '${scratch.path}/mirror',
+      homes: {agent.kind: ?agentHome},
+      log: (message) => note('${agent.name}: its transcript: $message'),
+    )..start();
+    gateway.start();
+    try {
+      final terminal = await probe.run(
+        sessionRecipe(
+          agent,
+          '${probe.root}/hooks',
+          probe.work,
+          model: agent.model,
+          effort: 'low',
+        ),
+      );
+      final session = await until(
+        () => probe.sessionOf(terminal),
+        'its session',
+        within: const Duration(minutes: 1),
+      );
+      final transcript = File(mirrors.fileOf(session));
+      await until(
+        () async =>
+            transcript.existsSync() && transcript.readAsLinesSync().any(stops)
+            ? true
+            : null,
+        'its stop on its login',
+        within: const Duration(minutes: 2),
+      );
+      await mirrors.settled;
+      await transcript.copy('$out/login.jsonl');
+      await probe.kill(terminal);
+      note('${agent.name}: its refused login');
+    } finally {
+      await mirrors.close();
+      await gateway.stop();
+      await probe.stop();
+    }
   } finally {
     await scratch.delete(recursive: true);
   }

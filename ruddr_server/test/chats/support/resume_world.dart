@@ -61,7 +61,10 @@ final class ResumeWorld {
   /// [calls] too, the calls run on its chats as `run` wires them, a
   /// member's stop its coordinator's line (S55). With [tailPace], each
   /// chat's tail opens once the future it gives for that chat completes,
-  /// and the world comes without waiting for its tails (S346).
+  /// and the world comes without waiting for its tails (S346). Each
+  /// agent's home is in [homes], none without (ChatWorld.start). Whether a
+  /// vendor's login works is [loggedIn]'s answer, where it reads one
+  /// (S318).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -84,6 +87,8 @@ final class ResumeWorld {
     Roles? roles,
     bool calls = false,
     Future<void>? Function(int chatId)? tailPace,
+    Map<AgentKind, String> homes = const {},
+    Future<bool?> Function(AgentKind vendor)? loggedIn,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -117,6 +122,7 @@ final class ResumeWorld {
           ),
           decisions: decisions,
           loginFiles: loginFiles,
+          loggedIn: loggedIn,
           resetOf: resetOf,
           giveUpAfter: giveUpAfter,
           room: room,
@@ -147,6 +153,7 @@ final class ResumeWorld {
         chatsNow: clock.now,
         waitsForHc: waitsForHc,
         roles: roles,
+        homes: homes,
       );
       chats = decisions.chats;
     } else {
@@ -173,6 +180,7 @@ final class ResumeWorld {
         agentSessions: agentSessions,
         waitsForHc: waitsForHc,
         onWsl: onWsl,
+        homes: homes,
         // AutoResume follows the rows' tails before they open, as `run`
         // starts it (S343): a tail tells the turn its transcript holds
         // open as it opens, to whoever follows it then.

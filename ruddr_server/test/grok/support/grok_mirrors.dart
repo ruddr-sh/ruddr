@@ -76,20 +76,13 @@ final class GrokMirrors {
   }
 
   /// Writes [session]'s file [name] as Grok keeps it, with [text].
-  Future<void> keeps(String session, String name, String text) async {
-    final file = File('${grokSessionFolder(home, session)}/$name');
-    await file.create(recursive: true);
-    await file.writeAsString(text);
-  }
+  Future<void> keeps(String session, String name, String text) =>
+      grokKeeps(home, session, name, text);
 
   /// Has [session] keep the files Grok kept beside its store at [rest],
   /// one of a kit's recorded rests ([grokRest]).
-  Future<void> keepsAsAt(String session, Map<String, Object?> rest) async {
-    for (final MapEntry(:key, :value)
-        in (rest['files']! as Map).cast<String, String>().entries) {
-      await keeps(session, key, value);
-    }
-  }
+  Future<void> keepsAsAt(String session, Map<String, Object?> rest) =>
+      grokKeepsAsAt(home, session, rest);
 
   /// The transcript the server wrote for [session], its lines in order.
   List<String> linesOf(String session) => _lines(mirrors.fileOf(session));
@@ -101,6 +94,32 @@ final class GrokMirrors {
   static List<String> _lines(String path) {
     final file = File(path);
     return file.existsSync() ? file.readAsLinesSync() : const [];
+  }
+}
+
+/// Writes [session]'s file [name] in Grok's [home] as Grok keeps it, with
+/// [text] (mechanics only).
+Future<void> grokKeeps(
+  String home,
+  String session,
+  String name,
+  String text,
+) async {
+  final file = File('${grokSessionFolder(home, session)}/$name');
+  await file.create(recursive: true);
+  await file.writeAsString(text);
+}
+
+/// Has [session] in Grok's [home] keep the files Grok kept beside its store
+/// at [rest], one of a kit's recorded rests ([grokRest]) (mechanics only).
+Future<void> grokKeepsAsAt(
+  String home,
+  String session,
+  Map<String, Object?> rest,
+) async {
+  for (final MapEntry(:key, :value)
+      in (rest['files']! as Map).cast<String, String>().entries) {
+    await grokKeeps(home, session, key, value);
   }
 }
 

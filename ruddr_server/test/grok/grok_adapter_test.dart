@@ -11,8 +11,8 @@ import '../contract/support/kit.dart';
 /// lines, from its store, its words a progress note where a later call of
 /// their turn follows them, else its reply, its calls by their tool, a
 /// file's leading its line (L277), drawn ended, the store's model alone
-/// left out; and the server's own lines, a turn's end, a compaction and
-/// what it runs on.
+/// left out; and the server's own lines, a turn's end, a compaction, what
+/// it runs on, and its stop on its login (S318).
 void main() {
   final adapter = programOf(AgentKind.grok)!.adapter();
 
@@ -162,6 +162,24 @@ void main() {
       final entry = adapter.parse(lineOf('pick-1', 'compaction')) as ItemEntry;
 
       expect(entry.item.kind, ChatItemKind.compaction);
+    },
+  );
+
+  test(
+    'Given Grok\'s recorded launch logged out, its stop told by the server at its rest on its sign-in, '
+    'when that line is read, '
+    'then it ends its turn, failed on its login, at that rest.',
+    () {
+      final entry = adapter.parse(lineOf('login', 'stop')) as TurnFinished;
+
+      expect(
+        (entry.at, entry.failure?.cause, entry.failure?.at),
+        (
+          DateTime.utc(2026, 12, 6, 4, 24, 27, 69, 575),
+          InterruptionCause.login,
+          DateTime.utc(2026, 12, 6, 4, 24, 27, 69, 575),
+        ),
+      );
     },
   );
 }

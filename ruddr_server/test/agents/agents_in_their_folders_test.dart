@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// Only an agent's own folder names it (S180; other-agents.md, *The
+/// Only the agents' folders name an agent (S180; other-agents.md, *The
 /// contract*): the server's pieces speak to the contract, and adding an
-/// agent adds a folder and a row in the registry. Outside `lib/src/claude/`,
-/// `lib/src/codex/` and the registry, a line of code names an agent only
-/// in
-/// the entry points from before S180 that S179's contract suite and the
+/// agent adds a folder and a row in the registry. Outside the agents'
+/// folders, `lib/src/claude/`, `lib/src/codex/`, `lib/src/antigravity/` and
+/// `lib/src/grok/`, and the registry, a line of code names an agent only
+/// in the entry points from before S180 that S179's contract suite and the
 /// wire still call by an agent's name, each delegating to the contract.
 /// Two names that aren't an agent's code count for none: the subscriptions'
 /// table model, ClaudeSubscription, which only a migration renames, and
@@ -17,6 +17,8 @@ void main() {
   bool isTheAgents(String path) =>
       path.startsWith('lib/src/claude/') ||
       path.startsWith('lib/src/codex/') ||
+      path.startsWith('lib/src/antigravity/') ||
+      path.startsWith('lib/src/grok/') ||
       path == 'lib/src/agents/agent_programs.dart';
 
   /// The server's own code, its generated wire aside, by path.

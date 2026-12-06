@@ -9,6 +9,7 @@ import '../agents/launch_recipe.dart';
 import '../agents/limit_questions.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart' show AccountException;
 import '../machine/subscription_room.dart';
 import 'limit_rules.dart';
 import '../transcripts/adapter.dart'
@@ -83,9 +84,10 @@ enum _Pressed { pressed, changed, not }
 ///   Claude in" or "Log Codex in", in its own chat or, for a member, in
 ///   its coordinator's. Every chat it stopped is tried once a later turn
 ///   of any agent of that vendor gets through, its login's file changes
-///   ([loginFiles]), or you answer the check, no sooner than its backoff
-///   since its last try; the check settles itself then, and once no chat
-///   waits on it.
+///   ([loginFiles]), where its program reads its login only once it says
+///   it works ([loggedIn]), or you answer the check, no sooner than its
+///   backoff since its last try; the check settles itself then, and once
+///   no chat waits on it.
 /// - **Spacing:** chats of one cause are tried [apart], a minute, from each
 ///   other.
 /// - **Never:** a chat you paused or archived, or that Pause all holds: its
@@ -123,6 +125,7 @@ final class AutoResume {
     required this.compactor,
     this.decisions,
     this.loginFiles = const {},
+    this.loggedIn,
     this.resetOf,
     this.room,
     this.tries = defaultTries,
@@ -153,6 +156,15 @@ final class AutoResume {
   /// Each vendor's login file, whose change says its login may work again:
   /// Claude's `.credentials.json`, Codex's `auth.json`.
   final Map<AgentKind, String> loginFiles;
+
+  /// Whether a vendor's login works now, where its program reads it
+  /// (ProviderAccounts.loggedIn), as Grok's `whoami` (S318): only its word
+  /// that it works brings a change of its login file a try and settles the
+  /// check; one it says still refuses waits for the file's next change, and
+  /// one it couldn't read, its [AccountException], is read again at the
+  /// next look. Null where it reads none, as the file's change alone says
+  /// it before. None without it.
+  final Future<bool?> Function(AgentKind vendor)? loggedIn;
 
   /// The reset of a vendor's usage limit as the Providers panel reads it
   /// (usageResetOf); none without it.
@@ -1775,13 +1787,16 @@ final class AutoResume {
   }
 
   /// Whether chat [chatId]'s agent takes its resume now: ready, and hc's
-  /// lane takes typing. One that switches subscriptions (S204) types
-  /// nothing into the process it ends: its record's restart decides, once
-  /// its limit's question was answered or looked for in vain (S219;
-  /// server-reviewer's point 1), so the process it ends took its answer.
-  /// One a restart paused has no process: its try resumes it (S233).
+  /// lane takes typing. One whose try comes back on a new process
+  /// (AgentService.triesOnNewProcess) types nothing into the process it
+  /// ends: its record's restart decides, as for one that switches
+  /// subscriptions (S204), once its limit's question was answered or
+  /// looked for in vain (S219; server-reviewer's point 1), so the process
+  /// it ends took its answer, and for one its login stopped at its own
+  /// sign-in (S318). One a restart paused has no process: its try resumes
+  /// it (S233).
   bool _takesItNow(int chatId) {
-    if (_interruptionOf(chatId)?.switchingTo != null || _fromPause(chatId)) {
+    if (agents.triesOnNewProcess(chatId) || _fromPause(chatId)) {
       final state = _stateOf(chatId);
       return agents.chat(chatId) != null &&
           !_answering.contains(chatId) &&
@@ -2177,21 +2192,42 @@ final class AutoResume {
     for (final vendor in waiting) {
       _loginSeen.putIfAbsent(vendor, () => _loginFileAt(vendor));
     }
+    // Tracked, so a close waits for a look whose read is under way.
     _loginTimer ??= _timer(loginEvery, () {
       _loginTimer = null;
-      unawaited(_lookAtLogins(waiting));
+      _track(_lookAtLogins(waiting));
     });
   }
 
   Future<void> _lookAtLogins(Set<AgentKind> vendors) async {
     for (final vendor in vendors) {
       final at = _loginFileAt(vendor);
-      if (at != null && at != _loginSeen[vendor]) {
-        _loginSeen[vendor] = at;
-        await _inTurn(() => _loginWorks(vendor));
+      if (at == null || at == _loginSeen[vendor]) continue;
+      // Where its program reads its login, only its word that the change
+      // logged it in tries its chats ([loggedIn]).
+      final works = await _loginReads(vendor);
+      if (_closed) return;
+      if (works == null) continue;
+      _loginSeen[vendor] = at;
+      if (!works) {
+        _log('${vendor.name}\'s login file changed, and it still refuses');
+        continue;
       }
+      await _inTurn(() => _loginWorks(vendor));
     }
     _watchLogins();
+  }
+
+  /// Whether [vendor]'s login works now, as its program reads it
+  /// ([loggedIn]): true where it reads none, as its file's change says it
+  /// may; null where its read failed, logged.
+  Future<bool?> _loginReads(AgentKind vendor) async {
+    try {
+      return await loggedIn?.call(vendor) ?? true;
+    } on AccountException catch (error) {
+      _log('${vendor.name}\'s login couldn\'t be read: ${error.message}');
+      return null;
+    }
   }
 
   /// When [vendor]'s login file was last written; null for none.

@@ -216,6 +216,135 @@ void main() {
     },
   );
 
+  group(
+    'Given Grok\'s recorded lists, asked with its folder trust off, in a folder of its own holding the probe\'s skills and Claude\'s command, with a skill of yours,',
+    () {
+      group('when a box asks for them,', () {
+        late ChatShortcuts listed;
+        late List<String> flags;
+
+        setUpAll(() async {
+          final kept = '${(await scratchFolder()).path}/flags';
+          listed = await listsOf(AgentKind.grok, flagsTo: kept)
+              .watch(
+                AgentKind.grok,
+                (await scratchFolder()).path,
+                const LeftOut(),
+              )
+              .last;
+          flags = File(kept).readAsLinesSync();
+        });
+
+        test('then Grok was asked by its grok inspect --json.', () {
+          expect(flags, ['inspect', '--json']);
+        });
+
+        test(
+          'then its skills are the folder\'s, its command among them, then yours, each with where it comes from.',
+          () {
+            expect(
+              [for (final skill in listed.skills) (skill.name, skill.source)],
+              [
+                ('probe-kiwi', ShortcutSource.project),
+                ('probe-pineapple', ShortcutSource.project),
+                ('probe-mango', ShortcutSource.project),
+                ('probe-user', ShortcutSource.user),
+              ],
+            );
+          },
+        );
+
+        test(
+          'then its commands are Grok\'s own, /compact and /new among them, and none its terminal keeps, as /resume and /fork.',
+          () {
+            expect(
+              [
+                [
+                  for (final name in names(listed.commands))
+                    if (const {'compact', 'new', 'resume', 'fork'}.contains(
+                      name,
+                    ))
+                      name,
+                ],
+                {
+                  for (final command in listed.commands) command.source,
+                }.toList(),
+              ],
+              [
+                ['new', 'compact'],
+                [ShortcutSource.agent],
+              ],
+            );
+          },
+        );
+
+        test(
+          'then the commands its terminal keeps are named apart, /fork among them, /model and /effort its card\'s.',
+          () {
+            expect(
+              [
+                [
+                  for (final name in listed.kept)
+                    if (const {
+                      'model',
+                      'effort',
+                      'resume',
+                      'quit',
+                      'fork',
+                    }.contains(name))
+                      name,
+                ],
+                listed.card,
+              ],
+              [
+                ['effort', 'fork', 'model', 'quit', 'resume'],
+                ['effort', 'model'],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a Grok whose inspect lists two skills, probe-run you can run as a command and probe-docs you can\'t,',
+    () {
+      late ShortcutLists lists;
+      late String folder;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        final grok = File('$folder/grok.sh')
+          ..writeAsStringSync(
+            'printf \'%s\\n\' \'{"skills":['
+            '{"name":"probe-run","description":"Runs.",'
+            '"source":{"type":"user"},"userInvocable":true},'
+            '{"name":"probe-docs","description":"Reads docs.",'
+            '"source":{"type":"bundled"},"userInvocable":false}]}\'\n',
+          );
+        lists = ShortcutLists(
+          programs: {
+            AgentKind.grok: ['/bin/sh', grok.path],
+          },
+        );
+        addTearDown(lists.close);
+      });
+
+      test(
+        'when a box asks for its lists, '
+        'then its skills are probe-run alone, as a command runs none other.',
+        () async {
+          final listed = await lists
+              .watch(AgentKind.grok, folder, const LeftOut())
+              .last;
+
+          expect(names(listed.skills), ['probe-run']);
+        },
+      );
+    },
+  );
+
   group('Given Antigravity whose skills command ends refused,', () {
     late ShortcutLists lists;
     late String folder;

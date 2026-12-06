@@ -77,11 +77,33 @@ void contract(Kit kit) {
       if (entry case ItemEntry(:final item) when item.kind == kind) item,
   ];
 
+  /// What its models read read in its home besides its answer, as its kit
+  /// holds it (ModelPart.readsInHome), by its path there: Grok's model
+  /// cache.
+  final keptByModels = {
+    for (final recording in kit.recordings.keys)
+      if (recording.startsWith('models/'))
+        recording.substring('models/'.length): recording,
+  };
+
+  /// A home holding what [keptByModels] names, at its paths, as its models
+  /// read finds it; gone once the suite ends.
+  final modelsHome = Directory.systemTemp.createTempSync('contract-models.');
+  for (final MapEntry(key: path, value: recording) in keptByModels.entries) {
+    File('${modelsHome.path}/$path')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(kit.bytes(recording));
+  }
+  tearDownAll(() => modelsHome.delete(recursive: true));
+
   /// The agent's models as the server reads them from its recorded list
-  /// (L274), once the suite's first setup has read it; none for a kit that
-  /// holds no list.
+  /// (L274), with what its read read in its home, once the suite's first
+  /// setup has read it; none for a kit that holds no list.
   final reads = kit.skipOf('models') == null
-      ? ModelReads(programs: {kit.kind: player.programTaking('models.jsonl')})
+      ? ModelReads(
+          programs: {kit.kind: player.programTaking('models.jsonl')},
+          homes: {kit.kind: modelsHome.path},
+        )
       : null;
   setUpAll(() async {
     await reads?.read(kit.kind);
@@ -93,13 +115,6 @@ void contract(Kit kit) {
   /// The model lists the server reads: its own config's, and the agent's
   /// own list, as recorded.
   ModelLists models() => ModelLists(path: 'config/models.yaml', reads: reads);
-
-  /// Why a check of the agent's pick is skipped while the server lists
-  /// none of its models, as a pick names one of them: Grok's, which S318
-  /// lists (S317).
-  final unlisted = (models().current[kit.kind]?.models ?? const []).isEmpty
-      ? 'Ruddr lists none of its models yet (S318)'
-      : null;
 
   /// Whether the agent blocks while it asks your permission, as Claude does,
   /// rather than working on while its hook waits, as Codex does
@@ -282,6 +297,7 @@ void contract(Kit kit) {
     () async {
       final reads = ModelReads(
         programs: {kit.kind: player.programTaking('models.jsonl')},
+        homes: {kit.kind: modelsHome.path},
       );
       addTearDown(reads.close);
 
@@ -296,6 +312,11 @@ void contract(Kit kit) {
           equals([
             for (final (id, efforts) in modelsAnswered(
               kit.lines('models.jsonl'),
+              kept: {
+                for (final MapEntry(key: path, value: recording)
+                    in keptByModels.entries)
+                  path: utf8.decode(kit.bytes(recording)),
+              },
             ))
               [id, ...efforts],
           ]),
@@ -954,7 +975,7 @@ void contract(Kit kit) {
             });
           });
         },
-        skip: kit.skipOf('pick', needs: const ['launch']) ?? unlisted,
+        skip: kit.skipOf('pick', needs: const ['launch']),
       );
 
       group(
@@ -1019,9 +1040,7 @@ void contract(Kit kit) {
             });
           });
         },
-        skip:
-            kit.skipOf('resume', needs: const ['launch']) ??
-            (kit.skipOf('pick') == null ? unlisted : null),
+        skip: kit.skipOf('resume', needs: const ['launch']),
       );
 
       group(

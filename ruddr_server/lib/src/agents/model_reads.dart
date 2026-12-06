@@ -21,9 +21,11 @@ import 'model_part.dart';
 /// stopped if it doesn't ([talkWith]).
 final class ModelReads {
   /// Asks each agent through [programs], the command line of its CLI, as
-  /// the machine runs it, before its part's flags.
+  /// the machine runs it, before its part's flags; its own folder in
+  /// [homes], for a part that reads what it keeps there (ModelPart.read).
   ModelReads({
     this.programs = const {},
+    this.homes = const {},
     this.keptAt,
     this.wait = const Duration(seconds: 30),
     Directory? under,
@@ -33,6 +35,9 @@ final class ModelReads {
 
   /// Each agent's CLI's command line, by its kind; none asks none.
   final Map<AgentKind, List<String>> programs;
+
+  /// Each agent's own folder, by its kind, as the machine finds it.
+  final Map<AgentKind, String> homes;
 
   /// Where the last list each agent gave is kept; none kept without.
   final String? keptAt;
@@ -114,7 +119,7 @@ final class ModelReads {
       final models = await talkWith(
         [...command, ...part.flags],
         program.name,
-        part.read,
+        (talk) => part.read(talk, home: homes[kind]),
         folder: folder.path,
         wait: wait,
       );

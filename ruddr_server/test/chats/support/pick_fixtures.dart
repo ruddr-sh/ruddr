@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../agents/support/fleet_shows.dart';
@@ -17,11 +18,12 @@ const picking = (
   takeWithin: Duration(milliseconds: 300),
 );
 
-/// The server's lists, [text], in a scratch file of their own.
-Future<ModelLists> listing(String text) async {
+/// The server's lists, [text], in a scratch file of their own, beside what
+/// [reads] read of the agents' own lists, when given.
+Future<ModelLists> listing(String text, {ModelReads? reads}) async {
   final path = '${(await scratchFolder()).path}/models.yaml';
   await File(path).writeAsString(text);
-  return ModelLists(path: path);
+  return ModelLists(path: path, reads: reads);
 }
 
 /// Labels [agent]'s terminal as Claude's status line does, with what it

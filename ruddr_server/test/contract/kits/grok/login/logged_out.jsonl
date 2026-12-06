@@ -1,0 +1,6 @@
+{"argv":["whoami","--format","json"]}
+{"out":"{"}
+{"out":"  \"status\": \"unauthenticated\","}
+{"out":"  \"isAuthenticated\": false"}
+{"out":"}"}
+{"exit":0}

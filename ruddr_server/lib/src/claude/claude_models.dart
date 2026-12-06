@@ -18,7 +18,7 @@ final class ClaudeModels extends ModelPart {
   List<String> get flags => ClaudeAccount.readFlags;
 
   @override
-  Future<List<ReadModel>> read(AccountTalk talk) async {
+  Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
     final initialized = await talk.control('initialize', {});
     final listed = initialized['models'];
     if (listed is! List) {

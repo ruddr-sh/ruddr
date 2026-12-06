@@ -172,6 +172,41 @@ void main() {
   );
 
   test(
+    'Given Grok\'s whoami answer, printed over its lines after a line its login shell printed, naming the account it\'s logged in as, '
+    'when it is sanitized, '
+    'then its answer stays over its lines, indented as Grok indents it, its status and whether it\'s logged in alone, and the shell\'s line holds nothing.',
+    () {
+      final answer = const JsonEncoder.withIndent('  ').convert({
+        'status': 'authenticated',
+        'isAuthenticated': true,
+        'hasAccessToken': true,
+        'userInfo': {'email': 'madeup@example.com', 'firstName': 'Made'},
+      });
+      final recording = [
+        jsonEncode({
+          'argv': ['whoami', '--format', 'json'],
+        }),
+        jsonEncode({'out': 'Welcome to the probe\'s shell'}),
+        for (final line in const LineSplitter().convert(answer))
+          jsonEncode({'out': line}),
+        jsonEncode({'exit': 0}),
+      ].join('\n');
+
+      final sanitized = sanitizer.conversation(recording, const {});
+
+      expect(const LineSplitter().convert(sanitized), [
+        '{"argv":["whoami","--format","json"]}',
+        '{"out":""}',
+        '{"out":"{"}',
+        '{"out":"  \\"status\\": \\"authenticated\\","}',
+        '{"out":"  \\"isAuthenticated\\": true"}',
+        '{"out":"}"}',
+        '{"exit":0}',
+      ]);
+    },
+  );
+
+  test(
     'Given Claude\'s usage reading whose five hours\' utilization is a string, '
     'when it is sanitized, '
     'then its made-up utilization is a string too, and its reset a string.',

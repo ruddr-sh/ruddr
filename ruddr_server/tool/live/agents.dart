@@ -106,8 +106,11 @@ final class LiveAgent {
   /// writes as the server does, its store kept at each phase's end
   /// ([history]); its Allow? its own dialog,
   /// in its `default` mode, where a command that writes a file asks, as
-  /// `touch` doesn't (S317's probe); its account, models and login
-  /// S318's, unrecorded; its terminals unrecorded, which no test plays.
+  /// `touch` doesn't (S317's probe); its account read in a home of the
+  /// run's, logged out in one of no login ([_grokLoggedOutEnv]), and its
+  /// refused login its launch in such a home, on its sign-in, as the server
+  /// writes its transcript (S318; tool/live/stops.dart); its terminals
+  /// unrecorded, which no test plays.
   static const grok = LiveAgent(
     kind: AgentKind.grok,
     model: 'gpt-6-luna',
@@ -116,6 +119,7 @@ final class LiveAgent {
     shell: 'your shell tool',
     refusedLogin: _grokLogin,
     ownHome: grokHome,
+    loggedOutEnv: _grokLoggedOutEnv,
     recordsTerminals: false,
     ownCli: grokCli,
     talkHome: grokIn,
@@ -430,9 +434,19 @@ Future<String> antigravityCli(String scratch, String cli) async {
   return copy.path;
 }
 
-/// Grok's login is S318's: no live run records a refused one yet.
+/// Grok's refused login isn't headless: logged out, its terminal stays on
+/// its sign-in, which the run records as the server writes its transcript
+/// (S318; recordLogin's mirrored login).
 Headless _grokLogin(String home, String prompt, String cli) =>
-    throw UnsupportedError('no refused login of Grok\'s is recorded yet');
+    throw UnsupportedError('Grok\'s refused login is its terminal\'s');
+
+/// What Grok's account's reader exports in [home], a home of no login:
+/// `HOME` and `GROK_HOME` there, its update checked just now, and its
+/// updater off (AGENTS.md, hc).
+Map<String, String> _grokLoggedOutEnv(String home) {
+  grokChecked('$home/.grok', _grokVersionOf(Platform.environment['HOME']!));
+  return {'HOME': home, 'GROK_HOME': '$home/.grok', ...grokUpdaterOff};
+}
 
 /// Marks Grok's update checked just now in its folder [grokHome]: its
 /// `agent-host-version.json`, written fresh with its version, [version],
@@ -459,11 +473,16 @@ const grokUpdaterOff = {'GROK_DISABLE_AUTOUPDATER': '1'};
 Future<void> grokIn(String home, String owner) async {
   final grok = await Directory('$home/.grok').create(recursive: true);
   await Link('${grok.path}/auth.json').create('$owner/.grok/auth.json');
+  grokChecked(grok.path, _grokVersionOf(owner));
+}
+
+/// The version [owner]'s Grok names in its own file, of the CLI the run
+/// copied ([grokCli]); `0` for none.
+String _grokVersionOf(String owner) {
   final installed = File('$owner/.grok/agent-host-version.json');
-  final version = installed.existsSync()
+  return installed.existsSync()
       ? (jsonDecode(installed.readAsStringSync()) as Map)['version'] as String
       : '0';
-  grokChecked(grok.path, version);
 }
 
 /// A home for a live run's Grok, made in [scratch] from [owner]'s

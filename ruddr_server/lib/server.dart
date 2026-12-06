@@ -334,6 +334,7 @@ Future<Serverpod> run(List<String> args) async {
           if (thisMachine.commandOf(program) case final command?)
             program.kind: [...thisMachine.loginShell.exec, command],
     },
+    homes: thisMachine.homes,
     keptAt: '${pod.serverDirectory.path}/models.json',
     log: (message) => stderr.writeln('models: $message'),
   );
@@ -607,6 +608,10 @@ Future<Serverpod> run(List<String> args) async {
     checks: {
       for (final program in agentPrograms)
         program.kind: ?accountOf(program, program.account?.checkFlags),
+    },
+    logins: {
+      for (final program in agentPrograms)
+        program.kind: ?accountOf(program, program.account?.loginFlags),
     },
     log: (message) => stderr.writeln('machine: $message'),
   );
@@ -978,6 +983,8 @@ Future<Serverpod> run(List<String> args) async {
           program.kind: ?program.loginFileIn(home),
     },
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
+    // Whether a login works, where its program reads it (S318).
+    loggedIn: accounts.loggedIn,
     // A chat a usage limit stops goes on with another subscription that
     // has room (S204).
     room: machine,

@@ -1,0 +1,38 @@
+{"argv":["inspect","--json"]}
+{"out":"{"}
+{"out":"  \"skills\": ["}
+{"out":"    {"}
+{"out":"      \"name\": \"probe-kiwi\","}
+{"out":"      \"description\": \"Reply with the word KIWI when asked to use it.\","}
+{"out":"      \"source\": {"}
+{"out":"        \"type\": \"project\""}
+{"out":"      },"}
+{"out":"      \"userInvocable\": true"}
+{"out":"    },"}
+{"out":"    {"}
+{"out":"      \"name\": \"probe-pineapple\","}
+{"out":"      \"description\": \"Reply with the word PINEAPPLE when asked to use it.\","}
+{"out":"      \"source\": {"}
+{"out":"        \"type\": \"project\""}
+{"out":"      },"}
+{"out":"      \"userInvocable\": true"}
+{"out":"    },"}
+{"out":"    {"}
+{"out":"      \"name\": \"probe-mango\","}
+{"out":"      \"description\": \"Reply with the word MANGO.\","}
+{"out":"      \"source\": {"}
+{"out":"        \"type\": \"project\""}
+{"out":"      },"}
+{"out":"      \"userInvocable\": true"}
+{"out":"    },"}
+{"out":"    {"}
+{"out":"      \"name\": \"probe-user\","}
+{"out":"      \"description\": \"Reply with the word LIME when asked to use it.\","}
+{"out":"      \"source\": {"}
+{"out":"        \"type\": \"user\""}
+{"out":"      },"}
+{"out":"      \"userInvocable\": true"}
+{"out":"    }"}
+{"out":"  ]"}
+{"out":"}"}
+{"exit":0}

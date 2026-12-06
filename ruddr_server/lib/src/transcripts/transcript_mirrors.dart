@@ -56,10 +56,10 @@ final class TranscriptMirrors {
   final void Function(String message) _log;
   StreamSubscription<HcChange>? _changes;
 
-  /// Each terminal's state as last seen, with the turn hc counted then,
-  /// and when its agent started to work after its last rest, by its
-  /// address.
-  final _states = <String, ({String? state, int turn})>{};
+  /// Each terminal's state as last seen, with what a block was on and the
+  /// turn hc counted then, and when its agent started to work after its
+  /// last rest, by its address.
+  final _states = <String, ({String? state, String? kind, int turn})>{};
   final _started = <String, DateTime>{};
 
   /// The terminals whose session's label is being written, by address.
@@ -135,6 +135,7 @@ final class TranscriptMirrors {
       session.id,
       MirrorRest(
         state: state!,
+        kind: _blockedOn(terminal),
         at: _now().toUtc(),
         started: _started[address],
         files: const {},
@@ -178,14 +179,17 @@ final class TranscriptMirrors {
     } else if (_follows[session.id]?.address == address) {
       _unfollow(session.id);
     }
-    // A rest is new once its state changed, as each change of hc's tells;
-    // a snapshot after hc came back can show the same state a turn later,
-    // its work between unseen. The turn's own change, which follows its
-    // status's, is none.
+    // A rest is new once its state changed, or what its block is on, as
+    // each change of hc's tells: a block on a permission, then on its
+    // sign-in, is two; a snapshot after hc came back can show the same
+    // state a turn later, its work between unseen. The turn's own change,
+    // which follows its status's, is none.
     final state = terminal.status?.state;
+    final kind = _blockedOn(terminal);
     final before = _states[address];
-    _states[address] = (state: state, turn: terminal.turn);
+    _states[address] = (state: state, kind: kind, turn: terminal.turn);
     if (state == before?.state &&
+        kind == before?.kind &&
         (!snapshot || before == null || terminal.turn == before.turn)) {
       return;
     }
@@ -200,9 +204,19 @@ final class TranscriptMirrors {
     _read(
       program,
       session.id,
-      MirrorRest(state: state!, at: now, started: started, files: const {}),
+      MirrorRest(
+        state: state!,
+        kind: kind,
+        at: now,
+        started: started,
+        files: const {},
+      ),
     );
   }
+
+  /// What [terminal] is blocked on, as hc says it; null when it isn't.
+  static String? _blockedOn(HcTerminal terminal) =>
+      terminal.status?.state == 'blocked' ? terminal.status?.kind : null;
 
   /// Labels [terminal] with [session], unless it holds its label: its
   /// transcript the mirror's file, made empty where there is none yet.
@@ -361,6 +375,7 @@ final class TranscriptMirrors {
       final files = await mirror.read(home, session);
       final read = MirrorRest(
         state: rest.state,
+        kind: rest.kind,
         at: rest.at,
         started: rest.started,
         sent: mirror.sentIn(await _linesOf(File(fileOf(session)))),

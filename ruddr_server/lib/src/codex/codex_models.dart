@@ -16,7 +16,7 @@ final class CodexModels extends ModelPart {
   List<String> get flags => CodexAccount.readFlags;
 
   @override
-  Future<List<ReadModel>> read(AccountTalk talk) async {
+  Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
     await CodexAccount.initialize(talk);
     final models = <ReadModel>[];
     String? cursor;

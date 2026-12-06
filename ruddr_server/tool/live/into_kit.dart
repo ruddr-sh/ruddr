@@ -221,6 +221,8 @@ Future<List<String>> intoKit(
   for (final (from, to) in const [
     ('usage_logged_in', 'usage/logged_in.jsonl'),
     ('usage_logged_out', 'usage/logged_out.jsonl'),
+    ('login_logged_in', 'login/logged_in.jsonl'),
+    ('login_logged_out', 'login/logged_out.jsonl'),
     ('usage_token_refused', 'usage/token_refused.jsonl'),
     ('usage_token_taken', 'usage/token_taken.jsonl'),
     ('models', 'models.jsonl'),
@@ -239,6 +241,19 @@ Future<List<String>> intoKit(
               from == 'models' &&
               !(programOf(kind)?.models?.speaksJson ?? true),
         ),
+      );
+    }
+  }
+
+  // What its models read read in its home besides its answer
+  // (ModelPart.readsInHome), by its path there, as its reader reads it:
+  // Grok's model cache.
+  final kept = Directory('$raw/accounts/models');
+  if (kept.existsSync()) {
+    for (final file in kept.listSync(recursive: true).whereType<File>()) {
+      await write(
+        'models/${file.path.substring(kept.path.length + 1)}',
+        recording.modelsKept(file.readAsStringSync()),
       );
     }
   }

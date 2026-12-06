@@ -21,7 +21,7 @@ final class AntigravityModels extends ModelPart {
   static final _line = RegExp(r'^(\S+)\t\S');
 
   @override
-  Future<List<ReadModel>> read(AccountTalk talk) async {
+  Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
     final slugs = [
       for (final line in await talk.printed())
         if (_line.firstMatch(line) case final match?) match[1]!,

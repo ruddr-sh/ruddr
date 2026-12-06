@@ -90,6 +90,18 @@ abstract base class AccountPart {
   /// Checks the token its program runs under, as one of its turns answers;
   /// never refused for an agent without subscriptions.
   Future<TokenCheck> check(AccountTalk talk) async => const TokenCheck();
+
+  /// The flags after its program for a read of whether its login works
+  /// now, which starts no session and spends no tokens, as Grok's `whoami`
+  /// (S318); null for an agent whose login only its turns tell.
+  List<String>? get loginFlags => null;
+
+  /// Whether its login works now, as its program answers [loginFlags]'
+  /// read.
+  ///
+  /// Throws [AccountException] when its answer tells neither.
+  Future<bool> loggedIn(AccountTalk talk) =>
+      throw const AccountException('its login is told by its turns alone');
 }
 
 /// Each agent's account, read through its own program (S145; machine.md,
@@ -128,9 +140,10 @@ abstract interface class AccountReads {
 
 final class ProviderAccounts implements AccountReads {
   /// Reads each agent's account through the command line in [reads], its
-  /// program then its part's flags (AccountPart.flags), and checks its
+  /// program then its part's flags (AccountPart.flags), checks its
   /// subscriptions' tokens through the one in [checks]
-  /// (AccountPart.checkFlags).
+  /// (AccountPart.checkFlags), and whether its login works through the one
+  /// in [logins] (AccountPart.loginFlags).
   ///
   /// [claude], [claudeCheck] and [codex] are Claude's and Codex's, by
   /// name, as before S180: S179's contract suite and the tests build it
@@ -138,6 +151,7 @@ final class ProviderAccounts implements AccountReads {
   ProviderAccounts({
     Map<AgentKind, List<String>> reads = const {},
     Map<AgentKind, List<String>> checks = const {},
+    this.logins = const {},
     List<String>? claude,
     List<String>? claudeCheck,
     List<String>? codex,
@@ -163,6 +177,10 @@ final class ProviderAccounts implements AccountReads {
   /// The command line that checks a token of each agent's subscriptions
   /// (S203), by its kind; none checks none.
   final Map<AgentKind, List<String>> checks;
+
+  /// The command line that reads whether each agent's login works (S318),
+  /// by its kind; none reads none.
+  final Map<AgentKind, List<String>> logins;
 
   /// How long a read may take before it fails.
   final Duration wait;
@@ -231,6 +249,21 @@ final class ProviderAccounts implements AccountReads {
       _log('${program.name}\'s token couldn\'t be checked: ${error.message}');
       return const TokenCheck();
     }
+  }
+
+  /// Whether [vendor]'s login works now, as its program says it
+  /// (AccountPart.loggedIn), as Grok's `whoami` does (S318); null when
+  /// there's no command that reads it.
+  ///
+  /// Throws [AccountException] when the read fails, logged, as one that
+  /// ends with 1 while its login service is out of reach: only its answer
+  /// tells.
+  Future<bool?> loggedIn(AgentKind vendor) async {
+    final command = logins[vendor];
+    final program = programOf(vendor);
+    final part = program?.account;
+    if (command == null || program == null || part == null) return null;
+    return _talk(command, program.name, part.loggedIn);
   }
 
   /// Reset now: has [vendor] use one of its account's resets, when it
@@ -430,9 +463,15 @@ final class AccountTalk {
           },
           onDone: () {
             if (!_printed.isCompleted) _printed.complete(List.of(_all));
-            // Its words, once its error output ended too.
+            // Its words, once its error output ended too; its whole answer
+            // once it ended with 0.
             unawaited(
-              Future.wait([errorsEnded, _exited]).then((_) => fail(_ended())),
+              Future.wait([errorsEnded, _exited]).then((_) {
+                if (!_whole.isCompleted && _exit == 0) {
+                  _whole.complete(List.of(_all));
+                }
+                fail(_ended());
+              }),
             );
           },
         );
@@ -466,6 +505,9 @@ final class AccountTalk {
   /// Every line it printed, once its output ended ([printed]).
   final _printed = Completer<List<String>>();
 
+  /// Every line it printed, once it ended with 0 ([printedWhole]).
+  final _whole = Completer<List<String>>();
+
   AccountException _ended() => AccountException(switch (_lastError) {
     final words? =>
       '$_vendor ended${_exit == null ? '' : ' with $_exit'}: '
@@ -477,10 +519,12 @@ final class AccountTalk {
   /// Ends every wait with [error], and every later one.
   void fail(AccountException error) {
     _failed ??= error;
-    if (!_printed.isCompleted) {
-      _printed.completeError(error);
-      // Its error is a waiter's, when there is one.
-      unawaited(_printed.future.then<void>((_) {}, onError: (Object _) {}));
+    for (final printed in [_printed, _whole]) {
+      if (!printed.isCompleted) {
+        printed.completeError(error);
+        // Its error is a waiter's, when there is one.
+        unawaited(printed.future.then<void>((_) {}, onError: (Object _) {}));
+      }
     }
     for (final waiting in [
       ..._waiting.values,
@@ -584,6 +628,34 @@ final class AccountTalk {
   Future<List<String>> printed() {
     unawaited(_process.stdin.close().catchError((Object _) {}));
     return _printed.future;
+  }
+
+  /// Every line it printed, in order, once it ended with 0, as a program
+  /// that prints one answer over its lines does, such as Grok's `usage
+  /// --json` (S318): it's told nothing, so its input closes now. One that
+  /// ends otherwise fails with the last line of its error output, as a
+  /// logged-out Grok says why there.
+  Future<List<String>> printedWhole() {
+    unawaited(_process.stdin.close().catchError((Object _) {}));
+    return _whole.future;
+  }
+
+  /// The one JSON object it printed over its lines, once it ended with 0
+  /// ([printedWhole]), as Grok prints its answers (S318): from its first
+  /// line that opens one, `{`, to its last, what its login shell printed
+  /// before left out; null for none.
+  Future<Map<String, Object?>?> printedObject() async {
+    final lines = await printedWhole();
+    final at = lines.indexWhere((line) => line.startsWith('{'));
+    if (at < 0) return null;
+    try {
+      return switch (jsonDecode(lines.sublist(at).join('\n'))) {
+        final Map<String, Object?> json => json,
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
   }
 
   /// Says [message], a line of JSON, asking no answer.

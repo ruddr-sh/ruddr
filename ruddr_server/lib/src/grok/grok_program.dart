@@ -1,8 +1,12 @@
 import '../agents/agent_program.dart';
 import '../agents/left_out.dart';
+import '../agents/model_part.dart';
+import '../agents/no_effort.dart';
+import '../agents/shortcut_part.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
 import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart';
 import '../machine/system_reader.dart';
 import '../projects/agent_keeps.dart';
 import '../transcripts/adapter.dart';
@@ -12,8 +16,12 @@ import '../transcripts/transcript_mirror.dart';
 import 'grok_adapter.dart';
 import 'grok_dialog.dart';
 import 'grok_mirror.dart';
+import 'grok_models.dart';
 import 'grok_reads.dart';
 import 'grok_sessions.dart';
+import 'grok_shortcuts.dart';
+import 'grok_slash_commands.dart';
+import 'grok_usage.dart';
 
 /// Grok behind the agents' contract (S317; other-agents.md, What each agent
 /// offers; design page 58): Grok Build's CLI, `grok`, in a terminal in hc
@@ -24,8 +32,9 @@ import 'grok_sessions.dart';
 /// `--trust`, so it never stops at its trust question (grok/p1 B). It
 /// writes its conversation into its session's store, which the server
 /// follows live into a transcript of its own, through Ruddr's reader on
-/// Grok's own Node ([GrokMirror]; grok/p2 B). Its models, usage, version,
-/// log in, skills and commands come in S318, its subscriptions in S319.
+/// Grok's own Node ([GrokMirror]; grok/p2 B). Its account is read through
+/// its CLI (S318): its models, its usage, its log in, its skills; its
+/// subscriptions come in S319.
 final class GrokProgram extends AgentProgram {
   const GrokProgram();
 
@@ -264,11 +273,15 @@ final class GrokProgram extends AgentProgram {
   String compactLine(String focus) => '/compact';
 
   /// One command for both, its model with Grok's own setting, as its own
-  /// picker writes it, so it asks nothing after (S317's probe).
+  /// picker writes it, so it asks nothing after (S317's probe); its model
+  /// alone for one that takes no effort ([noEffort]), as Composer 2.5,
+  /// which its session then names with no effort (S318's probe).
   @override
   List<PickStep> pickSteps(({String model, String effort}) pick) => [
     (
-      command: '/model ${pick.model}[fast=false] ${pick.effort}',
+      command: pick.effort == noEffort
+          ? '/model ${pick.model}[fast=false]'
+          : '/model ${pick.model}[fast=false] ${pick.effort}',
       modelAlone: false,
       unlessNamed: false,
     ),
@@ -276,19 +289,63 @@ final class GrokProgram extends AgentProgram {
 
   // 7. Its models and their efforts.
 
+  /// Its `grok models`, each model's efforts from its model cache
+  /// (GrokModels).
+  @override
+  ModelPart get models => const GrokModels();
+
+  /// Its `config.toml`'s `[models]` default and effort (GrokSettings).
   @override
   AgentSettings settingsIn(
     String? home, {
     void Function(String message)? log,
-  }) => const GrokSettings();
+  }) => GrokSettings(
+    grokConfigFile(home == null ? null : '$home/config.toml', log: log),
+  );
 
   @override
   bool get windowInSettings => false;
 
+  // 8. Its usage windows.
+
+  /// Its `grok usage --json`: one month (GrokAccount).
+  @override
+  AccountPart get account => const GrokAccount();
+
   // 9. Its version and log in.
+
+  /// Its login, `auth.json` in its home.
+  @override
+  String loginFileIn(String home) => '$home/auth.json';
 
   @override
   String get loginHow => 'Run `grok login` in a terminal';
+
+  /// Logged out, it stays on its own sign-in screen once its login works
+  /// again (S318's probe), so its try relaunches it.
+  @override
+  bool get staysAtSignIn => true;
+
+  // 12. Its skills and commands.
+
+  /// Its `grok inspect --json`, its built-in commands its piece's
+  /// (GrokShortcuts, GrokSlashCommands).
+  @override
+  ShortcutPart get shortcuts => const GrokShortcuts();
+
+  @override
+  Set<String> keptCommands(String? version) =>
+      GrokSlashCommands.keptFor(version);
+
+  /// Its `/model` and `/effort`, which save your default: its card picks
+  /// for it (picker.md).
+  @override
+  Set<String> get cardCommands => const {'model', 'effort'};
+
+  /// `@path`, which its terminal attaches itself, pasted too (S318's
+  /// probe).
+  @override
+  String get fileMark => '@';
 }
 
 const _mark =

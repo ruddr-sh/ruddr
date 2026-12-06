@@ -10,13 +10,19 @@ typedef ReadModel = ({String id, String name, List<String> efforts});
 /// How an agent is asked for its models (L274; other-agents.md, *Models
 /// from the agent*; AgentProgram.models): its own program, run headless in
 /// a folder of the reads' own, asked once for its list, each model with its
-/// own efforts. Claude's is ClaudeModels, Codex's CodexModels and
-/// Antigravity's AntigravityModels.
+/// own efforts. Claude's is ClaudeModels, Codex's CodexModels,
+/// Antigravity's AntigravityModels and Grok's GrokModels.
 abstract base class ModelPart {
   const ModelPart();
 
   /// The flags after its program for the read.
   List<String> get flags;
+
+  /// The files its read reads in its home besides its program's answer,
+  /// by their paths there, as Grok's model cache: a live run keeps them
+  /// with its answer (tool/live/models.dart). None for an agent whose
+  /// answer holds all.
+  List<String> get readsInHome => const [];
 
   /// Whether its program speaks JSON lines (AccountTalk), as Claude's and
   /// Codex's do; else it prints its list as text, as Antigravity's does,
@@ -24,10 +30,12 @@ abstract base class ModelPart {
   bool get speaksJson => true;
 
   /// Its models, as it answers [talk], each once, by its id, the first
-  /// kept, in the order it gives them.
+  /// kept, in the order it gives them; with what its program keeps of
+  /// them in [home], its own folder, where it keeps their efforts apart
+  /// from its answer, as Grok's model cache.
   ///
   /// Throws [AccountException] when it fails or answers no list.
-  Future<List<ReadModel>> read(AccountTalk talk);
+  Future<List<ReadModel>> read(AccountTalk talk, {String? home});
 }
 
 /// Each of [models] once, by its id, the first kept.

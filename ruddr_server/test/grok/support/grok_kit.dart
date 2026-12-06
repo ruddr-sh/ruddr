@@ -24,6 +24,20 @@ String grokNode() {
   return node;
 }
 
+/// A Grok home holding the model cache Grok's kit recorded, as `grok
+/// models` writes it there (S318), gone after the test or group that made
+/// it (mechanics only).
+Future<String> grokModelsHome() async {
+  final home = await Directory.systemTemp.createTemp('grok-home.');
+  addTearDown(() => home.delete(recursive: true));
+  final cache = File('${home.path}/agent-host/models_cache.json');
+  await cache.create(recursive: true);
+  await cache.writeAsBytes(
+    Kit.named('grok').bytes('models/agent-host/models_cache.json'),
+  );
+  return home.path;
+}
+
 /// A scratch folder of sessions as Grok keeps them, gone after the test or
 /// group, holding session [id] as Grok's kit recorded it at [phase]:
 /// `<sessions>/<id>/`, its `session.sqlite` and its `meta.json` (mechanics

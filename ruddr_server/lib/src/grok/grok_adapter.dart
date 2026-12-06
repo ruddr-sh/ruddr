@@ -26,7 +26,8 @@ import '../transcripts/team_calls.dart';
 ///   where its `usage.json` tells it, with the model it ran on;
 ///   `compaction`, a compaction its session lists, which marks no
 ///   trigger; `runs_on`, what its session runs on from there, a pick's
-///   too.
+///   too; `stop`, its turn stopped by what its `cause` names, `login`, its
+///   login refused, as hc's sign-in block tells it.
 ///
 /// Nothing names its version: its terminal's label does (S147).
 final class GrokAdapter implements TranscriptAdapter {
@@ -119,6 +120,13 @@ final class GrokAdapter implements TranscriptAdapter {
       ('compaction', final id?) => ItemEntry(
         chatItem(id: id, kind: ChatItemKind.compaction, at: at),
       ),
+      ('stop', _?) => switch (json['cause']) {
+        'login' => TurnFinished(
+          at: at,
+          failure: TurnFailure(at: at, cause: InterruptionCause.login),
+        ),
+        _ => const Skipped(),
+      },
       ('runs_on', _) => switch ((json['model'], json['effort'])) {
         (final String model, final String effort) => RunsOnEntry(
           model: model,

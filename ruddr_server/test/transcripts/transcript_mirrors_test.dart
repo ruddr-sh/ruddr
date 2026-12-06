@@ -334,6 +334,22 @@ void main() {
       );
 
       test(
+        'when hc reports it working, then blocked on a permission, then blocked on its sign-in, '
+        'then each block is read, in the order it came: on the permission, then on its sign-in.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'blocked', kind: 'permission');
+          terminals.status(address, 'blocked', kind: 'auth');
+          await until(() => read.length == 2, what: 'its two blocks read');
+
+          expect(
+            [for (final rest in read) (rest.state, rest.kind)],
+            [('blocked', 'permission'), ('blocked', 'auth')],
+          );
+        },
+      );
+
+      test(
         'when hc reports it done, and it is read at once again, as after a pick typed at its rest, '
         'then it is read twice.',
         () async {

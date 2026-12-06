@@ -291,6 +291,42 @@ void main() {
           );
         },
       );
+
+      test(
+        'when its mirror writes the rest after its `/compact`, then the rest after a pick of Composer 2.5, its session\'s model file naming composer-2.5 and its effort file that model alone, as Grok 2.0.9 keeps a model that takes no effort, '
+        'then the pick\'s rest gains what it runs on, composer-2.5 with no effort.',
+        () {
+          final compacted = writes(sessions[3], [rests[3]], written: written);
+          final composer = MirrorRest(
+            state: rests[4].state,
+            at: rests[4].at,
+            started: rests[4].started,
+            sent: rests[4].sent,
+            files: {
+              ...rests[4].files,
+              'grok-session-model': 'composer-2.5',
+              'grok-session-effort': 'composer-2.5\n',
+            },
+          );
+
+          expect(
+            [
+              for (final line in mirror.linesFor(
+                sessions[4],
+                written: compacted,
+                rest: composer,
+              ))
+                if (jsonDecode(line) case {
+                  'grok': 'runs_on',
+                  'model': final model,
+                  'effort': final effort,
+                })
+                  (model, effort),
+            ],
+            [('composer-2.5', '')],
+          );
+        },
+      );
     },
   );
 
@@ -363,6 +399,96 @@ void main() {
         await mirror.read(home.path, 'c0ffee00-0000-4000-8000-000000000317'),
         isEmpty,
       );
+    },
+  );
+
+  group(
+    'Given a Grok session launched logged out, at a rest where hc reports it blocked on its sign-in, `auth`, as Grok keeps nothing of it then (S318\'s probe),',
+    () {
+      final signIn = MirrorRest(
+        state: 'blocked',
+        kind: 'auth',
+        at: DateTime.utc(2026, 12, 6, 4, 2, 22),
+        files: const {},
+      );
+
+      test(
+        'when its mirror writes that rest\'s lines into none, '
+        'then they are its stop on its login, at that rest.',
+        () {
+          expect(writes('c0ffee00-0000-4000-8000-000000000318', [signIn]), [
+            jsonEncode({
+              'grok': 'stop',
+              'id': 'grok:c0ffee00-0000-4000-8000-000000000318:stop:1',
+              'cause': 'login',
+              'at': '2026-12-06T04:02:22.000Z',
+            }),
+          ]);
+        },
+      );
+
+      test(
+        'when its mirror reads the same rest again, after the lines it wrote of it, '
+        'then it adds none.',
+        () {
+          final written = writes('c0ffee00-0000-4000-8000-000000000318', [
+            signIn,
+          ]);
+
+          expect(
+            mirror.linesFor(
+              'c0ffee00-0000-4000-8000-000000000318',
+              written: written,
+              rest: signIn,
+            ),
+            isEmpty,
+          );
+        },
+      );
+
+      test(
+        'when its relaunch rests on its sign-in again a minute later, and its mirror writes that rest\'s lines too, '
+        'then it stops again, its second stop.',
+        () {
+          final again = MirrorRest(
+            state: 'blocked',
+            kind: 'auth',
+            at: DateTime.utc(2026, 12, 6, 4, 3, 22),
+            files: const {},
+          );
+
+          expect(
+            said(
+              writes('c0ffee00-0000-4000-8000-000000000318', [signIn, again]),
+            ),
+            [
+              ('stop', 'grok:c0ffee00-0000-4000-8000-000000000318:stop:1'),
+              ('stop', 'grok:c0ffee00-0000-4000-8000-000000000318:stop:2'),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s recorded Allow? session, blocked on its first ask, as hc says it\'s blocked on a permission, '
+    'when its mirror writes that rest\'s lines, '
+    'then they hold no stop.',
+    () {
+      final asking = MirrorRest(
+        state: 'blocked',
+        kind: 'permission',
+        at: rests[8].at,
+        started: rests[8].started,
+        sent: rests[8].sent,
+        files: rests[8].files,
+      );
+
+      expect([
+        for (final (kind, _) in said(writes(sessions[8], [asking])))
+          if (kind == 'stop') kind,
+      ], isEmpty);
     },
   );
 

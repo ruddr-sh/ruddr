@@ -65,14 +65,14 @@ void main() {
       );
 
       test(
-        'then Grok can only bring its own asking to Allow?\'s card.',
+        'then Grok can only bring its own asking to Allow?\'s card, and list its skills and commands.',
         () {
-          expect(descriptors[3].can, [AgentCan.allowHook]);
+          expect(descriptors[3].can, [AgentCan.allowHook, AgentCan.lists]);
         },
       );
 
       test(
-        'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Antigravity\'s /, / and none, Grok\'s none of the three.',
+        'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Antigravity\'s /, / and none, Grok\'s /, / and @.',
         () {
           expect(
             [
@@ -87,7 +87,7 @@ void main() {
               ('/', '/', '@'),
               (r'$', '/', null),
               ('/', '/', null),
-              (null, null, null),
+              ('/', '/', '@'),
             ],
           );
         },

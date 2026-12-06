@@ -1,0 +1,177 @@
+import '../agents/versioned_commands.dart';
+import '../generated/protocol.dart';
+
+/// Grok's built-in commands (S318; shortcuts.md, Each agent lists its own):
+/// `grok inspect` lists its skills, never its commands, which live in its
+/// terminal, so its piece names them for each version, as its guide's
+/// Slash Commands page lists them (`docs/user-guide/04-slash-commands.md`,
+/// 2.0.9), in its order, by their names, their aliases left out.
+abstract final class GrokSlashCommands {
+  /// Each version's commands: name and description.
+  static const byVersion = <String, List<(String, String)>>{
+    '2.0.9': [
+      ('new', 'start a fresh session and clear the conversation'),
+      ('resume', 'reload a previous session'),
+      ('dashboard', 'open the Agent Dashboard'),
+      ('compact', 'compress the conversation to reclaim context'),
+      ('context', 'show how the context window is split'),
+      ('session-info', 'show the session\'s auth, model, turns and context'),
+      ('fork', 'branch the session into a new agent'),
+      ('rewind', 'roll the conversation back to an earlier turn'),
+      ('copy', 'copy the latest response'),
+      ('export', 'export the conversation to a file or the clipboard'),
+      ('quit', 'quit Grok'),
+      ('home', 'leave the session for the welcome screen'),
+      ('delete', 'delete the session\'s history'),
+      ('rename', 'rename the session'),
+      ('model', 'switch models'),
+      ('models', 'read the model list again'),
+      ('effort', 'set the current model\'s reasoning effort'),
+      ('context-window', 'set the current model\'s context window'),
+      ('always-approve', 'skip all permission prompts, or ask again'),
+      ('auto-review', 'let a classifier approve safe tools, or ask again'),
+      ('multiline', 'turn multiline input on or off'),
+      ('history', 'search this session\'s prompts'),
+      ('compact-mode', 'turn compact display on or off'),
+      ('density', 'set how much of each tool call shows'),
+      ('vim-mode', 'turn vim keys on or off'),
+      ('edit-prompt', 'edit the prompt in an external editor'),
+      ('minimal', 'switch to the scrollback-native mode'),
+      ('fullscreen', 'switch back to fullscreen mode'),
+      ('plan', 'enter plan mode'),
+      ('view-plan', 'preview the saved plan'),
+      ('memory', 'browse and manage saved memories'),
+      ('flush', 'wait until memory has saved every turn'),
+      ('dream', 'consolidate memory now'),
+      ('remember', 'save a note to global memory'),
+      ('hooks', 'view and manage hooks'),
+      ('plugins', 'view and install plugins'),
+      ('marketplace', 'browse and install plugins'),
+      ('skills', 'view installed skills'),
+      ('imagine', 'generate an image from a description'),
+      ('imagine-video', 'generate a video from a description'),
+      ('loop', 'run a prompt on a recurring interval'),
+      ('goal', 'set, manage or check an autonomous goal'),
+      ('deep-research', 'start a background research workflow'),
+      ('workflow', 'launch or manage a saved workflow'),
+      ('workflows', 'list the saved workflows'),
+      ('theme', 'switch the color theme'),
+      ('feedback', 'report an issue or send feedback'),
+      ('btw', 'send an aside without interrupting the task'),
+      ('mcps', 'manage MCP servers'),
+      ('doctor', 'check the session for terminal issues'),
+      ('release-notes', 'view the release notes'),
+      ('docs', 'browse the how-to guides'),
+      ('tutorial', 'open the onboarding tutorial'),
+      ('import-claude', 'bring over your Claude settings'),
+      ('config-agents', 'manage agent definitions'),
+      ('personas', 'create, edit and delete personas'),
+      ('login', 'log in or re-authenticate'),
+      ('logout', 'log out'),
+      ('usage', 'view credit usage or manage billing'),
+      ('privacy', 'choose your coding data\'s retention and training'),
+      ('settings', 'view and change configuration'),
+      ('timestamps', 'set which rows show the time'),
+    ],
+  };
+
+  /// What 2.0.9 keeps, each typed bare, by its name and its aliases, as
+  /// its guide says each does: those that open a picker, a modal, a form,
+  /// a preview or a pager in its terminal until you answer or close it, or
+  /// ask in it, as `/delete` confirms and `/remember` shows its note for
+  /// review; `/fork`, which moves its terminal onto the session it
+  /// branches (mapping part 12); and those bound to its terminal: its quit,
+  /// its home screen, its log in and out, its composer's and its screen's
+  /// modes, its clipboard, its editor and its asides. `/model` and
+  /// `/effort` are its card's (picker.md).
+  static const keptByVersion = <String, Set<String>>{
+    '2.0.9': {
+      'resume',
+      'dashboard',
+      'agents-dashboard',
+      'sessions',
+      'session-info',
+      'status',
+      'info',
+      'fork',
+      'rewind',
+      'undo',
+      'copy',
+      'export',
+      'quit',
+      'exit',
+      'home',
+      'welcome',
+      'delete',
+      'rename',
+      'title',
+      'model',
+      'm',
+      'effort',
+      'multiline',
+      'ml',
+      'history',
+      'compact-mode',
+      'density',
+      'vim-mode',
+      'edit-prompt',
+      'minimal',
+      'fullscreen',
+      'full',
+      'view-plan',
+      'show-plan',
+      'plan-view',
+      'memory',
+      'mem',
+      'remember',
+      'hooks',
+      'plugins',
+      'marketplace',
+      'skills',
+      'workflow',
+      'workflows',
+      'theme',
+      't',
+      'feedback',
+      'btw',
+      'mcps',
+      'connectors',
+      'doctor',
+      'terminal-setup',
+      'release-notes',
+      'changelog',
+      'docs',
+      'howto',
+      'guides',
+      'tutorial',
+      'tour',
+      'onboarding',
+      'import-claude',
+      'config-agents',
+      'agents',
+      'personas',
+      'login',
+      'logout',
+      'usage',
+      'cost',
+      'privacy',
+      'settings',
+      'config',
+      'preferences',
+      'prefs',
+      'timestamps',
+    },
+  };
+
+  /// Both, by version, as the agents' shared piece reads them.
+  static const _commands = VersionedCommands(
+    byVersion: byVersion,
+    kept: keptByVersion,
+  );
+
+  /// The built-in commands of a Grok on [version], as shortcuts.
+  static List<AgentShortcut> of(String? version) => _commands.of(version);
+
+  /// What a Grok on [version] keeps.
+  static Set<String> keptFor(String? version) => _commands.keptFor(version);
+}

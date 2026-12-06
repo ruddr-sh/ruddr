@@ -18,7 +18,7 @@ const leftOutSkill = 'probe-kiwi';
 
 /// The probe's files in the scratch folder, by their paths there: a skill
 /// for Claude, and for Codex, each also the one the role leaves out, and a
-/// command of Claude's.
+/// command of Claude's; Grok reads both folders, and its `commands/` too.
 const probeFiles = {
   '.claude/skills/probe-pineapple/SKILL.md': _pineapple,
   '.claude/skills/$leftOutSkill/SKILL.md': _kiwi,
@@ -75,6 +75,7 @@ Future<void> recordShortcuts(
       '.claude/skills/probe-user/SKILL.md',
       '.agents/skills/probe-user/SKILL.md',
       '.gemini/config/skills/probe-user/SKILL.md',
+      '.grok/skills/probe-user/SKILL.md',
     ]) {
       final file = File('${home.path}/$path');
       await file.parent.create(recursive: true);
@@ -91,6 +92,9 @@ Future<void> recordShortcuts(
           if (agent.kind == AgentKind.claude)
             'CLAUDE_CONFIG_DIR=${home.path}/.claude',
           if (agent.kind == AgentKind.codex) 'CODEX_HOME=${home.path}/.codex',
+          if (agent.kind == AgentKind.grok) 'GROK_HOME=${home.path}/.grok',
+          for (final MapEntry(:key, :value) in agent.updaterOff.entries)
+            '$key=$value',
           Platform.resolvedExecutable,
           recorder,
           '$out/shortcuts.jsonl',

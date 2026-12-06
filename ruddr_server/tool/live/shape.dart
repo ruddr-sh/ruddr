@@ -459,18 +459,41 @@ List<String> _commandLine(String name, Object? kit, Object? run) {
 }
 
 /// [bytes], the recording [name], as its lines' JSON, each with where it
-/// is, `<name>:<line>`: one for a `.json`.
+/// is, `<name>:<line>`: one for a `.json`. A run of output lines that hold
+/// one JSON object together from the line that opens it, `{`, as Grok
+/// prints its answers over their lines (S318), is one line where its
+/// first is, its answer's fields compared as its readers read them.
 List<({String where, Object? json})> _lines(String name, List<int> bytes) {
   final text = utf8.decode(bytes);
   if (name.endsWith('.json')) {
     return [(where: '$name:1', json: jsonDecode(text))];
   }
   final lines = const LineSplitter().convert(text);
-  return [
-    for (var at = 0; at < lines.length; at++)
-      if (lines[at].isNotEmpty)
-        (where: '$name:${at + 1}', json: jsonDecode(lines[at])),
-  ];
+  final read = <({String where, Object? json})>[];
+  final run = <({String where, Object? json})>[];
+  for (var at = 0; at < lines.length; at++) {
+    if (lines[at].isEmpty) continue;
+    final line = (where: '$name:${at + 1}', json: jsonDecode(lines[at]));
+    // Any line once one opened, a value alone in it too.
+    if (line.json case {'out': final String said}
+        when (line.json as Map).length == 1 &&
+            (run.isNotEmpty || (said.startsWith('{') && _json(said) == null))) {
+      run.add(line);
+      final joined = [
+        for (final each in run) (each.json! as Map)['out'] as String,
+      ].join('\n');
+      if (_json(joined) is Map) {
+        read.add((where: run.first.where, json: {'out': joined}));
+        run.clear();
+      }
+      continue;
+    }
+    read
+      ..addAll(run)
+      ..add(line);
+    run.clear();
+  }
+  return read..addAll(run);
 }
 
 String _kindName(String kind) => kind.isEmpty ? 'kindless' : kind;

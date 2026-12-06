@@ -12,7 +12,12 @@
 //   `{"in": …}`, `{"out": …}` and `{"exit": …}`: Claude's headless usage
 //   session and Codex's app server. Each answer keeps what the usage,
 //   models and lists readers read, its windows' figures and times made
-//   up; a notification keeps its method alone.
+//   up; a notification keeps its method alone. An answer printed as one
+//   JSON object over its lines, as Grok's, is kept over its lines, each
+//   indented as Grok indents it, so its reader still joins them.
+// - `models`: what a models read reads in its agent's home besides its
+//   answer (ModelPart.readsInHome), Grok's model cache: each model's id,
+//   name and settings' values, as its reader reads them.
 // - `events`: hc's event notifications for a terminal, as JSON lines.
 // - `hook`: a hook's input, one JSON object, keeping what the hooks read.
 // - `json`: one JSON object: hc's answer to `terminal.read`, a command
@@ -76,6 +81,7 @@ Future<void> main(List<String> args) async {
   final text = await File(args[1]).readAsString();
   final out = switch (args[0]) {
     'conversation' => conversation(text, hides),
+    'models' => modelsKept(text),
     'events' => _lines(text, (line) => hidden(event(line), hides)),
     'hook' => '${jsonEncode(hook(jsonDecode(hidden(text, hides))))}\n',
     'json' => '${hidden(text.trim(), hides)}\n',
@@ -106,6 +112,7 @@ String conversation(
   Map<String, String> hides, {
   bool printed = false,
 }) {
+  text = _printedAnswers(text);
   _madeUp = 0;
   // What each request asked, by its id: Claude's control request's subtype,
   // Codex's method.
@@ -161,15 +168,127 @@ String conversation(
         // each a line of the list its program prints, kept (L274).
         return jsonEncode({'out': printed ? hidden(said, hides) : ''});
       }
-      return jsonEncode({
-        'out': hidden(
-          jsonEncode(answer(message, asked, lists: lists)),
-          hides,
-        ),
-      });
+      final kept = answer(message, asked, lists: lists);
+      // One printed over its lines, as its program printed it.
+      if (entry[_spread] == true) {
+        return [
+          for (final each in _indented.convert(kept).split('\n'))
+            jsonEncode({'out': hidden(each, hides)}),
+        ].join('\n');
+      }
+      return jsonEncode({'out': hidden(jsonEncode(kept), hides)});
     }
     return line;
   });
+}
+
+/// The mark of a conversation's line that stands for an answer its program
+/// printed over its lines ([_printedAnswers]), kept so ([conversation]).
+const _spread = 'spread';
+
+/// How Grok indents a JSON answer it prints over its lines.
+const _indented = JsonEncoder.withIndent('  ');
+
+/// [text], a conversation's lines, with each run of its output's lines
+/// that hold no JSON alone but one JSON object together, from the line
+/// that opens it, `{`, as Grok prints its `usage --json` and `inspect
+/// --json` (S318), as one line of it, marked [_spread], which
+/// [conversation] keeps over its lines again; a run that never closes one
+/// kept as it was.
+String _printedAnswers(String text) {
+  final lines = const LineSplitter().convert(text);
+  final out = <String>[];
+  final run = <String>[];
+  final said = <String>[];
+  for (final line in lines) {
+    final printed = line.isEmpty
+        ? null
+        : switch (jsonDecode(line)) {
+            {'out': final String said} => said,
+            _ => null,
+          };
+    // Any line once one opened, a value alone in it too.
+    if (printed != null &&
+        (run.isNotEmpty || (printed.startsWith('{') && !_isJson(printed)))) {
+      run.add(line);
+      said.add(printed);
+      if (_object(said.join('\n')) case final joined?) {
+        out.add(jsonEncode({'out': jsonEncode(joined), _spread: true}));
+        run.clear();
+        said.clear();
+      }
+      continue;
+    }
+    out
+      ..addAll(run)
+      ..add(line);
+    run.clear();
+    said.clear();
+  }
+  out.addAll(run);
+  return [for (final line in out) '$line\n'].join();
+}
+
+/// What [text] holds as one JSON object; null for none.
+Map<String, Object?>? _object(String text) {
+  try {
+    return switch (jsonDecode(text)) {
+      final Map<String, Object?> json => json,
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Whether [text] reads as JSON alone.
+bool _isJson(String text) {
+  try {
+    jsonDecode(text);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
+
+/// [text], a models read's file of Grok's, its model cache
+/// (`agent-host/models_cache.json`), as its reader reads it: each model by
+/// its key, its id, `name`, its `clientDisplayName`, and each of its
+/// settings by its `id` and the values it takes; nothing of its login's.
+String modelsKept(String text) {
+  final cache = jsonDecode(text);
+  final models = cache is Map && cache['models'] is Map
+      ? cache['models'] as Map
+      : const {};
+  return '${jsonEncode({
+    'models': {
+      for (final MapEntry(:key, :value) in models.entries)
+        if (value is Map) '$key': {
+            'name': value['name'],
+            'clientDisplayName': ?value['clientDisplayName'],
+            'parameterDefinitions': [
+              for (final setting in switch (value['parameterDefinitions']) {
+                final List settings => settings,
+                _ => const [],
+              })
+                if (setting is Map) {
+                    'id': setting['id'],
+                    'parameterType': {
+                      for (final MapEntry(key: type, value: values) in (setting['parameterType'] as Map? ?? const {}).entries) '$type': {
+                          'values': [
+                            for (final each in switch (values) {
+                              {'values': final List values} => values,
+                              _ => const [],
+                            })
+                              if (each is Map) {'value': each['value']},
+                          ],
+                        },
+                    },
+                  },
+            ],
+          },
+    },
+  })}\n';
 }
 
 /// Each map of [items], a list, with only those of [keys] it holds.
@@ -315,6 +434,32 @@ Object? answer(
       })
         'command': {'name': name, 'data': _antigravityData(name, data)},
     },
+  // Grok's `usage --json` (S318): its status and its period, its month's
+  // share used and reset made up; its plan and pay-as-you-go left out.
+  {'status': final String status, 'period': final Object? period} &&
+      final Map said =>
+    {'status': status, 'period': period, ..._grokMonth(said)},
+  // Grok's `whoami --format json` (S318): its status and whether its login
+  // works; the account it names, its email and names, left out.
+  {'status': final String status, 'isAuthenticated': final bool works} => {
+    'status': status,
+    'isAuthenticated': works,
+  },
+  // Grok's `inspect --json` (S318): its skills, each by its name, its
+  // words, where it comes from and whether you can run it; nothing else of
+  // its configuration's, its folders' paths among it.
+  {'grokVersion': _, 'skills': final List skills} => {
+    'skills': [
+      for (final skill in skills)
+        if (skill is Map)
+          {
+            'name': skill['name'],
+            'description': skill['description'],
+            'source': {'type': ?(skill['source'] as Map?)?['type']},
+            'userInvocable': skill['userInvocable'],
+          },
+    ],
+  },
   // The account's windows a turn reports, as a token's check reads them
   // (L222): each of `unifiedWindows`' five hours and week, its share used
   // and its reset made up.
@@ -356,6 +501,25 @@ Object? _likeIt(
   Map _ => const <String, Object?>{},
   _ => const <Object?>[],
 };
+
+/// Grok's month in [said], its usage's answer, its share used and its
+/// reset made up, each of its own kind, and only those it holds.
+Map<String, Object?> _grokMonth(Map said) {
+  final next = _nextWindow();
+  return {
+    if (said.containsKey('usedPercent'))
+      'usedPercent': _likeIt(said['usedPercent'], number: next.used),
+    if (said.containsKey('resetsAt'))
+      'resetsAt': _likeIt(
+        said['resetsAt'],
+        number: next.resetsAt,
+        text: DateTime.fromMillisecondsSinceEpoch(
+          next.resetsAt * 1000,
+          isUtc: true,
+        ).toIso8601String(),
+      ),
+  };
+}
 
 /// Claude's windows, their figures and times made up, each of its own
 /// kind, and only those it holds: the five hours', the week's and each

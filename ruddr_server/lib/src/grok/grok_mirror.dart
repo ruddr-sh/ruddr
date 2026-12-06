@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../agents/no_effort.dart';
 import '../transcripts/transcript_mirror.dart';
 import 'grok_reader.dart';
 import 'grok_sessions.dart';
@@ -24,7 +25,14 @@ import 'grok_sessions.dart';
 /// - each compaction its `grok-compactions` lists (`compaction`), by its
 ///   id;
 /// - what its session runs on (`runs_on`), its `grok-session-model` and
-///   `grok-session-effort`, as each changes, a pick too.
+///   `grok-session-effort`, as each changes, a pick too: its effort file
+///   names a model, then that model's effort, none for a model that takes
+///   none, as Composer 2.5 (`composer-2.5\n`; S318's probe), whose effort
+///   is [noEffort];
+/// - its login refused (`stop`, its `cause` `login`), at each rest hc
+///   reports it blocked on a sign-in, `auth` (S318's probe): logged out, it
+///   stays on its sign-in screen, "Sign in to Grok", writing nothing, and
+///   a relaunch that comes back to it stops again.
 ///
 /// Each line has an id, by which the reader gives it once, and the time
 /// it falls at.
@@ -153,13 +161,23 @@ final class GrokMirror implements TranscriptMirror {
       });
     }
     final model = _firstLine(rest.files['grok-session-model']);
-    final effort = _lineAt(rest.files['grok-session-effort'], 1);
+    final effort = _effortOf(model, rest.files['grok-session-effort']);
     if (model != null && (model, effort) != wrote.runsOn) {
       lines.add({
         'grok': 'runs_on',
         'id': 'grok:$session:runs_on:${wrote.picks + 1}',
         'model': model,
         'effort': effort,
+        'at': _iso(rest.at),
+      });
+    }
+    if (rest.state == 'blocked' &&
+        rest.kind == 'auth' &&
+        wrote.stoppedAt != _iso(rest.at)) {
+      lines.add({
+        'grok': 'stop',
+        'id': 'grok:$session:stop:${wrote.stops + 1}',
+        'cause': 'login',
         'at': _iso(rest.at),
       });
     }
@@ -216,6 +234,14 @@ final class GrokMirror implements TranscriptMirror {
 
   static String? _firstLine(String? text) => _lineAt(text, 0);
 
+  /// The effort of [model] its effort file's [text] names: its second
+  /// line, or [noEffort] where the file names [model] alone; null for no
+  /// file, or one of another model's.
+  static String? _effortOf(String? model, String? text) {
+    if (model == null || _firstLine(text) != model) return null;
+    return _lineAt(text, 1) ?? noEffort;
+  }
+
   static String? _lineAt(String? text, int index) {
     if (text == null) return null;
     final lines = LineSplitter.split(text).toList();
@@ -232,7 +258,8 @@ typedef _TurnUsage = ({DateTime ended, String? model, int calls, int input});
 
 /// What a session's rest lines hold already: its turns ended, and how many
 /// of its messages they ended; its compactions; what it runs on, and how
-/// many times it was told.
+/// many times it was told; how many times it stopped, and the time of its
+/// last stop.
 final class _Wrote {
   _Wrote({
     required this.turns,
@@ -240,12 +267,16 @@ final class _Wrote {
     required this.compactions,
     required this.runsOn,
     required this.picks,
+    required this.stops,
+    required this.stoppedAt,
   });
 
   factory _Wrote.of(List<String> lines) {
     var turns = 0;
     var sent = 0;
     var picks = 0;
+    var stops = 0;
+    String? stoppedAt;
     final compactions = <String>{};
     (String, String?)? runsOn;
     for (final line in lines) {
@@ -260,6 +291,9 @@ final class _Wrote {
         case {'grok': 'runs_on', 'model': final String model} && final json:
           runsOn = (model, json['effort'] as String?);
           picks++;
+        case {'grok': 'stop'} && final json:
+          stops++;
+          stoppedAt = json['at'] as String?;
       }
     }
     return _Wrote(
@@ -268,6 +302,8 @@ final class _Wrote {
       compactions: compactions,
       runsOn: runsOn,
       picks: picks,
+      stops: stops,
+      stoppedAt: stoppedAt,
     );
   }
 
@@ -276,4 +312,6 @@ final class _Wrote {
   final Set<String> compactions;
   final (String, String?)? runsOn;
   final int picks;
+  final int stops;
+  final String? stoppedAt;
 }

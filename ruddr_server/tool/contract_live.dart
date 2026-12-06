@@ -45,10 +45,12 @@
 //
 // With `--only <step>`, the run records that step alone, and holds and
 // writes only its recordings, the kit's others as they are, its CLI
-// version too: `models`, the agent's models list (L274), `shortcuts`, the
-// agent's lists' talk (S230), `trust`, its own trust dialog's screen
-// and keys (S226, S246), and `usage`, its account's usage read, logged in
-// and out (L317).
+// version too: `models`, the agent's models list (L274), with what its
+// read reads in its home (S318), `shortcuts`, the agent's lists' talk
+// (S230), `trust`, its own trust dialog's screen and keys (S226, S246),
+// `usage`, its account's usage read, logged in and out (L317), with its
+// login's own read where its program has one (S318), and
+// `login`, its refused login (S318).
 //
 // With `--recorded <folder>`, or `--recorded <agent>=<folder>` for each of
 // several, the run takes the recordings in <folder>, sanitized at their
@@ -83,7 +85,7 @@ export 'live/shape.dart' show groupOf;
 /// other tests pin, and stay as they are.
 final liveRecording = RegExp(
   r'^(launch|resume|pick)\.json$|^(models|shortcuts|rests)\.jsonl$'
-  r'|^(events|hooks|screens|keys|usage|terminal|history)/'
+  r'|^(events|hooks|screens|keys|usage|login|terminal|history|models)/'
   r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection'
   r'|permission)\.jsonl$',
 );
@@ -108,10 +110,11 @@ const usage =
 
 /// The steps `--only` records alone, each by the recordings it makes.
 final onlySteps = {
-  'models': RegExp(r'^models\.jsonl$'),
+  'models': RegExp(r'^models(\.jsonl$|/)'),
   'shortcuts': RegExp(r'^shortcuts\.jsonl$'),
   'trust': RegExp(r'^(screens/trust|keys/trust_(allow|deny))\.json$'),
-  'usage': RegExp(r'^usage/logged_(in|out)\.jsonl$'),
+  'usage': RegExp(r'^(usage|login)/logged_(in|out)\.jsonl$'),
+  'login': RegExp(r'^transcripts/login\.jsonl$'),
 };
 
 typedef Options = ({
@@ -497,6 +500,9 @@ Future<bool> _record(
         }
         if (options.only.contains('shortcuts')) {
           await recordShortcuts(live, '$raw/accounts', cli: cli, note: note);
+        }
+        if (options.only.contains('login')) {
+          await recordLogin(live, '$raw/stops', cli: cli, note: note);
         }
         if (options.only.contains('trust') && live.recordsTrust) {
           trustCores.addAll(

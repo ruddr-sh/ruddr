@@ -1,0 +1,361 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/agent_programs.dart';
+import 'package:ruddr_server/src/agents/model_part.dart';
+import 'package:ruddr_server/src/agents/model_reads.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_usage.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart';
+import 'package:test/test.dart';
+
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
+import '../transcripts/support/fixtures.dart';
+import 'support/grok_kit.dart';
+
+/// Grok's account, read through its own CLI as its kit's live run
+/// recorded it (S318; other-agents.md, *Models from the agent*, *Usage,
+/// read alike*): its models from `grok models`, each with the efforts its
+/// model cache gives it; its month from `grok usage --json`; and its own
+/// default, as its `config.toml` names it.
+void main() {
+  final kit = Kit.named('grok');
+
+  group('Given Grok\'s recorded grok models, and the model cache it wrote,', () {
+    group('when the server reads its models,', () {
+      late List<ReadModel>? listed;
+
+      setUpAll(() async {
+        final reads = ModelReads(
+          programs: {
+            AgentKind.grok: Player(kit).programTaking('models.jsonl'),
+          },
+          homes: {AgentKind.grok: await grokModelsHome()},
+        );
+        addTearDown(reads.close);
+        listed = await reads.read(AgentKind.grok);
+      });
+
+      test(
+        'then it lists each model your login offers, in its order: Auto, then its default, Grok 4.7.',
+        () {
+          expect(
+            [for (final model in listed!.take(3)) (model.id, model.name)],
+            [
+              ('default', 'Auto'),
+              ('grok-4.7', 'Grok 4.7'),
+              ('grok-4.6', 'Grok 4.6'),
+            ],
+          );
+        },
+      );
+
+      test(
+        'then GPT-6 Luna takes its reasoning\'s efforts, none to max, and Grok 4.7 its effort\'s, low to xhigh.',
+        () {
+          expect(
+            [
+              for (final model in listed!)
+                if (model.id == 'gpt-6-luna' || model.id == 'grok-4.7')
+                  [model.id, ...model.efforts],
+            ],
+            [
+              ['grok-4.7', 'low', 'medium', 'high', 'xhigh'],
+              [
+                'gpt-6-luna',
+                'none',
+                'low',
+                'medium',
+                'high',
+                'xhigh',
+                'max',
+              ],
+            ],
+          );
+        },
+      );
+
+      test(
+        'then Composer 2.5, whose settings name no effort, takes none.',
+        () {
+          expect(
+            [
+              for (final model in listed!)
+                if (model.id == 'composer-2.5') model.efforts,
+            ],
+            [isEmpty],
+          );
+        },
+      );
+    });
+
+    test(
+      'when the server reads them again, its home holding no model cache, as a logged-out Grok writes none, '
+      'then the list it kept stays, and its log says its model cache is missing.',
+      () async {
+        final kept = '${(await scratchFolder()).path}/models.json';
+        final first = ModelReads(
+          programs: {
+            AgentKind.grok: Player(kit).programTaking('models.jsonl'),
+          },
+          homes: {AgentKind.grok: await grokModelsHome()},
+          keptAt: kept,
+        );
+        await first.read(AgentKind.grok);
+        await first.close();
+        final logged = <String>[];
+        final again = ModelReads(
+          programs: {
+            AgentKind.grok: Player(kit).programTaking('models.jsonl'),
+          },
+          homes: {AgentKind.grok: (await scratchFolder()).path},
+          keptAt: kept,
+          log: logged.add,
+        );
+        addTearDown(again.close);
+
+        final listed = await again.read(AgentKind.grok);
+
+        expect(
+          [
+            [for (final model in listed!.take(2)) model.id],
+            logged,
+          ],
+          [
+            ['default', 'grok-4.7'],
+            [startsWith('Grok\'s models: Grok\'s model cache: ')],
+          ],
+        );
+      },
+    );
+  });
+
+  test(
+    'Given a Grok that prints "You are not authenticated." before its list of default alone, as a logged-out one does, '
+    'when its models are read, '
+    'then the read fails, saying it isn\'t logged in.',
+    () async {
+      final printed = [
+        'You are not authenticated.',
+        '',
+        'Default model: default',
+        '',
+        'Available models:',
+        '  * default (default)',
+      ].join('\n');
+
+      final read = talkWith(
+        ['printf', '%s\n', printed],
+        'Grok',
+        (talk) => programOf(AgentKind.grok)!.models!.read(
+          talk,
+          home: '/nowhere',
+        ),
+        folder: (await scratchFolder()).path,
+        wait: const Duration(seconds: 10),
+      );
+
+      await expectLater(
+        read,
+        throwsA(
+          isA<AccountException>().having(
+            (error) => error.message,
+            'message',
+            'Grok isn\'t logged in: You are not authenticated.',
+          ),
+        ),
+      );
+    },
+  );
+
+  group(
+    'Given Grok\'s recorded usage, its month 25% used, resetting on Nov 20 at 20:00,',
+    () {
+      group('when the server reads its account,', () {
+        late List<UsageWindow> windows;
+
+        setUpAll(() async {
+          final accounts = ProviderAccounts(
+            reads: {
+              AgentKind.grok: Player(kit).program('usage/logged_in.jsonl'),
+            },
+          );
+          addTearDown(accounts.close);
+          windows = (await accounts.read(AgentKind.grok))!.windows;
+        });
+
+        test(
+          'then it reads one window, Grok\'s, of no name and no kind of its own, 25% used, resetting then.',
+          () {
+            expect(
+              [
+                for (final window in windows)
+                  (
+                    window.vendor,
+                    window.name,
+                    window.kind,
+                    window.usedPercent,
+                    window.resetsAt,
+                  ),
+              ],
+              [
+                (
+                  AgentKind.grok,
+                  null,
+                  UsageWindowKind.unknown,
+                  25.0,
+                  DateTime.utc(2026, 11, 20, 20),
+                ),
+              ],
+            );
+          },
+        );
+
+        test(
+          'then its length is the month before its reset, from Oct 20 at 20:00: 31 days.',
+          () {
+            expect(windows.single.minutes, 31 * 24 * 60);
+          },
+        );
+      });
+    },
+  );
+
+  test(
+    'Given Grok\'s recorded usage, read in a home of no login, '
+    'when the server reads its account, '
+    'then the read fails with the last words Grok said on its error output.',
+    () async {
+      final accounts = ProviderAccounts(
+        reads: {AgentKind.grok: Player(kit).program('usage/logged_out.jsonl')},
+      );
+      addTearDown(accounts.close);
+
+      await expectLater(
+        accounts.read(AgentKind.grok),
+        throwsA(
+          isA<AccountException>().having(
+            (error) => error.message,
+            'message',
+            'Grok ended with 1: Alternatively, run `grok login` on a machine '
+                'with a browser.',
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s recorded usage, printed after a line its login shell printed, '
+    'when the server reads its account, '
+    'then it reads the same month, 25% used.',
+    () async {
+      final printed = [
+        'Welcome to the probe\'s shell',
+        for (final line in kit.lines('usage/logged_in.jsonl'))
+          if (jsonDecode(line) case {'out': final String said}) said,
+      ];
+
+      final reading = await talkWith(
+        ['printf', '%s\n', ...printed],
+        'Grok',
+        programOf(AgentKind.grok)!.account!.readOf(DateTime.now),
+        folder: (await scratchFolder()).path,
+        wait: const Duration(seconds: 10),
+      );
+
+      expect(reading?.windows.single.usedPercent, 25.0);
+    },
+  );
+
+  test(
+    'Given Grok\'s recorded whoami, logged in, '
+    'when the server asks whether its login works, '
+    'then it does.',
+    () async {
+      final accounts = ProviderAccounts(
+        logins: {AgentKind.grok: Player(kit).program('login/logged_in.jsonl')},
+      );
+      addTearDown(accounts.close);
+
+      expect(await accounts.loggedIn(AgentKind.grok), isTrue);
+    },
+  );
+
+  test(
+    'Given Grok\'s recorded whoami, in a home of no login, '
+    'when the server asks whether its login works, '
+    'then it doesn\'t.',
+    () async {
+      final accounts = ProviderAccounts(
+        logins: {
+          AgentKind.grok: Player(kit).program('login/logged_out.jsonl'),
+        },
+      );
+      addTearDown(accounts.close);
+
+      expect(await accounts.loggedIn(AgentKind.grok), isFalse);
+    },
+  );
+
+  test(
+    'Given a Grok usage answer resetting on Mar 31, 2027, the month before it ending on Feb 28, '
+    'when it is read, '
+    'then its length runs from Feb 28: 31 days.',
+    () {
+      final reading = GrokAccount.usageOf({
+        'status': 'ok',
+        'period': 'monthly',
+        'usedPercent': 10,
+        'resetsAt': '2027-03-31T08:00:00Z',
+      }, DateTime.utc(2027, 3, 20));
+
+      expect(reading?.windows.single.minutes, 31 * 24 * 60);
+    },
+  );
+
+  group(
+    'Given a Grok home whose config.toml names, in its [models], what a pick wrote: gpt-6-luna[fast=false] at medium,',
+    () {
+      late String home;
+
+      setUpAll(() async {
+        home = (await scratchFolder()).path;
+        await File('$home/config.toml').writeAsString(
+          '[models]\n'
+          'default = "gpt-6-luna[fast=false]"\n'
+          'default_reasoning_effort = "medium"\n',
+        );
+      });
+
+      test(
+        'when the server reads Grok\'s own settings, '
+        'then its default is gpt-6-luna, its settings left out, at medium.',
+        () {
+          expect(
+            programOf(AgentKind.grok)!.settingsIn(home).named,
+            (model: 'gpt-6-luna', effort: 'medium'),
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a Grok home whose config.toml names no [models], '
+    'when the server reads Grok\'s own settings, '
+    'then they name no default.',
+    () async {
+      final home = (await scratchFolder()).path;
+      await File(
+        '$home/config.toml',
+      ).writeAsString('[cli]\nchannel = "stable"\n');
+
+      expect(
+        programOf(AgentKind.grok)!.settingsIn(home).named,
+        (model: null, effort: null),
+      );
+    },
+  );
+}

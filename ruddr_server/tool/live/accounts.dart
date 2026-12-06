@@ -39,7 +39,9 @@ Future<void> recordAccounts(
 
 /// Records [agent]'s usage reads into [out], as the server reads its
 /// account (ProviderAccounts), run by [cli]: logged in with [exports], and
-/// logged out in a scratch home of no login (`--only usage`, L317).
+/// logged out in a scratch home of no login (`--only usage`, L317); and so
+/// its login's own read, for an agent whose program reads it
+/// (AccountPart.loginFlags), as Grok's `whoami` (S318).
 Future<void> recordUsage(
   LiveAgent agent,
   String out, {
@@ -51,18 +53,20 @@ Future<void> recordUsage(
   final recorder = '${Directory.current.path}/tool/live/record_process.dart';
   final dart = Platform.resolvedExecutable;
   // As the server runs it.
-  final program = [cli, ...programOf(agent.kind)!.account!.flags];
+  final account = programOf(agent.kind)!.account!;
+  final program = [cli, ...account.flags];
+  final login = switch (account.loginFlags) {
+    final flags? => [cli, ...flags],
+    null => null,
+  };
   final empty = await Directory.systemTemp.createTemp('ruddr-live-nologin.');
   try {
+    List<String> recorded(String name, List<String> through, List<String> of) =>
+        [...through, dart, recorder, '$out/$name.jsonl', ...of];
     Future<void> read(String name, List<String> through) async {
-      final command = [
-        ...through,
-        dart,
-        recorder,
-        '$out/$name.jsonl',
-        ...program,
-      ];
-      final accounts = ProviderAccounts(reads: {agent.kind: command});
+      final accounts = ProviderAccounts(
+        reads: {agent.kind: recorded(name, through, program)},
+      );
       try {
         final reading = await accounts.read(agent.kind);
         note('${agent.name}: $name, ${reading?.windows.length} windows');
@@ -73,9 +77,27 @@ Future<void> recordUsage(
       }
     }
 
+    Future<void> readLogin(String name, List<String> through) async {
+      if (login == null) return;
+      final accounts = ProviderAccounts(
+        logins: {agent.kind: recorded(name, through, login)},
+        log: (message) => note('${agent.name}: $name, $message'),
+      );
+      try {
+        final works = await accounts.loggedIn(agent.kind);
+        note('${agent.name}: $name, logged in: $works');
+      } on AccountException catch (error) {
+        note('${agent.name}: $name, unread: ${error.message}');
+      } finally {
+        await accounts.close();
+      }
+    }
+
     await read('usage_logged_in', clean(exports));
+    await readLogin('login_logged_in', clean(exports));
     final home = await Directory('${empty.path}/${agent.name}').create();
     await read('usage_logged_out', clean(agent.loggedOutEnv(home.path)));
+    await readLogin('login_logged_out', clean(agent.loggedOutEnv(home.path)));
   } finally {
     await empty.delete(recursive: true);
   }

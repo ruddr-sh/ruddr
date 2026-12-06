@@ -46,7 +46,8 @@ abstract interface class TranscriptMirror {
 }
 
 /// One rest of a mirrored agent (TranscriptMirror.linesFor): the state hc
-/// reported, `done`, `idle` or `blocked`; when, [at]; when its agent
+/// reported, `done`, `idle` or `blocked`, and what a block is on, [kind],
+/// as hc says it (S318); when, [at]; when its agent
 /// started to work before it, [started], where the server saw it; when
 /// each message of its session went in by then, [sent], as its transcript
 /// tells it (TranscriptMirror.sentIn); and what the agent kept then
@@ -57,6 +58,7 @@ final class MirrorRest {
     required this.state,
     required this.at,
     required this.files,
+    this.kind,
     this.started,
     this.sent = const [],
   });
@@ -71,6 +73,10 @@ final class MirrorRest {
       switch ((DateTime.tryParse(at), json['started'])) {
         (final at?, final String? started) => MirrorRest(
           state: state,
+          kind: switch (json['kind']) {
+            final String kind => kind,
+            _ => null,
+          },
           at: at.toUtc(),
           started: started == null ? null : DateTime.tryParse(started)?.toUtc(),
           sent: [
@@ -90,6 +96,12 @@ final class MirrorRest {
   };
 
   final String state;
+
+  /// What a `blocked` rest is on, hc's word for it: `permission`, or
+  /// `auth`, a sign-in (S318's probe); null for another rest, or one hc
+  /// names nothing of.
+  final String? kind;
+
   final DateTime at;
   final DateTime? started;
   final List<DateTime> sent;
@@ -101,6 +113,7 @@ final class MirrorRest {
 
   Map<String, Object?> toJson() => {
     'state': state,
+    'kind': ?kind,
     'at': at.toUtc().toIso8601String(),
     'started': started?.toUtc().toIso8601String(),
     'sent': [for (final at in sent) at.toUtc().toIso8601String()],

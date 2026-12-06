@@ -2397,6 +2397,24 @@ final class AgentService {
     );
   }
 
+  /// Whether chat [chatId]'s interruption's try comes back on a new
+  /// process, its session as it ran, typing nothing into the one it ends:
+  /// one switching to another subscription, which takes its credential
+  /// (S204); and one its login stopped, of an agent that stays at its own
+  /// sign-in once its login works again (S318; AgentProgram.staysAtSignIn).
+  bool triesOnNewProcess(int chatId) {
+    final interruption = _moves
+        .recordOf(chatId)
+        ?.openInterruption
+        ?.interruption;
+    if (interruption == null) return false;
+    if (interruption.switchingTo != null) return true;
+    final kind = chat(chatId)?.agentKind;
+    return interruption.cause == InterruptionCause.login &&
+        kind != null &&
+        (programOf(kind)?.staysAtSignIn ?? false);
+  }
+
   /// Asks chat [chatId]'s interruption's try now (S146; AutoResume): its
   /// record types "Continue where you stopped." into its live session once
   /// its turn has ended and nothing waits, else relaunches it on its
@@ -2408,12 +2426,9 @@ final class AgentService {
       m.Stopped(why: m.StopWhy.gaveUp) => true,
       _ => false,
     };
-    // One switching to another subscription comes back on a new process,
-    // which takes its credential (S204).
-    final restart = record?.openInterruption?.interruption.switchingTo != null;
     final m.AgentMove move = waits
         ? const m.Resume()
-        : m.NextTry(restart: restart);
+        : m.NextTry(restart: triesOnNewProcess(chatId));
     final took = await _moves.ask(chatId, move) is m.Moved;
     // Its note's typing, once hc answered it, as the try waited before:
     // one hc refused didn't go in.
@@ -9493,6 +9508,20 @@ final class AgentService {
   /// on it ([_untilBack]).
   final _launchErrors = <int, Object>{};
 
+  /// Whether [kind]'s agent made [session], the one a chat's launch named
+  /// it: one whose transcript the server writes (AgentProgram.mirror)
+  /// keeps something of each session it made (TranscriptMirror.read), as
+  /// Grok its session's folder from its start, its first message or not;
+  /// launched logged out, it stays on its sign-in and makes none, and a
+  /// resume of one it never made opens its own list of sessions (S318's
+  /// probe). Any other agent's, and one whose home wasn't found, as before.
+  Future<bool> _made(AgentKind kind, String session) async {
+    final mirror = programOf(kind)?.mirror;
+    final home = homes[kind];
+    if (mirror == null || home == null) return true;
+    return (await mirror.read(home, session)).isNotEmpty;
+  }
+
   /// Runs chat [chatId]'s [launch] (S168): a resume on its session, a
   /// fresh start or its Undo, with the pick and role it takes; hc's answer
   /// is its record's move. Its terminal is labelled with its attempt.
@@ -9520,8 +9549,11 @@ final class AgentService {
     final fresh = launch.kind == m.LaunchKind.fresh;
     // The session its live launch named last, as its row keeps it
     // ([_keepNamed]); Undo's is the earlier one, its row's again
-    // ([undoFresh]).
-    final session = fresh ? null : chat.sessionId;
+    // ([undoFresh]). One its agent never made starts under its name, as a
+    // new one, its role and skills its own ([_made]).
+    final named = fresh ? null : chat.sessionId;
+    final made = named == null || await _made(chat.agentKind, named);
+    final session = made ? named : null;
     final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
     // A token of its own, made with the secret the row keeps (§20).
     final token = newToken(_secure, chat.tokenSecret!);
@@ -9551,6 +9583,7 @@ final class AgentService {
       permissionMode: chat.permissionMode,
       picked: pick != null,
       session: session,
+      newSession: made ? null : named,
       cwd: chat.cwd,
       instructions: body,
       token: token,
@@ -9579,7 +9612,10 @@ final class AgentService {
     _log(
       fresh
           ? 'starting chat $chatId fresh'
-          : 'resuming chat $chatId\'s session $session',
+          : made
+          ? 'resuming chat $chatId\'s session $session'
+          : 'starting chat $chatId\'s session $named, which its agent never '
+                'made',
     );
     // Started fresh, a session of an agent that takes its role as text is
     // given it as its first message, ahead of all its line holds
@@ -9603,7 +9639,7 @@ final class AgentService {
         launchKept: pick != null || chat.launchKept,
         roleBody: body,
         tokenHash: tokenHashOf(token),
-        skillsHash: fresh
+        skillsHash: fresh || !made
             ? _hashAtStart(chat.agentKind, body: body, skills: skills)
             : chat.skillsHash,
         leftOutHash: leaving.leftOut.hash,

@@ -273,11 +273,7 @@ int? refusedStatus(Iterable<String> lines) {
 ) {
   final windows = <Answered>[];
   int? resetsLeft;
-  for (final line in lines) {
-    final said = switch (_object(line)) {
-      {'out': final String said} => _object(said),
-      _ => null,
-    };
+  for (final said in _said(lines)) {
     switch (said) {
       // Claude's get_usage answer: its five hours, its week and each
       // model's own week, by their names.
@@ -338,6 +334,30 @@ int? refusedStatus(Iterable<String> lines) {
         }) {
           resetsLeft = count;
         }
+      // Grok's `usage --json` (S318): its month, by the share of it used
+      // and its reset, the month before that reset its length.
+      case {
+        'period': 'monthly',
+        'usedPercent': final num used,
+        'resetsAt': final String resets,
+      }:
+        final reset = DateTime.parse(resets).toUtc();
+        final before = DateTime.utc(reset.year, reset.month, 0).day;
+        final start = DateTime.utc(
+          reset.year,
+          reset.month - 1,
+          reset.day < before ? reset.day : before,
+          reset.hour,
+          reset.minute,
+          reset.second,
+        );
+        windows.add((
+          used: used.toDouble(),
+          resetsAt: reset,
+          minutes: reset.difference(start).inMinutes,
+          kind: 'unknown',
+          name: null,
+        ));
       // Antigravity's `/usage` answer: each model group's buckets, each a
       // window of its length, by the share of it left, a window not
       // started resetting at the epoch, which is none.
@@ -392,11 +412,23 @@ const _slugEfforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
 /// its `id`, and its `supportedReasoningEfforts`; a list printed as text,
 /// a line each, `<slug> - <name>` or `<slug>\t<name>`, each slug its
 /// model's at the effort its suffix names, before a fast one's `-fast`,
-/// those efforts in their scale's order. A model is held once, the first
-/// kept.
-List<(String, List<String>)> modelsAnswered(Iterable<String> lines) {
+/// those efforts in their scale's order; Grok's, `  - <id>`, its default's
+/// `  * <id> (default)`, each model's efforts the values of its effort
+/// setting in the model cache among [kept], the files its read read in
+/// its home, by their paths (S318). A model is held once, the first kept.
+List<(String, List<String>)> modelsAnswered(
+  Iterable<String> lines, {
+  Map<String, String> kept = const {},
+}) {
   final models = <String, List<String>>{};
   final slugs = <String, Set<String>>{};
+  // Grok's model cache's models, by their ids.
+  final cached = <String, Map>{
+    for (final text in kept.values)
+      if (_object(text) case {'models': final Map models})
+        for (final model in models.values)
+          if (model case {'name': final String id}) id: model,
+  };
   for (final line in lines) {
     final out = switch (_object(line)) {
       {'out': final String out} => out,
@@ -434,6 +466,11 @@ List<(String, List<String>)> modelsAnswered(Iterable<String> lines) {
           );
         }
       case null:
+        if (RegExp(r'^  [-*] (\S+)(?: \(default\))?$').firstMatch(out)?[1]
+            case final id?) {
+          models.putIfAbsent(id, () => _grokEfforts(cached[id]));
+          continue;
+        }
         final slug = RegExp(r'^(\S+)(?: - |\t)\S').firstMatch(out)?[1];
         if (slug == null) continue;
         final fast = slug.endsWith('-fast');
@@ -458,6 +495,58 @@ List<(String, List<String>)> modelsAnswered(Iterable<String> lines) {
         ],
       ),
   ];
+}
+
+/// The values of [model]'s effort setting, a model of Grok's cache: its
+/// `effort`, `reasoning_effort` or `reasoning`, in their order; none
+/// without.
+List<String> _grokEfforts(Map? model) {
+  for (final setting in switch (model?['parameterDefinitions']) {
+    final List settings => settings,
+    _ => const [],
+  }) {
+    if (setting case {
+      'id': 'effort' || 'reasoning_effort' || 'reasoning',
+      'parameterType': {'enumParameter': {'values': final List values}},
+    }) {
+      return [
+        for (final value in values)
+          if (value case {'value': final String value}) value,
+      ];
+    }
+  }
+  return const [];
+}
+
+/// Each JSON object a conversation's [lines] printed, as `{"out": …}`
+/// lines: one a line holds alone, or one a run of lines holds together
+/// from the line that opens it, `{`, as Grok prints its answers over their
+/// lines (S318), as its readers join them.
+Iterable<Map<String, Object?>> _said(Iterable<String> lines) sync* {
+  final run = <String>[];
+  for (final line in lines) {
+    final said = switch (_object(line)) {
+      {'out': final String said} => said,
+      _ => null,
+    };
+    if (said == null) {
+      run.clear();
+      continue;
+    }
+    if (run.isEmpty) {
+      if (_object(said) case final json?) {
+        yield json;
+        continue;
+      }
+      if (!said.startsWith('{')) continue;
+    }
+    // Any line once one opened, a value alone in it too.
+    run.add(said);
+    if (_object(run.join('\n')) case final json?) {
+      run.clear();
+      yield json;
+    }
+  }
 }
 
 Map<String, Object?>? _object(String line) {

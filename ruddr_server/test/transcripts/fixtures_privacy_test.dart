@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are sixty-six of them.', () {
-      expect(fixtures.length, 66);
+        'then there are sixty-seven of them.', () {
+      expect(fixtures.length, 67);
     });
 
     test(
@@ -255,8 +255,8 @@ void main() {
         // Grok's (S317): its reader's lines, from its store, what draws
         // them, its words, its calls and its title, none of a call's
         // result; and the server's own, each turn's end, with its tokens
-        // and model calls, and its context, its compactions and what it
-        // runs on.
+        // and model calls, and its context, its compactions, what it runs
+        // on, and a stop's cause, its login's (S318).
         const grok = {
           'type',
           'id',
@@ -273,6 +273,7 @@ void main() {
           'effort',
           'tokens',
           'calls',
+          'cause',
         };
         // The maps whose keys are values, as a patch's paths: each key
         // reads as `{}`.

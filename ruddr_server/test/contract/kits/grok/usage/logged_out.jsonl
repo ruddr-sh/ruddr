@@ -1,0 +1,6 @@
+{"argv":["usage","--json"]}
+{"err":"Error: Not signed in. To authenticate without a browser, run:"}
+{"err":"  grok login --device-code"}
+{"err":""}
+{"err":"Alternatively, run `grok login` on a machine with a browser."}
+{"exit":1}
