@@ -3100,17 +3100,35 @@ class EndpointReviews extends _isc.EndpointRef {
 
   /// Review [pageId], its page's id: a snapshot of its files, changes and
   /// commits, with its state; then each new head, read again in place, and
-  /// each move of its state.
-  _ida.Stream<_ishh68tx.ReviewEvent> get(int pageId) =>
+  /// each move of its state. With [tellsOpened] true, as the app sends it
+  /// since A199, following it isn't your open: the app tells that with
+  /// [opened]. An older app sends none, and its follow is your open, as
+  /// before (S130).
+  _ida.Stream<_ishh68tx.ReviewEvent> get(
+    int pageId,
+    bool? tellsOpened,
+  ) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ishh68tx.ReviewEvent>,
         _ishh68tx.ReviewEvent
       >(
         'reviews',
         'get',
-        {'pageId': pageId},
+        {
+          'pageId': pageId,
+          'tellsOpened': tellsOpened,
+        },
         {},
       );
+
+  /// You opened review [pageId] (A199), as its pane shows it outside a
+  /// chat's preview, and again as its agent asks while it shows: its
+  /// agent's ask no longer waits on you. An agent's process is refused.
+  _ida.Future<void> opened(int pageId) => caller.callServerEndpoint<void>(
+    'reviews',
+    'opened',
+    {'pageId': pageId},
+  );
 
   /// Marks [changes] of review [pageId] reviewed, or with [marked] false
   /// takes their marks back, by their ids. An agent's process is refused.

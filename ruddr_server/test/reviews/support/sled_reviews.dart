@@ -54,8 +54,8 @@ Future<({int pageId, String repository})> branchReview(
 }
 
 /// What a device following review [pageId] through `reviews.get` is told,
-/// as it comes, its snapshot waited for; followed until the test or group
-/// ends.
+/// as it comes, its snapshot waited for, as the app follows it since A199;
+/// followed until the test or group ends.
 Future<List<ReviewEvent>> followedThrough(
   TestEndpoints endpoints,
   TestSessionBuilder sessionBuilder,
@@ -63,7 +63,7 @@ Future<List<ReviewEvent>> followedThrough(
 ) async {
   final events = <ReviewEvent>[];
   final watch = endpoints.reviews
-      .get(sessionBuilder, pageId)
+      .get(sessionBuilder, pageId, true)
       .listen(events.add);
   addTearDown(watch.cancel);
   await until(() => events.isNotEmpty);

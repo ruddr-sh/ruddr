@@ -434,8 +434,9 @@ abstract interface class ServerApi {
   /// `reviews.open(chatId)`: its page's row.
   Future<wire.Page> openReview(int chatId);
 
-  /// `reviews.get(pageId)`: a snapshot of the review, then each new head
-  /// and each move of its state.
+  /// `reviews.get(pageId, true)`: a snapshot of the review, then each new
+  /// head and each move of its state; following it isn't your open, which
+  /// [openedReview] tells (A199).
   Stream<wire.ReviewEvent> watchReview(int pageId);
 
   /// `reviews.work(projectId)`: a snapshot of the project's work, then
@@ -456,6 +457,9 @@ abstract interface class ServerApi {
 
   /// `reviews.reopen(pageId)` (S334).
   Future<void> reopenReview(int pageId);
+
+  /// `reviews.opened(pageId)` (A199).
+  Future<void> openedReview(int pageId);
 
   /// `reviews.changes(pageId, path)` (S224).
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path);
@@ -1462,7 +1466,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ReviewEvent> watchReview(int pageId) =>
-      _watched(() => client.reviews.get(pageId));
+      _watched(() => client.reviews.get(pageId, true));
 
   @override
   Stream<wire.WorkEvent> watchWork(int projectId) =>
@@ -1487,6 +1491,9 @@ class ClientApi implements ServerApi {
   Future<void> reopenReview(int pageId) async {
     await client.reviews.reopen(pageId);
   }
+
+  @override
+  Future<void> openedReview(int pageId) => client.reviews.opened(pageId);
 
   @override
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path) =>

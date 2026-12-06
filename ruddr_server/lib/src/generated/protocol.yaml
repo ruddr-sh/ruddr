@@ -186,6 +186,7 @@ reviews:
   - closeFor:
   - work:
   - get:
+  - opened:
   - mark:
   - markFile:
   - markCommit:

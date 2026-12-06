@@ -833,6 +833,13 @@ abstract interface class Backend {
   /// read live"): its coming back in its thread, then its code read again.
   Future<void> reopenReview(PageId page);
 
+  /// You opened review [page] (A199's `reviews.opened`), as its pane shows
+  /// to you: its agent's ask waits on you no longer, on its page
+  /// ([AgentPage.waitsOnYou]) and in Code's Work. Following it
+  /// ([watchReview]) isn't, so a chat's preview, or its card reading it
+  /// ahead, leaves the ask waiting.
+  Future<void> openedReview(PageId page);
+
   /// The changes of review [page]'s file at [path], with their lines and
   /// the commits that wrote them (S224's `reviews.changes`), as a folded
   /// file's fold opens ([ReviewFile.folded]), and as [showReviewFile] reads

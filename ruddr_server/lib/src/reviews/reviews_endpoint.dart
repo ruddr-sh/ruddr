@@ -69,9 +69,20 @@ class ReviewsEndpoint extends Endpoint {
 
   /// Review [pageId], its page's id: a snapshot of its files, changes and
   /// commits, with its state; then each new head, read again in place, and
-  /// each move of its state.
-  Stream<ReviewEvent> get(Session session, int pageId) =>
-      RuddrServices.reviews.get(pageId);
+  /// each move of its state. With [tellsOpened] true, as the app sends it
+  /// since A199, following it isn't your open: the app tells that with
+  /// [opened]. An older app sends none, and its follow is your open, as
+  /// before (S130).
+  Stream<ReviewEvent> get(Session session, int pageId, bool? tellsOpened) =>
+      RuddrServices.reviews.get(pageId, tellsOpened: tellsOpened ?? false);
+
+  /// You opened review [pageId] (A199), as its pane shows it outside a
+  /// chat's preview, and again as its agent asks while it shows: its
+  /// agent's ask no longer waits on you. An agent's process is refused.
+  Future<void> opened(Session session, int pageId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.reviews.opened(pageId);
+      });
 
   /// Marks [changes] of review [pageId] reviewed, or with [marked] false
   /// takes their marks back, by their ids. An agent's process is refused.

@@ -2161,7 +2161,7 @@ void main() {
           )).id!;
           events = [];
           final watch = endpoints.reviews
-              .get(sessionBuilder, pageId)
+              .get(sessionBuilder, pageId, true)
               .listen(events.add);
           addTearDown(watch.cancel);
           await until(

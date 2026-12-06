@@ -20,6 +20,7 @@ import '../model/page.dart';
 import '../model/review.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart' show YourImage;
+import '../model/work.dart' show WorkWaits;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -57,6 +58,8 @@ import 'review_list.dart';
 import 'review_post.dart';
 import 'review_state.dart';
 import 'vs_code.dart';
+import 'out_of_reach.dart' show serverReachProvider;
+import 'warm_chat.dart' show WarmScope;
 import 'window_keys.dart' show Keys;
 import 'time.dart' show clockProvider, dayLabel;
 import 'on_its_way.dart';
@@ -440,6 +443,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Whether the first look said Seen.
   bool _sawFirst = false;
+
+  /// The ask whose open it told while it shows to you, by when its agent
+  /// asked (A199): another ask tells it again, as does its showing again,
+  /// the server reached again, or its next build after a tell that failed.
+  ({DateTime? since})? _toldOpenedFor;
 
   /// The rows the code laid out, where each starts (A133), and how wide it
   /// was; and the rows as they come to rest, where a pick scrolls to.
@@ -3133,6 +3141,38 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // hidden, or a chat's link to one gone, closes as the notes read
     // (A213).
     _closeIfGone();
+    // You opened it once it shows to you, its review read, outside a
+    // chat's preview, while its agent's ask waits on you; and again as
+    // another ask comes, as it shows again, or as the server is reached
+    // again (A199). Following it alone, as a preview or its card does,
+    // isn't your open.
+    final previewed = WarmScope.of(context) != null;
+    final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
+    final asked = page?.waitsOnYou == WorkWaits.ask
+        ? (since: page?.waitsOnYouSince)
+        : null;
+    if (asked == null ||
+        review == null ||
+        !widget.active ||
+        previewed ||
+        lost) {
+      _toldOpenedFor = null;
+    } else if (asked != _toldOpenedFor) {
+      _toldOpenedFor = asked;
+      unawaited(
+        _quietly(
+          ref.read(backendProvider).openedReview(widget.page).onError<Object>((
+            error,
+            stack,
+          ) {
+            // Told again at its next build.
+            if (_toldOpenedFor == asked) _toldOpenedFor = null;
+            Error.throwWithStackTrace(error, stack);
+          }),
+          'while saying a review was opened',
+        ),
+      );
+    }
     // The first look is seen as it shows (A101's answer 3); a closed
     // review's has no code to have seen (S291).
     if (review != null &&

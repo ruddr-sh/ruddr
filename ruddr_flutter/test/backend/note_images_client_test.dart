@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -21,13 +22,18 @@ import '../support/images.dart';
 
 /// The server's generated client, as the app's API calls it, taking each
 /// call to an endpoint itself, in [taken]: its endpoint, its method and its
-/// arguments, in order, each answered with [answer]. No call leaves it.
+/// arguments, in order, each answered with [answer]; and each streaming
+/// call, in [streamed], each a stream that tells nothing (A199). No call
+/// leaves it.
 final class RecordingClient extends wire.Client {
   RecordingClient(this.answer) : super('http://127.0.0.1:9/');
 
   final Object answer;
 
   final taken =
+      <({String endpoint, String method, Map<String, dynamic> args})>[];
+
+  final streamed =
       <({String endpoint, String method, Map<String, dynamic> args})>[];
 
   @override
@@ -39,6 +45,20 @@ final class RecordingClient extends wire.Client {
   }) async {
     taken.add((endpoint: endpoint, method: method, args: args));
     return answer as T;
+  }
+
+  @override
+  dynamic callStreamingServerEndpoint<T, G>(
+    String endpoint,
+    String method,
+    Map<String, dynamic> args,
+    Map<String, Stream> streams, {
+    bool authenticated = true,
+  }) {
+    streamed.add((endpoint: endpoint, method: method, args: args));
+    final quiet = StreamController<G>();
+    addTearDown(quiet.close);
+    return quiet.stream;
   }
 }
 

@@ -187,6 +187,12 @@ final class ReviewService {
   /// How many of [get]'s streams follow each review, by its page's id.
   final _viewers = <int, int>{};
 
+  /// How many of [get]'s streams of apps before A199 follow each review,
+  /// by its page's id: each such follow is your open (S130), so an ask
+  /// while one follows waits on no one ([openFor]). An app since A199
+  /// tells its open ([opened]), its follow none.
+  final _openedBy = <int, int>{};
+
   /// Whether each chat rests, paused or ended, as last told, by its id.
   final _resting = <int, bool>{};
 
@@ -524,7 +530,7 @@ final class ReviewService {
         final row = _rows[pageId];
         if (row == null) return;
         final now = _decisions._now().toUtc();
-        final open = (_viewers[pageId] ?? 0) > 0;
+        final open = (_openedBy[pageId] ?? 0) > 0;
         _rows[pageId] = await _updated(
           row.copyWith(askedAt: now, openedAt: open ? now : row.openedAt),
           (t) => [t.askedAt, t.openedAt],
@@ -1315,7 +1321,11 @@ final class ReviewService {
   /// again in place, and each move of its state: your marks, your Seen, and
   /// its notes and their threads. Taken among the review's work, so the
   /// snapshot and the events after it miss nothing and repeat nothing.
-  /// Its open is yours (S130): its row keeps when. Its snapshot reads git
+  /// An older app's follow is your open (S130): its row keeps when. With
+  /// [tellsOpened], as an app since A199 follows it, it isn't: the app
+  /// tells your open ([opened]) once the review shows outside a chat's
+  /// preview, so a preview, or a card that reads it ahead, leaves its
+  /// agent's ask waiting on you. Its snapshot reads git
   /// for its listing and the commits since your Seen alone (S224; review-
   /// open/p1 A, the list first, the rest after): what its notes need of
   /// git is read once it's sent and the stream follows the review's
@@ -1329,7 +1339,7 @@ final class ReviewService {
   ///
   /// The stream fails with [AgentException] `notFound` for no such review,
   /// or `invalid` for one git can't read.
-  Stream<ReviewEvent> get(int pageId) {
+  Stream<ReviewEvent> get(int pageId, {bool tellsOpened = false}) {
     StreamSubscription<ReviewEvent>? changes;
     var cancelled = false;
     var viewing = false;
@@ -1339,13 +1349,8 @@ final class ReviewService {
         try {
           await _reviewOf(pageId);
           await _inReview(pageId, () async {
-            // You opened it (S130): its agent's ask no longer waits on you.
             final row = _rows[pageId]!;
-            _rows[pageId] = await _updated(
-              row.copyWith(openedAt: _decisions._now().toUtc()),
-              (t) => [t.openedAt],
-            );
-            _workMoved(pageId);
+            if (!tellsOpened) await _openNow(pageId);
             final read = await _readOf(pageId);
             final snapshot = ReviewEvent(
               kind: ReviewEventKind.snapshot,
@@ -1368,6 +1373,7 @@ final class ReviewService {
                 .listen(controller.add, onDone: controller.close);
             viewing = true;
             _viewers[pageId] = (_viewers[pageId] ?? 0) + 1;
+            if (!tellsOpened) _openedBy[pageId] = (_openedBy[pageId] ?? 0) + 1;
             _readNotes(pageId);
             if (row.source == ReviewSource.pr && row.closed == null) {
               _github.read(pageId);
@@ -1386,11 +1392,35 @@ final class ReviewService {
           if ((_viewers[pageId] = _viewers[pageId]! - 1) == 0) {
             _viewers.remove(pageId);
           }
+          if (!tellsOpened &&
+              (_openedBy[pageId] = _openedBy[pageId]! - 1) == 0) {
+            _openedBy.remove(pageId);
+          }
         }
         return changes?.cancel();
       },
     );
     return controller.stream;
+  }
+
+  /// You opened review [pageId] (A199), as an app since A199 tells it once
+  /// the review shows outside a chat's preview, and again as its agent
+  /// asks while it shows: its agent's ask no longer waits on you (S130).
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<void> opened(int pageId) async {
+    await _reviewOf(pageId);
+    await _inReview(pageId, () => _openNow(pageId));
+  }
+
+  /// Your open of review [pageId], now, taken among its review's work: its
+  /// row keeps when, and its agent's ask no longer waits on you (S130).
+  Future<void> _openNow(int pageId) async {
+    _rows[pageId] = await _updated(
+      _rows[pageId]!.copyWith(openedAt: _decisions._now().toUtc()),
+      (t) => [t.openedAt],
+    );
+    _workMoved(pageId);
   }
 
   /// Your note in GitHub's thread [thread] of PR review [pageId], your

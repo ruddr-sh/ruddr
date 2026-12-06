@@ -4627,6 +4627,25 @@ class Endpoints extends _is.EndpointDispatch {
                     params['topic'],
                   ),
         ),
+        'opened': _is.MethodConnector(
+          name: 'opened',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).opened(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
         'mark': _is.MethodConnector(
           name: 'mark',
           params: {
@@ -5498,6 +5517,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'tellsOpened': _is.ParameterDescription(
+              name: 'tellsOpened',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -5509,6 +5533,7 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).get(
                 session,
                 params['pageId'],
+                params['tellsOpened'],
               ),
         ),
       },

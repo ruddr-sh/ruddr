@@ -106,7 +106,9 @@ void main() {
     );
     final file = await client.files.file(project, repository, path);
     final opened = await untilDone(
-      client.reviews.get(review).firstWhere((event) => event.view != null),
+      client.reviews
+          .get(review, true)
+          .firstWhere((event) => event.view != null),
       'the review',
     );
     return (event.machine!, file, opened.view!);

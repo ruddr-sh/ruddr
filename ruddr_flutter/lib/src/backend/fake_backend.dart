@@ -5515,6 +5515,14 @@ class FakeBackend implements Backend {
     if (reopensAs[page] case final review?) tellReview(review);
   }
 
+  /// What every tell that you opened a review waits for, while it's set,
+  /// before the server takes it (A199), as from a slow server.
+  Future<void>? reviewOpenedHeld;
+
+  /// What the next tell that you opened a review fails with, once, as from
+  /// a server that dropped as it was told (A199).
+  Object? reviewOpenedFailure;
+
   /// What the next opens of a chat's review wait for before the server
   /// answers them, in order, as from a slow server.
   final reviewOpensWait = <Future<void>>[];
@@ -6194,6 +6202,34 @@ class FakeBackend implements Backend {
         ),
       ),
     );
+  }
+
+  /// Its agent's ask, as the page held it when told, waits on you no
+  /// longer: its page is told again without it, as the server tells it
+  /// (A199); one its agent asked after stays. Its row in Code's Work is
+  /// the test's to tell ([tellWork]).
+  @override
+  Future<void> openedReview(PageId page) async {
+    final told = _pages
+        .where((row) => row.id == page && row.waitsOnYou == WorkWaits.ask)
+        .firstOrNull
+        ?.waitsOnYouSince;
+    if (reviewOpenedFailure case final failure?) {
+      reviewOpenedFailure = null;
+      throw failure;
+    }
+    if (reviewOpenedHeld case final held?) await held;
+    bool asks(AgentPage row) =>
+        row.id == page &&
+        row.waitsOnYou == WorkWaits.ask &&
+        row.waitsOnYouSince == told;
+    if (!_pages.any(asks)) return;
+    agentPages = [
+      for (final row in _pages)
+        asks(row)
+            ? row.copyWith(waitsOnYou: () => null, waitsOnYouSince: () => null)
+            : row,
+    ];
   }
 
   @override
