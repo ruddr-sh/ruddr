@@ -102,6 +102,17 @@ abstract base class AccountPart {
   /// Throws [AccountException] when its answer tells neither.
   Future<bool> loggedIn(AccountTalk talk) =>
       throw const AccountException('its login is told by its turns alone');
+
+  /// Whether [window], all used, holds the whole subscription it was read
+  /// of out until its reset (S319; subscriptions.md, The switch, at the
+  /// limit), as Grok's month, its one window, does. Claude's week and five
+  /// hours hold it out by their own rule (MachineService), and no other
+  /// window does.
+  bool holdsAllOut(UsageWindow window) => false;
+
+  /// The window whose use leaves one of its subscriptions no room, as a
+  /// refused pick names it (S221, S319): Claude's week; Grok's month.
+  String get roomWindowName => 'week';
 }
 
 /// Each agent's account, read through its own program (S145; machine.md,
@@ -129,6 +140,13 @@ abstract interface class AccountReads {
   ///
   /// Throws [AccountException] when the read fails.
   Future<UsageReading?> read(AgentKind vendor);
+
+  /// [vendor]'s windows on its subscription whose login file is [file]
+  /// (S319; AgentProgram.credentialIsFile), as its account gives them now;
+  /// null when it has none.
+  ///
+  /// Throws [AccountException] when the read fails.
+  Future<UsageReading?> readLogin(AgentKind vendor, String file);
 
   /// Has [vendor] use one of its account's resets, when it holds one, and
   /// reads the account again.
@@ -217,6 +235,31 @@ final class ProviderAccounts implements AccountReads {
     return _talk(command, program.name, part.readOf(_now));
   }
 
+  /// Its read as [read]'s, under the login file [file] its program's
+  /// variable names in the read's own environment
+  /// (AgentProgram.credentialVariable), as Grok's `GROK_AUTH_PATH`: none
+  /// for an agent whose subscriptions aren't login files.
+  @override
+  Future<UsageReading?> readLogin(AgentKind vendor, String file) async {
+    final command = reads[vendor];
+    final program = programOf(vendor);
+    final part = program?.account;
+    final variable = program?.credentialVariable;
+    if (command == null ||
+        program == null ||
+        part == null ||
+        variable == null ||
+        !program.credentialIsFile) {
+      return null;
+    }
+    return _talk(
+      command,
+      program.name,
+      environment: {variable: file},
+      part.readOf(_now),
+    );
+  }
+
   /// Checks [token], one of [vendor]'s subscriptions' (S203;
   /// subscriptions.md), as its part checks it (AccountPart.check): for
   /// Claude, one turn of Haiku's under it, the cheapest way that tells a
@@ -252,18 +295,30 @@ final class ProviderAccounts implements AccountReads {
   }
 
   /// Whether [vendor]'s login works now, as its program says it
-  /// (AccountPart.loggedIn), as Grok's `whoami` does (S318); null when
-  /// there's no command that reads it.
+  /// (AccountPart.loggedIn), as Grok's `whoami` does (S318); with [file],
+  /// its subscription's whose login file that is (S319), named in its
+  /// program's variable in the read's own environment
+  /// (AgentProgram.credentialVariable), as Grok's `GROK_AUTH_PATH`. Null
+  /// when there's no command that reads it, and for a [file] of an agent
+  /// whose subscriptions aren't login files.
   ///
   /// Throws [AccountException] when the read fails, logged, as one that
   /// ends with 1 while its login service is out of reach: only its answer
   /// tells.
-  Future<bool?> loggedIn(AgentKind vendor) async {
+  Future<bool?> loggedIn(AgentKind vendor, {String? file}) async {
     final command = logins[vendor];
     final program = programOf(vendor);
     final part = program?.account;
     if (command == null || program == null || part == null) return null;
-    return _talk(command, program.name, part.loggedIn);
+    if (file == null) return _talk(command, program.name, part.loggedIn);
+    final variable = program.credentialVariable;
+    if (variable == null || !program.credentialIsFile) return null;
+    return _talk(
+      command,
+      program.name,
+      environment: {variable: file},
+      part.loggedIn,
+    );
   }
 
   /// Reset now: has [vendor] use one of its account's resets, when it

@@ -13,56 +13,73 @@
 import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/agent_kind.dart' as _i36msw6e;
 import '../machine/subscription_plan.dart' as _idjx4ap3;
 import '../machine/usage_window.dart' as _iig8yivk;
 
-/// One of Claude's subscriptions other than Main (S203; subscriptions.md,
-/// One setup): its name, and the token `claude setup-token` gave as it
-/// signed in as that account, which a chat that runs on it gets as its
-/// process starts, never in a command line or hc's records. Main is the
-/// stored login, and has no row. Never sent: the wire gives each as a
-/// ProviderSubscription, with no token. One removed keeps its row, its
-/// token gone, so its id is never another's: a chat, a terminal's label
-/// and a reading that name it never name a subscription added after.
-abstract class ClaudeSubscription
+/// One of an agent's subscriptions other than Main (S203; subscriptions.md,
+/// One setup), its agent's by [agentKind] (S319): its name, and its
+/// credential, which a chat that runs on it gets as its process starts:
+/// Claude's the token `claude setup-token` gave as it signed in as that
+/// account, never in a command line or hc's records; Grok's the login file
+/// its process names, which its own login writes and refreshes in place.
+/// Main is each agent's stored login, and has no row. Never sent: the wire
+/// gives each as a ProviderSubscription, with no credential. One removed
+/// keeps its row, its credential gone, so its id is never another's: a
+/// chat, a terminal's label and a reading that name it never name a
+/// subscription added after. Its table keeps the name it had while it held
+/// Claude's alone, so the rows from then stay.
+abstract class AgentSubscription
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
-  ClaudeSubscription._({
+  AgentSubscription._({
     this.id,
+    _i36msw6e.AgentKind? agentKind,
     required this.name,
     required this.token,
+    this.loginFile,
     required this.addedAt,
-    required this.tokenEndsAt,
+    this.tokenEndsAt,
     this.removedAt,
     this.windows,
     this.readAt,
     this.plan,
     this.planAskedAt,
     this.planQuestionId,
-  });
+  }) : agentKind = agentKind ?? _i36msw6e.AgentKind.claude;
 
-  factory ClaudeSubscription({
+  factory AgentSubscription({
     int? id,
+    _i36msw6e.AgentKind? agentKind,
     required String name,
     required String token,
+    String? loginFile,
     required DateTime addedAt,
-    required DateTime tokenEndsAt,
+    DateTime? tokenEndsAt,
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
     _idjx4ap3.SubscriptionPlan? plan,
     DateTime? planAskedAt,
     int? planQuestionId,
-  }) = _ClaudeSubscriptionImpl;
+  }) = _AgentSubscriptionImpl;
 
-  factory ClaudeSubscription.fromJson(Map<String, dynamic> jsonSerialization) {
-    return ClaudeSubscription(
+  factory AgentSubscription.fromJson(Map<String, dynamic> jsonSerialization) {
+    return AgentSubscription(
       id: jsonSerialization['id'] as int?,
+      agentKind: jsonSerialization['agentKind'] == null
+          ? null
+          : _i36msw6e.AgentKind.fromJson(
+              (jsonSerialization['agentKind'] as String),
+            ),
       name: jsonSerialization['name'] as String,
       token: jsonSerialization['token'] as String,
+      loginFile: jsonSerialization['loginFile'] as String?,
       addedAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['addedAt']),
-      tokenEndsAt: _is.DateTimeJsonExtension.fromJson(
-        jsonSerialization['tokenEndsAt'],
-      ),
+      tokenEndsAt: jsonSerialization['tokenEndsAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['tokenEndsAt'],
+            ),
       removedAt: jsonSerialization['removedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['removedAt']),
@@ -88,26 +105,40 @@ abstract class ClaudeSubscription
     );
   }
 
-  static final t = ClaudeSubscriptionTable();
+  static final t = AgentSubscriptionTable();
 
-  static const db = ClaudeSubscriptionRepository._();
+  static const db = AgentSubscriptionRepository._();
 
   @override
   int? id;
 
-  /// Its name, as you gave it, such as Second: one of its own, never Main.
+  /// The agent whose subscription it is (S319): Claude's, as each was
+  /// before, or another's whose program takes one
+  /// (AgentProgram.credentialVariable), as Grok's.
+  _i36msw6e.AgentKind agentKind;
+
+  /// Its name, as you gave it, such as Second: one of its agent's own,
+  /// never Main.
   String name;
 
   /// Its token, a secret, server-only as the class is: never sent, logged
-  /// or put in a mail; empty once it's removed.
+  /// or put in a mail; empty once it's removed, and for one whose
+  /// credential is a login file ([loginFile]).
   String token;
 
-  /// When it was added, its token checked.
+  /// The path of its login file, for an agent whose subscriptions are
+  /// login files (AgentProgram.credentialIsFile; S319), as Grok's: in the
+  /// server's own folder, readable by you alone; null for a token's, and
+  /// once it's removed.
+  String? loginFile;
+
+  /// When it was added, its credential checked.
   DateTime addedAt;
 
   /// When its token ends: a year after it was added, as `claude
-  /// setup-token`'s tokens last.
-  DateTime tokenEndsAt;
+  /// setup-token`'s tokens last; null for a login file, which its agent
+  /// refreshes itself.
+  DateTime? tokenEndsAt;
 
   /// When you removed it; null while it's kept. Its name is free again
   /// from then.
@@ -140,15 +171,17 @@ abstract class ClaudeSubscription
   @override
   _is.Table<int?> get table => t;
 
-  /// Returns a shallow copy of this [ClaudeSubscription]
+  /// Returns a shallow copy of this [AgentSubscription]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
-  ClaudeSubscription copyWith({
+  AgentSubscription copyWith({
     int? id,
+    _i36msw6e.AgentKind? agentKind,
     String? name,
     String? token,
+    String? loginFile,
     DateTime? addedAt,
-    DateTime? tokenEndsAt,
+    DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
     DateTime? removedAt = const _is.$UndefinedDateTime(),
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
@@ -160,12 +193,14 @@ abstract class ClaudeSubscription
   @override
   Map<String, dynamic> toJson() {
     return {
-      '__className__': 'ClaudeSubscription',
+      '__className__': 'AgentSubscription',
       if (id != null) 'id': id,
+      'agentKind': agentKind.toJson(),
       'name': name,
       'token': token,
+      if (loginFile != null) 'loginFile': loginFile,
       'addedAt': addedAt.toJson(),
-      'tokenEndsAt': tokenEndsAt.toJson(),
+      if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
       if (removedAt != null) 'removedAt': removedAt?.toJson(),
       if (windows != null)
         'windows': windows?.toJson(valueToJson: (v) => v.toJson()),
@@ -181,24 +216,24 @@ abstract class ClaudeSubscription
     return {};
   }
 
-  static ClaudeSubscriptionInclude include() {
-    return ClaudeSubscriptionInclude._();
+  static AgentSubscriptionInclude include() {
+    return AgentSubscriptionInclude._();
   }
 
-  static ClaudeSubscriptionIncludeList includeList({
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? where,
+  static AgentSubscriptionIncludeList includeList({
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? where,
     int? limit,
     int? offset,
-    _is.OrderByBuilder<ClaudeSubscriptionTable>? orderBy,
-    _is.OrderByListBuilder<ClaudeSubscriptionTable>? orderByList,
-    ClaudeSubscriptionInclude? include,
+    _is.OrderByBuilder<AgentSubscriptionTable>? orderBy,
+    _is.OrderByListBuilder<AgentSubscriptionTable>? orderByList,
+    AgentSubscriptionInclude? include,
   }) {
-    return ClaudeSubscriptionIncludeList._(
+    return AgentSubscriptionIncludeList._(
       where: where,
       limit: limit,
       offset: offset,
-      orderBy: orderBy?.call(ClaudeSubscription.t),
-      orderByList: orderByList?.call(ClaudeSubscription.t),
+      orderBy: orderBy?.call(AgentSubscription.t),
+      orderByList: orderByList?.call(AgentSubscription.t),
       include: include,
     );
   }
@@ -211,13 +246,15 @@ abstract class ClaudeSubscription
 
 class _Undefined {}
 
-class _ClaudeSubscriptionImpl extends ClaudeSubscription {
-  _ClaudeSubscriptionImpl({
+class _AgentSubscriptionImpl extends AgentSubscription {
+  _AgentSubscriptionImpl({
     int? id,
+    _i36msw6e.AgentKind? agentKind,
     required String name,
     required String token,
+    String? loginFile,
     required DateTime addedAt,
-    required DateTime tokenEndsAt,
+    DateTime? tokenEndsAt,
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
@@ -226,8 +263,10 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
     int? planQuestionId,
   }) : super._(
          id: id,
+         agentKind: agentKind,
          name: name,
          token: token,
+         loginFile: loginFile,
          addedAt: addedAt,
          tokenEndsAt: tokenEndsAt,
          removedAt: removedAt,
@@ -238,16 +277,18 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
          planQuestionId: planQuestionId,
        );
 
-  /// Returns a shallow copy of this [ClaudeSubscription]
+  /// Returns a shallow copy of this [AgentSubscription]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   @override
-  ClaudeSubscription copyWith({
+  AgentSubscription copyWith({
     Object? id = _Undefined,
+    _i36msw6e.AgentKind? agentKind,
     String? name,
     String? token,
+    Object? loginFile = _Undefined,
     DateTime? addedAt,
-    DateTime? tokenEndsAt,
+    DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
     DateTime? removedAt = const _is.$UndefinedDateTime(),
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
@@ -256,12 +297,16 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
     DateTime? planAskedAt = const _is.$UndefinedDateTime(),
     Object? planQuestionId = _Undefined,
   }) {
-    return ClaudeSubscription(
+    return AgentSubscription(
       id: id is int? ? id : this.id,
+      agentKind: agentKind ?? this.agentKind,
       name: name ?? this.name,
       token: token ?? this.token,
+      loginFile: loginFile is String? ? loginFile : this.loginFile,
       addedAt: addedAt ?? this.addedAt,
-      tokenEndsAt: tokenEndsAt ?? this.tokenEndsAt,
+      tokenEndsAt: tokenEndsAt is _is.UndefinedSentinel
+          ? this.tokenEndsAt
+          : tokenEndsAt,
       removedAt: removedAt is _is.UndefinedSentinel
           ? this.removedAt
           : removedAt,
@@ -280,9 +325,16 @@ class _ClaudeSubscriptionImpl extends ClaudeSubscription {
   }
 }
 
-class ClaudeSubscriptionUpdateTable
-    extends _is.UpdateTable<ClaudeSubscriptionTable> {
-  ClaudeSubscriptionUpdateTable(super.table);
+class AgentSubscriptionUpdateTable
+    extends _is.UpdateTable<AgentSubscriptionTable> {
+  AgentSubscriptionUpdateTable(super.table);
+
+  _is.ColumnValue<_i36msw6e.AgentKind, _i36msw6e.AgentKind> agentKind(
+    _i36msw6e.AgentKind value,
+  ) => _is.ColumnValue(
+    table.agentKind,
+    value,
+  );
 
   _is.ColumnValue<String, String> name(String value) => _is.ColumnValue(
     table.name,
@@ -294,13 +346,18 @@ class ClaudeSubscriptionUpdateTable
     value,
   );
 
+  _is.ColumnValue<String, String> loginFile(String? value) => _is.ColumnValue(
+    table.loginFile,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> addedAt(DateTime value) =>
       _is.ColumnValue(
         table.addedAt,
         value,
       );
 
-  _is.ColumnValue<DateTime, DateTime> tokenEndsAt(DateTime value) =>
+  _is.ColumnValue<DateTime, DateTime> tokenEndsAt(DateTime? value) =>
       _is.ColumnValue(
         table.tokenEndsAt,
         value,
@@ -343,16 +400,26 @@ class ClaudeSubscriptionUpdateTable
   );
 }
 
-class ClaudeSubscriptionTable extends _is.Table<int?> {
-  ClaudeSubscriptionTable({super.tableRelation})
+class AgentSubscriptionTable extends _is.Table<int?> {
+  AgentSubscriptionTable({super.tableRelation})
     : super(tableName: 'claude_subscription') {
-    updateTable = ClaudeSubscriptionUpdateTable(this);
+    updateTable = AgentSubscriptionUpdateTable(this);
+    agentKind = _is.ColumnEnum(
+      'agentKind',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
+    );
     name = _is.ColumnString(
       'name',
       this,
     );
     token = _is.ColumnString(
       'token',
+      this,
+    );
+    loginFile = _is.ColumnString(
+      'loginFile',
       this,
     );
     addedAt = _is.ColumnDateTime(
@@ -390,20 +457,34 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
     );
   }
 
-  late final ClaudeSubscriptionUpdateTable updateTable;
+  late final AgentSubscriptionUpdateTable updateTable;
 
-  /// Its name, as you gave it, such as Second: one of its own, never Main.
+  /// The agent whose subscription it is (S319): Claude's, as each was
+  /// before, or another's whose program takes one
+  /// (AgentProgram.credentialVariable), as Grok's.
+  late final _is.ColumnEnum<_i36msw6e.AgentKind> agentKind;
+
+  /// Its name, as you gave it, such as Second: one of its agent's own,
+  /// never Main.
   late final _is.ColumnString name;
 
   /// Its token, a secret, server-only as the class is: never sent, logged
-  /// or put in a mail; empty once it's removed.
+  /// or put in a mail; empty once it's removed, and for one whose
+  /// credential is a login file ([loginFile]).
   late final _is.ColumnString token;
 
-  /// When it was added, its token checked.
+  /// The path of its login file, for an agent whose subscriptions are
+  /// login files (AgentProgram.credentialIsFile; S319), as Grok's: in the
+  /// server's own folder, readable by you alone; null for a token's, and
+  /// once it's removed.
+  late final _is.ColumnString loginFile;
+
+  /// When it was added, its credential checked.
   late final _is.ColumnDateTime addedAt;
 
   /// When its token ends: a year after it was added, as `claude
-  /// setup-token`'s tokens last.
+  /// setup-token`'s tokens last; null for a login file, which its agent
+  /// refreshes itself.
   late final _is.ColumnDateTime tokenEndsAt;
 
   /// When you removed it; null while it's kept. Its name is free again
@@ -437,8 +518,10 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
   @override
   List<_is.Column> get columns => [
     id,
+    agentKind,
     name,
     token,
+    loginFile,
     addedAt,
     tokenEndsAt,
     removedAt,
@@ -450,39 +533,39 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
   ];
 }
 
-class ClaudeSubscriptionInclude extends _is.IncludeObject {
-  ClaudeSubscriptionInclude._();
+class AgentSubscriptionInclude extends _is.IncludeObject {
+  AgentSubscriptionInclude._();
 
   @override
   Map<String, _is.Include?> get includes => {};
 
   @override
-  _is.Table<int?> get table => ClaudeSubscription.t;
+  _is.Table<int?> get table => AgentSubscription.t;
 }
 
-class ClaudeSubscriptionIncludeList extends _is.IncludeList {
-  ClaudeSubscriptionIncludeList._({
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? where,
+class AgentSubscriptionIncludeList extends _is.IncludeList {
+  AgentSubscriptionIncludeList._({
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? where,
     super.limit,
     super.offset,
     super.orderBy,
     super.orderByList,
     super.include,
   }) {
-    super.where = where?.call(ClaudeSubscription.t);
+    super.where = where?.call(AgentSubscription.t);
   }
 
   @override
   Map<String, _is.Include?> get includes => include?.includes ?? {};
 
   @override
-  _is.Table<int?> get table => ClaudeSubscription.t;
+  _is.Table<int?> get table => AgentSubscription.t;
 }
 
-class ClaudeSubscriptionRepository {
-  const ClaudeSubscriptionRepository._();
+class AgentSubscriptionRepository {
+  const AgentSubscriptionRepository._();
 
-  /// Returns a list of [ClaudeSubscription]s matching the given query parameters.
+  /// Returns a list of [AgentSubscription]s matching the given query parameters.
   ///
   /// Use [where] to specify which items to include in the return value.
   /// If none is specified, all items will be returned.
@@ -504,21 +587,21 @@ class ClaudeSubscriptionRepository {
   ///   limit: 100,
   /// );
   /// ```
-  Future<List<ClaudeSubscription>> find(
+  Future<List<AgentSubscription>> find(
     _is.DatabaseSession session, {
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? where,
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? where,
     int? limit,
     int? offset,
-    _is.OrderByBuilder<ClaudeSubscriptionTable>? orderBy,
-    _is.OrderByListBuilder<ClaudeSubscriptionTable>? orderByList,
+    _is.OrderByBuilder<AgentSubscriptionTable>? orderBy,
+    _is.OrderByListBuilder<AgentSubscriptionTable>? orderByList,
     _is.Transaction? transaction,
     _is.LockMode? lockMode,
     _is.LockBehavior? lockBehavior,
   }) async {
-    return session.db.find<ClaudeSubscription>(
-      where: where?.call(ClaudeSubscription.t),
-      orderBy: orderBy?.call(ClaudeSubscription.t),
-      orderByList: orderByList?.call(ClaudeSubscription.t),
+    return session.db.find<AgentSubscription>(
+      where: where?.call(AgentSubscription.t),
+      orderBy: orderBy?.call(AgentSubscription.t),
+      orderByList: orderByList?.call(AgentSubscription.t),
       limit: limit,
       offset: offset,
       transaction: transaction,
@@ -527,7 +610,7 @@ class ClaudeSubscriptionRepository {
     );
   }
 
-  /// Emits [ClaudeSubscription]s matching the given query parameters every time the
+  /// Emits [AgentSubscription]s matching the given query parameters every time the
   /// source tables are modified.
   ///
   /// Use [where] to specify which items to include in the return value.
@@ -548,7 +631,7 @@ class ClaudeSubscriptionRepository {
   ///
   /// Source tables are collected from the queried table, [where], [orderBy],
   /// [orderByList], and the [include] graph. [alsoTriggerOnTables] is added
-  /// to that set. Pass [Table] instances such as `ClaudeSubscription.t`.
+  /// to that set. Pass [Table] instances such as `AgentSubscription.t`.
   ///
   /// Raw [Expression] SQL is not inspected. Tables referenced only in raw
   /// SQL must be passed via [alsoTriggerOnTables].
@@ -569,20 +652,20 @@ class ClaudeSubscriptionRepository {
   ///   // Handle the latest matching rows.
   /// });
   /// ```
-  _ida.Stream<List<ClaudeSubscription>> watch(
+  _ida.Stream<List<AgentSubscription>> watch(
     _is.DatabaseSession session, {
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? where,
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? where,
     int? limit,
     int? offset,
-    _is.OrderByBuilder<ClaudeSubscriptionTable>? orderBy,
-    _is.OrderByListBuilder<ClaudeSubscriptionTable>? orderByList,
+    _is.OrderByBuilder<AgentSubscriptionTable>? orderBy,
+    _is.OrderByListBuilder<AgentSubscriptionTable>? orderByList,
     Duration? throttle = const Duration(milliseconds: 30),
     Iterable<_is.Table>? alsoTriggerOnTables,
   }) {
-    return session.db.watch<ClaudeSubscription>(
-      where: where?.call(ClaudeSubscription.t),
-      orderBy: orderBy?.call(ClaudeSubscription.t),
-      orderByList: orderByList?.call(ClaudeSubscription.t),
+    return session.db.watch<AgentSubscription>(
+      where: where?.call(AgentSubscription.t),
+      orderBy: orderBy?.call(AgentSubscription.t),
+      orderByList: orderByList?.call(AgentSubscription.t),
       limit: limit,
       offset: offset,
       throttle: throttle,
@@ -590,7 +673,7 @@ class ClaudeSubscriptionRepository {
     );
   }
 
-  /// Returns the first matching [ClaudeSubscription] matching the given query parameters.
+  /// Returns the first matching [AgentSubscription] matching the given query parameters.
   ///
   /// Use [where] to specify which items to include in the return value.
   /// If none is specified, all items will be returned.
@@ -607,20 +690,20 @@ class ClaudeSubscriptionRepository {
   ///   orderBy: (t) => t.age,
   /// );
   /// ```
-  Future<ClaudeSubscription?> findFirstRow(
+  Future<AgentSubscription?> findFirstRow(
     _is.DatabaseSession session, {
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? where,
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? where,
     int? offset,
-    _is.OrderByBuilder<ClaudeSubscriptionTable>? orderBy,
-    _is.OrderByListBuilder<ClaudeSubscriptionTable>? orderByList,
+    _is.OrderByBuilder<AgentSubscriptionTable>? orderBy,
+    _is.OrderByListBuilder<AgentSubscriptionTable>? orderByList,
     _is.Transaction? transaction,
     _is.LockMode? lockMode,
     _is.LockBehavior? lockBehavior,
   }) async {
-    return session.db.findFirstRow<ClaudeSubscription>(
-      where: where?.call(ClaudeSubscription.t),
-      orderBy: orderBy?.call(ClaudeSubscription.t),
-      orderByList: orderByList?.call(ClaudeSubscription.t),
+    return session.db.findFirstRow<AgentSubscription>(
+      where: where?.call(AgentSubscription.t),
+      orderBy: orderBy?.call(AgentSubscription.t),
+      orderByList: orderByList?.call(AgentSubscription.t),
       offset: offset,
       transaction: transaction,
       lockMode: lockMode,
@@ -628,15 +711,15 @@ class ClaudeSubscriptionRepository {
     );
   }
 
-  /// Finds a single [ClaudeSubscription] by its [id] or null if no such row exists.
-  Future<ClaudeSubscription?> findById(
+  /// Finds a single [AgentSubscription] by its [id] or null if no such row exists.
+  Future<AgentSubscription?> findById(
     _is.DatabaseSession session,
     int id, {
     _is.Transaction? transaction,
     _is.LockMode? lockMode,
     _is.LockBehavior? lockBehavior,
   }) async {
-    return session.db.findById<ClaudeSubscription>(
+    return session.db.findById<AgentSubscription>(
       id,
       transaction: transaction,
       lockMode: lockMode,
@@ -644,9 +727,9 @@ class ClaudeSubscriptionRepository {
     );
   }
 
-  /// Inserts all [ClaudeSubscription]s in the list and returns the inserted rows.
+  /// Inserts all [AgentSubscription]s in the list and returns the inserted rows.
   ///
-  /// The returned [ClaudeSubscription]s will have their `id` fields set.
+  /// The returned [AgentSubscription]s will have their `id` fields set.
   ///
   /// This is an atomic operation, meaning that if one of the rows fails to
   /// insert, none of the rows will be inserted.
@@ -658,14 +741,14 @@ class ClaudeSubscriptionRepository {
   /// If [noReturn] is set to `true`, the inserted rows are not read back from
   /// the database and an empty list is returned. This avoids the overhead of
   /// transferring and deserializing the rows when the result is not needed.
-  Future<List<ClaudeSubscription>> insert(
+  Future<List<AgentSubscription>> insert(
     _is.DatabaseSession session,
-    List<ClaudeSubscription> rows, {
+    List<AgentSubscription> rows, {
     _is.Transaction? transaction,
     bool ignoreConflicts = false,
     bool noReturn = false,
   }) async {
-    return session.db.insert<ClaudeSubscription>(
+    return session.db.insert<AgentSubscription>(
       rows,
       transaction: transaction,
       ignoreConflicts: ignoreConflicts,
@@ -673,21 +756,21 @@ class ClaudeSubscriptionRepository {
     );
   }
 
-  /// Inserts a single [ClaudeSubscription] and returns the inserted row.
+  /// Inserts a single [AgentSubscription] and returns the inserted row.
   ///
-  /// The returned [ClaudeSubscription] will have its `id` field set.
-  Future<ClaudeSubscription> insertRow(
+  /// The returned [AgentSubscription] will have its `id` field set.
+  Future<AgentSubscription> insertRow(
     _is.DatabaseSession session,
-    ClaudeSubscription row, {
+    AgentSubscription row, {
     _is.Transaction? transaction,
   }) async {
-    return session.db.insertRow<ClaudeSubscription>(
+    return session.db.insertRow<AgentSubscription>(
       row,
       transaction: transaction,
     );
   }
 
-  /// Upserts all [ClaudeSubscription]s in the list and returns the resulting rows.
+  /// Upserts all [AgentSubscription]s in the list and returns the resulting rows.
   ///
   /// If a row conflicts on the given [conflictColumns], the existing row is
   /// updated with the new values. Otherwise, a new row is inserted.
@@ -699,7 +782,7 @@ class ClaudeSubscriptionRepository {
   /// given expression. Conflicting rows that don't match are skipped and not
   /// returned, so the resulting list may be shorter than [rows].
   ///
-  /// The returned [ClaudeSubscription]s will have their `id` fields set.
+  /// The returned [AgentSubscription]s will have their `id` fields set.
   ///
   /// This is an atomic operation, meaning that if one of the rows fails,
   /// none of the rows will be affected.
@@ -707,26 +790,26 @@ class ClaudeSubscriptionRepository {
   /// If [noReturn] is set to `true`, the resulting rows are not read back from
   /// the database and an empty list is returned. This avoids the overhead of
   /// transferring and deserializing the rows when the result is not needed.
-  Future<List<ClaudeSubscription>> upsert(
+  Future<List<AgentSubscription>> upsert(
     _is.DatabaseSession session,
-    List<ClaudeSubscription> rows, {
-    required _is.ColumnSelections<ClaudeSubscriptionTable> conflictColumns,
-    _is.ColumnSelections<ClaudeSubscriptionTable>? updateColumns,
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? updateWhere,
+    List<AgentSubscription> rows, {
+    required _is.ColumnSelections<AgentSubscriptionTable> conflictColumns,
+    _is.ColumnSelections<AgentSubscriptionTable>? updateColumns,
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? updateWhere,
     _is.Transaction? transaction,
     bool noReturn = false,
   }) async {
-    return session.db.upsert<ClaudeSubscription>(
+    return session.db.upsert<AgentSubscription>(
       rows,
-      conflictColumns: conflictColumns(ClaudeSubscription.t),
-      updateColumns: updateColumns?.call(ClaudeSubscription.t),
-      updateWhere: updateWhere?.call(ClaudeSubscription.t),
+      conflictColumns: conflictColumns(AgentSubscription.t),
+      updateColumns: updateColumns?.call(AgentSubscription.t),
+      updateWhere: updateWhere?.call(AgentSubscription.t),
       transaction: transaction,
       noReturn: noReturn,
     );
   }
 
-  /// Upserts a single [ClaudeSubscription] and returns the resulting row.
+  /// Upserts a single [AgentSubscription] and returns the resulting row.
   ///
   /// If the row conflicts on the given [conflictColumns], the existing row is
   /// updated. Otherwise, a new row is inserted.
@@ -738,25 +821,25 @@ class ClaudeSubscriptionRepository {
   /// row matches the expression. Returns `null` if no row was affected — for
   /// example when [updateWhere] does not match the conflicting row.
   ///
-  /// The returned [ClaudeSubscription] will have its `id` field set.
-  Future<ClaudeSubscription?> upsertRow(
+  /// The returned [AgentSubscription] will have its `id` field set.
+  Future<AgentSubscription?> upsertRow(
     _is.DatabaseSession session,
-    ClaudeSubscription row, {
-    required _is.ColumnSelections<ClaudeSubscriptionTable> conflictColumns,
-    _is.ColumnSelections<ClaudeSubscriptionTable>? updateColumns,
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? updateWhere,
+    AgentSubscription row, {
+    required _is.ColumnSelections<AgentSubscriptionTable> conflictColumns,
+    _is.ColumnSelections<AgentSubscriptionTable>? updateColumns,
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? updateWhere,
     _is.Transaction? transaction,
   }) async {
-    return session.db.upsertRow<ClaudeSubscription>(
+    return session.db.upsertRow<AgentSubscription>(
       row,
-      conflictColumns: conflictColumns(ClaudeSubscription.t),
-      updateColumns: updateColumns?.call(ClaudeSubscription.t),
-      updateWhere: updateWhere?.call(ClaudeSubscription.t),
+      conflictColumns: conflictColumns(AgentSubscription.t),
+      updateColumns: updateColumns?.call(AgentSubscription.t),
+      updateWhere: updateWhere?.call(AgentSubscription.t),
       transaction: transaction,
     );
   }
 
-  /// Updates all [ClaudeSubscription]s in the list and returns the updated rows. If
+  /// Updates all [AgentSubscription]s in the list and returns the updated rows. If
   /// [columns] is provided, only those columns will be updated. Defaults to
   /// all columns.
   /// This is an atomic operation, meaning that if one of the rows fails to
@@ -765,84 +848,84 @@ class ClaudeSubscriptionRepository {
   /// If [noReturn] is set to `true`, the updated rows are not read back from
   /// the database and an empty list is returned. This avoids the overhead of
   /// transferring and deserializing the rows when the result is not needed.
-  Future<List<ClaudeSubscription>> update(
+  Future<List<AgentSubscription>> update(
     _is.DatabaseSession session,
-    List<ClaudeSubscription> rows, {
-    _is.ColumnSelections<ClaudeSubscriptionTable>? columns,
+    List<AgentSubscription> rows, {
+    _is.ColumnSelections<AgentSubscriptionTable>? columns,
     _is.Transaction? transaction,
     bool noReturn = false,
   }) async {
-    return session.db.update<ClaudeSubscription>(
+    return session.db.update<AgentSubscription>(
       rows,
-      columns: columns?.call(ClaudeSubscription.t),
+      columns: columns?.call(AgentSubscription.t),
       transaction: transaction,
       noReturn: noReturn,
     );
   }
 
-  /// Updates a single [ClaudeSubscription]. The row needs to have its id set.
+  /// Updates a single [AgentSubscription]. The row needs to have its id set.
   /// Optionally, a list of [columns] can be provided to only update those
   /// columns. Defaults to all columns.
-  Future<ClaudeSubscription> updateRow(
+  Future<AgentSubscription> updateRow(
     _is.DatabaseSession session,
-    ClaudeSubscription row, {
-    _is.ColumnSelections<ClaudeSubscriptionTable>? columns,
+    AgentSubscription row, {
+    _is.ColumnSelections<AgentSubscriptionTable>? columns,
     _is.Transaction? transaction,
   }) async {
-    return session.db.updateRow<ClaudeSubscription>(
+    return session.db.updateRow<AgentSubscription>(
       row,
-      columns: columns?.call(ClaudeSubscription.t),
+      columns: columns?.call(AgentSubscription.t),
       transaction: transaction,
     );
   }
 
-  /// Updates a single [ClaudeSubscription] by its [id] with the specified [columnValues].
+  /// Updates a single [AgentSubscription] by its [id] with the specified [columnValues].
   /// Returns the updated row or null if no row with the given id exists.
-  Future<ClaudeSubscription?> updateById(
+  Future<AgentSubscription?> updateById(
     _is.DatabaseSession session,
     int id, {
-    required _is.ColumnValueListBuilder<ClaudeSubscriptionUpdateTable>
+    required _is.ColumnValueListBuilder<AgentSubscriptionUpdateTable>
     columnValues,
     _is.Transaction? transaction,
   }) async {
-    return session.db.updateById<ClaudeSubscription>(
+    return session.db.updateById<AgentSubscription>(
       id,
-      columnValues: columnValues(ClaudeSubscription.t.updateTable),
+      columnValues: columnValues(AgentSubscription.t.updateTable),
       transaction: transaction,
     );
   }
 
-  /// Updates all [ClaudeSubscription]s matching the [where] expression with the specified [columnValues].
+  /// Updates all [AgentSubscription]s matching the [where] expression with the specified [columnValues].
   /// Returns the list of updated rows.
   ///
   /// If [noReturn] is set to `true`, the updated rows are not read back from
   /// the database and an empty list is returned. This avoids the overhead of
   /// transferring and deserializing the rows when the result is not needed.
-  Future<List<ClaudeSubscription>> updateWhere(
+  Future<List<AgentSubscription>> updateWhere(
     _is.DatabaseSession session, {
-    required _is.ColumnValueListBuilder<ClaudeSubscriptionUpdateTable>
+    required _is.ColumnValueListBuilder<AgentSubscriptionUpdateTable>
     columnValues,
-    required _is.WhereExpressionBuilder<ClaudeSubscriptionTable> where,
+    required _is.WhereExpressionBuilder<AgentSubscriptionTable> where,
     int? limit,
     int? offset,
-    _is.OrderByBuilder<ClaudeSubscriptionTable>? orderBy,
-    _is.OrderByListBuilder<ClaudeSubscriptionTable>? orderByList,
+    _is.OrderByBuilder<AgentSubscriptionTable>? orderBy,
+    _is.OrderByListBuilder<AgentSubscriptionTable>? orderByList,
     _is.Transaction? transaction,
     bool noReturn = false,
   }) async {
-    return session.db.updateWhere<ClaudeSubscription>(
-      columnValues: columnValues(ClaudeSubscription.t.updateTable),
-      where: where(ClaudeSubscription.t),
+    return session.db.updateWhere<AgentSubscription>(
+      columnValues: columnValues(AgentSubscription.t.updateTable),
+      where: where(AgentSubscription.t),
       limit: limit,
       offset: offset,
-      orderBy: orderBy?.call(ClaudeSubscription.t),
-      orderByList: orderByList?.call(ClaudeSubscription.t),
+      orderBy: orderBy?.call(AgentSubscription.t),
+      orderByList: orderByList?.call(AgentSubscription.t),
       transaction: transaction,
       noReturn: noReturn,
     );
   }
 
-  /// Deletes all [ClaudeSubscription]s in the list and returns the deleted rows.
+  /// Deletes all [AgentSubscription]s in the list and returns the deleted rows.
   ///
   /// To specify the order of the returned rows use [orderBy] or [orderByList]
   /// when sorting by multiple columns.
@@ -853,30 +936,30 @@ class ClaudeSubscriptionRepository {
   /// If [noReturn] is set to `true`, the deleted rows are not read back from
   /// the database and an empty list is returned. This avoids the overhead of
   /// transferring and deserializing the rows when the result is not needed.
-  Future<List<ClaudeSubscription>> delete(
+  Future<List<AgentSubscription>> delete(
     _is.DatabaseSession session,
-    List<ClaudeSubscription> rows, {
-    _is.OrderByBuilder<ClaudeSubscriptionTable>? orderBy,
-    _is.OrderByListBuilder<ClaudeSubscriptionTable>? orderByList,
+    List<AgentSubscription> rows, {
+    _is.OrderByBuilder<AgentSubscriptionTable>? orderBy,
+    _is.OrderByListBuilder<AgentSubscriptionTable>? orderByList,
     _is.Transaction? transaction,
     bool noReturn = false,
   }) async {
-    return session.db.delete<ClaudeSubscription>(
+    return session.db.delete<AgentSubscription>(
       rows,
-      orderBy: orderBy?.call(ClaudeSubscription.t),
-      orderByList: orderByList?.call(ClaudeSubscription.t),
+      orderBy: orderBy?.call(AgentSubscription.t),
+      orderByList: orderByList?.call(AgentSubscription.t),
       transaction: transaction,
       noReturn: noReturn,
     );
   }
 
-  /// Deletes a single [ClaudeSubscription].
-  Future<ClaudeSubscription> deleteRow(
+  /// Deletes a single [AgentSubscription].
+  Future<AgentSubscription> deleteRow(
     _is.DatabaseSession session,
-    ClaudeSubscription row, {
+    AgentSubscription row, {
     _is.Transaction? transaction,
   }) async {
-    return session.db.deleteRow<ClaudeSubscription>(
+    return session.db.deleteRow<AgentSubscription>(
       row,
       transaction: transaction,
     );
@@ -890,18 +973,18 @@ class ClaudeSubscriptionRepository {
   /// If [noReturn] is set to `true`, the deleted rows are not read back from
   /// the database and an empty list is returned. This avoids the overhead of
   /// transferring and deserializing the rows when the result is not needed.
-  Future<List<ClaudeSubscription>> deleteWhere(
+  Future<List<AgentSubscription>> deleteWhere(
     _is.DatabaseSession session, {
-    required _is.WhereExpressionBuilder<ClaudeSubscriptionTable> where,
-    _is.OrderByBuilder<ClaudeSubscriptionTable>? orderBy,
-    _is.OrderByListBuilder<ClaudeSubscriptionTable>? orderByList,
+    required _is.WhereExpressionBuilder<AgentSubscriptionTable> where,
+    _is.OrderByBuilder<AgentSubscriptionTable>? orderBy,
+    _is.OrderByListBuilder<AgentSubscriptionTable>? orderByList,
     _is.Transaction? transaction,
     bool noReturn = false,
   }) async {
-    return session.db.deleteWhere<ClaudeSubscription>(
-      where: where(ClaudeSubscription.t),
-      orderBy: orderBy?.call(ClaudeSubscription.t),
-      orderByList: orderByList?.call(ClaudeSubscription.t),
+    return session.db.deleteWhere<AgentSubscription>(
+      where: where(AgentSubscription.t),
+      orderBy: orderBy?.call(AgentSubscription.t),
+      orderByList: orderByList?.call(AgentSubscription.t),
       transaction: transaction,
       noReturn: noReturn,
     );
@@ -911,27 +994,27 @@ class ClaudeSubscriptionRepository {
   /// will return the count of all rows in the table.
   Future<int> count(
     _is.DatabaseSession session, {
-    _is.WhereExpressionBuilder<ClaudeSubscriptionTable>? where,
+    _is.WhereExpressionBuilder<AgentSubscriptionTable>? where,
     int? limit,
     _is.Transaction? transaction,
   }) async {
-    return session.db.count<ClaudeSubscription>(
-      where: where?.call(ClaudeSubscription.t),
+    return session.db.count<AgentSubscription>(
+      where: where?.call(AgentSubscription.t),
       limit: limit,
       transaction: transaction,
     );
   }
 
-  /// Acquires row-level locks on [ClaudeSubscription] rows matching the [where] expression.
+  /// Acquires row-level locks on [AgentSubscription] rows matching the [where] expression.
   Future<void> lockRows(
     _is.DatabaseSession session, {
-    required _is.WhereExpressionBuilder<ClaudeSubscriptionTable> where,
+    required _is.WhereExpressionBuilder<AgentSubscriptionTable> where,
     required _is.LockMode lockMode,
     required _is.Transaction transaction,
     _is.LockBehavior lockBehavior = _is.LockBehavior.wait,
   }) async {
-    return session.db.lockRows<ClaudeSubscription>(
-      where: where(ClaudeSubscription.t),
+    return session.db.lockRows<AgentSubscription>(
+      where: where(AgentSubscription.t),
       lockMode: lockMode,
       lockBehavior: lockBehavior,
       transaction: transaction,

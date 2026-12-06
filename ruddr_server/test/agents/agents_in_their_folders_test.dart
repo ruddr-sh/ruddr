@@ -9,9 +9,8 @@ import 'package:test/test.dart';
 /// `lib/src/grok/`, and the registry, a line of code names an agent only
 /// in the entry points from before S180 that S179's contract suite and the
 /// wire still call by an agent's name, each delegating to the contract.
-/// Two names that aren't an agent's code count for none: the subscriptions'
-/// table model, ClaudeSubscription, which only a migration renames, and
-/// claude.ai's links, a site's.
+/// One name that isn't an agent's code counts for none: claude.ai's links,
+/// a site's.
 void main() {
   /// The agents' folders and the registry, which name the agents.
   bool isTheAgents(String path) =>
@@ -41,9 +40,7 @@ void main() {
           for (final line in file.readAsLinesSync())
             if (!line.trimLeft().startsWith('//') &&
                 RegExp('claude|codex', caseSensitive: false).hasMatch(
-                  line
-                      .replaceAll('ClaudeSubscription', '')
-                      .replaceAll(RegExp(r'claude\\?\.ai'), ''),
+                  line.replaceAll(RegExp(r'claude\\?\.ai'), ''),
                 ))
               '${file.path}: ${line.trim()}',
       ]..sort();

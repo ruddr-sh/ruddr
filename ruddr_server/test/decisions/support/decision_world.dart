@@ -16,6 +16,7 @@ import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/languages/language_server.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -87,7 +88,10 @@ final class DecisionWorld {
   /// [directory] a first one left, it is a server started again (S154).
   /// Each read of a chat's recorded lines waits for [recordedLinesWait],
   /// given that chat's id, first, when given. Each agent's home is in
-  /// [homes], none without.
+  /// [homes], none without. With [subscriptions], the agents' besides Main
+  /// (S203, S319), a chat on a token's launches with its file in
+  /// [credentials], and a new one starts on the one [startsOn] names, as
+  /// [ChatWorld.start]'s do.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -119,6 +123,9 @@ final class DecisionWorld {
     Future<void>? Function(int chatId)? tailPace,
     RowReads? reads,
     Map<AgentKind, String> homes = const {},
+    Subscriptions? subscriptions,
+    String? credentials,
+    Future<int?> Function()? startsOn,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -145,6 +152,9 @@ final class DecisionWorld {
       tailPace: tailPace,
       reads: reads,
       homes: homes,
+      subscriptions: subscriptions,
+      credentials: credentials,
+      startsOn: startsOn,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call(chatId);
         return [

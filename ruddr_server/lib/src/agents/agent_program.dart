@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
+import 'agent_programs.dart' show subscribedAgent;
 import 'model_part.dart';
 import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
@@ -60,7 +61,9 @@ abstract base class AgentProgram {
   /// What it can do of what an agent may lack, each as the one part that
   /// does it says, there or not: its Allow? hook ([hasAllowHook]), its
   /// questions ([asksQuestions]), its limit's question ([limitQuestion]),
-  /// its subscriptions ([credentialVariable]), its account's resets
+  /// its subscriptions as the app shows them ([credentialVariable]), those
+  /// of [subscribedAgent] alone until the app reads each agent's (S319),
+  /// its account's resets
   /// (AccountPart.resets), its warm cache ([cacheLife]), its history's
   /// expiry ([historyRule]) and its queue's pull ([queuePull]).
   @nonVirtual
@@ -68,7 +71,8 @@ abstract base class AgentProgram {
     if (hasAllowHook) AgentCan.allowHook,
     if (asksQuestions) AgentCan.questions,
     if (limitQuestion != null) AgentCan.limitQuestion,
-    if (credentialVariable != null) AgentCan.subscriptions,
+    if (credentialVariable != null && kind == subscribedAgent)
+      AgentCan.subscriptions,
     if (account?.resets != null) AgentCan.resets,
     if (cacheLife != null) AgentCan.warmCache,
     if (historyRule != null) AgentCan.historyExpiry,
@@ -493,6 +497,11 @@ abstract base class AgentProgram {
   /// "Run `claude` in a terminal and type `/login`".
   String get loginHow;
 
+  /// What you do to log in its subscription whose login file is [file]
+  /// (S319; [credentialIsFile]), as that subscription's login check says
+  /// it; [loginHow] for an agent whose subscriptions aren't login files.
+  String loginHowWith(String file) => loginHow;
+
   /// Whether its terminal, its login refused, stays at its own sign-in
   /// once its login works again, as Grok's does (S318's probe): its try
   /// relaunches it on its session, as a switch of subscriptions does
@@ -510,9 +519,17 @@ abstract base class AgentProgram {
 
   // 11. Its subscriptions.
 
-  /// The variable its process takes a subscription's token from, for an
-  /// agent that can take one ([AgentCan.subscriptions]); null otherwise.
+  /// The variable its process takes a subscription's credential from, for
+  /// an agent that can take one: Claude's token, Grok's login file's path
+  /// ([credentialIsFile]); null otherwise.
   String? get credentialVariable => null;
+
+  /// Whether a subscription's credential is a login file of its own, whose
+  /// path its process takes in [credentialVariable], and which its own
+  /// login writes and refreshes in place (S319's probe: Grok's); else a
+  /// token its launch's login shell reads in and removes
+  /// (LoginShell.credential), as Claude's.
+  bool get credentialIsFile => false;
 
   /// The plan of its stored login (S222; subscriptions.md, A subscription's
   /// plan), as its own files under [home], the user's, or where

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:serverpod/serverpod.dart';
 
@@ -8,11 +9,15 @@ import '../serial.dart';
 import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
 import 'usage_reading.dart';
 
-/// Claude's subscriptions (S203; subscriptions.md, One setup): Main, the
-/// stored login, which has no row, and each other one added with its
-/// name and the token `claude setup-token` gave as it signed in as that
-/// account, and its plan, unset until given (S222). Every agent reads the one `~/.claude` whichever it runs on: a
-/// subscription is a credential per process, and nothing else.
+/// The agents' subscriptions (S203, S319; subscriptions.md, One setup):
+/// each agent's Main, its stored login, which has no row, and each other
+/// one added with its name and its credential, each row its agent's: one
+/// of Claude's ([subscribedAgent]) with the token `claude setup-token`
+/// gave as it signed in as that account ([add]), and its plan, unset until
+/// given (S222); one of Grok's with the login file its own login wrote
+/// ([addLogin]). Every agent reads its one home whichever it runs on, as
+/// Claude's `~/.claude`: a subscription is a credential per process, and
+/// nothing else.
 ///
 /// A token is checked once, as it's added ([check]), and kept in the
 /// database alone: never sent, logged or put in a mail. Its windows come
@@ -21,11 +26,11 @@ import 'usage_reading.dart';
 ///
 /// Each subscription's newest windows are kept with its record (S315;
 /// [keepWindows]), so a restart reads them back: another's on its row
-/// (ClaudeSubscription.windows), Main's on its own one (MainReading).
+/// (AgentSubscription.windows), Main's on its own one (MainReading).
 /// Each is held in memory from [start] on, for the launches to read with
 /// nothing awaited.
 /// One removed keeps its row, its token gone, so its id is never
-/// another's (ClaudeSubscription.removedAt).
+/// another's (AgentSubscription.removedAt).
 final class Subscriptions {
   Subscriptions({
     required this.withSession,
@@ -47,9 +52,8 @@ final class Subscriptions {
   final DateTime Function() _now;
   final void Function(String message) _log;
 
-  /// The name of the agent whose subscriptions these are
-  /// ([subscribedAgent]), as its program gives it.
-  static String get _agentName => programOf(subscribedAgent)!.name;
+  /// The name of [kind]'s agent, as its program gives it.
+  static String _nameOf(AgentKind kind) => programOf(kind)?.name ?? kind.name;
 
   /// Main's name: the stored login's.
   static const main = 'Main';
@@ -57,9 +61,9 @@ final class Subscriptions {
   /// How long a token from `claude setup-token` lasts.
   static const tokenLasts = Duration(days: 365);
 
-  /// The subscriptions other than Main kept now, by id, as the database
-  /// holds them.
-  final _rows = <int, ClaudeSubscription>{};
+  /// The subscriptions other than Main kept now, every agent's, by id, as
+  /// the database holds them.
+  final _rows = <int, AgentSubscription>{};
 
   /// Main's record (S315): its windows as last kept; null for none kept.
   MainReading? _main;
@@ -67,14 +71,28 @@ final class Subscriptions {
   final _changes = StreamController<void>.broadcast();
   final _serial = Serial();
 
-  /// The subscriptions other than Main, in the order they were added.
-  List<ClaudeSubscription> get all => [
+  /// The subscriptions other than Main, every agent's, in the order they
+  /// were added.
+  List<AgentSubscription> get all => [
     for (final id in _rows.keys.toList()..sort()) _rows[id]!,
+  ];
+
+  /// [kind]'s subscriptions other than Main, in the order they were added.
+  List<AgentSubscription> of(AgentKind kind) => [
+    for (final row in all)
+      if (row.agentKind == kind) row,
   ];
 
   /// The subscription with [id]; null for none, as Main's null, or one
   /// removed.
-  ClaudeSubscription? byId(int? id) => id == null ? null : _rows[id];
+  AgentSubscription? byId(int? id) => id == null ? null : _rows[id];
+
+  /// [kind]'s subscription with [id]; null for none of its, as Main's
+  /// null, one removed, or another agent's.
+  AgentSubscription? ofAgent(AgentKind kind, int? id) => switch (byId(id)) {
+    final row? when row.agentKind == kind => row,
+    _ => null,
+  };
 
   /// A change: one added, removed, or given its plan.
   Stream<void> get changes => _changes.stream;
@@ -84,7 +102,7 @@ final class Subscriptions {
   Future<void> start() async {
     final (rows, main) = await withSession(
       (session) async => (
-        await ClaudeSubscription.db.find(
+        await AgentSubscription.db.find(
           session,
           where: (t) => t.removedAt.equals(null),
         ),
@@ -137,7 +155,7 @@ final class Subscriptions {
         if (row == null) return;
         final read = row.copyWith(windows: reading.windows, readAt: at);
         await withSession(
-          (session) => ClaudeSubscription.db.updateRow(
+          (session) => AgentSubscription.db.updateRow(
             session,
             read,
             columns: (t) => [t.windows, t.readAt],
@@ -148,42 +166,44 @@ final class Subscriptions {
 
   Future<void> close() => _changes.close();
 
-  /// Adds the subscription [name] of [token], once [check] took the token,
-  /// its end a year from now ([tokenLasts]), on [plan] (S222): none leaves
-  /// it unset, as an app from before S222 adds one, and the server asks it
-  /// at its first reading (PlanQuestions). Add guesses nothing, and one it
-  /// doesn't know ([SubscriptionPlan.unknown]) is none.
+  /// Adds [subscribedAgent]'s subscription [name] of [token], once [check]
+  /// took the token, its end a year from now ([tokenLasts]), on [plan]
+  /// (S222): none leaves it unset, as an app from before S222 adds one, and
+  /// the server asks it at its first reading (PlanQuestions). Add guesses
+  /// nothing, and one it doesn't know ([SubscriptionPlan.unknown]) is none.
   ///
   /// Throws [AgentException] `invalid` for no name, Main's or one kept,
   /// no token, or one Claude's login refused, with the status it answered:
   /// never Claude's words, which can hold the token.
-  Future<ClaudeSubscription> add(
+  Future<AgentSubscription> add(
     String name,
     String token, {
     SubscriptionPlan? plan,
   }) async {
+    const kind = subscribedAgent;
     final named = name.trim();
     final given = token.trim();
     if (named.isEmpty) throw _invalid('a subscription needs a name');
     if (given.isEmpty) throw _invalid('a subscription needs its token');
     return _serial.run(() async {
-      if (_taken(named)) {
+      if (_taken(kind, named)) {
         throw _invalid('there is a subscription named $named already');
       }
       final checked = await check?.call(given);
       if (checked?.refused case final refused?) {
         _log('a token for $named was refused ($refused)');
-        throw _invalid('$_agentName refused the token ($refused)');
+        throw _invalid('${_nameOf(kind)} refused the token ($refused)');
       }
       // Taken meanwhile, as its check ran.
-      if (_taken(named)) {
+      if (_taken(kind, named)) {
         throw _invalid('there is a subscription named $named already');
       }
       final at = _now().toUtc();
       final row = await withSession(
-        (session) => ClaudeSubscription.db.insertRow(
+        (session) => AgentSubscription.db.insertRow(
           session,
-          ClaudeSubscription(
+          AgentSubscription(
+            agentKind: kind,
             name: named,
             token: given,
             addedAt: at,
@@ -199,18 +219,80 @@ final class Subscriptions {
     });
   }
 
-  /// Removes the subscription [id]: its token goes, and its row stays,
-  /// marked removed, so its id is never another's. The chats on it launch
-  /// on Main from their next launch, and those running keep their process.
+  /// Adds [kind]'s subscription [name], whose credential is the login file
+  /// at [loginFile] its own login wrote (S319), on [plan], where its agent
+  /// names one: for an agent whose subscriptions are login files
+  /// (AgentProgram.credentialIsFile), as Grok's. Its file is its from here,
+  /// and goes with it ([remove]).
+  ///
+  /// Throws [AgentException] `invalid` for an agent whose subscriptions
+  /// aren't login files, no name, Main's or one of its agent's kept, or no
+  /// file.
+  Future<AgentSubscription> addLogin(
+    AgentKind kind,
+    String name,
+    String loginFile, {
+    SubscriptionPlan? plan,
+  }) async {
+    final program = programOf(kind);
+    if (program == null || !program.credentialIsFile) {
+      throw _invalid('${_nameOf(kind)}\'s subscriptions aren\'t login files');
+    }
+    final named = name.trim();
+    if (named.isEmpty) throw _invalid('a subscription needs a name');
+    if (loginFile.trim().isEmpty) {
+      throw _invalid('a subscription needs its login file');
+    }
+    return _serial.run(() async {
+      if (_taken(kind, named)) {
+        throw _invalid('there is a subscription named $named already');
+      }
+      final row = await withSession(
+        (session) => AgentSubscription.db.insertRow(
+          session,
+          AgentSubscription(
+            agentKind: kind,
+            name: named,
+            token: '',
+            loginFile: loginFile,
+            addedAt: _now().toUtc(),
+            plan: plan == SubscriptionPlan.unknown ? null : plan,
+          ),
+        ),
+      );
+      _rows[row.id!] = row;
+      _log('${program.name}\'s subscription $named added');
+      _changed();
+      return row;
+    });
+  }
+
+  /// Removes the subscription [id]: its credential goes, its token, or its
+  /// login file with its login (S319), and its row stays, marked removed,
+  /// so its id is never another's. The chats on it launch on Main from
+  /// their next launch, and those running keep their process.
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept.
   Future<void> remove(int id) => _serial.run(() async {
     final row = _rows[id] ?? (throw _notFound(id));
+    // Its file first, so no login outlives the row that names it: one that
+    // stops in between keeps it, its file gone, for a remove again.
+    if (row.loginFile case final file?) {
+      try {
+        await File(file).delete();
+      } on PathNotFoundException {
+        // Gone already.
+      } on FileSystemException catch (error) {
+        _log(
+          '${row.name}\'s login file couldn\'t be removed: ${error.message}',
+        );
+      }
+    }
     await withSession(
-      (session) => ClaudeSubscription.db.updateRow(
+      (session) => AgentSubscription.db.updateRow(
         session,
-        row.copyWith(token: '', removedAt: _now().toUtc()),
-        columns: (t) => [t.token, t.removedAt],
+        row.copyWith(token: '', loginFile: null, removedAt: _now().toUtc()),
+        columns: (t) => [t.token, t.loginFile, t.removedAt],
       ),
     );
     _rows.remove(id);
@@ -220,7 +302,7 @@ final class Subscriptions {
 
   /// Sets subscription [id]'s plan to [plan] (S222), as its row changes
   /// it or your answer to the server's question does: the question, if
-  /// one is open, is no longer its ([ClaudeSubscription.planQuestionId]).
+  /// one is open, is no longer its ([AgentSubscription.planQuestionId]).
   /// Returns the question that was open, for its asker to settle.
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept, and
@@ -233,7 +315,7 @@ final class Subscriptions {
     final open = row.planQuestionId;
     final set = row.copyWith(plan: plan, planQuestionId: null);
     await withSession(
-      (session) => ClaudeSubscription.db.updateRow(
+      (session) => AgentSubscription.db.updateRow(
         session,
         set,
         columns: (t) => [t.plan, t.planQuestionId],
@@ -254,7 +336,7 @@ final class Subscriptions {
         if (row == null) return;
         final kept = row.copyWith(planAskedAt: at, planQuestionId: questionId);
         await withSession(
-          (session) => ClaudeSubscription.db.updateRow(
+          (session) => AgentSubscription.db.updateRow(
             session,
             kept,
             columns: (t) => [t.planAskedAt, t.planQuestionId],
@@ -263,11 +345,13 @@ final class Subscriptions {
         _rows[id] = kept;
       });
 
-  /// Whether [name] is Main's or another's kept, case aside.
-  bool _taken(String name) {
+  /// Whether [name] is Main's or another of [kind]'s kept, case aside.
+  bool _taken(AgentKind kind, String name) {
     final lower = name.toLowerCase();
     return lower == main.toLowerCase() ||
-        _rows.values.any((row) => row.name.toLowerCase() == lower);
+        _rows.values.any(
+          (row) => row.agentKind == kind && row.name.toLowerCase() == lower,
+        );
   }
 
   void _changed() {

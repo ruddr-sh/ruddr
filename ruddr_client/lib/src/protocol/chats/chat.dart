@@ -239,9 +239,10 @@ abstract class Chat
   /// migration adds its column.
   List<_ib7n3y56.StagedMessage>? staged;
 
-  /// The Claude subscription its agent runs on (S203; subscriptions.md):
-  /// a ClaudeSubscription's id, whose token every launch of it gets as
-  /// its process starts, a resume and a relaunch as the first; null for
+  /// The subscription its agent runs on (S203, S319; subscriptions.md):
+  /// the id of one of its agent's AgentSubscriptions, whose credential
+  /// every launch of it gets as its process starts, a resume and a
+  /// relaunch as the first; null for
   /// Main, the stored login, as every chat from before it, and for one
   /// whose subscription was removed since, which launches on Main. Set as
   /// the chat is made: Main while it has room, else the next with room.

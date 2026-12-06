@@ -47,7 +47,7 @@ final class ResumeWorld {
   /// [decisionSessions] when given. With [subscriptions], a Claude chat on
   /// one launches with its token, its file in [credentials], new chats
   /// start on the one [startsOn] names, and a usage limit's chat goes on
-  /// with the one [room] has room on (S204). A chat's pause and resume
+  /// with the one [rooms] has room on (S204). A chat's pause and resume
   /// lines, its switch's lines, and its limit question's answer (S182),
   /// are in its pages. A usage limit's
   /// question is looked for [questionWithin]. A chat's images are kept in
@@ -64,7 +64,7 @@ final class ResumeWorld {
   /// and the world comes without waiting for its tails (S346). Each
   /// agent's home is in [homes], none without (ChatWorld.start). Whether a
   /// vendor's login works is [loggedIn]'s answer, where it reads one
-  /// (S318).
+  /// (S318), a subscription's under its login file (S319).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -78,7 +78,7 @@ final class ResumeWorld {
     Subscriptions? subscriptions,
     String? credentials,
     Future<int?> Function()? startsOn,
-    SubscriptionRoom? room,
+    SubscriptionRooms? rooms,
     ChatImages? images,
     Duration questionWithin = const Duration(seconds: 10),
     WithSession? agentSessions,
@@ -88,7 +88,7 @@ final class ResumeWorld {
     bool calls = false,
     Future<void>? Function(int chatId)? tailPace,
     Map<AgentKind, String> homes = const {},
-    Future<bool?> Function(AgentKind vendor)? loggedIn,
+    Future<bool?> Function(AgentKind vendor, {String? file})? loggedIn,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -125,7 +125,7 @@ final class ResumeWorld {
           loggedIn: loggedIn,
           resetOf: resetOf,
           giveUpAfter: giveUpAfter,
-          room: room,
+          rooms: rooms,
           questionWithin: questionWithin,
           now: clock.now,
           timer: clock.timer,
@@ -139,7 +139,7 @@ final class ResumeWorld {
     late final Future<void> starting;
     void startResume(ChatWorld chats, DecisionService? decisions) {
       resume = resumeOn(chats, decisions);
-      if (room != null) chats.agents.room = room;
+      if (rooms != null) chats.agents.rooms = rooms;
       starting = resume.start();
     }
 
@@ -154,6 +154,9 @@ final class ResumeWorld {
         waitsForHc: waitsForHc,
         roles: roles,
         homes: homes,
+        subscriptions: subscriptions,
+        credentials: credentials,
+        startsOn: startsOn,
       );
       chats = decisions.chats;
     } else {

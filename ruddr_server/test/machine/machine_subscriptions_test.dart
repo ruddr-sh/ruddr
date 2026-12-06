@@ -330,7 +330,7 @@ void main() {
             'when a new chat asks which it starts on, '
             'then it\'s Second, as Main\'s account read first says it has no room.',
             () async {
-              final starts = await world.machine.startsOn();
+              final starts = await world.machine.startsOn(AgentKind.claude);
 
               expect(starts, secondId);
             },
@@ -370,7 +370,7 @@ void main() {
             'when a new chat asks which it starts on, '
             'then it\'s Second, as Main\'s five hours out leave it no room till 12:00.',
             () async {
-              final starts = await world.machine.startsOn();
+              final starts = await world.machine.startsOn(AgentKind.claude);
 
               expect(starts, secondId);
             },
@@ -401,7 +401,7 @@ void main() {
               ),
             );
             await world.machine.readProviders();
-            await world.machine.ranOut(
+            await world.machine.room.ranOut(
               null,
               UsageWindowKind.week,
               DateTime.utc(2026, 11, 25, 12),
@@ -414,7 +414,7 @@ void main() {
             'when a new chat asks which it starts on, '
             'then it\'s Second, as the limit holds Main out till 12:00 whatever its windows read.',
             () async {
-              final starts = await world.machine.startsOn();
+              final starts = await world.machine.startsOn(AgentKind.claude);
 
               expect(starts, secondId);
             },
@@ -452,7 +452,7 @@ void main() {
             'when a new chat asks which it starts on, '
             'then it\'s Second, as Main\'s account read again says it has no room.',
             () async {
-              final starts = await world.machine.startsOn();
+              final starts = await world.machine.startsOn(AgentKind.claude);
 
               expect(starts, secondId);
             },
@@ -503,7 +503,7 @@ void main() {
             'when a new chat asks which it starts on, '
             'then it\'s Main, as none has room.',
             () async {
-              final starts = await world.machine.startsOn();
+              final starts = await world.machine.startsOn(AgentKind.claude);
 
               expect(starts, isNull);
             },

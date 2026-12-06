@@ -186,7 +186,7 @@ import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
 import 'machine/agent_sessions.dart' as _i1pfxwxd;
-import 'machine/claude_subscription.dart' as _irm063l2;
+import 'machine/agent_subscription.dart' as _ig2gi11t;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
 import 'machine/disk_part.dart' as _ihkb8kzr;
@@ -494,7 +494,7 @@ export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
 export 'machine/agent_sessions.dart';
-export 'machine/claude_subscription.dart';
+export 'machine/agent_subscription.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
 export 'machine/disk_part.dart';
@@ -816,7 +816,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
           _is.getType<_i1pfxwxd.AgentSessions>,
-          _is.getType<_irm063l2.ClaudeSubscription>,
+          _is.getType<_ig2gi11t.AgentSubscription>,
           _is.getType<_i8yxadr1.DiskEvent>,
           _is.getType<_i06nsdye.DiskEventKind>,
           _is.getType<_ihkb8kzr.DiskPart>,
@@ -1124,7 +1124,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
           _is.getType<_i1pfxwxd.AgentSessions?>,
-          _is.getType<_irm063l2.ClaudeSubscription?>,
+          _is.getType<_ig2gi11t.AgentSubscription?>,
           _is.getType<_i8yxadr1.DiskEvent?>,
           _is.getType<_i06nsdye.DiskEventKind?>,
           _is.getType<_ihkb8kzr.DiskPart?>,
@@ -1589,7 +1589,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesWorktree',
           'FilesWorktreeKind',
           'AgentSessions',
-          'ClaudeSubscription',
+          'AgentSubscription',
           'DiskEvent',
           'DiskEventKind',
           'DiskPart',
@@ -3173,7 +3173,7 @@ class Protocol extends _is.DatabaseSerializationManager
     ),
     _isp.TableDefinition(
       name: 'claude_subscription',
-      dartName: 'ClaudeSubscription',
+      dartName: 'AgentSubscription',
       schema: 'public',
       module: 'ruddr',
       columns: [
@@ -3183,6 +3183,13 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'int?',
           columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentKind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:AgentKind',
+          columnDefault: '\'claude\'',
         ),
         _isp.ColumnDefinition(
           name: 'name',
@@ -3197,6 +3204,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String',
         ),
         _isp.ColumnDefinition(
+          name: 'loginFile',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'addedAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
@@ -3205,8 +3218,8 @@ class Protocol extends _is.DatabaseSerializationManager
         _isp.ColumnDefinition(
           name: 'tokenEndsAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
-          isNullable: false,
-          dartType: 'DateTime',
+          isNullable: true,
+          dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
           name: 'removedAt',
@@ -6821,8 +6834,8 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i1pfxwxd.AgentSessions) {
       return _i1pfxwxd.AgentSessions.fromJson(data) as T;
     }
-    if (t == _irm063l2.ClaudeSubscription) {
-      return _irm063l2.ClaudeSubscription.fromJson(data) as T;
+    if (t == _ig2gi11t.AgentSubscription) {
+      return _ig2gi11t.AgentSubscription.fromJson(data) as T;
     }
     if (t == _i8yxadr1.DiskEvent) {
       return _i8yxadr1.DiskEvent.fromJson(data) as T;
@@ -7803,8 +7816,8 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i1pfxwxd.AgentSessions.fromJson(data) : null)
           as T;
     }
-    if (t == _is.getType<_irm063l2.ClaudeSubscription?>()) {
-      return (data != null ? _irm063l2.ClaudeSubscription.fromJson(data) : null)
+    if (t == _is.getType<_ig2gi11t.AgentSubscription?>()) {
+      return (data != null ? _ig2gi11t.AgentSubscription.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i8yxadr1.DiskEvent?>()) {
@@ -9562,7 +9575,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
       _i1pfxwxd.AgentSessions => 'AgentSessions',
-      _irm063l2.ClaudeSubscription => 'ClaudeSubscription',
+      _ig2gi11t.AgentSubscription => 'AgentSubscription',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
       _ihkb8kzr.DiskPart => 'DiskPart',
@@ -10016,8 +10029,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesWorktreeKind';
       case _i1pfxwxd.AgentSessions():
         return 'AgentSessions';
-      case _irm063l2.ClaudeSubscription():
-        return 'ClaudeSubscription';
+      case _ig2gi11t.AgentSubscription():
+        return 'AgentSubscription';
       case _i8yxadr1.DiskEvent():
         return 'DiskEvent';
       case _i06nsdye.DiskEventKind():
@@ -10778,8 +10791,8 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'AgentSessions') {
       return deserialize<_i1pfxwxd.AgentSessions>(data['data']);
     }
-    if (dataClassName == 'ClaudeSubscription') {
-      return deserialize<_irm063l2.ClaudeSubscription>(data['data']);
+    if (dataClassName == 'AgentSubscription') {
+      return deserialize<_ig2gi11t.AgentSubscription>(data['data']);
     }
     if (dataClassName == 'DiskEvent') {
       return deserialize<_i8yxadr1.DiskEvent>(data['data']);
@@ -11360,8 +11373,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iyntk669.Compaction.t;
       case _ismbzuvx.Decision:
         return _ismbzuvx.Decision.t;
-      case _irm063l2.ClaudeSubscription:
-        return _irm063l2.ClaudeSubscription.t;
+      case _ig2gi11t.AgentSubscription:
+        return _ig2gi11t.AgentSubscription.t;
       case _izoc0qqm.MainReading:
         return _izoc0qqm.MainReading.t;
       case _ie5ocawp.SubscriptionLimit:

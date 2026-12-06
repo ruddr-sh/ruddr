@@ -146,7 +146,7 @@ void main() {
               [
                 subscriptions.all,
                 (await keptAgain(builder)).all,
-                (await ClaudeSubscription.db.findById(
+                (await AgentSubscription.db.findById(
                   builder.build(),
                   id,
                 ))?.token,

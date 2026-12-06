@@ -146,7 +146,7 @@ final class TokenReads {
   /// Completes once the read ended, its terminal stopped and removed; at
   /// once for none. Never throws: what fails is logged.
   Future<void> read(int id) {
-    final row = subscriptions.byId(id);
+    final row = subscriptions.ofAgent(subscribedAgent, id);
     final now = _now();
     final last = _started[id];
     if (_closing.isCompleted ||
@@ -172,7 +172,7 @@ final class TokenReads {
 
   /// [read]'s read of [row], which started at [started].
   Future<void> _read(
-    ClaudeSubscription row, {
+    AgentSubscription row, {
     required DateTime started,
   }) async {
     final program = programOf(subscribedAgent);

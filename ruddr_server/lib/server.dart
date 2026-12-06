@@ -985,9 +985,9 @@ Future<Serverpod> run(List<String> args) async {
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
     // Whether a login works, where its program reads it (S318).
     loggedIn: accounts.loggedIn,
-    // A chat a usage limit stops goes on with another subscription that
-    // has room (S204).
-    room: machine,
+    // A chat a usage limit stops goes on with another of its agent's
+    // subscriptions that has room (S204, S319).
+    rooms: machine,
     log: (message) => stderr.writeln('resume: $message'),
   );
   // The server's own question of a subscription's plan (S222): it takes
@@ -1136,10 +1136,11 @@ Future<Serverpod> run(List<String> args) async {
   await decisions.start();
   // Before the machine and the agents, which read them.
   await subscriptions.start();
-  // A new chat starts on the subscription with room (S203; p1 A).
+  // A new chat starts on its agent's subscription with room (S203, S319;
+  // p1 A).
   agents.startsOn = machine.startsOn;
   // Ruddr types nothing of its own into a chat on one out of room (S219).
-  agents.room = machine;
+  agents.rooms = machine;
   // Before the gateway starts, so its first snapshot's labels count.
   await machine.start();
   // Where the disk goes, by project (S144): each project's folders, what

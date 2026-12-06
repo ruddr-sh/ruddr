@@ -9,13 +9,22 @@ import 'package:ruddr_server/src/machine/usage_reading.dart';
 /// windows a scenario needs, as near out or at a pace, where a recording
 /// holds the one set its live run saw.
 final class GivenAccounts implements AccountReads {
-  GivenAccounts({this.claude, this.codex, this.codexResets, this.at});
+  GivenAccounts({
+    this.claude,
+    this.codex,
+    this.codexResets,
+    this.grok,
+    this.at,
+  });
 
   /// Claude's windows; null for none.
   List<UsageWindow>? claude;
 
   /// Codex's windows; null for none.
   List<UsageWindow>? codex;
+
+  /// Grok's windows on its own login, Main's (S319); null for none.
+  List<UsageWindow>? grok;
 
   /// How many resets Codex's account holds; null when it doesn't say.
   int? codexResets;
@@ -35,6 +44,7 @@ final class GivenAccounts implements AccountReads {
     final (windows, resets) = switch (vendor) {
       AgentKind.claude => (claude, null),
       AgentKind.codex => (codex, codexResets),
+      AgentKind.grok => (grok, null),
       _ => (null, null),
     };
     if (windows == null && resets == null) return null;
@@ -42,6 +52,25 @@ final class GivenAccounts implements AccountReads {
       for (final window in windows ?? const <UsageWindow>[])
         window.copyWith(vendor: vendor, readAt: now),
     ], resetsLeft: resets);
+  }
+
+  /// Each login file's windows (S319), by its path; none for one not
+  /// given.
+  final logins = <String, List<UsageWindow>>{};
+
+  /// The login files read, in order.
+  final loginReads = <String>[];
+
+  @override
+  Future<UsageReading?> readLogin(AgentKind vendor, String file) async {
+    loginReads.add(file);
+    final windows = logins[file];
+    if (windows == null) return null;
+    final now = (at?.call() ?? DateTime.now()).toUtc();
+    return UsageReading(now, [
+      for (final window in windows)
+        window.copyWith(vendor: vendor, readAt: now),
+    ]);
   }
 
   /// A reset spends one of a real account's, which no live run records:
@@ -74,6 +103,16 @@ UsageWindow weekWindow({required double used, required DateTime resetsAt}) =>
       usedPercent: used,
       resetsAt: resetsAt,
       minutes: UsageReading.week,
+    );
+
+/// Grok's month, its one window, as the server reads it (S319;
+/// GrokAccount): [used]% used, resetting at [resetsAt].
+UsageWindow monthWindow({required double used, required DateTime resetsAt}) =>
+    UsageWindow(
+      kind: UsageWindowKind.unknown,
+      usedPercent: used,
+      resetsAt: resetsAt,
+      minutes: const Duration(days: 30).inMinutes,
     );
 
 /// Model [name]'s own week, as the server reads it: [used]% used,

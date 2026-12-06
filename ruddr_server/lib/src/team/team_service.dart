@@ -610,7 +610,10 @@ final class TeamService {
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
     final chatId = member.id!;
-    final others = agents.subscriptions?.all ?? const <ClaudeSubscription>[];
+    // Its own agent's subscriptions (S319).
+    final others =
+        agents.subscriptions?.of(member.agentKind) ??
+        const <AgentSubscription>[];
     final int? id;
     if (subscription == Subscriptions.main) {
       id = null;

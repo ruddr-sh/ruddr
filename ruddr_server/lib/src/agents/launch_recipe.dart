@@ -68,8 +68,12 @@ final class LaunchRecipe {
   /// launch's login shell reads into its process's own environment and
   /// removes before the agent starts (LoginShell.credential), so the token
   /// is never in its command line, nor in hc's records, which keep a
-  /// terminal's whole environment as `terminal.run` gives it. With none,
-  /// it runs on Main, the stored login, as before.
+  /// terminal's whole environment as `terminal.run` gives it; or, for an
+  /// agent whose subscriptions are login files (S319;
+  /// AgentProgram.credentialIsFile), that file's path in its variable
+  /// (AgentProgram.credentialVariable), a path and no secret, its process
+  /// reading and refreshing the file in place. With none, it runs on Main,
+  /// the stored login, as before.
   ///
   /// Throws [ArgumentError] for an unknown kind, or a [credential] for a
   /// kind that takes none ([takesCredential]).
@@ -122,10 +126,17 @@ final class LaunchRecipe {
       hooksSettings: hooksSettings,
       rulesFolder: rulesFolder,
     ));
+    // A login file is named where the program reads it; a token goes in
+    // through the shell, which reads and removes its file.
+    final login = switch (credential) {
+      (:final file, subscription: _) when agent.credentialIsFile => {
+        agent.credentialVariable!: file,
+      },
+      _ => const <String, String>{},
+    };
     return LaunchRecipe(
       argv: switch (credential) {
-        null => [...paths.shell.reaching(paths.reached), ...program],
-        (:final file, subscription: _) => [
+        (:final file, subscription: _) when login.isEmpty => [
           ...paths.shell.credential(
             agent.credentialVariable!,
             reached: paths.reached,
@@ -133,6 +144,7 @@ final class LaunchRecipe {
           file,
           ...program,
         ],
+        _ => [...paths.shell.reaching(paths.reached), ...program],
       },
       env: {
         'RUDDR_AGENT': '1',
@@ -140,6 +152,7 @@ final class LaunchRecipe {
         'RUDDR_TOKEN': ?token,
         ...paths.env,
         ...agent.launchEnv(leftOut),
+        ...login,
       },
       labels: {
         'app': 'ruddr',
@@ -155,12 +168,14 @@ final class LaunchRecipe {
   }
 
   /// Whether [kind]'s launches take a credential of the subscriptions
-  /// Ruddr keeps (S203; other-agents.md, part 11): those of
-  /// [subscribedAgent], Claude, by its [AgentProgram.credentialVariable],
-  /// which hold its tokens alone. Any other agent launches on its own
-  /// login: Codex has none for a personal plan, `CODEX_ACCESS_TOKEN` being
-  /// Agent Identity's and its ChatGPT login one account in `auth.json`.
-  static bool takesCredential(AgentKind kind) => kind == subscribedAgent;
+  /// Ruddr keeps (S203, S319; other-agents.md, part 11): those of each
+  /// agent whose program names its [AgentProgram.credentialVariable],
+  /// Claude's tokens and Grok's login files. Any other agent launches on
+  /// its own login: Codex has none for a personal plan,
+  /// `CODEX_ACCESS_TOKEN` being Agent Identity's and its ChatGPT login one
+  /// account in `auth.json`.
+  static bool takesCredential(AgentKind kind) =>
+      programOf(kind)?.credentialVariable != null;
 
   /// The label of a terminal launched on a subscription other than Main
   /// (S203): its id. Main's have none.

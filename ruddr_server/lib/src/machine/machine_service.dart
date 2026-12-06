@@ -107,7 +107,7 @@ import 'wsl_distro.dart';
 /// [watch] gives the whole [Machine] once its first reading is taken, then
 /// at each change; and as the server stops, that it's restarting
 /// ([restarting]).
-final class MachineService implements SubscriptionRoom {
+final class MachineService implements SubscriptionRooms {
   MachineService({
     required this.gateway,
     required WindowsLoop? loop,
@@ -623,6 +623,11 @@ $out.Flush()
   final _accounts = <AgentKind, UsageReading>{};
   final _accountReads = <AgentKind, Future<void>>{};
 
+  /// Each subscription's account as last read under its login file (S319;
+  /// [_readLogin]), and the read under way, by its id.
+  final _logins = <int, UsageReading>{};
+  final _loginReads = <int, Future<void>>{};
+
   /// Why each vendor's account's last read failed, in its reader's words
   /// (S285; ProviderReading.failure), and when (S286; failedAt), until a
   /// read of it works again.
@@ -681,14 +686,17 @@ $out.Flush()
   Future<void> start() async {
     try {
       for (final kept in await limits?.load(_now()) ?? <SubscriptionLimit>[]) {
-        if (kept.vendor != subscribedAgent) continue;
+        if (!LaunchRecipe.takesCredential(kept.vendor)) continue;
         _keepOut(kept.id!, kept);
       }
     } on Object catch (error) {
       _log('could not read back what ran out: $error');
     }
     await _readLoginPlan();
-    for (final id in [null, ...?subscriptions?.all.map((row) => row.id)]) {
+    for (final id in [
+      null,
+      ...?subscriptions?.of(subscribedAgent).map((row) => row.id),
+    ]) {
       if (subscriptions?.windowsOf(id) case final kept?) {
         _keptBefore[id] = kept;
         _keptSent[id] = _encoded(kept);
@@ -806,11 +814,12 @@ $out.Flush()
   List<Future<void>> _readIdle({required bool unread}) {
     final reads = tokenReads;
     if (reads == null || _closed) return const [];
-    final chats = _chatsOn();
+    final chats = _chatsOn(subscribedAgent);
     return [
-      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
+      for (final row
+          in subscriptions?.of(subscribedAgent) ?? const <AgentSubscription>[])
         if ((chats[row.id] ?? 0) == 0 &&
-            !(unread && _subscribedOf(row.id) != null))
+            !(unread && _subscribedOf(subscribedAgent, row.id) != null))
           reads.read(row.id!),
     ];
   }
@@ -878,22 +887,62 @@ $out.Flush()
     (terminal) => _chatRuns(terminal, vendor),
   );
 
-  /// Reads [vendor]'s account, unless a read of it is under way, and sends
-  /// the machine if it changed.
+  /// Reads [vendor]'s account, unless a read of it is under way, and each
+  /// of its subscriptions' under its login file (S319; [_readLogin]), and
+  /// sends the machine if it changed.
   Future<void> _readAccount(AgentKind vendor) {
     final reader = accounts;
     if (reader == null || _closed) return Future.value();
     return _accountReads[vendor] ??= () async {
       try {
-        _accountRead(vendor, await reader.read(vendor));
-      } on AccountException catch (error) {
-        // Its other sources' windows stand, and its row says why (S285)
-        // and when (S286).
-        _readFailures[vendor] = (why: error.message, at: _now().toUtc());
+        await Future.wait([
+          () async {
+            try {
+              _accountRead(vendor, await reader.read(vendor));
+            } on AccountException catch (error) {
+              // Its other sources' windows stand, and its row says why
+              // (S285) and when (S286).
+              _readFailures[vendor] = (why: error.message, at: _now().toUtc());
+            }
+          }(),
+          for (final row
+              in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
+            if (row.loginFile != null) _readLogin(vendor, row, tick: false),
+        ]);
       } finally {
         unawaited(_accountReads.remove(vendor));
       }
       await _tick();
+    }();
+  }
+
+  /// Reads [vendor]'s subscription [row]'s account under its login file
+  /// (S319; AccountReads.readLogin), as Grok's `usage` reads its month
+  /// under `GROK_AUTH_PATH`, unless a read of it is under way, and, with
+  /// [tick], sends the machine if it changed. One that fails is logged,
+  /// and its windows read before stand.
+  Future<void> _readLogin(
+    AgentKind vendor,
+    AgentSubscription row, {
+    bool tick = true,
+  }) {
+    final reader = accounts;
+    final file = row.loginFile;
+    final id = row.id!;
+    if (reader == null || file == null || _closed) return Future.value();
+    return _loginReads[id] ??= () async {
+      try {
+        final reading = await reader.readLogin(vendor, file);
+        final kept = _logins[id];
+        if (reading != null && (kept == null || !kept.at.isAfter(reading.at))) {
+          _logins[id] = reading;
+        }
+      } on AccountException catch (error) {
+        _log('${row.name}\'s account couldn\'t be read: ${error.message}');
+      } finally {
+        unawaited(_loginReads.remove(id));
+      }
+      if (tick) await _tick();
     }();
   }
 
@@ -1156,7 +1205,7 @@ $out.Flush()
       used: ramUsed,
       held: held,
     );
-    final subscribed = _subscriptionsAt(now);
+    final subscribed = _subscriptionsAt(subscribedAgent, now);
     _keep();
     final starts = subscribed.firstWhere((each) => each.startsNew ?? false);
     // Each agent's windows: the subscription's new chats start on, for the
@@ -1231,39 +1280,58 @@ $out.Flush()
     return _connectedOnce ? gateway.connected : _coreAsked;
   }
 
-  /// The subscription a new Claude chat starts on now (S203; p1 A): Main
-  /// while it has room, its week not out, then the next one added with
-  /// room, Main when none has. Its id; null for Main. With another kept
-  /// and no window of Main's known, as when the server just started with no
-  /// Claude chat, or a read before answered none, its account is read
-  /// first, a read under way waited for: its room decides. One that
-  /// answers none, or fails, leaves Main as having room.
-  Future<int?> startsOn() async {
-    await _knowMain();
+  /// The subscription a new chat of [vendor]'s starts on now (S203, S319;
+  /// p1 A): Main while it has room, its week not out, then the next one
+  /// added with room, Main when none has, and Main for an agent that takes
+  /// none. Its id; null for Main. With another kept and no window of
+  /// Main's known, as when the server just started with no chat of its, or
+  /// a read before answered none, its account is read first, a read under
+  /// way waited for, and so is each login file's of its not read yet
+  /// ([_knowRooms]): its room decides. One that answers none, or fails,
+  /// leaves it as having room.
+  Future<int?> startsOn(AgentKind vendor) async {
+    if (!LaunchRecipe.takesCredential(vendor)) return null;
+    await _knowRooms(vendor);
     return _subscriptionsAt(
+      vendor,
       _now().toUtc(),
     ).firstWhere((each) => each.startsNew ?? false).id;
   }
 
-  /// Reads Main's account, or waits for the read under way, while another
-  /// subscription is kept and no window of Main's was read since the
-  /// server started: its room decides where a chat goes, never what a
-  /// server before kept of it (S315), which may have run out since.
-  Future<void> _knowMain() async {
-    if ((subscriptions?.all.isNotEmpty ?? false) &&
-        _windowsOf(subscribedAgent, null, kept: false) == null) {
-      await _readAccount(subscribedAgent);
-    }
+  /// Reads [vendor]'s account, or waits for the read under way, while
+  /// another of its subscriptions is kept and no window of Main's was read
+  /// since the server started: its room decides where a chat goes, never
+  /// what a server before kept of it (S315), which may have run out since;
+  /// and each of its subscriptions' login files not read yet (S319).
+  Future<void> _knowRooms(AgentKind vendor) async {
+    final rows = subscriptions?.of(vendor) ?? const <AgentSubscription>[];
+    if (rows.isEmpty) return;
+    await Future.wait([
+      if (_windowsOf(vendor, null, kept: false) == null) _readAccount(vendor),
+      for (final row in rows)
+        if (row.loginFile != null && _logins[row.id] == null)
+          _readLogin(vendor, row),
+    ]);
   }
 
+  /// [vendor]'s subscriptions' room, one [SubscriptionRoom] for each agent
+  /// that takes one; null for one that takes none.
   @override
-  int? keptOf(int? id) => subscriptions?.byId(id) == null ? null : id;
+  SubscriptionRoom? of(AgentKind vendor) => LaunchRecipe.takesCredential(vendor)
+      ? _rooms[vendor] ??= _AgentRoom(this, vendor)
+      : null;
+  final _rooms = <AgentKind, _AgentRoom>{};
 
-  @override
-  String nameOf(int? id) => subscriptions?.byId(id)?.name ?? Subscriptions.main;
+  /// [vendor]'s subscription a chat on [id] launches on.
+  int? _keptOf(AgentKind vendor, int? id) =>
+      subscriptions?.ofAgent(vendor, id) == null ? null : id;
 
-  @override
-  Future<LimitReport> ranOut(
+  /// The name of [vendor]'s subscription [id]: Main's for null.
+  String _nameOf(AgentKind vendor, int? id) =>
+      subscriptions?.ofAgent(vendor, id)?.name ?? Subscriptions.main;
+
+  Future<LimitReport> _ranOut(
+    AgentKind vendor,
     int? id,
     UsageWindowKind? window,
     DateTime until, {
@@ -1273,7 +1341,7 @@ $out.Flush()
   }) async {
     final limit = SubscriptionLimit(
       id: report != null && report > 0 ? report : null,
-      vendor: subscribedAgent,
+      vendor: vendor,
       subscriptionId: id,
       chatId: chatId,
       window: window,
@@ -1301,7 +1369,8 @@ $out.Flush()
       return await store.keep(limit);
     } on Object catch (error) {
       _log(
-        'could not keep what ran out of ${nameOf(limit.subscriptionId)}: $error',
+        'could not keep what ran out of '
+        '${_nameOf(limit.vendor, limit.subscriptionId)}: $error',
       );
       return null;
     }
@@ -1316,29 +1385,30 @@ $out.Flush()
       ..[report] = limit;
   }
 
-  @override
-  DateTime? resetOf(int? id) {
+  DateTime? _resetOf(AgentKind vendor, int? id) {
     final now = _now().toUtc();
     return [
-      _outOf(id, UsageWindowKind.week, now, kept: false),
-      _outOf(id, UsageWindowKind.fiveHours, now, kept: false),
+      _outOf(vendor, id, UsageWindowKind.week, now, kept: false),
+      _outOf(vendor, id, UsageWindowKind.fiveHours, now, kept: false),
+      _outOf(vendor, id, null, now, kept: false),
     ].nonNulls.fold<DateTime?>(
       null,
       (latest, at) => latest == null || at.isAfter(latest) ? at : latest,
     );
   }
 
-  @override
-  DateTime? windowResetOf(int? id, UsageWindowKind window) => [
-    for (final each in _subscribedOf(id)?.windows ?? const <UsageWindow>[])
-      if (each.kind == window) ?each.resetsAt,
-  ].firstOrNull;
+  DateTime? _windowResetOf(AgentKind vendor, int? id, UsageWindowKind window) =>
+      [
+        for (final each
+            in _subscribedOf(vendor, id)?.windows ?? const <UsageWindow>[])
+          if (each.kind == window) ?each.resetsAt,
+      ].firstOrNull;
 
-  @override
-  UsageWindowKind? windowOf(int? id, DateTime? resetsAt) {
+  UsageWindowKind? _windowOf(AgentKind vendor, int? id, DateTime? resetsAt) {
     if (resetsAt == null) return null;
     final matching = [
-      for (final window in _subscribedOf(id)?.windows ?? const <UsageWindow>[])
+      for (final window
+          in _subscribedOf(vendor, id)?.windows ?? const <UsageWindow>[])
         if (_counts(window) &&
             (window.resetsAt?.difference(resetsAt).abs() ?? _limitReset) <
                 _limitReset)
@@ -1353,29 +1423,27 @@ $out.Flush()
   /// own: they're told in whole seconds, by different lines.
   static const _limitReset = Duration(minutes: 1);
 
-  @override
-  Future<List<Room>> rooms() async {
-    await _knowMain();
+  Future<List<Room>> _roomsOf(AgentKind vendor) async {
+    await _knowRooms(vendor);
+    final now = _now().toUtc();
     return [
-      roomOf(null),
-      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
-        roomOf(row.id),
+      _roomAt(vendor, null, now),
+      for (final row
+          in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
+        _roomAt(vendor, row.id, now),
     ];
   }
 
-  @override
-  Room roomOf(int? id) => _roomAt(id, _now().toUtc());
-
-  /// Subscription [id]'s room at [now].
-  Room _roomAt(int? id, DateTime now) {
-    final reading = _subscribedOf(id);
+  /// [vendor]'s subscription [id]'s room at [now].
+  Room _roomAt(AgentKind vendor, int? id, DateTime now) {
+    final reading = _subscribedOf(vendor, id);
     final windows = reading?.windows ?? const <UsageWindow>[];
     return Room(
       id: id,
-      name: nameOf(id),
-      weekOutUntil: _outOf(id, UsageWindowKind.week, now),
-      fiveHoursOutUntil: _outOf(id, UsageWindowKind.fiveHours, now),
-      outUntil: _outOf(id, null, now),
+      name: _nameOf(vendor, id),
+      weekOutUntil: _outOf(vendor, id, UsageWindowKind.week, now),
+      fiveHoursOutUntil: _outOf(vendor, id, UsageWindowKind.fiveHours, now),
+      outUntil: _outOf(vendor, id, null, now),
       // Each source leaves the five hours out for an account with none:
       // its status line's label, its account's `rate_limits` and a turn's
       // `unifiedWindows` alike.
@@ -1385,13 +1453,16 @@ $out.Flush()
     );
   }
 
-  /// Until when subscription [id]'s [kind] window is out at [now] (S204,
-  /// S219; the one rule for room, which the switch, new chats and
-  /// Providers read alike): the later of what a limit its chat met keeps
-  /// of it, with [kept], and its reading's reset while it's all used; null
-  /// while it has room. A [kind] of null is a limit of no known window,
-  /// which only a limit keeps; a model's own week stands apart.
+  /// Until when [vendor]'s subscription [id]'s [kind] window is out at
+  /// [now] (S204, S219; the one rule for room, which the switch, new chats
+  /// and Providers read alike): the later of what a limit its chat met
+  /// keeps of it, with [kept], and its reading's reset while it's all
+  /// used; null while it has room. A [kind] of null is all of it: a limit
+  /// of no known window, and a window its account says holds all of it out
+  /// once used up, as Grok's month (S319; AccountPart.holdsAllOut); a
+  /// model's own week stands apart.
   DateTime? _outOf(
+    AgentKind vendor,
     int? id,
     UsageWindowKind? kind,
     DateTime now, {
@@ -1400,17 +1471,22 @@ $out.Flush()
     DateTime? until;
     for (final report in kept ? _reports.values : const <SubscriptionLimit>[]) {
       final at = report.until;
-      if (report.subscriptionId == id &&
+      if (report.vendor == vendor &&
+          report.subscriptionId == id &&
           report.window == kind &&
           now.isBefore(at) &&
           (until == null || at.isAfter(until))) {
         until = at;
       }
     }
-    if (kind == null) return until;
-    for (final window in _subscribedOf(id)?.windows ?? const <UsageWindow>[]) {
+    final account = programOf(vendor)?.account;
+    for (final window
+        in _subscribedOf(vendor, id)?.windows ?? const <UsageWindow>[]) {
       final resetsAt = window.resetsAt;
-      if (window.kind == kind &&
+      final holds = kind == null
+          ? account?.holdsAllOut(window) ?? false
+          : window.kind == kind;
+      if (holds &&
           (window.usedPercent ?? 0) >= 100 &&
           resetsAt != null &&
           now.isBefore(resetsAt) &&
@@ -1424,14 +1500,19 @@ $out.Flush()
   @override
   Stream<void> get changes => _roomChanges.stream;
 
-  /// Tells [changes] when any subscription's room differs from the last
-  /// told.
+  /// Tells [changes] when any agent's subscription's room differs from the
+  /// last told.
   void _tellRoom() {
     if (_roomChanges.isClosed) return;
+    final now = _now().toUtc();
     final sign = [
-      roomOf(null),
-      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
-        roomOf(row.id),
+      for (final AgentProgram(:kind) in agentPrograms)
+        if (LaunchRecipe.takesCredential(kind)) ...[
+          _roomAt(kind, null, now),
+          for (final row
+              in subscriptions?.of(kind) ?? const <AgentSubscription>[])
+            _roomAt(kind, row.id, now),
+        ],
     ].join(';');
     if (sign == _roomSent) return;
     _roomSent = sign;
@@ -1447,7 +1528,7 @@ $out.Flush()
   /// stands, as the one that showed, over a line hc gives again with the
   /// same time.
   UsageReading? _windowsOf(AgentKind vendor, int? id, {bool kept = true}) {
-    final account = id == null ? _accounts[vendor] : null;
+    final account = id == null ? _accounts[vendor] : _logins[id];
     return UsageReading.merged([
       if (kept && vendor == subscribedAgent)
         _keptPast(_keptBefore[id], account),
@@ -1476,15 +1557,17 @@ $out.Flush()
   void _keep() {
     final kept = subscriptions;
     if (kept == null) return;
-    for (final id in [null, ...kept.all.map((row) => row.id)]) {
-      final reading = _subscribedOf(id);
+    for (final id in [null, ...kept.of(subscribedAgent).map((row) => row.id)]) {
+      final reading = _subscribedOf(subscribedAgent, id);
       if (reading == null) continue;
       final encoded = _encoded(reading);
       if (_keptSent[id] == encoded) continue;
       _keptSent[id] = encoded;
       unawaited(
         kept.keepWindows(id, reading).catchError((Object error) {
-          _log('could not keep ${nameOf(id)}\'s windows: $error');
+          _log(
+            'could not keep ${_nameOf(subscribedAgent, id)}\'s windows: $error',
+          );
         }),
       );
     }
@@ -1494,9 +1577,9 @@ $out.Flush()
   static String _encoded(UsageReading reading) =>
       jsonEncode([reading.at.toIso8601String(), reading.windows]);
 
-  /// The windows of subscription [id] of the agent that has them, Main's
-  /// for null.
-  UsageReading? _subscribedOf(int? id) => _windowsOf(subscribedAgent, id);
+  /// The windows of [vendor]'s subscription [id], Main's for null.
+  UsageReading? _subscribedOf(AgentKind vendor, int? id) =>
+      _windowsOf(vendor, id);
 
   /// [program]'s row in Providers, with its [reading]: its subscriptions'
   /// [rows] for the agent that has them, as Claude's, and its account's
@@ -1537,20 +1620,20 @@ $out.Flush()
     );
   }
 
-  /// Claude's subscriptions as of [now], Main first, then the others in
+  /// [vendor]'s subscriptions as of [now], Main first, then the others in
   /// the order they were added: each one's windows, its chats, its
   /// token's end, until when it's out of its week, and whether new chats
   /// start on it. Main alone without [subscriptions].
-  List<ProviderSubscription> _subscriptionsAt(DateTime now) {
-    final chats = _chatsOn();
+  List<ProviderSubscription> _subscriptionsAt(AgentKind vendor, DateTime now) {
+    final chats = _chatsOn(vendor);
     ProviderSubscription rowOf(
       int? id,
       String name,
       DateTime? tokenEndsAt,
       SubscriptionPlan? plan,
     ) {
-      final reading = _subscribedOf(id);
-      final room = _roomAt(id, now);
+      final reading = _subscribedOf(vendor, id);
+      final room = _roomAt(vendor, id, now);
       return ProviderSubscription(
         id: id,
         name: name,
@@ -1569,8 +1652,14 @@ $out.Flush()
     }
 
     final made = [
-      rowOf(null, Subscriptions.main, null, _mainPlan),
-      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
+      rowOf(
+        null,
+        Subscriptions.main,
+        null,
+        vendor == subscribedAgent ? _mainPlan : null,
+      ),
+      for (final row
+          in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
         rowOf(row.id, row.name, row.tokenEndsAt, row.plan),
     ];
     // Main while it has room, then the next with room; Main when none has.
@@ -1579,13 +1668,13 @@ $out.Flush()
     return made;
   }
 
-  /// How many of the app's chats of the agent that has subscriptions run on
-  /// each of them now, by its id, Main's under null: each live terminal of
+  /// How many of the app's chats of [vendor]'s run on each of its
+  /// subscriptions now, by its id, Main's under null: each live terminal of
   /// a chat, never a read's with no message (S223).
-  Map<int?, int> _chatsOn() {
+  Map<int?, int> _chatsOn(AgentKind vendor) {
     final chats = <int?, int>{};
     for (final terminal in gateway.terminals.values) {
-      if (!_chatRuns(terminal, subscribedAgent)) continue;
+      if (!_chatRuns(terminal, vendor)) continue;
       final on = int.tryParse(
         terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
       );
@@ -1933,4 +2022,54 @@ final class _Errors {
     ].join(' ');
     return words.isEmpty ? null : words;
   }
+}
+
+/// One agent's subscriptions' room (S319; SubscriptionRooms), as its
+/// [machine] reads it, its windows, limits and names its [vendor]'s alone.
+final class _AgentRoom implements SubscriptionRoom {
+  _AgentRoom(this.machine, this.vendor);
+
+  final MachineService machine;
+  final AgentKind vendor;
+
+  @override
+  int? keptOf(int? id) => machine._keptOf(vendor, id);
+
+  @override
+  String nameOf(int? id) => machine._nameOf(vendor, id);
+
+  @override
+  Future<LimitReport> ranOut(
+    int? id,
+    UsageWindowKind? window,
+    DateTime until, {
+    required int? chatId,
+    required DateTime at,
+    LimitReport? report,
+  }) => machine._ranOut(
+    vendor,
+    id,
+    window,
+    until,
+    chatId: chatId,
+    at: at,
+    report: report,
+  );
+
+  @override
+  DateTime? resetOf(int? id) => machine._resetOf(vendor, id);
+
+  @override
+  DateTime? windowResetOf(int? id, UsageWindowKind window) =>
+      machine._windowResetOf(vendor, id, window);
+
+  @override
+  UsageWindowKind? windowOf(int? id, DateTime? resetsAt) =>
+      machine._windowOf(vendor, id, resetsAt);
+
+  @override
+  Future<List<Room>> rooms() => machine._roomsOf(vendor);
+
+  @override
+  Room roomOf(int? id) => machine._roomAt(vendor, id, machine._now().toUtc());
 }

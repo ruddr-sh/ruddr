@@ -278,13 +278,13 @@ final class AgentService {
   /// on Main.
   Subscriptions? subscriptions;
 
-  /// The subscription a new Claude chat starts on (S203; p1 A): its id,
-  /// null for Main. The machine's, once it watches the windows
-  /// (MachineService.startsOn), which reads Main's room first when it
-  /// knows none yet; Main until then.
-  Future<int?> Function() startsOn = _onMain;
+  /// The subscription a new chat of an agent that takes one starts on
+  /// (S203, S319; p1 A): its id, null for Main. The machine's, once it
+  /// watches the windows (MachineService.startsOn), which reads Main's
+  /// room first when it knows none yet; Main until then.
+  Future<int?> Function(AgentKind kind) startsOn = _onMain;
 
-  static Future<int?> _onMain() async => null;
+  static Future<int?> _onMain(AgentKind kind) async => null;
 
   /// The token's file each chat's latest launch on a subscription wrote,
   /// by chat, for the next launch to remove should its shell not have.
@@ -1133,12 +1133,16 @@ final class AgentService {
   /// the list's, set once it's made. All are without it.
   bool Function(int chatId)? turnsRead;
 
-  /// The room each of the agent's subscriptions has (S219, S221;
-  /// SubscriptionRoom), the machine's: Ruddr types nothing of its own into
+  /// The room each agent's subscriptions have (S219, S221, S319;
+  /// SubscriptionRooms), the machine's: Ruddr types nothing of its own into
   /// a chat whose process runs on one with no room, and a pick of one
   /// with no week left is refused. None is out, and every pick is taken,
   /// without it.
-  SubscriptionRoom? room;
+  SubscriptionRooms? rooms;
+
+  /// The room of [kind]'s subscriptions; null without [rooms], or for an
+  /// agent that takes none.
+  SubscriptionRoom? _roomOf(AgentKind kind) => rooms?.of(kind);
 
   /// The subscription chat [chatId]'s process runs on (S219): as its live
   /// terminal was launched, by its `ruddr.subscription` label, Main's for
@@ -1156,11 +1160,35 @@ final class AgentService {
     return _chats[chatId]?.subscriptionId;
   }
 
+  /// The login file chat [chatId]'s process signs in with, and the name of
+  /// the subscription it is (S319): that of the one it runs on
+  /// ([subscriptionRunning]), for an agent whose subscriptions are login
+  /// files (AgentProgram.credentialIsFile), as Grok's. Null on Main, its
+  /// agent's own login, and for an agent whose subscriptions are tokens,
+  /// whose login is its vendor's.
+  ({String name, String file})? loginFileOf(int chatId) {
+    final chat = _chats[chatId];
+    if (chat == null ||
+        !(programOf(chat.agentKind)?.credentialIsFile ?? false)) {
+      return null;
+    }
+    return switch (subscriptions?.ofAgent(
+      chat.agentKind,
+      subscriptionRunning(chatId),
+    )) {
+      AgentSubscription(:final name, loginFile: final file?) => (
+        name: name,
+        file: file,
+      ),
+      _ => null,
+    };
+  }
+
   /// Whether chat [chatId]'s process runs on a subscription with no room
   /// now (S219).
   bool _subscriptionOut(int chatId) {
-    final room = this.room;
     final chat = _chats[chatId];
+    final room = chat == null ? null : _roomOf(chat.agentKind);
     if (room == null ||
         chat == null ||
         !LaunchRecipe.takesCredential(chat.agentKind)) {
@@ -4484,7 +4512,7 @@ final class AgentService {
       // The subscription it runs on (S203): Main while it has room, then
       // the next with room, for an agent that takes one.
       final subscription = LaunchRecipe.takesCredential(request.kind)
-          ? await startsOn()
+          ? await startsOn(request.kind)
           : null;
       final projectId = await _projectFor(cwd, member?.coordinatorChatId);
       final made = _now();
@@ -4610,14 +4638,16 @@ final class AgentService {
     return text;
   }
 
-  /// The credential [chat]'s launch takes (S203; subscriptions.md, A
+  /// The credential [chat]'s launch takes (S203, S319; subscriptions.md, A
   /// credential per process): on a subscription other than Main, its id
-  /// and a file of [credentials] holding its token, written now, readable
-  /// by you alone, for the launch's shell to read into its process and
-  /// remove (LoginShell.credential); the file the chat's launch
-  /// before it left, should its shell not have run, goes first. Null on
-  /// Main, for an agent that takes none, and for a chat whose
-  /// subscription was removed since, which launches on Main.
+  /// and a file: for a token, one of [credentials] holding it, written
+  /// now, readable by you alone, for the launch's shell to read into its
+  /// process and remove (LoginShell.credential), the file the chat's
+  /// launch before it left, should its shell not have run, going first;
+  /// for a login file, as Grok's, that file itself, which its process
+  /// reads and refreshes in place. Null on Main, for an agent that takes
+  /// none, and for a chat whose subscription was removed since, which
+  /// launches on Main.
   ///
   /// Throws [AgentException] `unavailable` with no [credentials] folder, or
   /// one the file can't be written in: a chat on a subscription never runs
@@ -4627,10 +4657,14 @@ final class AgentService {
     if (id == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
       return null;
     }
-    final row = subscriptions?.byId(id);
+    final row = subscriptions?.ofAgent(chat.agentKind, id);
     if (row == null) {
       _log('chat ${chat.id}\'s subscription $id is gone: it runs on Main');
       return null;
+    }
+    if (row.loginFile case final login?) {
+      await _dropCredential(chat.id!);
+      return (subscription: id, file: login);
     }
     final files = _tokenFiles;
     if (files == null) {
@@ -8467,9 +8501,10 @@ final class AgentService {
       chatId: chatId,
       at: at.toUtc(),
       ranOut: false,
-      subscription:
-          subscriptions?.byId(_chats[chatId]?.subscriptionId)?.name ??
-          Subscriptions.main,
+      subscription: switch (_chats[chatId]) {
+        final chat? => _subscriptionName(chat.agentKind, chat.subscriptionId),
+        null => Subscriptions.main,
+      },
       answer: answer,
     ),
   );
@@ -8511,28 +8546,43 @@ final class AgentService {
         !LaunchRecipe.takesCredential(chat.agentKind)) {
       return null;
     }
-    final id = room?.keptOf(chat.subscriptionId) ?? chat.subscriptionId;
-    return (id: id, name: _subscriptionName(id));
+    final id =
+        _roomOf(chat.agentKind)?.keptOf(chat.subscriptionId) ??
+        chat.subscriptionId;
+    return (id: id, name: _subscriptionName(chat.agentKind, id));
   }
 
-  /// The name of the subscription chat [chatId]'s process runs on (S221;
-  /// ChatListRow.subscription); null for an agent that takes none.
+  /// The name of the subscription chat [chatId]'s process runs on, as its
+  /// row shows it (S221; ChatListRow.subscription); null for an agent that
+  /// takes none, or whose subscriptions the app doesn't show yet (S319;
+  /// AgentCan.subscriptions), as its card reads the shown agent's.
   String? subscriptionNameOf(int chatId) {
     final chat = _chats[chatId];
-    if (chat == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
+    if (chat == null || !agentCan(chat.agentKind, AgentCan.subscriptions)) {
       return null;
     }
-    return _subscriptionName(subscriptionRunning(chatId));
+    return _runningName(chat);
   }
 
-  /// The name of the subscription picked for chat [chatId] that waits
-  /// (S221; ChatListRow.subscriptionPick); null for none.
-  String? subscriptionPickOf(int chatId) =>
-      subscriptionPickWaiting(chatId)?.name;
+  /// The name of the subscription picked for chat [chatId] that waits, as
+  /// its row shows it (S221; ChatListRow.subscriptionPick); null for none,
+  /// and for an agent whose subscriptions the app doesn't show (S319).
+  String? subscriptionPickOf(int chatId) => switch (_chats[chatId]) {
+    final chat? when agentCan(chat.agentKind, AgentCan.subscriptions) =>
+      subscriptionPickWaiting(chatId)?.name,
+    _ => null,
+  };
+
+  /// The name of the subscription [chat]'s process runs on, Main's for
+  /// none.
+  String _runningName(Chat chat) =>
+      _subscriptionName(chat.agentKind, subscriptionRunning(chat.id!));
 
   /// Subscription [id]'s name, Main's for null.
-  String _subscriptionName(int? id) =>
-      room?.nameOf(id) ?? subscriptions?.byId(id)?.name ?? Subscriptions.main;
+  String _subscriptionName(AgentKind kind, int? id) =>
+      _roomOf(kind)?.nameOf(id) ??
+      subscriptions?.ofAgent(kind, id)?.name ??
+      Subscriptions.main;
 
   /// Records what chat [chatId]'s usage limit's hold waits for, as its
   /// rules decided it now (S221; the limits page's `#desk`): [waitsFor],
@@ -8549,7 +8599,11 @@ final class AgentService {
     required UsageWindowKind? window,
   }) async {
     final subscription =
-        waitsOn ?? subscriptionNameOf(chatId) ?? Subscriptions.main;
+        waitsOn ??
+        switch (_chats[chatId]) {
+          final chat? => _runningName(chat),
+          null => Subscriptions.main,
+        };
     await _keepSwitch(
       ChatSwitch(
         chatId: chatId,
@@ -8579,8 +8633,9 @@ final class AgentService {
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have, or a subscription it doesn't keep; `invalid` for an agent that
-  /// takes no subscription, and for a subscription with no week left,
-  /// with when it resets; `stopped` for a chat that ended.
+  /// takes no subscription, and for a subscription with no week left, or
+  /// month for Grok's (S319), its windows read first where none are known
+  /// yet, with when it resets; `stopped` for a chat that ended.
   Future<void> pickSubscription(int chatId, int? id, {String? by}) async {
     await loaded;
     final chat = _chats[chatId];
@@ -8602,13 +8657,13 @@ final class AgentService {
         message: 'chat $chatId ended: it runs on nothing now',
       );
     }
-    if (id != null && subscriptions?.byId(id) == null) {
+    if (id != null && subscriptions?.ofAgent(chat.agentKind, id) == null) {
       throw AgentException(
         kind: AgentErrorKind.notFound,
         message: 'no subscription $id',
       );
     }
-    final name = _subscriptionName(id);
+    final name = _subscriptionName(chat.agentKind, id);
     final waiting = subscriptionPickWaiting(chatId);
     // The same pick again: its move may be under way already.
     if (waiting != null && waiting.id == id) return;
@@ -8626,13 +8681,21 @@ final class AgentService {
       _log('chat $chatId\'s subscription pick taken away: it runs on $name');
       return;
     }
-    final week = room?.roomOf(id);
+    // Its room as its agent's windows read it, read first where none are
+    // known yet, as a new chat's start reads them (S319).
+    final week = switch (_roomOf(chat.agentKind)) {
+      final room? =>
+        (await room.rooms()).where((each) => each.id == id).firstOrNull,
+      null => null,
+    };
     if (week != null && !week.hasWeek) {
+      final window =
+          programOf(chat.agentKind)?.account?.roomWindowName ?? 'week';
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message: switch (week.weekBack) {
-          final back? => '$name has no week left until ${_weekBackOf(back)}',
-          null => '$name has no week left',
+          final back? => '$name has no $window left until ${_weekBackOf(back)}',
+          null => '$name has no $window left',
         },
       );
     }
@@ -8709,14 +8772,14 @@ final class AgentService {
         chatId: chatId,
         at: at,
         ranOut: false,
-        subscription: subscriptionNameOf(chatId) ?? Subscriptions.main,
+        subscription: _runningName(chat),
         pinned: pinned,
         by: by,
       ),
     );
     _log(
       pinned
-          ? 'chat $chatId pinned to ${subscriptionNameOf(chatId)}'
+          ? 'chat $chatId pinned to ${_runningName(chat)}'
           : 'chat $chatId unpinned',
     );
     if (!_pins.isClosed) _pins.add(chatId);
@@ -8792,9 +8855,7 @@ final class AgentService {
         chatId: chatId,
         at: at,
         ranOut: false,
-        subscription:
-            subscriptions?.byId(chat.subscriptionId)?.name ??
-            Subscriptions.main,
+        subscription: _subscriptionName(chat.agentKind, chat.subscriptionId),
         model: runsOn?.model,
         effort: runsOn?.effort,
       ),

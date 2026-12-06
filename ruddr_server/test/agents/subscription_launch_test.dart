@@ -450,7 +450,7 @@ void main() {
               terminals: machine.terminals,
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
-              startsOn: machine.machine.startsOn,
+              startsOn: () => machine.machine.startsOn(AgentKind.claude),
             );
           });
 

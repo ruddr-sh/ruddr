@@ -44,6 +44,14 @@ final class GrokAccount extends AccountPart {
     );
   }
 
+  /// Its month, its one window: used up, its subscription has no room
+  /// until it resets (S319).
+  @override
+  bool holdsAllOut(UsageWindow window) => true;
+
+  @override
+  String get roomWindowName => 'month';
+
   @override
   AccountRead readOf(DateTime Function() now) => (talk) async {
     final answer = await talk.printedObject();

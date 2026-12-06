@@ -413,7 +413,7 @@ void main() {
             'when a new chat asks where it starts before Providers opens, '
             'then it starts on Second, Main\'s account read first.',
             () async {
-              final startsOn = await again.machine.startsOn();
+              final startsOn = await again.machine.startsOn(AgentKind.claude);
 
               expect(startsOn, second);
             },
@@ -519,7 +519,7 @@ void main() {
                 ),
               ], at: DateTime.utc(2026, 11, 25, 21, 30)),
             );
-            await before.machine.ranOut(
+            await before.machine.room.ranOut(
               second,
               UsageWindowKind.week,
               DateTime.utc(2026, 12, 6, 1),

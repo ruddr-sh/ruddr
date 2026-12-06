@@ -40,14 +40,14 @@ void main() {
               subscriptions: subscriptions,
               limits: limits,
             );
-            await before.machine.ranOut(
+            await before.machine.room.ranOut(
               null,
               UsageWindowKind.week,
               mainWeekBack,
               chatId: null,
               at: DateTime.utc(2026, 11, 27, 9, 7),
             );
-            await before.machine.ranOut(
+            await before.machine.room.ranOut(
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 41),
@@ -79,7 +79,7 @@ void main() {
                 'then Main\'s week reads out until Nov 30 at 14:00 (06:26).',
                 () {
                   expect(
-                    again.machine.roomOf(null).weekOutUntil,
+                    again.machine.room.roomOf(null).weekOutUntil,
                     mainWeekBack,
                   );
                 },
@@ -89,7 +89,7 @@ void main() {
                 'then Second reads out, all of it, until 09:41, the hold it was given.',
                 () {
                   expect(
-                    again.machine.roomOf(second).outUntil,
+                    again.machine.room.roomOf(second).outUntil,
                     DateTime.utc(2026, 11, 27, 9, 41),
                   );
                 },
@@ -115,14 +115,14 @@ void main() {
               subscriptions: subscriptions,
               limits: limits,
             );
-            await before.machine.ranOut(
+            await before.machine.room.ranOut(
               second,
               UsageWindowKind.fiveHours,
               DateTime.utc(2026, 11, 27, 13),
               chatId: null,
               at: DateTime.utc(2026, 11, 27, 9),
             );
-            await before.machine.ranOut(
+            await before.machine.room.ranOut(
               second,
               UsageWindowKind.week,
               DateTime.utc(2026, 11, 29, 4),
@@ -141,7 +141,7 @@ void main() {
                 subscriptions: subscriptions,
                 limits: limits,
               );
-              again = restarted.machine.roomOf(second);
+              again = restarted.machine.room.roomOf(second);
             });
 
             test(
@@ -178,7 +178,7 @@ void main() {
               subscriptions: subscriptions,
               limits: limits,
             );
-            report = await before.machine.ranOut(
+            report = await before.machine.room.ranOut(
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 41),
@@ -194,7 +194,7 @@ void main() {
               late Room again;
 
               setUpAll(() async {
-                await before.machine.ranOut(
+                await before.machine.room.ranOut(
                   second,
                   UsageWindowKind.fiveHours,
                   DateTime.utc(2026, 11, 27, 9, 30),
@@ -202,14 +202,14 @@ void main() {
                   at: DateTime.utc(2026, 11, 27, 9, 11),
                   report: report,
                 );
-                corrected = before.machine.roomOf(second);
+                corrected = before.machine.room.roomOf(second);
                 await before.machine.close();
                 final restarted = await MachineWorld.start(
                   now: () => now,
                   subscriptions: subscriptions,
                   limits: limits,
                 );
-                again = restarted.machine.roomOf(second);
+                again = restarted.machine.room.roomOf(second);
               });
 
               test(
@@ -254,14 +254,14 @@ void main() {
               subscriptions: subscriptions,
               limits: limits,
             );
-            await before.machine.ranOut(
+            await before.machine.room.ranOut(
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 41),
               chatId: null,
               at: DateTime.utc(2026, 11, 27, 9, 11),
             );
-            later = await before.machine.ranOut(
+            later = await before.machine.room.ranOut(
               second,
               null,
               DateTime.utc(2026, 11, 27, 9, 42),
@@ -277,7 +277,7 @@ void main() {
               late Room again;
 
               setUpAll(() async {
-                await before.machine.ranOut(
+                await before.machine.room.ranOut(
                   second,
                   UsageWindowKind.fiveHours,
                   DateTime.utc(2026, 11, 27, 9, 30),
@@ -285,14 +285,14 @@ void main() {
                   at: DateTime.utc(2026, 11, 27, 9, 12),
                   report: later,
                 );
-                corrected = before.machine.roomOf(second);
+                corrected = before.machine.room.roomOf(second);
                 await before.machine.close();
                 final restarted = await MachineWorld.start(
                   now: () => now,
                   subscriptions: subscriptions,
                   limits: limits,
                 );
-                again = restarted.machine.roomOf(second);
+                again = restarted.machine.room.roomOf(second);
               });
 
               test(
@@ -330,7 +330,7 @@ void main() {
               subscriptions: subscriptions,
               limits: limits,
             );
-            await before.machine.ranOut(
+            await before.machine.room.ranOut(
               second,
               UsageWindowKind.fiveHours,
               DateTime.utc(2026, 11, 27, 13),
@@ -338,7 +338,7 @@ void main() {
               at: DateTime.utc(2026, 11, 27, 9),
             );
             clock.moveTo(DateTime.utc(2026, 11, 27, 9, 1));
-            later = await before.machine.ranOut(
+            later = await before.machine.room.ranOut(
               second,
               UsageWindowKind.fiveHours,
               DateTime.utc(2026, 11, 27, 13),
@@ -354,7 +354,7 @@ void main() {
               late Room again;
 
               setUpAll(() async {
-                await before.machine.ranOut(
+                await before.machine.room.ranOut(
                   second,
                   UsageWindowKind.fiveHours,
                   DateTime.utc(2026, 11, 27, 11),
@@ -363,14 +363,14 @@ void main() {
                   report: later,
                 );
                 clock.moveTo(DateTime.utc(2026, 11, 27, 11, 1));
-                corrected = before.machine.roomOf(second);
+                corrected = before.machine.room.roomOf(second);
                 await before.machine.close();
                 final restarted = await MachineWorld.start(
                   now: clock.now,
                   subscriptions: subscriptions,
                   limits: limits,
                 );
-                again = restarted.machine.roomOf(second);
+                again = restarted.machine.room.roomOf(second);
               });
 
               test(

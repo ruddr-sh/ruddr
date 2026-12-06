@@ -1,0 +1,60 @@
+### One of an agent's subscriptions other than Main (S203; subscriptions.md,
+### One setup), its agent's by [agentKind] (S319): its name, and its
+### credential, which a chat that runs on it gets as its process starts:
+### Claude's the token `claude setup-token` gave as it signed in as that
+### account, never in a command line or hc's records; Grok's the login file
+### its process names, which its own login writes and refreshes in place.
+### Main is each agent's stored login, and has no row. Never sent: the wire
+### gives each as a ProviderSubscription, with no credential. One removed
+### keeps its row, its credential gone, so its id is never another's: a
+### chat, a terminal's label and a reading that name it never name a
+### subscription added after. Its table keeps the name it had while it held
+### Claude's alone, so the rows from then stay.
+class: AgentSubscription
+serverOnly: true
+table: claude_subscription
+fields:
+  ### The agent whose subscription it is (S319): Claude's, as each was
+  ### before, or another's whose program takes one
+  ### (AgentProgram.credentialVariable), as Grok's.
+  agentKind: AgentKind, default=claude
+  ### Its name, as you gave it, such as Second: one of its agent's own,
+  ### never Main.
+  name: String
+  ### Its token, a secret, server-only as the class is: never sent, logged
+  ### or put in a mail; empty once it's removed, and for one whose
+  ### credential is a login file ([loginFile]).
+  token: String
+  ### The path of its login file, for an agent whose subscriptions are
+  ### login files (AgentProgram.credentialIsFile; S319), as Grok's: in the
+  ### server's own folder, readable by you alone; null for a token's, and
+  ### once it's removed.
+  loginFile: String?
+  ### When it was added, its credential checked.
+  addedAt: DateTime
+  ### When its token ends: a year after it was added, as `claude
+  ### setup-token`'s tokens last; null for a login file, which its agent
+  ### refreshes itself.
+  tokenEndsAt: DateTime?
+  ### When you removed it; null while it's kept. Its name is free again
+  ### from then.
+  removedAt: DateTime?
+  ### Its windows as last read (S315): its status lines' newest, its
+  ### chats' or its read's with no message, written as they change and read
+  ### back at the server's start, so a restart shows what showed before it
+  ### until a newer reading; null for none read. One added before S223
+  ### holds its token's check's (L222) until then.
+  windows: List<UsageWindow>?
+  ### When [windows] were read; null for none.
+  readAt: DateTime?
+  ### Its plan (S222), as you gave it at Add or on its row, or answered the
+  ### server's question; null while unset, as for one added before S222.
+  ### Add guesses nothing.
+  plan: SubscriptionPlan?
+  ### When the server asked its plan (S222): the time of the first reading
+  ### of an unset one, so a restart never asks for it again; null for none
+  ### asked. No reading asks a set one (S245).
+  planAskedAt: DateTime?
+  ### The server's decision that asks its plan now (S222), whose answer
+  ### sets it; null while none is open.
+  planQuestionId: int?

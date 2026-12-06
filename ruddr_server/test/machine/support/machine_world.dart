@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_programs.dart'
+    show subscribedAgent;
 import 'package:ruddr_server/src/agents/credential_files.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -11,6 +13,7 @@ import 'package:ruddr_server/src/machine/machine_holders.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
+import 'package:ruddr_server/src/machine/subscription_room.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:ruddr_server/src/machine/token_reads.dart';
@@ -736,3 +739,10 @@ const failingRegistry = 'function Get-ChildItem { throw \'no registry\' }\n';
 String distroIs(String name) => '\$distro = ${_quoted(name)}\n';
 
 String _quoted(String text) => "'${text.replaceAll("'", "''")}'";
+
+/// The machine's room of the subscriptions the app shows, Claude's
+/// ([subscribedAgent]), as each agent's room is the machine's per agent
+/// since S319 (mechanics only).
+extension SubscribedRoom on MachineService {
+  SubscriptionRoom get room => of(subscribedAgent)!;
+}

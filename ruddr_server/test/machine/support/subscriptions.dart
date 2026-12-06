@@ -22,7 +22,7 @@ Future<Subscriptions> keptSubscriptions(
 }) async {
   Future<void> cleared() async {
     final session = builder.build();
-    await ClaudeSubscription.db.deleteWhere(
+    await AgentSubscription.db.deleteWhere(
       session,
       where: (t) => t.id.notEquals(null),
     );

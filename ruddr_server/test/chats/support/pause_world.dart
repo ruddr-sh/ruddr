@@ -188,7 +188,7 @@ final class PauseWorld {
       log: logLines.add,
     );
     agents.subscriptions = subscriptions;
-    if (startsOn != null) agents.startsOn = startsOn;
+    if (startsOn != null) agents.startsOn = (_) => startsOn();
     final team = TeamService(
       agents: agents,
       worktrees: Worktrees(environment: scratchGit),

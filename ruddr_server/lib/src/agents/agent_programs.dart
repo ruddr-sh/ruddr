@@ -48,15 +48,15 @@ String get agentNames {
 bool agentCan(AgentKind kind, AgentCan what) =>
     programOf(kind)?.can.contains(what) ?? false;
 
-/// The agent whose subscriptions Ruddr keeps (S203; Subscriptions):
-/// Claude, whose tokens the subscriptions' rows hold (ClaudeSubscription),
-/// with no agent of their own. It is named, never found by the registry's
-/// order, so no agent added before Claude takes its rows. The store, its
-/// tokens' check, the launches that take a credential
-/// (LaunchRecipe.takesCredential) and the switch onto another subscription
-/// are this agent's alone. Another agent that can have subscriptions
-/// ([AgentCan.subscriptions]) launches on its own login until it has a
-/// store of its own.
+/// The agent whose subscriptions the app shows (S203; Providers, a chat's
+/// card, [AgentCan.subscriptions]) and adds with a token
+/// (Subscriptions.add): Claude, whose rows held no agent of their own
+/// before S319, so a row from then is its. It is named, never found by the
+/// registry's order. Every agent whose program takes a credential
+/// (AgentProgram.credentialVariable) keeps subscriptions in the store, each
+/// row its agent's (S319; AgentSubscription.agentKind), Grok's login files
+/// among them, and launches, moves and switches on them alike; the app
+/// shows this one's alone until it reads each agent's.
 const AgentKind subscribedAgent = AgentKind.claude;
 
 /// The program of the agent a terminal's [labels] name, its `ruddr.agent`

@@ -223,6 +223,68 @@ void main() {
   );
 
   test(
+    'Given Grok\'s recorded usage, its month 25% used, and Second\'s login file at /srv/ruddr/logins/second/auth.json, '
+    'when the server reads Second\'s account, '
+    'then Grok reads it with that file in GROK_AUTH_PATH, its month 25% used.',
+    () async {
+      final named = '${(await scratchFolder()).path}/named';
+      final accounts = ProviderAccounts(
+        reads: {
+          AgentKind.grok: [
+            'sh',
+            '-c',
+            'printf %s "\$GROK_AUTH_PATH" > "\$0"; exec "\$@"',
+            named,
+            ...Player(kit).program('usage/logged_in.jsonl'),
+          ],
+        },
+      );
+      addTearDown(accounts.close);
+
+      final reading = await accounts.readLogin(
+        AgentKind.grok,
+        '/srv/ruddr/logins/second/auth.json',
+      );
+
+      expect(
+        [File(named).readAsStringSync(), reading!.windows.single.usedPercent],
+        ['/srv/ruddr/logins/second/auth.json', 25.0],
+      );
+    },
+  );
+
+  test(
+    'Given Grok\'s recorded whoami, logged in, and Second\'s login file at /srv/ruddr/logins/second/auth.json, '
+    'when the server reads whether Second\'s login works, '
+    'then Grok reads it with that file in GROK_AUTH_PATH, and it works.',
+    () async {
+      final named = '${(await scratchFolder()).path}/named';
+      final accounts = ProviderAccounts(
+        logins: {
+          AgentKind.grok: [
+            'sh',
+            '-c',
+            'printf %s "\$GROK_AUTH_PATH" > "\$0"; exec "\$@"',
+            named,
+            ...Player(kit).program('login/logged_in.jsonl'),
+          ],
+        },
+      );
+      addTearDown(accounts.close);
+
+      final works = await accounts.loggedIn(
+        AgentKind.grok,
+        file: '/srv/ruddr/logins/second/auth.json',
+      );
+
+      expect(
+        [File(named).readAsStringSync(), works],
+        ['/srv/ruddr/logins/second/auth.json', true],
+      );
+    },
+  );
+
+  test(
     'Given Grok\'s recorded usage, read in a home of no login, '
     'when the server reads its account, '
     'then the read fails with the last words Grok said on its error output.',

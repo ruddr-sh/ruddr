@@ -88,7 +88,7 @@ final class LimitWorld {
       subscriptions: subscriptions,
       credentials: credentials,
       startsOn: () async => limitWorld._startsOn,
-      room: machine.machine,
+      rooms: machine.machine,
       questionWithin: const Duration(seconds: 3),
     );
     limitWorld.chats = await limitWorld._startChats();

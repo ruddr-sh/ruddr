@@ -401,7 +401,7 @@ Future<(ScratchCore, AgentService)> scratchAgents(
     credentials: credentials,
   );
   agents.subscriptions = subscriptions;
-  if (startsOn != null) agents.startsOn = startsOn;
+  if (startsOn != null) agents.startsOn = (_) => startsOn();
   await agents.start();
   addTearDown(agents.close);
   await until(() => agents.gateway.connected);

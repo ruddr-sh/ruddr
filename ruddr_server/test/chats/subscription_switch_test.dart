@@ -107,7 +107,7 @@ void main() {
           terminals: machine.terminals,
           subscriptions: subscriptions,
           credentials: '${(await scratchFolder()).path}/credentials',
-          room: machine.machine,
+          rooms: machine.machine,
           images: images,
         );
         return (
@@ -141,7 +141,7 @@ void main() {
               terminals: machine.terminals,
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
-              room: machine.machine,
+              rooms: machine.machine,
             );
             agent = await world.idleAgent(
               's204-on-main',
@@ -322,7 +322,7 @@ void main() {
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
               startsOn: () async => second,
-              room: machine.machine,
+              rooms: machine.machine,
             );
             agent = await world.idleAgent('s204-on-second');
           });
@@ -420,7 +420,7 @@ void main() {
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
               startsOn: () async => second,
-              room: machine.machine,
+              rooms: machine.machine,
             );
             agent = await world.idleAgent('s204-none-left');
           });
@@ -1068,7 +1068,7 @@ void main() {
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
               startsOn: () async => second,
-              room: machine.machine,
+              rooms: machine.machine,
               // The status bar's reset, as the server reads it.
               resetOf: (vendor) => usageResetOf(
                 machine.machine.machine.remaining ?? [],
@@ -1271,7 +1271,7 @@ void main() {
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
               startsOn: () async => second,
-              room: machine.machine,
+              rooms: machine.machine,
               // The status bar's reset, as the server reads it.
               resetOf: (vendor) => usageResetOf(
                 machine.machine.machine.remaining ?? [],

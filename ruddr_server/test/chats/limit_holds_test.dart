@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/given_accounts.dart';
+import '../machine/support/machine_world.dart' show SubscribedRoom;
 import 'support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/fake_clock.dart';
@@ -320,7 +321,7 @@ void main() {
               'then Main\'s week is kept out until Nov 30 at 14:00, for every chat.',
               () {
                 expect(
-                  world.machine.machine.roomOf(null).weekOutUntil,
+                  world.machine.machine.room.roomOf(null).weekOutUntil,
                   mainWeekBack,
                 );
               },
@@ -647,7 +648,9 @@ void main() {
               final again = await world.machineAgain();
 
               expect(
-                again.machine.roomOf(world.idOf('Second')).fiveHoursOutUntil,
+                again.machine.room
+                    .roomOf(world.idOf('Second'))
+                    .fiveHoursOutUntil,
                 DateTime.utc(2026, 11, 27, 13),
               );
             },
@@ -679,7 +682,9 @@ void main() {
               final again = await world.machineAgain();
 
               expect(
-                again.machine.roomOf(world.idOf('Second')).fiveHoursOutUntil,
+                again.machine.room
+                    .roomOf(world.idOf('Second'))
+                    .fiveHoursOutUntil,
                 DateTime.utc(2026, 11, 27, 13, 30),
               );
             },
@@ -804,7 +809,7 @@ void main() {
                 );
                 await keyCame.future;
                 // Another chat's report of Second's week, as a teammate's.
-                await world.machine.machine.ranOut(
+                await world.machine.machine.room.ranOut(
                   world.idOf('Second'),
                   UsageWindowKind.week,
                   secondWeekBack,
@@ -965,7 +970,7 @@ void main() {
               world.clock.moveTo(soon.add(const Duration(seconds: 1)));
 
               expect(
-                await world.machine.machine.startsOn(),
+                await world.machine.machine.startsOn(AgentKind.claude),
                 world.idOf('Second'),
               );
             },
@@ -1159,7 +1164,7 @@ void main() {
                 [
                   held.lastAt,
                   held.resetsAt,
-                  world.machine.machine
+                  world.machine.machine.room
                       .roomOf(world.idOf('Second'))
                       .fiveHoursOutUntil,
                 ],
@@ -1220,7 +1225,7 @@ void main() {
                 [
                   held.lastAt,
                   held.resetsAt,
-                  world.machine.machine
+                  world.machine.machine.room
                       .roomOf(world.idOf('Second'))
                       .fiveHoursOutUntil,
                 ],

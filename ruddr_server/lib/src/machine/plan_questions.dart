@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../agents/agent_programs.dart' show subscribedAgent;
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
@@ -21,7 +22,7 @@ const plans = [
 /// - one whose plan is unset, as one added before S222 or with none at Add,
 ///   is asked once, with nothing picked, at the first reading a chat's
 ///   status line gives of it; the reading's time is kept on its row
-///   ([ClaudeSubscription.planAskedAt]), so a restart never asks it again;
+///   ([AgentSubscription.planAskedAt]), so a restart never asks it again;
 /// - no reading asks a set one (S245, subscriptions/p3 A): neither a week
 ///   that shows more room with the same reset nor 5 hours that come or
 ///   go, since an idle chat's older status line and an idle subscription
@@ -101,7 +102,8 @@ final class PlanQuestions {
 
   Future<void> _onRead(SubscriptionRead read) async {
     await _started.future;
-    final row = subscriptions.byId(read.subscriptionId);
+    // The plans asked are those of the subscriptions added with a token.
+    final row = subscriptions.ofAgent(subscribedAgent, read.subscriptionId);
     final chatId = read.chatId;
     if (row == null || chatId == null || row.planQuestionId != null) return;
     // Unset and never asked: asked once, with nothing picked.
@@ -125,7 +127,8 @@ final class PlanQuestions {
   }
 
   Future<void> _answered(ServerAnswer answer) async {
-    final row = subscriptions.all
+    final row = subscriptions
+        .of(subscribedAgent)
         .where((each) => each.planQuestionId == answer.id)
         .firstOrNull;
     if (row == null || answer.options.length != 1) return;

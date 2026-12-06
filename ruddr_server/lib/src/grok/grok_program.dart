@@ -325,10 +325,31 @@ final class GrokProgram extends AgentProgram {
   @override
   String get loginHow => 'Run `grok login` in a terminal';
 
+  /// Its login written to [file] (S319), as `grok login` writes it where
+  /// `GROK_AUTH_PATH` names (probed).
+  @override
+  String loginHowWith(String file) =>
+      'Run `$loginFileVariable=$file grok login` in a terminal';
+
   /// Logged out, it stays on its own sign-in screen once its login works
   /// again (S318's probe), so its try relaunches it.
   @override
   bool get staysAtSignIn => true;
+
+  // 11. Its subscriptions.
+
+  /// The variable that names the login file a Grok process signs in with
+  /// (S319's probe): each file gets a daemon of its own in the one Grok
+  /// home, its sessions shared, so a session made on one resumes on another
+  /// as it ran; with no file, the home's own `auth.json`.
+  static const loginFileVariable = 'GROK_AUTH_PATH';
+
+  @override
+  String get credentialVariable => loginFileVariable;
+
+  /// A login file, which its own login writes and refreshes in place.
+  @override
+  bool get credentialIsFile => true;
 
   // 12. Its skills and commands.
 

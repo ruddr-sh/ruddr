@@ -121,14 +121,23 @@ abstract interface class SubscriptionRoom {
 
   /// Each of the agent's subscriptions' room now, in Providers' order: Main
   /// first, then each in the order it was added. Main's account is read
-  /// first when nothing of it is known.
+  /// first when nothing of it is known, and so is each login file's not
+  /// read yet (S319).
   Future<List<Room>> rooms();
 
   /// Subscription [id]'s room now, as kept and read so far; Main's for
   /// null.
   Room roomOf(int? id);
+}
 
-  /// Tells that room may have changed: a limit kept, a subscription added
-  /// or removed, a newer reading.
+/// Each agent's subscriptions' room (S319): one [SubscriptionRoom] for each
+/// agent whose program takes a subscription (AgentProgram.credentialVariable),
+/// read by one rule, its agent's windows its own.
+abstract interface class SubscriptionRooms {
+  /// [kind]'s subscriptions' room; null for an agent that takes none.
+  SubscriptionRoom? of(AgentKind kind);
+
+  /// Tells that any agent's room may have changed: a limit kept, a
+  /// subscription added or removed, a newer reading.
   Stream<void> get changes;
 }

@@ -1,6 +1,6 @@
 ### Main's windows as last read (S315; subscriptions.md, Each
 ### subscription's windows): Claude's stored login's, which has no
-### ClaudeSubscription row, so this is its record. The newest of its
+### AgentSubscription row, so this is its record. The newest of its
 ### account's reading and its chats' status lines, a model's own week from
 ### the newest that has one, written as they change and read back at the
 ### server's start, so a restart shows what showed before it until a newer

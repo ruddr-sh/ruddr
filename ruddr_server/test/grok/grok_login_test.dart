@@ -59,7 +59,9 @@ void main() {
     /// Whether Grok's login works, as the server reads it through Grok's
     /// whoami answering as its kit recorded it in [recording], closed after
     /// the group (mechanics only).
-    Future<bool?> Function(AgentKind vendor) whoamiAs(String recording) {
+    Future<bool?> Function(AgentKind vendor, {String? file}) whoamiAs(
+      String recording,
+    ) {
       final accounts = ProviderAccounts(
         logins: {
           AgentKind.grok: Player(Kit.named('grok')).program(recording),
@@ -325,7 +327,7 @@ void main() {
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
-            loggedIn: (vendor) async {
+            loggedIn: (vendor, {file}) async {
               final accounts = ProviderAccounts(logins: {vendor: whoami});
               try {
                 return await accounts.loggedIn(vendor);
@@ -441,7 +443,7 @@ void main() {
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
-            loggedIn: (_) {
+            loggedIn: (_, {file}) {
               if (!asked.isCompleted) asked.complete();
               return answer.future;
             },

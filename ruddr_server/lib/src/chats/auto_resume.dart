@@ -82,12 +82,14 @@ enum _Pressed { pressed, changed, not }
 ///   as before.
 /// - **The login:** the first chat it stops opens the server's check, "Log
 ///   Claude in" or "Log Codex in", in its own chat or, for a member, in
-///   its coordinator's. Every chat it stopped is tried once a later turn
-///   of any agent of that vendor gets through, its login's file changes
-///   ([loginFiles]), where its program reads its login only once it says
-///   it works ([loggedIn]), or you answer the check, no sooner than its
-///   backoff since its last try; the check settles itself then, and once
-///   no chat waits on it.
+///   its coordinator's; a subscription's own login file's, its own, "Log
+///   Grok in on Second" (S319). Every chat a login stopped is tried once a
+///   later turn of any agent on that login gets through, its login's file
+///   changes ([loginFiles]; the subscription's), where its program reads
+///   its login only once it says it works ([loggedIn]), or you answer its
+///   check, no sooner than its backoff since its last try; the check
+///   settles itself then, and once no chat waits on it. Each login's
+///   chats are tried alone: one on Main never for one on Second.
 /// - **Spacing:** chats of one cause are tried [apart], a minute, from each
 ///   other.
 /// - **Never:** a chat you paused or archived, or that Pause all holds: its
@@ -127,7 +129,7 @@ final class AutoResume {
     this.loginFiles = const {},
     this.loggedIn,
     this.resetOf,
-    this.room,
+    this.rooms,
     this.tries = defaultTries,
     this.apart = const Duration(minutes: 1),
     this.giveUpAfter = const Duration(hours: 6),
@@ -158,22 +160,23 @@ final class AutoResume {
   final Map<AgentKind, String> loginFiles;
 
   /// Whether a vendor's login works now, where its program reads it
-  /// (ProviderAccounts.loggedIn), as Grok's `whoami` (S318): only its word
-  /// that it works brings a change of its login file a try and settles the
-  /// check; one it says still refuses waits for the file's next change, and
-  /// one it couldn't read, its [AccountException], is read again at the
-  /// next look. Null where it reads none, as the file's change alone says
-  /// it before. None without it.
-  final Future<bool?> Function(AgentKind vendor)? loggedIn;
+  /// (ProviderAccounts.loggedIn), as Grok's `whoami` (S318), with [file]
+  /// a subscription's login file's (S319): only its word that it works
+  /// brings a change of its login file a try and settles the check; one it
+  /// says still refuses waits for the file's next change, and one it
+  /// couldn't read, its [AccountException], is read again at the next
+  /// look. Null where it reads none, as the file's change alone says it
+  /// before. None without it.
+  final Future<bool?> Function(AgentKind vendor, {String? file})? loggedIn;
 
   /// The reset of a vendor's usage limit as the Providers panel reads it
   /// (usageResetOf); none without it.
   final DateTime? Function(AgentKind vendor)? resetOf;
 
-  /// The room of each of Claude's subscriptions (S204), where a chat a
-  /// usage limit stops goes on; none without it, every limit tried at its
-  /// reset.
-  final SubscriptionRoom? room;
+  /// The room of each agent's subscriptions (S204, S319), where a chat a
+  /// usage limit stops goes on, among its own agent's; none without it,
+  /// every limit tried at its reset.
+  final SubscriptionRooms? rooms;
 
   /// The waits after each failed try of a lost connection or capacity, the
   /// last repeated.
@@ -243,9 +246,9 @@ final class AutoResume {
   /// a minute after it, whatever its time said.
   final _sentAt = <InterruptionCause?, DateTime>{};
 
-  /// Each vendor's login file as it was when a login last stopped a chat:
-  /// its change says the login may work again.
-  final _loginSeen = <AgentKind, DateTime?>{};
+  /// Each login's file as it was when it last stopped a chat: its change
+  /// says the login may work again.
+  final _loginSeen = <_Login, DateTime?>{};
   Timer? _loginTimer;
 
   final _subscriptions = <StreamSubscription<Object?>>[];
@@ -305,7 +308,7 @@ final class AutoResume {
     // decided again, one picked moving there now.
     follow(agents.subscriptionPicks, (_) => unawaited(_inTurn(_roomChanged)));
     follow(agents.pins, (_) => unawaited(_inTurn(_roomChanged)));
-    if (room?.changes case final changes?) {
+    if (rooms?.changes case final changes?) {
       follow(changes, (_) => unawaited(_inTurn(_roomChanged)));
     }
     if (decisions?.serverAnswers case final answered?) {
@@ -740,7 +743,8 @@ final class AutoResume {
     );
     switch (cause) {
       case InterruptionCause.login:
-        _loginSeen[chat.agentKind] = _loginFileAt(chat.agentKind);
+        final login = _loginOf(chat);
+        _loginSeen[login] = _loginFileAt(login);
         next = next.copyWith(checkId: await _checkFor(chat, before));
       case InterruptionCause.usageLimit:
         final room = _roomOf(chat);
@@ -805,15 +809,18 @@ final class AutoResume {
     // Stopped on another cause now: its login's check goes to a chat that
     // still waits on it.
     if (before?.checkId case final checkId? when next.checkId == null) {
-      await _handOn(chat.agentKind, checkId);
+      await _handOn(_loginOf(chat), checkId);
     }
     _watchLogins();
   }
 
-  /// The subscriptions' [room] for [chat], whose agent takes one (S204);
-  /// null without it, or for an agent that takes none.
+  /// The room of [chat]'s agent's subscriptions, for an agent that takes
+  /// one (S204, S319); null without [rooms], or for an agent that takes
+  /// none.
   SubscriptionRoom? _roomOf(Chat chat) =>
-      LaunchRecipe.takesCredential(chat.agentKind) ? room : null;
+      LaunchRecipe.takesCredential(chat.agentKind)
+      ? rooms?.of(chat.agentKind)
+      : null;
 
   /// [chat]'s new usage limit, which [failure] tells, held as [next] says
   /// (S204, S219; subscriptions.md, The switch, at the limit): the limit of
@@ -1071,23 +1078,23 @@ final class AutoResume {
   /// answer and Ruddr's try going on there as they would.
   Future<void> _roomChanged() async {
     agents.roomChanged();
-    final room = this.room;
-    if (room == null) return;
-    List<Room>? rooms;
+    // Each agent's rooms, read once for its chats.
+    final rooms = <AgentKind, List<Room>>{};
     for (final chat in agents.chats.values.toList()) {
       final chatId = chat.id!;
       final held = _interruptionOf(chatId);
+      final room = _roomOf(chat);
       if (held == null ||
           held.cause != InterruptionCause.usageLimit ||
           held.waitsFor == null ||
           held.nextTryAt == null ||
-          _roomOf(chat) == null ||
+          room == null ||
           _forced.contains(chatId) ||
           _typing.contains(chatId)) {
         continue;
       }
       final on = agents.subscriptionRunning(chatId);
-      final read = rooms ??= await room.rooms();
+      final read = rooms[chat.agentKind] ??= await room.rooms();
       final hold = decideLimit(
         on: on,
         window: held.window,
@@ -1318,8 +1325,8 @@ final class AutoResume {
         !_dropsIt(chat);
   }
 
-  /// Chat [chatId]'s turn ended unfailed: its interruption goes, and a
-  /// login that stopped its vendor's chats works again. Its run of tries
+  /// Chat [chatId]'s turn ended unfailed: its interruption goes, and the
+  /// login it runs on works again, for the chats it stopped. Its run of tries
   /// ends at that turn's end, as its tail read it ([_runHears]), else as
   /// its transcripts' read did, which its interruption's close finds
   /// ([_onChat]): a run going on by then is a later failure's, which that
@@ -1330,14 +1337,14 @@ final class AutoResume {
     if (_interruptionOf(chatId) != null) {
       await _clear(chatId, why: LostConnectionEnd.back, run: null);
     }
-    await _loginWorks(chat.agentKind);
+    await _loginWorks(_loginOf(chat));
   }
 
-  /// [vendor]'s login works again, as far as Ruddr can tell: each chat it
-  /// stopped is tried, a minute apart, no sooner than its backoff since
-  /// its last try; its check settles.
-  Future<void> _loginWorks(AgentKind vendor) async {
-    final stopped = _loginStopped(vendor);
+  /// [login] works again, as far as Ruddr can tell: each chat it stopped
+  /// is tried, a minute apart, no sooner than its backoff since its last
+  /// try; its check settles.
+  Future<void> _loginWorks(_Login login) async {
+    final stopped = _loginStopped(login);
     if (stopped.isEmpty) return;
     final now = _now().toUtc();
     for (final (:chat, :interruption) in stopped) {
@@ -1359,57 +1366,78 @@ final class AutoResume {
     await _settleChecks(stopped);
   }
 
-  /// The chats [vendor]'s login stopped that wait on it, each with its
+  /// The chats [login] stopped that wait on it, each with its
   /// interruption as it is now.
-  List<_Interrupted> _loginStopped(AgentKind vendor) => [
+  List<_Interrupted> _loginStopped(_Login login) => [
     for (final chat in agents.chats.values)
       if (_interruptionOf(chat.id) case final interruption?
-          when chat.agentKind == vendor &&
-              interruption.cause == InterruptionCause.login &&
-              interruption.nextTryAt == null)
+          when interruption.cause == InterruptionCause.login &&
+              interruption.nextTryAt == null &&
+              _loginOf(chat) == login)
         (chat: chat, interruption: interruption),
   ]..sort((a, b) => a.chat.id!.compareTo(b.chat.id!));
 
+  /// The login [chat]'s process signs in with (S319): a subscription's
+  /// login file's, for an agent whose subscriptions are login files
+  /// (AgentService.loginFileOf), else its vendor's own.
+  _Login _loginOf(Chat chat) =>
+      (vendor: chat.agentKind, file: agents.loginFileOf(chat.id!)?.file);
+
   /// You answered the server's check [decisionId]: when it's a login's,
-  /// you say the login works again.
+  /// you say that login works again.
   void _checkAnswered(int decisionId) {
     for (final chat in agents.chats.values) {
       if (_interruptionOf(chat.id)?.checkId == decisionId) {
-        unawaited(_inTurn(() => _loginWorks(chat.agentKind)));
+        final login = _loginOf(chat);
+        unawaited(_inTurn(() => _loginWorks(login)));
         return;
       }
     }
   }
 
   /// The login's check that stands for [chat]'s stop: the one another
-  /// chat of its vendor holds open, else one it opens now, in its own
-  /// chat or its coordinator's.
+  /// chat on its login holds open, else one it opens now, in its own chat
+  /// or its coordinator's: "Log Grok in", or, for a subscription's login
+  /// file, "Log Grok in on Second", with what you run to log it in there
+  /// (S319).
   Future<int?> _checkFor(Chat chat, Interruption? before) async {
     if (before?.checkId case final id?) return id;
+    final login = _loginOf(chat);
     final held = agents.chats.values.any(
       (other) =>
-          other.agentKind == chat.agentKind &&
-          _interruptionOf(other.id)?.checkId != null,
+          _interruptionOf(other.id)?.checkId != null &&
+          _loginOf(other) == login,
     );
     if (held) return null;
     final decisions = this.decisions;
     if (decisions == null) return null;
     final program = programOf(chat.agentKind);
     if (program == null) return null;
-    final name = program.name;
-    final run = program.loginHow;
+    final on = agents.loginFileOf(chat.id!);
+    final name = switch (on) {
+      (:final name, file: _) => '${program.name} in on $name',
+      null => '${program.name} in',
+    };
+    final whose = switch (on) {
+      (:final name, file: _) => '${program.name}\'s login on $name',
+      null => '${program.name}\'s login',
+    };
+    final run = switch (on) {
+      (:final file, name: _) => program.loginHowWith(file),
+      null => program.loginHow,
+    };
     try {
       return await decisions.openServerCheck(
         chat.coordinatorChatId ?? chat.id!,
         topic: 'login',
         markdown:
-            '# Log $name in\n'
-            '$name\'s login stopped its agents, and Ruddr can\'t log in for '
+            '# Log $name\n'
+            '$whose stopped its agents, and Ruddr can\'t log in for '
             'you. $run. Once it works again, each agent it stopped goes on '
             'where it stopped, and this check settles itself.\n',
       );
     } on Object catch (error) {
-      _log('could not open the check for $name\'s login: $error');
+      _log('could not open the check for $whose: $error');
       return null;
     }
   }
@@ -1664,7 +1692,8 @@ final class AutoResume {
   /// that goes on is timed anew.
   Future<bool> _decideDue(int chatId) async {
     final held = _interruptionOf(chatId);
-    final room = this.room;
+    final chat = agents.chat(chatId);
+    final room = chat == null ? null : _roomOf(chat);
     if (held == null || room == null || held.nextTryAt == null) return false;
     final next = await _decided(chatId, held, room: room);
     final going = next.copyWith(
@@ -1686,7 +1715,8 @@ final class AutoResume {
   /// subscription then, and goes on with it. Returns the interruption it
   /// goes with, or null for none.
   Future<Interruption?> _claim(int chatId, Interruption current) async {
-    final room = this.room;
+    final chat = agents.chat(chatId);
+    final room = chat == null ? null : _roomOf(chat);
     if (room == null || !(agents.agentOf(chatId)?.live ?? false)) {
       return current;
     }
@@ -2135,13 +2165,13 @@ final class AutoResume {
     await _keepRun(chatId, null, run: run, endsFor: why, endsAt: at);
     await agents.setInterruption(chatId, null);
     if (chat == null || checkId == null) return;
-    await _handOn(chat.agentKind, checkId);
+    await _handOn(_loginOf(chat), checkId);
   }
 
-  /// Gives [vendor]'s login check [checkId] to another chat its login
-  /// stopped, which holds it from now; with none, it settles.
-  Future<void> _handOn(AgentKind vendor, int checkId) async {
-    final waiting = _loginStopped(vendor);
+  /// Gives [login]'s check [checkId] to another chat it stopped, which
+  /// holds it from now; with none, it settles.
+  Future<void> _handOn(_Login login, int checkId) async {
+    final waiting = _loginStopped(login);
     if (waiting.isEmpty) {
       try {
         await decisions?.settleServerCheck(checkId);
@@ -2175,22 +2205,22 @@ final class AutoResume {
     });
   }
 
-  /// Looks at each vendor's login file while a login stops its chats.
+  /// Looks at each login's file while it stops its chats.
   void _watchLogins() {
     final waiting = {
       for (final chat in agents.chats.values)
         if (_interruptionOf(chat.id) case final interruption?
             when interruption.cause == InterruptionCause.login &&
                 interruption.nextTryAt == null)
-          chat.agentKind,
+          _loginOf(chat),
     };
     if (waiting.isEmpty || _closed) {
       _loginTimer?.cancel();
       _loginTimer = null;
       return;
     }
-    for (final vendor in waiting) {
-      _loginSeen.putIfAbsent(vendor, () => _loginFileAt(vendor));
+    for (final login in waiting) {
+      _loginSeen.putIfAbsent(login, () => _loginFileAt(login));
     }
     // Tracked, so a close waits for a look whose read is under way.
     _loginTimer ??= _timer(loginEvery, () {
@@ -2199,40 +2229,48 @@ final class AutoResume {
     });
   }
 
-  Future<void> _lookAtLogins(Set<AgentKind> vendors) async {
-    for (final vendor in vendors) {
-      final at = _loginFileAt(vendor);
-      if (at == null || at == _loginSeen[vendor]) continue;
+  Future<void> _lookAtLogins(Set<_Login> logins) async {
+    for (final login in logins) {
+      final at = _loginFileAt(login);
+      if (at == null || at == _loginSeen[login]) continue;
       // Where its program reads its login, only its word that the change
       // logged it in tries its chats ([loggedIn]).
-      final works = await _loginReads(vendor);
+      final works = await _loginReads(login);
       if (_closed) return;
       if (works == null) continue;
-      _loginSeen[vendor] = at;
+      _loginSeen[login] = at;
       if (!works) {
-        _log('${vendor.name}\'s login file changed, and it still refuses');
+        _log('${_nameOf(login)}\'s login file changed, and it still refuses');
         continue;
       }
-      await _inTurn(() => _loginWorks(vendor));
+      await _inTurn(() => _loginWorks(login));
     }
     _watchLogins();
   }
 
-  /// Whether [vendor]'s login works now, as its program reads it
-  /// ([loggedIn]): true where it reads none, as its file's change says it
-  /// may; null where its read failed, logged.
-  Future<bool?> _loginReads(AgentKind vendor) async {
+  /// Whether [login] works now, as its program reads it ([loggedIn]):
+  /// true where it reads none, as its file's change says it may; null
+  /// where its read failed, logged.
+  Future<bool?> _loginReads(_Login login) async {
     try {
-      return await loggedIn?.call(vendor) ?? true;
+      return await loggedIn?.call(login.vendor, file: login.file) ?? true;
     } on AccountException catch (error) {
-      _log('${vendor.name}\'s login couldn\'t be read: ${error.message}');
+      _log('${_nameOf(login)}\'s login couldn\'t be read: ${error.message}');
       return null;
     }
   }
 
-  /// When [vendor]'s login file was last written; null for none.
-  DateTime? _loginFileAt(AgentKind vendor) {
-    final path = loginFiles[vendor];
+  /// [login]'s name in a log line: its vendor's, with its file's path
+  /// for a subscription's.
+  static String _nameOf(_Login login) => switch (login.file) {
+    final file? => '${login.vendor.name} ($file)',
+    null => login.vendor.name,
+  };
+
+  /// When [login]'s file was last written: a subscription's own, else its
+  /// vendor's ([loginFiles]); null for none.
+  DateTime? _loginFileAt(_Login login) {
+    final path = login.file ?? loginFiles[login.vendor];
     if (path == null) return null;
     try {
       final file = File(path);
@@ -2322,3 +2360,9 @@ enum _Evidence {
   /// A later turn's or command's limit.
   newer,
 }
+
+/// A login whose refusal stops chats (S318, S319): its [vendor]'s own,
+/// Main's, with no file; or a subscription's login [file], for an agent
+/// whose subscriptions are login files, as Grok's. Each one's recovery
+/// tries its own chats alone.
+typedef _Login = ({AgentKind vendor, String? file});
