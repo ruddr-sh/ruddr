@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart' show PushData;
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -99,9 +100,12 @@ final class CallWorld {
   /// Moves the calls' clock [by] ahead of the machine's.
   void advance(Duration by) => _ahead += by;
 
-  Future<CallService> _callsOn() async {
+  /// New calls, on the database through [withSession] when given, stopped
+  /// after the test or group that made them.
+  CallService _callsOn(WithSession? withSession) {
     final calls = CallService(
-      withSession: <T>(action) => action(_sessionBuilder.build()),
+      withSession:
+          withSession ?? <T>(action) => action(_sessionBuilder.build()),
       agents: chats.agents,
       list: chats.list,
       decisions: decisions.decisions,
@@ -116,17 +120,19 @@ final class CallWorld {
       now: () => DateTime.now().add(_ahead),
       log: logLines.add,
     );
-    await calls.start();
     addTearDown(calls.close);
     return calls;
   }
 
   /// Stops the calls and starts them again on the same rows, as a restart
-  /// of the server does; the chats and the decisions go on.
-  Future<void> restart() async {
+  /// of the server does; the chats and the decisions go on. The new calls
+  /// reach the database through [withSession] when given; a start that
+  /// fails throws, its calls still [calls].
+  Future<void> restart({WithSession? withSession}) async {
     if (_calling) await calls.close();
-    calls = await _callsOn();
+    calls = _callsOn(withSession);
     _calling = true;
+    await calls.start();
   }
 
   /// Stops the calls, as a server that is down; [restart] starts them.

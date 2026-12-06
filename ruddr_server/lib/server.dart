@@ -1207,6 +1207,16 @@ Future<Serverpod> run(List<String> args) async {
   await threads.start();
   // Each row as it last read its transcripts, served at once (S301).
   await chatList.restore();
+  // Before the rows' tails open, every service that follows what they
+  // tell (S343): a tail tells the turn its transcript holds open, and what
+  // it reads, as it opens, and keeps none of it for a listener that comes
+  // later. The calls and AutoResume follow as their starts are called,
+  // the calls after the decisions, whose changes they follow too, and
+  // AutoResume after the pauses, as ever.
+  final calling = calls.start();
+  unawaited(pauses.start());
+  // Its tails tell each turn that ended short.
+  unawaited(autoResume.start());
   chatList.start();
   // After the rows, the decisions, the state and the threads it follows.
   chatModels.start();
@@ -1215,11 +1225,7 @@ Future<Serverpod> run(List<String> args) async {
   chatList.readArtifacts();
   warming.start();
   compactor.start();
-  // After the chats and the decisions, whose changes it follows.
-  await calls.start();
-  unawaited(pauses.start());
-  // After the chats' rows, whose tails tell each turn that ended short.
-  unawaited(autoResume.start());
+  await calling;
   // After the chats and the decisions, which its questions open in.
   planQuestions.start();
   unawaited(relaunches.start());

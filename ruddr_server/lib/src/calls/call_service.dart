@@ -188,24 +188,22 @@ final class CallService {
   final _listed = Completer<void>();
   final _decided = Completer<void>();
 
-  /// Reads the calls made, keeps the first start's time, and follows what
-  /// the conditions read: each is checked as its snapshot comes.
+  /// Whether [start] read the calls made and the first start's time: no
+  /// check runs before it did, nor after a start that couldn't (S343).
+  var _read = false;
+
+  /// Follows what the conditions read, then reads the calls made and
+  /// keeps the first start's time: each condition is checked as its
+  /// snapshot comes, once those reads are done. It follows first, as it's
+  /// called (S343): a chat's tail tells what it reads as it opens, and
+  /// keeps none of it for a listener that comes later, so the server opens
+  /// the tails only once this has begun. A start whose reads fail follows
+  /// no more, and checks nothing it heard: with no calls made read, it
+  /// would make each again.
   Future<void> start() async {
-    _since = await withSession((session) async {
-      final kept = await CallSince.db.findFirstRow(session);
-      if (kept != null) return kept.at;
-      final first = CallSince(at: _now().toUtc());
-      return (await CallSince.db.insertRow(session, first)).at;
-    });
-    final made = await withSession((session) => Call.db.find(session));
-    _made.addAll([for (final call in made) _key(call.type, call.item)]);
-    _replied.addAll([
-      for (final call in made)
-        if (call.type == CallType.reply) ?call.decisionId,
-    ]);
-    for (final call in made) {
-      if (call.pushedTo?.isNotEmpty ?? false) _pushed[call.id!] = call;
-    }
+    // Each check waits for the reads, which the conditions' checks need.
+    final reading = Completer<void>();
+    _checking = reading.future;
     _subscriptions
       ..add(decisions.watch().listen(_onDecisions))
       ..add(decisions.entries.listen(_onEntry))
@@ -221,6 +219,29 @@ final class CallService {
         },
       ),
     );
+    try {
+      _since = await withSession((session) async {
+        final kept = await CallSince.db.findFirstRow(session);
+        if (kept != null) return kept.at;
+        final first = CallSince(at: _now().toUtc());
+        return (await CallSince.db.insertRow(session, first)).at;
+      });
+      final made = await withSession((session) => Call.db.find(session));
+      _made.addAll([for (final call in made) _key(call.type, call.item)]);
+      _replied.addAll([
+        for (final call in made)
+          if (call.type == CallType.reply) ?call.decisionId,
+      ]);
+      for (final call in made) {
+        if (call.pushedTo?.isNotEmpty ?? false) _pushed[call.id!] = call;
+      }
+      _read = true;
+    } on Object {
+      await _unfollow();
+      rethrow;
+    } finally {
+      reading.complete();
+    }
   }
 
   /// Done once the first snapshots came, and the checks of what was read
@@ -235,12 +256,7 @@ final class CallService {
   /// gones made go.
   Future<void> close() async {
     _closed = true;
-    if (!_listed.isCompleted) _listed.complete();
-    if (!_decided.isCompleted) _decided.complete();
-    for (final subscription in _subscriptions) {
-      await subscription.cancel();
-    }
-    _subscriptions.clear();
+    await _unfollow();
     await _checking;
     await _pushes;
     for (final watcher in _watchers.toList()) {
@@ -391,10 +407,21 @@ final class CallService {
     () => _callAll([?_replyDue(told.decisionId, told.entry)]),
   );
 
-  /// Runs [check] after the checks before it, one at a time.
+  /// Stops following what the conditions read, and lets [settled] go.
+  Future<void> _unfollow() async {
+    if (!_listed.isCompleted) _listed.complete();
+    if (!_decided.isCompleted) _decided.complete();
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    _subscriptions.clear();
+  }
+
+  /// Runs [check] after the checks before it, one at a time, once [start]
+  /// read the calls made.
   void _queue(Future<void> Function() check) {
     _checking = _checking.then((_) async {
-      if (_closed) return;
+      if (_closed || !_read) return;
       try {
         await check();
       } on Object catch (error) {

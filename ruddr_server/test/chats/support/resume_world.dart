@@ -102,6 +102,38 @@ final class ResumeWorld {
       ]);
     });
     final logLines = <String>[];
+    AutoResume resumeOn(ChatWorld chats, DecisionService? decisions) =>
+        AutoResume(
+          agents: chats.agents,
+          list: chats.list,
+          compactor: Compactor(
+            agents: chats.agents,
+            transcripts: chats.transcripts,
+            list: chats.list,
+            log: CompactionLog(withSession: chats.withSession),
+          ),
+          decisions: decisions,
+          loginFiles: loginFiles,
+          resetOf: resetOf,
+          giveUpAfter: giveUpAfter,
+          room: room,
+          questionWithin: questionWithin,
+          now: clock.now,
+          timer: clock.timer,
+          log: logLines.add,
+        );
+    // Ruddr types nothing of its own into a chat out of room (S219), as
+    // `run` wires it. Its start takes up what was kept once the server's
+    // state is whole (S216): with [waitsForHc] false, hc's first snapshot
+    // may come after.
+    late final AutoResume resume;
+    late final Future<void> starting;
+    void startResume(ChatWorld chats, DecisionService? decisions) {
+      resume = resumeOn(chats, decisions);
+      if (room != null) chats.agents.room = room;
+      starting = resume.start();
+    }
+
     final ChatWorld chats;
     DecisionWorld? decisions;
     if (checks) {
@@ -138,35 +170,16 @@ final class ResumeWorld {
         agentSessions: agentSessions,
         waitsForHc: waitsForHc,
         onWsl: onWsl,
+        // AutoResume follows the rows' tails before they open, as `run`
+        // starts it (S343): a tail tells the turn its transcript holds
+        // open as it opens, to whoever follows it then.
+        beforeRows: (world) async => startResume(world, null),
       );
     }
-    final resume = AutoResume(
-      agents: chats.agents,
-      list: chats.list,
-      compactor: Compactor(
-        agents: chats.agents,
-        transcripts: chats.transcripts,
-        list: chats.list,
-        log: CompactionLog(withSession: chats.withSession),
-      ),
-      decisions: decisions?.decisions,
-      loginFiles: loginFiles,
-      resetOf: resetOf,
-      giveUpAfter: giveUpAfter,
-      room: room,
-      questionWithin: questionWithin,
-      now: clock.now,
-      timer: clock.timer,
-      log: logLines.add,
-    );
-    // Ruddr types nothing of its own into a chat out of room (S219), as
-    // `run` wires it.
-    if (room != null) {
-      chats.agents.room = room;
-    }
-    // Its start takes up what was kept once the server's state is whole
-    // (S216): with [waitsForHc] false, hc's first snapshot may come after.
-    final starting = resume.start();
+    // With the decisions, made once the rows started (DecisionWorld),
+    // AutoResume starts after them, out of `run`'s order: none of these
+    // worlds' scenarios is about what a tail tells as it opens (S343).
+    if (decisions != null) startResume(chats, decisions.decisions);
     addTearDown(resume.close);
     if (waitsForHc) {
       await starting;

@@ -1620,6 +1620,103 @@ void main() {
     );
 
     group(
+      'Given a Claude agent whose turn a lost connection stopped at 17:00, its first try typed at 17:01, and the server stopped at 17:01:05, before its transcript began that try,',
+      () {
+        late ResumeWorld first;
+        late _Agent agent;
+
+        setUpAll(() async {
+          first = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await first.idleAgent('lost-try-told-at-restart');
+          await stopsAt1700(
+            first,
+            agent,
+            prompt: 'Run the server\'s suite.',
+            saying: 'Running the suite.',
+            words: 'API Error: Can\'t reach the API server (EAI_AGAIN)',
+            error: 'server_error',
+            apiError: 'connection_failed',
+          );
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
+          await until(
+            () => first.typedInto(agent.agentId).contains(resumeNote),
+          );
+          await first.status(agent.agentId, 'working');
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 5));
+          await first.close();
+        });
+
+        group(
+          'when its transcript begins that try at 17:01 while the server is down, the server starts again at 17:01:10, its tail telling that turn as it opens, and the try gets through at 17:01:20, its transcript read at 17:01:25,',
+          () {
+            late List<ChatItem> page;
+
+            setUpAll(() async {
+              await first.writes(agent.path, [
+                claudePrompt(
+                  'n1',
+                  resumeNote,
+                  DateTime.utc(2026, 11, 20, 17, 1),
+                ),
+              ]);
+              first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 10));
+              final world = await ResumeWorld.start(
+                builder,
+                clock: first.clock,
+                core: first.chats.core,
+                terminals: first.chats.terminals,
+              );
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+              await world.writes(agent.path, [
+                claudeReply(
+                  'passes',
+                  'The suite passes.',
+                  DateTime.utc(2026, 11, 20, 17, 1, 15),
+                  tokens: 2000,
+                ),
+                claudeTurnEnd('n1-end', DateTime.utc(2026, 11, 20, 17, 1, 20)),
+              ]);
+              await until(
+                () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+              );
+              page = (await world.chats.streams.page(agent.chatId)).items;
+            });
+
+            test(
+              'then its page\'s line ends at 17:01:20, at that try\'s turn\'s end, back, of 1 try, naming none.',
+              () {
+                expect(
+                  [
+                    for (final line in linesIn(page))
+                      (
+                        line?.endedAt,
+                        line?.endedFor,
+                        line?.tries,
+                        line?.backAt,
+                        line?.backOn,
+                      ),
+                  ],
+                  [
+                    (
+                      DateTime.utc(2026, 11, 20, 17, 1, 20),
+                      LostConnectionEnd.back,
+                      1,
+                      null,
+                      null,
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a Claude agent whose turn a lost connection stopped at 17:00, its first try begun at 17:01,',
       () {
         late ResumeWorld first;
