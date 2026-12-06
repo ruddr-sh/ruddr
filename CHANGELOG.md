@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.215.3
+<!-- at c72584de -->
+
+- fix: Puts Sold by Paddle back at the end of the one line of small print under ruddr.sh's plans, which now says your agents run on your own plans with their providers. <!-- 20261206155817-C17.md -->
+- fix: Counts Gemini and Grok among the agents Ruddr runs, in the line ruddr.sh shows once you say which agents you use. <!-- 20261206155817-C17.md -->
+
 ## 0.215.2
 <!-- at 4cecb1a1 -->
 
