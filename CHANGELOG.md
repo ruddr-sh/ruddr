@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.209.0
+<!-- at 629a525f -->
+
+- feat: Runs Grok as an agent, started trusted in its folder with its role as its rules, and resumed on the model and effort it ran with. <!-- 20261204030031-S317.md -->
+- feat: Shows a Grok chat's words, notes and calls live, as Grok writes each step, with its turns, compactions and title. <!-- 20261204030031-S317.md -->
+- feat: Answers Grok's own Allow? dialog from its card, a reject with your words included, and types a pick as one `/model` line. <!-- 20261204030031-S317.md -->
+
 ## 0.208.2
 <!-- at d0195f7e -->
 
