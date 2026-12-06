@@ -1,6 +1,9 @@
 // Each call's times, as the server kept them (S155; CallTimes): by call,
 // how many, the median, the 95th percentile and the slowest, in
-// milliseconds, the slowest first.
+// milliseconds, the slowest first. Then the chats' models its devices'
+// streams built (S342; ModelBuild), the 20 slowest first, each with its
+// chat, its device and stream, its place in that stream, how its map's
+// read went, and its whole time and each part's, in milliseconds.
 //
 //   dart run tool/call_times.dart [--since 07:00] [--folder <its call-times>]
 //
@@ -10,6 +13,8 @@ import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
+import 'package:ruddr_server/src/timing/model_build.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart' show MapRead;
 
 Future<void> main(List<String> args) async {
   String? valueOf(String flag) {
@@ -57,6 +62,54 @@ Future<void> main(List<String> args) async {
       '${call.padRight(width)}  ${'${spread.count}'.padLeft(6)}  '
       '${ms(spread.median).padLeft(7)}  ${ms(spread.p95).padLeft(7)}  '
       '${ms(spread.slowest).padLeft(8)}',
+    );
+  }
+  final builds = await CallTimes.readBuilds(folder, since: since);
+  if (builds.isEmpty) return;
+  final slowest = [...builds]
+    ..sort((a, b) => b.build.took.compareTo(a.build.took));
+  double msOf(Duration duration) => duration.inMicroseconds / 1000;
+  final columns = [
+    ('at', 8),
+    ('chat', 5),
+    ('device', 7),
+    ('stream', 6),
+    ('place', 5),
+    ('map', 8),
+    ('whole', 8),
+    for (final part in BuildPart.values)
+      (part.name, part.name.length < 6 ? 6 : part.name.length),
+  ];
+  String row(List<String> cells) => [
+    for (final (index, (_, width)) in columns.indexed)
+      index < 3 || index == 5
+          ? cells[index].padRight(width)
+          : cells[index].padLeft(width),
+  ].join('  ');
+  stdout
+    ..writeln()
+    ..writeln(
+      'model builds: ${builds.length}, the '
+      '${slowest.length < 20 ? slowest.length : 20} slowest first',
+    )
+    ..writeln(row([for (final (name, _) in columns) name]));
+  for (final (:at, :build) in slowest.take(20)) {
+    final local = at.toLocal().toIso8601String();
+    stdout.writeln(
+      row([
+        local.substring(11, 19),
+        '${build.chatId}',
+        build.device ?? '-',
+        '${build.stream}',
+        '${build.place}',
+        switch (build.map) {
+          MapRead.kept => 'kept',
+          MapRead.extended => 'extended',
+          MapRead.cutAnew => 'cut anew',
+        },
+        ms(msOf(build.took)),
+        for (final part in BuildPart.values) ms(msOf(build.of(part))),
+      ]),
     );
   }
 }

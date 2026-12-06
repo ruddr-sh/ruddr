@@ -875,6 +875,9 @@ Future<Serverpod> run(List<String> args) async {
     history: history,
     approvalLines: approvalLines,
     views: views,
+    // Each model a device's stream builds keeps its time among the calls'
+    // (S342).
+    times: callTimes,
     log: (message) => stderr.writeln('chats: $message'),
   );
   RuddrServices.chats = ChatStreams(

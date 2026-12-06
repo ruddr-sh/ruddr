@@ -266,6 +266,21 @@ final class KeptMap {
   }
 }
 
+/// How a read of a chat's map went (S342), as a model's build time says it.
+enum MapRead {
+  /// Its kept map as it was, nothing new cut: what its transcripts gained
+  /// since, if anything, stays its uncut end; or none, for a chat the
+  /// server doesn't have.
+  kept,
+
+  /// Its kept map, with what its transcripts gained since cut onto it.
+  extended,
+
+  /// Cut anew from its transcripts' first lines: none was kept, or the one
+  /// kept no longer holds for them.
+  cutAnew,
+}
+
 /// Where each chat's map is kept (S119), one file each, `<chat>.json`, as
 /// a chat's links are (S103); with no folder, in memory alone.
 final class MapKeeper {

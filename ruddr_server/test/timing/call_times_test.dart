@@ -2,13 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/timing/call_times.dart';
+import 'package:ruddr_server/src/timing/model_build.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart' show MapRead;
 import 'package:test/test.dart';
 
 import '../transcripts/support/fixtures.dart';
 
 /// Every call's time, kept a day in the hour's file (S155), and what a
 /// morning of them says by call: the median, the 95th percentile and the
-/// slowest.
+/// slowest; and each chat model's build, kept in the same files (S342).
 void main() {
   group(
     'Given the calls\' times kept in a scratch folder, the clock at 09:59 on 21 November, UTC,',
@@ -115,6 +117,103 @@ void main() {
               ),
             },
           );
+        },
+      );
+
+      group(
+        'when a desktop\'s build of chat 26\'s model is kept at 09:59, 12th on its stream, the first, taking 4,321.5 ms, 4,100 of them in the queue, 190.25 its map\'s, cut anew, and 1 each other part\'s, holding 78 items, 2 decisions, 1 page and 52 stretches, '
+        'and decisions.answer is kept beside it, '
+        'and the builds and the calls since 07:00 are read,',
+        () {
+          late List<({DateTime at, ModelBuild build})> builds;
+          late Map<String, List<double>> calls;
+
+          setUp(() async {
+            final build = ModelBuild(
+              chatId: 26,
+              device: 'desktop',
+              stream: 1,
+              place: 12,
+              took: const Duration(microseconds: 4321500),
+              parts: {
+                for (final part in BuildPart.values)
+                  part: switch (part) {
+                    BuildPart.queue => const Duration(milliseconds: 4100),
+                    BuildPart.map => const Duration(microseconds: 190250),
+                    _ => const Duration(milliseconds: 1),
+                  },
+              },
+              map: MapRead.cutAnew,
+              items: 78,
+              decisions: 2,
+              pages: 1,
+              stretches: 52,
+            );
+            times.recordBuild(build);
+            times.record('decisions.answer', const Duration(milliseconds: 412));
+            await times.flush();
+            final since = DateTime.utc(2026, 11, 21, 7);
+            builds = await CallTimes.readBuilds(folder, since: since);
+            calls = await CallTimes.read(folder, since: since);
+          });
+
+          test(
+            'then the builds give it back, at 09:59, as it was kept.',
+            () {
+              expect(
+                [
+                  for (final (:at, :build) in builds)
+                    [
+                      at,
+                      build.chatId,
+                      build.device,
+                      build.stream,
+                      build.place,
+                      build.took,
+                      build.parts,
+                      build.map,
+                      build.items,
+                      build.decisions,
+                      build.pages,
+                      build.stretches,
+                    ],
+                ],
+                [
+                  [
+                    DateTime.utc(2026, 11, 21, 9, 59),
+                    26,
+                    'desktop',
+                    1,
+                    12,
+                    const Duration(microseconds: 4321500),
+                    {
+                      BuildPart.ready: const Duration(milliseconds: 1),
+                      BuildPart.tail: const Duration(milliseconds: 1),
+                      BuildPart.queue: const Duration(milliseconds: 4100),
+                      BuildPart.turn: const Duration(milliseconds: 1),
+                      BuildPart.records: const Duration(milliseconds: 1),
+                      BuildPart.lock: const Duration(milliseconds: 1),
+                      BuildPart.map: const Duration(microseconds: 190250),
+                      BuildPart.mapWait: const Duration(milliseconds: 1),
+                      BuildPart.state: const Duration(milliseconds: 1),
+                      BuildPart.threads: const Duration(milliseconds: 1),
+                      BuildPart.screen: const Duration(milliseconds: 1),
+                      BuildPart.history: const Duration(milliseconds: 1),
+                    },
+                    MapRead.cutAnew,
+                    78,
+                    2,
+                    1,
+                    52,
+                  ],
+                ],
+              );
+            },
+          );
+
+          test('then the calls leave it out.', () {
+            expect(calls.keys, ['decisions.answer']);
+          });
         },
       );
     },

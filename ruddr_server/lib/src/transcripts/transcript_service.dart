@@ -10,6 +10,7 @@ import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../timing/model_build.dart' show BuildTiming;
 import 'adapter.dart';
 import 'chat_links.dart';
 import 'chat_map.dart';
@@ -132,6 +133,12 @@ final class TranscriptService {
   /// decisions' cards and lines (§25), and its Allow?s that went (S31). A
   /// page takes them by time. None without it.
   final FutureOr<List<ChatItem>> Function(int chatId)? recordedLines;
+
+  /// Chat [chatId]'s [recordedLines], their read's time counted for the
+  /// model build that asked for them, if any (S342; [BuildTiming]).
+  Future<List<ChatItem>> _recordedLinesOf(int chatId) => BuildTiming.timedLines(
+    () async => await recordedLines?.call(chatId) ?? <ChatItem>[],
+  );
 
   /// Your messages' images (S72): a message of yours shows the chat's own
   /// it carried as its images. None without it.
@@ -749,7 +756,7 @@ final class TranscriptService {
           chat,
           chatId,
           rows,
-          await recordedLines?.call(chatId) ?? const [],
+          await _recordedLinesOf(chatId),
         );
       }
       final skip = map == null
@@ -1098,7 +1105,7 @@ final class TranscriptService {
     final after = stretches[start + 1];
     final from = after.first ?? after.from;
     final edgeAt = edge.first.at;
-    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
+    final lines = await _recordedLinesOf(chatId);
     if (lines.any(
       (line) =>
           !line.at.isBefore(from) && line.at.isBefore(edgeAt) && isRuddrs(line),
@@ -1263,7 +1270,7 @@ final class TranscriptService {
         ? null
         : page.items.firstOrNull?.at ?? cursor?.until;
     final until = cursor?.until;
-    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
+    final lines = await _recordedLinesOf(chatId);
     final recorded = _byTime([
       for (final line in lines)
         if ((from == null || !line.at.isBefore(from)) &&
@@ -1735,7 +1742,7 @@ final class TranscriptService {
       }
       return null;
     }
-    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
+    final lines = await _recordedLinesOf(chatId);
     final (from, until) = (older.from, older.until);
     final recorded = _byTime([
       for (final line in lines)
@@ -1804,7 +1811,7 @@ final class TranscriptService {
     _NewestPage kept,
   ) async {
     final from = kept.from;
-    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
+    final lines = await _recordedLinesOf(chatId);
     final recorded = _byTime([
       for (final line in lines)
         if (from == null || !line.at.isBefore(from)) line,
@@ -1917,7 +1924,18 @@ final class TranscriptService {
   /// as it is, and cut anew in the background ([_recutLater]). A chat's
   /// map reads run one at a time. An empty map for a chat this server
   /// doesn't have.
-  Future<ChatMap> map(int chatId) => _inMapReads(chatId, () => _mapOf(chatId));
+  Future<ChatMap> map(int chatId) async => (await mapRead(chatId)).map;
+
+  /// Chat [chatId]'s [map], with how its read went (S342): its kept map as
+  /// it was, extended, or cut anew; and what that read took, after those
+  /// of the same map before it.
+  Future<({ChatMap map, MapRead read, Duration took})> mapRead(
+    int chatId,
+  ) => _inMapReads(chatId, () async {
+    final watch = Stopwatch()..start();
+    final (:map, :read) = await _mapOf(chatId);
+    return (map: map, read: read, took: watch.elapsed);
+  });
 
   /// Runs [read] after chat [chatId]'s map reads before it, one at a time.
   Future<T> _inMapReads<T>(int chatId, Future<T> Function() read) {
@@ -1935,31 +1953,36 @@ final class TranscriptService {
     return reading;
   }
 
-  Future<ChatMap> _mapOf(int chatId) async {
+  Future<({ChatMap map, MapRead read})> _mapOf(int chatId) async {
     final chat = chatOf(chatId);
-    if (chat == null) return ChatMap(first: 0, stretches: [], days: []);
+    if (chat == null) {
+      return (
+        map: ChatMap(first: 0, stretches: [], days: []),
+        read: MapRead.kept,
+      );
+    }
     final rows = await transcriptsOf(chatId);
     final bySession = {for (final row in rows) row.sessionId: row};
     final ends = {
       for (final row in rows) row.sessionId: await _lineEndOf(row.path),
     };
-    KeptMap fresh() => KeptMap(fold: ThreadFold(createdAt: chat.createdAt));
-    var kept =
-        _maps[chatId] ??
-        await _keeper.load(chatId, createdAt: chat.createdAt) ??
-        fresh();
-    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
-    if (!_stillHolds(kept, bySession, ends) ||
-        kept.leftOut != _leftOutUpTo(chatId, kept.cutTo) ||
-        kept.runs != _runsInto(kept, lines)) {
-      kept = fresh();
-    }
+    final held =
+        _maps[chatId] ?? await _keeper.load(chatId, createdAt: chat.createdAt);
+    final lines = await _recordedLinesOf(chatId);
+    final holds =
+        held != null &&
+        _stillHolds(held, bySession, ends) &&
+        held.leftOut == _leftOutUpTo(chatId, held.cutTo) &&
+        held.runs == _runsInto(held, lines);
+    final kept = holds
+        ? held
+        : KeptMap(fold: ThreadFold(createdAt: chat.createdAt));
     _maps[chatId] = kept;
     // One kept before its stretches kept their leads (A171) goes on as it
     // is, its pages reading their leads as before, and is cut anew in the
     // background, never awaited.
     if (!kept.hasLeads) _recutLater(chatId, kept);
-    return _extended(
+    final (:map, :cut) = await _extended(
       chat,
       chatId,
       kept,
@@ -1967,6 +1990,14 @@ final class TranscriptService {
       bySession: bySession,
       ends: ends,
       lines: lines,
+    );
+    return (
+      map: map,
+      read: !holds
+          ? MapRead.cutAnew
+          : cut
+          ? MapRead.extended
+          : MapRead.kept,
     );
   }
 
@@ -2030,7 +2061,7 @@ final class TranscriptService {
       ends: {
         for (final row in rows) row.sessionId: await _lineEndOf(row.path),
       },
-      lines: await recordedLines?.call(chatId) ?? <ChatItem>[],
+      lines: await _recordedLinesOf(chatId),
       keeps: false,
     );
     await _inMapReads(chatId, () async {
@@ -2043,8 +2074,9 @@ final class TranscriptService {
 
   /// Chat [chatId]'s map, [kept] cut on with what its transcripts [rows],
   /// ending at [ends] now, gained since it was cut, and its recorded
-  /// [lines] among them, kept unless not [keeps].
-  Future<ChatMap> _extended(
+  /// [lines] among them, kept unless not [keeps]; and whether any of it was
+  /// [cut] onto [kept].
+  Future<({ChatMap map, bool cut})> _extended(
     Chat chat,
     int chatId,
     KeptMap kept, {
@@ -2181,7 +2213,7 @@ final class TranscriptService {
         ),
       for (final (stretch, _) in waiting) stretch,
     ];
-    return ChatMap(
+    final map = ChatMap(
       first: 0,
       stretches: stretches,
       days: [
@@ -2202,6 +2234,7 @@ final class TranscriptService {
             ),
       ],
     );
+    return (map: map, cut: cut.isNotEmpty);
   }
 
   /// The cursor of [kept]'s stretch [index], whose page ends at its top

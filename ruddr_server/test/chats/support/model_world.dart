@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
+import 'package:ruddr_server/src/timing/call_times.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -35,9 +36,10 @@ final class ModelWorld {
   /// [stateNow] when given, the chats' pages read by what [pager] makes
   /// when given, each read of a chat's recorded lines waiting for
   /// [recordedLinesWait] first when given, its team's [roles] when given,
-  /// its chats' maps kept by [maps] when given; after [after],
-  /// stopped, as a server started again on the hc, the rows and the data
-  /// it left.
+  /// its chats' maps kept by [maps] when given, each model a device's
+  /// stream builds keeping its time in [times] when given (S342); after
+  /// [after], stopped, as a server started again on the hc, the rows and
+  /// the data it left.
   static Future<ModelWorld> start(
     TestSessionBuilder sessionBuilder, {
     ModelWorld? after,
@@ -48,6 +50,7 @@ final class ModelWorld {
     Roles? roles,
     MapKeeper? maps,
     Future<void>? Function(int chatId)? tailPace,
+    CallTimes? times,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     late final ThreadService threads;
@@ -98,6 +101,7 @@ final class ModelWorld {
       threads: threads,
       state: state,
       views: views,
+      times: times,
     )..start();
     final started = ModelWorld._(world, threads, state, models, threadsFolder);
     addTearDown(started.close);
