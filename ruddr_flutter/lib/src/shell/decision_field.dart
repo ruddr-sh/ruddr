@@ -30,7 +30,8 @@ import 'pages_state.dart';
 /// button is Answer, and your words go with it; with words and no pick it is
 /// Send, a note pinned to what its chip names; of several, with neither, it
 /// is Answer none; and a check has Send and Done, which takes your words as
-/// its note. The field is the one message box ([MessageBox], A70), in a
+/// its note. An answer and Done are gold, as what waits on you, and a note's
+/// Send ink, as what you do on your own time (L344). The field is the one message box ([MessageBox], A70), in a
 /// decision's look: on the desktop, Enter or Ctrl+Enter gives what it holds
 /// and Shift+Enter starts a new line, as the composer sends; on the phone,
 /// Enter starts a new line (chat.md, *Enter sends on the desktop,
@@ -111,11 +112,15 @@ class DecisionFoot extends HookConsumerWidget {
     // A check's Done waits with its page's notes once given, Delete in its
     // thread taking it back (S136).
     final given = locked || decision.answerWaits;
+    // Gold answers what waits on you, an answer or a check's Done; a note
+    // alone goes on your own time, in ink (shell.md, *What you do on your
+    // own time is ink, as Send*).
+    final sends = going ?? giving;
     final buttons = check
         ? [
             _FootButton(
               label: 'Send',
-              look: given ? ButtonLook.primary : ButtonLook.plain,
+              look: given ? ButtonLook.ink : ButtonLook.plain,
               onPressed: giving?.note ?? false ? give : null,
             ),
             if (!given) ...[
@@ -129,14 +134,17 @@ class DecisionFoot extends HookConsumerWidget {
           ]
         : [
             _FootButton(
-              label: switch (going ?? giving) {
+              label: switch (sends) {
                 DecisionGiving(note: true) || null => 'Send',
                 DecisionGiving(:final options) when options.isEmpty =>
                   'Answer none',
                 DecisionGiving(:final options) =>
                   'Answer ${options.join(', ')}',
               },
-              look: ButtonLook.primary,
+              look: switch (sends) {
+                DecisionGiving(note: true) || null => ButtonLook.ink,
+                DecisionGiving() => ButtonLook.primary,
+              },
               onPressed: going != null || giving == null ? null : give,
             ),
           ];

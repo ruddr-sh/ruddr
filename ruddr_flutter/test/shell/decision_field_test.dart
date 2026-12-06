@@ -6,11 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_size.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
+import '../support/buttons.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/motion.dart';
@@ -140,6 +142,18 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('when words are written, '
+        "then the field's Send is in ink, as it sends a note alone.", (
+      tester,
+    ) async {
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+
+      await writeInDecision(tester, 'Which screen is primary?');
+
+      final send = footButton('Send');
+      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
     });
 
     testWidgets('when words are written and Send is clicked, '
@@ -312,6 +326,28 @@ void main() {
       await tester.tap(inPanel(find.text('Docked, with Pop out')));
       await settle(tester);
     }
+
+    testWidgets('when it shows, '
+        "then the field's Answer A is gold, as it answers.", (tester) async {
+      await showWithA(tester);
+
+      final answer = footButton('Answer A');
+      expect(faceOf(tester, answer), goldFace(paletteOf(tester, answer)));
+    });
+
+    testWidgets('when words are written and A is clicked again, '
+        "then the field's Send is back in ink, for the note kept.", (
+      tester,
+    ) async {
+      await showWithA(tester);
+
+      await writeInDecision(tester, 'Which screen is primary?');
+      await tester.tap(inPanel(find.text('Docked, with Pop out')));
+      await settle(tester);
+
+      final send = footButton('Send');
+      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+    });
 
     testWidgets('when A is clicked again, '
         'then A is no longer picked.', (tester) async {
@@ -700,6 +736,19 @@ void main() {
       expect(backend.decided, isEmpty);
     });
 
+    testWidgets('when Done is clicked, '
+        "then the field's Send is in ink, as it sends notes alone.", (
+      tester,
+    ) async {
+      await showDecision(tester, backend, DecisionsPage.screenCheck.id);
+
+      await clickFoot(tester, 'Done');
+      await settle(tester);
+
+      final send = footButton('Send');
+      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+    });
+
     testWidgets('when it shows, '
         'then under the field it says it is not blocking.', (tester) async {
       await showDecision(tester, backend, DecisionsPage.screenCheck.id);
@@ -801,5 +850,60 @@ void main() {
     await deliver(tester);
 
     expect(backend.decided, isEmpty);
+  });
+
+  group('Given the phone, P8 open with its options, nothing picked,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = DecisionsPage.backend());
+
+    Future<void> showOnPhone(WidgetTester tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpFrame(
+        tester,
+        DecisionPane(id: DecisionsPage.p8.id),
+        backend: backend,
+      );
+      await settle(tester);
+    }
+
+    testWidgets('when words are written, '
+        "then the field's Send is in ink, as it sends a note alone.", (
+      tester,
+    ) async {
+      await showOnPhone(tester);
+
+      await writeInDecision(tester, 'Which screen is primary?');
+
+      final send = footButton('Send');
+      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+    });
+
+    testWidgets('when A is tapped, '
+        "then the field's Answer A is gold, as it answers.", (tester) async {
+      await showOnPhone(tester);
+
+      await tester.tap(inPanel(find.text('Docked, with Pop out')));
+      await settle(tester);
+
+      final answer = footButton('Answer A');
+      expect(faceOf(tester, answer), goldFace(paletteOf(tester, answer)));
+    });
+
+    testWidgets('when A is tapped, words are written and A is tapped again, '
+        "then the field's Send is back in ink, for the note kept.", (
+      tester,
+    ) async {
+      await showOnPhone(tester);
+
+      await tester.tap(inPanel(find.text('Docked, with Pop out')));
+      await settle(tester);
+      await writeInDecision(tester, 'Which screen is primary?');
+      await tester.tap(inPanel(find.text('Docked, with Pop out')));
+      await settle(tester);
+
+      final send = footButton('Send');
+      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+    });
   });
 }
