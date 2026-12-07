@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.220.0
+<!-- at 98d2c40c -->
+
+- feat: Makes its page's one thing at one click on +, with no menu: a new chat in Chats, in the open chat's project, and a new project in Projects. <!-- 20261206202508-A233.md -->
+- feat: Gives Bring in its own button beside Chats' +, on the desktop and the phone. <!-- 20261206202508-A233.md -->
+- feat: Removes the other ways in that + made, each now its page's +: the Overview's +, New chat in a project's menu, New project at the foot of the projects, and the phone's New note, a note there starting from a project's Notes. <!-- 20261206202508-A233.md -->
+
 ## 0.219.0
 <!-- at 6ee74954 -->
 
