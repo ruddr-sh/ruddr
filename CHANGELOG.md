@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.221.0
+<!-- at 21165399 -->
+
+- fix: Stops showing a command running in a Codex chat once its script ended, so a team's member is handed its next unit after a restart. <!-- 20261206215933-S360.md -->
+- feat: Wakes a unit's coordinator when its member rests without being handed it, as it does for a stalled unit in hand. <!-- 20261206215933-S360.md -->
+- fix: Keeps a Codex call in its chat, ended, while its script runs on past its first output, until that script ends or a command it started ends after it. <!-- 20261206215933-S360.md -->
+
 ## 0.220.0
 <!-- at 98d2c40c -->
 
