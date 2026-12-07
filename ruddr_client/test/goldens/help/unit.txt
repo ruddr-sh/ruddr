@@ -66,8 +66,11 @@ Usage:
       those when its patches touch no part; lands gone next keep their
       order, each kind among its own. A check that
       fails is split until it finds its unit, which goes back to its
-      member with why, and the rest land. --flag, for one unit, puts its
-      texts in your Flags once it landed. A unit with another not landed
+      member with why, and the rest land, never parting units built one
+      over another: of those, the first whose patch doesn't apply goes
+      back, the others staying passed, out of the queue, to land with its
+      next round, and when their check fails, each goes back. --flag, for
+      one unit, puts its texts in your Flags once it landed. A unit with another not landed
       built over it is refused, as the unit over it needs it: land them
       together, or pass --alone when it stands on its own. Prints its
       place at once, as `S80 · queued to land on <branch>, behind S79`,

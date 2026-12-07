@@ -12,11 +12,13 @@ import 'patch_apply.dart';
 typedef GitHome = ({String repository, String common});
 
 /// What git said when a unit's patches didn't apply, or its worktree
-/// couldn't be made.
+/// couldn't be made: [patch], the first of them that didn't apply after
+/// those before it (S361); null when the worktree couldn't be made.
 final class ReviewWorktreeException implements Exception {
-  const ReviewWorktreeException(this.message);
+  const ReviewWorktreeException(this.message, {this.patch});
 
   final String message;
+  final String? patch;
 
   @override
   String toString() => message;
@@ -371,7 +373,7 @@ final class ReviewWorktrees {
           threeWay.add(patch);
         }
       } on PatchConflict catch (error) {
-        throw ReviewWorktreeException(error.message);
+        throw ReviewWorktreeException(error.message, patch: patch);
       }
     }
     // A review's index back at [at] by git, never a copy of its file,

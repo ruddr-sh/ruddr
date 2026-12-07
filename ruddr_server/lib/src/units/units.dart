@@ -973,23 +973,27 @@ final class Units implements OwedLines, TeamUnits {
     _open.remove(land.key);
     _uncount(land.key);
     await _deleteLand(marked, names);
-    for (final id in land.units) {
+    await _outOfQueue(land.units, TeamService.coordinator);
+    return '${wordList(names)} · out of the land queue, passed';
+  }
+
+  /// Steps each of units [ids], passed still and in no land, out of the
+  /// land queue, by [by]: as `unit move --out` takes its land out (L276),
+  /// or a land of units built one over another leaves those not at fault
+  /// (S361). Within the units' lock.
+  Future<void> _outOfQueue(Iterable<int> ids, String by) async {
+    for (final id in ids) {
       final each = _units[id];
       if (each == null) continue;
       _changed(
         await _write(
           each,
           steps: [
-            _stepOf(
-              UnitStepKind.moved,
-              TeamService.coordinator,
-              text: 'out of the land queue',
-            ),
+            _stepOf(UnitStepKind.moved, by, text: 'out of the land queue'),
           ],
         ),
       );
     }
-    return '${wordList(names)} · out of the land queue, passed';
   }
 
   /// Drops unit [unit] of the caller's team: it leaves its member's queue,
@@ -1801,7 +1805,10 @@ final class Units implements OwedLines, TeamUnits {
   /// parts' after-steps, one at a time beside the lands after it
   /// ([_runSteps]). A check that fails is split in two, and again, until
   /// it finds its unit, which goes back to its member with why, as
-  /// findings do, and the rest land ([_split], [_givenBack]). What else
+  /// findings do, and the rest land ([_split], [_givenBack]), never
+  /// parting units built one over another (S361): of those, the one whose
+  /// patch doesn't apply goes back, the others staying passed, out of the
+  /// queue, and for their check that fails, each goes back. What else
   /// fails wakes the coordinator: a check lost in a restart, which commits
   /// nothing and leaves its units passed, a branch that moved, an index
   /// that didn't take the commits' files, a push, the after-land script or
@@ -2990,9 +2997,10 @@ final class Units implements OwedLines, TeamUnits {
   /// server, started again, runs no step again that started unless it's
   /// safe to repeat. [stage] says whether the land goes on beyond it, to
   /// its commits or back to the queue; one that doesn't landed. A check
-  /// that fails is split ([_split]), or, of one entry, gives it back
-  /// ([_givenBack]); what else fails wakes the coordinator, and once
-  /// committed, holds the units that start after its land. Returns
+  /// that fails is split ([_split]), or, of one group of entries
+  /// ([_groupsOf], S361), gives it back ([_givenBack]); what else fails
+  /// wakes the coordinator, and once committed, holds the units that
+  /// start after its land. Returns
   /// whether it ran: false once the units close, or when even its end
   /// can't be written, which leaves it open for the next land or start to
   /// take up. One whose coordinator's chat was deleted is let go
@@ -3062,7 +3070,7 @@ final class Units implements OwedLines, TeamUnits {
         ));
       } else if (refused == null) {
         await _landEnded(now, failed);
-      } else if (_entriesOf(now).length > 1) {
+      } else if (_groupsOf(_entriesOf(now)).length > 1) {
         await _split(now, refused);
       } else {
         await _givenBack(now, refused);
@@ -3111,13 +3119,38 @@ final class Units implements OwedLines, TeamUnits {
     return ordered;
   }
 
+  /// [entries]' groups (S361), which a split never parts, so none of them
+  /// is checked apart from the others: each unit with the units among
+  /// them it's built over ([_overChain]) and those built over it, by the
+  /// base of its chain among them; your own commit a group of its own.
+  /// Each keeps its entries' order, and they go by their first entries'.
+  List<List<LandEntry>> _groupsOf(List<LandEntry> entries) {
+    final groups = <int, List<LandEntry>>{};
+    for (final (at, entry) in entries.indexed) {
+      final chain = switch (_units[entry.unit]) {
+        final unit? => [..._overChain(unit), unit],
+        null => const <TeamUnit>[],
+      };
+      final base = [
+        for (final unit in chain)
+          if (entries.indexWhere((each) => each.unit == unit.id)
+              case final found when found >= 0)
+            found,
+      ].firstOrNull;
+      (groups[base ?? at] ??= []).add(entry);
+    }
+    return groups.values.toList();
+  }
+
   /// Splits [land], whose check [failure] failed, into two lands of its
   /// entries' halves, the first half first, which take its place in the
   /// queue and are checked as they are, the lands called after it waiting
-  /// till they ended (S227): its row ends split in the same transaction as
-  /// theirs are written, with its coordinator's wake, which names them and
-  /// says what failed, its failing lines and where its log is (S240). What
-  /// it made for its check stays till both its halves ended ([_halfEnded]).
+  /// till they ended (S227), each of whole groups ([_groupsOf], S361), its
+  /// entries in their order: its row ends split in the same transaction
+  /// as theirs are written, with its coordinator's wake, which names them
+  /// and says what failed, its failing lines and where its log is (S240).
+  /// What it made for its check stays till both its halves ended
+  /// ([_halfEnded]).
   ///
   /// Throws [_Stopped] once the units close, and [_Forgotten] once its
   /// chat's delete began, or once its row went.
@@ -3126,7 +3159,22 @@ final class Units implements OwedLines, TeamUnits {
     if (_isForgotten(land)) throw const _Forgotten();
     final names = _landNames(land);
     final entries = _entriesOf(land);
-    final cut = entries.length ~/ 2;
+    final groups = _groupsOf(entries);
+    final firsts = [
+      for (final group in groups.take(groups.length ~/ 2)) ...group,
+    ];
+    bool inFirst(LandEntry entry) =>
+        firsts.any((each) => identical(each, entry));
+    final (first, second) = (
+      [
+        for (final entry in entries)
+          if (inFirst(entry)) entry,
+      ],
+      [
+        for (final entry in entries)
+          if (!inFirst(entry)) entry,
+      ],
+    );
     UnitLand half(List<LandEntry> theirs, String which) => _withEntries(
       UnitLand(
         key: _newKey(),
@@ -3148,10 +3196,7 @@ final class Units implements OwedLines, TeamUnits {
       ),
       theirs,
     );
-    final halves = [
-      half(entries.sublist(0, cut), '0'),
-      half(entries.sublist(cut), '1'),
-    ];
+    final halves = [half(first, '0'), half(second, '1')];
     final at = _now().toUtc();
     final ended = land.copyWith(
       phase: LandPhase.split,
@@ -3166,8 +3211,7 @@ final class Units implements OwedLines, TeamUnits {
           '${_entriesNamed(entries)} split: ${failure.words}'
           '${where.isEmpty ? '' : ' · $where'}'
           ' · its halves check in turn: '
-          '${_entriesNamed(entries.sublist(0, cut))}, then '
-          '${_entriesNamed(entries.sublist(cut))}'
+          '${_entriesNamed(first)}, then ${_entriesNamed(second)}'
           '${failure.lines.isEmpty ? '' : '\n${failure.lines}'}',
       wakes: true,
     );
@@ -3262,28 +3306,48 @@ final class Units implements OwedLines, TeamUnits {
     );
   }
 
-  /// Ends [land], of one entry, whose check [failure] failed, which
-  /// commits nothing (S227): its unit goes back to its member with why,
-  /// as findings do, the failing lines its findings, round on, its row
-  /// ended in the same transaction, and its coordinator is woken; your own
-  /// commit wakes you, its files staged still. Its worktree and its log
-  /// stay till its unit lands or is dropped ([_isCleared]).
+  /// Ends [land], of one group of entries ([_groupsOf]), whose check
+  /// [failure] failed, which commits nothing (S227): its unit goes back to
+  /// its member with why, as findings do, the failing lines its findings,
+  /// round on, its row ended in the same transaction, and its coordinator
+  /// is woken; your own commit wakes you, its files staged still. Of units
+  /// built one over another (S361), the first whose patch doesn't apply
+  /// after those before it goes back so, alone, its wake naming the
+  /// others, which stay passed, out of the queue, to land with its next
+  /// round ([_outOfQueue]); for their check that failed, each goes back
+  /// so, the first with the land's row and the failing lines' tail. Its
+  /// worktree and its log stay till one of its units lands or is dropped
+  /// ([_isCleared]).
   Future<void> _givenBack(UnitLand land, _CheckFails failure) async {
     if (_closed) throw const _Stopped();
     if (_isForgotten(land)) throw const _Forgotten();
-    final entry = _entriesOf(land).single;
+    final entries = _entriesOf(land);
     final short = land.tip?.substring(0, 7);
     final where = _whereOf(land, failure);
+    // The unit whose patch doesn't apply, of several.
+    final faulty = switch (failure.patch) {
+      final patch? when entries.length > 1 =>
+        entries.where((entry) => entry.patch == patch).firstOrNull,
+      _ => null,
+    };
+    // Its unit's words, and the land's.
+    final (why, landWhy) = faulty == null
+        ? (failure.words, failure.words)
+        : (
+            'its patch doesn\'t apply',
+            '${_entriesNamed([faulty])}\'s patch doesn\'t apply',
+          );
     final words =
-        'not landed: ${failure.words}, so nothing was committed'
+        'not landed: $landWhy, so nothing was committed'
         '${where.isEmpty ? '' : ' · $where'}';
     final ended = land.copyWith(
       phase: LandPhase.failed,
       endedAt: _now().toUtc(),
       words: words,
     );
+    final entry = entries.first;
     final unit = _units[entry.unit];
-    if (entry.unit == null || unit == null) {
+    if (entries.length == 1 && (entry.unit == null || unit == null)) {
       final first = entry.message.split('\n').first;
       await _endedWith(ended, [
         (
@@ -3296,37 +3360,63 @@ final class Units implements OwedLines, TeamUnits {
       ]);
       return;
     }
+    final back = faulty == null ? entries : [faulty];
+    final going = [for (final each in back) ?_units[each.unit]];
+    final stay = [
+      for (final each in entries)
+        if (!back.any((gone) => identical(gone, each))) each,
+    ];
+    final stays = stay.isEmpty
+        ? ''
+        : ' · ${_entriesNamed(stay)} stay${stay.length == 1 ? 's' : ''} '
+              'passed, out of the queue: land '
+              '${stay.length == 1 ? 'it' : 'them'} with '
+              '${_entriesNamed(back)}\'s next round';
     await _locked(() async {
-      final current = _units[unit.id] ?? unit;
-      final text = [
-        'blocker: ${failure.words} on ${land.place.branch}'
-            '${short == null ? '' : ' at $short'}'
-            '${where.isEmpty ? '' : ' · $where'}',
-        if (failure.lines.isNotEmpty) failure.lines,
-      ].join('\n');
-      final saved = await _write(
-        current.copyWith(
-          status: UnitStatus.fixing,
-          handedAt: _now().toUtc(),
-          landFailed: words,
-        ),
-        steps: [_stepOf(UnitStepKind.findings, 'ruddr', text: text)],
-        lines: [
-          ?_findingsTo(current, 'ruddr', text),
-          _wakeOf(
-            current,
-            'unit ${current.name} went back to ${current.member}, round '
-            '${current.round}: ${failure.words}'
-            '${where.isEmpty ? '' : ' · $where'}'
-            '${failure.tail.isEmpty ? '' : '\n${failure.tail}'}',
+      for (final (at, gone) in going.indexed) {
+        final current = _units[gone.id] ?? gone;
+        final text = [
+          'blocker: $why on ${land.place.branch}'
+              '${short == null ? '' : ' at $short'}'
+              '${where.isEmpty ? '' : ' · $where'}',
+          if (failure.lines.isNotEmpty) failure.lines,
+        ].join('\n');
+        final saved = await _write(
+          current.copyWith(
+            status: UnitStatus.fixing,
+            handedAt: _now().toUtc(),
+            landFailed: words,
           ),
-        ],
-        landEnds: (units: [current.id!], words: words, failed: true),
-        land: ended,
-      );
-      _open.remove(land.key);
-      _uncount(land.key);
-      _changed(saved);
+          steps: [_stepOf(UnitStepKind.findings, 'ruddr', text: text)],
+          lines: [
+            ?_findingsTo(current, 'ruddr', text),
+            _wakeOf(
+              current,
+              'unit ${current.name} went back to ${current.member}, round '
+              '${current.round}: $why'
+              '${where.isEmpty ? '' : ' · $where'}'
+              '${at > 0 ? '' : stays}'
+              '${at > 0 || failure.tail.isEmpty ? '' : '\n${failure.tail}'}',
+            ),
+          ],
+          // The land's row ends with the first, each of its units keeping
+          // its words, their asks to be woken fired.
+          landEnds: at > 0
+              ? null
+              : (
+                  units: [for (final entry in entries) ?entry.unit],
+                  words: words,
+                  failed: true,
+                ),
+          land: at > 0 ? null : ended,
+        );
+        if (at == 0) {
+          _open.remove(land.key);
+          _uncount(land.key);
+        }
+        _changed(saved);
+      }
+      await _outOfQueue([for (final each in stay) ?each.unit], 'ruddr');
     });
   }
 
@@ -3764,6 +3854,7 @@ final class Units implements OwedLines, TeamUnits {
               : 'its patch doesn\'t apply',
           tail: error.message,
           lines: error.message,
+          patch: error.patch,
         );
       }
       final staged = await landing.stagedFrom(worktree, tip);
@@ -4004,6 +4095,7 @@ final class Units implements OwedLines, TeamUnits {
             : 'its patch doesn\'t apply',
         tail: error.message,
         lines: error.message,
+        patch: error.patch,
       );
     }
     return _saveLand(land.copyWith(tip: now));
@@ -6808,14 +6900,23 @@ final class _LandEnds implements Exception {
 /// A land's check that failed, its patches not applying included, in its
 /// own [words] (S227): [tail], the last lines of what failed, for the
 /// coordinator; [lines], the failing lines, for the findings that give
-/// its unit back; and [log], its log, when it ran.
+/// its unit back; [log], its log, when it ran; and [patch], the first of
+/// its patches that didn't apply after those before it, when one didn't
+/// (S361).
 final class _CheckFails implements Exception {
-  const _CheckFails(this.words, {this.tail = '', this.lines = '', this.log});
+  const _CheckFails(
+    this.words, {
+    this.tail = '',
+    this.lines = '',
+    this.log,
+    this.patch,
+  });
 
   final String words;
   final String tail;
   final String lines;
   final String? log;
+  final String? patch;
 }
 
 /// What a member takes up next ([Units._aheadOf], L254).
