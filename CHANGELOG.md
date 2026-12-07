@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.224.0
+<!-- at 84293102 -->
+
+- feat: Lets an agent whose folder is in no git repository start, open and publish its pages there, with `ruddr page new` and `ruddr page open`, its folder standing for the repository. <!-- 20261206190429-S355.md -->
+
 ## 0.223.0
 <!-- at 60ae7e4e -->
 
