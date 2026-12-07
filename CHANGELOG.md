@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.218.0
+<!-- at 173b86de -->
+
+- feat: Keeps a review's threads open until you resolve them, each showing your note, N more and the newest reply, and a resolved one on its line. <!-- 20261206172923-A235.md -->
+- feat: A coordinator starts a member on a model and effort of its own with `ruddr agent start <role> --model M --effort E`, from its first turn; one its agent lacks is refused before anything starts <!-- 20261206203254-L351.md -->
+
 ## 0.217.0
 <!-- at f6508a92 -->
 
