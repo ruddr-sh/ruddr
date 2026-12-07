@@ -16,7 +16,7 @@ import '../widgets/primary_key.dart';
 import '../widgets/section_label.dart';
 import '../widgets/tip.dart' show keyName;
 import '../widgets/wheel_glide.dart' show GlideScrollView, KeptInSight;
-import 'code_path.dart' show SymbolMark;
+import 'code_path.dart' show FileMark, SymbolMark;
 import 'files_state.dart' show reviewLinesProvider, reviewNamesProvider;
 import 'files_view.dart' show useSettled;
 import 'find_field.dart' show FindField;
@@ -270,7 +270,7 @@ class ReviewGoTo extends HookConsumerWidget {
         final fileEntries = [
           for (final (:path, :marks) in files.take(mostFiles))
             GoToEntry(
-              lead: Glyph(Glyphs.file, size: 14, color: palette.ink3),
+              lead: FileMark(path: path, size: 14),
               name: _nameOf(path),
               marks: marks,
               what: '',

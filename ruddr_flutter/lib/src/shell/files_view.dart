@@ -622,13 +622,15 @@ class _FilesColumn extends HookConsumerWidget {
 }
 
 /// A row of Files' column (`.ct-r.tr`), as a tree's rows stand
-/// ([PathTreeRow]): [glyph], then [label], [detail] muted after it, in from
+/// ([PathTreeRow]): [glyph], or a [file]'s mark ([FileMark]), then
+/// [label], [detail] muted after it, in from
 /// the column's side by [depth] steps, its folders' [lines] through it, on
 /// the hover's ground once [chosen], with a dot at its end when [dot].
 class FilesRow extends StatelessWidget {
   const FilesRow({
     super.key,
-    required this.glyph,
+    this.glyph,
+    this.file,
     required this.label,
     required this.onTap,
     this.detail,
@@ -640,7 +642,10 @@ class FilesRow extends StatelessWidget {
     this.lead,
   });
 
-  final GlyphData glyph;
+  final GlyphData? glyph;
+
+  /// The file it names, whose mark it leads with, in [glyph]'s place.
+  final String? file;
   final String label;
   final String? detail;
   final int depth;
@@ -667,7 +672,10 @@ class FilesRow extends StatelessWidget {
       selected: chosen,
       ground: chosen ? palette.hover : null,
       onTap: onTap,
-      lead: Glyph(glyph, size: phone ? 15 : 13, color: palette.ink3),
+      lead: switch (file) {
+        final file? => FileMark(path: file, size: phone ? 15 : 13),
+        null => Glyph(glyph!, size: phone ? 15 : 13, color: palette.ink3),
+      },
       builder: (context, _) => Row(
         spacing: 6,
         children: [
@@ -774,7 +782,8 @@ class FilesTreeList extends ConsumerWidget {
               ? (place.open.contains(entry.path)
                     ? Glyphs.chevronDown
                     : Glyphs.chevronRight)
-              : Glyphs.file,
+              : null,
+          file: entry.folder ? null : entry.path,
           label: label,
           depth: lines.length,
           lines: lines,
@@ -884,7 +893,7 @@ class _FoundList extends ConsumerWidget {
                 for (final path in found.names)
                   FilesRow(
                     key: ValueKey('name:$path'),
-                    glyph: Glyphs.file,
+                    file: path,
                     label: path.split('/').last,
                     detail: folderOf(path),
                     chosen: path == file,
@@ -898,7 +907,7 @@ class _FoundList extends ConsumerWidget {
                     in byFile.entries) ...[
                   FilesRow(
                     key: ValueKey('in:$path'),
-                    glyph: Glyphs.file,
+                    file: path,
                     label: path.split('/').last,
                     detail: folderOf(path),
                     onTap: () => places.openFile(path),

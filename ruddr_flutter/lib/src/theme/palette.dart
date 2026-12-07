@@ -426,6 +426,8 @@ class CodeInks {
     required this.keptShadow,
     required this.typeMark,
     required this.functionMark,
+    required this.dartMark,
+    required this.yamlMark,
     required this.blame,
   });
 
@@ -458,6 +460,8 @@ class CodeInks {
     keptShadow: Color(0x38191A1E),
     typeMark: Color(0xFFD67E00),
     functionMark: Color(0xFF8F55C8),
+    dartMark: Color(0xFF0175C2),
+    yamlMark: Color(0xFFCB4B16),
     blame: Color(0xFF9C9EAA),
   );
 
@@ -490,6 +494,8 @@ class CodeInks {
     keptShadow: Color(0x99000000),
     typeMark: Color(0xFFEE9D28),
     functionMark: Color(0xFFB180D7),
+    dartMark: Color(0xFF40C4FF),
+    yamlMark: Color(0xFFE37933),
     blame: Color(0xFF6E7280),
   );
 
@@ -567,6 +573,11 @@ class CodeInks {
   final Color typeMark;
   final Color functionMark;
 
+  /// The marks of a Dart file and a YAML one before their names (A243;
+  /// round 4's `--dart` and `--yaml`, its `.lg`).
+  final Color dartMark;
+  final Color yamlMark;
+
   /// The blame at the cursor's line's end (A153; round 4's `--cv-blame`),
   /// past its code, as GitLens's.
   final Color blame;
@@ -608,6 +619,8 @@ class CodeInks {
       keptShadow: mix(keptShadow, other.keptShadow),
       typeMark: mix(typeMark, other.typeMark),
       functionMark: mix(functionMark, other.functionMark),
+      dartMark: mix(dartMark, other.dartMark),
+      yamlMark: mix(yamlMark, other.yamlMark),
       blame: mix(blame, other.blame),
     );
   }

@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import '../model/code_grammar.dart' show grammarOf;
 import '../model/review.dart' show CodeSymbol, siblingsOf;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -84,6 +87,8 @@ class CodePathBar extends StatelessWidget {
             _Segment(
               label: parts.last,
               look: _SegmentLook.file,
+              // Its language's mark, none for a file of no language's.
+              mark: FileMark.kindOf(path) != null ? FileMark(path: path) : null,
               menu: (close) => _EntriesMenu(
                 folder: folderAt(folders.length),
                 file: path,
@@ -260,7 +265,12 @@ class _EntriesMenu extends HookWidget {
         for (final entry in tree.under(shown.value))
           MenuItem(
             label: entry.name,
-            glyph: entry.folder ? Glyphs.folder : Glyphs.file,
+            // A file's language's mark, its room kept for one of none; a
+            // folder's glyph.
+            glyph: entry.folder ? Glyphs.folder : null,
+            lead: entry.folder
+                ? null
+                : (size) => FileMark(path: entry.path, size: size),
             chosen: entry.path == file || file.startsWith('${entry.path}/'),
             onTap: () =>
                 entry.folder ? shown.value = entry.path : onFile(entry.path),
@@ -335,4 +345,115 @@ class _SymbolMarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SymbolMarkPainter oldDelegate) =>
       oldDelegate.type != type || oldDelegate.colour != colour;
+}
+
+/// The languages a file's mark tells (round 4's `.lg`).
+enum FileMarkKind { dart, yaml }
+
+/// A file's mark before its name (A243; round 4's `.lg`): in Code's tree,
+/// the path bar's file and its folders' menus, and Go to's rows. It tells the file's language by
+/// the grammar its colours come from ([grammarOf]): Dart's, a diamond in
+/// Dart's blue, shaded in four quarters; YAML's, a small square in its
+/// orange, Serverpod's protocol files (`.spy.yaml`) being YAML; any
+/// other's, none, its room kept, so that names line up. [size] square.
+class FileMark extends StatelessWidget {
+  const FileMark({super.key, required this.path, this.size = 12});
+
+  final String path;
+  final double size;
+
+  /// The mark of the file at [path]; none for a file of another language,
+  /// or of none.
+  static FileMarkKind? kindOf(String path) => switch (grammarOf(path)) {
+    'dart' => FileMarkKind.dart,
+    'yaml' || 'serverpod' => FileMarkKind.yaml,
+    _ => null,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = kindOf(path);
+    if (kind == null) return SizedBox.square(dimension: size);
+    final inks = Palette.of(context).codeInks;
+    return CustomPaint(
+      size: Size.square(size),
+      painter: FileMarkPainter(
+        kind: kind,
+        colour: switch (kind) {
+          FileMarkKind.dart => inks.dartMark,
+          FileMarkKind.yaml => inks.yamlMark,
+        },
+      ),
+    );
+  }
+}
+
+/// Paints a [FileMark] of [kind] in [colour], as round 4's `.lg` draws it
+/// in its box.
+class FileMarkPainter extends CustomPainter {
+  const FileMarkPainter({required this.kind, required this.colour});
+
+  final FileMarkKind kind;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = size.center(Offset.zero);
+    // Its box's corners, as round 4's 3 of its 12.
+    final corner = size.width * 3 / 12;
+    switch (kind) {
+      case FileMarkKind.yaml:
+        // Four fifths of its box, its corners 2 of its 12.
+        final side = size.width * .8;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: centre, width: side, height: side),
+            Radius.circular(side * 2 / 12),
+          ),
+          Paint()..color = colour,
+        );
+      case FileMarkKind.dart:
+        // Its box turned on its corner, at .82 of it, each quarter from its
+        // middle to a side shaded as the conic gradient from 45° shades
+        // it: the colour, lighter, the colour, darker.
+        final side = size.width * .82;
+        final half = side / 2;
+        canvas
+          ..save()
+          ..translate(centre.dx, centre.dy)
+          ..rotate(math.pi / 4)
+          ..clipRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(center: Offset.zero, width: side, height: side),
+              Radius.circular(corner * .82),
+            ),
+          );
+        final topLeft = Offset(-half, -half);
+        final topRight = Offset(half, -half);
+        final bottomRight = Offset(half, half);
+        final bottomLeft = Offset(-half, half);
+        void quarter(Offset from, Offset to, Color colour) => canvas.drawPath(
+          Path()
+            ..moveTo(0, 0)
+            ..lineTo(from.dx, from.dy)
+            ..lineTo(to.dx, to.dy)
+            ..close(),
+          Paint()
+            ..color = colour
+            ..isAntiAlias = true,
+        );
+        const white = Color(0xFFFFFFFF);
+        const black = Color(0xFF000000);
+        // The colour whole, then its lighter and its darker quarters over
+        // it, so that no seam shows between its own two.
+        canvas.drawPaint(Paint()..color = colour);
+        quarter(bottomRight, bottomLeft, Color.lerp(colour, white, .4)!);
+        quarter(topLeft, topRight, Color.lerp(colour, black, .25)!);
+        canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(FileMarkPainter oldDelegate) =>
+      oldDelegate.kind != kind || oldDelegate.colour != colour;
 }
