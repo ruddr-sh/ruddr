@@ -280,6 +280,15 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.runsOn ||
   ChatItemKind.newVersion ||
   ChatItemKind.threadLine ||
+  // Your housekeeping's lines are the server's records of what it changed
+  // (S358), as a switch's are: the agent's call is the step.
+  ChatItemKind.renamedChat ||
+  ChatItemKind.archivedChat ||
+  ChatItemKind.deletedChat ||
+  ChatItemKind.madeProject ||
+  ChatItemKind.renamedProject ||
+  ChatItemKind.recolouredProject ||
+  ChatItemKind.wroteNote ||
   // A run's rest never comes on a page, which a lead is read from.
   ChatItemKind.runRest ||
   ChatItemKind.unknown => _Step.none,
@@ -586,6 +595,13 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.toAgent ||
   ChatItemKind.madeWorktree ||
   ChatItemKind.freshAgent ||
+  ChatItemKind.renamedChat ||
+  ChatItemKind.archivedChat ||
+  ChatItemKind.deletedChat ||
+  ChatItemKind.madeProject ||
+  ChatItemKind.renamedProject ||
+  ChatItemKind.recolouredProject ||
+  ChatItemKind.wroteNote ||
   ChatItemKind.progressNote => _Drawn.line,
   ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>
     item.stateBlock == null ? _Drawn.none : _Drawn.line,

@@ -207,15 +207,7 @@ final class Pauses {
       for (final chatId in asked)
         if (_runs(chatId)) chatId,
     ];
-    final blocks = [for (final chatId in running) ?blockOf(chatId)];
-    if (blocks.isNotEmpty) {
-      throw AgentException(
-        kind: AgentErrorKind.blocked,
-        message:
-            'nothing paused: answer ${blocks.length > 1 ? 'them' : 'it'} '
-            'first · ${blocks.join(' · ')}',
-      );
-    }
+    refuseBlocked(running);
     final errors = <int, String>{};
     // A member first: its coordinator's own pause, asked with it, waits
     // for it.
@@ -377,11 +369,12 @@ final class Pauses {
   /// [chatId]'s record takes the archived mark, a coordinator's members
   /// first, and each that runs pauses for it, a coordinator once its
   /// members have. One paused or ended already stays so. Completes once
-  /// the marks are kept and the pauses are under way.
+  /// the marks are kept and the pauses are under way: true when chat
+  /// [chatId] took its mark now, false for one archived already (S358).
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `running` for one on its way, which takes no mark yet.
-  Future<void> archive(int chatId) async {
+  Future<bool> archive(int chatId) async {
     final team = await _teamOf(chatId);
     if (agents.refusalOf(chatId, const m.Archive()) case final refused?
         when refused.kind != m.Refusal.shares) {
@@ -396,8 +389,9 @@ final class Pauses {
       for (final each in team)
         if (each != chatId) _ask(each, const m.Archive()),
     ]);
-    await _ask(chatId, const m.Archive());
+    final asked = await _ask(chatId, const m.Archive());
     if (lead) _openStartsOnceStill(chatId);
+    return asked is m.Moved;
   }
 
   /// Reopen (S101; agents.md, Archived chats, Reopen at its foot): chat
@@ -651,13 +645,32 @@ final class Pauses {
   /// Whether [chatId]'s record runs a terminal of its own now.
   bool _runs(int chatId) => agents.recordOf(chatId)?.liveTerminal != null;
 
+  /// Throws [AgentException] `blocked` while the running agent of one of
+  /// [chatIds] is blocked, as [blockOf] names it: what [pauseEach] refuses
+  /// before it pauses anything, which a caller that answers before it
+  /// pauses asks first (S358; ProjectRenames.rename's `underWay`).
+  void refuseBlocked(Iterable<int> chatIds) {
+    final blocks = [
+      for (final chatId in chatIds)
+        if (_runs(chatId)) ?blockOf(chatId),
+    ];
+    if (blocks.isEmpty) return;
+    throw AgentException(
+      kind: AgentErrorKind.blocked,
+      message:
+          'nothing paused: answer ${blocks.length > 1 ? 'them' : 'it'} '
+          'first · ${blocks.join(' · ')}',
+    );
+  }
+
   /// Asks [move] of chat [chatId]'s record; its refusal is the record's
   /// log's, and a failure to store it is logged.
-  Future<void> _ask(int chatId, m.AgentMove move) async {
+  Future<m.Asked?> _ask(int chatId, m.AgentMove move) async {
     try {
-      await agents.ask(chatId, move);
+      return await agents.ask(chatId, move);
     } on Object catch (error) {
       _logLine('could not ask chat $chatId\'s ${move.name}: $error');
+      return null;
     }
   }
 

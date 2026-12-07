@@ -85,6 +85,48 @@ class ProjectsEndpoint extends Endpoint {
   Future<List<ProjectFolder>> folders(Session session) =>
       RuddrServices.found.folders();
 
+  /// `ruddr project new <folder>`, your housekeeping on your ask (S358;
+  /// SPEC §20): the project of [folder], named [name], its folder's when
+  /// blank, as [make] makes it, a folder that isn't there refused. Returns
+  /// the CLI's line, as `project 3 · made`.
+  Future<String> makeByAgent(
+    Session session,
+    String token,
+    String folder,
+    String name,
+  ) => RuddrServices.housekeeping.makeProject(token, folder, name);
+
+  /// `ruddr project rename <project>` (S358): renames [project], by its
+  /// name or its folder, to [name], as [rename] does, answering once the
+  /// rename is under way. Returns the CLI's line, as
+  /// `project 3 · renaming`.
+  Future<String> renameByAgent(
+    Session session,
+    String token,
+    String project,
+    String name,
+  ) => RuddrServices.housekeeping.renameProject(token, project, name);
+
+  /// `ruddr project colour <project> <colour>` (S358): gives [project]
+  /// [colour], `#rrggbb`, as [setColor] does. Returns the CLI's line, as
+  /// `project 3 · recoloured`.
+  Future<String> colourByAgent(
+    Session session,
+    String token,
+    String project,
+    String colour,
+  ) => RuddrServices.housekeeping.colourProject(token, project, colour);
+
+  /// `ruddr project note <project>` (S358): a new note of yours on
+  /// [project] from [markdown], its first line with words its title.
+  /// Returns the CLI's line, as `project 3 · note written`.
+  Future<String> noteByAgent(
+    Session session,
+    String token,
+    String project,
+    String markdown,
+  ) => RuddrServices.housekeeping.writeNote(token, project, markdown);
+
   /// Another folder…'s completion: the folders under what you've typed,
   /// absolute or under `~`, at most a few dozen, hidden ones only once
   /// their dot is typed.

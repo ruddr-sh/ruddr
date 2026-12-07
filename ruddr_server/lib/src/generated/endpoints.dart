@@ -1673,6 +1673,106 @@ class Endpoints extends _is.EndpointDispatch {
                     params['on'],
                   ),
         ),
+        'renameByAgent': _is.MethodConnector(
+          name: 'renameByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'chat': _is.ParameterDescription(
+              name: 'chat',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).renameByAgent(
+                    session,
+                    params['token'],
+                    params['chat'],
+                    params['name'],
+                  ),
+        ),
+        'archiveByAgent': _is.MethodConnector(
+          name: 'archiveByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'chat': _is.ParameterDescription(
+              name: 'chat',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint)
+                  .archiveByAgent(
+                    session,
+                    params['token'],
+                    params['chat'],
+                  ),
+        ),
+        'deleteByAgent': _is.MethodConnector(
+          name: 'deleteByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'chat': _is.ParameterDescription(
+              name: 'chat',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).deleteByAgent(
+                    session,
+                    params['token'],
+                    params['chat'],
+                  ),
+        ),
+        'listByAgent': _is.MethodConnector(
+          name: 'listByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).listByAgent(
+                    session,
+                    params['token'],
+                  ),
+        ),
         'watchList': _is.MethodStreamConnector(
           name: 'watchList',
           params: {},
@@ -4492,6 +4592,130 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
                   .folders(session),
+        ),
+        'makeByAgent': _is.MethodConnector(
+          name: 'makeByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .makeByAgent(
+                    session,
+                    params['token'],
+                    params['folder'],
+                    params['name'],
+                  ),
+        ),
+        'renameByAgent': _is.MethodConnector(
+          name: 'renameByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'project': _is.ParameterDescription(
+              name: 'project',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .renameByAgent(
+                    session,
+                    params['token'],
+                    params['project'],
+                    params['name'],
+                  ),
+        ),
+        'colourByAgent': _is.MethodConnector(
+          name: 'colourByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'project': _is.ParameterDescription(
+              name: 'project',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'colour': _is.ParameterDescription(
+              name: 'colour',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .colourByAgent(
+                    session,
+                    params['token'],
+                    params['project'],
+                    params['colour'],
+                  ),
+        ),
+        'noteByAgent': _is.MethodConnector(
+          name: 'noteByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'project': _is.ParameterDescription(
+              name: 'project',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .noteByAgent(
+                    session,
+                    params['token'],
+                    params['project'],
+                    params['markdown'],
+                  ),
         ),
         'complete': _is.MethodConnector(
           name: 'complete',

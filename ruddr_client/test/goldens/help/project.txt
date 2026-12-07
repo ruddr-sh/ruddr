@@ -1,0 +1,23 @@
+The owner's housekeeping, only when they ask you for it in your chat:
+each change shows in your chat as done on their ask. A project is its
+name, as the rail shows it, or its folder, absolute or under ~.
+Usage:
+  ruddr project new <folder> [<<'MD']
+      Makes the project of the folder, absolute or under ~, as the app's New
+      project does, named as you pipe in, else as its folder. A folder that
+      isn't there is refused: the owner makes one in the app. Prints
+      `project 3 · made`, or `project 3 · there already`.
+  ruddr project rename <project> <<'MD'
+      Renames the project and its folder to the name you pipe in, as the
+      app's Rename does: its agents pause while it moves, yours too at your
+      turn's end, and resume there. Prints `project 3 · renaming` once it's
+      under way, or `project 3 · unchanged` when it has that name.
+  ruddr project colour <project> '<colour>'
+      Gives the project the colour, as '#2f6fcf', in quotes, as a shell
+      reads a word from # on as a comment; its agents' avatars are redrawn
+      in it. Prints `project 3 · recoloured`, or `project 3 · unchanged`
+      when it has that colour.
+  ruddr project note <project> <<'MD'
+      Writes a new note of the owner's on the project: the first line you
+      pipe in is its title, the rest its text. Prints
+      `project 3 · note written`.

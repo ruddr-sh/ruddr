@@ -72,6 +72,10 @@ chats:
   - seen:
   - compact:
   - setAutoCompact:
+  - renameByAgent:
+  - archiveByAgent:
+  - deleteByAgent:
+  - listByAgent:
 decisions:
   - open:
   - ask:
@@ -179,6 +183,10 @@ projects:
   - setColor:
   - rename:
   - folders:
+  - makeByAgent:
+  - renameByAgent:
+  - colourByAgent:
+  - noteByAgent:
   - complete:
 reviews:
   - open:

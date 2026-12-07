@@ -118,7 +118,16 @@ final class ProjectRenames {
   /// everything is taken back and each resumes where it was; unless one
   /// of them is blocked, on an Allow? or its own dialog, or doesn't
   /// pause, and it stays renamed, saying which.
-  Future<ProjectView> rename(int projectId, String name) async {
+  ///
+  /// [underWay] is told once it can no longer be refused before it waits
+  /// or pauses anything, an agent of it blocked then refusing it first,
+  /// its view saying it renames: an agent's call of it answers then
+  /// (S358), as its own agent pauses at its turn's end with the rest.
+  Future<ProjectView> rename(
+    int projectId,
+    String name, {
+    void Function()? underWay,
+  }) async {
     final project = await projects.project(projectId);
     final from = project.folder;
     final named = name.trim();
@@ -144,10 +153,14 @@ final class ProjectRenames {
       // Claude's folder for a new path, taken, refuses it before anything
       // pauses.
       await keeps.plan(from, to, await _foldersOf(project));
+      // An agent of it blocked now refuses it before it says it renames,
+      // as its pause would (S358).
+      pauses.refuseBlocked([for (final chat in _chatsOf(projectId)) chat.id!]);
       await projects.renaming(
         projectId,
         ProjectRenaming(name: named, waiting: false),
       );
+      underWay?.call();
       await _alone(projectId, named, () async {
         // The agents it paused that haven't resumed yet.
         final paused = <int>[];

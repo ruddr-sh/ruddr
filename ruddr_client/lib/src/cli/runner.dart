@@ -6,12 +6,14 @@ import 'package:config/config.dart';
 
 import 'agent.dart';
 import 'arguments.dart';
+import 'chat.dart';
 import 'command.dart';
 import 'decision.dart';
 import 'hook.dart';
 import 'note.dart';
 import 'page.dart';
 import 'pairing.dart';
+import 'project.dart';
 import 'review.dart';
 import 'savings.dart';
 import 'state.dart';
@@ -37,6 +39,8 @@ final class RuddrCommandRunner
       AgentCommand(context),
       WorktreeCommand(context),
       TeamCommand(context),
+      ChatCommand(context),
+      ProjectCommand(context),
       DecisionCommand(context),
       PageCommand(context),
       NoteCommand(context),

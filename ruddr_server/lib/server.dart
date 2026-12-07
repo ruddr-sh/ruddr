@@ -89,6 +89,7 @@ import 'src/roles/roles.dart';
 import 'src/services.dart';
 import 'src/state/state_service.dart';
 import 'src/team/fresh_lines.dart';
+import 'src/team/housekeeping.dart';
 import 'src/team/member_answers.dart';
 import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
@@ -776,6 +777,8 @@ Future<Serverpod> run(List<String> args) async {
       ...agents.pickLinesOf(chatId),
       // Its switches' at a limit (S204).
       ...agents.switchLinesOf(chatId),
+      // Your housekeeping its agent did on your ask (S358).
+      ...agents.houseLinesOf(chatId),
       // Its runs of tries of a lost connection or capacity (S244).
       ...agents.lostConnectionLinesOf(chatId),
       // Its moves onto a newer Claude Code or Codex (S147).
@@ -1101,6 +1104,18 @@ Future<Serverpod> run(List<String> args) async {
     asks: asks,
     wakes: wakes,
     decisions: decisions,
+  );
+  // Your housekeeping, done by an agent on your ask (S358): the app's own
+  // Rename, Archive, Delete, New project, Colour and notes, from its token.
+  RuddrServices.housekeeping = Housekeeping(
+    team: team,
+    agents: agents,
+    pauses: pauses,
+    deletes: RuddrServices.deletes,
+    list: chatList,
+    projects: projects,
+    renames: RuddrServices.renames,
+    log: (message) => stderr.writeln('housekeeping: $message'),
   );
   // Each agent launched before the launch now follows it (§8.6), and so
   // does one whose role's file changed what it leaves out, on Claude or

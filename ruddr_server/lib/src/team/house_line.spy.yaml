@@ -1,0 +1,29 @@
+### A line of your housekeeping (S358; SPEC §20, Your housekeeping, when
+### you ask; design page 46, house a), from the server's records as its
+### pauses' and switches' are: what it changed for an agent's call of
+### `ruddr chat` or `ruddr project`, kept in the calling agent's chat once
+### the change succeeded, never for one refused. Its line reads "Renamed
+### this chat to “Payments” · on your ask".
+class: HouseLine
+serverOnly: true
+table: house_line
+fields:
+  ### The calling agent's chat, whose line it is.
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### When the change succeeded, in UTC.
+  at: DateTime
+  ### What it changed: ChatItemKind.renamedChat to wroteNote.
+  kind: ChatItemKind
+  ### The name the chat or the project showed just before the change, a
+  ### made project's folder as the call named it; null for the caller's
+  ### own chat, and for a chat that showed none.
+  toName: String?
+  ### The chat it changed, the caller's own included; null for a
+  ### project's line.
+  toChatId: int?
+  ### The chat's or the project's new name, the colour, or the note's
+  ### title; null for an archive or a delete.
+  text: String?
+indexes:
+  house_line_chat_idx:
+    fields: chatId

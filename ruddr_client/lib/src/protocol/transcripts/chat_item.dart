@@ -365,11 +365,16 @@ abstract class ChatItem
   /// the member it names as the call typed it (`--name` or the role for a
   /// start; `coordinator` for a member's coordinator). A [held] message's:
   /// the paused member its @ named, resuming for it, which it waits for.
+  /// A line of your housekeeping's (S358; ChatItemKind.renamedChat to
+  /// wroteNote): the name the chat or the project showed just before the
+  /// change, a made project's folder as its call named it; null for the
+  /// caller's own chat, and for a chat that showed none.
   String? toName;
 
   /// The chat of the member [toName] named when the call ran, when the
   /// server can tell: the one that start made, or the one a send reached;
-  /// a [held] message's, the one resuming.
+  /// a [held] message's, the one resuming; a housekeeping line's, the chat
+  /// it changed (S358).
   int? toChatId;
 
   /// A team line's result, the line the agents' CLI printed, when the same

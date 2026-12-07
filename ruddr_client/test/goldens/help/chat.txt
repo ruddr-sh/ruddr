@@ -1,0 +1,23 @@
+The owner's housekeeping, only when they ask you for it in your chat,
+as to clean up the team or past chats: each change shows in your chat
+as done on their ask. A chat is a name in your team or `chat:<n>`, as
+`ruddr chat ls` numbers them; none is your own.
+Usage:
+  ruddr chat ls
+      Lists the chats Ruddr's list holds, archived ones last, a line each:
+      its number, name, project, state, and when it last had something for
+      the owner, as `chat 12 · Payments · ruddr · idle · 2026-12-06 09:14`.
+  ruddr chat rename [<chat>] <<'MD'
+      Names the chat, your own without <chat>, with the name you pipe in, as
+      the app's Rename does; a blank one clears it. Prints
+      `chat 12 · renamed`, or `chat 12 · unchanged` when it had that name.
+  ruddr chat archive [<chat>]
+      Archives the chat, your own without <chat>, as the app's Archive does:
+      a coordinator's members go with it, each pausing at its turn's end.
+      Prints `chat 12 · archived`, or `chat 12 · unchanged` for one archived
+      already.
+  ruddr chat delete <chat>
+      Deletes the chat as the app's Delete does: Ruddr forgets it, a
+      coordinator's members with it, its pages and decisions staying with
+      the project. Never your own chat or your coordinator's: the owner
+      deletes those. Prints `chat 12 · deleted`.

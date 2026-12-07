@@ -31,6 +31,7 @@ import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
 import 'state/state_service.dart';
+import 'team/housekeeping.dart';
 import 'team/member_answers.dart';
 import 'team/team_service.dart';
 import 'files/files_service.dart';
@@ -204,6 +205,16 @@ abstract final class RuddrServices {
       _deletes ?? (throw StateError('delete is not set up'));
 
   static set deletes(ChatDeletes? deletes) => _deletes = deletes;
+
+  static Housekeeping? _housekeeping;
+
+  /// Your housekeeping, done by an agent on your ask (S358). Throws
+  /// [StateError] before `run` set it up.
+  static Housekeeping get housekeeping =>
+      _housekeeping ?? (throw StateError('housekeeping is not set up'));
+
+  static set housekeeping(Housekeeping? housekeeping) =>
+      _housekeeping = housekeeping;
 
   static Picks? _picks;
 

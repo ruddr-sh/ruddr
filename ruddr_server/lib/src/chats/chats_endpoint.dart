@@ -70,4 +70,32 @@ class ChatsEndpoint extends Endpoint {
   /// tokens. The last call wins.
   Future<void> setAutoCompact(Session session, int chatId, bool on) =>
       RuddrServices.agents.setAutoCompact(chatId, on);
+
+  /// `ruddr chat rename [<chat>]`, your housekeeping on your ask (S358;
+  /// SPEC §20): names the chat [chat] reaches for the caller, its own for
+  /// none, [name], as [rename] does. Returns the CLI's line, as
+  /// `chat 12 · renamed`.
+  Future<String> renameByAgent(
+    Session session,
+    String token,
+    String? chat,
+    String name,
+  ) => RuddrServices.housekeeping.renameChat(token, chat, name);
+
+  /// `ruddr chat archive [<chat>]` (S358): archives the chat [chat]
+  /// reaches, as `agents.archive` does. Returns the CLI's line, as
+  /// `chat 12 · archived`.
+  Future<String> archiveByAgent(Session session, String token, String? chat) =>
+      RuddrServices.housekeeping.archiveChat(token, chat);
+
+  /// `ruddr chat delete <chat>` (S358): deletes the chat [chat] reaches,
+  /// as [delete] does, never the caller's own or its coordinator's.
+  /// Returns the CLI's line, as `chat 12 · deleted`.
+  Future<String> deleteByAgent(Session session, String token, String? chat) =>
+      RuddrServices.housekeeping.deleteChat(token, chat);
+
+  /// `ruddr chat ls` (S358): the chats the list holds, archived ones too,
+  /// a line each. Returns the CLI's lines.
+  Future<String> listByAgent(Session session, String token) =>
+      RuddrServices.housekeeping.chats(token);
 }

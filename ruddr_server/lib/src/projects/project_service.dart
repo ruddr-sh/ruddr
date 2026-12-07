@@ -228,11 +228,16 @@ final class ProjectService {
   /// and for a folder it couldn't make, in the system's words, as one in a
   /// folder you can't write in or a file in its way; `notFound` for no
   /// folder there without [makeFolder].
+  ///
+  /// [made] is told when it made a new one, which two calls on one new
+  /// folder can't both be, as each finds the other's (S358's `project
+  /// new`).
   Future<ProjectView> make(
     String folder, {
     required String name,
     String? color,
     bool makeFolder = false,
+    void Function()? made,
   }) => _find(() async {
     await _read.future;
     final colour = color == null ? null : _colorOf(color);
@@ -268,7 +273,9 @@ final class ProjectService {
       }
       _log('made the folder $path for a new project');
     }
+    final before = {for (final project in _projects) project.id};
     final id = await _projectFor(path, name: name, color: colour);
+    if (!before.contains(id)) made?.call();
     return _counted(_project(id!));
   });
 

@@ -1130,25 +1130,10 @@ final class TeamService {
     }
   }
 
-  /// [chat]'s member as `ls` shows it: paused or ended as its record has
-  /// it (S344, S169), or ended once hc says its terminal exited; else hc's
-  /// word on it, starting before its first.
+  /// [chat]'s member as `ls` shows it, its state as [standOf] says.
   Future<TeamMemberView> _viewOf(Chat chat, String name) async {
-    final agent = agents.agentOf(chat.id!);
-    final record = agents.recordOf(chat.id!);
-    final status = agent?.status;
-    final String state;
-    if (record?.stand is Paused) {
-      state = 'paused';
-    } else if (record?.endedAt != null || (agent != null && !agent.live)) {
-      state = 'ended';
-    } else if (status == null) {
-      state = 'starting';
-    } else {
-      state = status.state == AgentState.unknown
-          ? status.word
-          : status.state.name;
-    }
+    final status = agents.agentOf(chat.id!)?.status;
+    final state = standOf(chat);
     return TeamMemberView(
       name: name,
       chatId: chat.id!,
@@ -1158,6 +1143,22 @@ final class TeamService {
       message: state == 'ended' || state == 'paused' ? null : status?.message,
       roleFile: await _roleFileShown(chat),
     );
+  }
+
+  /// How [chat]'s agent stands, as `agent ls` and `chat ls` (S358) say
+  /// it: paused or ended as its record has it (S344, S169), or ended once
+  /// hc says its terminal exited; else hc's word on it, starting before
+  /// its first.
+  String standOf(Chat chat) {
+    final agent = agents.agentOf(chat.id!);
+    final record = agents.recordOf(chat.id!);
+    final status = agent?.status;
+    if (record?.stand is Paused) return 'paused';
+    if (record?.endedAt != null || (agent != null && !agent.live)) {
+      return 'ended';
+    }
+    if (status == null) return 'starting';
+    return status.state == AgentState.unknown ? status.word : status.state.name;
   }
 
   /// [chat]'s role's file as `ruddr agent ls` names it (agents-cli/p1 2),

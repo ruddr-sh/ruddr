@@ -1256,6 +1256,63 @@ class EndpointChats extends _isc.EndpointRef {
       'on': on,
     },
   );
+
+  /// `ruddr chat rename [<chat>]`, your housekeeping on your ask (S358;
+  /// SPEC §20): names the chat [chat] reaches for the caller, its own for
+  /// none, [name], as [rename] does. Returns the CLI's line, as
+  /// `chat 12 · renamed`.
+  _ida.Future<String> renameByAgent(
+    String token,
+    String? chat,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'chats',
+    'renameByAgent',
+    {
+      'token': token,
+      'chat': chat,
+      'name': name,
+    },
+  );
+
+  /// `ruddr chat archive [<chat>]` (S358): archives the chat [chat]
+  /// reaches, as `agents.archive` does. Returns the CLI's line, as
+  /// `chat 12 · archived`.
+  _ida.Future<String> archiveByAgent(
+    String token,
+    String? chat,
+  ) => caller.callServerEndpoint<String>(
+    'chats',
+    'archiveByAgent',
+    {
+      'token': token,
+      'chat': chat,
+    },
+  );
+
+  /// `ruddr chat delete <chat>` (S358): deletes the chat [chat] reaches,
+  /// as [delete] does, never the caller's own or its coordinator's.
+  /// Returns the CLI's line, as `chat 12 · deleted`.
+  _ida.Future<String> deleteByAgent(
+    String token,
+    String? chat,
+  ) => caller.callServerEndpoint<String>(
+    'chats',
+    'deleteByAgent',
+    {
+      'token': token,
+      'chat': chat,
+    },
+  );
+
+  /// `ruddr chat ls` (S358): the chats the list holds, archived ones too,
+  /// a line each. Returns the CLI's lines.
+  _ida.Future<String> listByAgent(String token) =>
+      caller.callServerEndpoint<String>(
+        'chats',
+        'listByAgent',
+        {'token': token},
+      );
 }
 
 /// The decisions (SPEC §25; decisions.md): the agents' CLI opens, patches,
@@ -3035,6 +3092,76 @@ class EndpointProjects extends _isc.EndpointRef {
         'folders',
         {},
       );
+
+  /// `ruddr project new <folder>`, your housekeeping on your ask (S358;
+  /// SPEC §20): the project of [folder], named [name], its folder's when
+  /// blank, as [make] makes it, a folder that isn't there refused. Returns
+  /// the CLI's line, as `project 3 · made`.
+  _ida.Future<String> makeByAgent(
+    String token,
+    String folder,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'makeByAgent',
+    {
+      'token': token,
+      'folder': folder,
+      'name': name,
+    },
+  );
+
+  /// `ruddr project rename <project>` (S358): renames [project], by its
+  /// name or its folder, to [name], as [rename] does, answering once the
+  /// rename is under way. Returns the CLI's line, as
+  /// `project 3 · renaming`.
+  _ida.Future<String> renameByAgent(
+    String token,
+    String project,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'renameByAgent',
+    {
+      'token': token,
+      'project': project,
+      'name': name,
+    },
+  );
+
+  /// `ruddr project colour <project> <colour>` (S358): gives [project]
+  /// [colour], `#rrggbb`, as [setColor] does. Returns the CLI's line, as
+  /// `project 3 · recoloured`.
+  _ida.Future<String> colourByAgent(
+    String token,
+    String project,
+    String colour,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'colourByAgent',
+    {
+      'token': token,
+      'project': project,
+      'colour': colour,
+    },
+  );
+
+  /// `ruddr project note <project>` (S358): a new note of yours on
+  /// [project] from [markdown], its first line with words its title.
+  /// Returns the CLI's line, as `project 3 · note written`.
+  _ida.Future<String> noteByAgent(
+    String token,
+    String project,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'noteByAgent',
+    {
+      'token': token,
+      'project': project,
+      'markdown': markdown,
+    },
+  );
 
   /// Another folder…'s completion: the folders under what you've typed,
   /// absolute or under `~`, at most a few dozen, hidden ones only once

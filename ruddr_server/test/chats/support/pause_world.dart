@@ -210,6 +210,8 @@ final class PauseWorld {
         ...agents.freshLinesOf(chatId),
         ...agents.pickLinesOf(chatId),
         ...agents.moveLinesOf(chatId),
+        // Your housekeeping's, as the server's (S358).
+        ...agents.houseLinesOf(chatId),
         ...await recordedLines?.call(chatId) ?? <ChatItem>[],
       ],
       // Only a message Ruddr typed shows queued as yours (S220).

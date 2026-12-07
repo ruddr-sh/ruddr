@@ -24,7 +24,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227), a kit\'s page (S208) and a review\'s open (L341).',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227), a kit\'s page (S208), a review\'s open (L341) and your housekeeping\'s groups (S358).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -41,6 +41,8 @@ void main() {
             'page open',
             'page new',
             'review open',
+            'chat ls',
+            'project new',
           });
         },
       );
@@ -99,6 +101,20 @@ void main() {
               contains(
                 'When the owner asks to see a change, open its review.',
               ),
+            ),
+          );
+        },
+      );
+
+      test(
+        'then your housekeeping\'s calls are for when you ask for it (S358).',
+        () {
+          expect(
+            skill,
+            contains(
+              '- The owner\'s housekeeping, only when they ask for it: '
+              '`ruddr chat ls`, `rename`, `archive`,\n  `delete`; '
+              '`ruddr project new`, `rename`, `colour`, `note`.',
             ),
           );
         },
@@ -167,9 +183,12 @@ void main() {
         expect(skill.trimRight(), endsWith('Anything else: `ruddr --help`.'));
       });
 
-      test('then it stays a core, under 4.5 KB (L227).', () {
-        expect(utf8.encode(skill).length, lessThan(4608));
-      });
+      test(
+        'then it stays a core, under 5 KB with your housekeeping (L227, S358).',
+        () {
+          expect(utf8.encode(skill).length, lessThan(5120));
+        },
+      );
     });
   });
 

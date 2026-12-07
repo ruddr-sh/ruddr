@@ -397,6 +397,10 @@ final class AgentService {
   /// and the subscriptions it went on with.
   final _switches = <int, List<ChatSwitch>>{};
 
+  /// Each chat's lines of your housekeeping its agent did on your ask
+  /// (S358), oldest first.
+  final _houseLines = <int, List<HouseLine>>{};
+
   /// Each chat's runs of tries of a lost connection or capacity (S244),
   /// oldest first, the one Ruddr still tries last: as they are now, each
   /// written after ([_lostConnectionWrites]).
@@ -773,6 +777,12 @@ final class AgentService {
       );
       for (final each in switches) {
         (_switches[each.chatId] ??= []).add(each);
+      }
+      final houseLines = await withSession(
+        (session) => HouseLine.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final each in houseLines) {
+        (_houseLines[each.chatId] ??= []).add(each);
       }
       final lostConnections = await withSession(
         (session) => ChatLostConnection.db.find(session, orderBy: (t) => t.id),
@@ -3308,10 +3318,15 @@ final class AgentService {
   /// and the agent's latest title shows again. Its whitespace runs become
   /// one space, trimmed at both ends. The last call wins, from any device:
   /// a chat's renames are written one at a time, in the order they came.
+  /// Completes with the name it had as this rename wrote, and the name it
+  /// took, each null for none (S358).
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
-  Future<void> rename(int chatId, String? name) async {
+  Future<({String? was, String? took})> rename(
+    int chatId,
+    String? name,
+  ) async {
     if (!_isLoaded) await loaded;
     if (!_chats.containsKey(chatId)) {
       throw AgentException(
@@ -3322,9 +3337,11 @@ final class AgentService {
     final cleaned = name?.trim().replaceAll(RegExp(r'\s+'), ' ');
     final chosen = cleaned == null || cleaned.isEmpty ? null : cleaned;
     final previous = _renames[chatId] ?? Future<void>.value();
+    String? was;
     final renamed = previous.then((_) async {
       final chat = _chats[chatId];
       if (chat == null) return;
+      was = chat.name;
       await withSession(
         (db) => Chat.db.updateRow(
           db,
@@ -3347,7 +3364,8 @@ final class AgentService {
         if (identical(_renames[chatId], tracked)) _renames.remove(chatId);
       }),
     );
-    return renamed;
+    await renamed;
+    return (was: was, took: chosen);
   }
 
   /// Gives chat [chatId] [role] after it's made (S133; SPEC §19), or no
@@ -7757,6 +7775,7 @@ final class AgentService {
       _pauses.remove(chatId);
       _picks.remove(chatId);
       _switches.remove(chatId);
+      _houseLines.remove(chatId);
       _lostConnections.remove(chatId);
       _turnsInRun.remove(chatId);
       unawaited(_lostConnectionWrites.remove(chatId));
@@ -7858,6 +7877,12 @@ final class AgentService {
           transaction: tx,
         );
         await ChatFresh.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        // Your housekeeping its agent did (S358).
+        await HouseLine.db.deleteWhere(
           db,
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
@@ -9052,6 +9077,72 @@ final class AgentService {
   List<ChatItem> switchLinesOf(int chatId) => [
     for (final each in _switches[chatId] ?? const <ChatSwitch>[])
       _switchLine(each),
+  ];
+
+  /// Keeps a line of your housekeeping (S358): what [kind] changed for chat
+  /// [chatId]'s agent's call, now, once it succeeded, its line told to its
+  /// watchers as a switch's is. [toName] is the name the chat or project
+  /// showed just before, a made project's folder, null for its own chat;
+  /// [toChatId] the chat it changed; [text] the new name, the colour or
+  /// the note's title. One
+  /// the database refuses is logged, and the change stands without it.
+  Future<void> keepHouseLine(
+    int chatId,
+    ChatItemKind kind, {
+    String? toName,
+    int? toChatId,
+    String? text,
+  }) async {
+    // A chat deleted keeps none (§19, Delete).
+    if (!_chats.containsKey(chatId)) return;
+    final HouseLine kept;
+    try {
+      kept = await withSession(
+        (db) => HouseLine.db.insertRow(
+          db,
+          HouseLine(
+            chatId: chatId,
+            at: _now().toUtc(),
+            kind: kind,
+            toName: toName,
+            toChatId: toChatId,
+            text: text,
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not record chat $chatId\'s housekeeping line: $error');
+      return;
+    }
+    // A chat deleted meanwhile keeps none.
+    if (!_chats.containsKey(chatId)) {
+      await withSession((db) => HouseLine.db.deleteRow(db, kept));
+      return;
+    }
+    (_houseLines[chatId] ??= []).add(kept);
+    if (!_liveLines.isClosed) {
+      _liveLines.add((chatId: chatId, line: _houseLine(kept)));
+    }
+  }
+
+  /// [record]'s line in its chat (S358), `house:<id>`.
+  static ChatItem _houseLine(HouseLine record) => ChatItem(
+    id: 'house:${record.id}',
+    kind: record.kind,
+    toName: record.toName,
+    toChatId: record.toChatId,
+    text: record.text,
+    truncated: false,
+    running: false,
+    queued: false,
+    at: record.at,
+  );
+
+  /// The lines of your housekeeping [chatId]'s agent did on your ask
+  /// (S358), oldest first.
+  List<ChatItem> houseLinesOf(int chatId) => [
+    for (final each in _houseLines[chatId] ?? const <HouseLine>[])
+      _houseLine(each),
   ];
 
   /// The lines of [chatId]'s runs of tries of a lost connection or

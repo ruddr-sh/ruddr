@@ -329,6 +329,7 @@ import 'state/state_open.dart' as _im4r3kpx;
 import 'state/state_seen.dart' as _irrpryll;
 import 'state/state_unit.dart' as _i87ijajv;
 import 'state/state_wait.dart' as _iwhaw9mb;
+import 'team/house_line.dart' as _ik0xk59v;
 import 'team/member_ask.dart' as _iijholvw;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
@@ -644,6 +645,7 @@ export 'state/state_open.dart';
 export 'state/state_seen.dart';
 export 'state/state_unit.dart';
 export 'state/state_wait.dart';
+export 'team/house_line.dart';
 export 'team/member_ask.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
@@ -973,6 +975,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_irrpryll.StateSeen>,
           _is.getType<_i87ijajv.StateUnit>,
           _is.getType<_iwhaw9mb.StateWait>,
+          _is.getType<_ik0xk59v.HouseLine>,
           _is.getType<_iijholvw.MemberAsk>,
           _is.getType<_i6x84fa7.TeamMember>,
           _is.getType<_iz3ib3zs.TeamMemberView>,
@@ -1288,6 +1291,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_irrpryll.StateSeen?>,
           _is.getType<_i87ijajv.StateUnit?>,
           _is.getType<_iwhaw9mb.StateWait?>,
+          _is.getType<_ik0xk59v.HouseLine?>,
           _is.getType<_iijholvw.MemberAsk?>,
           _is.getType<_i6x84fa7.TeamMember?>,
           _is.getType<_iz3ib3zs.TeamMemberView?>,
@@ -1772,6 +1776,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'StateSeen',
           'StateUnit',
           'StateWait',
+          'HouseLine',
           'MemberAsk',
           'TeamMember',
           'TeamMemberView',
@@ -3712,6 +3717,85 @@ class Protocol extends _is.DatabaseSerializationManager
       indexes: [
         _isp.IndexDefinition(
           indexName: 'held_message_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'house_line',
+      dartName: 'HouseLine',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:ChatItemKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toName',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'text',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'house_line_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'house_line_chat_idx',
           tableSpace: null,
           elements: [
             _isp.IndexElementDefinition(
@@ -7461,6 +7545,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iwhaw9mb.StateWait) {
       return _iwhaw9mb.StateWait.fromJson(data) as T;
     }
+    if (t == _ik0xk59v.HouseLine) {
+      return _ik0xk59v.HouseLine.fromJson(data) as T;
+    }
     if (t == _iijholvw.MemberAsk) {
       return _iijholvw.MemberAsk.fromJson(data) as T;
     }
@@ -8531,6 +8618,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iwhaw9mb.StateWait?>()) {
       return (data != null ? _iwhaw9mb.StateWait.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ik0xk59v.HouseLine?>()) {
+      return (data != null ? _ik0xk59v.HouseLine.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iijholvw.MemberAsk?>()) {
       return (data != null ? _iijholvw.MemberAsk.fromJson(data) : null) as T;
@@ -10060,6 +10150,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _irrpryll.StateSeen => 'StateSeen',
       _i87ijajv.StateUnit => 'StateUnit',
       _iwhaw9mb.StateWait => 'StateWait',
+      _ik0xk59v.HouseLine => 'HouseLine',
       _iijholvw.MemberAsk => 'MemberAsk',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
@@ -10664,6 +10755,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateUnit';
       case _iwhaw9mb.StateWait():
         return 'StateWait';
+      case _ik0xk59v.HouseLine():
+        return 'HouseLine';
       case _iijholvw.MemberAsk():
         return 'MemberAsk';
       case _i6x84fa7.TeamMember():
@@ -11583,6 +11676,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'StateWait') {
       return deserialize<_iwhaw9mb.StateWait>(data['data']);
     }
+    if (dataClassName == 'HouseLine') {
+      return deserialize<_ik0xk59v.HouseLine>(data['data']);
+    }
     if (dataClassName == 'MemberAsk') {
       return deserialize<_iijholvw.MemberAsk>(data['data']);
     }
@@ -11797,6 +11893,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _im4r3kpx.StateOpen.t;
       case _irrpryll.StateSeen:
         return _irrpryll.StateSeen.t;
+      case _ik0xk59v.HouseLine:
+        return _ik0xk59v.HouseLine.t;
       case _iijholvw.MemberAsk:
         return _iijholvw.MemberAsk.t;
       case _i57mmuz2.ChatThread:

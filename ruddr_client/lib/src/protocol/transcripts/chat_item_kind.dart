@@ -45,6 +45,45 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// fresh"): toName and toChatId, no text.
   freshAgent,
 
+  /// Your housekeeping, done on your ask (S358; SPEC §20, Your
+  /// housekeeping, when you ask; design page 46, house a): what the
+  /// server changed for an agent's call of `ruddr chat` or `ruddr
+  /// project`, from its records ([HouseLine]), not the transcript, at
+  /// `at`, in the calling agent's chat, once the change succeeded; none
+  /// for one refused. The agent's call stays its tool call. A chat's
+  /// rename ("Renamed this chat to “Payments” · on your ask"): the name
+  /// the chat showed on the list just before in toName, a member's name
+  /// in its team for a member, else yours for it, else its agent's title,
+  /// else null, and null for the caller's own;
+  /// the chat it renamed in toChatId, the caller's own included; the name
+  /// in text, empty for one cleared.
+  renamedChat,
+
+  /// A chat's archive: toName and toChatId as a rename's, the name it had,
+  /// no text.
+  archivedChat,
+
+  /// A chat's delete: toName and toChatId as a rename's, the name it had,
+  /// no text.
+  deletedChat,
+
+  /// A project made: its folder as the call named it in toName, as it had
+  /// no name before, and the name piped in, empty for its folder's, in
+  /// text.
+  madeProject,
+
+  /// A project's rename: the project's name as Projects showed it just
+  /// before in toName, and its new name in text.
+  renamedProject,
+
+  /// A project's colour: the project's name as a rename's, and its
+  /// colour, `#rrggbb`, in text.
+  recolouredProject,
+
+  /// A note written on a project: the project's name as a rename's, and
+  /// the note's title, its first line, in text.
+  wroteNote,
+
   /// An agent's pause and its resume (SPEC §21), at `at`, from the
   /// server's records, not the transcript: in its own chat with nothing
   /// more; in its coordinator's ("Paused reviewer") with the member's name
@@ -214,6 +253,20 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.madeWorktree;
       case 'freshAgent':
         return ChatItemKind.freshAgent;
+      case 'renamedChat':
+        return ChatItemKind.renamedChat;
+      case 'archivedChat':
+        return ChatItemKind.archivedChat;
+      case 'deletedChat':
+        return ChatItemKind.deletedChat;
+      case 'madeProject':
+        return ChatItemKind.madeProject;
+      case 'renamedProject':
+        return ChatItemKind.renamedProject;
+      case 'recolouredProject':
+        return ChatItemKind.recolouredProject;
+      case 'wroteNote':
+        return ChatItemKind.wroteNote;
       case 'paused':
         return ChatItemKind.paused;
       case 'resumed':

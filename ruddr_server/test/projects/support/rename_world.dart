@@ -61,12 +61,15 @@ final class RenameWorld {
   /// Starts the services, with project [name] made of its folder, `name`
   /// in the scratch parent, before any chat runs there; [roles] are the
   /// roles a team starts members in, and [sessionWithin] how long after
-  /// its terminal started an agent may report its session.
+  /// its terminal started an agent may report its session. With
+  /// [decisions], the chats' world runs the decisions' service, which a
+  /// chat's delete needs (PauseWorld.start).
   static Future<RenameWorld> start(
     TestSessionBuilder builder, {
     required String name,
     Roles? roles,
     Duration sessionWithin = const Duration(minutes: 1),
+    bool decisions = false,
   }) async {
     final scratch = await Directory('/dev/shm').createTemp('rename.');
     addTearDown(() => scratch.delete(recursive: true));
@@ -101,6 +104,7 @@ final class RenameWorld {
       outside: outside,
       roles: roles,
       sessionWithin: sessionWithin,
+      decisions: decisions,
     );
     chats.terminals.outside = outside;
     // The chats' threads, whose Files' notes move with a rename (S132).

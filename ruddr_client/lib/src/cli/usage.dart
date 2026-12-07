@@ -107,6 +107,15 @@ const groupIntros = {
       'the owner from the start, or open it alone with `decision open --at`.\n'
       'In a folder in no repository, as a chat\'s in no project, your folder\n'
       'stands for your repository.',
+  'chat':
+      'The owner\'s housekeeping, only when they ask you for it in your chat,\n'
+      'as to clean up the team or past chats: each change shows in your chat\n'
+      'as done on their ask. A chat is a name in your team or `chat:<n>`, as\n'
+      '`$cliName chat ls` numbers them; none is your own.',
+  'project':
+      'The owner\'s housekeeping, only when they ask you for it in your chat:\n'
+      'each change shows in your chat as done on their ask. A project is its\n'
+      'name, as the rail shows it, or its folder, absolute or under ~.',
   'note':
       'The owner\'s notes on your pages, reviews and decisions, and yours on\n'
       'your reviews, each by its topic and number, as design/n3.',
@@ -364,6 +373,66 @@ const commandHelps = [
       Members alone are counted: a light unit's gate is the
       coordinator's, not counted. Findings from before they carried a
       kind count as none.''',
+  ),
+  CommandHelp('chat', 'ls', 'Lists the chats, archived ones too.', '''
+  $cliName chat ls
+      Lists the chats Ruddr's list holds, archived ones last, a line each:
+      its number, name, project, state, and when it last had something for
+      the owner, as `chat 12 · Payments · ruddr · idle · 2026-12-06 09:14`.'''),
+  CommandHelp('chat', 'rename', 'Renames a chat, on the owner\'s ask.', '''
+  $cliName chat rename [<chat>] <<'MD'
+      Names the chat, your own without <chat>, with the name you pipe in, as
+      the app's Rename does; a blank one clears it. Prints
+      `chat 12 · renamed`, or `chat 12 · unchanged` when it had that name.'''),
+  CommandHelp('chat', 'archive', 'Archives a chat, on the owner\'s ask.', '''
+  $cliName chat archive [<chat>]
+      Archives the chat, your own without <chat>, as the app's Archive does:
+      a coordinator's members go with it, each pausing at its turn's end.
+      Prints `chat 12 · archived`, or `chat 12 · unchanged` for one archived
+      already.'''),
+  CommandHelp('chat', 'delete', 'Deletes a chat, on the owner\'s ask.', '''
+  $cliName chat delete <chat>
+      Deletes the chat as the app's Delete does: Ruddr forgets it, a
+      coordinator's members with it, its pages and decisions staying with
+      the project. Never your own chat or your coordinator's: the owner
+      deletes those. Prints `chat 12 · deleted`.'''),
+  CommandHelp('project', 'new', 'Makes a project, on the owner\'s ask.', '''
+  $cliName project new <folder> [<<'MD']
+      Makes the project of the folder, absolute or under ~, as the app's New
+      project does, named as you pipe in, else as its folder. A folder that
+      isn't there is refused: the owner makes one in the app. Prints
+      `project 3 · made`, or `project 3 · there already`.'''),
+  CommandHelp(
+    'project',
+    'rename',
+    'Renames a project, on the owner\'s ask.',
+    '''
+  $cliName project rename <project> <<'MD'
+      Renames the project and its folder to the name you pipe in, as the
+      app's Rename does: its agents pause while it moves, yours too at your
+      turn's end, and resume there. Prints `project 3 · renaming` once it's
+      under way, or `project 3 · unchanged` when it has that name.''',
+  ),
+  CommandHelp(
+    'project',
+    'colour',
+    'Recolours a project, on the owner\'s ask.',
+    '''
+  $cliName project colour <project> '<colour>'
+      Gives the project the colour, as '#2f6fcf', in quotes, as a shell
+      reads a word from # on as a comment; its agents' avatars are redrawn
+      in it. Prints `project 3 · recoloured`, or `project 3 · unchanged`
+      when it has that colour.''',
+  ),
+  CommandHelp(
+    'project',
+    'note',
+    'Writes a note on a project, on the owner\'s ask.',
+    '''
+  $cliName project note <project> <<'MD'
+      Writes a new note of the owner's on the project: the first line you
+      pipe in is its title, the rest its text. Prints
+      `project 3 · note written`.''',
   ),
   CommandHelp(
     'unit',

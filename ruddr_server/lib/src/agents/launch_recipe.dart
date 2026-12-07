@@ -289,8 +289,12 @@ final class LaunchRecipe {
   /// message alone, never after words (L340), which changes neither kind's
   /// latest either, as 33's; 35 Antigravity's rules' folder (S337), which
   /// its launch adds with `--add-dir` in place of its role and the skills
-  /// typed as its first message, which changes Antigravity's launch alone.
-  static const version = 35;
+  /// typed as its first message, which changes Antigravity's launch alone;
+  /// 36 your housekeeping in the CLI's skill (S358; agents-cli/p2 A),
+  /// `ruddr chat` and `ruddr project` when you ask, which changes neither
+  /// kind's latest, as 33's: a running Claude loads the skill's new text
+  /// as it idles, and Codex's taught copy follows its hash.
+  static const version = 36;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
