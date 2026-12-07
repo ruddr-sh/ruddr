@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.227.0
+<!-- at e3319cde -->
+
+- feat: Lets an agent tidy your chats and projects when you ask it, with `ruddr chat ls`, `rename`, `archive` and `delete`, and `ruddr project new`, `rename`, `colour` and `note`, each change shown in its chat as done on your ask. <!-- 20261206163927-S358.md -->
+- feat: Shows each change an agent makes to your chats and projects on your ask as a line in its chat, such as "Renamed this chat to “Payments” · on your ask". <!-- 20261207000907-A237.md -->
+
 ## 0.226.0
 <!-- at 32bb8d72 -->
 
