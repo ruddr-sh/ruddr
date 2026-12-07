@@ -702,6 +702,12 @@ class AgentContext {
   int get hashCode => Object.hash(tokens, window);
 }
 
+/// A chat's name as the list shows it: a member by its name in its team,
+/// [member], never by its first prompt or its transcript's title, which
+/// name nothing in the app (L232); else its [title]; else New chat.
+String chatNameOf({String? member, String? title}) =>
+    member ?? title ?? 'New chat';
+
 /// The project a folder holds: this round, its repository's name.
 String projectOf(String folder) =>
     folder.split('/').where((part) => part.isNotEmpty).lastOrNull ?? folder;

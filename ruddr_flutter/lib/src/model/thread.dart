@@ -1067,6 +1067,63 @@ final class StateChange extends ThreadItem {
   final bool dropped;
 }
 
+/// A change of your housekeeping the agent made on your ask (SPEC §20,
+/// *Your housekeeping, when you ask*; design page 46, house a), from the
+/// server's records of what it changed (S358), drawn as one information
+/// line of its run, as a team line or a change to the chat's state is.
+final class HouseChange extends ThreadItem {
+  const HouseChange({
+    required super.id,
+    required super.at,
+    super.runId,
+    super.runAt,
+    required this.kind,
+    required this.text,
+    this.toName,
+    this.toChat,
+  });
+
+  final HouseKind kind;
+
+  /// The chat's or the project's name, as the app showed it just before the
+  /// change; a made project's folder. Null for the chat's own.
+  final String? toName;
+
+  /// The chat it changed, the chat's own included.
+  final ChatId? toChat;
+
+  /// A chat's or a project's new name, a made project's name, empty for
+  /// its folder's; a project's colour, `#rrggbb`; a note's title; empty for
+  /// an archive or a delete.
+  final String text;
+}
+
+/// What an agent changed on your ask (SPEC §20): the app's own Rename,
+/// Archive and Delete of a chat, and New project, a project's Rename…,
+/// Colour… and a note on it.
+enum HouseKind {
+  /// `ruddr chat rename`.
+  renamedChat,
+
+  /// `ruddr chat archive`.
+  archivedChat,
+
+  /// `ruddr chat delete`.
+  deletedChat,
+
+  /// `ruddr project new`.
+  madeProject,
+
+  /// `ruddr project rename`.
+  renamedProject,
+
+  /// `ruddr project colour`.
+  recolouredProject,
+
+  /// `ruddr project note`.
+  wroteNote,
+}
+
 /// What a chat's thread gains and loses at once (SPEC §12.4).
 @immutable
 class ThreadChange {
@@ -1823,7 +1880,13 @@ List<ThreadEntry> entriesOf(
         }
         turnEnded = false;
         addLine(item);
-      case Notice() || TooLarge() || DecisionLine() || PageLine():
+      // A change the agent made on your ask is a line of its run, from the
+      // server's records, which neither starts a turn nor goes on with one.
+      case Notice() ||
+          TooLarge() ||
+          DecisionLine() ||
+          PageLine() ||
+          HouseChange():
         addLine(item);
       // A run's rest (A170): its lines, and the turns standing after them
       // as it says.
@@ -1900,18 +1963,22 @@ int leadPast(List<ThreadItem> items, Set<String> untold) => untold.isEmpty
 /// Whether [item] waits at the thread's foot whatever turn it is in: your
 /// message queued, kept or on its way, or a card that waits for you.
 /// The ids of the calls running at the foot of [items], after their latest
-/// step that is no call, past what waits at the foot.
+/// step that is no call, past what waits at the foot and the changes the
+/// server recorded on your ask while they ran ([HouseChange]).
 Set<String> _runningAtFoot(List<ThreadItem> items) => {
   for (final item
       in items.reversed
           .where((item) => !_waitsAtFoot(item))
-          .takeWhile((item) => item is ToolCall))
+          .takeWhile((item) => item is ToolCall || item is HouseChange))
     if (item case ToolCall(running: true, :final id)) id,
 };
 
 /// Whether [item] is no step of its agent's ([ToolCall.noStep]; S321): a
-/// poll, or a record that landed after its call's output.
-bool _noStep(ThreadItem item) => item is ToolCall && item.noStep;
+/// poll, a record that landed after its call's output, or a change the
+/// server recorded on your ask, which lands while the call that asked for
+/// it runs (S358).
+bool _noStep(ThreadItem item) =>
+    item is HouseChange || (item is ToolCall && item.noStep);
 
 bool _waitsAtFoot(ThreadItem item) => switch (item) {
   YourMessage(:final queued, :final sending) => queued || sending != null,

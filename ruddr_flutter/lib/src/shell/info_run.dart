@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/wire.dart' show colourOfHex;
 import '../model/chat.dart';
 import '../model/machine.dart' show UsageWindowKind;
 import '../model/state.dart';
@@ -27,6 +28,7 @@ import '../widgets/touch_target.dart';
 import 'chat_models.dart';
 import 'decision_card.dart';
 import 'page_card.dart';
+import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
 import 'interrupted.dart' show limitWaitSays;
 import 'message_text.dart';
@@ -622,6 +624,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       FromAgent() => _fromLine(item),
       AgentMessage() => _wordsLine(item),
       TeamCall() => _teamLine(item),
+      HouseChange() => _houseLine(item),
       DecisionLine() => DecisionLineView(
         line: item,
         chat: widget.chat.id,
@@ -887,6 +890,55 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     );
   }
 
+  /// [item]'s line (SPEC §20, *Your housekeeping, when you ask*; design
+  /// page 46, house a): the icon of the app's own way to make that change,
+  /// what the agent changed, "this chat" for its own, else the chat or the
+  /// project by the name it had, a chat with none by the list's own name
+  /// for it, then that it did so on your ask. A made project with no name
+  /// piped in takes its folder's ([projectOf]). A colour leads with its
+  /// swatch, as Colour… does. A resting line has its chevron in the icon's
+  /// place, and the live line its words alone (L94).
+  Widget _houseLine(HouseChange item) {
+    final HouseChange(:text, :toName, :toChat) = item;
+    final own = toChat == null ? toName == null : toChat == widget.chat.id;
+    final chat = own ? 'this chat' : '“${chatNameOf(title: toName)}”';
+    final project = toName ?? '';
+    final colour = item.kind == HouseKind.recolouredProject
+        ? colourOfHex(text)
+        : null;
+    final lead = !widget.resting && !widget.live;
+    return InfoLineRow(
+      glyph: widget.resting
+          ? Glyphs.chevronRight
+          : !lead
+          ? null
+          : switch (item.kind) {
+              HouseKind.renamedChat ||
+              HouseKind.renamedProject => Glyphs.rename,
+              HouseKind.archivedChat => Glyphs.archive,
+              HouseKind.deletedChat => Glyphs.trash,
+              HouseKind.madeProject => Glyphs.plus,
+              HouseKind.wroteNote => Glyphs.note,
+              HouseKind.recolouredProject => null,
+            },
+      face: switch (colour) {
+        final colour? when lead => ProjectSwatch(colour: colour, size: 14),
+        _ => null,
+      },
+      what: switch (item.kind) {
+        HouseKind.renamedChat => 'Renamed $chat to “$text”',
+        HouseKind.archivedChat => 'Archived $chat',
+        HouseKind.deletedChat => 'Deleted $chat',
+        HouseKind.madeProject =>
+          'Made project “${text.isEmpty ? projectOf(project) : text}”',
+        HouseKind.renamedProject => 'Renamed project $project to “$text”',
+        HouseKind.recolouredProject => 'Recoloured project $project',
+        HouseKind.wroteNote => 'Wrote “$text” in $project\'s notes',
+      },
+      detail: const InfoDetail.plain('· on your ask'),
+    );
+  }
+
   static GlyphData _glyphOf(ThreadItem item) => switch (item) {
     // Ruddr's resume, the first line of the work it starts (A165).
     Notice(resume: true) => Glyphs.goOn,
@@ -910,6 +962,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     FromAgent(:final name, :final terminal) => 'From ${name ?? terminal}',
     // [_teamLine] draws its line, by the member as its team names it.
     TeamCall() => '',
+    // [_houseLine] draws its line, "this chat" for its own.
+    HouseChange() => '',
     YourMessage(:final text) || AgentMessage(:final text) => text,
     // Never in a run: each is a piece of its own.
     Asked() => 'Allow? sent to you',

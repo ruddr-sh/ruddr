@@ -83,9 +83,7 @@ Chat chatOf(
   };
   return Chat(
     id: ChatId(row.chatId),
-    // A member by its name in its team, never by its first prompt or its
-    // transcript's title, which name nothing in the app (L232).
-    name: row.memberName ?? row.name ?? 'New chat',
+    name: chatNameOf(member: row.memberName, title: row.name),
     titled: row.memberName != null || row.name != null,
     // A row with no project is a chat in no project, which names none, in
     // its greys (S353; agents.md, *Chats with no project*); one in a
@@ -2655,9 +2653,43 @@ ThreadItem? itemOf(wire.ChatItem item) {
       ),
       null => null,
     },
+    // Your housekeeping an agent did on your ask, from the server's records
+    // of what it changed (S358; SPEC §20).
+    wire.ChatItemKind.renamedChat => houseChangeOf(item, HouseKind.renamedChat),
+    wire.ChatItemKind.archivedChat => houseChangeOf(
+      item,
+      HouseKind.archivedChat,
+    ),
+    wire.ChatItemKind.deletedChat => houseChangeOf(item, HouseKind.deletedChat),
+    wire.ChatItemKind.madeProject => houseChangeOf(item, HouseKind.madeProject),
+    wire.ChatItemKind.renamedProject => houseChangeOf(
+      item,
+      HouseKind.renamedProject,
+    ),
+    wire.ChatItemKind.recolouredProject => houseChangeOf(
+      item,
+      HouseKind.recolouredProject,
+    ),
+    wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
     wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
+
+/// [item], a change of [kind] an agent made on your ask, as its line draws
+/// it: the chat or project it names, and the name, colour or title it gave.
+HouseChange houseChangeOf(wire.ChatItem item, HouseKind kind) => HouseChange(
+  id: item.id,
+  at: item.at,
+  runId: item.runId,
+  runAt: item.runAt,
+  kind: kind,
+  text: item.text ?? '',
+  toName: item.toName,
+  toChat: switch (item.toChatId) {
+    final chat? => ChatId(chat),
+    null => null,
+  },
+);
 
 /// What [end] says became of an Allow?: an end the app doesn't know, or
 /// none, reads No answer.
