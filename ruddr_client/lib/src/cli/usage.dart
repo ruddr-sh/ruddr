@@ -320,6 +320,29 @@ const commandHelps = [
       Makes the branch's worktree beside the repository, and prints its path.''',
   ),
   CommandHelp(
+    'team',
+    'report',
+    'Gives each unit\'s rounds, findings and tokens.',
+    '''
+  $cliName team report [--since <date>]
+      Gives your team's units added in the last day, or since <date>: a
+      date, as 2026-11-28 or 11-28, or a date and time, as
+      2026-11-28T09:00. The newest comes last, a line each: its name,
+      where it stands, its rounds and its findings by kind, as
+      `S79 · landed · 2 rounds · blocker 1 · fix 2 · nit 0 · flag 1`.
+      Under it, a line for each round, its findings and its tokens by
+      member, its builder first, as
+      `  r1 · blocker 1 · fix 2 · server-implementer 41,200,000`.
+      A request's tokens are its input, cache and output together, and
+      it goes to the unit its member held as it was made: its builder's
+      from its start, or a round's findings, to its done; its reviewer's
+      from a done to its findings or pass; a hold takes the unit from
+      them until its release. A Grok turn's tokens go by when it began.
+      Members alone are counted: a light unit's gate is the
+      coordinator's, not counted. Findings from before they carried a
+      kind count as none.''',
+  ),
+  CommandHelp(
     'unit',
     'add',
     'Adds a unit for your member from the brief you pipe in.',

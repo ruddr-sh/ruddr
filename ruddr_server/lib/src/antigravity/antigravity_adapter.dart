@@ -185,16 +185,29 @@ final class AntigravityAdapter implements TranscriptAdapter {
     );
   }
 
+  /// What a PLANNER_RESPONSE step [json] tells of its request's tokens
+  /// (S357): those it sent, those its cache gave included, and those it
+  /// wrote; null for a step that names none.
+  static RequestUsage? usageOf(Map<String, Object?> json) {
+    final input = json['input_tokens'];
+    if (input is! int) return null;
+    int count(String field) => switch (json[field]) {
+      final int count => count,
+      _ => 0,
+    };
+    return (
+      input: input + count('cache_read_tokens'),
+      output: count('output_tokens'),
+    );
+  }
+
   /// What its request read: the tokens it sent, those its cache gave
   /// included, on its model; none for a step that names none.
   static ContextReading? _contextOf(Map<String, Object?> json, DateTime at) {
-    final input = json['input_tokens'];
-    final cached = json['cache_read_tokens'];
-    if (input is! int) return null;
-    final tokens = input + (cached is int ? cached : 0);
-    if (tokens <= 0) return null;
+    final usage = usageOf(json);
+    if (usage == null || usage.input <= 0) return null;
     return ContextReading(
-      tokens: tokens,
+      tokens: usage.input,
       at: at,
       model: switch (stringOf(json['model'])) {
         final slug? => EffortSlugs.split(slug).model,

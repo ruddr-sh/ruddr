@@ -368,14 +368,16 @@ String claudeImagePrompt(
 });
 
 /// Claude's reply [text], whose request read a context of [tokens] on
-/// [model]: input, cache creation and cache read tokens together. With
-/// [requestedModel] and [effort], the reply names the model it asked for
-/// and its effort, as Claude Code 2.1.322's do (S48's probe).
+/// [model]: input, cache creation and cache read tokens together, and
+/// wrote [output] tokens when given. With [requestedModel] and [effort],
+/// the reply names the model it asked for and its effort, as Claude Code
+/// 2.1.322's do (S48's probe).
 String claudeReply(
   String id,
   String text,
   DateTime at, {
   required int tokens,
+  int? output,
   String model = 'claude-haiku-5-5',
   String? requestedModel,
   String? effort,
@@ -395,6 +397,7 @@ String claudeReply(
       'input_tokens': 2,
       'cache_creation_input_tokens': 1000,
       'cache_read_input_tokens': tokens - 1002,
+      'output_tokens': ?output,
     },
   },
 });
@@ -763,18 +766,27 @@ String codexCommandOutput(String callId, String output, DateTime at) =>
     });
 
 /// Codex's reading of its context at [at]: its last request's [tokens], of
-/// a window of 258,400.
-String codexTokenCount(int tokens, DateTime at) => jsonEncode({
-  'timestamp': at.toUtc().toIso8601String(),
-  'type': 'event_msg',
-  'payload': {
-    'type': 'token_count',
-    'info': {
-      'last_token_usage': {'input_tokens': tokens},
-      'model_context_window': 258400,
-    },
-  },
-});
+/// a window of 258,400, with its [output] tokens and the session's [total]
+/// so far when given.
+String codexTokenCount(int tokens, DateTime at, {int? output, int? total}) =>
+    jsonEncode({
+      'timestamp': at.toUtc().toIso8601String(),
+      'type': 'event_msg',
+      'payload': {
+        'type': 'token_count',
+        'info': {
+          'total_token_usage': ?switch (total) {
+            final total? => {'total_tokens': total},
+            null => null,
+          },
+          'last_token_usage': {
+            'input_tokens': tokens,
+            'output_tokens': ?output,
+          },
+          'model_context_window': 258400,
+        },
+      },
+    });
 
 /// Codex's compaction [id] of its context.
 String codexCompaction(String id, DateTime at) => jsonEncode({

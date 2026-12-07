@@ -385,27 +385,37 @@ final class ClaudeAdapter implements TranscriptAdapter {
     _ => entry,
   };
 
+  /// What Claude's reply [message] tells of its request's tokens (S357):
+  /// its input, the cache's written and read included, and its output;
+  /// null for one with no usage.
+  static RequestUsage? usageOf(Object? message) {
+    if (message is! Map) return null;
+    final usage = message['usage'];
+    if (usage is! Map) return null;
+    int count(String field) => switch (usage[field]) {
+      final int count => count,
+      _ => 0,
+    };
+    return (
+      input:
+          count('input_tokens') +
+          count('cache_creation_input_tokens') +
+          count('cache_read_input_tokens'),
+      output: count('output_tokens'),
+    );
+  }
+
   static TranscriptEntry _withContext(
     TranscriptEntry entry,
     Map<String, Object?> json,
     DateTime at,
   ) {
     final message = json['message'];
-    if (message is! Map) return entry;
-    final usage = message['usage'];
-    if (usage is! Map) return entry;
-    var tokens = 0;
-    for (final field in const [
-      'input_tokens',
-      'cache_creation_input_tokens',
-      'cache_read_input_tokens',
-    ]) {
-      if (usage[field] case final int count) tokens += count;
-    }
+    final usage = usageOf(message);
     // An error Claude Code writes itself counts none.
-    if (tokens == 0) return entry;
+    if (message is! Map || usage == null || usage.input == 0) return entry;
     final reading = ContextReading(
-      tokens: tokens,
+      tokens: usage.input,
       at: at,
       model: stringOf(message['model']),
     );

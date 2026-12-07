@@ -7387,6 +7387,30 @@ class Endpoints extends _is.EndpointDispatch {
                 params['unit'],
               ),
         ),
+        'report': _is.MethodConnector(
+          name: 'report',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'since': _is.ParameterDescription(
+              name: 'since',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).report(
+                session,
+                params['token'],
+                params['since'],
+              ),
+        ),
         'next': _is.MethodConnector(
           name: 'next',
           params: {

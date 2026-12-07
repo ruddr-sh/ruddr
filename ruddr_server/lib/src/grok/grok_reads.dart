@@ -1,6 +1,8 @@
 import 'package:toml/toml.dart';
 
 import '../agents/settings_file.dart';
+import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
+import '../transcripts/chat_tokens.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/launch_reads.dart';
 import 'grok_adapter.dart';
@@ -72,4 +74,40 @@ final class GrokSettings implements AgentSettings {
 
   @override
   int? windowOf(String? model) => null;
+}
+
+/// What a line of a Grok chat's transcript, as the server writes it
+/// (GrokMirror), tells of its requests (S357): a turn's line, at its end,
+/// the input tokens of all its model's calls, its `usage.json` giving no
+/// output, keyed by the line's id, none for a turn that counts none, with
+/// how many messages went in before it, as its `sent` counts them
+/// ([TurnRead]), which go by when the turn began; and a message's line,
+/// `userText`, its going in ([MessageIn]): the reader may write the next
+/// turn's message before the line of the turn before, which its rest
+/// writes, so a sum takes its messages by count and time, never by where
+/// their lines stand. Null for any other line.
+LineTokens? grokTokens(String line) {
+  if (line.contains('"userText"')) {
+    return switch (jsonObject(line)) {
+      {'type': 'userText', 'at': final String at}
+          when DateTime.tryParse(at) != null =>
+        MessageIn(DateTime.parse(at).toUtc()),
+      _ => null,
+    };
+  }
+  if (!line.contains('"grok":"turn"')) return null;
+  final json = jsonObject(line);
+  if (json?['grok'] != 'turn') return null;
+  return TurnRead(
+    key: stringOf(json?['id']),
+    sent: switch (json?['sent']) {
+      final int sent => sent,
+      _ => null,
+    },
+    at: entryTime(json?['at']),
+    tokens: switch (json?['tokens']) {
+      final int tokens when tokens > 0 => tokens,
+      _ => 0,
+    },
+  );
 }

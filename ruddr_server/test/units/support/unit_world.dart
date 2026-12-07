@@ -347,6 +347,8 @@ final class UnitWorld {
     );
     // A parked unit's release reads its ruling from them (L205).
     units.rulingOf = decisions.ruling;
+    // `ruddr team report` reads each member's requests (S357).
+    units.tokensOf = chats.transcripts.tokens;
     await units.start();
     await wakes.start();
     await decisions.start();
@@ -767,6 +769,16 @@ final class UnitWorld {
     );
     return at;
   }
+
+  /// Writes in [teammate]'s transcript, as Claude does, a reply whose
+  /// request read [tokens] at [at], reading nothing (S357; mechanics only).
+  Future<void> requestAt(
+    Teammate teammate,
+    DateTime at, {
+    required int tokens,
+  }) => appendLines(_transcripts[teammate.chatId]!, [
+    claudeReply('request-${++_turns}', 'Read.', at, tokens: tokens),
+  ]);
 
   /// Writes the takes for what [teammate] was typed, leaving its turn open.
   Future<void> takeTyped(Teammate teammate) => appendLines(

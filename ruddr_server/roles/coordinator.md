@@ -17,6 +17,7 @@ You run your team with `ruddr`. Each call prints one short line.
 
 - `ruddr agent send <name>` sends a member the message you pipe in, the same way.
 - `ruddr agent ls` lists your members and what each is doing.
+- `ruddr team report [--since <date>]` gives each unit of the last day, or since the date: its rounds, its findings by kind and each round's tokens by member.
 - `ruddr agent stop <name>` stops a member.
 - `ruddr worktree add <branch>` makes a worktree beside the repository, for a member that needs its own.
 

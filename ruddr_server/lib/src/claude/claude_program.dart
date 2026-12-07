@@ -12,6 +12,7 @@ import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../projects/agent_keeps.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import 'claude_adapter.dart';
@@ -154,6 +155,9 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   LineWork? workOf(String line) => claudeWork(line);
+
+  @override
+  LineTokens? tokensOf(String line) => claudeTokens(line);
 
   @override
   ChoicesReader choicesReader() => ClaudeChoices();

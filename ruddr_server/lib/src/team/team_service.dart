@@ -823,7 +823,7 @@ final class TeamService {
       name: name,
       coordinator: agentOf(lead),
       members: [
-        for (final member in _membersOf(
+        for (final member in membersOf(
           coordinatorChatId,
         )..sort((a, b) => a.id!.compareTo(b.id!)))
           if (agents.recordOf(member.id!)?.endedAt == null &&
@@ -937,7 +937,7 @@ final class TeamService {
     bool Function(Chat member)? among,
   }) {
     final named = [
-      for (final member in _membersOf(team))
+      for (final member in membersOf(team))
         if (member.memberName == name && (among?.call(member) ?? true)) member,
     ];
     return named
@@ -947,7 +947,7 @@ final class TeamService {
   }
 
   /// [team]'s members, the oldest first.
-  List<Chat> _membersOf(int team) => [
+  List<Chat> membersOf(int team) => [
     for (final chat in agents.chats.values)
       if (chat.coordinatorChatId == team) chat,
   ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
@@ -955,7 +955,7 @@ final class TeamService {
   /// [team]'s members, the newest of each name, the oldest first.
   List<Chat> _newestByName(int team) {
     final byName = <String, Chat>{};
-    for (final member in _membersOf(team)) {
+    for (final member in membersOf(team)) {
       byName.remove(member.memberName);
       byName[member.memberName!] = member;
     }
@@ -967,7 +967,7 @@ final class TeamService {
   /// pending, and `coordinator`.
   Set<String> _takenIn(int team) => {
     coordinator,
-    for (final member in _membersOf(team))
+    for (final member in membersOf(team))
       if (_holds(member)) ?member.memberName,
     ...?_starting[team],
   };
@@ -990,7 +990,7 @@ final class TeamService {
   /// still in the team, where the next start's [settleNames] finds it. One
   /// that can't is logged, and stays.
   Future<void> _leaveName(int team, String name, {required int keep}) async {
-    for (final member in _membersOf(team)) {
+    for (final member in membersOf(team)) {
       if (member.memberName != name || member.id == keep || _holds(member)) {
         continue;
       }
@@ -1040,7 +1040,7 @@ final class TeamService {
       for (final chat in agents.chats.values) ?chat.coordinatorChatId,
     };
     for (final team in teams) {
-      final names = {for (final member in _membersOf(team)) ?member.memberName};
+      final names = {for (final member in membersOf(team)) ?member.memberName};
       for (final name in names) {
         if (_memberNamed(team, name, among: _ran) case final kept?) {
           await _leaveName(team, name, keep: kept.id!);

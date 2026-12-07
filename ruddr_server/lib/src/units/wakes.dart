@@ -322,7 +322,7 @@ final class Wakes implements OwedLines {
           ? today
           : made(now.year, now.month, now.day + 1, hour, minute);
     }
-    final at = _dateTimeOf(text, now);
+    final at = dateTimeOf(text, now);
     if (at == null) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -344,7 +344,7 @@ final class Wakes implements OwedLines {
   /// in [now]'s; null for one it can't read, or whose date or time doesn't
   /// exist, as `2026-12-02T25:00` or `2026-02-30T11:00`, never another
   /// time it rolls over to.
-  static DateTime? _dateTimeOf(String text, DateTime now) {
+  static DateTime? dateTimeOf(String text, DateTime now) {
     final match = _dateTime.firstMatch(text);
     if (match == null) return null;
     int part(int group) => int.parse(match[group] ?? '0');

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show RunsOnEntry;
 import '../transcripts/launch_reads.dart';
@@ -203,4 +204,33 @@ final class _CommandScan extends TranscriptScan {
     kept.adopt(_ledger);
     _ledger = kept;
   }
+}
+
+/// What Codex's `token_count` [line] tells of its last request (S357): its
+/// input tokens, its cached ones among them, and its output tokens,
+/// together, keyed by the session's total so far, which a `token_count`
+/// that tells no new request repeats; null for any other line, or one that
+/// counts none, as the one after a compaction.
+LineTokens? codexTokens(String line) {
+  if (!line.contains('"token_count"')) return null;
+  final json = jsonObject(line);
+  final payload = json?['payload'];
+  if (json?['type'] != 'event_msg' ||
+      payload is! Map ||
+      payload['type'] != 'token_count') {
+    return null;
+  }
+  final info = payload['info'];
+  final usage = CodexAdapter.usageOf(info);
+  if (info is! Map || usage == null) return null;
+  final tokens = usage.input + usage.output;
+  if (tokens <= 0) return null;
+  final total = info['total_token_usage'];
+  return RequestRead(
+    key: total is Map && total['total_tokens'] is int
+        ? 'total:${total['total_tokens']}'
+        : null,
+    at: lineTimeOf(line),
+    tokens: tokens,
+  );
 }

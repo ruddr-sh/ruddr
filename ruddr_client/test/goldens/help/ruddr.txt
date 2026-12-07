@@ -14,6 +14,7 @@ Usage: ruddr <group> <command> …, a line each below.
   agent pick        Has a member of yours run on another model or subscription.
   agent compact     Compacts a member of yours, keeping the focus you pipe in.
   worktree add      Makes a branch's worktree beside the repository.
+  team report       Gives each unit's rounds, findings and tokens.
   unit add          Adds a unit for your member from the brief you pipe in.
   unit move         Moves a unit not started yet, or a land that waits, in its queue.
   unit drop         Drops a unit from its member's queue.

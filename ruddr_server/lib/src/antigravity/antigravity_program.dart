@@ -12,6 +12,7 @@ import '../machine/system_reader.dart';
 import '../projects/agent_keeps.dart';
 import '../shell_word.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
@@ -168,6 +169,9 @@ final class AntigravityProgram extends AgentProgram {
   /// arguments.
   @override
   LineWork? workOf(String line) => null;
+
+  @override
+  LineTokens? tokensOf(String line) => antigravityTokens(line);
 
   @override
   ChoicesReader choicesReader() => AntigravityChoices();

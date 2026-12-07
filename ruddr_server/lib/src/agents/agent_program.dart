@@ -7,6 +7,7 @@ import 'model_part.dart';
 import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
@@ -240,6 +241,11 @@ abstract base class AgentProgram {
 
   /// What [line] of its transcript tells of its work (S130; workOf).
   LineWork? workOf(String line);
+
+  /// What [line] of its transcript tells of a request's tokens (S357;
+  /// tokensOf): input, cache and output together, as its record gives
+  /// them.
+  LineTokens? tokensOf(String line);
 
   /// A reader of the choices its transcript names it last ran with, from
   /// the transcript's end (launchNamedIn).

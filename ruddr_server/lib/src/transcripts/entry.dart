@@ -284,6 +284,12 @@ final class ImageSources extends TranscriptEntry {
 /// socket.
 typedef PeerSession = ({int? pid, String? socket});
 
+/// What a line tells of its request's tokens, as its program reads them
+/// once for both of their readers (S357): those it [input], its cache's
+/// included, which is its context (SPEC §22; [ContextReading]), and those
+/// it [output], which its report counts besides (ChatTokensReader).
+typedef RequestUsage = ({int input, int output});
+
 /// The agent's context as a line tells it (SPEC §22): its size in
 /// [tokens], and, when the line names them, the [model] it ran on and the
 /// [window] it is measured against.

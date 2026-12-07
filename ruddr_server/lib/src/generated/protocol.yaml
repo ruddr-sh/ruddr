@@ -277,6 +277,7 @@ units:
   - release:
   - answer:
   - show:
+  - report:
   - next:
   - done:
   - ask:

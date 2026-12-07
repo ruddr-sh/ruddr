@@ -11,6 +11,7 @@ import '../machine/system_reader.dart';
 import '../projects/agent_keeps.dart';
 import '../shell_word.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/transcript_mirror.dart';
@@ -175,6 +176,9 @@ final class GrokProgram extends AgentProgram {
   /// from the call's own line.
   @override
   LineWork? workOf(String line) => null;
+
+  @override
+  LineTokens? tokensOf(String line) => grokTokens(line);
 
   @override
   ChoicesReader choicesReader() => GrokChoices();

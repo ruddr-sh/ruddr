@@ -95,6 +95,10 @@ class UnitsEndpoint extends Endpoint {
   Future<String> show(Session session, String token, String unit) =>
       RuddrServices.units.show(token, unit);
 
+  /// `ruddr team report [--since <since>]` ([Units.report]; S357).
+  Future<String> report(Session session, String token, String? since) =>
+      RuddrServices.units.report(token, since);
+
   /// `ruddr unit next` ([Units.next]).
   Future<String> next(Session session, String token) =>
       RuddrServices.units.next(token);

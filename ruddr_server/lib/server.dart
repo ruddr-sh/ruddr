@@ -95,6 +95,7 @@ import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/session_starts.dart';
 import 'src/transcripts/transcript_mirrors.dart';
+import 'src/transcripts/chat_tokens.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/session_titles.dart';
@@ -763,6 +764,12 @@ Future<Serverpod> run(List<String> args) async {
       directory: '${pod.serverDirectory.path}/work',
       log: (message) => stderr.writeln('work: $message'),
     ),
+    // What each chat's transcripts told of its requests' tokens, kept as
+    // its links are (S357).
+    tokens: ChatTokensReader(
+      directory: '${pod.serverDirectory.path}/tokens',
+      log: (message) => stderr.writeln('tokens: $message'),
+    ),
     // Each chat's map, kept across restarts as its links are (S119).
     maps: MapKeeper(
       directory: '${pod.serverDirectory.path}/maps',
@@ -772,6 +779,8 @@ Future<Serverpod> run(List<String> args) async {
   );
   // A chat's review reads its folders from its work (S130).
   decisions.chatWork = transcripts.work;
+  // `ruddr team report` reads each member's requests (S357).
+  units.tokensOf = transcripts.tokens;
   // The skills a session holds, as its transcript tells (S289).
   skillLines
     ..held = transcripts.skillsHeld

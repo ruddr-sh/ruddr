@@ -15,6 +15,7 @@ import 'pairing.dart';
 import 'review.dart';
 import 'savings.dart';
 import 'state.dart';
+import 'team.dart';
 import 'thread.dart';
 import 'unit.dart';
 import 'usage.dart';
@@ -35,6 +36,7 @@ final class RuddrCommandRunner
     addCommands([
       AgentCommand(context),
       WorktreeCommand(context),
+      TeamCommand(context),
       DecisionCommand(context),
       PageCommand(context),
       NoteCommand(context),

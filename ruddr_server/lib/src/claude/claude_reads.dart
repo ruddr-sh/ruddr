@@ -3,9 +3,10 @@ import 'dart:io';
 
 import '../agents/taught_skills.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
-import 'claude_adapter.dart' show toolSummary;
+import 'claude_adapter.dart' show ClaudeAdapter, toolSummary;
 
 // What Claude Code's transcript tells beside its items (S180): its
 // work, its choices and its background tasks, read as before the
@@ -51,6 +52,24 @@ LineWork? claudeWork(String line) {
   }
   if (worked.isEmpty && wrote.isEmpty) return null;
   return (wrote: wrote, worked: worked, at: lineTimeOf(line));
+}
+
+/// What Claude's reply [line] tells of its request (S357): its input,
+/// cache and output tokens together, by its message's id, which each of
+/// its blocks' lines repeats with its usage; null for a line that is no
+/// reply, or one that counts none, as an error Claude Code writes itself.
+LineTokens? claudeTokens(String line) {
+  if (!line.contains('"usage"') || !line.contains('"assistant"')) return null;
+  final json = jsonObject(line);
+  final message = json?['message'];
+  if (json?['type'] != 'assistant' || message is! Map) return null;
+  final usage = ClaudeAdapter.usageOf(message);
+  if (usage == null || usage.input + usage.output <= 0) return null;
+  return RequestRead(
+    key: stringOf(message['id']),
+    at: lineTimeOf(line),
+    tokens: usage.input + usage.output,
+  );
 }
 
 /// What Claude's reply [line] names of its model and effort, or null for a

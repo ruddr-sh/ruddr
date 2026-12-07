@@ -14,6 +14,7 @@ import '../timing/model_build.dart' show BuildTiming;
 import 'adapter.dart';
 import 'chat_links.dart';
 import 'chat_map.dart';
+import 'chat_tokens.dart';
 import 'chat_work.dart';
 import 'chat_tail.dart';
 import 'file_tail.dart';
@@ -88,6 +89,7 @@ final class TranscriptService {
     this.withSendId,
     ChatLinkReader? links,
     ChatWorkReader? work,
+    ChatTokensReader? tokens,
     MapKeeper? maps,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     this.turnPages = 20,
@@ -96,6 +98,7 @@ final class TranscriptService {
        _log = log ?? ((_) {}),
        _links = links ?? ChatLinkReader(),
        _work = work ?? ChatWorkReader(),
+       _tokens = tokens ?? ChatTokensReader(),
        _keeper = maps ?? MapKeeper();
 
   final HcGateway gateway;
@@ -209,6 +212,10 @@ final class TranscriptService {
   /// says; in memory alone without one given.
   final ChatWorkReader _work;
 
+  /// What each transcript told of its chat's requests (S357), kept where
+  /// it says; in memory alone without one given.
+  final ChatTokensReader _tokens;
+
   /// Where each chat's map is kept (S119), across restarts too.
   final MapKeeper _keeper;
 
@@ -290,8 +297,9 @@ final class TranscriptService {
 
   /// Forgets what this service keeps of [chatIds], whose rows went with
   /// their chats' (S101; Delete): its rows, what their records told of
-  /// links and work, kept or not (S103, S130), its tails, ended, and the
-  /// reading of each record it holds a row of ([FileTail.forget]).
+  /// links, work and requests, kept or not (S103, S130, S357), its tails,
+  /// ended, and the reading of each record it holds a row of
+  /// ([FileTail.forget]).
   Future<void> forgetChats(Iterable<int> chatIds) async {
     for (final chatId in chatIds) {
       await _pending[chatId];
@@ -306,6 +314,7 @@ final class TranscriptService {
       await _keeper.forget(chatId);
       await _links.forget(chatId);
       await _work.forget(chatId);
+      await _tokens.forget(chatId);
       for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
         await tail.close();
       }
@@ -340,6 +349,19 @@ final class TranscriptService {
     if (chat == null) return ChatWork.none();
     final transcripts = await transcriptsOf(chatId);
     return _work.read(chatId, chat.agentKind, [
+      for (final transcript in transcripts) transcript.path,
+    ]);
+  }
+
+  /// Chat [chatId]'s requests (S357; SPEC §20, `ruddr team report`): each
+  /// one's tokens and when, the oldest first, read from all its
+  /// transcripts, what each told kept, across restarts too, and only what
+  /// was added read again. None for a chat this server doesn't have.
+  Future<List<RequestTokens>> tokens(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return const [];
+    final transcripts = await transcriptsOf(chatId);
+    return _tokens.read(chatId, chat.agentKind, [
       for (final transcript in transcripts) transcript.path,
     ]);
   }

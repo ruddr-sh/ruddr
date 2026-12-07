@@ -4697,6 +4697,19 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr team report [--since <since>]` ([Units.report]; S357).
+  _ida.Future<String> report(
+    String token,
+    String? since,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'report',
+    {
+      'token': token,
+      'since': since,
+    },
+  );
+
   /// `ruddr unit next` ([Units.next]).
   _ida.Future<String> next(String token) => caller.callServerEndpoint<String>(
     'units',

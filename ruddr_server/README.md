@@ -672,6 +672,18 @@ one transaction with its unit's row and steps, and given as your notes are
 `ruddr agent ls` adds each member's unit in hand, its queue and its
 context.
 
+`ruddr team report [--since <date>]` (S357) gives the team's units added in
+the last day, or since the date, each with its rounds and its findings by
+kind (`findingsIn`), then a line for each round with its findings and its
+tokens by member. A member's request goes to the unit it held as it was
+made, by the unit's steps: its builder's from its start, or a round's
+findings, to its done, and its reviewer's from a done to its findings or
+pass; of two held at once, the one with findings, as `unit next` hands it.
+Each chat's requests are a kept reading of its transcripts, as its links
+and work are (`ChatTokensReader`, `tokens/<chat>.json` in the server's
+folder): each one's time and tokens, input, cache and output together,
+numbers alone.
+
 The workflow is `team.yaml` beside the roles (`TeamSettings`): its lanes,
 who reviews in each and what wakes the coordinator, each member's lane and
 reviewer, the compaction before a unit, and the stall. It's read again

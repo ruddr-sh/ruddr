@@ -14,6 +14,7 @@ import '../generated/protocol.dart';
 import '../projects/repositories.dart' show Repositories;
 import '../state/state_service.dart';
 import '../team/team_service.dart';
+import '../transcripts/chat_tokens.dart' show RequestTokens;
 import 'finding_kinds.dart';
 import 'landing.dart';
 import 'remote_checks.dart';
@@ -21,6 +22,7 @@ import 'review_worktrees.dart';
 import 'team_settings.dart';
 import 'team_units.dart';
 import 'unit_files.dart';
+import 'unit_report.dart';
 import '../serial.dart';
 import 'wakes.dart';
 import 'word_list.dart';
@@ -156,6 +158,11 @@ final class Units implements OwedLines, TeamUnits {
   /// decisions are made after the units. Without it, `--decision` is
   /// refused.
   Future<String> Function(String token, String decision)? rulingOf;
+
+  /// A chat's requests, each one's tokens and when, by its id (S357;
+  /// TranscriptService.tokens), which `ruddr team report` gives each
+  /// unit's rounds by member; set by `run`. Without it, none show.
+  Future<List<RequestTokens>> Function(int chatId)? tokensOf;
 
   /// How long the coordinator's wakes wait for those that come with them.
   final Duration gather;
@@ -1302,6 +1309,72 @@ final class Units implements OwedLines, TeamUnits {
       brief?.trimRight() ??
           '(its brief is gone: ${files.briefOf(shown.coordinatorChatId, shown.name)})',
     ].join('\n');
+  }
+
+  /// `ruddr team report [--since <since>]` (S357; SPEC §20): the caller's
+  /// team's units added since [since] ([reportSince]), the last day's
+  /// without it, the newest last, each with its rounds, its findings by
+  /// kind and each round's tokens by member ([reportLines]). A request
+  /// goes to the unit its member held then, among every unit of the team
+  /// that held one since; its members' are each of the team's chats by
+  /// that name, as [tokensOf] reads them.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a [since] it can't read, or one to come.
+  Future<String> report(String token, String? since) async {
+    final caller = await team.callerOf(token);
+    final teamId = _teamOf(caller);
+    final now = _now();
+    final from = reportSince(since, now, dateTimeOf: Wakes.dateTimeOf);
+    if (from == null) {
+      throw _invalid(
+        'no time $since: name a date, as 2026-11-28 or 11-28, or a date and '
+        'time, as 2026-11-28T09:00, not one to come',
+      );
+    }
+    final units = unitsOf(teamId);
+    final shown = [
+      for (final unit in units)
+        if (!unit.addedAt.isBefore(from)) unit,
+    ]..sort((a, b) => a.addedAt.compareTo(b.addedAt));
+    if (shown.isEmpty) return 'no units added since ${_timeOf(from)}';
+    // Those whose holds may take a request made since: one shown, one that
+    // stepped since, or one held still.
+    final held = [
+      for (final unit in units)
+        if (!unit.steppedAt.isBefore(from) ||
+            !unit.addedAt.isBefore(from) ||
+            unit.status == UnitStatus.working ||
+            unit.status == UnitStatus.fixing ||
+            unit.status == UnitStatus.review)
+          unit,
+    ];
+    final steps = <int, List<UnitStep>>{};
+    for (final step in await withSession(
+      (session) => UnitStep.db.find(
+        session,
+        where: (t) => t.unitId.inSet({for (final unit in held) unit.id!}),
+        orderBy: (t) => t.id,
+      ),
+    )) {
+      (steps[step.unitId] ??= []).add(step);
+    }
+    final requests = <String, List<RequestTokens>>{};
+    for (final member in team.membersOf(teamId)) {
+      final made = await tokensOf?.call(member.id!) ?? const [];
+      (requests[member.memberName!] ??= []).addAll([
+        for (final request in made)
+          if (!request.at.isBefore(from)) request,
+      ]);
+    }
+    return reportLines(
+      shown: shown,
+      held: held,
+      steps: steps,
+      requests: requests,
+      now: now,
+      statusOf: _statusOf,
+    ).join('\n');
   }
 
   // A member's verbs.

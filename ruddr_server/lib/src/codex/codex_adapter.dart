@@ -110,18 +110,32 @@ final class CodexAdapter implements TranscriptAdapter {
   /// input tokens, cached ones included, against the model's window. The
   /// one after a compaction counts none, and tells nothing.
   static TranscriptEntry _context(Object? info, DateTime at) {
-    if (info is! Map) return const Skipped();
-    final usage = info['last_token_usage'];
-    final tokens = usage is Map ? usage['input_tokens'] : null;
-    if (tokens is! int || tokens <= 0) return const Skipped();
+    final usage = usageOf(info);
+    if (info is! Map || usage == null || usage.input <= 0) {
+      return const Skipped();
+    }
     final window = info['model_context_window'];
     return ContextEntry(
       ContextReading(
-        tokens: tokens,
+        tokens: usage.input,
         at: at,
         window: window is int && window > 0 ? window : null,
       ),
     );
+  }
+
+  /// What a `token_count`'s [info] tells of its last request's tokens
+  /// (S357): its `last_token_usage`'s input, cached ones included, and its
+  /// output; null for one that tells none.
+  static RequestUsage? usageOf(Object? info) {
+    if (info is! Map) return null;
+    final usage = info['last_token_usage'];
+    if (usage is! Map) return null;
+    int count(String field) => switch (usage[field]) {
+      final int count => count,
+      _ => 0,
+    };
+    return (input: count('input_tokens'), output: count('output_tokens'));
   }
 
   TranscriptEntry _item(Map<dynamic, dynamic> item, DateTime at) {
