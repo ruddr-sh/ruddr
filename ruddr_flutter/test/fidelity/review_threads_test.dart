@@ -5,50 +5,27 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/model/thread.dart' show PageLine;
 import 'package:ruddr_flutter/src/model/work.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
 
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
-import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 
-// Captures for design page 62 (L339), for the coordinator to draw its As
-// built from: a branch's review docked beside its chat, its threads inline
-// on the picker as the app opens them now, one at a time; and Design pages'
-// chat as the app reopens it once its agent answered your note on its
-// review and replied in a page's thread, its row's line and the chat's
-// foot as they are today. The words, titles and paths are the fixtures'
-// own, made up.
-
-/// Your note on the picker's line 11, written on the second commit, in
-/// view beside its first change.
-final _line11Note = PageEntry(
-  kind: PageEntryKind.note,
-  at: DateTime(2026, 11, 6, 13, 56),
-  id: 'n3',
-  note: 'n3',
-  words: 'Does this watch rebuild the picker?',
-  path: '${ReviewPage.picker}:11',
-  text: ReviewPage.pickerAtHead[10],
-  address: ReviewPage.second,
-);
-
-/// Your resolve of your note on line 11, from its card's head.
-final _line11Resolved = PageEntry(
-  kind: PageEntryKind.resolve,
-  at: DateTime(2026, 11, 6, 14, 5),
-  note: 'n3',
-  upTo: 3,
-  byYou: true,
-);
+// Captures for design page 62 (L339): a branch's review docked beside its
+// chat, its threads inline on the picker as they stand until resolved
+// (review-threads/p1 A, A235), for its check; and Design pages' chat as
+// the app reopens it once its agent answered your note on its review and
+// replied in a page's thread, its row's line and the chat's foot as they
+// are today. The words, titles and paths are the fixtures' own, made up.
 
 /// The review, its notes all sent, with your three notes on the picker:
-/// on lines 42 to 43, with its agent's reply you haven't read; on the
-/// removed line 12, with none; and on line 11, which you resolved.
+/// on lines 42 to 43, with its agent's reply, your words and its answer,
+/// which you haven't read; on the removed line 12, with none; and on line
+/// 11, which you resolved.
 FakeBackend _threadsBackend() => ReviewPage.backend(
   row: ReviewPage.row.copyWith(sentUpTo: 9),
   view: AgentPageView(
@@ -59,32 +36,26 @@ FakeBackend _threadsBackend() => ReviewPage.backend(
       ReviewPage.note,
       ReviewPage.reply,
       ReviewPage.removedNote,
-      _line11Note,
-      _line11Resolved,
+      ReviewPage.line11Note,
+      ReviewPage.write,
+      ReviewPage.answer,
+      ReviewPage.line11Resolved,
     ],
     unread: {ReviewPage.note.id!},
   ),
 );
 
-/// Your note's thread on the picker's [lines], folded in the code, by
-/// what it reads aloud.
-Finder _foldedOn(String lines) => inReviewCode(
-  find.bySemanticsLabel(RegExp('^Your note on picker.dart $lines')),
-);
+/// The thread on line 11, resolved, on its line in the review's code.
+Finder get _resolvedLines => inReviewCode(find.byType(NoteFold));
 
-/// Clicks the thread folded on [lines] open, and waits out what it moves.
-Future<void> _openThread(WidgetTester tester, String lines) async {
-  await tester.tap(_foldedOn(lines));
-  await letPageSettle(tester);
-}
-
-/// The ids of the notes whose cards stand open in the review's code.
-List<String?> _openCards(WidgetTester tester) => [
+/// The ids of the notes whose cards stand open in the review's code, in
+/// the code's order.
+String _openCards(WidgetTester tester) => [
   for (final each in tester.widgetList<NoteCard>(
     inReviewCode(find.byType(NoteCard)),
   ))
     each.note.id,
-];
+].join(', ');
 
 /// Design pages' chat, its review's card with your note's line, then the
 /// decisions page's card with yours; its review waiting on you for its
@@ -146,72 +117,40 @@ FakeBackend _answeredBackend() {
 
 void main() {
   testWidgets(
-    "Given the review docked beside its chat with your notes on the picker's lines 42 to 43, answered by its agent and unread, on its removed line 12, and on its line 11, resolved, in the light theme, "
-    "when the thread on lines 42 to 43 is opened and the window is captured, "
-    'then the capture holds that thread alone open.',
+    "Given the review docked beside its chat with your notes on the picker's lines 42 to 43, answered twice by its agent and unread, on its removed line 12, and on its line 11, resolved, in the light theme, "
+    'when the window is captured, '
+    'then the capture holds the threads on lines 42 to 43 and on line 12 standing open, and the one on line 11 on its line.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final backend = _threadsBackend();
       await startWithReview(tester, backend);
       await openReviewDocked(tester);
 
-      await _openThread(tester, '42–43');
-      await captureWindow(tester, 'review-threads.light');
+      await captureWindow(tester, 'review-threads-stand.light');
 
-      expect(_openCards(tester), [ReviewPage.note.id]);
+      expect(
+        (cards: _openCards(tester), lines: _resolvedLines.evaluate().length),
+        (cards: 'n4, n1', lines: 1),
+      );
     },
   );
 
   testWidgets(
-    "Given the review docked beside its chat with your notes on the picker's lines 42 to 43, answered by its agent and unread, on its removed line 12, and on its line 11, resolved, in the dark theme, "
-    "when the thread on lines 42 to 43 is opened and the window is captured, "
-    'then the capture holds that thread alone open.',
+    "Given the review docked beside its chat with your notes on the picker's lines 42 to 43, answered twice by its agent and unread, on its removed line 12, and on its line 11, resolved, in the dark theme, "
+    'when the window is captured, '
+    'then the capture holds the threads on lines 42 to 43 and on line 12 standing open, and the one on line 11 on its line.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       final backend = _threadsBackend();
       await startWithReview(tester, backend);
       await openReviewDocked(tester);
 
-      await _openThread(tester, '42–43');
-      await captureWindow(tester, 'review-threads.dark');
+      await captureWindow(tester, 'review-threads-stand.dark');
 
-      expect(_openCards(tester), [ReviewPage.note.id]);
-    },
-  );
-
-  testWidgets(
-    "Given the review docked beside its chat with your notes on the picker's lines 42 to 43, answered by its agent and unread, on its removed line 12, and on its line 11, resolved, its thread on lines 42 to 43 open, in the light theme, "
-    "when the thread on line 12 is opened and the window is captured, "
-    'then the capture holds that thread alone open, the first folded.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.light);
-      final backend = _threadsBackend();
-      await startWithReview(tester, backend);
-      await openReviewDocked(tester);
-      await _openThread(tester, '42–43');
-
-      await _openThread(tester, '12');
-      await captureWindow(tester, 'review-threads-second.light');
-
-      expect(_openCards(tester), [ReviewPage.removedNote.id]);
-    },
-  );
-
-  testWidgets(
-    "Given the review docked beside its chat with your notes on the picker's lines 42 to 43, answered by its agent and unread, on its removed line 12, and on its line 11, resolved, its thread on lines 42 to 43 open, in the dark theme, "
-    "when the thread on line 12 is opened and the window is captured, "
-    'then the capture holds that thread alone open, the first folded.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.dark);
-      final backend = _threadsBackend();
-      await startWithReview(tester, backend);
-      await openReviewDocked(tester);
-      await _openThread(tester, '42–43');
-
-      await _openThread(tester, '12');
-      await captureWindow(tester, 'review-threads-second.dark');
-
-      expect(_openCards(tester), [ReviewPage.removedNote.id]);
+      expect(
+        (cards: _openCards(tester), lines: _resolvedLines.evaluate().length),
+        (cards: 'n4, n1', lines: 1),
+      );
     },
   );
 

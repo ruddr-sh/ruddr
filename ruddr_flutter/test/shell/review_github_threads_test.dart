@@ -8,13 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show
-        DraftCommentChip,
-        GitHubThreadCard,
-        GitHubThreadFold,
-        NoteCard,
-        NoteFold,
-        ThreadDraft;
+    show DraftCommentChip, GitHubThreadCard, NoteCard, ThreadDraft;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
 import '../support/go_to.dart';
@@ -29,14 +23,14 @@ import 'review_notes_test.dart' show line43, line44, standsBetween;
 import 'review_outdated_test.dart' show showThreads;
 
 // A PR's threads on GitHub inline among the review's own (A197; review.md,
-// *A GitHub thread*): GitHub on each one's head and on its comments, folded
-// under its lines until a click opens it; Ask about it quotes a comment
+// *A GitHub thread*): GitHub on each one's head and on its comments,
+// standing open under its lines until resolved, its N more opening it
+// whole (review-threads/p1 A); Ask about it quotes a comment
 // into its box, Draft comment asks the agent for your reply, which stands
 // in the thread until Post review, and Resolve resolves it here alone; an
 // outdated one piles at its file's foot.
 
-/// tvaldez's thread on GitHub in the code, folded and open.
-Finder get gitHubFold => inReviewCode(find.byType(GitHubThreadFold));
+/// tvaldez's thread on GitHub in the code, standing open.
 Finder get gitHubCard => inReviewCode(find.byType(GitHubThreadCard));
 Finder inGitHubCard(Finder finder) =>
     find.descendant(of: gitHubCard, matching: finder);
@@ -46,11 +40,10 @@ Finder get cardBox => inGitHubCard(find.byType(EditableText));
 String boxWords(WidgetTester tester) =>
     tester.widget<EditableText>(cardBox).controller.text;
 
-/// Clicks the folded thread open, and waits out what that moves.
-Future<void> openGitHubThread(WidgetTester tester) async {
-  await tester.tap(gitHubFold);
-  await letPageSettle(tester);
-}
+/// Opens the thread whole, which puts you in it, and waits out what that
+/// moves.
+Future<void> openGitHubThread(WidgetTester tester) =>
+    openWhole(tester, gitHubCard);
 
 /// Writes [words] in the open thread's box.
 Future<void> writeInCard(WidgetTester tester, String words) async {
@@ -94,7 +87,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then the thread stands folded between line 43 and line 44, on GitHub's lines 42 to 43.",
+        "then the thread stands open between line 43 and line 44, on GitHub's lines 42 to 43.",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -104,14 +97,14 @@ void main() {
             (
               lines: find
                   .descendant(
-                    of: gitHubFold,
+                    of: gitHubCard,
                     matching: find.text('Lines 42–43'),
                   )
                   .evaluate()
                   .length,
               between: standsBetween(
                 tester,
-                gitHubFold,
+                gitHubCard,
                 above: line43,
                 below: line44,
               ),
@@ -122,8 +115,8 @@ void main() {
       );
 
       testWidgets(
-        'when its folded line is clicked, '
-        "then its card opens with GitHub on its head and tvaldez's comment on GitHub.",
+        'when it is opened whole, '
+        "then its card shows GitHub on its head and tvaldez's comment on GitHub.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -242,8 +235,8 @@ void main() {
       );
 
       testWidgets(
-        "when its folded line is clicked, and the review is read again before GitHub's part, as after the server restarts, and then with it, "
-        'then its card stands open.',
+        "when it is opened whole, and the review is read again before GitHub's part, as after the server restarts, and then with it, "
+        "then you're still in its thread, its card in its ring.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -254,7 +247,7 @@ void main() {
           backend.tellReview(PullReview.reviewOf());
           await letPageSettle(tester);
 
-          expect(gitHubCard, findsOneWidget);
+          expect(tester.widget<GitHubThreadCard>(gitHubCard).focused, isTrue);
         },
       );
 
@@ -372,7 +365,7 @@ void main() {
       });
 
       testWidgets(
-        'when its folded line is clicked, '
+        'when it is opened whole, '
         'then its card says you asked for a draft, and shows the draft as your reply, drafted by its agent.',
         (tester) async {
           await startWithReview(tester, backend);
@@ -406,7 +399,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then Post review waits with your reply, and the folded line says Draft.',
+        'then Post review waits with your reply, and its card shows the draft.',
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -415,10 +408,7 @@ void main() {
           expect(
             (
               post: tester.widget<Button>(postOnHead).count,
-              draft: find
-                  .descendant(of: gitHubFold, matching: find.text('DRAFT'))
-                  .evaluate()
-                  .length,
+              draft: inGitHubCard(find.byType(ThreadDraft)).evaluate().length,
             ),
             (post: 1, draft: 1),
           );
@@ -728,14 +718,14 @@ void main() {
       );
 
       testWidgets('when it opens, '
-          'then your question stands folded under its lines.', (tester) async {
+          'then your question stands open under its lines.', (tester) async {
         await startWithReview(tester, backend);
 
         await openReviewExpanded(tester);
 
         expect(
           find.descendant(
-            of: inReviewCode(find.byType(NoteFold)),
+            of: inReviewCode(find.byType(NoteCard)),
             matching: find.textContaining(
               'Why return here?',
               findRichText: true,
@@ -746,13 +736,11 @@ void main() {
       });
 
       testWidgets(
-        'when its folded line is clicked, "And why here?" written in its box, and GitHub\'s part comes, '
-        "then the open thread's box holds And why here?.",
+        'when "And why here?" is written in its box, and GitHub\'s part comes, '
+        "then the thread's box holds And why here?.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewCode(find.byType(NoteFold)));
-          await letPageSettle(tester);
 
           await tester.enterText(
             find.descendant(
@@ -829,7 +817,7 @@ void main() {
 
       testWidgets(
         "when its pile at the picker's foot is clicked, "
-        'then the thread stands folded in it, on lines 42 to 43 as they were, outdated.',
+        'then the thread stands open in it, on lines 42 to 43 as they were, outdated.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -843,7 +831,7 @@ void main() {
           expect(
             find
                 .descendant(
-                  of: gitHubFold,
+                  of: gitHubCard,
                   matching: find.text('Lines 42–43 · outdated'),
                 )
                 .evaluate()
@@ -903,7 +891,7 @@ void main() {
         );
       });
 
-      testWidgets('when its folded line is clicked, '
+      testWidgets('when it is opened whole, '
           'then your comment on GitHub is drawn as You.', (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -933,8 +921,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewCode(find.byType(NoteFold)));
-          await letPageSettle(tester);
+          await openWhole(tester, inReviewCode(find.byType(NoteCard)));
 
           await tester.enterText(
             find.descendant(
@@ -965,7 +952,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, your note on the picker's lines 42 to 43 and the comment its agent drafted on them, "
-    'when its folded line is clicked, '
+    'when it is opened whole, '
     'then its card shows the draft as your comment, drafted by its agent.',
     (tester) async {
       final backend = PullReview.backend(
@@ -974,8 +961,7 @@ void main() {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
-      await tester.tap(inReviewCode(find.byType(NoteFold)));
-      await letPageSettle(tester);
+      await openWhole(tester, inReviewCode(find.byType(NoteCard)));
 
       expect(
         find.descendant(
@@ -997,8 +983,7 @@ void main() {
       await openReviewExpanded(tester);
 
       await openConversation(tester);
-      await tester.tap(inConversation(find.byType(NoteFold)));
-      await letPageSettle(tester);
+      await openWhole(tester, inConversation(find.byType(NoteCard)));
 
       expect(
         (

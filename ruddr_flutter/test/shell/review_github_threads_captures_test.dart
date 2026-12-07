@@ -10,15 +10,16 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
-import 'review_github_threads_test.dart' show gitHubFold;
+import 'review_github_threads_test.dart' show gitHubCard;
 
 // Captures of a PR's thread on GitHub inline (A197), for the coordinator to
 // hold to round 4's `.th-card` and `.th-draft`, and to round 2's `.acts
-// .chip2`: tvaldez's thread on the picker's lines 42 to 43 open, your
+// .chip2`: tvaldez's thread on the picker's lines 42 to 43 open whole, your
 // question and its agent's answer here only under its comment, the reply
-// its agent drafted, and Draft comment under its box; and tvaldez's thread
-// outdated, open in the picker's pile, quoting its lines as they were
-// (A223). The phone's are in
+// its agent drafted, and Draft comment under its box; the same standing
+// open as every thread not resolved does, you out of it (review-threads/p1
+// A); and tvaldez's thread outdated, open in the picker's pile, quoting its
+// lines as they were (A223). The phone's are in
 // test/phone/review_github_threads_captures_test.dart.
 
 /// PR #212's review, your question in tvaldez's thread, its agent's answer
@@ -79,28 +80,27 @@ FakeBackend outdatedOnGitHub() => PullReview.backend(
 );
 
 /// Takes the review's code to its foot, then clicks the picker's pile
-/// there and the thread folded in it, waiting out what each moves.
+/// there and opens the thread standing in it whole, waiting out what each
+/// moves.
 Future<void> openFromPile(WidgetTester tester) async {
   await takeCodeToFoot(tester);
   await tester.tap(
     inReviewCode(find.text('1 outdated, its lines since changed')),
   );
   await letPageSettle(tester);
-  await tester.tap(gitHubFold);
-  await letPageSettle(tester);
+  await openWhole(tester, gitHubCard);
 }
 
 void main() {
   testWidgets(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub open with your talk and a draft, in the light theme, "
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole with your talk and a draft, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startWithReview(tester, talkedOver());
       await openReviewExpanded(tester);
-      await tester.tap(gitHubFold);
-      await letPageSettle(tester);
+      await openWhole(tester, gitHubCard);
 
       final size = await captureWindow(tester, 'review-github-thread.light');
 
@@ -109,15 +109,14 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub open with your talk and a draft, in the dark theme, "
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole with your talk and a draft, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startWithReview(tester, talkedOver());
       await openReviewExpanded(tester);
-      await tester.tap(gitHubFold);
-      await letPageSettle(tester);
+      await openWhole(tester, gitHubCard);
 
       final size = await captureWindow(tester, 'review-github-thread.dark');
 
@@ -126,7 +125,7 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub with a draft, folded, in the light theme, "
+    "Given PR #212's review given the window, tvaldez's thread on GitHub with a draft, standing open, you out of it, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -134,7 +133,7 @@ void main() {
       await startWithReview(tester, talkedOver());
       await openReviewExpanded(tester);
 
-      final size = await captureWindow(tester, 'review-github-fold.light');
+      final size = await captureWindow(tester, 'review-github-stands.light');
 
       expect(size, desktopDrawing);
     },

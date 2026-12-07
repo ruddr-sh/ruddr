@@ -929,6 +929,44 @@ abstract final class ReviewPage {
     words: 'Yes: picking the model you have keeps nothing.',
   );
 
+  /// Your words in your note's thread on lines 42 to 43 after its agent's
+  /// reply, and its agent's answer to them (design page 62's code).
+  static final write = PageEntry(
+    kind: PageEntryKind.write,
+    at: DateTime(2026, 11, 6, 13, 57),
+    id: 'n8',
+    note: 'n1',
+    words: 'Then should _keep come first?',
+  );
+  static final answer = PageEntry(
+    kind: PageEntryKind.reply,
+    at: DateTime(2026, 11, 6, 14, 1),
+    id: 'n9',
+    note: 'n1',
+    words: 'No: _keep stores the pick, so it only runs once the model changes.',
+  );
+
+  /// Your note on the picker's line 11, written on the second commit, in
+  /// view beside its first change, and your resolve of it from its card's
+  /// head (design page 62's code).
+  static final line11Note = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 56),
+    id: 'n5',
+    note: 'n5',
+    words: 'Does this watch rebuild the picker?',
+    path: '$picker:11',
+    text: pickerAtHead[10],
+    address: second,
+  );
+  static final line11Resolved = PageEntry(
+    kind: PageEntryKind.resolve,
+    at: DateTime(2026, 11, 6, 14, 5),
+    note: 'n5',
+    upTo: 5,
+    byYou: true,
+  );
+
   /// Your note on the review itself, for what belongs to no line (S206),
   /// and the agent's reply in its thread.
   static final itselfNote = PageEntry(

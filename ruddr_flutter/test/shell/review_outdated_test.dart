@@ -41,6 +41,17 @@ const line42 = '    if (model == state) return;';
 const line44 = '    _keep(model);';
 Finder get line45 => codeLine('  }').last;
 
+/// Whether [card] stands right under the line reading [text], its row the
+/// next under it, as a card standing open may take the lines after it past
+/// the code's view (review-threads/p1 A).
+bool standsRightUnder(WidgetTester tester, Finder card, String text) =>
+    tester
+        .getTopLeft(
+          find.ancestor(of: card, matching: find.byType(CodeThreadBox)),
+        )
+        .dy ==
+    tester.getRect(codeLine(text)).bottom;
+
 /// Takes the review's code to its top, and waits out what that moves.
 Future<void> takeCodeToTop(WidgetTester tester) async {
   codeScrollOf(tester).jumpTo(0);
@@ -56,6 +67,11 @@ const short = Size(1280, 480);
 /// picker's outdated threads at its foot.
 Finder get folded => inReviewCode(find.byType(NoteFold));
 Finder get card => inReviewCode(find.byType(NoteCard));
+
+/// Whether you're in the thread whose card [card] finds, as its ring says
+/// (review-threads/p1 A: every thread not resolved stands open, the one
+/// you're in in its ring).
+bool inIt(WidgetTester tester) => tester.widget<NoteCard>(card).focused;
 Finder get pile =>
     inReviewCode(find.text('1 outdated, its lines since changed'));
 
@@ -245,7 +261,7 @@ void main() {
 
       testWidgets(
         "when an agent's third commit pushes its lines down to 44, and line 42 is then clicked in the code, outside its card, "
-        'then its thread stands folded under line 44, no card drawn.',
+        'then its card stands right under line 44, you out of its thread.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -260,22 +276,15 @@ void main() {
           await settle(tester);
 
           expect(
-            (
-              cards: card.evaluate().length,
-              under:
-                  tester.getRect(codeLine(line44)).bottom <=
-                      tester.getTopLeft(folded).dy &&
-                  tester.getBottomLeft(folded).dy <=
-                      tester.getTopLeft(line45).dy,
-            ),
-            (cards: 0, under: true),
+            (inIt: inIt(tester), under: standsRightUnder(tester, card, line44)),
+            (inIt: false, under: true),
           );
         },
       );
 
       testWidgets(
         "when an agent's third commit pushes its lines down to 44, and its card's head is then clicked, folding it, "
-        'then its folded line stands between line 44 and line 45.',
+        'then its card stands right under line 44, you out of its thread.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -289,17 +298,15 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            tester.getRect(codeLine(line44)).bottom <=
-                    tester.getTopLeft(folded).dy &&
-                tester.getBottomLeft(folded).dy <= tester.getTopLeft(line45).dy,
-            isTrue,
+            (inIt: inIt(tester), under: standsRightUnder(tester, card, line44)),
+            (inIt: false, under: true),
           );
         },
       );
 
       testWidgets(
         "when its card's head is clicked, folding it, and an agent's third commit then pushes its lines down to 44, "
-        'then its thread stands folded under line 44, no card drawn.',
+        'then its card stands under line 44, you out of its thread.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -314,12 +321,12 @@ void main() {
 
           expect(
             (
-              cards: card.evaluate().length,
+              inIt: inIt(tester),
               under:
                   tester.getRect(codeLine(line44)).bottom <=
-                  tester.getTopLeft(folded).dy,
+                  tester.getTopLeft(card).dy,
             ),
-            (cards: 0, under: true),
+            (inIt: false, under: true),
           );
         },
       );
@@ -850,7 +857,9 @@ void main() {
       );
 
       testWidgets('when its pile is clicked, '
-          'then its thread stands folded under it.', (tester) async {
+          'then its thread stands open under it, you out of it.', (
+        tester,
+      ) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
@@ -859,15 +868,15 @@ void main() {
 
         expect(
           (
-            folded: folded.evaluate().length,
-            under: tester.getTopLeft(folded).dy >= tester.getRect(pile).bottom,
+            inIt: inIt(tester),
+            under: tester.getTopLeft(card).dy >= tester.getRect(pile).bottom,
           ),
-          (folded: 1, under: true),
+          (inIt: false, under: true),
         );
       });
 
       testWidgets('when a screen reader taps its pile, '
-          'then its thread stands folded under it.', (tester) async {
+          'then its thread stands open under it.', (tester) async {
         final semantics = tester.ensureSemantics();
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -878,18 +887,18 @@ void main() {
         await letPageSettle(tester);
         semantics.dispose();
 
-        expect(folded, findsOneWidget);
+        expect(card, findsOneWidget);
       });
 
       testWidgets(
         'when its pile is clicked and half a change of state passes, '
-        'then its folded thread stands partly grown under it, the code below gliding down.',
+        'then its thread stands partly grown under it, the code below gliding down.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           double grown() => tester
               .getSize(
-                find.ancestor(of: folded, matching: find.byType(CodeThreadBox)),
+                find.ancestor(of: card, matching: find.byType(CodeThreadBox)),
               )
               .height;
 

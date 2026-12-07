@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitsFor;
+import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -18,8 +19,7 @@ import 'rail_glide_test.dart' show writeLines;
 import 'review_code_test.dart' show pickBox;
 import 'review_fold_test.dart' show theFold;
 import 'review_language_test.dart' show line42, openPicker;
-import 'review_notes_test.dart'
-    show line43, line44, n1Card, noteBackend, standsBetween;
+import 'review_notes_test.dart' show line43, n1Card, noteBackend;
 
 // The review's code builds for a change, never for a frame of its motion
 // (A133; the review's speed page, causes 3, 7 and 8): a fold growing open,
@@ -158,9 +158,7 @@ void main() {
       });
 
       testWidgets('when the code scrolls twenty notches down, '
-          "then the note's folded line stands between line 43 and line 44.", (
-        tester,
-      ) async {
+          "then the note's thread stands right under line 43.", (tester) async {
         final scroll = await openItsFold(tester);
 
         await scrollNotches(tester, tester.getCenter(reviewCode), 20);
@@ -168,14 +166,20 @@ void main() {
         expect(
           (
             scrolled: scroll.pixels > 0,
-            between: standsBetween(
-              tester,
-              n1Card,
-              above: line43,
-              below: line44,
-            ),
+            // Standing open (review-threads/p1 A), it takes line 44 past
+            // the view's foot.
+            under:
+                tester
+                    .getTopLeft(
+                      find.ancestor(
+                        of: n1Card,
+                        matching: find.byType(CodeThreadBox),
+                      ),
+                    )
+                    .dy ==
+                tester.getRect(codeLine(line43)).bottom,
           ),
-          (scrolled: true, between: true),
+          (scrolled: true, under: true),
         );
       });
     },

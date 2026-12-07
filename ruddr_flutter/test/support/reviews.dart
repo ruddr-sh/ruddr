@@ -8,7 +8,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
+import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead, MoreRow;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
     show CodeLayout, CodeRowBox;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
@@ -117,6 +118,33 @@ Finder get reviewCode => inReview(find.byType(ReviewCode));
 Finder get threadsKey => inReviewList(find.textContaining(RegExp('^Threads')));
 Finder inReviewCode(Finder finder) =>
     find.descendant(of: reviewCode, matching: finder);
+
+/// The card of the thread your note [note] starts, open in the review's
+/// code, wherever it stands; and whether you're in its thread, as its ring
+/// says (review-threads/p1 A: every thread not resolved stands open, the
+/// one you're in in its ring).
+Finder noteCardOf(String note) => inReviewCode(
+  find.byWidgetPredicate(
+    (widget) => widget is NoteCard && widget.note.id == note,
+  ),
+);
+bool inThreadOf(WidgetTester tester, String note) =>
+    tester.widget<NoteCard>(noteCardOf(note)).focused;
+
+/// Opens [card], a thread's standing open in the review, whole, which puts
+/// you in its thread (review-threads/p1 A): a click on its N more, as it
+/// folds entries under it, else on its head's words; and waits out what
+/// that moves.
+Future<void> openWhole(WidgetTester tester, Finder card) async {
+  final more = find.descendant(of: card, matching: find.byType(MoreRow));
+  final head = find.descendant(of: card, matching: find.byType(CardHead));
+  await tester.tap(
+    more.evaluate().isNotEmpty
+        ? more
+        : find.descendant(of: head, matching: find.byType(RichText)).first,
+  );
+  await letPageSettle(tester);
+}
 
 /// The review's code's view, where its rows show.
 Finder get _codeView => _viewOf(reviewCode);

@@ -16,7 +16,8 @@ import '../support/work_fixtures.dart';
 import 'project_code_test.dart' show openCode, workRow;
 import 'review_beside_test.dart' show testRow;
 import 'review_outdated_test.dart' show card;
-import 'review_waiting_file_test.dart' show cardsOpen, replyOf, viewWith;
+import 'review_waiting_file_test.dart'
+    show cardsOpen, notesIn, replyOf, viewWith;
 import 'review_waits_test.dart' show startOnChats;
 
 // A review that waits on you opens at the reply that waits (A230; the
@@ -241,19 +242,20 @@ void main() {
   );
 
   testWidgets(
-    "Given Design pages' review, waiting on you for its agent's answers to your notes n1 on the picker's lines 42 to 43 and n3 on its line 20, neither read, last shown at the picker test, its panel then closed, "
+    "Given Design pages' review, your notes n1 on the picker's lines 42 to 43 and n3 on its line 20, last shown at the picker test, its panel then closed, and its agent's answers to both then come, neither read, which put it waiting on you, "
     "when the review's card's Open review is clicked, "
     "then n3's card opens, coming first in the picker.",
     (tester) async {
+      final thread = [
+        ReviewPage.note,
+        replyOf('n1', 'n2', 'Yes: it returns first now.'),
+        ReviewPage.foldedNote,
+        replyOf('n3', 'n4', 'Yes: the list reads it.'),
+      ];
       final backend = waitingReview(
         waits: WorkWaits.answer,
-        thread: [
-          ReviewPage.note,
-          replyOf('n1', 'n2', 'Yes: it returns first now.'),
-          ReviewPage.foldedNote,
-          replyOf('n3', 'n4', 'Yes: the list reads it.'),
-        ],
-        unread: {'n1', 'n3'},
+        thread: notesIn(thread),
+        unread: const {},
       );
       setReducedMotion(tester);
       await startWithReview(tester, backend);
@@ -263,6 +265,8 @@ void main() {
       await tester.tap(testRow);
       await letPageSettle(tester);
       await tester.tap(find.byTooltip('Close the panel'));
+      await letPageSettle(tester);
+      backend.tellPage(ReviewPage.id, viewWith(thread, {'n1', 'n3'}));
       await letPageSettle(tester);
 
       await tester.tap(find.text('Open review'));

@@ -46,7 +46,7 @@ void main() {
       );
 
       testWidgets(
-        "when its pile at the picker's foot and its folded line are clicked, "
+        "when its pile at the picker's foot is clicked, and its thread opened whole, "
         'then its card quotes lines 12 and 13 as the first commit wrote them.',
         (tester) async {
           await startWithReview(tester, backend);
@@ -120,7 +120,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, and tvaldez's thread on GitHub on the picker's lines 42 to 43, which the head still holds, its text read with it, "
-    'when its folded line is clicked, '
+    'when it is opened whole, '
     'then its card quotes no lines, as the code shows them above it.',
     (tester) async {
       final backend = PullReview.backend(

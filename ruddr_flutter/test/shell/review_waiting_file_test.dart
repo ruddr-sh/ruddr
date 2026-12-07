@@ -12,6 +12,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_outdated_test.dart' show card, pile;
+import 'review_beside_test.dart' show testRow;
 
 // A file under Waiting on you opens at the thread that waits on you (A215;
 // review.md, *Its list*): its row there opens the file's first thread with
@@ -29,10 +30,13 @@ Finder get pickerRows => find.ancestor(
   matching: find.byType(PathTreeRow),
 );
 
-/// The notes whose cards stand open in the review's code, by their
-/// numbers, as `n1 n3`.
+/// The notes whose threads you're in in the review's code, their cards in
+/// their rings, by their numbers, as `n1`: every thread not resolved
+/// stands open (review-threads/p1 A), and the one you opened is the one
+/// you're in.
 String cardsOpen(WidgetTester tester) => [
-  for (final each in tester.widgetList<NoteCard>(card)) each.note.id,
+  for (final each in tester.widgetList<NoteCard>(card))
+    if (each.focused) each.note.id,
 ].join(' ');
 
 /// The notes whose cards stand open under their rows in the review's list,
@@ -43,6 +47,30 @@ String cardsOpenInList(WidgetTester tester) => [
   ))
     each.note.id,
 ].join(' ');
+
+/// [thread]'s notes, your words that start each thread.
+List<PageEntry> notesIn(List<PageEntry> thread) => [
+  for (final entry in thread)
+    if (entry.kind == PageEntryKind.note) entry,
+];
+
+/// Opens the review given the window, takes the code to the picker's test
+/// alone, and has the server tell the review's [thread], the replies in the
+/// threads of [unread] unread, as its agent answers while the picker isn't
+/// shown: every thread standing open reads its replies once it shows
+/// (review-threads/p1 A). Waits out what each moves.
+Future<void> answeredOutOfView(
+  WidgetTester tester,
+  FakeBackend backend,
+  List<PageEntry> thread,
+  Set<String> unread,
+) async {
+  await openReviewExpanded(tester);
+  await tester.tap(testRow);
+  await letPageSettle(tester);
+  backend.tellPage(ReviewPage.id, viewWith(thread, unread));
+  await letPageSettle(tester);
+}
 
 /// The agent's reply in note [note]'s thread, [id], saying [words].
 PageEntry replyOf(String note, String id, String words) => PageEntry(
@@ -63,6 +91,9 @@ AgentPageView viewWith(List<PageEntry> thread, Set<String> unread) =>
       thread: thread,
       unread: unread,
     );
+
+/// The picker's test, as the review's second commit added it.
+ReviewFile get pickerTestFile => ReviewPage.reviewOf().files.last;
 
 /// The picker's one change: three lines put in under its line 10, then
 /// its line 12 at the base swapped for line 15, so that the head's line
@@ -201,28 +232,24 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker under Waiting on you for its agent's answers to your notes on its lines 42 to 43 and on its line 20, written in that order, neither read, "
+    "Given the review given the window, your notes on the picker's lines 42 to 43 and on its line 20, written in that order, the picker's test then shown, and its agent's answers to both, neither read, which put the picker under Waiting on you, "
     'when its row under Waiting on you is clicked, '
     "then the card of the note on line 20, the first in the picker's order, opens, in the code's view.",
     (tester) async {
-      await startWithReview(
-        tester,
-        ReviewPage.backend(
-          view: viewWith(
-            [
-              ReviewPage.note,
-              replyOf('n1', 'n2', 'Yes: it returns first now.'),
-              ReviewPage.foldedNote,
-              replyOf('n3', 'n4', 'Yes: the list reads it.'),
-            ],
-            {'n1', 'n3'},
-          ),
-          review: ReviewPage.reviewOf(
-            state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
-          ),
+      final thread = [
+        ReviewPage.note,
+        replyOf('n1', 'n2', 'Yes: it returns first now.'),
+        ReviewPage.foldedNote,
+        replyOf('n3', 'n4', 'Yes: the list reads it.'),
+      ];
+      final backend = ReviewPage.backend(
+        view: viewWith(notesIn(thread), const {}),
+        review: ReviewPage.reviewOf(
+          state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
         ),
       );
-      await openReviewExpanded(tester);
+      await startWithReview(tester, backend);
+      await answeredOutOfView(tester, backend, thread, {'n1', 'n3'});
 
       await tester.tap(pickerRows.first);
       await letPageSettle(tester);
@@ -230,7 +257,9 @@ void main() {
       expect(
         (
           open: cardsOpen(tester),
-          inView: tester.getRect(reviewCode).overlaps(tester.getRect(card)),
+          inView: tester
+              .getRect(reviewCode)
+              .overlaps(tester.getRect(noteCardOf('n3'))),
         ),
         (open: 'n3', inView: true),
       );
@@ -238,37 +267,33 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker under Waiting on you for its agent's answers to your notes on its line 12 the first commit put in and on the line 12 it took out, written in that order, neither read, "
+    "Given the review given the window, your notes on the picker's line 12 the first commit put in and on the line 12 it took out, written in that order, the picker's test then shown, and its agent's answers to both, neither read, which put the picker under Waiting on you, "
     'when its row under Waiting on you is clicked, '
     "then the card of the note on the line taken out, which stands first, over the line put in, opens.",
     (tester) async {
-      await startWithReview(
-        tester,
-        ReviewPage.backend(
-          view: viewWith(
-            [
-              PageEntry(
-                kind: PageEntryKind.note,
-                at: DateTime(2026, 11, 6, 13, 50),
-                id: 'n1',
-                note: 'n1',
-                words: 'Why watch the picked model here?',
-                path: '${ReviewPage.picker}:12',
-                text: '    final picked = ref.watch(pickedProvider);',
-                address: ReviewPage.second,
-              ),
-              replyOf('n1', 'n2', 'The list draws it picked.'),
-              ReviewPage.removedNote,
-              replyOf('n4', 'n5', 'The list needs the pick now.'),
-            ],
-            {'n1', 'n4'},
-          ),
-          review: ReviewPage.reviewOf(
-            state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
-          ),
+      final thread = [
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: DateTime(2026, 11, 6, 13, 50),
+          id: 'n1',
+          note: 'n1',
+          words: 'Why watch the picked model here?',
+          path: '${ReviewPage.picker}:12',
+          text: '    final picked = ref.watch(pickedProvider);',
+          address: ReviewPage.second,
+        ),
+        replyOf('n1', 'n2', 'The list draws it picked.'),
+        ReviewPage.removedNote,
+        replyOf('n4', 'n5', 'The list needs the pick now.'),
+      ];
+      final backend = ReviewPage.backend(
+        view: viewWith(notesIn(thread), const {}),
+        review: ReviewPage.reviewOf(
+          state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
         ),
       );
-      await openReviewExpanded(tester);
+      await startWithReview(tester, backend);
+      await answeredOutOfView(tester, backend, thread, {'n1', 'n4'});
 
       await tester.tap(pickerRows.first);
       await letPageSettle(tester);
@@ -278,47 +303,43 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker under Waiting on you for its agent's answers to your notes on the line 12 its change took out and on the line 13 it put in over it, written in that order, neither read, "
+    "Given the review given the window, your notes on the line 12 the picker's change took out and on the line 13 it put in over it, written in that order, the picker's test then shown, and its agent's answers to both, neither read, which put the picker under Waiting on you, "
     'when its row under Waiting on you is clicked, '
     "then the card of the note on line 13, which stands first in the change, opens.",
     (tester) async {
-      await startWithReview(
-        tester,
-        ReviewPage.backend(
-          view: viewWith(
-            [
-              PageEntry(
-                kind: PageEntryKind.note,
-                at: DateTime(2026, 11, 6, 13, 50),
-                id: 'n1',
-                note: 'n1',
-                words: 'Why not keep the list as it was?',
-                path: '${ReviewPage.picker}:12',
-                text: '    return ModelList(models);',
-                address: ReviewPage.base,
-              ),
-              replyOf('n1', 'n2', 'The list needs the pick now.'),
-              PageEntry(
-                kind: PageEntryKind.note,
-                at: DateTime(2026, 11, 6, 13, 52),
-                id: 'n3',
-                note: 'n3',
-                words: 'Is an empty list possible here?',
-                path: '${ReviewPage.picker}:13',
-                text: '    if (shown.isEmpty) return const Empty();',
-                address: ReviewPage.second,
-              ),
-              replyOf('n3', 'n4', 'Yes: before the first read.'),
-            ],
-            {'n1', 'n3'},
-          ),
-          review: ReviewPage.reviewOf(
-            files: const [pickerPutInAbove],
-            state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
-          ),
+      final thread = [
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: DateTime(2026, 11, 6, 13, 50),
+          id: 'n1',
+          note: 'n1',
+          words: 'Why not keep the list as it was?',
+          path: '${ReviewPage.picker}:12',
+          text: '    return ModelList(models);',
+          address: ReviewPage.base,
+        ),
+        replyOf('n1', 'n2', 'The list needs the pick now.'),
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: DateTime(2026, 11, 6, 13, 52),
+          id: 'n3',
+          note: 'n3',
+          words: 'Is an empty list possible here?',
+          path: '${ReviewPage.picker}:13',
+          text: '    if (shown.isEmpty) return const Empty();',
+          address: ReviewPage.second,
+        ),
+        replyOf('n3', 'n4', 'Yes: before the first read.'),
+      ];
+      final backend = ReviewPage.backend(
+        view: viewWith(notesIn(thread), const {}),
+        review: ReviewPage.reviewOf(
+          files: [pickerPutInAbove, pickerTestFile],
+          state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
         ),
       );
-      await openReviewExpanded(tester);
+      await startWithReview(tester, backend);
+      await answeredOutOfView(tester, backend, thread, {'n1', 'n3'});
 
       await tester.tap(pickerRows.first);
       await letPageSettle(tester);
@@ -328,38 +349,43 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker under Waiting on you for its agent's answers to your notes on its lines 13 to 24 and on its line 20, written in that order, neither read, the context between its changes unfolded, "
+    "Given the review given the window, your notes on the picker's lines 13 to 24 and on its line 20, written in that order, the context between its changes unfolded, the picker's test then shown, and its agent's answers to both, neither read, which put the picker under Waiting on you, "
     'when its row under Waiting on you is clicked, '
     "then the card of the note on line 20, which the code shows first, opens.",
     (tester) async {
-      await startWithReview(
-        tester,
-        ReviewPage.backend(
-          view: viewWith(
-            [
-              PageEntry(
-                kind: PageEntryKind.note,
-                at: DateTime(2026, 11, 6, 13),
-                id: 'n1',
-                note: 'n1',
-                words: 'Could we keep this together?',
-                path: '${ReviewPage.picker}:13-24',
-                text: ReviewPage.pickerAtHead.sublist(12, 24).join('\n'),
-                address: ReviewPage.second,
-              ),
-              replyOf('n1', 'n2', 'Yes, the next patch keeps it together.'),
-              ReviewPage.foldedNote,
-              replyOf('n3', 'n4', 'The picker still uses it.'),
-            ],
-            {'n1', 'n3'},
+      final backend = ReviewPage.backend(
+        view: viewWith([
+          PageEntry(
+            kind: PageEntryKind.note,
+            at: DateTime(2026, 11, 6, 13),
+            id: 'n1',
+            note: 'n1',
+            words: 'Could we keep this together?',
+            path: '${ReviewPage.picker}:13-24',
+            text: ReviewPage.pickerAtHead.sublist(12, 24).join('\n'),
+            address: ReviewPage.second,
           ),
-          review: ReviewPage.reviewOf(
-            state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
-          ),
+          ReviewPage.foldedNote,
+        ], const {}),
+        review: ReviewPage.reviewOf(
+          state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
         ),
       );
+      await startWithReview(tester, backend);
       await openReviewExpanded(tester);
+      await tester.tap(pickerRows.last);
+      await letPageSettle(tester);
       await tester.tap(inReviewCode(find.byType(ReviewFoldRow)));
+      await letPageSettle(tester);
+      await tester.tap(testRow);
+      await letPageSettle(tester);
+      backend
+        ..replyInPageNote(
+          ReviewPage.id,
+          'n1',
+          'Yes, the next patch keeps it together.',
+        )
+        ..replyInPageNote(ReviewPage.id, 'n3', 'The picker still uses it.');
       await letPageSettle(tester);
 
       await tester.tap(pickerRows.first);
@@ -463,41 +489,36 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker under Waiting on you for its agent's draft for GitHub in your note's thread on its lines 42 to 43, which you haven't read, and your edit of the draft after it, "
+    "Given the review given the window, your note on the picker's lines 42 to 43, the picker's test then shown, and its agent's draft for GitHub in its thread, which you haven't read, and your edit of the draft after it, which put the picker under Waiting on you, "
     'when its row under Waiting on you is clicked, '
     "then your note's card opens.",
     (tester) async {
-      await startWithReview(
-        tester,
-        ReviewPage.backend(
-          view: viewWith(
-            [
-              ReviewPage.note,
-              PageEntry(
-                kind: PageEntryKind.draft,
-                at: DateTime(2026, 11, 6, 14),
-                id: 'n2',
-                note: 'n1',
-                words: 'Return before keeping it.',
-              ),
-              PageEntry(
-                kind: PageEntryKind.draft,
-                at: DateTime(2026, 11, 6, 14, 2),
-                id: 'n3',
-                note: 'n1',
-                words:
-                    'Return before keeping it, so a second pick keeps nothing.',
-                byYou: true,
-              ),
-            ],
-            {'n1'},
-          ),
-          review: ReviewPage.reviewOf(
-            state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
-          ),
+      final thread = [
+        ReviewPage.note,
+        PageEntry(
+          kind: PageEntryKind.draft,
+          at: DateTime(2026, 11, 6, 14),
+          id: 'n2',
+          note: 'n1',
+          words: 'Return before keeping it.',
+        ),
+        PageEntry(
+          kind: PageEntryKind.draft,
+          at: DateTime(2026, 11, 6, 14, 2),
+          id: 'n3',
+          note: 'n1',
+          words: 'Return before keeping it, so a second pick keeps nothing.',
+          byYou: true,
+        ),
+      ];
+      final backend = ReviewPage.backend(
+        view: viewWith(notesIn(thread), const {}),
+        review: ReviewPage.reviewOf(
+          state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
         ),
       );
-      await openReviewExpanded(tester);
+      await startWithReview(tester, backend);
+      await answeredOutOfView(tester, backend, thread, {'n1'});
 
       await tester.tap(pickerRows.first);
       await letPageSettle(tester);

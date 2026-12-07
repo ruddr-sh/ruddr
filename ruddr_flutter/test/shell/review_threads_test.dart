@@ -22,10 +22,11 @@ import 'review_notes_test.dart'
     show ctrlClick, line42, line43, line44, newNote, noteBackend, standsBetween;
 
 // A review's threads inline (review.md, *Threads inline*; round 4's p1 B;
-// A151): each folded to its line under the lines it's on, the one you open
-// whole there, the code below gliding down, its lines ringed, folding back
-// on Escape or a click on its head; one whose lines a fold hides, under
-// the fold. The list's Threads holds them all by where they stand.
+// A151): each under the lines it's on, standing open while not resolved
+// (review-threads/p1 A, A235), a resolved one folded to its line, which
+// you open there, the code below gliding down, its lines ringed, folding
+// back on Escape or a click on its head; one whose lines a fold hides,
+// under the fold. The list's Threads holds them all by where they stand.
 
 /// The picker's line 13, one its first change put in.
 const line13 = '    return ModelList(models, picked: picked);';
@@ -47,13 +48,22 @@ Future<void> openFolded(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
+/// Your resolve of your note on lines 42 to 43, after its agent's reply.
+final _resolved = PageEntry(
+  kind: PageEntryKind.resolve,
+  at: DateTime(2026, 11, 6, 14, 5),
+  note: 'n1',
+  upTo: 2,
+  byYou: true,
+);
+
 void main() {
   group(
-    "Given the review given the window, your note on lines 42 to 43 and its agent's reply,",
+    "Given the review given the window, your note on lines 42 to 43 and its agent's reply, resolved,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = noteBackend(thread: [ReviewPage.reply]));
+      setUp(() => backend = noteBackend(thread: [ReviewPage.reply, _resolved]));
 
       testWidgets('when it opens, '
           'then its thread stands folded between line 43 and line 44.', (
@@ -294,7 +304,7 @@ void main() {
       );
 
       testWidgets(
-        "when line 42 to 43's folded line is clicked and the pointer rests on line 44's, "
+        "when line 42 to 43's thread is clicked and the pointer rests on line 44's, "
         'then lines 42, 43 and 44 are ringed.',
         (tester) async {
           await startWithReview(tester, backend);
@@ -491,8 +501,8 @@ void main() {
       );
 
       testWidgets(
-        "when line 12's folded line is clicked, and line 42 to 43's after it, "
-        'then only the second stands open.',
+        "when line 12's thread is clicked, and line 42 to 43's after it, "
+        "then both stand open, you in the second's alone.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -511,9 +521,9 @@ void main() {
           expect(
             [
               for (final each in tester.widgetList<NoteCard>(card))
-                each.note.id,
-            ],
-            ['n1'],
+                '${each.note.id}${each.focused ? ' in' : ''}',
+            ].join(', '),
+            'n4, n1 in',
           );
         },
       );
@@ -532,14 +542,14 @@ void main() {
       );
 
       testWidgets('when it opens, '
-          'then its thread stands folded under the fold.', (tester) async {
+          'then its thread stands open under the fold.', (tester) async {
         await startWithReview(tester, backend);
 
         await openReviewExpanded(tester);
 
         expect(
           rectOf(tester, inReviewCode(find.byType(ReviewFoldRow))).bottom <=
-              rectOf(tester, folded).top,
+              rectOf(tester, card).top,
           isTrue,
         );
       });
@@ -609,7 +619,7 @@ void main() {
 
       testWidgets(
         'when Threads is clicked in its list and the row of lines 42 to 43 is clicked, '
-        'then its card opens between line 43 and line 44.',
+        'then its card stands between line 43 and line 44, you in its thread.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -620,8 +630,16 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            standsBetween(tester, card, above: line43, below: line44),
-            isTrue,
+            (
+              between: standsBetween(
+                tester,
+                noteCardOf('n1'),
+                above: line43,
+                below: line44,
+              ),
+              inIt: inThreadOf(tester, 'n1'),
+            ),
+            (between: true, inIt: true),
           );
         },
       );
@@ -651,7 +669,7 @@ void main() {
       );
 
       testWidgets('when it opens, '
-          'then its folded line says it waits, and the bar has Send notes.', (
+          'then its card says your answer waits, and the bar has Send notes.', (
         tester,
       ) async {
         await startWithReview(tester, backend);
@@ -661,7 +679,10 @@ void main() {
         expect(
           (
             waits: find
-                .descendant(of: folded, matching: find.text('Waits'))
+                .descendant(
+                  of: card,
+                  matching: find.text('Waits for Send notes'),
+                )
                 .evaluate()
                 .length,
             send: inReview(find.text('Send notes')).evaluate().length,

@@ -32,14 +32,14 @@ import 'review_outdated_test.dart'
     show
         card,
         clickRowInThreads,
-        folded,
+        inIt,
         line41,
         line42,
         line44,
-        line45,
         pile,
         short,
-        showThreads;
+        showThreads,
+        standsRightUnder;
 
 // A review's one card (A213; review.md, *The thread you're in holds
 // still*): a thread's, or a new note's box, open wherever it stands, from
@@ -48,6 +48,9 @@ import 'review_outdated_test.dart'
 // tabs, Expand and Collapse, another chat, the list's tabs and Conversation
 // leave it as it is. A click in the code outside it, leaving its file, the
 // list picked, Escape or the review's ✕ close it, and what waited goes in.
+// Every thread not resolved stands open all the while (review-threads/p1
+// A): the card open is the thread you're in, in its ring, and closing it
+// leaves the thread standing as the rest do.
 
 /// The third commit, which pushes your note's lines on the picker down to
 /// 44.
@@ -60,12 +63,11 @@ Review pushedTo44() => ReviewPage.atThird(
 /// on its bar docked.
 Finder get commitWaits => find.textContaining(RegExp('[Aa] commit waits'));
 
-/// Your thread's card, folded under line 44: its folded line between line
-/// 44 and line 45, no card drawn.
-bool foldedUnder44(WidgetTester tester) =>
-    card.evaluate().isEmpty &&
-    tester.getRect(codeLine(line44)).bottom <= tester.getTopLeft(folded).dy &&
-    tester.getBottomLeft(folded).dy <= tester.getTopLeft(line45).dy;
+/// Your thread's card, standing open under line 44 as every thread not
+/// resolved does (review-threads/p1 A), you out of it: right under line
+/// 44, out of its ring.
+bool standsUnder44(WidgetTester tester) =>
+    !inIt(tester) && standsRightUnder(tester, card, line44);
 
 /// A new note's box in the review's code.
 Finder get boxInCode => inReviewCode(find.byType(NewNoteCard));
@@ -149,7 +151,7 @@ void main() {
 
       testWidgets(
         "when an agent's third commit pushes its lines down to 44, and Escape is then pressed, "
-        'then its thread stands folded under line 44, no card drawn.',
+        'then its card stands under line 44, you out of its thread.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -160,13 +162,13 @@ void main() {
           await pressKey(tester, LogicalKeyboardKey.escape);
           await settle(tester);
 
-          expect(foldedUnder44(tester), isTrue);
+          expect(standsUnder44(tester), isTrue);
         },
       );
 
       testWidgets(
         "when an agent's third commit pushes its lines down to 44, a force-push then takes the branch back to its second commit, and its card's head is clicked, folding it, "
-        'then its folded line stands between line 41 and line 42, no commit waiting.',
+        'then its card stands between line 41 and line 42, you out of its thread, no commit waiting.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -191,20 +193,21 @@ void main() {
             (
               between: standsBetween(
                 tester,
-                folded,
+                card,
                 above: line41,
                 below: line42,
               ),
+              inIt: inIt(tester),
               waits: commitWaits.evaluate().length,
             ),
-            (between: true, waits: 0),
+            (between: true, inIt: false, waits: 0),
           );
         },
       );
 
       testWidgets(
         "when the panel is closed, an agent's third commit then pushes its lines down to 44, and the review is opened again, "
-        'then its thread stands folded under line 44, no card drawn.',
+        'then its card stands under line 44, you out of its thread.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -217,7 +220,7 @@ void main() {
           await openReviewExpanded(tester);
           await settle(tester);
 
-          expect(foldedUnder44(tester), isTrue);
+          expect(standsUnder44(tester), isTrue);
         },
       );
 
@@ -267,7 +270,7 @@ void main() {
 
       testWidgets(
         "when an agent's third commit pushes its lines down to 44, and line 42 is then clicked with Ctrl held, "
-        'then a new note opens on it in place of its card, a commit still waiting.',
+        'then a new note opens on it, you out of its thread, which stands open, a commit still waiting.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -286,10 +289,10 @@ void main() {
           expect(
             (
               box: boxInCode.evaluate().length,
-              cards: card.evaluate().length,
+              inIt: inIt(tester),
               waits: commitWaits.evaluate().length,
             ),
-            (box: 1, cards: 0, waits: 1),
+            (box: 1, inIt: false, waits: 1),
           );
         },
       );
@@ -652,7 +655,7 @@ void main() {
 
       testWidgets(
         "when the review's row is clicked in Threads, "
-        'then its card opens under its row in place of the first, a commit still waiting.',
+        "then its card opens under its row, you out of the first's thread, a commit still waiting.",
         (tester) async {
           await openAndPush(tester);
 
@@ -662,17 +665,17 @@ void main() {
           expect(
             (
               list: cardInList.evaluate().length,
-              code: card.evaluate().length,
+              inFirst: inIt(tester),
               waits: commitWaits.evaluate().length,
             ),
-            (list: 1, code: 0, waits: 1),
+            (list: 1, inFirst: false, waits: 1),
           );
         },
       );
 
       testWidgets(
         "when the first's card's head is clicked, folding it, and the review's row in Threads before the frame after, "
-        "then the first's folded line stands between line 41 and line 42, a commit still waiting.",
+        "then the first's card stands between line 41 and line 42, you out of its thread, a commit still waiting.",
         (tester) async {
           await openAndPush(tester);
 
@@ -686,14 +689,15 @@ void main() {
             (
               between: standsBetween(
                 tester,
-                folded,
+                card,
                 above: line41,
                 below: line42,
               ),
+              inFirst: inIt(tester),
               list: cardInList.evaluate().length,
               waits: commitWaits.evaluate().length,
             ),
-            (between: true, list: 1, waits: 1),
+            (between: true, inFirst: false, list: 1, waits: 1),
           );
         },
       );
@@ -957,7 +961,7 @@ void main() {
 
       testWidgets(
         "when Why here? is sent from its box, and line 44 is clicked in the code, outside it, once the server answered but before the review's notes bring the note, "
-        "then the saved note's thread stands folded, no card drawn.",
+        "then the saved note's thread stands open, you out of it.",
         (tester) async {
           final heard = Completer<void>();
           backend.notesHeardAfter = heard.future;
@@ -978,15 +982,15 @@ void main() {
           await settle(tester);
 
           expect(
-            (folded: folded.evaluate().length, cards: card.evaluate().length),
-            (folded: 1, cards: 0),
+            (cards: card.evaluate().length, inIt: inIt(tester)),
+            (cards: 1, inIt: false),
           );
         },
       );
 
       testWidgets(
         'when Why here? is sent from its box, and line 44 is clicked in the code, outside it, before the server takes the note, '
-        "then the saved note's thread stands folded, no card drawn.",
+        "then the saved note's thread stands open, you out of it.",
         (tester) async {
           final takes = Completer<void>();
           backend.notedAfter = takes.future;
@@ -1007,8 +1011,8 @@ void main() {
           await settle(tester);
 
           expect(
-            (folded: folded.evaluate().length, cards: card.evaluate().length),
-            (folded: 1, cards: 0),
+            (cards: card.evaluate().length, inIt: inIt(tester)),
+            (cards: 1, inIt: false),
           );
         },
       );

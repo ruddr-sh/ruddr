@@ -6,6 +6,7 @@ import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 import 'chat.dart';
 import 'decision.dart' show topicLabelOf;
 import 'project.dart';
+import 'review.dart' show reviewDraftsOf;
 import 'shortcuts.dart';
 import 'work.dart' show WorkWaits;
 
@@ -796,15 +797,23 @@ class PageNote {
 
   /// The ids of the replies a mark for one you haven't read is on, while
   /// it is [unread]: those after the latest your reads reached, its
-  /// agent's own note that starts it among them (S333).
-  List<String> get unreadReplies => [
-    if (unread)
+  /// agent's own note that starts it among them (S333), and the draft for
+  /// GitHub that stands in it, when its agent wrote it, never your edit of
+  /// one, which the server counts as its words you haven't read too (S258).
+  /// A draft it replaced, discarded or posted stands nowhere to be read
+  /// ([reviewDraftsOf]).
+  List<String> get unreadReplies {
+    if (!unread) return const [];
+    final draft = reviewDraftsOf(thread)[id];
+    return [
       for (final entry in thread)
         if ((entry.kind == PageEntryKind.reply ||
-                entry.kind == PageEntryKind.agentNote) &&
+                entry.kind == PageEntryKind.agentNote ||
+                (identical(entry, draft) && !entry.byYou)) &&
             entryNumberOf(entry.id) > readUpTo)
           ?entry.id,
-  ];
+    ];
+  }
 
   /// Its element, by its path as the app's script writes it.
   String get path => first.path ?? '';

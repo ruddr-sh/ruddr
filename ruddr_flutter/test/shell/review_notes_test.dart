@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
 
 import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
@@ -20,8 +20,9 @@ import 'review_folded_test.dart' show benchReview;
 // *Round 2: Ruddr's own*; round 2's note state), inline under its lines
 // (review.md, *Threads inline*; A151): Ctrl+click on a line, or a drag down
 // the gutter, starts one, its box opening under the lines' last line; its
-// thread stands folded there, its lines ringed while it's open or rested
-// on, a click on them opening it; Send notes, and Resolve on its head.
+// thread stands open there until resolved (review-threads/p1 A), its lines
+// ringed while you're in it or rest on it, a click on them putting you in
+// it; Send notes, and Resolve on its head.
 // review_threads_test.dart holds how a thread opens and folds inline.
 
 /// The picker's two lines that keep the model it picks, 42 and 43.
@@ -266,7 +267,7 @@ void main() {
       );
 
       testWidgets(
-        'when its folded line is clicked, '
+        'when its thread is clicked, '
         'then the fold opens, read once, and its card stands between line 20 and line 21.',
         (tester) async {
           await startWithReview(tester, backend);
@@ -353,7 +354,7 @@ void main() {
         ),
       );
 
-      testWidgets('when its folded line is clicked, '
+      testWidgets('when its thread is clicked, '
           'then the removed line is ringed in the renamed picker.', (
         tester,
       ) async {
@@ -385,7 +386,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then its thread stands folded between the removed line and the line put in its place.',
+        'then its thread stands open between the removed line and the line put in its place.',
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -394,7 +395,7 @@ void main() {
           expect(
             standsBetween(
               tester,
-              inReviewCode(find.byType(NoteFold)),
+              inReviewCode(find.byType(NoteCard)),
               above: removedLine,
               below: addedLine12,
             ),
@@ -407,7 +408,7 @@ void main() {
 
   testWidgets(
     "Given the review given the window, the picker's first change marked, and your note on lines 12 to 13 at the review’s base, the line the change takes out and the one under it, "
-    'when its folded line is clicked, '
+    'when its thread is clicked, '
     'then the line it takes out shows again in its diff, hide diff at its end.',
     (tester) async {
       await startWithReview(
@@ -448,7 +449,7 @@ void main() {
   testWidgets(
     'Given the review given the window, both changes of lib/bench.dart marked, each turning a line into another, '
     "and your note on its base's lines 1 to 8, from the first's removed line to the second's, "
-    'when its folded line is clicked, '
+    'when its thread is clicked, '
     'then both removed lines show again.',
     (tester) async {
       await startWithReview(
@@ -542,7 +543,7 @@ void main() {
 
     setUp(() => backend = noteBackend());
 
-    testWidgets('when the pointer rests on its folded line, '
+    testWidgets('when the pointer rests on its thread, '
         'then lines 42 and 43 are ringed.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);

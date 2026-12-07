@@ -1556,11 +1556,17 @@ class MarginThreadCard extends StatelessWidget {
 /// that [calls] counts (threads.md, *One core*; L69; L171). Whole, it takes
 /// the room the margin gives it, and a reply that comes grows it to hold
 /// it, as your click opens it (the owner, 2026-12-02; L310).
-/// Not [whole], it shows its first entry and its last, those between folded
-/// under N more ([MoreRow]), whose click is [onMore], and takes at most half
-/// the room the margin gives it, so that it stands under its group's head
-/// rather than in a pile, its head and box in sight (L171); on the phone's
-/// screen, which scrolls, it is as tall as it is. What stands [live] while
+/// Not [whole], it shows its first entry, then its newest reply, at
+/// [newest] among them, its last where none is said, and each after it,
+/// those between folded under N more ([MoreRow]), whose click is [onMore];
+/// what stands [before] its entries and [after] them, which are none of
+/// them, shown whole around them, as a review's lines as they were and its
+/// draft for GitHub (review-threads/p1 A); and takes at most
+/// [openRoom] of the room the margin gives it, half, so that it stands under
+/// its group's head rather than in a pile, its head and box in sight
+/// (L171); all of it under a review's lines, where it stands alone
+/// (review-threads/p1 A); on the phone's screen, which scrolls, it is as
+/// tall as it is. What stands [live] while
 /// its agent works on a turn run in its thread stands under its last
 /// entry, never folded or counted among them (the coordinator, A227); its
 /// view tells [onAway] whether it stands away from its foot, where that
@@ -1574,17 +1580,21 @@ class ThreadCardBody extends StatelessWidget {
     this.onHead,
     this.above,
     this.over,
+    this.before = const [],
     required this.entries,
+    this.after = const [],
     this.live = const [],
     this.onAway,
     this.calls = const {},
     this.whole = true,
     this.onMore,
+    this.newest,
     this.band,
     this.box,
     this.foot,
     this.padding = threadPadding,
     this.opensAtFoot = true,
+    this.openRoom = .5,
   });
 
   final Widget head;
@@ -1598,7 +1608,9 @@ class ThreadCardBody extends StatelessWidget {
   /// leaves.
   final Widget? over;
 
+  final List<Widget> before;
   final List<Widget> entries;
+  final List<Widget> after;
 
   /// What stands under its entries while its agent works on a turn run in
   /// its thread: the run over the line, folded into it, the line of what
@@ -1609,6 +1621,7 @@ class ThreadCardBody extends StatelessWidget {
   final Set<Object> calls;
   final bool whole;
   final VoidCallback? onMore;
+  final int? newest;
   final Widget? band;
   final Widget? box;
   final Widget? foot;
@@ -1617,6 +1630,7 @@ class ThreadCardBody extends StatelessWidget {
   final EdgeInsets padding;
 
   final bool opensAtFoot;
+  final double openRoom;
 
   /// A chat's thread's card's (page 11's `.tc`).
   static const threadPadding = EdgeInsets.fromLTRB(12, 10, 12, 12);
@@ -1630,17 +1644,19 @@ class ThreadCardBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onMore = this.onMore;
-    final shown = whole || entries.length <= 2 || onMore == null
-        ? entries
-        : [
-            entries.first,
-            MoreRow(
-              key: const ValueKey('more'),
-              count: entries.length - 2,
-              onTap: onMore,
-            ),
-            entries.last,
-          ];
+    // Open, what stands from its newest reply on, under N more.
+    final from = math.min(newest ?? entries.length - 1, entries.length - 1);
+    final shown = [
+      ...before,
+      if (whole || from <= 1 || onMore == null)
+        ...entries
+      else ...[
+        entries.first,
+        MoreRow(key: const ValueKey('more'), count: from - 1, onTap: onMore),
+        ...entries.skip(from),
+      ],
+      ...after,
+    ];
     final box = this.box;
     final foot = this.foot;
     final EdgeInsets(:left, :top, :right, :bottom) = padding;
@@ -1659,7 +1675,8 @@ class ThreadCardBody extends StatelessWidget {
           child: _Over(
             over: over,
             child: FollowsFoot(
-              entries: entries.length + live.length,
+              entries:
+                  before.length + entries.length + after.length + live.length,
               calls: calls,
               opensAtFoot: opensAtFoot,
               onAway: onAway,
@@ -1712,7 +1729,7 @@ class ThreadCardBody extends StatelessWidget {
     if (whole) return body;
     return LayoutBuilder(
       builder: (context, room) => ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
+        constraints: BoxConstraints(maxHeight: room.maxHeight * openRoom),
         child: body,
       ),
     );

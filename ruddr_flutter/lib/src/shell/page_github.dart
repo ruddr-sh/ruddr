@@ -166,7 +166,11 @@ class GitHubThreadFold extends ConsumerWidget {
     final answered =
         note?.thread.any((entry) => entry.kind == PageEntryKind.reply) ?? false;
     final first = github.comments.firstOrNull;
-    final stands = note == null ? '' : standsOf(note, row);
+    final stands = !open
+        ? resolvedLabel
+        : note == null
+        ? ''
+        : standsOf(note, row);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return Semantics(
       container: true,
@@ -278,48 +282,98 @@ class GitHubThreadFold extends ConsumerWidget {
 /// ([_gitHubCommentsOf]); what you and the agent said in it, here only,
 /// under them ([_hereOnlyOf]); the draft for GitHub standing in it
 /// ([ThreadDraft]); and its box, Draft comment under it ([_NoteField]).
-/// Showing whole, its agent's replies are read, as long as the pane is
-/// [active].
+/// Showing, its agent's replies are read, as long as the pane is [active],
+/// once each you haven't read has shown in it ([NoteCard.readsWhenSeen]).
+/// Not resolved, it stands open (review-threads/p1 A), as your note's does
+/// ([NoteCard]): its lines as they were, its first comment, then its
+/// newest reply and what came after it, those between folded under N more,
+/// whose click is [onMore], its draft, and its box. [focused] while you're in it, a click on it,
+/// [onOpen], putting you in it.
 class GitHubThreadCard extends HookConsumerWidget {
   const GitHubThreadCard({
     super.key,
     required this.page,
     required this.thread,
     required this.active,
+    this.look = ThreadCardLook.whole,
+    this.focused = true,
+    this.onOpen,
     this.onHead,
+    this.onMore,
   });
 
   final PageId page;
   final ReviewThread thread;
   final bool active;
+
+  /// Open or whole.
+  final ThreadCardLook look;
+
+  final bool focused;
+  final VoidCallback? onOpen;
   final VoidCallback? onHead;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final note = thread.note;
-    final unread = _useReplies(ref, page, note, shows: true, active: active);
+    final quote = _quoteOf(ref, page, thread);
+    final draft = _draftIn(note);
+    final whole = look != ThreadCardLook.open;
+    final (:seen, :onSeen) = _useSeen();
+    final unread = _useReplies(
+      ref,
+      page,
+      note,
+      shows: true,
+      active: active,
+      seesAll: note == null || note.unreadReplies.every(seen.contains),
+    );
     return MarginThreadCard(
       label: gitHubThreadLabelOf(thread),
-      look: ThreadCardLook.whole,
-      focused: true,
-      onOpen: () {},
+      look: look,
+      focused: focused,
+      onOpen: onOpen ?? () {},
       line: const SizedBox.shrink(),
       body: ThreadCardBody(
         padding: ThreadCardBody.notePadding,
         head: _GitHubHead(page: page, thread: thread),
         onHead: onHead,
+        whole: whole,
+        onMore: onMore,
+        // Open, it stands under a review's lines alone (review-threads/p1 A).
+        openRoom: 1,
+        before: [?quote],
         entries: [
-          ?_quoteOf(ref, page, thread),
           ..._gitHubCommentsOf(ref, page, thread),
           if (note != null)
-            ..._hereOnlyOf(context, ref, page, note, unread: unread),
-          if (_draftIn(note) case final draft?)
-            ThreadDraft(
+            ..._hereOnlyOf(
+              context,
+              ref,
+              page,
+              note,
+              unread: unread,
+              onSeen: onSeen,
+            ),
+        ],
+        // Its newest reply: its agent's here, else GitHub's last comment.
+        newest: switch (note == null ? null : _newestReplyIn(note)) {
+          final here? => thread.github!.comments.length + here,
+          null => thread.github!.comments.length - 1,
+        },
+        after: [
+          if (draft case final draft?)
+            _SeenIn(
               key: const ValueKey('draft'),
-              page: page,
-              note: note!,
-              draft: draft,
-              box: threadBoxOf(page, thread),
+              reply: draft.id,
+              unread: unread,
+              onSeen: onSeen,
+              child: ThreadDraft(
+                page: page,
+                note: note!,
+                draft: draft,
+                box: threadBoxOf(page, thread),
+              ),
             ),
         ],
         calls: {
@@ -499,15 +553,17 @@ List<Widget> _gitHubCommentsOf(
 const _entriesGap = 8.0;
 
 /// What you and the agent said in GitHub's thread, [note]'s entries, under
-/// its comments (round 4's `.th-sub`): first what says it's here only,
-/// then each entry as a note's thread draws it ([_usePageEntries]), inset
-/// on one line at their left.
+/// its comments (round 4's `.th-sub`): each entry as a note's thread draws
+/// it ([_usePageEntries]), inset on one line at their left, the first
+/// headed by what says it's here only; each you haven't read tells
+/// [onSeen] once it shows.
 List<Widget> _hereOnlyOf(
   BuildContext context,
   WidgetRef ref,
   PageId page,
   PageNote note, {
   required Set<String> unread,
+  ValueChanged<String>? onSeen,
 }) {
   final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
   final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
@@ -518,24 +574,35 @@ List<Widget> _hereOnlyOf(
     unread: unread,
     onShowVersion: () {},
     drafts: true,
+    onSeen: onSeen,
   );
-  if (entries.isEmpty) return const [];
-  return [
-    _HereOnly(
-      key: const ValueKey('here only'),
-      joins: false,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Text(
-          'Here only, you and ${agent ?? 'its agent'}',
-          style: TextStyle(fontSize: 11, color: Palette.of(context).ink3),
-        ),
+  final saysHereOnly = _HereOnly(
+    joins: false,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        'Here only, you and ${agent ?? 'its agent'}',
+        style: TextStyle(fontSize: 11, color: Palette.of(context).ink3),
       ),
     ),
-    for (final entry in entries)
+  );
+  // What says it's here only heads the first, one message with it, so
+  // that N more counts messages alone (review-threads/p1 A).
+  return [
+    for (final (at, entry) in entries.indexed)
       KeyedSubtree(
         key: entry.key,
-        child: _HereOnly(child: entry),
+        child: at > 0
+            ? _HereOnly(child: entry)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _entriesGap,
+                children: [
+                  saysHereOnly,
+                  _HereOnly(child: entry),
+                ],
+              ),
       ),
   ];
 }
@@ -544,7 +611,7 @@ List<Widget> _hereOnlyOf(
 /// inset, on a line at its left that [joins] the one above it across the
 /// room between them.
 class _HereOnly extends StatelessWidget {
-  const _HereOnly({super.key, required this.child, this.joins = true});
+  const _HereOnly({required this.child, this.joins = true});
 
   final Widget child;
   final bool joins;

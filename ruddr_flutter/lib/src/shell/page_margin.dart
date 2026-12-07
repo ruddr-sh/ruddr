@@ -914,7 +914,9 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                   note: note,
                   // Rested on, it shows as it does focused (L116), but for
                   // its field, which waits for a click into it (L127).
-                  whole: note.id == whole || resting,
+                  look: note.id == whole || resting
+                      ? ThreadCardLook.whole
+                      : ThreadCardLook.line,
                   answers: note.id == whole,
                   active: active,
                   focused: composer == null && note.id == focused,
@@ -972,7 +974,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
               child: NoteCard(
                 page: page,
                 note: left.note,
-                whole: left.whole,
+                look: left.whole ? ThreadCardLook.whole : ThreadCardLook.line,
                 active: false,
                 focused: false,
                 onFocus: () {},
@@ -1025,29 +1027,46 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
 /// it shows cross-fades.
 ///
 /// It is the review's thread inline too, under its lines (review.md,
-/// *Threads inline*; A151): whole, in the room the code gives it, a click
-/// on its head folding it, [onHead], never one inside it, where its box and
-/// its bubbles take their own.
+/// *Threads inline*; A151), in the room the code gives it, a click on its
+/// head folding it, [onHead], never one inside it, where its box and its
+/// bubbles take their own. There, every thread not resolved stands open
+/// (review-threads/p1 A), as a chat's thread that waits on you does: your
+/// note, the replies between folded under N more, whose click is
+/// [onMore], the newest and its box; N more opens it whole.
 class NoteCard extends HookConsumerWidget {
   const NoteCard({
     super.key,
     required this.page,
     required this.note,
-    required this.whole,
+    required this.look,
     required this.active,
     required this.focused,
     required this.onFocus,
     required this.onShowVersion,
     this.onFold,
     this.onHead,
+    this.onMore,
     this.raised = false,
     this.answers = true,
+    this.readsWhenSeen = false,
     this.on,
   });
 
   final PageId page;
   final PageNote note;
-  final bool whole;
+
+  /// Folded to its line, open, its entries between its first and its last
+  /// folded under N more, or whole.
+  final ThreadCardLook look;
+
+  /// Whether it reads its replies only once each you haven't read has
+  /// shown in it, as a review's card does (review-threads/p1 A): never one
+  /// folded under N more, below what its own scroll shows, or past the
+  /// code's view, so that each keeps its dot until you've seen it there.
+  final bool readsWhenSeen;
+
+  /// What a click on N more does, open.
+  final VoidCallback? onMore;
 
   /// Whether its thread shows its field, whole.
   final bool answers;
@@ -1077,13 +1096,23 @@ class NoteCard extends HookConsumerWidget {
     final faded = !note.open || reading.gone(note.id);
     final row = ref.watch(agentPageProvider(page));
     final replies = standsOf(note, row);
-    final unread = _useReplies(ref, page, note, shows: whole, active: active);
+    final whole = look == ThreadCardLook.whole;
+    final open = look == ThreadCardLook.open;
+    final (:seen, :onSeen) = _useSeen();
+    final unread = _useReplies(
+      ref,
+      page,
+      note,
+      shows: whole || open,
+      active: active,
+      seesAll: !readsWhenSeen || note.unreadReplies.every(seen.contains),
+    );
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     // The margin's one card, a chat's thread's too (threads.md, *One core*;
     // A187), folded in page 9's own look.
     return MarginThreadCard(
       label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
-      look: whole ? ThreadCardLook.whole : ThreadCardLook.line,
+      look: look,
       focused: focused,
       raised: raised,
       onOpen: onFocus,
@@ -1130,7 +1159,10 @@ class NoteCard extends HookConsumerWidget {
         note: note,
         unread: unread,
         answers: answers,
+        whole: whole,
         onHead: onHead,
+        onMore: onMore,
+        onSeen: readsWhenSeen ? onSeen : null,
         onShowVersion: onShowVersion,
       ),
     );
@@ -1154,6 +1186,9 @@ class _NoteBody extends HookConsumerWidget {
     required this.answers,
     required this.onHead,
     required this.onShowVersion,
+    this.whole = true,
+    this.onMore,
+    this.onSeen,
   });
 
   final PageId page;
@@ -1162,6 +1197,16 @@ class _NoteBody extends HookConsumerWidget {
   final bool answers;
   final VoidCallback? onHead;
   final VoidCallback onShowVersion;
+
+  /// Whether it shows every entry, or, open, its first, then its newest
+  /// reply and what came after it, those between folded under N more,
+  /// whose click is [onMore], its lines as they were above them and its
+  /// draft for GitHub under them.
+  final bool whole;
+  final VoidCallback? onMore;
+
+  /// Told each reply you haven't read that shows in it ([_usePageEntries]).
+  final ValueChanged<String>? onSeen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1173,26 +1218,37 @@ class _NoteBody extends HookConsumerWidget {
       padding: ThreadCardBody.notePadding,
       head: _NoteHead(page: page, note: note),
       onHead: onHead,
-      entries: [
-        ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
-        ..._usePageEntries(
-          ref,
-          page,
-          note,
-          unread: unread,
-          onShowVersion: onShowVersion,
-          drafts: drafting,
-        ),
+      before: [?_quoteOf(ref, page, ReviewThread.ofNote(note))],
+      entries: _usePageEntries(
+        ref,
+        page,
+        note,
+        unread: unread,
+        onShowVersion: onShowVersion,
+        drafts: drafting,
+        onSeen: onSeen,
+      ),
+      newest: _newestReplyIn(note),
+      after: [
         if (draft != null)
-          ThreadDraft(
+          _SeenIn(
             key: const ValueKey('draft'),
-            page: page,
-            note: note,
-            draft: draft,
-            box: noteBoxOf(page, note),
+            reply: draft.id,
+            unread: unread,
+            onSeen: onSeen,
+            child: ThreadDraft(
+              page: page,
+              note: note,
+              draft: draft,
+              box: noteBoxOf(page, note),
+            ),
           ),
       ],
       calls: _callsIn(note),
+      whole: whole,
+      onMore: onMore,
+      // Open, it stands under a review's lines alone (review-threads/p1 A).
+      openRoom: 1,
       box: answers && !note.finding
           ? _NoteField(
               page: page,
@@ -1253,8 +1309,10 @@ Set<Object> _callsIn(PageNote note) => {
 /// agent wrote its own note (S333); its note's words, then its latest
 /// reply's, muted; and where it stands at its end, as its folded card says
 /// it ([standsOf]), a dot before it while a reply, or the agent's own
-/// note, is one you haven't read. Its card's ground and line, folded
-/// (n65). A click opens it, [onOpen].
+/// note, is one you haven't read. Resolved, its note's words whole, muted,
+/// never cut at half the line, and Resolved at its end (review-threads/p1
+/// A; design page 62's `.tf.done.whole`). Its card's ground and line,
+/// folded (n65). A click opens it, [onOpen].
 class NoteFold extends ConsumerWidget {
   const NoteFold({
     super.key,
@@ -1302,6 +1360,17 @@ class NoteFold extends ConsumerWidget {
         .lastOrNull
         ?.words;
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final words = MessageLine(
+      note.words,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: FontSizes.s,
+        fontWeight: FontWeight.w600,
+        color: faded ? palette.ink3 : palette.ink,
+      ),
+    );
     return Semantics(
       container: true,
       button: true,
@@ -1344,36 +1413,27 @@ class NoteFold extends ConsumerWidget {
                         size: 16,
                         ring: palette.page,
                       ),
-                    Flexible(
-                      child: MessageLine(
-                        note.words,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          fontWeight: FontWeight.w600,
-                          color: faded ? palette.ink3 : palette.ink,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: switch (latest) {
-                        final words? => MessageLine(
-                          words,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            color: palette.ink3,
+                    if (note.open) ...[
+                      Flexible(child: words),
+                      Expanded(
+                        child: switch (latest) {
+                          final words? => MessageLine(
+                            words,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: palette.ink3,
+                            ),
                           ),
-                        ),
-                        null => const SizedBox.shrink(),
-                      },
-                    ),
+                          null => const SizedBox.shrink(),
+                        },
+                      ),
+                    ] else
+                      Expanded(child: words),
                     ?ThreadReplies.of(
-                      standsOf(note, row),
+                      note.open ? standsOf(note, row) : resolvedLabel,
                       unread: note.unread,
                       style: small,
                     ),
@@ -1514,6 +1574,39 @@ _LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
   };
 }
 
+/// Whether [entry] stands among its thread's entries ([_usePageEntries]): a
+/// PR's review's drafts for GitHub (S258) stand at the thread's foot, the
+/// latest alone ([ThreadDraft]); your note with no words at all, as
+/// Resolve begins one in GitHub's thread (S304), says nothing.
+bool _drawnIn(PageEntry entry) => switch (entry.kind) {
+  PageEntryKind.draft || PageEntryKind.discard => false,
+  PageEntryKind.note || PageEntryKind.write =>
+    (entry.words ?? '').trim().isNotEmpty ||
+        entry.images.isNotEmpty ||
+        entry.asksDraft,
+  _ => true,
+};
+
+/// Where [note]'s newest reply stands among its thread's entries
+/// ([_usePageEntries]): the latest its agent or its reviewer said in it,
+/// a reply, its own note or a finding; null for none. A card standing
+/// open shows it and what came after it, as your words since or that you
+/// asked for a draft, under N more (review-threads/p1 A).
+int? _newestReplyIn(PageNote note) {
+  final at = [
+    for (final entry in note.thread)
+      if (_drawnIn(entry)) entry,
+  ].lastIndexWhere(_saidToYou);
+  return at < 0 ? null : at;
+}
+
+/// Whether [entry] is words said to you in a thread: its agent's reply or
+/// own note (S333), or a reviewer's finding (S131).
+bool _saidToYou(PageEntry entry) =>
+    entry.kind == PageEntryKind.reply ||
+    entry.kind == PageEntryKind.agentNote ||
+    entry.kind == PageEntryKind.finding;
+
 /// A note's thread's entries, [note]'s on [page], each by its own key, so
 /// that a write deleted leaves alone: your note and what you wrote since,
 /// each dimmed while it waits for Send notes, saying so, with Delete
@@ -1531,7 +1624,8 @@ _LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
 /// ([ThreadDraft]), and a note with no words, as Resolve begins one in
 /// GitHub's thread, stands as nothing. Where its thread holds a draft for
 /// GitHub, [drafts], each of its agent's replies has Make it the draft
-/// beside its Copy.
+/// beside its Copy. Each [unread] names tells [onSeen] once it shows
+/// ([_SeenIn]).
 List<Widget> _usePageEntries(
   WidgetRef ref,
   PageId page,
@@ -1539,6 +1633,7 @@ List<Widget> _usePageEntries(
   required Set<String> unread,
   required VoidCallback onShowVersion,
   bool drafts = false,
+  ValueChanged<String>? onSeen,
 }) {
   final panel = ref.read(sidePanelProvider.notifier);
   final row = ref.watch(agentPageProvider(page));
@@ -1590,20 +1685,9 @@ List<Widget> _usePageEntries(
     for (var at = 0; at + 1 < entries.length; at++)
       if (queued(entries[at]) && queued(entries[at + 1])) entries[at],
   };
-  // A PR's review's drafts for GitHub (S258) stand at the thread's foot,
-  // the latest alone ([ThreadDraft]); your note with no words at all, as
-  // Resolve begins one in GitHub's thread (S304), says nothing.
-  bool drawn(PageEntry entry) => switch (entry.kind) {
-    PageEntryKind.draft || PageEntryKind.discard => false,
-    PageEntryKind.note || PageEntryKind.write =>
-      (entry.words ?? '').trim().isNotEmpty ||
-          entry.images.isNotEmpty ||
-          entry.asksDraft,
-    _ => true,
-  };
-  return [
+  final shown = [
     for (final entry in entries)
-      if (drawn(entry))
+      if (_drawnIn(entry))
         KeyedSubtree(
           key: ValueKey((entry.kind, entry.id, entry.at)),
           child: switch (entry.kind) {
@@ -1811,6 +1895,57 @@ List<Widget> _usePageEntries(
           },
         ),
   ];
+  if (onSeen == null) return shown;
+  final replies = [
+    for (final entry in entries)
+      if (_drawnIn(entry)) entry.id,
+  ];
+  return [
+    for (final (at, each) in shown.indexed)
+      _SeenIn(
+        key: each.key,
+        reply: replies[at],
+        unread: unread,
+        onSeen: onSeen,
+        child: each,
+      ),
+  ];
+}
+
+/// [child], an entry of a thread's card, telling [onSeen] it showed while
+/// it is [reply], one of [unread], the replies you haven't read: once at
+/// least half of it shows in every view that scrolls it, its card's own
+/// and the review's code's (review-threads/p1 A), so that a reply keeps
+/// its dot until you've seen it in its card. With no [onSeen], it is
+/// [child] alone.
+class _SeenIn extends StatelessWidget {
+  const _SeenIn({
+    super.key,
+    required this.reply,
+    required this.unread,
+    required this.onSeen,
+    required this.child,
+  });
+
+  final String? reply;
+  final Set<String> unread;
+  final ValueChanged<String>? onSeen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final onSeen = this.onSeen;
+    final reply = this.reply;
+    if (onSeen == null || reply == null) return child;
+    return InView(
+      reads: unread.contains(reply),
+      everyView: true,
+      onRead: (share) {
+        if (share.half) onSeen(reply);
+      },
+      child: child,
+    );
+  }
 }
 
 /// What a draft Post review sent says in its thread (A197).

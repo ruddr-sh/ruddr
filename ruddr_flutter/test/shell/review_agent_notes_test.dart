@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/wire.dart'
     show pageEntryOf, reviewPageViewOf;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
+import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show NoteCard, NoteFold, ThreadDraft;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
@@ -17,14 +18,16 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import 'review_beside_test.dart' show testRow;
 import 'review_notes_test.dart' show line42, line43, line44, standsBetween;
 import 'review_waiting_file_test.dart' show cardsOpen, pickerRows;
 
 // Its agent's own note on a review (S333; `ruddr note open`; A231), as the
-// server sends it: the same thread as yours, folded under the lines it's
-// on with the face of the chat whose agent wrote it, its dot until you see
-// it, which you answer and resolve from its card, but never edit, delete
-// or send, as it is never yours.
+// server sends it: the same thread as yours, standing open under the lines
+// it's on as every thread not resolved does (review-threads/p1 A), with
+// the face of the chat whose agent wrote it, its dot until you see it,
+// which you answer and resolve from its card, but never edit, delete or
+// send, as it is never yours.
 
 /// Design pages' agent's own note n2 on the picker's lines 42 to 43, at the
 /// review's head, as the server sends it.
@@ -55,9 +58,10 @@ List<String> facesIn(WidgetTester tester, Finder finder) => [
 int countIn(Finder finder, Finder matching) =>
     find.descendant(of: finder, matching: matching).evaluate().length;
 
-/// Clicks the folded thread, and waits out what it moves.
-Future<void> openFolded(WidgetTester tester) async {
-  await tester.tap(folded);
+/// Clicks the head of the thread's card, which puts you in it, and waits
+/// out what it moves.
+Future<void> clickCard(WidgetTester tester) async {
+  await tester.tap(find.descendant(of: card, matching: find.byType(CardOn)));
   await letPageSettle(tester);
 }
 
@@ -90,7 +94,7 @@ void main() {
 
     testWidgets(
       "when Design pages' agent opens its own note on lines 42 to 43, "
-      "then it stands folded between line 43 and line 44, with Design pages' face, and a dot as one you haven't read.",
+      "then it stands open between line 43 and line 44, with Design pages' face, and a dot as one you haven't read.",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -100,20 +104,54 @@ void main() {
 
         expect(
           (
-            between: standsBetween(
-              tester,
-              folded,
-              above: line43,
-              below: line44,
-            ),
-            faces: facesIn(tester, folded).join(', '),
-            dots: countIn(folded, find.byType(UnreadDot)),
+            between: standsBetween(tester, card, above: line43, below: line44),
+            faces: facesIn(tester, card).join(', '),
+            dots: countIn(card, find.byType(UnreadDot)),
           ),
           (between: true, faces: ReviewPage.chat.avatarSeed, dots: 1),
         );
       },
     );
   });
+
+  group(
+    "Given the review docked beside its chat, its notes going at once, and Design pages' agent's own note on lines 42 to 43, which you haven't read,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          row: ReviewPage.row.copyWith(notes: PageNotes.atOnce),
+          view: reviewPageViewOf(
+            ReviewPage.id,
+            [onLines42To43()],
+            unread: ['n2'],
+          ),
+        ),
+      );
+
+      testWidgets('when it opens, '
+          'then the server reads it, as its card shows it.', (tester) async {
+        await startWithReview(tester, backend);
+
+        await openReviewDocked(tester);
+
+        expect(backend.pageReads, [(ReviewPage.id, 'n2')]);
+      });
+
+      testWidgets(
+        'when it opens, '
+        "then its card marks the agent's note with a dot, as one you hadn't read.",
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewDocked(tester);
+
+          expect(countIn(card, find.byType(UnreadDot)), 1);
+        },
+      );
+    },
+  );
 
   group(
     "Given the review given the window, its notes going at once, and Design pages' agent's own note on lines 42 to 43, which you haven't read,",
@@ -131,37 +169,14 @@ void main() {
         ),
       );
 
-      testWidgets('when its folded line is clicked, '
-          'then the server reads it.', (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-
-        await openFolded(tester);
-
-        expect(backend.pageReads, [(ReviewPage.id, 'n2')]);
-      });
-
       testWidgets(
-        'when its folded line is clicked, '
-        "then its card marks the agent's note with a dot, as one you hadn't read.",
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-
-          await openFolded(tester);
-
-          expect(countIn(card, find.byType(UnreadDot)), 1);
-        },
-      );
-
-      testWidgets(
-        'when its folded line is clicked, and your words are written in its card and sent, '
+        'when its card is clicked, and your words are written in its card and sent, '
         'then the server takes them in its thread.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await openFolded(tester);
+          await clickCard(tester);
           await answerInCard(tester, 'Keep it once, then.');
 
           expect(
@@ -175,16 +190,17 @@ void main() {
       );
 
       testWidgets(
-        'when its folded line is clicked, your words are written in its card and sent, and its agent replies, '
+        'when its card is clicked, your words are written in its card and sent, its agent replies, and its card is opened whole, '
         "then its card reads the agent's note, your words, then its reply.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await openFolded(tester);
+          await clickCard(tester);
           await answerInCard(tester, 'Keep it once, then.');
           backend.replyInPageNote(ReviewPage.id, 'n2', 'Kept once, in v2.');
           await letPageSettle(tester);
+          await openWhole(tester, card);
 
           final note = topInCard(
             tester,
@@ -199,32 +215,32 @@ void main() {
         },
       );
 
-      testWidgets('when its folded line is clicked, and Resolve on its card, '
+      testWidgets('when its card is clicked, and Resolve on it, '
           'then the server resolves it.', (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await openFolded(tester);
+        await clickCard(tester);
         await tester.tap(inReview(find.bySemanticsLabel('Resolve')));
         await letPageSettle(tester);
 
         expect(backend.pageNotesResolved, [(ReviewPage.id, 'n2')]);
       });
 
-      testWidgets('when its folded line is clicked, and Resolve on its card, '
-          'then its thread leaves its lines, as a resolved one does.', (
+      testWidgets('when its card is clicked, and Resolve on it, '
+          'then its thread folds to its line, as a resolved one does.', (
         tester,
       ) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await openFolded(tester);
+        await clickCard(tester);
         await tester.tap(inReview(find.bySemanticsLabel('Resolve')));
         await letPageSettle(tester);
 
         expect(
           (folded: folded.evaluate().length, open: card.evaluate().length),
-          (folded: 0, open: 0),
+          (folded: 1, open: 0),
         );
       });
     },
@@ -242,13 +258,12 @@ void main() {
       );
 
       testWidgets(
-        'when its folded line is clicked, '
+        'when it opens, '
         "then its card shows the agent's words with no Edit and no Delete, and the review no Send notes.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
 
-          await openFolded(tester);
+          await openReviewExpanded(tester);
 
           expect(
             (
@@ -285,7 +300,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then its folded line keeps Brief's face, and is named Brief's note on its lines.",
+        "then its card keeps Brief's face, and is named Brief's note on its lines.",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -293,7 +308,7 @@ void main() {
 
           expect(
             (
-              faces: facesIn(tester, folded).join(', '),
+              faces: facesIn(tester, card).join(', '),
               named: inReview(
                 find.bySemanticsLabel(
                   RegExp("^Brief's note on picker.dart 42–43"),
@@ -306,13 +321,12 @@ void main() {
       );
 
       testWidgets(
-        'when its folded line is clicked, '
+        'when it opens, '
         "then its card draws the agent's words under Brief's face and name.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
 
-          await openFolded(tester);
+          await openReviewExpanded(tester);
 
           expect(
             (
@@ -327,22 +341,25 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, the picker under Waiting on you for Design pages' agent's own note on its lines 42 to 43, which you haven't read, "
+    "Given the review given the window, the picker's test shown, and Design pages' agent's own note on the picker's lines 42 to 43 then come, which you haven't read, which put the picker under Waiting on you, "
     'when its row under Waiting on you is clicked, '
     "then the note's card opens in the code.",
     (tester) async {
       final backend = ReviewPage.backend(
-        view: reviewPageViewOf(
-          ReviewPage.id,
-          [onLines42To43()],
-          unread: ['n2'],
-        ),
+        view: reviewPageViewOf(ReviewPage.id, const []),
         review: ReviewPage.reviewOf(
           state: ReviewPage.stateOf(pickerGroup: ReviewGroup.waitingOnYou),
         ),
       );
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
+      await tester.tap(testRow);
+      await letPageSettle(tester);
+      backend.tellPage(
+        ReviewPage.id,
+        reviewPageViewOf(ReviewPage.id, [onLines42To43()], unread: ['n2']),
+      );
+      await letPageSettle(tester);
 
       await tester.tap(pickerRows.first);
       await letPageSettle(tester);
@@ -395,7 +412,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, Design pages' agent's own note on the picker's lines 42 to 43, and the comment its agent drafted in its thread, "
-    'when its folded line is clicked, '
+    'when it opens, '
     'then its card shows the draft as your comment, drafted by its agent.',
     (tester) async {
       final backend = PullReview.backend(
@@ -415,9 +432,8 @@ void main() {
         ],
       );
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
 
-      await openFolded(tester);
+      await openReviewExpanded(tester);
 
       expect(
         find.descendant(

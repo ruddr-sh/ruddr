@@ -616,6 +616,11 @@ String repliesOf(PageNote note) {
   };
 }
 
+/// What a resolved thread's line in a review's code says at its end, where
+/// an open one's says how many replies it has (review-threads/p1 A; design
+/// page 62's `.tf .rs`).
+const resolvedLabel = 'Resolved';
+
 /// [replies], how many a thread has, as its row and its folded card say
 /// it, a review's row in Threads too, led by a dot while one is a reply you
 /// haven't read (design page 9's `.c .new`): the dot alone for a thread
@@ -662,13 +667,16 @@ class ThreadReplies extends StatelessWidget {
 /// the pane is [active] (design page 9, *At rest*, How it behaves 2; L51):
 /// their dot goes on every device. Returns the replies it marks as ones
 /// you hadn't read: each that was while it showed them whole, until it
-/// no longer does.
+/// no longer does. A review's card (review-threads/p1 A) reads them only
+/// once it [seesAll], each you haven't read having shown in it
+/// ([_useSeen]), so that each keeps its dot until you've seen it there.
 Set<String> _useReplies(
   WidgetRef ref,
   PageId page,
   PageNote? note, {
   required bool shows,
   required bool active,
+  bool seesAll = true,
 }) {
   // The one rule a chat's thread's card marks its replies by (A187).
   final marked = useUnreadMarks(
@@ -676,12 +684,25 @@ Set<String> _useReplies(
     unread: note != null && note.unread ? note.unreadReplies : const [],
   );
   final id = note?.id;
-  final reads = shows && active && (note?.unread ?? false);
+  final reads = shows && seesAll && active && (note?.unread ?? false);
   useEffect(() {
     if (reads && id != null) unawaited(_readIn(ref, page, id));
     return null;
   }, [page, id, reads]);
   return marked;
+}
+
+/// The replies you haven't read that a review's card has shown, [seen],
+/// as each entry tells [onSeen] once it shows in every view that scrolls
+/// it ([_SeenIn]; review-threads/p1 A).
+({Set<String> seen, ValueChanged<String> onSeen}) _useSeen() {
+  final seen = useState(const <String>{});
+  return (
+    seen: seen.value,
+    onSeen: (reply) {
+      if (!seen.value.contains(reply)) seen.value = {...seen.value, reply};
+    },
+  );
 }
 
 /// Deletes your note or write [note] on [page] as it waits for Send notes

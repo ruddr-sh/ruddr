@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/in_view.dart';
 import '../widgets/line_through.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
@@ -886,9 +887,9 @@ List<Widget> historyListRows(
 /// view, never as the list builds it past what shows; at once for one no
 /// list scrolls, as the bar's Since your review, or History's card as it
 /// opens. Where it stands is read once each frame that built or scrolled it
-/// is laid out, never before. One whose reading failed waits for the
-/// review's next snapshot, or for Again.
-class AsksLenses extends ConsumerStatefulWidget {
+/// is laid out, never before ([InView]). One whose reading failed waits for
+/// the review's next snapshot, or for Again.
+class AsksLenses extends ConsumerWidget {
   const AsksLenses({
     super.key,
     required this.page,
@@ -901,76 +902,21 @@ class AsksLenses extends ConsumerStatefulWidget {
   final Widget child;
 
   @override
-  ConsumerState<AsksLenses> createState() => _AsksLensesState();
-}
-
-class _AsksLensesState extends ConsumerState<AsksLenses> {
-  /// Where the list that scrolls it stands, while one does.
-  ScrollPosition? _position;
-
-  /// Whether it asks once the frame on its way is laid out.
-  var _asking = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final position = Scrollable.maybeOf(context)?.position;
-    if (identical(position, _position)) return;
-    _position?.removeListener(_askOnceLaidOut);
-    _position = position?..addListener(_askOnceLaidOut);
-  }
-
-  @override
-  void dispose() {
-    _position?.removeListener(_askOnceLaidOut);
-    super.dispose();
-  }
-
-  /// Asks once the frame on its way has laid it out where it now stands:
-  /// a scroll moves it before that frame lays it out.
-  void _askOnceLaidOut() {
-    if (_asking || _unread.isEmpty) return;
-    _asking = true;
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        _asking = false;
-        _ask();
-      })
-      ..ensureVisualUpdate();
-  }
-
-  /// Its commits' keys whose lenses aren't read.
-  List<String> get _unread => [
-    for (final commit in widget.commits)
-      if (commit.changes == null) commit.key,
-  ];
-
-  /// Asks its commits' lenses that aren't read, while it's in view.
-  void _ask() {
-    if (!mounted) return;
-    final unread = _unread;
-    if (unread.isEmpty || !_inView()) return;
-    ref.read(backendProvider).showReviewCommits(widget.page, unread);
-  }
-
-  /// Whether some of it shows in the list that scrolls it, or, in none, at
-  /// all, once laid out.
-  bool _inView() {
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
-    final list = Scrollable.maybeOf(context)?.context.findRenderObject();
-    if (list is! RenderBox || !list.attached || !list.hasSize) return true;
-    final shown = MatrixUtils.transformRect(
-      box.getTransformTo(list),
-      Offset.zero & box.size,
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Its commits' keys whose lenses aren't read.
+    final unread = [
+      for (final commit in commits)
+        if (commit.changes == null) commit.key,
+    ];
+    return InView(
+      reads: unread.isNotEmpty,
+      onRead: (share) {
+        if (share.some) {
+          ref.read(backendProvider).showReviewCommits(page, unread);
+        }
+      },
+      child: child,
     );
-    return shown.overlaps(Offset.zero & list.size);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    _askOnceLaidOut();
-    return widget.child;
   }
 }
 

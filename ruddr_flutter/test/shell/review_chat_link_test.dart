@@ -17,12 +17,14 @@ import 'review_itself_test.dart' show itselfRow;
 // the list beside the chat folding away, in an open review and a closed
 // one (review/p7 A).
 
-/// The notes whose cards stand in the review, by their ids, in order.
+/// The notes whose threads you're in in the review, their cards in their
+/// rings, by their ids, in order: every thread not resolved stands open
+/// (review-threads/p1 A), the one you opened in its ring.
 String cardsIn(WidgetTester tester) => [
   for (final card in tester.widgetList<NoteCard>(
     inReview(find.byType(NoteCard)),
   ))
-    card.note.id,
+    if (card.focused) card.note.id,
 ].join(', ');
 
 /// The words [link] that link to its thread in [line]'s row in Design
