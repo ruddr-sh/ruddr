@@ -11,7 +11,7 @@ import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart'
     show MacOSInAppWebViewController;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
-    show WebViewFrames, WindowsInAppWebViewPlatform;
+    show WebViewFrames, WebViewSendKey, WindowsInAppWebViewPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/content_types.dart';
 import 'package:ruddr_client/page_kit.dart';
@@ -76,6 +76,15 @@ final class PageKey extends PageEvent {
   const PageKey(this.key);
 
   final SiteKey key;
+}
+
+/// Ctrl+Enter was pressed inside the page's own view while it takes the key
+/// ([PageSurface.sendKey]): the app's Send notes for the page (navigation.md,
+/// *Keys for what's used most*; L355). Read from the key itself, as the
+/// view's host has it, never from the page's script, which could send your
+/// notes without you, so no script can tell it.
+final class PageSendKey extends PageEvent {
+  const PageSendKey();
 }
 
 /// The page went to [address], as its own links and tabs take it.
@@ -512,6 +521,15 @@ abstract class PageSurface implements WebSurface {
   /// beside its margin (L95).
   Future<void> ownBar(bool shows);
 
+  /// Has its view take Ctrl+Enter from the page, while your notes wait on
+  /// it, or leave it to the page (navigation.md, *Keys for what's used
+  /// most*; L355): taken, the page never sees it, and each press is told as
+  /// [PageSendKey], read from the key itself. Even with [takes], it leaves
+  /// it to the page while one of the page's fields has the cursor, as the
+  /// page's script tells, since a box keeps Ctrl+Enter. On WebView2 alone,
+  /// for now: another view leaves it to the page.
+  Future<void> sendKey(bool takes);
+
   @override
   void dispose();
 }
@@ -603,7 +621,8 @@ final class SiteLink {
 /// page leaves it, Ctrl+Shift+N for a note, Ctrl+N for a new chat, F2 to
 /// rename, and Ctrl+1 to 3 for the chat's doors. The site's own view takes
 /// Alt+←, Alt+→ and Ctrl+R itself, and a page keeps Ctrl+F, and Ctrl+Enter:
-/// none of these is Send notes, which no page's script may raise (A205).
+/// none of these is Send notes, which no page's script may raise (A205),
+/// and which the view reads from the key itself ([PageSendKey]; L355).
 enum SiteKey {
   address('l'),
   close('w'),
@@ -1054,6 +1073,30 @@ class _WebSurface implements PageSurface {
   });
   StreamSubscription<void>? _frames;
 
+  /// On WebView2, Ctrl+Enter's presses in its view while it takes them, as
+  /// its host reads them from WebView2's own key event (L355).
+  StreamSubscription<void>? _sendKeys;
+
+  /// Whether the app has its view take Ctrl+Enter ([sendKey]), whether one
+  /// of the page's fields has the cursor, as its script tells, and whether
+  /// its view's host was last told to take it, as a view is made not
+  /// taking it (L355).
+  var _takesSendKey = false;
+  var _boxHasCursor = false;
+  var _hostTakes = false;
+
+  /// Tells its view's host to take Ctrl+Enter while the app has it take
+  /// the key and no field of the page's has the cursor, else to leave it to
+  /// the page, once that changed.
+  Future<void> _putSendKey() async {
+    if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
+    final controller = await _controller;
+    final takes = _takesSendKey && !_boxHasCursor;
+    if (takes == _hostTakes) return;
+    _hostTakes = takes;
+    await WebViewSendKey.take(controller.getViewId(), takes);
+  }
+
   @override
   Stream<PageEvent> get events => _events.stream;
 
@@ -1210,6 +1253,13 @@ class _WebSurface implements PageSurface {
       ),
     );
     on('ruddrFound', (json) => PageFound(LayerFound.fromJson(json)));
+    // A field of the page's has the cursor, or none: it keeps Ctrl+Enter
+    // (L355).
+    on('ruddrBox', (json) {
+      _boxHasCursor = json['box'] == true;
+      unawaited(_putSendKey());
+      return null;
+    });
     // The window's keys, which the script hands the app as a site's page
     // does, but a live page's head's own.
     controller.addJavaScriptHandler(
@@ -1232,6 +1282,10 @@ class _WebSurface implements PageSurface {
       _frames = WebViewFrames.of(
         controller.getViewId(),
       ).listen((_) => _placing.frame());
+      unawaited(_sendKeys?.cancel());
+      _sendKeys = WebViewSendKey.of(controller.getViewId()).listen((_) {
+        if (!_events.isClosed) _events.add(const PageSendKey());
+      });
     }
     on('ruddrPlaces', (json) {
       Map<String, Rect?> rects(Object? json) => {
@@ -1362,12 +1416,19 @@ class _WebSurface implements PageSurface {
   @override
   Future<void> ownBar(bool shows) => _call('bar(shows)', {'shows': shows});
 
+  @override
+  Future<void> sendKey(bool takes) {
+    _takesSendKey = takes;
+    return _putSendKey();
+  }
+
   /// Its view goes once no build of it is in the window.
   @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     unawaited(_frames?.cancel());
+    unawaited(_sendKeys?.cancel());
     _placing.dispose();
     unawaited(_events.close());
     unawaited(_gone.close());

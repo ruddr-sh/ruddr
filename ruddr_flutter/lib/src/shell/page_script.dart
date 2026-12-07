@@ -36,6 +36,12 @@ import '../widgets/primary_key.dart';
 ///   for it (`[role=tab]`), as design pages mark them.
 /// - **Its title:** `ruddrTitle` with the document's own title, empty for
 ///   none, once the document's head is in and again as it changes (L286).
+/// - **A box with the cursor** (L355): `ruddrBox`, whether one of the
+///   page's fields has the cursor, an input you write in, a textarea or
+///   what's editable, once the page is ready and again as the focus moves,
+///   so that Ctrl+Enter stays the page's in it, as a box's in the app does
+///   (navigation.md, *Keys for what's used most*). It can only keep the key
+///   from the app, never send your notes.
 /// - **The window's keys:** Ctrl+T, Ctrl+N, Ctrl+1 to 3, Ctrl+Shift+N and
 ///   F2 go to the app, which does what they do anywhere in the chat, and
 ///   Escape too once the page leaves it (navigation.md, *Doors, menus and
@@ -547,6 +553,7 @@ const _script = r'''
     state.ready = true;
     send('ruddrReady', { address: location.hash, name: nameOf(location.hash) });
     tellTitle();
+    tellBox();
   });
 
   // ---- Its title: the document's own (L286), told once its head is in and
@@ -562,6 +569,31 @@ const _script = r'''
     send('ruddrTitle', { title });
   }
   addEventListener('DOMContentLoaded', tellTitle);
+
+  // ---- A box with the cursor (L355): one of the page's fields, told as
+  // the focus moves, once it has moved, so that Ctrl+Enter stays the
+  // page's while one has it.
+
+  // The inputs that take no text.
+  const pressed = new Set(['button', 'submit', 'reset', 'checkbox', 'radio',
+    'file', 'image', 'range', 'color', 'hidden']);
+  function boxHasCursor() {
+    let el = document.activeElement;
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+    if (!el) return false;
+    if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true;
+    return el instanceof HTMLInputElement && !pressed.has(el.type);
+  }
+  let toldBox = null;
+  function tellBox() {
+    if (!state.ready) return;
+    const box = boxHasCursor();
+    if (box === toldBox) return;
+    toldBox = box;
+    send('ruddrBox', { box });
+  }
+  addEventListener('focusin', () => setTimeout(tellBox), true);
+  addEventListener('focusout', () => setTimeout(tellBox), true);
 
   // ---- As rendered, for comparing versions.
 

@@ -35,6 +35,8 @@ namespace flutter_inappwebview_plugin
   typedef std::function<void(size_t width, size_t height)>
     SurfaceSizeChangedCallback;
   typedef std::function<void(const HCURSOR)> CursorChangedCallback;
+  // Ruddr (L355): Ctrl+Enter pressed in the view while the app takes it.
+  typedef std::function<void()> SendKeyCallback;
   struct VirtualKeyState {
   public:
     inline void setIsLeftButtonDown(bool is_down)
@@ -141,6 +143,29 @@ namespace flutter_inappwebview_plugin
     {
       cursorChangedCallback_ = std::move(callback);
     }
+    // Ruddr (L355): whether Ctrl+Enter in the view is the app's, Send notes
+    // for the page it shows, as the app says. While it is, WebView2's own
+    // key event marks it handled, so the page never sees it, and each
+    // press goes to the callback of [onSendKey]'s [owner], the platform
+    // view that shows it now, until that view forgets it as it goes, a view
+    // kept alive outliving it.
+    void setTakesSendKey(bool takes)
+    {
+      takesSendKey_ = takes;
+    }
+    void onSendKey(const void* owner, SendKeyCallback callback)
+    {
+      sendKeyOwner_ = owner;
+      sendKeyCallback_ = std::move(callback);
+    }
+    void forgetSendKey(const void* owner)
+    {
+      if (sendKeyOwner_ != owner) {
+        return;
+      }
+      sendKeyOwner_ = nullptr;
+      sendKeyCallback_ = nullptr;
+    }
     bool createSurface(const HWND parentWindow,
       winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor);
 
@@ -192,6 +217,10 @@ namespace flutter_inappwebview_plugin
     winrt::com_ptr<ABI::Windows::UI::Composition::IVisual> surface_;
     SurfaceSizeChangedCallback surfaceSizeChangedCallback_;
     CursorChangedCallback cursorChangedCallback_;
+    // Ruddr (L355).
+    SendKeyCallback sendKeyCallback_;
+    const void* sendKeyOwner_ = nullptr;
+    bool takesSendKey_ = false;
     float scaleFactor_ = 1.0;
     POINT lastCursorPos_ = { 0, 0 };
     VirtualKeyState virtualKeys_;

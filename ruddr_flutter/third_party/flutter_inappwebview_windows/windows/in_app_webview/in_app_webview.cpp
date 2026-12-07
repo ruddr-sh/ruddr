@@ -972,6 +972,47 @@ namespace flutter_inappwebview_plugin
           return S_OK;
         })
       .Get(), nullptr));
+
+    // Ruddr (L355): Ctrl+Enter, Ctrl alone held as Windows reads the keys
+    // held then, read from WebView2's own key event, which no page's script
+    // can raise. While the app takes it, its press and its release are
+    // marked handled, so the page sees neither, and its press, not a repeat
+    // while it's held, goes to the app. With Alt held, it comes as a system
+    // key, and stays the page's.
+    if (webViewController) {
+      failedLog(webViewController->add_AcceleratorKeyPressed(
+        Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
+          [this](ICoreWebView2Controller* sender,
+            ICoreWebView2AcceleratorKeyPressedEventArgs* args) -> HRESULT
+          {
+            COREWEBVIEW2_KEY_EVENT_KIND kind;
+            UINT key;
+            if (!takesSendKey_ ||
+              FAILED(args->get_KeyEventKind(&kind)) ||
+              FAILED(args->get_VirtualKey(&key)) || key != VK_RETURN ||
+              (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN &&
+                kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_UP)) {
+              return S_OK;
+            }
+            const auto held = [](int virtualKey)
+              {
+                return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+              };
+            if (!held(VK_CONTROL) || held(VK_SHIFT) || held(VK_MENU) ||
+              held(VK_LWIN) || held(VK_RWIN)) {
+              return S_OK;
+            }
+            args->put_Handled(TRUE);
+            COREWEBVIEW2_PHYSICAL_KEY_STATUS status;
+            if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN &&
+              SUCCEEDED(args->get_PhysicalKeyStatus(&status)) &&
+              !status.WasKeyDown && sendKeyCallback_) {
+              sendKeyCallback_();
+            }
+            return S_OK;
+          })
+        .Get(), nullptr));
+    }
   }
 
   std::optional<std::string> InAppWebView::getUrl() const

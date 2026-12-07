@@ -23,6 +23,8 @@ namespace flutter_inappwebview_plugin
   constexpr auto kMethodSetFpsLimit = "setFpsLimit";
   constexpr auto kMethodGetWheelScrollLines = "getWheelScrollLines";
   constexpr auto kMethodSetCanvasSize = "setCanvasSize";
+  // Ruddr (L355).
+  constexpr auto kMethodSetTakesSendKey = "setTakesSendKey";
 
   constexpr auto kEventType = "type";
   constexpr auto kEventValue = "value";
@@ -209,6 +211,10 @@ namespace flutter_inappwebview_plugin
   CustomPlatformView::~CustomPlatformView()
   {
     debugLog("dealloc CustomPlatformView");
+    // Ruddr (L355): its view, kept alive, tells it no more Ctrl+Enter.
+    if (view) {
+      view->forgetSendKey(this);
+    }
     event_sink_ = nullptr;
     texture_registrar_->UnregisterTexture(texture_id_, nullptr);
   }
@@ -234,6 +240,15 @@ namespace flutter_inappwebview_plugin
             },
           { flutter::EncodableValue(kEventValue), name }});
         EmitEvent(event);
+      });
+
+    // Ruddr (L355): Ctrl+Enter pressed in the view, which takes it, to the
+    // view's events, as WebView2's own key event read it.
+    view->onSendKey(this, [this]()
+      {
+        EmitEvent(flutter::EncodableValue(flutter::EncodableMap{ {
+            flutter::EncodableValue(kEventType),
+            flutter::EncodableValue("sendKey") } }));
       });
   }
 
@@ -354,6 +369,17 @@ namespace flutter_inappwebview_plugin
             static_cast<size_t>(*height));
           return result->Success();
         }
+      }
+      return result->Error(kErrorInvalidArgs);
+    }
+    // Ruddr (L355). setTakesSendKey: bool, whether Ctrl+Enter in the view
+    // is the app's Send notes for the page it shows, the page never seeing
+    // it, or the page's own.
+    else if (method_name.compare(kMethodSetTakesSendKey) == 0) {
+      const auto takes = std::get_if<bool>(method_call.arguments());
+      if (takes && view) {
+        view->setTakesSendKey(*takes);
+        return result->Success();
       }
       return result->Error(kErrorInvalidArgs);
     }

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
+import '../model/page.dart' show PageId;
 import '../theme/form_factor.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/primary_key.dart';
@@ -197,8 +198,17 @@ void renameWhatsOpen(WidgetRef ref) {
 void sendNotesHere(WidgetRef ref) {
   if (_boxHasCursor()) return;
   final panel = ref.read(sidePanelProvider);
-  final page = panel.pageShown ?? panel.reviewPageShown;
-  if (page == null || ref.read(pageNotesToSendProvider(page)) == 0) return;
+  if (panel.pageShown ?? panel.reviewPageShown case final page?) {
+    sendNotesOf(ref, page);
+  }
+}
+
+/// Sends the notes that wait on [page], as its Send notes does: Ctrl+Enter's
+/// in the window ([sendNotesHere]), and in the page's own view, as its view
+/// read it from the key itself (navigation.md, *Keys for what's used most*;
+/// L355). Nothing while none of its notes waits.
+void sendNotesOf(WidgetRef ref, PageId page) {
+  if (ref.read(pageNotesToSendProvider(page)) == 0) return;
   unawaited(sendNotesOn(ref, page));
 }
 

@@ -101,7 +101,7 @@ import 'thread_landing.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
 import 'warm_chat.dart';
-import 'window_keys.dart' show Keys, windowKey, windowKeysWork;
+import 'window_keys.dart' show Keys, sendNotesOf, windowKey, windowKeysWork;
 import 'window_bar.dart';
 import 'window_frame.dart';
 import '../widgets/unselected.dart';
@@ -396,6 +396,14 @@ class _PagePaneState extends ConsumerState<PagePane>
         _forgetDeleted(last?.value, view);
       }
     }, fireImmediately: true);
+    // Its view takes Ctrl+Enter from the page while your notes wait on it,
+    // for Send notes, read from the key itself (navigation.md, *Keys for
+    // what's used most*; L355), and leaves it to the page otherwise.
+    ref.listenManual(pageNotesToSendProvider(widget.page), (_, toSend) {
+      unawaited(
+        _quietly(_life.takeSendKey(toSend > 0), 'while taking Ctrl+Enter'),
+      );
+    }, fireImmediately: true);
     // As the side panel's widths move (side_panel.dart's `_useWidth`).
     ref.listenManual(sideWidthsProvider.select((widths) => widths.margin), (
       _,
@@ -660,6 +668,10 @@ class _PagePaneState extends ConsumerState<PagePane>
       // navigation.md, *Doors, menus and keys*, rule 5).
       case PageKey(:final key):
         if (windowKeysWork(context, ref)) windowKey(ref, key);
+      // Ctrl+Enter in its own view, read from the key itself, sends its
+      // notes as its Send notes does (L355).
+      case PageSendKey():
+        sendNotesOf(ref, widget.page);
       case PageRect(:final rect, :final viewport):
         setState(() {
           if (rect != null) _at = rect;

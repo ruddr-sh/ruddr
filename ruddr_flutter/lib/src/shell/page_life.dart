@@ -262,12 +262,17 @@ class AgentPageLife extends PageLife<PageSurface> {
   bool get _whole => _shown != null && !_well;
 
   /// What it's dressed in: the app's colours, whether Note is on, whether
-  /// the page shows its own scrollbar, and the layer put on it.
+  /// the page shows its own scrollbar, whether its view takes Ctrl+Enter,
+  /// and the layer put on it.
   Map<String, String>? _colors;
   bool get noting => _noting;
   var _noting = false;
   bool get ownBar => _ownBar;
   var _ownBar = true;
+
+  /// Whether its view takes Ctrl+Enter from the page, for Send notes, while
+  /// your notes wait on it (L355).
+  var _sendKey = false;
   PageLayer? get put => _put;
   PageLayer? _put;
 
@@ -538,12 +543,13 @@ class AgentPageLife extends PageLife<PageSurface> {
     }
   }
 
-  /// Puts what it's dressed in on [surface]: the app's colours, Note, and
-  /// its scrollbar; and its layer, once [layer].
+  /// Puts what it's dressed in on [surface]: the app's colours, Note, its
+  /// scrollbar and Ctrl+Enter; and its layer, once [layer].
   Future<void> _dressView(PageSurface surface, {required bool layer}) async {
     if (_colors case final colors?) await surface.theme(colors);
     await surface.noting(_noting);
     if (!_ownBar) await surface.ownBar(false);
+    if (_sendKey) await surface.sendKey(true);
     if (layer) {
       if (_put case final put?) await surface.layer(put);
     }
@@ -568,6 +574,15 @@ class AgentPageLife extends PageLife<PageSurface> {
   Future<void> showOwnBar(bool shows) async {
     _ownBar = shows;
     await _putOnEach((view) => view.ownBar(shows), unloaded: true);
+  }
+
+  /// Has its views take Ctrl+Enter from the page while [takes], your notes
+  /// waiting on it, or leave it to the page (L355; navigation.md, *Keys for
+  /// what's used most*).
+  Future<void> takeSendKey(bool takes) async {
+    if (takes == _sendKey) return;
+    _sendKey = takes;
+    await _putOnEach((view) => view.sendKey(takes), unloaded: true);
   }
 
   /// Puts a change of what it's dressed in on each of its views at once:

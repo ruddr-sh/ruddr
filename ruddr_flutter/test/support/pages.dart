@@ -129,6 +129,10 @@ class FakePageSurface implements PageSurface {
   final scrolledTo = <double>[];
   final scrolledDown = <({double by, bool glides})>[];
   final ownBars = <bool>[];
+
+  /// Whether the window had its view take Ctrl+Enter from the page, or
+  /// leave it to the page, each time it said, in turn (L355).
+  final sendKeys = <bool>[];
   var firstChanges = 0;
   var disposed = false;
 
@@ -345,6 +349,9 @@ class FakePageSurface implements PageSurface {
 
   @override
   Future<void> ownBar(bool shows) async => ownBars.add(shows);
+
+  @override
+  Future<void> sendKey(bool takes) async => sendKeys.add(takes);
 
   @override
   void dispose() {

@@ -20,7 +20,15 @@ abstract final class WebViewFrames {
   /// The view of [texture] went.
   static void internalForget(int texture) => _views.remove(texture);
 
+  /// The view of [texture], as [internalName] named it, else the texture
+  /// itself (L355).
+  static Object? internalViewOf(int texture) => _views[texture] ?? texture;
+
+  /// The texture of the view [view] names, the one named last, as its
+  /// widget's newest build made it (L355); null for none.
+  static int? internalTextureOf(Object? view) =>
+      _views.entries.where((entry) => entry.value == view).lastOrNull?.key;
+
   /// A frame of [texture]'s view landed.
-  static void internalShown(int texture) =>
-      _shown.add(_views[texture] ?? texture);
+  static void internalShown(int texture) => _shown.add(internalViewOf(texture));
 }

@@ -28,8 +28,9 @@ import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
 // A page's notes going together or at once (decisions.md, *A page's notes
 // go together or at once*; S81): the notes' switch in the page's bar, Send
 // notes with how many wait while any does, gold, and Ctrl+Enter, which
-// sends them while no box has the cursor, never from a page's own view,
-// which keeps it (small/p1 A; A205), a waiting
+// sends them while no box has the cursor (small/p1 A; A205), inside the
+// page's own view too, read from the key itself (page_send_key_test.dart;
+// L355), a waiting
 // note dimmed in its card, saying so, with Delete, its folded line saying
 // Not sent, and the page waiting on you outside it.
 

@@ -97,10 +97,22 @@ class WebViewChannels {
     });
     messenger.setMockStreamHandler(
       _events,
-      MockStreamHandler.inline(onListen: (_, _) {}),
+      MockStreamHandler.inline(
+        onListen: (_, sink) {
+          _told = sink;
+        },
+      ),
     );
     messenger.setMockMethodCallHandler(_page, inPage);
   }
+
+  /// What the view's host tells the app on the view's events.
+  MockStreamHandlerEventSink? _told;
+
+  /// Has the view's host tell the app [event] on the view's events, as the
+  /// plugin tells a frame landing, `{'type': 'frame'}`, or Ctrl+Enter read
+  /// from WebView2's own key event, `{'type': 'sendKey'}` (L355).
+  void hostTells(Map<String, Object?> event) => _told!.success(event);
 
   /// Has the view made last tell the app [call], as WebView2 tells it, on
   /// its own: a load's failure, as [answeredCall] or [unreachedCall]. A

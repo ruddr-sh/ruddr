@@ -3,8 +3,8 @@
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
-`Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)` or `Ruddr (A209)` where it
-is.
+`Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)` or
+`Ruddr (A209)` where it is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -148,3 +148,19 @@ then tells the plugin the load failed, and the app's page shows on that news.
     and reads it back with the view's real settings. The app asks for no
     error page of WebView2's own, so the failure paints nothing, and the
     app's page draws over the view on the same failure event as before.
+
+Then the owner asked that Ctrl+Enter send a page's waiting notes from inside
+the page too (L355; navigation.md, *Keys for what's used most*). The window
+reads it from the key itself there, never from the page's script, which could
+send your notes without you.
+
+11. **Ctrl+Enter is the app's while it says so.** The app tells each view
+    whether it takes Ctrl+Enter, on its platform view's channel
+    (`setTakesSendKey`): a page's does while your notes wait on it. While it
+    does, WebView2's own key event (`AcceleratorKeyPressed`), which no page's
+    script can raise, marks Ctrl+Enter's press and release handled, with
+    Ctrl alone held as Windows reads the keys then (`GetAsyncKeyState`), so
+    the page never sees them. Each press, never a repeat while it's held, is
+    told to the view's events, `sendKey`, and the app's page sends its notes
+    (`WebViewSendKey`, `send_key.dart`). Otherwise the key is the page's, as
+    in 0.6.0.

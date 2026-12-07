@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import '_static_channel.dart';
 import 'frames.dart';
+import 'send_key.dart';
 import 'wheel.dart';
 import 'whole_pixels.dart';
 
@@ -143,6 +144,11 @@ class CustomPlatformViewController
         // Ruddr (L177): a frame of the page landed.
         case 'frame':
           WebViewFrames.internalShown(_textureId);
+          break;
+        // Ruddr (L355): Ctrl+Enter, read from WebView2's own key event, in
+        // a view that takes it.
+        case 'sendKey':
+          WebViewSendKey.internalPressed(_textureId);
           break;
       }
     });

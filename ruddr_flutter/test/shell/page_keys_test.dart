@@ -9,7 +9,9 @@ import '../support/chromium.dart';
 // them to the app, as a site's page hands it the head's keys, and the page
 // never sees them; Escape goes to the app only once the page leaves it, and
 // Ctrl+F stays the page's, and Ctrl+Enter too: no page hands the app Send
-// notes, nor can its script raise it (A205). In headless Chromium, which
+// notes, nor can its script raise it (A205). The script tells the app
+// whether one of the page's fields has the cursor, which keeps Ctrl+Enter
+// from the app's Send notes (L355). In headless Chromium, which
 // runs the script as WebView2 does.
 
 /// A page with a line of words, whose own script counts the keys it hears.
@@ -42,6 +44,13 @@ const withDialog = '''
 <body><dialog id="d"><p>Example dialog</p></dialog>
 <script>document.getElementById('d').showModal();</script>
 </body></html>
+''';
+
+/// A page with a textarea of its own, and a line of words beside it.
+const withTextarea = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Keys</title></head>
+<body><p id="words">Example page</p><textarea id="box"></textarea></body></html>
 ''';
 
 /// Takes the keys the page's script hands the app, in place of the app's
@@ -173,6 +182,16 @@ void main() {
         },
       );
 
+      test("when the page's own script raises Ctrl+Enter, "
+          'then the app hears no key.', () async {
+        await page.evaluate(
+          "dispatchEvent(new KeyboardEvent('keydown', "
+          "{key: 'Enter', code: 'Enter', ctrlKey: true, bubbles: true})), true",
+        );
+
+        expect(await keysHanded(page), isEmpty);
+      });
+
       test('when Ctrl+F is pressed in it, '
           'then the page hears it, and the app none.', () async {
         await page.pressLetter('f', ctrl: true);
@@ -297,6 +316,47 @@ void main() {
         await pressCtrlEnter(page);
 
         expect(await heard(page), {'app': <Object?>[], 'page': 1});
+      });
+    },
+  );
+
+  group(
+    "Given an agent's page with a textarea, the app's script on it, its bridge ready,",
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        page = await chromium.show(withTextarea, bridged: true);
+      });
+
+      tearDown(() => page.close());
+
+      test(
+        'when the textarea is clicked, '
+        'then the script tells the app a box has the cursor, after none did.',
+        () async {
+          await page.click((await page.rectOf('#box')).center);
+          await page.nextFrame();
+
+          expect(await page.sent('ruddrBox'), [
+            {'box': false},
+            {'box': true},
+          ]);
+        },
+      );
+
+      test('when the textarea is clicked and the words beside it after, '
+          'then the script tells the app none has the cursor again.', () async {
+        await page.click((await page.rectOf('#box')).center);
+        await page.nextFrame();
+        await page.click((await page.rectOf('#words')).center);
+        await page.nextFrame();
+
+        expect(await page.sent('ruddrBox'), [
+          {'box': false},
+          {'box': true},
+          {'box': false},
+        ]);
       });
     },
   );
