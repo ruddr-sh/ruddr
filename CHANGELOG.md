@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.226.0
+<!-- at 32bb8d72 -->
+
+- feat: Lets a new chat start in No project, in a folder of its own, its chat grey and naming no project, listed in Chats alone. <!-- 20261207041857-A232.md -->
+
 ## 0.225.0
 <!-- at 8ebb1c28 -->
 
