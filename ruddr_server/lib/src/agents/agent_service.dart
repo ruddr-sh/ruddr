@@ -7890,6 +7890,56 @@ final class AgentService {
   String _modelName(AgentKind kind, String id) =>
       models?.nameOf(kind, id) ?? id;
 
+  /// Refuses [model] and [effort] where [kind]'s lists don't have them,
+  /// in the words `agent pick` uses (L213): a model by its name in its
+  /// agent's list (config/models.yaml), as the card picks it; an effort the
+  /// model's own efforts don't hold (L274), or, with no [model], its
+  /// agent's; and any effort but [noEffort] for a model that takes none
+  /// (S324). Neither is checked when not given, as `agent start` leaves
+  /// them to its role (L351). Returns the id [model] launches as, or null
+  /// without one.
+  ///
+  /// Throws [AgentException] `invalid`, naming the lists.
+  Future<String?> checkRunsOn(
+    AgentKind kind, {
+    String? model,
+    String? effort,
+  }) async {
+    final lists = (await models?.lists())
+        ?.where((each) => each.agent == kind)
+        .firstOrNull;
+    final id = model == null ? null : await models?.idOf(kind, model);
+    if (model != null && (lists == null || id == null)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message:
+            '$model isn\'t one of ${kind.name}\'s models: '
+            '${lists?.models.join(', ') ?? 'none listed'}',
+      );
+    }
+    if (effort == null) return id;
+    // The model's own efforts, as its agent lists them (L274); one its
+    // agent lists with none takes none alone (S324).
+    final efforts =
+        (model == null ? null : models?.effortsOf(kind, model)) ??
+        lists?.efforts ??
+        const <String>[];
+    final takesNone =
+        model != null && (models?.takesNoEffort(kind, model) ?? false);
+    if (takesNone ? effort != noEffort : !efforts.contains(effort)) {
+      final listed = efforts.isEmpty ? 'none listed' : efforts.join(', ');
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: takesNone
+            ? '$model takes no effort: pick it with none, not $effort'
+            : effort == noEffort
+            ? '$model takes an effort: $listed'
+            : '$effort isn\'t one of ${kind.name}\'s efforts: $listed',
+      );
+    }
+    return id;
+  }
+
   /// Has [chatId]'s agent run on [model], by its name in its agent's list,
   /// at [effort] (S85; picker.md, When a pick applies): kept as the pick
   /// that waits, which its agent's idle moment takes, typed into its
@@ -7922,34 +7972,11 @@ final class AgentService {
         message: 'chat $chatId ended: it runs on nothing now',
       );
     }
-    final kind = asked.agentKind;
-    final lists = (await models?.lists())
-        ?.where((each) => each.agent == kind)
-        .firstOrNull;
-    final id = await models?.idOf(kind, model);
-    if (lists == null || id == null) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message:
-            '$model isn\'t one of ${kind.name}\'s models: '
-            '${lists?.models.join(', ') ?? 'none listed'}',
-      );
-    }
-    // The model's own efforts, as its agent lists them (L274); one its
-    // agent lists with none takes none alone (S324).
-    final efforts = models?.effortsOf(kind, model) ?? lists.efforts;
-    final takesNone = models?.takesNoEffort(kind, model) ?? false;
-    if (takesNone ? effort != noEffort : !efforts.contains(effort)) {
-      final listed = efforts.isEmpty ? 'none listed' : efforts.join(', ');
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: takesNone
-            ? '$model takes no effort: pick it with none, not $effort'
-            : effort == noEffort
-            ? '$model takes an effort: $listed'
-            : '$effort isn\'t one of ${kind.name}\'s efforts: $listed',
-      );
-    }
+    final id = (await checkRunsOn(
+      asked.agentKind,
+      model: model,
+      effort: effort,
+    ))!;
     // While a pick goes in, what the session names is about to change: the
     // newest choice waits, to go in from where that one leaves it.
     final same =

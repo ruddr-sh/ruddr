@@ -13,6 +13,8 @@ final class AgentCommand extends RuddrFamily {
         options: const {
           'name': CliOption.value,
           'worktree': CliOption.value,
+          'model': CliOption.value,
+          'effort': CliOption.value,
           'session': CliOption.value,
           'agent': CliOption.value,
           'codex': CliOption.flag,
@@ -26,6 +28,9 @@ final class AgentCommand extends RuddrFamily {
               args.value('name') != null &&
                   args.value('session') != null &&
                   args.value('worktree') == null &&
+                  // A session comes in on its own model and effort.
+                  args.value('model') == null &&
+                  args.value('effort') == null &&
                   !(args.flag('codex') && args.value('agent') != null),
             );
           } else {
@@ -65,6 +70,8 @@ final class AgentCommand extends RuddrFamily {
           args.value('name'),
           args.value('worktree'),
           await context.piped(),
+          model: args.value('model'),
+          effort: args.value('effort'),
         );
       },
       timeout: (args) => args.value('session') == null

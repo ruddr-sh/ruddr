@@ -50,6 +50,40 @@ void main() {
     );
 
     test(
+      'Given a start of a reviewer with --model astra and --effort xhigh, '
+      'when it is read, '
+      'then it is a start naming the role, with the task.',
+      () {
+        expect(
+          teamCallOf(
+            'ruddr agent start reviewer --model astra --effort xhigh '
+            "<<'MD'\nReview the parser.\nMD",
+          ),
+          (
+            kind: ChatItemKind.startedAgent,
+            toName: 'reviewer',
+            text: 'Review the parser.',
+          ),
+        );
+      },
+    );
+
+    test(
+      'Given a start that names --model twice, '
+      'when it is read, '
+      'then it is no team line, as the CLI refuses it too.',
+      () {
+        expect(
+          teamCallOf(
+            'ruddr agent start reviewer --model astra --model sol '
+            "<<'MD'\nGo\nMD",
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test(
       'Given a send to the coordinator, '
       'when it is read, '
       'then it is a message to coordinator, with its text.',

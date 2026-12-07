@@ -4114,15 +4114,18 @@ class EndpointTeam extends _isc.EndpointRef {
   String get name => 'team';
 
   /// Starts a member in [role] with [task] as its first message, named
-  /// [name] or after the role, in the worktree of [worktree] if given.
-  /// Returns the CLI's line, its name and its chat ([startedLine]).
+  /// [name] or after the role, in the worktree of [worktree] if given, on
+  /// [model] and [effort] if given, else its role's (L351). Returns the
+  /// CLI's line, its name and its chat ([startedLine]).
   _ida.Future<String> start(
     String token,
     String role,
     String? name,
     String? worktree,
-    String task,
-  ) => caller.callServerEndpoint<String>(
+    String task, {
+    String? model,
+    String? effort,
+  }) => caller.callServerEndpoint<String>(
     'team',
     'start',
     {
@@ -4131,6 +4134,8 @@ class EndpointTeam extends _isc.EndpointRef {
       'name': name,
       'worktree': worktree,
       'task': task,
+      'model': model,
+      'effort': effort,
     },
   );
 

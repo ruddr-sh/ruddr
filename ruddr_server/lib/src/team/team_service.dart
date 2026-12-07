@@ -76,16 +76,21 @@ final class TeamService {
     required String task,
     String? name,
     String? worktree,
+    String? model,
+    String? effort,
   }) async => (await startMember(
     token,
     role: role,
     task: task,
     name: name,
     worktree: worktree,
+    model: model,
+    effort: effort,
   )).name;
 
   /// Starts a member of the caller's team in [role], on the role's agent
-  /// with its model and effort, with [task] as its first message, the
+  /// with [model] and [effort], by their names in its agent's lists, each
+  /// the role's when not given (L351), with [task] as its first message, the
   /// caller's mail as [send] types one (S120), in the caller's folder or in
   /// the worktree of [worktree]. Its name is [name],
   /// else the role, numbered when taken (`implementer-2`); a member that
@@ -95,13 +100,17 @@ final class TeamService {
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, no task, a name that isn't an
   /// hc name, `coordinator`, a name taken in the team, a role there's none
-  /// of, or a branch [Worktrees.add] refuses; and what a launch throws.
+  /// of, a model or effort its agent's lists don't have, as `agent pick`
+  /// refuses them ([AgentService.checkRunsOn]), before anything starts, or
+  /// a branch [Worktrees.add] refuses; and what a launch throws.
   Future<({String name, int chatId})> startMember(
     String token, {
     required String role,
     required String task,
     String? name,
     String? worktree,
+    String? model,
+    String? effort,
   }) async {
     final caller = await _caller(token);
     if (caller.chat.coordinatorChatId != null) {
@@ -140,6 +149,16 @@ final class TeamService {
         role,
         project: await _templatesOf(caller.chat),
       );
+      // Its own model and effort, checked against its agent's lists
+      // before its worktree or its launch: an effort alone against the
+      // role's model.
+      if (model != null || effort != null) {
+        await agents.checkRunsOn(
+          file.role.agent,
+          model: model ?? file.role.model,
+          effort: effort,
+        );
+      }
       final cwd = worktree == null
           ? caller.chat.cwd
           : await worktrees.add(caller.chat.cwd, worktree);
@@ -147,6 +166,8 @@ final class TeamService {
         LaunchRequest(
           kind: file.role.agent,
           cwd: cwd,
+          model: model,
+          effort: effort,
           role: role,
           task: task,
         ),

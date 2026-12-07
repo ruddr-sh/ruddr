@@ -6380,6 +6380,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'model': _is.ParameterDescription(
+              name: 'model',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'effort': _is.ParameterDescription(
+              name: 'effort',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6392,6 +6402,8 @@ class Endpoints extends _is.EndpointDispatch {
                 params['name'],
                 params['worktree'],
                 params['task'],
+                model: params['model'],
+                effort: params['effort'],
               ),
         ),
         'bringIn': _is.MethodConnector(

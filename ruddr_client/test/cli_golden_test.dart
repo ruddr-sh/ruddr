@@ -49,6 +49,39 @@ void main() {
               "name": null,
               "worktree": null,
               "task": "Read this patch.",
+              "model": null,
+              "effort": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a role to start, when it is started with --model astra and --effort xhigh, then its request carries both.",
+    () async {
+      final result = await cli.run(
+        ["agent", "start", "reviewer", "--model", "astra", "--effort", "xhigh"],
+        replies: ["started reviewer, chat 12"],
+        input: "Read this patch.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "started reviewer, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/start",
+            "body": {
+              "token": "test-token",
+              "role": "reviewer",
+              "name": null,
+              "worktree": null,
+              "task": "Read this patch.",
+              "model": "astra",
+              "effort": "xhigh",
             },
           },
         ],
@@ -85,6 +118,8 @@ void main() {
               "name": null,
               "worktree": null,
               "task": "Read this patch.",
+              "model": null,
+              "effort": null,
             },
           },
         ],
@@ -122,6 +157,8 @@ void main() {
               "name": "review",
               "worktree": "topic",
               "task": "First line\n\n",
+              "model": null,
+              "effort": null,
             },
           },
         ],
@@ -166,6 +203,8 @@ void main() {
               "name": "review",
               "worktree": "topic",
               "task": "First line\n\n",
+              "model": null,
+              "effort": null,
             },
           },
         ],

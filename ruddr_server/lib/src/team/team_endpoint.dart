@@ -11,22 +11,27 @@ import 'member_answers.dart';
 /// chat is `unauthorized`.
 class TeamEndpoint extends Endpoint {
   /// Starts a member in [role] with [task] as its first message, named
-  /// [name] or after the role, in the worktree of [worktree] if given.
-  /// Returns the CLI's line, its name and its chat ([startedLine]).
+  /// [name] or after the role, in the worktree of [worktree] if given, on
+  /// [model] and [effort] if given, else its role's (L351). Returns the
+  /// CLI's line, its name and its chat ([startedLine]).
   Future<String> start(
     Session session,
     String token,
     String role,
     String? name,
     String? worktree,
-    String task,
-  ) async {
+    String task, {
+    String? model,
+    String? effort,
+  }) async {
     final started = await RuddrServices.team.startMember(
       token,
       role: role,
       task: task,
       name: name,
       worktree: worktree,
+      model: model,
+      effort: effort,
     );
     return startedLine(started.name, started.chatId);
   }

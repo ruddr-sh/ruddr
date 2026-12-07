@@ -29,8 +29,13 @@ int? chatNumberOf(String? name) => switch (_chatNumber.firstMatch(name ?? '')) {
   null => null,
 };
 
+/// A model or an effort, as `agent start` takes them (L351): a word a
+/// shell passes on as it is, as `astra`, `claude-opus-5-5` or `xhigh`.
+const _runsOnWord = '[A-Za-z0-9._-]+';
+
 final _start = RegExp(
-  '^$teamCommand agent start ($_name)((?: --(?:name $_name|worktree [^ ]+))*) '
+  '^$teamCommand agent start ($_name)'
+  '((?: --(?:name $_name|worktree [^ ]+|model $_runsOnWord|effort $_runsOnWord))*) '
   '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\3\$',
 );
 final _send = RegExp(
@@ -39,7 +44,7 @@ final _send = RegExp(
 );
 final _worktree = RegExp('^$teamCommand worktree add ([^ ]+)\$');
 final _fresh = RegExp('^$teamCommand agent fresh ($_name)\$');
-final _flag = RegExp(' --(name|worktree) ([^ ]+)');
+final _flag = RegExp(' --(name|worktree|model|effort) ([^ ]+)');
 final _trailing = RegExp(r'\n+$');
 
 /// What a shell does more with than pass on: it splits, quotes, expands
@@ -61,7 +66,8 @@ bool _isBranchWord(String word) =>
 /// The team line of the shell [command] an agent ran, when it is exactly
 /// one of the forms the roles teach, else null:
 ///
-/// - `ruddr agent start <role> [--name <name>] [--worktree <branch>] <<'MD'`,
+/// - `ruddr agent start <role> [--name <name>] [--worktree <branch>]`,
+///   with `[--model <model>] [--effort <effort>] <<'MD'` after (L351),
 ///   then the task and `MD`;
 /// - `ruddr agent send <name> <<'MD'`, or `chat:<n>` for the name, then
 ///   the message and `MD`;

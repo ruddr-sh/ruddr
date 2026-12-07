@@ -135,12 +135,16 @@ const commandHelps = [
     'start',
     'Starts a member in a role with your task, or brings one in.',
     '''
-  $cliName agent start <role> [--name <name>] [--worktree <branch>] <<'MD'
+  $cliName agent start <role> [--name <name>] [--worktree <branch>] [--model <model>] [--effort <effort>] <<'MD'
       Starts a member of your team in the role, such as implementer or
       reviewer, with the task you pipe in, and prints its name and chat:
       `started <name>, chat <id>`. Its name is --name, else the role,
       numbered when taken. With --worktree, it runs in that branch's
-      worktree, made if missing. Only a coordinator starts members.
+      worktree, made if missing. It runs on its role's model and effort,
+      or from its first turn on --model, by its name in its agent's list,
+      and --effort, as `agent pick` takes them: one its agent doesn't
+      have is refused, and nothing starts. Only a coordinator starts
+      members.
   $cliName agent start <role> --name <name> --session <id> [--agent <agent>] [--stop]
       Brings a session from outside Ruddr in as a member of your team, named
       <name> in <role>: Claude's, or the agent's --agent names, as codex

@@ -8616,8 +8616,10 @@ class _TeamEndpoint {
     String role,
     String? name,
     String? worktree,
-    String task,
-  ) async {
+    String task, {
+    String? model,
+    String? effort,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8635,6 +8637,8 @@ class _TeamEndpoint {
             'name': name,
             'worktree': worktree,
             'task': task,
+            'model': model,
+            'effort': effort,
           }),
           serializationManager: _serializationManager,
         );
