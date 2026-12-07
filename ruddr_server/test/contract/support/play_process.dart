@@ -7,7 +7,9 @@
 // was told nothing ends as it did, on its own, as `agy usage` does (L317). A line it's told that differs ends it with 70, naming the
 // line, as a program whose conversation changed. With <notes>, it first
 // writes there where it runs, as JSON: its folder, what that holds, and
-// its pid, for a test of where the server runs its programs. Given the
+// its pid, for a test of where the server runs its programs: whole, as a
+// file of its own renamed over the notes, so players run at once with the
+// same notes leave one run's, never two runs' bytes (L353). Given the
 // arguments the server ran it with after `--argv`, it plays only for those
 // its recording's {"argv": […]} says the program ran with (S230), ending
 // with 70 otherwise, naming both: what the program answered came of them.
@@ -26,13 +28,15 @@ Future<void> main(List<String> arguments) async {
   );
   if (args.length > 1) {
     final folder = Directory.current;
-    File(args[1]).writeAsStringSync(
-      jsonEncode({
-        'folder': folder.path,
-        'holds': [for (final entry in folder.listSync()) entry.path],
-        'pid': pid,
-      }),
-    );
+    final notes = File('${args[1]}.$pid')
+      ..writeAsStringSync(
+        jsonEncode({
+          'folder': folder.path,
+          'holds': [for (final entry in folder.listSync()) entry.path],
+          'pid': pid,
+        }),
+      );
+    notes.renameSync(args[1]);
   }
   final lines = File(args.first).readAsLinesSync();
   // Whether its program read its input: then its input's close ended it.

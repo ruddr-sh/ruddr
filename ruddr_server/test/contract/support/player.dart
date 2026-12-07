@@ -210,7 +210,8 @@ final class Player {
 
   /// The command line of a program that answers as the program
   /// [recording] holds the conversation of did, line for line; with
-  /// [notes], one that first writes there where it runs (play_process.dart).
+  /// [notes], one that first writes there where it runs, one run's notes
+  /// whole, though others write there at once (play_process.dart).
   List<String> program(String recording, {String? notes}) => [
     Platform.resolvedExecutable,
     '${Directory.current.path}/test/contract/support/play_process.dart',
