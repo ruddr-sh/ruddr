@@ -1710,7 +1710,8 @@ class MenuPanel extends StatelessWidget {
 
   /// Its surface's width, as the page gives a menu's, or as wide as its
   /// widest item, from [least]. Its line goes around it, as the page's
-  /// outline does.
+  /// outline does. The desktop's alone: in the phone's sheet, it spans the
+  /// sheet (L357).
   final double? width;
 
   /// The narrowest its surface goes: 216, as app.css's menus; 0 for one
@@ -1782,9 +1783,14 @@ class MenuPanel extends StatelessWidget {
       ),
     );
     return Container(
-      width: switch (width) {
-        final width? => width + 2 * _line,
-        null => null,
+      // In the phone's sheet, the sheet's whole width, whatever it's given,
+      // as every sheet spans the screen (phone.md, *Sheets at the phone's
+      // own sizes*), even under what loosens it, as the new chat's card's
+      // stack does (L357).
+      width: switch ((sheet, width)) {
+        (_?, _) => double.infinity,
+        (null, final width?) => width + 2 * _line,
+        (null, null) => null,
       },
       constraints: BoxConstraints(minWidth: least + 2 * _line),
       // In the phone's sheet, its ground runs under the system's bar at the

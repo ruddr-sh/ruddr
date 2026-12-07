@@ -362,6 +362,29 @@ void main() {
 
       testWidgets(
         'when the count is tapped, '
+        'then its sheet spans the screen from edge to edge, as every sheet does, whatever width its menu takes on the desktop.',
+        (tester) async {
+          await openThree(tester);
+
+          await openOpenPages(tester);
+
+          final sheet = tester.getRect(
+            find.ancestor(
+              of: find.byType(LivePageRow).first,
+              matching: find.byType(MenuPanel),
+            ),
+          );
+          final screen =
+              tester.view.physicalSize / tester.view.devicePixelRatio;
+          expect(
+            (left: sheet.left, right: sheet.right),
+            (left: 0.0, right: screen.width),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the count is tapped, '
         'then its sheet lists the three under Open in this chat, as they opened.',
         (tester) async {
           await openThree(tester);

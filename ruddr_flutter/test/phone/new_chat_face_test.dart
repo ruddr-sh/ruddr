@@ -95,6 +95,30 @@ void main() {
           );
         },
       );
+
+      testWidgets(
+        'when + opens a new chat and its avatar is tapped, '
+        "then its card's sheet spans the screen from edge to edge, as every sheet does.",
+        (tester) async {
+          await openNewChatDrawing(tester, seeds: ['as56', 'b7k2']);
+
+          await tester.tap(faceInAppBar);
+          await settle(tester);
+
+          final sheet = tester.getRect(
+            find.descendant(
+              of: find.byType(RunsOnCard),
+              matching: find.byType(MenuPanel),
+            ),
+          );
+          final screen =
+              tester.view.physicalSize / tester.view.devicePixelRatio;
+          expect(
+            (left: sheet.left, right: sheet.right),
+            (left: 0.0, right: screen.width),
+          );
+        },
+      );
     },
   );
 }

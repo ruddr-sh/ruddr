@@ -157,6 +157,43 @@ void main() {
       });
 
       testWidgets('when its avatar is clicked, '
+          'then its card keeps the width a card takes on the desktop.', (
+        tester,
+      ) async {
+        await openDesignPages(tester, backend);
+
+        await openCard(tester);
+
+        expect(
+          tester
+              .getSize(
+                find.descendant(
+                  of: find.byType(RunsOnCard),
+                  matching: find.byType(MenuPanel),
+                ),
+              )
+              .width,
+          RunsOnCard.width,
+        );
+      });
+
+      testWidgets(
+        'when ⋯ is clicked, '
+        'then its models drop down as wide as the search they drop from, no wider.',
+        (tester) async {
+          await openDesignPages(tester, backend);
+          await openCard(tester);
+
+          await searchModels(tester);
+
+          expect(
+            tester.getSize(modelMenu).width,
+            tester.getSize(modelSearch).width,
+          );
+        },
+      );
+
+      testWidgets('when its avatar is clicked, '
           'then a screen reader can tap More models.', (tester) async {
         final semantics = tester.ensureSemantics();
         await openDesignPages(tester, backend);
