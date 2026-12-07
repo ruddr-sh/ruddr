@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.219.0
+<!-- at 6ee74954 -->
+
+- perf: Shows a coordinator's history in about the time the other chats take, its pages, decisions and state read beside each other, and its items no slower for how often they moved since you last marked them all read. <!-- 20261206151737-S352.md -->
+- feat: Adds `ruddr team report`, which gives your team's units of the last day, or since a date with `--since`, each with its rounds, its findings by kind and each round's tokens by member. <!-- 20261206190650-S357.md -->
+
 ## 0.218.0
 <!-- at 173b86de -->
 
