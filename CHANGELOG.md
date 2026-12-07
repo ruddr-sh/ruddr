@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.223.0
+<!-- at 60ae7e4e -->
+
+- feat: A member's lane and reviewer come from its role's file, which team.yaml only overrides; `ruddr team check` reads both after an edit and prints each member's, and `ruddr agent ls` names each member's role file <!-- 20261206191533-L349.md -->
+
 ## 0.222.0
 <!-- at ddbecf84 -->
 
