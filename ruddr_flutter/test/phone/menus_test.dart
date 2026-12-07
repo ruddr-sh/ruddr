@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -8,9 +7,8 @@ import 'package:ruddr_flutter/src/phone/live_page_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart'
     show LivePageRow, NewPageField;
-import 'package:ruddr_flutter/src/widgets/popover.dart' show Popover;
 
-import '../shell/menus_test.dart' show menuShown, railPlus;
+import '../shell/menus_test.dart' show menuShown;
 import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/app.dart';
 import '../support/page_fixtures.dart' show ClaudeArtifact;
@@ -21,7 +19,6 @@ import '../support/motion.dart';
 import '../support/phone_decision.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/phone_head_fixtures.dart';
-import '../support/threads.dart' show tapThenSettle;
 import 'chat_head_test.dart' show openTheChat;
 import 'live_page_test.dart'
     show liveUp, openArtifact, openOpenPages, showDesignPages;
@@ -30,9 +27,9 @@ import 'threads_test.dart' show pressBack;
 // Each thing has one menu on the phone too (navigation.md, *Doors, menus
 // and keys*, the phone; design page 23, The phone): a chat's ⋮ holds what
 // its desktop menu holds, in its groups, Archive under a line, and a long
-// press on its row opens it, as on a live page's row in its Pages; Home's
-// + holds New note…, whose dialog rises
-// in a sheet of its own; and a decision's ⋮ holds History and Copy its id.
+// press on its row opens it, as on a live page's row in its Pages; and a
+// decision's ⋮ holds History and Copy its id. Home's + opens none
+// (navigation.md, *One + per page*).
 
 /// The row on Home of the chat named [name].
 Finder homeRowOf(String name) => find.byWidgetPredicate(
@@ -54,9 +51,6 @@ bool newPageHasKeys(WidgetTester tester) => tester
     )
     .focusNode
     .hasFocus;
-
-/// The note dialog, by its head.
-Finder get noteHead => find.text('New note');
 
 /// Opens P8's ⋮, on its own screen, and lets its sheet rise.
 Future<void> openDecisionMenu(WidgetTester tester) async {
@@ -148,98 +142,6 @@ void main() {
       });
     },
   );
-
-  group('Given Home on the phone,', () {
-    late FakeBackend backend;
-
-    setUp(
-      () => backend = PhoneHead.backend(team: 3, doors: PhoneHead.allDoors),
-    );
-
-    Future<void> showHomeOnPhone(WidgetTester tester) async {
-      setPhoneDrawingSize(tester);
-      await pumpApp(
-        tester,
-        backend: backend,
-        clock: drawingClock(PhoneHead.drawnAt),
-      );
-    }
-
-    testWidgets(
-      'when its + is tapped, '
-      'then its sheet holds New chat, Bring in…, New note…, a line and New project….',
-      (tester) async {
-        await showHomeOnPhone(tester);
-
-        await tapThenSettle(tester, railPlus);
-
-        expect(
-          menuShown(tester),
-          'New chat, Bring in…, New note…, —, New project…',
-        );
-      },
-    );
-
-    testWidgets('when New note… is chosen in its +, '
-        'then the note dialog rises in a sheet of its own.', (tester) async {
-      await showHomeOnPhone(tester);
-      await tapThenSettle(tester, railPlus);
-
-      await chooseInSheet(tester, 'New note…');
-
-      expect(
-        (
-          dialog: noteHead.evaluate().length,
-          sheet: Popover.inSheet(tester.element(noteHead)),
-        ),
-        (dialog: 1, sheet: true),
-      );
-    });
-
-    testWidgets('when New note… is chosen in its +, '
-        'then its Keep names no key, as the phone names none.', (tester) async {
-      await showHomeOnPhone(tester);
-      await tapThenSettle(tester, railPlus);
-
-      await chooseInSheet(tester, 'New note…');
-
-      expect(
-        (
-          keep: find.text('Keep').evaluate().length,
-          key: find.textContaining('Ctrl+Enter').evaluate().length,
-        ),
-        (keep: 1, key: 0),
-      );
-    });
-
-    testWidgets(
-      "when New note… is chosen in its +, 'Tabs in a window' written as its title and Keep tapped, "
-      "then its sheet goes down and its notification says it was kept in pebble_sync's Notes.",
-      (tester) async {
-        await showHomeOnPhone(tester);
-        await tapThenSettle(tester, railPlus);
-        await chooseInSheet(tester, 'New note…');
-
-        await tester.enterText(
-          find.ancestor(
-            of: find.text('Title (optional)'),
-            matching: find.byType(TextField),
-          ),
-          'Tabs in a window',
-        );
-        await tester.pump();
-        await chooseInSheet(tester, 'Keep');
-
-        expect(
-          (
-            dialog: noteHead.evaluate().length,
-            kept: find.text("Kept in pebble_sync's Notes").evaluate().length,
-          ),
-          (dialog: 0, kept: 1),
-        );
-      },
-    );
-  });
 
   group('Given P8 on its own screen on the phone,', () {
     late FakeBackend backend;

@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/new_project.dart';
 import 'package:ruddr_flutter/src/shell/project_colour.dart';
-import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
@@ -18,10 +17,10 @@ import '../support/new_project_fixtures.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 
-// Design page 17's round 2, a project of your own (A94): +, the projects'
-// foot, New project's sheet, its folders, another folder typed, and a
-// project's colour later, each on the desktop in both themes, beside the
-// page's drawings.
+// Design page 17's round 2, a project of your own (A94): New project's
+// sheet, from Projects' + (navigation.md, *One + per page*), its folders,
+// another folder typed, and a project's colour later, each on the desktop
+// in both themes, beside the page's drawings.
 
 /// Moves a mouse onto what [finder] finds, letting what that starts end.
 Future<void> rest(WidgetTester tester, Finder finder) async {
@@ -30,31 +29,6 @@ Future<void> rest(WidgetTester tester, Finder finder) async {
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(tester.getCenter(finder));
   await settle(tester);
-}
-
-/// The page's `plus` state: Design pages open, +'s menu open.
-Future<void> showPlus(WidgetTester tester) async {
-  await showAgentsPage(
-    tester,
-    ProjectOfYourOwn.backend(),
-    chat: ChatState.designPages.id,
-  );
-  await tester.tap(plusButton);
-  await settle(tester);
-}
-
-/// The page's `foot` state: herdr open in Projects, its projects unfolded,
-/// the mouse on New project at their foot.
-Future<void> showFoot(WidgetTester tester) async {
-  await showAgentsPage(
-    tester,
-    ProjectOfYourOwn.backend(),
-    chat: ChatState.designPages.id,
-  );
-  await showProject(tester, Projects.herdr.id, page: null);
-  await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
-  await settle(tester);
-  await rest(tester, find.byType(NewProjectRow));
 }
 
 /// The page's `newa` state: New project's sheet, on weather_app.
@@ -170,50 +144,6 @@ Future<void> showColour(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Given the plus drawing in the light theme, '
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    setSystemBrightness(tester, Brightness.light);
-    await showPlus(tester);
-
-    final size = await captureWindow(tester, 'project-plus.light');
-
-    expect(size, desktopDrawing);
-  });
-
-  testWidgets('Given the plus drawing in the dark theme, '
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    setSystemBrightness(tester, Brightness.dark);
-    await showPlus(tester);
-
-    final size = await captureWindow(tester, 'project-plus.dark');
-
-    expect(size, desktopDrawing);
-  });
-
-  testWidgets("Given the projects' foot drawing in the light theme, "
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    setSystemBrightness(tester, Brightness.light);
-    await showFoot(tester);
-
-    final size = await captureWindow(tester, 'project-foot.light');
-
-    expect(size, desktopDrawing);
-  });
-
-  testWidgets("Given the projects' foot drawing in the dark theme, "
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    setSystemBrightness(tester, Brightness.dark);
-    await showFoot(tester);
-
-    final size = await captureWindow(tester, 'project-foot.dark');
-
-    expect(size, desktopDrawing);
-  });
-
   testWidgets('Given the sheet drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {

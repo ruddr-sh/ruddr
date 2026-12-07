@@ -6,13 +6,16 @@ import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/phone/project_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/new_chat_face.dart' show NewChatFace;
+import 'package:ruddr_flutter/src/shell/new_project.dart' show NewProjectSheet;
 import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
 import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/theme/sizes.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/popover.dart' show Popover;
 
 import '../shell/projects_rail_test.dart'
     show footNames, footRow, footValue, projectView, viewLink;
@@ -305,34 +308,49 @@ void main() {
         expect(homeChats(tester), ['Search', 'Home']);
       });
 
-      testWidgets("when you tap Overview and its app bar's + for New chat, "
-          'then a new chat opens in Larch.', (tester) async {
+      testWidgets('when you tap Overview, '
+          'then its app bar holds Back and ⋮ alone, with no +.', (
+        tester,
+      ) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
         await tapAndSettle(tester, viewLink('Projects'));
 
         await tapAndSettle(tester, projectView('Overview'));
-        await tapAndSettle(
-          tester,
-          find.descendant(
-            of: find.byType(ProjectScreen),
-            matching: find.byType(OverviewNewChat),
-          ),
-        );
 
-        expect(find.widgetWithText(HeaderChip, 'Larch'), findsOneWidget);
+        expect(
+          [
+            for (final button in tester.widgetList<IconButtonGhost>(
+              find.descendant(
+                of: find.byType(ProjectScreen),
+                matching: find.byType(IconButtonGhost),
+              ),
+            ))
+              button.label,
+          ],
+          ['Back', 'More'],
+        );
       });
 
-      testWidgets("when you choose New chat in the app bar's +, "
-          'then a new chat opens in Larch.', (tester) async {
+      testWidgets("when you tap the app bar's +, "
+          "then New project's sheet rises, and no new chat opens.", (
+        tester,
+      ) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
         await tapAndSettle(tester, viewLink('Projects'));
 
-        await chooseNewChat(tester);
-        await settle(tester);
+        await tapAndSettle(tester, plusButton);
 
-        expect(find.widgetWithText(HeaderChip, 'Larch'), findsOneWidget);
+        expect(
+          (
+            sheet: Popover.inSheet(
+              tester.element(find.byType(NewProjectSheet)),
+            ),
+            newChat: find.byType(NewChatFace).evaluate().length,
+          ),
+          (sheet: true, newChat: 0),
+        );
       });
 
       testWidgets('when you tap Larch at the foot, '

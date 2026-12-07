@@ -184,8 +184,8 @@ class NewTeam {
     this.failure,
   });
 
-  /// The project it starts in, the one New chat would take, and its
-  /// folder; null with none known.
+  /// The project it starts in, its new chat's, and its folder; null with
+  /// none known.
   final Project? project;
   final String? folder;
 
@@ -252,17 +252,6 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   NewTeam? build() {
     ref.listen(chatsProvider, (_, chats) => _settle(chats.value));
     return null;
-  }
-
-  /// Opens it in the project New chat would take, its rows those of the
-  /// first of the server's templates, the project's own first, once its
-  /// roles and they come.
-  void open() {
-    final (:project, :from) = startsIn(
-      ref,
-      viewing: ref.read(rolesViewProvider)?.project,
-    );
-    _show(NewTeam(project: project, folder: project?.folder ?? from?.folder));
   }
 
   /// Opens it on [template], or Empty with none, picked in a new chat's
@@ -511,20 +500,17 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   }
 }
 
-/// New team's sheet over the window, opening as [asked] changes from where
-/// it stands, which takes no room: from +; or as [asks] asks, from the
-/// control that asked: a team in a new chat's Role (navigation.md, *One +
-/// per page*).
+/// New team's sheet over the window, opening as [asks] asks, from the
+/// control that asked: a team in a new chat's Role, its one way in
+/// (navigation.md, *One + per page*).
 class NewTeamPopover extends ConsumerWidget {
-  const NewTeamPopover({super.key, this.asked, this.asks});
+  const NewTeamPopover({super.key, required this.asks});
 
-  final int? asked;
-  final PopoverAsks? asks;
+  final PopoverAsks asks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Popover(
     sheetWidth: NewTeamSheet.width,
-    openOn: asked,
     asks: asks,
     onOpen: (open) {
       if (!open) ref.read(newTeamProvider.notifier).leave();

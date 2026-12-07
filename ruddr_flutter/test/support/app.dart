@@ -25,7 +25,6 @@ import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/state_fade.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -252,38 +251,35 @@ Future<void> sendFromComposer(WidgetTester tester, String text) async {
   await ctrlEnter(tester);
 }
 
-/// Chooses New chat in +'s menu above the list, or in its sheet on the
-/// phone, and lets the frame after it come, in which the new chat's
-/// composer takes the focus.
+/// Clicks + in Chats, or taps it on the phone, which opens a new chat at
+/// once, and lets the frame after it come, in which the new chat's composer
+/// takes the focus.
 Future<void> tapPlus(WidgetTester tester) async {
   await chooseNewChat(tester);
   await tester.pump();
   await tester.pump();
 }
 
-/// + above the list, or in the phone's app bar over Home.
+/// + in the rail's head, or in the phone's app bar over Home: New chat in
+/// Chats, New project in Projects (navigation.md, *One + per page*).
 Finder get plusButton => find.descendant(
-  of: find.byType(PlusMenu),
-  matching: find.byType(IconButtonGhost),
+  of: find.byType(RailPlus),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.glyph == Glyphs.plus,
+  ),
 );
 
-/// Opens +'s menu, or its sheet on the phone, letting it open, and chooses
-/// New chat in it.
-Future<void> chooseNewChat(WidgetTester tester) =>
-    chooseInPlus(tester, 'New chat');
+/// Bring in's own button, beside + in Chats.
+Finder get railBringIn => find.descendant(
+  of: find.byType(RailPlus),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.glyph == Glyphs.bringIn,
+  ),
+);
 
-/// Opens +'s menu, or its sheet on the phone, letting it open, and chooses
-/// [item] in it.
-Future<void> chooseInPlus(WidgetTester tester, String item) async {
-  await tester.tap(plusButton);
-  await tester.pump();
-  await tester.pump(motionLimit);
-  await tester.tap(
-    find.byWidgetPredicate(
-      (widget) => widget is MenuItem && widget.label == item,
-    ),
-  );
-}
+/// Chooses New chat: clicks + in Chats, or taps it on the phone, which
+/// opens one at once.
+Future<void> chooseNewChat(WidgetTester tester) => tester.tap(plusButton);
 
 /// Finds where [data] is drawn.
 Finder findGlyph(GlyphData data) =>

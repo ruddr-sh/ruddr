@@ -5,7 +5,9 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/project_colour.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart' show RailViewLink;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import 'app.dart';
@@ -102,9 +104,19 @@ List<Avatar> facesOf(WidgetTester tester) => [
     face,
 ];
 
-/// Opens New project from +'s menu, and lets its sheet grow and its
+/// Opens New project by Projects' +, its one way in, going to Projects
+/// first while the rail shows Chats, and lets its sheet grow and its
 /// folders come.
 Future<void> openNewProject(WidgetTester tester) async {
-  await chooseInPlus(tester, 'New project…');
+  if (tester.widget<IconButtonGhost>(plusButton).label != 'New project') {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(RailViewLink),
+        matching: find.text('Projects'),
+      ),
+    );
+    await settle(tester);
+  }
+  await tester.tap(plusButton);
   await settle(tester);
 }

@@ -31,6 +31,7 @@ import '../support/state_strip.dart' show restMouseOn;
 import '../support/system.dart';
 import '../support/templates.dart';
 import '../support/buttons.dart';
+import 'projects_rail_test.dart' show showView;
 
 // New project (A94; agents.md, *A project of your own*; design page 17's
 // round 2): a folder of yours made a project before any agent runs there,
@@ -268,43 +269,7 @@ void main() {
 
     setUp(() => backend = ProjectOfYourOwn.backend());
 
-    testWidgets(
-      'when you open +, '
-      'then New project… follows Bring in… and New note…, before Roles and teams.',
-      (tester) async {
-        await showAgentsPage(tester, backend);
-
-        await tester.tap(plusButton);
-        await settle(tester);
-
-        expect(menuLabels(tester), [
-          'New chat',
-          'New team…',
-          'Bring in…',
-          'New note…',
-          'New project…',
-          'Roles and teams',
-        ]);
-      },
-    );
-
-    testWidgets(
-      'when you open +, '
-      'then New project… says it adds a folder from where to manage agents.',
-      (tester) async {
-        await showAgentsPage(tester, backend);
-
-        await tester.tap(plusButton);
-        await settle(tester);
-
-        expect(
-          tester.widget<MenuItem>(itemSaying('New project…')).detail,
-          'Add a folder from where to manage agents',
-        );
-      },
-    );
-
-    testWidgets('when you choose New project… in +, '
+    testWidgets("when you click Projects' +, "
         'then its folder is weather_app, at ~/code/weather_app.', (
       tester,
     ) async {
@@ -321,7 +286,7 @@ void main() {
       );
     });
 
-    testWidgets('when you choose New project… in +, '
+    testWidgets("when you click Projects' +, "
         'then its name is weather_app, its folder\'s.', (tester) async {
       await showAgentsPage(tester, backend);
 
@@ -330,7 +295,7 @@ void main() {
       expect(nameIn(tester), 'weather_app');
     });
 
-    testWidgets('when you choose New project… in +, '
+    testWidgets("when you click Projects' +, "
         'then orange is picked, the first colour no project holds.', (
       tester,
     ) async {
@@ -341,7 +306,7 @@ void main() {
       expect(swatchesIn(tester).picked, 'orange');
     });
 
-    testWidgets('when you choose New project… in +, '
+    testWidgets("when you click Projects' +, "
         "then the colours the owner's projects hold say whose they are.", (
       tester,
     ) async {
@@ -358,7 +323,7 @@ void main() {
       ]);
     });
 
-    testWidgets('when you choose New project… in +, '
+    testWidgets("when you click Projects' +, "
         'then its six faces stand in one line.', (tester) async {
       await showAgentsPage(tester, backend);
 
@@ -367,7 +332,7 @@ void main() {
       expect(faceLines(tester), (faces: 6, lines: 1));
     });
 
-    testWidgets('when you choose New project… in +, '
+    testWidgets("when you click Projects' +, "
         "then six faces show in orange's five shades.", (tester) async {
       await showAgentsPage(tester, backend);
 
@@ -537,22 +502,21 @@ void main() {
       },
     );
 
-    testWidgets(
-      'when you create the project, '
-      'then its Overview shows, with no chats yet and New chat ready in its folder.',
-      (tester) async {
-        await showAgentsPage(tester, backend);
-        await openNewProject(tester);
+    testWidgets('when you create the project, '
+        'then its Overview shows, with no chats yet, at its folder.', (
+      tester,
+    ) async {
+      await showAgentsPage(tester, backend);
+      await openNewProject(tester);
 
-        await tester.tap(buttonSaying('Create the project'));
-        await settle(tester);
+      await tester.tap(buttonSaying('Create the project'));
+      await settle(tester);
 
-        expect(
-          inChatArea('0 chats · 0 agents · ~/code/weather_app'),
-          findsOneWidget,
-        );
-      },
-    );
+      expect(
+        inChatArea('0 chats · 0 agents · ~/code/weather_app'),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('when you press Cancel, '
         'then its sheet closes and no project is made.', (tester) async {
@@ -1110,7 +1074,7 @@ void main() {
   );
 
   testWidgets('Given no folder that has no project yet, '
-      'when you choose New project… in +, '
+      "when you click Projects' +, "
       'then its folder is a path to type.', (tester) async {
     await showAgentsPage(tester, ProjectOfYourOwn.backend(folders: const []));
 
@@ -1127,42 +1091,39 @@ void main() {
 
     setUp(() => backend = ProjectOfYourOwn.backend());
 
-    testWidgets('when you click herdr at the foot, unfolding the projects, '
-        'then New project ends the list, after the last project.', (
-      tester,
-    ) async {
-      await showAgentsPage(tester, backend);
-      await showProject(tester, Projects.herdr.id);
-
-      await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
-      await settle(tester);
-
-      final last = tester.widgetList<ProjectRow>(find.byType(ProjectRow)).last;
-      expect(
-        tester.getTopLeft(find.byType(NewProjectRow)).dy,
-        greaterThan(tester.getBottomLeft(find.byWidget(last)).dy - 1),
-      );
-    });
-
     testWidgets(
-      'when you unfold the projects and click New project at their foot, '
-      "then New project's sheet opens, on weather_app.",
+      'when you click herdr at the foot, unfolding the projects, '
+      'then the list ends at pebble_sync, its last project, with no New project under it.',
       (tester) async {
         await showAgentsPage(tester, backend);
         await showProject(tester, Projects.herdr.id);
+
         await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
         await settle(tester);
 
-        await tester.tap(find.byType(NewProjectRow));
-        await settle(tester);
-
-        expect(inNewProject('weather_app'), findsOneWidget);
+        expect(
+          (
+            last: tester
+                .widgetList<ProjectRow>(find.byType(ProjectRow))
+                .last
+                .project
+                .name,
+            newProject: find
+                .descendant(
+                  of: find.byType(ProjectList),
+                  matching: find.text('New project'),
+                )
+                .evaluate()
+                .length,
+          ),
+          (last: 'pebble_sync', newProject: 0),
+        );
       },
     );
   });
 
   testWidgets('Given the phone, '
-      "when you choose New project… in +'s sheet, "
+      "when you tap Projects' +, "
       "then New project's sheet rises, on weather_app.", (tester) async {
     await showAgentsPageOnPhone(tester, ProjectOfYourOwn.backend());
 
@@ -1171,23 +1132,22 @@ void main() {
     expect(inNewProject('weather_app'), findsOneWidget);
   });
 
-  group("Given +'s menu open,", () {
+  group('Given the rail in Projects,', () {
     late FakeBackend backend;
 
     setUp(() => backend = ProjectOfYourOwn.backend());
 
-    Future<void> chooseNewProject(WidgetTester tester) async {
+    Future<void> clickPlus(WidgetTester tester) async {
       await showAgentsPage(tester, backend);
+      await showView(tester, 'Projects');
       await tester.tap(plusButton);
-      await settle(tester);
-      await tester.tap(itemSaying('New project…'));
       await tester.pump();
       await tester.pump();
     }
 
-    testWidgets('when you choose New project… and half a short motion passes, '
+    testWidgets('when you click its + and half a short motion passes, '
         'then its sheet is growing in, part of it drawn.', (tester) async {
-      await chooseNewProject(tester);
+      await clickPlus(tester);
 
       await tester.pump(midMotion);
       final growing = grownOf(tester, find.byType(NewProjectSheet));
@@ -1197,9 +1157,9 @@ void main() {
       expect(growing > 0 && growing < whole, isTrue);
     });
 
-    testWidgets("when you choose New project… and motion.md's limit passes, "
+    testWidgets("when you click its + and motion.md's limit passes, "
         'then its sheet stands whole.', (tester) async {
-      await chooseNewProject(tester);
+      await clickPlus(tester);
 
       await tester.pump(motionLimit);
       await tester.pump();
@@ -1211,15 +1171,14 @@ void main() {
     });
   });
 
-  testWidgets("Given reduced motion and +'s menu open, "
-      'when you choose New project…, '
+  testWidgets('Given reduced motion and the rail in Projects, '
+      'when you click its +, '
       'then the frame its sheet opens in shows it whole.', (tester) async {
     setReducedMotion(tester);
     await showAgentsPage(tester, ProjectOfYourOwn.backend());
-    await tester.tap(plusButton);
-    await settle(tester);
+    await showView(tester, 'Projects');
 
-    await tester.tap(itemSaying('New project…'));
+    await tester.tap(plusButton);
     await tester.pump();
     await tester.pump();
     final opened = grownOf(tester, find.byType(NewProjectSheet));
@@ -1231,7 +1190,7 @@ void main() {
 
   testWidgets(
     "Given three folders with no project yet, and the owner's five projects, on the phone, "
-    'when you choose New project… in +, '
+    "when you tap Projects' +, "
     'then five faces stand in one line.',
     (tester) async {
       await showAgentsPageOnPhone(tester, ProjectOfYourOwn.backend());
@@ -1317,36 +1276,39 @@ void main() {
 
       setUp(() => backend = ProjectOfYourOwn.backend());
 
+      testWidgets("when you click Projects' + and motion.md's limit passes, "
+          'then its folder says nothing yet, and no face works in it.', (
+        tester,
+      ) async {
+        backend.foldersWait.add(Completer<void>().future);
+        await showAgentsPage(tester, backend);
+
+        await showView(tester, 'Projects');
+
+        await tester.tap(plusButton);
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            inNewProject('Looking for your repositories…').evaluate().length,
+            facesOf(tester).length,
+          ),
+          (0, 6),
+        );
+      });
+
       testWidgets(
-        "when you choose New project… in + and motion.md's limit passes, "
-        'then its folder says nothing yet, and no face works in it.',
-        (tester) async {
-          backend.foldersWait.add(Completer<void>().future);
-          await showAgentsPage(tester, backend);
-
-          await chooseInPlus(tester, 'New project…');
-          await tester.pump();
-          await tester.pump(motionLimit);
-
-          expect(
-            (
-              inNewProject('Looking for your repositories…').evaluate().length,
-              facesOf(tester).length,
-            ),
-            (0, 6),
-          );
-        },
-      );
-
-      testWidgets(
-        "when you choose New project… in + and they come within motion.md's limit, "
+        "when you click Projects' + and they come within motion.md's limit, "
         'then its folder never says "Looking for your repositories…" on its way to weather_app.',
         (tester) async {
           final looked = Completer<void>();
           backend.foldersWait.add(looked.future);
           await showAgentsPage(tester, backend);
 
-          await chooseInPlus(tester, 'New project…');
+          await showView(tester, 'Projects');
+
+          await tester.tap(plusButton);
           final said = <int>[];
           Future<void> look(Duration passing) async {
             await tester.pump(passing);
@@ -1369,13 +1331,15 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in +, half a second passes and half a short motion more, '
+        "when you click Projects' +, half a second passes and half a short motion more, "
         'then "Looking for your repositories…" is fading in.',
         (tester) async {
           backend.foldersWait.add(Completer<void>().future);
           await showAgentsPage(tester, backend);
 
-          await chooseInPlus(tester, 'New project…');
+          await showView(tester, 'Projects');
+
+          await tester.tap(plusButton);
           await tester.pump();
           await tester.pump(onItsWayAfter);
           await tester.pump(midMotion);
@@ -1390,13 +1354,15 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New project… in +, half a second passes and motion.md's limit more, "
+        "when you click Projects' +, half a second passes and motion.md's limit more, "
         'then "Looking for your repositories…" stands whole.',
         (tester) async {
           backend.foldersWait.add(Completer<void>().future);
           await showAgentsPage(tester, backend);
 
-          await chooseInPlus(tester, 'New project…');
+          await showView(tester, 'Projects');
+
+          await tester.tap(plusButton);
           await tester.pump();
           await tester.pump(onItsWayAfter);
           await tester.pump(motionLimit);
@@ -1410,14 +1376,16 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in + under reduced motion, half a second passes and a frame more, '
+        "when you click Projects' + under reduced motion, half a second passes and a frame more, "
         'then "Looking for your repositories…" stands whole.',
         (tester) async {
           setReducedMotion(tester);
           backend.foldersWait.add(Completer<void>().future);
           await showAgentsPage(tester, backend);
 
-          await chooseInPlus(tester, 'New project…');
+          await showView(tester, 'Projects');
+
+          await tester.tap(plusButton);
           await tester.pump();
           await tester.pump(onItsWayAfter);
           await tester.pump();
@@ -1429,7 +1397,7 @@ void main() {
         },
       );
 
-      testWidgets('when you choose New project… in + and half a second passes, '
+      testWidgets("when you click Projects' + and half a second passes, "
           'then its folder says "Looking for your repositories…", muted.', (
         tester,
       ) async {
@@ -1446,7 +1414,7 @@ void main() {
       });
 
       testWidgets(
-        'when you choose New project… in + and half a second passes, '
+        "when you click Projects' + and half a second passes, "
         'then one of its faces stands beside the words, rising and falling.',
         (tester) async {
           backend.foldersWait.add(Completer<void>().future);
@@ -1469,7 +1437,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in +, half a second passes and they come, '
+        "when you click Projects' +, half a second passes and they come, "
         "then the folder's icon stands where the face stood.",
         (tester) async {
           final looked = Completer<void>();
@@ -1498,7 +1466,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in +, half a second passes and they come, '
+        "when you click Projects' +, half a second passes and they come, "
         'then weather_app is chosen where the words stood, at ~/code/weather_app.',
         (tester) async {
           final looked = Completer<void>();
@@ -1525,7 +1493,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in +, half a second passes, they come and half a short motion passes, '
+        "when you click Projects' +, half a second passes, they come and half a short motion passes, "
         'then the words are fading out as weather_app fades in over them.',
         (tester) async {
           final looked = Completer<void>();
@@ -1553,7 +1521,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New project… in +, half a second passes, they come and motion.md's limit passes, "
+        "when you click Projects' +, half a second passes, they come and motion.md's limit passes, "
         'then weather_app stands whole, and the words are gone.',
         (tester) async {
           final looked = Completer<void>();
@@ -1577,7 +1545,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in + under reduced motion, half a second passes, they come and a frame passes, '
+        "when you click Projects' + under reduced motion, half a second passes, they come and a frame passes, "
         'then weather_app stands whole, and the words are gone.',
         (tester) async {
           setReducedMotion(tester);
@@ -1600,7 +1568,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in +, half a second passes, they come and half a short motion passes, '
+        "when you click Projects' +, half a second passes, they come and half a short motion passes, "
         "then its folder's line is growing from the words' height to weather_app's two lines.",
         (tester) async {
           final looked = Completer<void>();
@@ -1621,7 +1589,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New project… in +, half a second passes, they come and motion.md's limit passes, "
+        "when you click Projects' +, half a second passes, they come and motion.md's limit passes, "
         "then its folder's line stands as tall as weather_app's two lines.",
         (tester) async {
           final looked = Completer<void>();
@@ -1642,7 +1610,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in + under reduced motion, half a second passes, they come and a frame passes, '
+        "when you click Projects' + under reduced motion, half a second passes, they come and a frame passes, "
         "then its folder's line stands as tall as weather_app's two lines.",
         (tester) async {
           setReducedMotion(tester);
@@ -1662,7 +1630,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New project… in + under reduced motion and half a second passes, '
+        "when you click Projects' + under reduced motion and half a second passes, "
         'then the face beside "Looking for your repositories…" holds still in its ring.',
         (tester) async {
           setReducedMotion(tester);
@@ -1823,7 +1791,7 @@ void main() {
       });
 
       testWidgets(
-        'when you choose New project… in + and the server fails to look for them, '
+        "when you click Projects' + and the server fails to look for them, "
         'then its folder says "Couldn\'t look for your repositories", muted.',
         (tester) async {
           final looked = Completer<void>();
@@ -1950,25 +1918,24 @@ void main() {
 
       setUp(() => backend = ProjectOfYourOwn.backend());
 
+      testWidgets("when you tap Projects' + and half a second passes, "
+          'then its folder says "Looking for your repositories…", muted.', (
+        tester,
+      ) async {
+        backend.foldersWait.add(Completer<void>().future);
+        await showAgentsPageOnPhone(tester, backend);
+
+        await openNewProject(tester);
+        await waitOutTheHold(tester);
+
+        expect(
+          inkOf(tester, inNewProject('Looking for your repositories…')),
+          Palette.of(tester.element(find.byType(NewProjectSheet))).ink3,
+        );
+      });
+
       testWidgets(
-        "when you choose New project… in +'s sheet and half a second passes, "
-        'then its folder says "Looking for your repositories…", muted.',
-        (tester) async {
-          backend.foldersWait.add(Completer<void>().future);
-          await showAgentsPageOnPhone(tester, backend);
-
-          await openNewProject(tester);
-          await waitOutTheHold(tester);
-
-          expect(
-            inkOf(tester, inNewProject('Looking for your repositories…')),
-            Palette.of(tester.element(find.byType(NewProjectSheet))).ink3,
-          );
-        },
-      );
-
-      testWidgets(
-        "when you choose New project… in +'s sheet and half a second passes, "
+        "when you tap Projects' + and half a second passes, "
         'then one of its faces stands beside the words, rising and falling.',
         (tester) async {
           backend.foldersWait.add(Completer<void>().future);
@@ -1991,7 +1958,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New project… in +'s sheet under reduced motion and half a second passes, "
+        "when you tap Projects' + under reduced motion and half a second passes, "
         'then the face beside "Looking for your repositories…" holds still in its ring.',
         (tester) async {
           setReducedMotion(tester);
@@ -2030,7 +1997,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New project… in +'s sheet, half a second passes and they come, "
+        "when you tap Projects' +, half a second passes and they come, "
         'then weather_app is chosen where the words stood, at ~/code/weather_app.',
         (tester) async {
           final looked = Completer<void>();
@@ -2057,7 +2024,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New project… in +'s sheet and the server fails to look for them, "
+        "when you tap Projects' + and the server fails to look for them, "
         'then its folder says "Couldn\'t look for your repositories", muted.',
         (tester) async {
           final looked = Completer<void>();

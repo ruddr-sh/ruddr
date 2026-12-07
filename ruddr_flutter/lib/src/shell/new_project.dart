@@ -11,7 +11,6 @@ import '../backend/keyed_reads.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
-import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/tip.dart';
 import '../widgets/avatar.dart';
@@ -447,104 +446,11 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   }
 }
 
-/// New project's sheet as + opens it, growing from it: [asked] opens it
-/// each time it changes.
-class NewProjectPopover extends ConsumerWidget {
-  const NewProjectPopover({super.key, required this.asked});
-
-  final int asked;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Popover(
-    sheetWidth: NewProjectSheet.width,
-    openOn: asked,
-    onOpen: (open) {
-      if (!open) ref.read(newProjectProvider.notifier).leave();
-    },
-    anchor: (context, toggle) => const SizedBox.shrink(),
-    panel: (context, close) => NewProjectSheet(close: close),
-  );
-}
-
-/// New project at the foot of the rail's projects (`.prj.nw`), after the
-/// last, folding with them ([ProjectList]): a plus where a project's dot is, its words muted,
-/// in ink on the raised hover. It opens the sheet, growing from it.
-class NewProjectRow extends HookConsumerWidget {
-  const NewProjectRow({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final sizes = Sizes.of(context);
-    final hovered = useState(false);
-    return Popover(
-      sheetWidth: NewProjectSheet.width,
-      onOpen: (open) {
-        if (!open) ref.read(newProjectProvider.notifier).leave();
-      },
-      anchor: (context, toggle) {
-        void opened() {
-          ref.read(newProjectProvider.notifier).open();
-          toggle();
-        }
-
-        return TouchTarget(
-          child: Semantics(
-            button: true,
-            label: 'New project',
-            onTap: opened,
-            excludeSemantics: true,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              onEnter: (_) => hovered.value = true,
-              onExit: (_) => hovered.value = false,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: opened,
-                child: StateFade(
-                  on: hovered.value,
-                  builder: (context, t, _) => Container(
-                    height: sizes.menuRow,
-                    padding: sizes.projectRowPadding,
-                    decoration: sizes.rowDecoration(
-                      palette.hoverRaised.withValues(
-                        alpha: palette.hoverRaised.a * t,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Glyph(Glyphs.plus, size: 8, color: palette.ink3),
-                        SizedBox(width: sizes.projectRowSpacing),
-                        Expanded(
-                          child: Text(
-                            'New project',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: sizes.rowName,
-                              color: Color.lerp(palette.ink3, palette.ink, t),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      panel: (context, close) => NewProjectSheet(close: close),
-    );
-  }
-}
-
 /// New project's sheet (design page 17's round 2, `.sheet.np`): its
 /// folder, its name, its colour and six faces in it, then the line that
 /// says the colour can change later, Cancel and Create the project, which
-/// puts the project at the rail's foot, open on its Overview, whose New
-/// chat starts one in its folder.
+/// puts the project at the rail's foot, open on its Overview. Projects' +
+/// opens it, growing from it ([RailPlus]).
 class NewProjectSheet extends ConsumerWidget {
   const NewProjectSheet({super.key, required this.close});
 

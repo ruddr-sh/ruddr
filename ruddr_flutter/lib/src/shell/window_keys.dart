@@ -31,7 +31,7 @@ import 'web_page_pane.dart';
 /// `keyName` in its control's tip, beside its menu item, or where it acts.
 /// Each that takes Ctrl takes the platform's primary key ([primaryKey]).
 abstract final class Keys {
-  /// New chat, as the rail's + offers it.
+  /// New chat, as Chats' + makes one.
   static SingleActivator get newChat => primaryKey(LogicalKeyboardKey.keyN);
 
   /// The cursor in the Find of the list showing ([FindKeys]).

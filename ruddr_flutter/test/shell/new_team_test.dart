@@ -2,10 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart'
+    show AgentValue, RunsOnCard;
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
@@ -16,9 +17,7 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
 import '../support/buttons.dart';
-import 'agent_card_models_test.dart'
-    show claudeBeyondItsTabs, pickFound, searchModels;
-import 'agent_card_test.dart' show chooseAgent;
+import 'agent_card_models_test.dart' show claudeBeyondItsTabs, pickFound;
 import 'lists_glide_test.dart' show scrolledAt, shortWindow;
 
 // New team (A90; agents.md, *Templates*; design page 17, A team; agents/p4
@@ -29,6 +28,12 @@ import 'lists_glide_test.dart' show scrolledAt, shortWindow;
 
 /// New team's rows.
 Finder get sheetRows => inTeamSheet(find.byType(TeamRows));
+
+/// What [finder] finds in the runs-on card a member's chip opened last, over
+/// the new chat's own card, which stays open under New team's sheet, the
+/// sheet growing from its Role (A234).
+Finder inMemberCard(Finder finder) =>
+    find.descendant(of: find.byType(RunsOnCard).last, matching: finder);
 
 /// Each agent [backend] was last asked to start a team with: its name, its
 /// role, and what it runs on where named, `app-reviewer · reviewer ·
@@ -59,12 +64,12 @@ void main() {
           showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
       testWidgets(
-        'when you choose New team… in +, '
+        "when you pick Build team in a new chat's Role, "
         "then its sheet starts from herdr's Build team, its seven agents each in its role, on what it runs on.",
         (tester) async {
           await show(tester);
 
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           expect(teamRowsOf(tester), [
             'coordinator · coordinator · Claude · Opus · max',
@@ -78,11 +83,11 @@ void main() {
         },
       );
 
-      testWidgets('when you choose New team… in +, '
+      testWidgets("when you pick Build team in a new chat's Role, "
           "then its From chip names Build team as herdr's.", (tester) async {
         await show(tester);
 
-        await openNewTeam(tester);
+        await openNewTeam(tester, 'Build team');
 
         expect(
           tester
@@ -93,11 +98,11 @@ void main() {
       });
 
       testWidgets(
-        'when you choose New team… in + and Small team in its From, '
+        "when you pick Build team in a new chat's Role and Small team in its From, "
         'then its rows are Small team’s coordinator, implementer and reviewer.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await chooseInChip(tester, 'Build team', 'Small team');
 
@@ -109,24 +114,27 @@ void main() {
         },
       );
 
-      testWidgets('when you choose New team… in + and Empty in its From, '
-          'then its coordinator stands alone.', (tester) async {
-        await show(tester);
-        await openNewTeam(tester);
+      testWidgets(
+        "when you pick Build team in a new chat's Role and Empty in its From, "
+        'then its coordinator stands alone.',
+        (tester) async {
+          await show(tester);
+          await openNewTeam(tester, 'Build team');
 
-        await chooseInChip(tester, 'Build team', 'Empty');
+          await chooseInChip(tester, 'Build team', 'Empty');
 
-        expect(teamRowsOf(tester), [
-          'coordinator · coordinator · Claude · Opus · max',
-        ]);
-      });
+          expect(teamRowsOf(tester), [
+            'coordinator · coordinator · Claude · Opus · max',
+          ]);
+        },
+      );
 
       testWidgets(
-        'when you choose New team… in + and Start the team, '
+        "when you pick Build team in a new chat's Role and Start the team, "
         "then the server starts herdr's seven in herdr's folder, each in its role.",
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(inTeamSheet(buttonSaying('Start the team')));
           await settle(tester);
@@ -151,72 +159,80 @@ void main() {
         },
       );
 
-      testWidgets('when you choose New team… in + and Start the team, '
-          'then each agent goes with the face its row showed.', (tester) async {
-        await show(tester);
-        await openNewTeam(tester);
-        final faces = [
-          for (final avatar in tester.widgetList<Avatar>(
-            inTeamSheet(find.byType(Avatar)),
-          ))
-            avatar.seed,
-        ].join(' ');
+      testWidgets(
+        "when you pick Build team in a new chat's Role and Start the team, "
+        'then each agent goes with the face its row showed.',
+        (tester) async {
+          await show(tester);
+          await openNewTeam(tester, 'Build team');
+          final faces = [
+            for (final avatar in tester.widgetList<Avatar>(
+              inTeamSheet(find.byType(Avatar)),
+            ))
+              avatar.seed,
+          ].join(' ');
 
-        await tester.tap(inTeamSheet(buttonSaying('Start the team')));
-        await settle(tester);
+          await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+          await settle(tester);
 
-        final (_, team) = backend.teamsStarted.single;
-        expect(
-          [
-            for (final agent in [team.coordinator, ...team.members]) agent.seed,
-          ].join(' '),
-          faces,
-        );
-      });
-
-      testWidgets('when you choose New team… in + and Start the team, '
-          "then the sheet goes and its coordinator's chat opens.", (
-        tester,
-      ) async {
-        await show(tester);
-        await openNewTeam(tester);
-
-        await tester.tap(inTeamSheet(buttonSaying('Start the team')));
-        await settle(tester);
-
-        expect(
-          (sheet: teamSheet.evaluate().length, open: openChatOf(tester)),
-          (
-            sheet: 0,
-            open: backend.chats
-                .firstWhere((chat) => chat.name == 'coordinator')
-                .id,
-          ),
-        );
-      });
-
-      testWidgets("when you choose New team… in + and app-reviewer's ✕, "
-          'then the team it starts leaves app-reviewer out.', (tester) async {
-        await show(tester);
-        await openNewTeam(tester);
-
-        await tester.tap(iconButtonSaying('Leave app-reviewer out'));
-        await settle(tester);
-        await tester.tap(inTeamSheet(buttonSaying('Start the team')));
-        await settle(tester);
-
-        expect(
-          startedOf(backend).any((agent) => agent.startsWith('app-reviewer')),
-          isFalse,
-        );
-      });
+          final (_, team) = backend.teamsStarted.single;
+          expect(
+            [
+              for (final agent in [team.coordinator, ...team.members])
+                agent.seed,
+            ].join(' '),
+            faces,
+          );
+        },
+      );
 
       testWidgets(
-        'when you choose New team… in + and Add a member, as a reviewer, '
+        "when you pick Build team in a new chat's Role and Start the team, "
+        "then the sheet goes and its coordinator's chat opens.",
+        (tester) async {
+          await show(tester);
+          await openNewTeam(tester, 'Build team');
+
+          await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+          await settle(tester);
+
+          expect(
+            (sheet: teamSheet.evaluate().length, open: openChatOf(tester)),
+            (
+              sheet: 0,
+              open: backend.chats
+                  .firstWhere((chat) => chat.name == 'coordinator')
+                  .id,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you pick Build team in a new chat's Role and app-reviewer's ✕, "
+        'then the team it starts leaves app-reviewer out.',
+        (tester) async {
+          await show(tester);
+          await openNewTeam(tester, 'Build team');
+
+          await tester.tap(iconButtonSaying('Leave app-reviewer out'));
+          await settle(tester);
+          await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+          await settle(tester);
+
+          expect(
+            startedOf(backend).any((agent) => agent.startsWith('app-reviewer')),
+            isFalse,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you pick Build team in a new chat's Role and Add a member, as a reviewer, "
         'then a reviewer named reviewer joins its rows, on Codex.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(inTeamSheet(find.text('Add a member')));
           await settle(tester);
@@ -231,11 +247,11 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New team… in + and app-implementer's role chip, reviewer, "
+        "when you pick Build team in a new chat's Role and app-implementer's role chip, reviewer, "
         'then it starts as a reviewer, on Codex.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(
             inTeamRow('app-implementer', chipSaying('implementer')),
@@ -251,17 +267,19 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New team… in + and Codex in app-implementer's runs-on card, "
+        "when you pick Build team in a new chat's Role and Codex in app-implementer's runs-on card, "
         "then it starts on Codex, at Codex's own.",
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(
             inTeamRow('app-implementer', chipSaying('Claude · Opus · max')),
           );
           await settle(tester);
-          await chooseAgent(tester, 'Codex');
+          await tester.tap(inMemberCard(find.byType(AgentValue)));
+          await settle(tester);
+          await tester.tap(itemSaying('Codex'));
           await settle(tester);
           await tester.tap(inTeamSheet(find.text('New team')));
           await settle(tester);
@@ -276,11 +294,11 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New team… in + and rename app-implementer to Builder, "
+        "when you pick Build team in a new chat's Role and rename app-implementer to Builder, "
         'then it starts named builder.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(
             inTeamRow('app-implementer', find.text('app-implementer')),
@@ -300,11 +318,11 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New team… in + and "or bring in a session as one", '
+        'when you pick Build team in a new chat\'s Role and "or bring in a session as one", '
         'then the sheet goes, and Bring in shows.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(
             inTeamSheet(find.text('or bring in a session as one ›')),
@@ -321,22 +339,22 @@ void main() {
         },
       );
 
-      testWidgets('when you choose New team… in +, '
+      testWidgets("when you pick Build team in a new chat's Role, "
           'then Start the team stands on the ink with round ends, as Send.', (
         tester,
       ) async {
         await show(tester);
 
-        await openNewTeam(tester);
+        await openNewTeam(tester, 'Build team');
 
         final start = inTeamSheet(buttonSaying('Start the team'));
         expect(faceOf(tester, start), inkFace(paletteOf(tester, start)));
       });
 
-      testWidgets('when you choose New team… in + and Cancel, '
+      testWidgets("when you pick Build team in a new chat's Role and Cancel, "
           'then the sheet goes, and no team starts.', (tester) async {
         await show(tester);
-        await openNewTeam(tester);
+        await openNewTeam(tester, 'Build team');
 
         await tester.tap(inTeamSheet(buttonSaying('Cancel')));
         await settle(tester);
@@ -351,11 +369,11 @@ void main() {
       });
 
       testWidgets(
-        "when you choose New team… in + and app-reviewer's ✕ and half a short motion passes, "
+        "when you pick Build team in a new chat's Role and app-reviewer's ✕ and half a short motion passes, "
         "then app-reviewer's row is folding where it stood, part of its height left, and navigator's row stands once.",
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
           final whole = tester.getSize(teamRowOf('app-reviewer')).height;
 
           await tester.tap(iconButtonSaying('Leave app-reviewer out'));
@@ -372,11 +390,11 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New team… in + and app-reviewer's ✕ and motion.md's limit passes, "
+        "when you pick Build team in a new chat's Role and app-reviewer's ✕ and motion.md's limit passes, "
         'then its row is gone, the six others standing once each, in order.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(iconButtonSaying('Leave app-reviewer out'));
           await tester.pump();
@@ -395,11 +413,11 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New team… in + and add five reviewers by Add a member, '
+        "when you pick Build team in a new chat's Role and add five reviewers by Add a member, "
         'then Start the team stays in sight, under the rows.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           for (var added = 0; added < 5; added++) {
             await addMember(tester, 'reviewer');
@@ -413,11 +431,11 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New team… in + and app-reviewer's runs-on chip, "
+        "when you pick Build team in a new chat's Role and app-reviewer's runs-on chip, "
         'then its card marks astra, the model its template names, among its models.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(
             inTeamRow('app-reviewer', chipSaying('Codex · astra · xhigh')),
@@ -425,7 +443,7 @@ void main() {
           await settle(tester);
 
           final models = tester.widget<Tabs<String?>>(
-            find.byType(Tabs<String?>).first,
+            inMemberCard(find.byType(Tabs<String?>)),
           );
           expect(
             (chosen: models.chosen, listed: models.values.contains('astra')),
@@ -451,11 +469,11 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New team… in + and a notch of the wheel scrolls its rows 50 down, '
+        "when you pick Build team in a new chat's Role and a notch of the wheel scrolls its rows 50 down, "
         'then midway they have glided part of the way.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await turnWheel(
             tester,
@@ -469,11 +487,11 @@ void main() {
       );
 
       testWidgets(
-        'when you choose New team… in + and a notch of the wheel scrolls its rows 50 down, '
+        "when you pick Build team in a new chat's Role and a notch of the wheel scrolls its rows 50 down, "
         'then within the limit they rest 50 down.',
         (tester) async {
           await show(tester);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await turnWheel(
             tester,
@@ -490,7 +508,7 @@ void main() {
 
   testWidgets(
     "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates, in a window 480 high, "
-    'when you choose New team… in + and a notch of the wheel scrolls its rows 50 down, '
+    "when you pick Build team in a new chat's Role and a notch of the wheel scrolls its rows 50 down, "
     'then at the next frame they rest 50 down.',
     (tester) async {
       setReducedMotion(tester);
@@ -500,7 +518,7 @@ void main() {
         chat: ChatState.designPages.id,
         window: shortWindow,
       );
-      await openNewTeam(tester);
+      await openNewTeam(tester, 'Build team');
 
       await turnWheel(tester, tester.getCenter(scrollHolding(sheetRows)), 50);
 
@@ -510,7 +528,7 @@ void main() {
 
   testWidgets(
     "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates, "
-    "when you choose New team… in + and app-reviewer's ✕, "
+    "when you pick Build team in a new chat's Role and app-reviewer's ✕, "
     'then the next frame shows its row gone, the six others standing once each, in order.',
     (tester) async {
       setReducedMotion(tester);
@@ -519,7 +537,7 @@ void main() {
         TemplatesPage.backend(),
         chat: ChatState.designPages.id,
       );
-      await openNewTeam(tester);
+      await openNewTeam(tester, 'Build team');
 
       await tester.tap(iconButtonSaying('Leave app-reviewer out'));
       await tester.pump();
@@ -535,44 +553,28 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given the phone at Home, with page 17's roles and team templates, "
-    'when you tap +, '
-    'then its sheet holds New chat, Bring in…, New note… and New project…, with no New team… or Roles and teams.',
-    (tester) async {
-      await showAgentsPageOnPhone(tester, TemplatesPage.backend());
-
-      await tester.tap(plusButton);
-      await settle(tester);
-
-      expect(
-        [
-          for (final item in tester.widgetList<MenuItem>(find.byType(MenuItem)))
-            item.label,
-        ],
-        ['New chat', 'Bring in…', 'New note…', 'New project…'],
-      );
-    },
-  );
-
   group(
-    "Given Design pages open in herdr, with page 17's roles and team templates, the server refusing to read the roles while hc is unavailable,",
+    "Given Design pages open in herdr, with page 17's roles and team templates, a new chat's Role open, and the server then refusing to read the roles while hc is unavailable,",
     () {
       late FakeBackend backend;
 
-      setUp(
-        () =>
-            backend = TemplatesPage.backend()
-              ..rolesFailure = const Refused('hc is unavailable', passes: true),
-      );
+      setUp(() => backend = TemplatesPage.backend());
 
-      testWidgets('when you choose New team… in +, '
+      /// Opens the new chat's Role while the roles can be read, then has
+      /// the server refuse them, as hc goes.
+      Future<void> showRoleThenFail(WidgetTester tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await openNewChatsRole(tester);
+        backend.rolesFailure = const Refused('hc is unavailable', passes: true);
+      }
+
+      testWidgets('when you pick Build team there, '
           "then From says it couldn't read the roles, and why.", (
         tester,
       ) async {
-        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await showRoleThenFail(tester);
 
-        await openNewTeam(tester);
+        await pickInRole(tester, 'Build team');
 
         expect(
           (
@@ -586,11 +588,11 @@ void main() {
       });
 
       testWidgets(
-        'when you choose New team… in +, the server reads the roles again, and "Couldn\'t read the roles" is clicked, '
+        'when you pick Build team there, the server reads the roles again, and "Couldn\'t read the roles" is clicked, '
         "then From says it starts herdr's Build team's seven agents.",
         (tester) async {
-          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
-          await openNewTeam(tester);
+          await showRoleThenFail(tester);
+          await pickInRole(tester, 'Build team');
 
           backend.rolesFailure = null;
           await tester.tap(inTeamSheet(find.text("Couldn't read the roles")));
@@ -619,17 +621,21 @@ void main() {
       );
 
       testWidgets(
-        "when you choose New team… in +, Haiku 4.5 from ⋯ in app-implementer's runs-on card, on Opus · max, and Start the team, "
+        "when you pick Build team in a new chat's Role, Haiku 4.5 from ⋯ in app-implementer's runs-on card, on Opus · max, and Start the team, "
         'then app-implementer starts on Haiku 4.5 at none.',
         (tester) async {
           await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
 
           await tester.tap(
             inTeamRow('app-implementer', chipSaying('Claude · Opus · max')),
           );
           await settle(tester);
-          await searchModels(tester);
+          await tester.tap(inMemberCard(iconButtonSaying('More models')));
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(motionLimit);
+          await tester.pump();
           await pickFound(tester, 'Haiku 4.5');
           await tester.tap(inTeamSheet(find.text('New team')));
           await settle(tester);

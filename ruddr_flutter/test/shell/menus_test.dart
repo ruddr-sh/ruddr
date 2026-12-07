@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/rail.dart' show PlusMenu;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LivePageRow;
 import 'package:ruddr_flutter/src/widgets/popover.dart'
     show MenuDivider, MenuItem, MenuPanel;
@@ -25,15 +24,15 @@ import '../support/templates.dart' show openChatOf;
 import '../support/threads.dart';
 import 'icon_tips_test.dart' show inChat, keyBeside, menuItem;
 import 'new_page_test.dart' show drift, livePagesOf;
-import 'quick_note_test.dart' show noteDialog;
 import 'web_page_test.dart' show addressField;
 import 'window_keys_test.dart' show openDesignPages, openDrift, withAllDoors;
 
 // Each thing has one menu (navigation.md, *Doors, menus and keys*, rule 2;
 // design page 23, Menus): a chat's, opened by its ⋯ or a right-click on its
 // row, with New page beside New thread, an archived chat's in its project's
-// Overview too; the rail's +, with New note…; and a live page's, opened by
-// its head's ⋯ or a right-click on its row in Pages.
+// Overview too; and a live page's, opened by its head's ⋯ or a right-click
+// on its row in Pages. The rail's + opens none (navigation.md, *One + per
+// page*).
 
 /// What the menu that shows holds, in its order: each item's words, and
 /// `—` for a line between them.
@@ -48,10 +47,6 @@ String menuShown(WidgetTester tester) => [
   ))
     widget is MenuItem ? widget.label : '—',
 ].join(', ');
-
-/// The rail's +.
-Finder get railPlus =>
-    find.descendant(of: find.byType(PlusMenu), matching: iconNamed('New'));
 
 /// Drift's row in Design pages' Pages, its one live page.
 Finder get driftRow => find.byType(LivePageRow);
@@ -133,40 +128,6 @@ void main() {
           (open: openChatOf(tester), newPage: panelOf(tester).newPageOf),
           (open: DecisionsPage.brief.id, newPage: DecisionsPage.brief.id),
         );
-      });
-
-      testWidgets(
-        "when the rail's + is clicked, "
-        'then its menu holds New chat, New team…, Bring in…, New note…, a line, New project… and Roles and teams.',
-        (tester) async {
-          await openDesignPages(tester, withAllDoors());
-
-          await tapThenSettle(tester, railPlus);
-
-          expect(
-            menuShown(tester),
-            'New chat, New team…, Bring in…, New note…, —, New project…, Roles and teams',
-          );
-        },
-      );
-
-      testWidgets("when the rail's + is clicked, "
-          'then its New note… names Ctrl+Shift+N beside it.', (tester) async {
-        await openDesignPages(tester, withAllDoors());
-
-        await tapThenSettle(tester, railPlus);
-
-        expect(keyBeside(tester, 'New note…'), 'Ctrl+Shift+N');
-      });
-
-      testWidgets("when New note… is chosen in the rail's +, "
-          'then the note dialog opens.', (tester) async {
-        await openDesignPages(tester, withAllDoors());
-        await tapThenSettle(tester, railPlus);
-
-        await tapThenSettle(tester, menuItem('New note…'));
-
-        expect(noteDialog, findsOneWidget);
       });
     },
   );

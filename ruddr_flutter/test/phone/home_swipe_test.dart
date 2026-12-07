@@ -260,7 +260,9 @@ void main() {
     );
 
     testWidgets('when Home shows, '
-        'then its head holds the filter and +, and no ⋮.', (tester) async {
+        'then its head holds the filter, Bring in and +, and no ⋮.', (
+      tester,
+    ) async {
       await startOnHome(tester);
 
       final head = find.byType(PhoneAppBar);
@@ -270,8 +272,12 @@ void main() {
               .descendant(of: head, matching: find.byType(ChatFilter))
               .evaluate()
               .length,
+          bringIn: find
+              .descendant(of: head, matching: railBringIn)
+              .evaluate()
+              .length,
           plus: find
-              .descendant(of: head, matching: find.byType(PlusMenu))
+              .descendant(of: head, matching: plusButton)
               .evaluate()
               .length,
           more: find
@@ -285,7 +291,7 @@ void main() {
               .evaluate()
               .length,
         ),
-        (filter: 1, plus: 1, more: 0),
+        (filter: 1, bringIn: 1, plus: 1, more: 0),
       );
     });
   });

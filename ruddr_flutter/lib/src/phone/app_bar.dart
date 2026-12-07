@@ -95,6 +95,9 @@ class PhoneAppBar extends StatelessWidget {
   /// How tall the bar is.
   static const height = 56.0;
 
+  /// How far apart its actions stand.
+  static const gap = 8.0;
+
   /// What ← does, when the bar has it (`.appbar .back`).
   final VoidCallback? onBack;
 
@@ -120,7 +123,7 @@ class PhoneAppBar extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           Expanded(child: title),
-          for (final action in actions) ...[const SizedBox(width: 8), action],
+          for (final action in actions) ...[const SizedBox(width: gap), action],
         ],
       ),
     );

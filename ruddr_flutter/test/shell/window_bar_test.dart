@@ -3,7 +3,6 @@ import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
-import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/title_bar.dart';
@@ -413,7 +412,7 @@ void main() {
   testWidgets(
     "Given field_notebook's Overview open in a desktop window as wide as a drawing, "
     'when it shows, '
-    "then its header row ends in the window's buttons, at its top, and its New chat ends before them.",
+    "then its header row ends in the window's buttons, at its top.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
@@ -425,19 +424,7 @@ void main() {
 
       await showProject(tester, Projects.fieldNotebook.id);
 
-      final buttons = buttonsOf(tester);
-      expect(buttons.topRight, headerRowOf(tester).topRight);
-      expect(
-        tester
-            .getRect(
-              find.descendant(
-                of: find.byType(ProjectPageView),
-                matching: find.byType(OverviewNewChat),
-              ),
-            )
-            .right,
-        lessThan(buttons.left),
-      );
+      expect(buttonsOf(tester).topRight, headerRowOf(tester).topRight);
     },
   );
 

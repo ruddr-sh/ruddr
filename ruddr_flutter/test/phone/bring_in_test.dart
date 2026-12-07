@@ -171,23 +171,23 @@ void main() {
 
     setUp(() => backend = BringInPage.backend(chats: ChatState.atRest));
 
-    testWidgets("when you choose Bring in… in +'s sheet, "
+    testWidgets("when you tap Bring in beside +, "
         'then Bring in shows on its own screen.', (tester) async {
       await showBringInPageOnPhone(tester, backend);
 
-      await chooseInPlus(tester, 'Bring in…');
+      await tester.tap(railBringIn);
       await letBringInCome(tester);
 
       expect(find.byType(BringInScreen), findsOneWidget);
     });
 
     testWidgets(
-      "when you choose Bring in… in +'s sheet and half a short motion passes, "
+      "when you tap Bring in beside + and half a short motion passes, "
       "then Bring in's screen is sliding in from the right.",
       (tester) async {
         await showBringInPageOnPhone(tester, backend);
 
-        await chooseInPlus(tester, 'Bring in…');
+        await tester.tap(railBringIn);
         await tester.pump();
         await tester.pump(midMotion);
 
@@ -198,26 +198,23 @@ void main() {
       },
     );
 
-    testWidgets(
-      "when you choose Bring in… in +'s sheet and motion.md's limit passes, "
-      "then Bring in's screen stands in its place.",
-      (tester) async {
-        await showBringInPageOnPhone(tester, backend);
+    testWidgets("when you tap Bring in beside + and motion.md's limit passes, "
+        "then Bring in's screen stands in its place.", (tester) async {
+      await showBringInPageOnPhone(tester, backend);
 
-        await chooseInPlus(tester, 'Bring in…');
-        await tester.pump();
-        await tester.pump(motionLimit);
+      await tester.tap(railBringIn);
+      await tester.pump();
+      await tester.pump(motionLimit);
 
-        expect(tester.getTopLeft(find.byType(BringInScreen)).dx, 0);
-      },
-    );
+      expect(tester.getTopLeft(find.byType(BringInScreen)).dx, 0);
+    });
 
     testWidgets(
-      "when you choose Bring in… in +'s sheet, tap its Back and half a short motion passes, "
+      "when you tap Bring in beside +, tap its Back and half a short motion passes, "
       "then Bring in's screen is sliding out to the right.",
       (tester) async {
         await showBringInPageOnPhone(tester, backend);
-        await chooseInPlus(tester, 'Bring in…');
+        await tester.tap(railBringIn);
         await letBringInCome(tester);
 
         await tester.tap(bringInBack);
@@ -232,11 +229,11 @@ void main() {
     );
 
     testWidgets(
-      "when you choose Bring in… in +'s sheet, tap its Back and motion.md's limit passes, "
+      "when you tap Bring in beside +, tap its Back and motion.md's limit passes, "
       "then Bring in's screen is gone.",
       (tester) async {
         await showBringInPageOnPhone(tester, backend);
-        await chooseInPlus(tester, 'Bring in…');
+        await tester.tap(railBringIn);
         await letBringInCome(tester);
 
         await tester.tap(bringInBack);
@@ -256,14 +253,14 @@ void main() {
 
       setUp(() => backend = BringInPage.backend(chats: ChatState.atRest));
 
-      testWidgets("when you choose Bring in… in +'s sheet and a frame passes, "
+      testWidgets("when you tap Bring in beside + and a frame passes, "
           "then Bring in's screen stands in its place at once.", (
         tester,
       ) async {
         setReducedMotion(tester);
         await showBringInPageOnPhone(tester, backend);
 
-        await chooseInPlus(tester, 'Bring in…');
+        await tester.tap(railBringIn);
         await tester.pump();
         await tester.pump();
 
@@ -271,12 +268,12 @@ void main() {
       });
 
       testWidgets(
-        "when you choose Bring in… in +'s sheet, tap its Back and a frame passes, "
+        "when you tap Bring in beside +, tap its Back and a frame passes, "
         "then Bring in's screen is gone at once.",
         (tester) async {
           setReducedMotion(tester);
           await showBringInPageOnPhone(tester, backend);
-          await chooseInPlus(tester, 'Bring in…');
+          await tester.tap(railBringIn);
           await letBringInCome(tester);
 
           await tester.tap(bringInBack);

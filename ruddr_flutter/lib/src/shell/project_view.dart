@@ -40,7 +40,6 @@ import 'input_while_shown.dart';
 import 'list_groups.dart' show FoldHead;
 import 'message_images.dart';
 import 'message_text.dart';
-import 'new_chat.dart';
 import 'notes_state.dart';
 import 'open_chat.dart';
 import 'post_issue.dart';
@@ -54,7 +53,6 @@ import 'send_note.dart';
 import 'team.dart';
 import 'time.dart';
 import 'window_bar.dart';
-import 'window_keys.dart' show Keys;
 import 'on_its_way.dart';
 
 // A project's views in the chat area (the shell page, project and notes;
@@ -344,8 +342,8 @@ class _DecisionsHeader extends ConsumerWidget {
 
 /// The Overview's header: the project's dot, which opens its colour (A94),
 /// its name, which renames it ([ProjectName]), how many chats and agents it
-/// has and its folder, Renaming… in their place while it renames, and New
-/// chat, which opens a new chat in it.
+/// has and its folder, Renaming… in their place while it renames. It has no
+/// +: a new chat comes from Chats' + (navigation.md, *One + per page*).
 class _OverviewHeader extends ConsumerWidget {
   const _OverviewHeader({required this.project});
 
@@ -377,26 +375,9 @@ class _OverviewHeader extends ConsumerWidget {
                 : null,
           ),
         ),
-        const SizedBox(width: 10),
-        const OverviewNewChat(),
       ],
     );
   }
-}
-
-/// The Overview's New chat, which opens a new chat in the project open in
-/// Projects, in its header, or in the phone's app bar over it: the + a
-/// view's head has for its new thing ([ViewPlus]), its tip "New chat" with
-/// its key (polish.md, *2*).
-class OverviewNewChat extends ConsumerWidget {
-  const OverviewNewChat({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ViewPlus(
-    label: 'New chat',
-    keys: Keys.newChat,
-    onPressed: ref.read(newChatProvider.notifier).open,
-  );
 }
 
 /// A project's Overview (the shell page, project, note 5): the pause sheet's
@@ -996,8 +977,9 @@ class NotesFind extends ConsumerWidget {
   }
 }
 
-/// The + in a project's view's head for its new thing, and in the phone's
-/// app bar over it (navigation.md, *Doors, menus and keys*, rule 3): a
+/// The + in a view's head for its new thing, a project's Notes' or the
+/// rail's (`RailPlus`), and in the phone's app bar over it (navigation.md,
+/// *Doors, menus and keys*, rule 3; *One + per page*): a
 /// ghost icon button named [label], its tip [label] with the [keys] that
 /// do it, if any; on the phone at its app bar's size, with no tip.
 class ViewPlus extends StatelessWidget {

@@ -8,7 +8,6 @@ import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import 'new_chat.dart';
 import 'project_colour.dart' show projectColourAskProvider;
 import 'project_rename.dart' show projectRenameAskProvider;
 import 'project_view.dart' show homeShortened;
@@ -20,12 +19,12 @@ import 'window_keys.dart' show Keys;
 // row at the rail's foot, a right-click on the row, a long press on the
 // phone, and the phone's Overview's ⋮.
 
-/// A project's menu (design page 23's `.menu`, 3): New chat, which starts
-/// one in the project, as its Overview's New chat does; Rename…, which opens
-/// its name's field in its Overview's head, F2 named beside it; and
-/// Colour…, its swatch a circle in the project's colour, which opens its
-/// colour from its Overview's dot. Rename… and Colour… open its Overview
-/// first, as a chat's Rename opens the chat. Each item closes it. On the
+/// A project's menu (design page 23's `.menu`, 3): Rename…, which opens its
+/// name's field in its Overview's head, F2 named beside it; and Colour…,
+/// its swatch a circle in the project's colour, which opens its colour
+/// from its Overview's dot, no New chat among them: a new chat comes from
+/// Chats' + (navigation.md, *One + per page*). Each opens its Overview
+/// first, as a chat's Rename opens the chat, and closes it. On the
 /// phone's sheet, the project's name and its folder title it. It reads the
 /// project itself, as the phone's sheet comes a frame after the control
 /// that opened it.
@@ -61,15 +60,6 @@ class ProjectMenuPanel extends ConsumerWidget {
         under: homeShortened(project.folder),
       ),
       children: [
-        MenuItem(
-          glyph: Glyphs.session,
-          label: 'New chat',
-          onTap: then(() {
-            // Where + starts it: the project open in Projects.
-            rail.openProject(id, overview: false);
-            ref.read(newChatProvider.notifier).open();
-          }),
-        ),
         MenuItem(
           glyph: Glyphs.rename,
           label: 'Rename…',

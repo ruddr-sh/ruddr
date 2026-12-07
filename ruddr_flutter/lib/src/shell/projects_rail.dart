@@ -21,7 +21,6 @@ import '../widgets/touch_target.dart';
 import 'chat_doors.dart' show projectPagesWaitingProvider;
 import 'chat_list.dart' show rowGround;
 import 'needs_you.dart';
-import 'new_project.dart';
 import 'project_work.dart' show workWaitingProvider;
 import 'project_menu.dart';
 import 'project_rename.dart' show RenamingWords, projectRenamingProvider;
@@ -276,15 +275,13 @@ class ProjectViewRow extends HookWidget {
 
 /// Every project at the rail's foot (app.css's `.plist`), in the order they
 /// were made, which never changes, each with its colour, and a dot when one
-/// of its agents needs you (the shell page, project, note 4), then New
-/// project, which opens its sheet (design page 17's round 2). It folds to
-/// the open project, and stays as each device left it between starts
-/// ([RailChoices.folded]); a tap on that row brings back the rest, and folds
-/// them away again: those that leave fold away in place, and those that
-/// come open in at their place, while the open one glides to its own.
-/// New project folds with them, last (polish.md, *1*): folded, it goes,
-/// as the + menu's New project… stays; with no project row to show, as
-/// before the first project, it stands alone.
+/// of its agents needs you (the shell page, project, note 4). It ends at
+/// its last project: a new one comes from Projects' + alone (navigation.md,
+/// *One + per page*). It folds to the open project, and stays as each
+/// device left it between starts ([RailChoices.folded]); a tap on that row
+/// brings back the rest, and folds them away again: those that leave fold
+/// away in place, and those that come open in at their place, while the
+/// open one glides to its own.
 /// Folded, the open row counts the folded projects that need you, beside
 /// its dot; unfolded, each dot is on its own project, so no dot moves.
 /// Another project's row opens it, on its Overview; on the phone, where
@@ -332,9 +329,6 @@ class ProjectList extends ConsumerWidget {
                         .read(railProvider.notifier)
                         .openProject(project.id, overview: !phone),
             ),
-          // After the last, on the projects' fold (polish.md, *1*).
-          if (!folded || shown.isEmpty)
-            const NewProjectRow(key: ValueKey(NewProjectRow)),
         ],
       ),
     );

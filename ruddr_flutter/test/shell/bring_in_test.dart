@@ -13,7 +13,6 @@ import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
 import 'package:ruddr_flutter/src/widgets/fold.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
 import '../support/bring_in.dart';
@@ -1082,36 +1081,12 @@ void main() {
     setUp(() => backend = BringInPage.backend(chats: ChatState.atRest));
 
     testWidgets(
-      'when you click +, '
-      'then its menu holds New chat, New team…, Bring in…, New note…, New project… and Roles and teams, each saying what it starts.',
-      (tester) async {
-        await showBringInPage(tester, backend);
-
-        await tester.tap(plusButton);
-        await letBringInCome(tester);
-
-        expect(
-          tester
-              .widgetList<MenuItem>(find.byType(MenuItem))
-              .map((item) => '${item.label}: ${item.detail}')
-              .join(' | '),
-          'New chat: A new session with or without a role | '
-          'New team…: One coordinator agent and its members | '
-          'Bring in…: Import agents you run somewhere else | '
-          "New note…: Write a note into a project's Notes | "
-          'New project…: Add a folder from where to manage agents | '
-          'Roles and teams: Templates for building new agents',
-        );
-      },
-    );
-
-    testWidgets(
-      'when you choose Bring in… in +, '
+      'when you click Bring in beside +, '
       'then Bring in shows what the server finds now, headed Your running agents.',
       (tester) async {
         await showBringInPage(tester, backend);
 
-        await chooseInPlus(tester, 'Bring in…');
+        await tester.tap(railBringIn);
         await letBringInCome(tester);
 
         expect(
@@ -1125,11 +1100,11 @@ void main() {
     );
 
     testWidgets(
-      'when you choose Bring in… in + and click Retry fix in the rail, '
+      'when you click Bring in beside + and click Retry fix in the rail, '
       'then Bring in leaves, and Retry fix shows.',
       (tester) async {
         await showBringInPage(tester, backend);
-        await chooseInPlus(tester, 'Bring in…');
+        await tester.tap(railBringIn);
         await letBringInCome(tester);
 
         await tester.tap(railRowOf('Retry fix'));
@@ -1581,7 +1556,7 @@ void main() {
 
   testWidgets(
     'Given a first start, Design pages brought in, and Bring in left with Done, '
-    'when you choose Bring in… in +, '
+    'when you click Bring in beside +, '
     'then Design pages is no longer listed.',
     (tester) async {
       final backend = BringInPage.backend();
@@ -1590,7 +1565,7 @@ void main() {
       await tester.tap(bringInButton('Done'));
       await letBringInCome(tester);
 
-      await chooseInPlus(tester, 'Bring in…');
+      await tester.tap(railBringIn);
       await letBringInCome(tester);
 
       expect(
@@ -1603,7 +1578,7 @@ void main() {
 
   testWidgets(
     "Given chats at rest, page 17's sessions found, and the server's first read of them slow, "
-    'when you choose Bring in… in + and a minute passes, '
+    'when you click Bring in beside + and a minute passes, '
     "then it reads Looking for your agents… and not that it couldn't look.",
     (tester) async {
       final firstRead = Completer<void>();
@@ -1611,7 +1586,7 @@ void main() {
         ..foundWait.add(firstRead.future);
       await showBringInPage(tester, backend);
 
-      await chooseInPlus(tester, 'Bring in…');
+      await tester.tap(railBringIn);
       await tester.pump();
       await tester.pump(const Duration(minutes: 1));
 
@@ -1627,7 +1602,7 @@ void main() {
 
   testWidgets(
     "Given chats at rest, page 17's sessions found, and the server's first read of them slow, "
-    'when you choose Bring in… in +, a minute passes and the first read then ends, '
+    'when you click Bring in beside +, a minute passes and the first read then ends, '
     "then it lists page 17's running sessions.",
     (tester) async {
       final firstRead = Completer<void>();
@@ -1635,7 +1610,7 @@ void main() {
         ..foundWait.add(firstRead.future);
       await showBringInPage(tester, backend);
 
-      await chooseInPlus(tester, 'Bring in…');
+      await tester.tap(railBringIn);
       await tester.pump();
       await tester.pump(const Duration(minutes: 1));
       firstRead.complete();

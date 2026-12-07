@@ -2,19 +2,16 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 
-import '../support/agents_page_fixtures.dart';
-import '../support/app.dart';
 import '../support/bring_in.dart';
 import '../support/captures.dart';
-import '../support/chat_menu.dart';
-import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 
-// Design page 17's states for coming in (A89b): first, bringing and add on
-// the desktop, and pbring on the phone, each in both themes, beside the
-// page's drawings.
+// Design page 17's states for coming in (A89b): first and bringing on the
+// desktop, and pbring on the phone, each in both themes, beside the page's
+// drawings. Its add, +'s menu, went with the menu (navigation.md, *One +
+// per page*).
 
 /// The first drawing: a first start, Bring in by itself, Design pages' name
 /// a field as you click it.
@@ -40,17 +37,6 @@ Future<void> showBringing(WidgetTester tester) async {
       backend.comeIn(ChatId(index + 1));
     }
   }
-  await settle(tester);
-}
-
-/// The add drawing: Design pages open, + clicked, its menu under it.
-Future<void> showAdd(WidgetTester tester) async {
-  await showAgentsPage(
-    tester,
-    AgentsPage.backend(),
-    chat: ChatState.designPages.id,
-  );
-  await tester.tap(plusButton);
   await settle(tester);
 }
 
@@ -106,28 +92,6 @@ void main() {
     await showBringing(tester);
 
     final size = await captureWindow(tester, 'agents-bringing.dark');
-
-    expect(size, desktopDrawing);
-  });
-
-  testWidgets('Given the add drawing in the light theme, '
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    setSystemBrightness(tester, Brightness.light);
-    await showAdd(tester);
-
-    final size = await captureWindow(tester, 'agents-add.light');
-
-    expect(size, desktopDrawing);
-  });
-
-  testWidgets('Given the add drawing in the dark theme, '
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    setSystemBrightness(tester, Brightness.dark);
-    await showAdd(tester);
-
-    final size = await captureWindow(tester, 'agents-add.dark');
 
     expect(size, desktopDrawing);
   });

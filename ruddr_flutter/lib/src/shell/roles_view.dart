@@ -137,7 +137,8 @@ class RolesAndTeams {
 }
 
 /// Roles and teams in the chat area's place, while it is open; null while
-/// it isn't. + → Roles and teams opens it; opening a chat, a new one, a
+/// it isn't. Roles and teams… at a Role's foot opens it, its one way in
+/// (navigation.md, *One + per page*); opening a chat, a new one, a
 /// project's view or Bring in leaves it, as Bring in is left.
 final rolesViewProvider = NotifierProvider<RolesView, RolesAndTeams?>(
   RolesView.new,
@@ -249,10 +250,6 @@ class RolesView extends Notifier<RolesAndTeams?> {
     ref.onDispose(() => _wait?.cancel());
     return null;
   }
-
-  /// Opens it in the chat area's place, for the project New chat would
-  /// take ([openAt]).
-  void open() => openAt(startsIn(ref, viewing: state?.project).project);
 
   /// Opens it at [chat]'s project, as its agent's card's roles are that
   /// project's and yours ([openAt]).

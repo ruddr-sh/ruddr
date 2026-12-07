@@ -2,9 +2,9 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/new_chat_face.dart' show NewChatFace;
 import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
 import 'package:ruddr_flutter/src/widgets/count_pill.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -90,20 +90,15 @@ void main() {
 
   testWidgets('Given Home with its + button, '
       'when you tap just outside its drawing within its touch area, '
-      'then its sheet rises with New chat.', (tester) async {
+      'then a new chat opens.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     final button = tester.getRect(plusButton);
 
-    await tester.tapAt(Offset(button.left - 4, button.center.dy));
+    await tester.tapAt(Offset(button.right + 4, button.center.dy));
     await settle(tester);
 
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is MenuItem && widget.label == 'New chat',
-      ),
-      findsOneWidget,
-    );
+    expect(find.byType(NewChatFace), findsOneWidget);
   });
 
   group("Given Retry fix's Allow? counted on its row on Home,", () {

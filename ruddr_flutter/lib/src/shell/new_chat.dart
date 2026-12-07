@@ -275,11 +275,11 @@ class ChatKeys extends Notifier<Map<ChatId, Object>> {
   void keep(ChatId chat, Object key) => state = {...state, chat: key};
 }
 
-/// Where something you start with + starts (the shell page, new, note 4):
-/// the project open in Projects, else the one Roles and teams shows,
-/// [viewing], while it does, else the open chat's, else the latest chat's;
-/// and that chat, whose folder a new chat takes while no project is known.
-/// New chat, New team and Roles and teams alike (A90).
+/// Where a new chat starts, from Chats' + or Ctrl+N (the shell page, new,
+/// note 4; navigation.md, *One + per page*): the project open in Projects,
+/// else the one Roles and teams shows, [viewing], while it does, else the
+/// open chat's, else the latest chat's; and that chat, whose folder a new
+/// chat takes while no project is known (A90).
 ({Project? project, Chat? from}) startsIn(Ref ref, {Project? viewing}) {
   final chats = ref.read(chatsProvider).value ?? const <Chat>[];
   final from = ref.read(openChatProvider) ?? byActivity(chats).firstOrNull;

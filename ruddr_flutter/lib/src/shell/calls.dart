@@ -15,7 +15,6 @@ import 'call_toast.dart';
 import 'chat_menu.dart';
 import 'new_chat.dart';
 import 'note_toast.dart';
-import 'quick_note.dart' show QuickNoteKeptLayer;
 import 'mentions.dart' show chatNamesProvider;
 import 'machine_state.dart';
 import 'menu_toast.dart';
@@ -152,7 +151,6 @@ class Calls extends HookConsumerWidget {
         const CallToastLayer(),
         const FreshToastLayer(),
         const NoteToastLayer(),
-        const QuickNoteKeptLayer(),
         const MenuToastLayer(),
       ],
     );

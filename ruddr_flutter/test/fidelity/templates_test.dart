@@ -2,40 +2,37 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/agents_page_fixtures.dart';
-import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
-import '../support/motion.dart';
 import '../support/system.dart';
+import '../support/templates.dart';
 
 // Design page 17's states for starting from templates (A90): A team, New
 // team's sheet from herdr's Build team, and Roles and teams, herdr's
 // reviewer picked, each on the desktop in both themes, beside the page's
 // drawings.
 
-/// The team drawing: Design pages open, + → New team…, its sheet from
-/// herdr's Build team.
+/// The team drawing: Design pages open, New team's sheet on herdr's Build
+/// team, picked in a new chat's Role.
 Future<void> showTeam(WidgetTester tester) async {
   await showAgentsPage(
     tester,
     TemplatesPage.backend(),
     chat: ChatState.designPages.id,
   );
-  await chooseInPlus(tester, 'New team…');
-  await settle(tester);
+  await openNewTeam(tester, 'Build team');
 }
 
-/// The roles drawing: Design pages open, + → Roles and teams, herdr's
-/// reviewer picked as it opens.
+/// The roles drawing: Design pages open, Roles and teams from a new chat's
+/// Role's foot, herdr's reviewer picked as it opens.
 Future<void> showRoles(WidgetTester tester) async {
   await showAgentsPage(
     tester,
     TemplatesPage.backend(),
     chat: ChatState.designPages.id,
   );
-  await chooseInPlus(tester, 'Roles and teams');
-  await settle(tester);
+  await openRolesAndTeams(tester);
 }
 
 void main() {

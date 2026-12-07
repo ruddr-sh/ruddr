@@ -13,15 +13,15 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/new_project_fixtures.dart';
 import '../support/state_strip.dart' show restMouseOn;
-import '../support/templates.dart' show chipSaying;
 import 'icon_tips_test.dart' show keyBeside, menuItem;
 import 'menus_test.dart' show menuShown;
 import 'project_rename_test.dart' show nameFieldHolds, pebbleSyncRow;
 
 // A project's menu (navigation.md, *Doors, menus and keys*, rule 2; design
 // page 23, Menus, 3; A111): its row at the rail's foot opens it with a
-// right-click, or from ⋯ as you rest on it, holding New chat, Rename… and
-// Colour… as a chat's menu holds its own.
+// right-click, or from ⋯ as you rest on it, holding Rename… and Colour… as
+// a chat's menu holds its own, New chat having left it for Chats' +
+// (navigation.md, *One + per page*).
 
 /// herdr's row at the rail's foot.
 Finder get herdrRow => find.byWidgetPredicate(
@@ -61,13 +61,15 @@ void main() {
       }
 
       testWidgets("when herdr's row is right-clicked, "
-          'then its menu holds New chat, Rename… and Colour….', (tester) async {
+          'then its menu holds Rename… and Colour…, with no New chat.', (
+        tester,
+      ) async {
         await showProjects(tester);
 
         await rightClick(tester, herdrRow);
         await settle(tester);
 
-        expect(menuShown(tester), 'New chat, Rename…, Colour…');
+        expect(menuShown(tester), 'Rename…, Colour…');
       });
 
       testWidgets("when herdr's row is right-clicked, "
@@ -119,14 +121,16 @@ void main() {
       });
 
       testWidgets("when the pointer rests on herdr's row and its ⋯ is clicked, "
-          'then its menu holds New chat, Rename… and Colour….', (tester) async {
+          'then its menu holds Rename… and Colour…, with no New chat.', (
+        tester,
+      ) async {
         await showProjects(tester);
         await restMouseOn(tester, herdrRow);
 
         await tester.tap(rowMore);
         await settle(tester);
 
-        expect(menuShown(tester), 'New chat, Rename…, Colour…');
+        expect(menuShown(tester), 'Rename…, Colour…');
       });
 
       testWidgets("when Rename… is chosen in herdr's row's menu, "
@@ -161,19 +165,6 @@ void main() {
           );
         },
       );
-
-      testWidgets("when New chat is chosen in herdr's row's menu, "
-          'then a new chat opens in herdr, its project chip saying so.', (
-        tester,
-      ) async {
-        await showProjects(tester);
-        await rightClick(tester, herdrRow);
-        await settle(tester);
-
-        await choose(tester, 'New chat');
-
-        expect(chipSaying('herdr').evaluate().length, 1);
-      });
     },
   );
 }

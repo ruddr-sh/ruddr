@@ -358,7 +358,7 @@ void main() {
     'Given the list grouped by project, Retry fix in pebble_sync, its news at 14:30, Home in Larch, its news at 14:20, '
     'and Observações and Contagens in field_notebook, their news at 14:10 and 14:05, none of them at work or waiting on you, '
     "and Home open as Observações's agent answered you at 14:31, its event for you then, "
-    'when you leave Home for Roles and teams in +, '
+    "when you leave Home for Roles and teams, from a new chat's Role, "
     "then the list takes its order, field_notebook's group first, then pebble_sync's, then Larch's.",
     (tester) async {
       final kept = KeptRailChoices();

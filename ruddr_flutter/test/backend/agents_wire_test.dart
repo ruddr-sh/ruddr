@@ -11,7 +11,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/found.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/new_team.dart';
-import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../support/fake_api.dart';
 import '../support/wire_fixtures.dart';
@@ -293,7 +292,7 @@ void main() {
   );
 
   group(
-    "Given the server's registry, Codex first, which hasn't answered yet, and New team opened in Sandbox, a project with no roles or templates,",
+    "Given the server's registry, Codex first, which hasn't answered yet, and New team opened on Empty in Sandbox, a project with no roles or templates, as a new chat's Role opens it,",
     () {
       late FakeApi api;
       late Completer<void> answer;
@@ -323,13 +322,13 @@ void main() {
         addTearDown(app.dispose);
         app.listen(agentsProvider, (_, _) {});
         app.listen(projectsProvider, (_, _) {});
-        await app.read(projectsProvider.future);
-        app.read(railProvider.notifier).showProjects();
+        final sandbox = (await app.read(projectsProvider.future)).single;
         final read = Completer<void>();
         app.listen(newTeamProvider, (_, team) {
           if (team?.templates != null && !read.isCompleted) read.complete();
         });
-        newTeam = app.read(newTeamProvider.notifier)..open();
+        newTeam = app.read(newTeamProvider.notifier)
+          ..openOn(null, project: sandbox, folder: sandbox.folder);
         await read.future;
       });
 
@@ -371,7 +370,7 @@ void main() {
   );
 
   group(
-    "Given the server's registry, which hasn't answered yet, and New team opened in Sandbox from its saved team Build team, whose coordinator runs on Codex,",
+    "Given the server's registry, which hasn't answered yet, and New team opened on Sandbox's saved team Build team, whose coordinator runs on Codex, as a new chat's Role opens it,",
     () {
       late FakeApi api;
       late Completer<void> answer;
@@ -406,15 +405,15 @@ void main() {
         addTearDown(app.dispose);
         app.listen(agentsProvider, (_, _) {});
         app.listen(projectsProvider, (_, _) {});
-        await app.read(projectsProvider.future);
-        app.read(railProvider.notifier).showProjects();
+        final sandbox = (await app.read(projectsProvider.future)).single;
+        final build =
+            (await app.read(backendProvider).teams(project: sandbox.id)).single;
         final read = Completer<void>();
         app.listen(newTeamProvider, (_, team) {
-          if (team?.from?.name == 'Build team' && !read.isCompleted) {
-            read.complete();
-          }
+          if (team?.templates != null && !read.isCompleted) read.complete();
         });
-        newTeam = app.read(newTeamProvider.notifier)..open();
+        newTeam = app.read(newTeamProvider.notifier)
+          ..openOn(build, project: sandbox, folder: sandbox.folder);
         await read.future;
       });
 

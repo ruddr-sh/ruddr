@@ -85,7 +85,7 @@ void main() {
           showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
       testWidgets(
-        'when you choose Roles and teams in +, '
+        "when you open Roles and teams from a new chat's Role, "
         "then its list holds herdr's own first and yours everywhere after, yours replaced in herdr struck, roles above teams.",
         (tester) async {
           await show(tester);
@@ -117,7 +117,7 @@ void main() {
         },
       );
 
-      testWidgets('when you choose Roles and teams in +, '
+      testWidgets("when you open Roles and teams from a new chat's Role, "
           'then yours replaced in herdr has its name struck.', (tester) async {
         await show(tester);
 
@@ -138,7 +138,7 @@ void main() {
       });
 
       testWidgets(
-        'when you choose Roles and teams in +, '
+        "when you open Roles and teams from a new chat's Role, "
         "then herdr's reviewer shows: its place, its path, its name, what it runs on and its instructions.",
         (tester) async {
           await show(tester);
@@ -171,7 +171,7 @@ void main() {
         },
       );
 
-      testWidgets('when you choose Roles and teams in +, '
+      testWidgets("when you open Roles and teams from a new chat's Role, "
           "then herdr's reviewer is in use by Design pages' two reviewers.", (
         tester,
       ) async {
@@ -565,7 +565,7 @@ void main() {
       );
 
       testWidgets(
-        'when you give a new role planner by + by Roles and then choose New chat in + and the roles on its card, '
+        "when you give a new role planner by + by Roles and then click Chats' + and the roles on its card, "
         "then they offer herdr's planner and reviewer before yours herdr's don't replace, the team templates and Empty under them.",
         (tester) async {
           await show(tester);
@@ -600,7 +600,7 @@ void main() {
       );
 
       testWidgets(
-        'when you write in its instructions and choose New chat in + before a second passes, '
+        "when you write in its instructions and click Chats' + before a second passes, "
         "then herdr's reviewer's file holds what you wrote.",
         (tester) async {
           await show(tester);
@@ -620,7 +620,7 @@ void main() {
       );
 
       testWidgets(
-        'when you write in its instructions, open Design pages and choose Roles and teams in + again with that save held, and let it land, '
+        "when you write in its instructions, open Design pages and open Roles and teams from a new chat's Role again with that save held, and let it land, "
         "then herdr's reviewer shows picked, holding what you wrote.",
         (tester) async {
           final save = Completer<void>();
@@ -801,7 +801,7 @@ void main() {
       );
 
       testWidgets(
-        'when you pick Build team, leave navigator out with its save held, choose New team in + and let the save land, '
+        "when you pick Build team, leave navigator out with its save held, open a new chat's Role, let the save land and pick Build team there, "
         "then New team's rows from Build team hold app-reviewer and leave navigator out.",
         (tester) async {
           final held = Completer<void>();
@@ -813,9 +813,10 @@ void main() {
           backend.teamSavesWait.add(held.future);
           await tester.tap(iconButtonSaying('Leave navigator out'));
           await settle(tester);
-          await openNewTeam(tester);
+          await openNewChatsRole(tester);
           held.complete();
           await settle(tester);
+          await pickInRole(tester, 'Build team');
 
           expect(
             (
@@ -830,7 +831,7 @@ void main() {
       );
 
       testWidgets(
-        'when you give a new role planner by + by Roles with its save held, choose New chat in +, let the save land and open the roles on its card, '
+        "when you give a new role planner by + by Roles with its save held, click Chats' +, let the save land and open the roles on its card, "
         "then they offer herdr's planner and reviewer before yours herdr's don't replace, the team templates and Empty under them.",
         (tester) async {
           final held = Completer<void>();
@@ -941,7 +942,7 @@ void main() {
       });
 
       testWidgets(
-        'when you choose Roles and teams in + and then Retry fix in the rail, '
+        "when you open Roles and teams from a new chat's Role and then Retry fix in the rail, "
         'then Roles and teams leaves, and Retry fix shows.',
         (tester) async {
           await show(tester);
@@ -975,7 +976,7 @@ void main() {
           showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
       testWidgets(
-        "when you choose Roles and teams in +, open Triage and choose it there, both projects' team templates held, and let herdr's come after Basalt upkeep's, "
+        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both projects' team templates held, and let herdr's come after Basalt upkeep's, "
         "then its list holds no Build team, herdr's own.",
         (tester) async {
           final herdrs = Completer<void>();
@@ -996,7 +997,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose Roles and teams in +, open Triage and choose it there, both reviewers' files held, and let herdr's come before Basalt upkeep's, "
+        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both reviewers' files held, and let herdr's come before Basalt upkeep's, "
         "then its instructions hold Basalt upkeep's reviewer's.",
         (tester) async {
           final herdrs = Completer<void>();
@@ -1020,7 +1021,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose Roles and teams in +, open Triage and choose it there, both reviewers' files held, let herdr's come before Basalt upkeep's, and add a line at the end of its instructions, "
+        "when you open Roles and teams from a new chat's Role, open Triage and open it there again, both reviewers' files held, let herdr's come before Basalt upkeep's, and add a line at the end of its instructions, "
         "then Basalt upkeep's reviewer's file holds its own with that line.",
         (tester) async {
           final herdrs = Completer<void>();
@@ -1066,7 +1067,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose Roles and teams in + and a notch of the wheel scrolls its list 100 down, '
+        "when you open Roles and teams from a new chat's Role and a notch of the wheel scrolls its list 100 down, "
         'then midway the list has glided part of the way.',
         (tester) async {
           await show(tester);
@@ -1080,7 +1081,7 @@ void main() {
       );
 
       testWidgets(
-        'when you choose Roles and teams in + and a notch of the wheel scrolls its list 100 down, '
+        "when you open Roles and teams from a new chat's Role and a notch of the wheel scrolls its list 100 down, "
         'then within the limit the list rests 100 down.',
         (tester) async {
           await show(tester);
@@ -1097,7 +1098,7 @@ void main() {
 
   testWidgets(
     "Given reduced motion, and Design pages open in herdr with page 17's roles and team templates and herdr's twelve helpers, in a window 480 high, "
-    'when you choose Roles and teams in + and a notch of the wheel scrolls its list 100 down, '
+    "when you open Roles and teams from a new chat's Role and a notch of the wheel scrolls its list 100 down, "
     'then at the next frame the list rests 100 down.',
     (tester) async {
       setReducedMotion(tester);

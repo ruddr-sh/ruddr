@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -10,12 +11,14 @@ import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/keys.dart' show pressKey;
 import '../support/motion.dart';
 import '../support/system.dart';
 
@@ -374,7 +377,7 @@ void main() {
       );
     });
 
-    testWidgets("when you choose New chat in +'s menu, "
+    testWidgets('when you press Ctrl+N, '
         'then a new chat opens in field_notebook, among its chats.', (
       tester,
     ) async {
@@ -382,28 +385,38 @@ void main() {
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await showProject(tester, Projects.fieldNotebook.id);
 
-      await chooseNewChat(tester);
+      await pressKey(tester, LogicalKeyboardKey.keyN, ctrl: true);
       await settle(tester);
 
       expect(find.widgetWithText(HeaderChip, 'field_notebook'), findsOneWidget);
       expect(railChats(tester).first, 'New chat');
     });
 
-    testWidgets('when you click its + for New chat, '
-        'then a new chat opens in field_notebook.', (tester) async {
+    testWidgets('when it shows, '
+        "then its head holds no +, a new chat coming from Chats' + alone.", (
+      tester,
+    ) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+
       await showProject(tester, Projects.fieldNotebook.id);
 
-      await tester.tap(
-        find.descendant(
-          of: find.byType(ProjectPageView),
-          matching: find.byType(OverviewNewChat),
+      expect(
+        (
+          overviews: find.byType(ProjectPageView).evaluate().length,
+          pluses: find
+              .descendant(
+                of: find.byType(ProjectPageView),
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is IconButtonGhost && widget.glyph == Glyphs.plus,
+                ),
+              )
+              .evaluate()
+              .length,
         ),
+        (overviews: 1, pluses: 0),
       );
-      await settle(tester);
-
-      expect(find.widgetWithText(HeaderChip, 'field_notebook'), findsOneWidget);
     });
 
     testWidgets('when you click Notes, '

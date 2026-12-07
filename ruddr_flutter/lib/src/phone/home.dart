@@ -43,10 +43,11 @@ import 'machine_foot.dart';
 /// moves as the rail's views do (motion.md, *Rail views*), and a swipe
 /// across the list moves to the next view, All ⇆ Focus ⇆ Projects
 /// ([_Swipes]). Its app bar holds Chats and Projects, the list's filter
-/// ([ChatFilter]) and + for a new chat, in the open project in Projects, as
-/// the desktop's rail does (small/p2 A: its ⋮ went). After an update, What's
-/// new rises over it once; any other time it opens from Machine's sheet,
-/// beside Ruddr's version.
+/// ([ChatFilter]), and Bring in and + ([RailPlus]): a new chat in Chats,
+/// New project's sheet in Projects, as the desktop's rail has them
+/// (small/p2 A: its ⋮ went; navigation.md, *One + per page*). After an
+/// update, What's new rises over it once; any other time it opens from
+/// Machine's sheet, beside Ruddr's version.
 class Home extends HookConsumerWidget {
   const Home({super.key});
 
@@ -80,9 +81,9 @@ class Home extends HookConsumerWidget {
         // The filter, its sheet holding the projects' ticks and Group by
         // project (the shell page's phone, note 3).
         ChatFilter(small: false),
-        // +, its sheet holding New chat and Bring in… (design page 17's
-        // phone).
-        PlusMenu(small: false),
+        // Bring in, in Chats, and + for the view's new thing
+        // (navigation.md, *One + per page*).
+        RailPlus(gap: PhoneAppBar.gap),
       ],
     );
     // What's new, after an update, once, and from Machine's sheet: a sheet

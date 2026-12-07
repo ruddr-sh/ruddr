@@ -2,13 +2,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/rail.dart' show PlusMenu;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart';
 import '../support/pages.dart';
-import '../support/threads.dart' show iconNamed, restOn;
+import '../support/threads.dart' show restOn;
 import 'quick_note_test.dart' show noteDialog;
 import 'staged_test.dart' show efforts, openSearch, searchStaging, serverStages;
 import 'window_keys_test.dart'
@@ -75,16 +74,12 @@ void main() {
       }, variant: mac);
 
       testWidgets("when the pointer rests on the rail's +, "
-          'then its tip says New, naming ⌘N.', (tester) async {
+          'then its tip says New chat, naming ⌘N.', (tester) async {
         await openDesignPages(tester, withAllDoors());
-        final plus = find.descendant(
-          of: find.byType(PlusMenu),
-          matching: iconNamed('New'),
-        );
 
-        await restOn(tester, plus);
+        await restOn(tester, plusButton);
 
-        expect(tipSays(plus, 'New', keys: '⌘N'), findsOneWidget);
+        expect(tipSays(plusButton, 'New chat', keys: '⌘N'), findsOneWidget);
       }, variant: mac);
     },
   );

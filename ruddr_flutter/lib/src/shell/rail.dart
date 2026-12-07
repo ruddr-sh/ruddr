@@ -26,23 +26,21 @@ import 'empty_states.dart';
 import 'on_its_way.dart';
 import 'new_chat.dart';
 import 'new_project.dart';
-import 'new_team.dart';
+import 'project_view.dart' show ViewPlus;
 import 'projects_rail.dart';
-import 'quick_note.dart'
-    show QuickNoteSheet, quickNoteAskProvider, quickNoteProvider;
 import 'rail_choices.dart';
 import 'rail_state.dart';
-import 'roles_view.dart';
 import 'whats_new.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
 
 /// The rail: its header, with its two views, Chats and Projects, the list's
-/// filter ([ChatFilter]) and + for a new chat (the bell comes with what
-/// backs it), + moving into a row of a desktop's window's bar over them,
-/// after its mark and name; then the view it shows, around its one list of
-/// chats ([_Views]).
+/// filter ([ChatFilter]) and + for the view's new thing, Bring in before it
+/// in Chats ([RailPlus]; the bell comes with what backs it), those two
+/// moving into a row of a desktop's window's bar over them, after its mark
+/// and name; then the view it shows, around its one list of chats
+/// ([_Views]).
 class Rail extends ConsumerWidget {
   const Rail({super.key});
 
@@ -51,7 +49,7 @@ class Rail extends ConsumerWidget {
     final palette = Palette.of(context);
     // A desktop's window has its bar in the rail's top row, which + ends.
     final bar = ref.watch(windowFrameProvider) != null;
-    const newChat = PlusMenu();
+    const plus = RailPlus();
     // As wide as the window's body gives it ([WindowBody]): as drawn, or
     // as a drag on its line left it.
     return Container(
@@ -76,7 +74,7 @@ class Rail extends ConsumerWidget {
                     children: [
                       const ChangesDoor(child: _Lockup()),
                       const Spacer(),
-                      newChat,
+                      plus,
                     ],
                   ),
                 ),
@@ -93,7 +91,7 @@ class Rail extends ConsumerWidget {
                   const ViewLinks(),
                   const Spacer(),
                   const ChatFilter(),
-                  if (!bar) newChat,
+                  if (!bar) plus,
                 ],
               ),
             ),
@@ -106,120 +104,63 @@ class Rail extends ConsumerWidget {
   }
 }
 
-/// + above the list, and in the phone's app bar over Home, at the form
-/// factor's size unless [small] (design page 17, +): its menu of what you
-/// can start, in plain words, each with what it does under it: New chat,
-/// New team…, whose sheet grows from it, Bring in…, New note…, the note
-/// dialog (design page 23), New project…, whose sheet grows from it too
-/// (A94), and Roles and teams, in the chat area's place (A90), each with
-/// its key where it has one. On the phone, its sheet, with New chat, Bring
-/// in…, New note…, whose sheet holds the note dialog ([QuickNoteSheet];
-/// design page 23, The phone), and New project…; New team… and Roles and
-/// teams come with their phone screens.
-class PlusMenu extends HookConsumerWidget {
-  const PlusMenu({super.key, this.small = true});
+/// + above the list, and in the phone's app bar over Home, a view's +
+/// ([ViewPlus]), which makes the thing of the rail's view at a click,
+/// opening no menu (navigation.md, *One + per page*): in Chats,
+/// a new chat, where New chat starts one, its tip "New chat" with its key,
+/// and Bring in's own button before it, [gap] apart, which opens Bring in
+/// (agents.md, p1 A); in Projects, New project's sheet, growing from it
+/// (A94), its tip "New project". As the view changes, + stays where it is
+/// and Bring in folds away beside it, fading, or opens in there (motion.md,
+/// *Rail views*).
+class RailPlus extends ConsumerWidget {
+  const RailPlus({super.key, this.gap = 2});
 
-  /// Whether it is the small icon button, as above the rail's list.
-  final bool small;
+  /// How far apart Bring in and + stand: as the rail's head sets its
+  /// buttons (app.css's `.rail-h`), or the phone's app bar its actions.
+  final double gap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    final teaming = useState(0);
-    final projecting = useState(0);
-    final noting = useState(0);
-    // On the phone itself the note dialog is its sheet's; a desktop window
-    // as narrow keeps its corner (A112).
-    final sheetNote = phone && ref.watch(onPhoneProvider);
-    final plus = Popover(
-      anchor: (context, toggle) => IconButtonGhost(
-        glyph: Glyphs.plus,
-        label: 'New',
-        keys: Keys.newChat,
-        small: small,
-        onPressed: toggle,
-      ),
-      panel: (context, close) => MenuPanel(
-        width: 300,
-        children: [
-          MenuItem(
-            glyph: Glyphs.plus,
-            label: 'New chat',
-            detail: 'A new session with or without a role',
-            keys: Keys.newChat,
-            onTap: () {
-              close();
-              ref.read(newChatProvider.notifier).open();
-            },
-          ),
-          if (!phone)
-            MenuItem(
-              glyph: Glyphs.team,
-              label: 'New team…',
-              detail: 'One coordinator agent and its members',
-              onTap: () {
-                close();
-                ref.read(newTeamProvider.notifier).open();
-                teaming.value++;
-              },
-            ),
-          MenuItem(
-            glyph: Glyphs.bringIn,
-            label: 'Bring in…',
-            detail: 'Import agents you run somewhere else',
-            onTap: () {
-              close();
-              ref.read(bringInProvider.notifier).open();
-            },
-          ),
-          // The note dialog, as Ctrl+Shift+N opens it (design page 23,
-          // Menus), and on the phone in its sheet (The phone).
-          MenuItem(
-            glyph: Glyphs.rename,
-            label: 'New note…',
-            detail: "Write a note into a project's Notes",
-            keys: Keys.newNote,
-            onTap: () {
-              close();
-              if (sheetNote) {
-                ref.read(quickNoteProvider.notifier).open();
-                noting.value++;
-              } else {
-                ref.read(quickNoteAskProvider.notifier).ask();
-              }
-            },
-          ),
-          const MenuDivider(),
-          MenuItem(
-            glyph: Glyphs.folder,
-            label: 'New project…',
-            detail: 'Add a folder from where to manage agents',
-            onTap: () {
-              close();
-              ref.read(newProjectProvider.notifier).open();
-              projecting.value++;
-            },
-          ),
-          if (!phone)
-            MenuItem(
-              glyph: Glyphs.role,
-              label: 'Roles and teams',
-              detail: 'Templates for building new agents',
-              onTap: () {
-                close();
-                ref.read(rolesViewProvider.notifier).open();
-              },
-            ),
-        ],
-      ),
-    );
+    final projects =
+        ref.watch(railProvider.select((rail) => rail.view)) ==
+        RailView.projects;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        plus,
-        if (!phone) NewTeamPopover(asked: teaming.value),
-        NewProjectPopover(asked: projecting.value),
-        if (sheetNote) QuickNoteSheet(asked: noting.value),
+        Fold(
+          axis: Axis.horizontal,
+          fades: true,
+          child: projects
+              ? null
+              : Padding(
+                  padding: EdgeInsets.only(right: gap),
+                  child: IconButtonGhost(
+                    glyph: Glyphs.bringIn,
+                    label: 'Bring in',
+                    // At the size of + beside it ([ViewPlus]).
+                    small: FormFactor.of(context) != FormFactor.phone,
+                    onPressed: ref.read(bringInProvider.notifier).open,
+                  ),
+                ),
+        ),
+        Popover(
+          sheetWidth: NewProjectSheet.width,
+          onOpen: (open) {
+            if (!open) ref.read(newProjectProvider.notifier).leave();
+          },
+          anchor: (context, toggle) => ViewPlus(
+            label: projects ? 'New project' : 'New chat',
+            keys: projects ? null : Keys.newChat,
+            onPressed: projects
+                ? () {
+                    ref.read(newProjectProvider.notifier).open();
+                    toggle();
+                  }
+                : ref.read(newChatProvider.notifier).open,
+          ),
+          panel: (context, close) => NewProjectSheet(close: close),
+        ),
       ],
     );
   }

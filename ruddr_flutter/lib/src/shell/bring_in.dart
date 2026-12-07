@@ -108,8 +108,9 @@ const _asItWas = Object();
 
 /// Bring in, while it is open; null while it isn't. It opens by itself at
 /// launch while the server holds no chat and finds one of yours running,
-/// once, and from + → Bring in… (agents.md, p1 A); Not now and Done leave
-/// it, as opening a chat, a new one or a project's view does.
+/// once, and from its button beside Chats' + (agents.md, p1 A;
+/// navigation.md, *One + per page*); Not now and Done leave it, as opening
+/// a chat, a new one or a project's view does.
 final bringInProvider = NotifierProvider<BringIn, BringInState?>(BringIn.new);
 
 class BringIn extends Notifier<BringInState?> {
@@ -138,9 +139,9 @@ class BringIn extends Notifier<BringInState?> {
     return null;
   }
 
-  /// Opens it as + → Bring in… does, in the chat area's place, leaving a
-  /// new chat, the open chat and a project's view, and follows what it
-  /// finds afresh.
+  /// Opens it as its button beside Chats' + does, in the chat area's
+  /// place, leaving a new chat, the open chat and a project's view, and
+  /// follows what it finds afresh.
   void open() {
     ref.read(newChatProvider.notifier).leave();
     ref.read(openChatIdProvider.notifier).close();

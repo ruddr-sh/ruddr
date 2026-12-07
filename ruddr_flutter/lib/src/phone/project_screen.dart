@@ -15,15 +15,15 @@ import 'page_screen.dart';
 /// One of the open project's views on the phone, as a screen over Home,
 /// from its row in Projects (the shell page's phone, note 2): a list's
 /// screen ([ListScreen]), with ← and the view's name over the project's,
-/// and the desktop header's action in its app bar, the Overview's New chat,
-/// Decisions' and Notes' Find, or Pages' Find and style button; then the
-/// desktop's view, Code's with its switch and Find over its work, or over
-/// its Files (A118), a file opening on its own screen over it. ←
-/// brings Projects back. The Overview's is the project's own: its name
-/// under Overview renames it ([ProjectName]), Renaming… after it while it
-/// does, and ⋮ after New chat holds the project's menu
-/// ([ProjectMenuButton]; navigation.md, *Doors, menus and keys*, the
-/// phone).
+/// and the desktop header's action in its app bar, Decisions' and Notes'
+/// Find, Notes' +, or Pages' Find and style button; then the desktop's
+/// view, Code's with its switch and Find over its work, or over its Files
+/// (A118), a file opening on its own screen over it. ← brings Projects
+/// back. The Overview's is the project's own: its name under Overview
+/// renames it ([ProjectName]), Renaming… after it while it does, and ⋮
+/// holds the project's menu ([ProjectMenuButton]; navigation.md, *Doors,
+/// menus and keys*, the phone), with no +: a new chat comes from Home's +
+/// in Chats (navigation.md, *One + per page*).
 class ProjectScreen extends StatelessWidget {
   const ProjectScreen({super.key, required this.project, required this.page});
 
@@ -50,7 +50,6 @@ class ProjectScreen extends StatelessWidget {
     },
     actions: switch (page) {
       ProjectPage.overview => [
-        const OverviewNewChat(),
         ProjectMenuButton(project: project.id, appBar: true),
       ],
       ProjectPage.pages => const [PagesStyleButton()],

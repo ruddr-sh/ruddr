@@ -192,7 +192,7 @@ void main() {
       );
 
       testWidgets(
-        "when you choose Roles and teams in +, Save as a template… in Design pages' row's menu and Save, "
+        "when you open Roles and teams from a new chat's Role, choose Save as a template… in Design pages' row's menu and Save, "
         "then Roles and teams lists Design pages among herdr's teams.",
         (tester) async {
           await show(tester);
@@ -212,14 +212,14 @@ void main() {
       );
 
       testWidgets(
-        "when you save Design pages as a template from its row's menu and then choose New team… in + and its From chip, "
+        "when you save Design pages as a template from its row's menu and then pick Build team in a new chat's Role and New team's From chip, "
         "then its menu offers Design pages beside herdr's Build team.",
         (tester) async {
           await show(tester);
           await openSaveFromRow(tester, 'Design pages');
           await tapSave(tester);
 
-          await openNewTeam(tester);
+          await openNewTeam(tester, 'Build team');
           await tester.tap(inTeamSheet(chipSaying('Build team')));
           await settle(tester);
 

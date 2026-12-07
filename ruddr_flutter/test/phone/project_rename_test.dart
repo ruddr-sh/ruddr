@@ -67,12 +67,14 @@ void main() {
     }
 
     testWidgets('when its ⋮ is tapped, '
-        'then its sheet holds New chat, Rename… and Colour….', (tester) async {
+        'then its sheet holds Rename… and Colour…, with no New chat.', (
+      tester,
+    ) async {
       await showOverview(tester);
 
       await tapAndSettle(tester, screenMore);
 
-      expect(menuShown(tester), 'New chat, Rename…, Colour…');
+      expect(menuShown(tester), 'Rename…, Colour…');
     });
 
     testWidgets(

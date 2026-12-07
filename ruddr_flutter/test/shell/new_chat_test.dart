@@ -411,8 +411,8 @@ void main() {
     await pumpApp(tester, backend: FakeBackend());
 
     expect(
-      tester.getSemantics(find.bySemanticsLabel('New')),
-      isSemantics(label: 'New', isButton: true, isEnabled: true),
+      tester.getSemantics(find.bySemanticsLabel('New chat')),
+      isSemantics(label: 'New chat', isButton: true, isEnabled: true),
     );
   });
 

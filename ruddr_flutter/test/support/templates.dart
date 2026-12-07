@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart'
+    show NewChatCard, RoleValue, RunsOnCard;
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/role_menu.dart' show RoleMenuPanel;
 import 'package:ruddr_flutter/src/shell/roles_view.dart';
 import 'package:ruddr_flutter/src/shell/save_template.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -72,10 +75,40 @@ Finder iconButtonSaying(String label) => find.byWidgetPredicate(
   (widget) => widget is IconButtonGhost && widget.label == label,
 );
 
-/// Chooses New team… in +, and lets its sheet grow in.
-Future<void> openNewTeam(WidgetTester tester) async {
-  await chooseInPlus(tester, 'New team…');
+/// Opens a new chat by Chats' +, unless one is open, its card from its
+/// avatar, unless it shows, and the card's Role, letting each come.
+Future<void> openNewChatsRole(WidgetTester tester) async {
+  await tapPlus(tester);
   await settle(tester);
+  if (find.byType(NewChatCard).evaluate().isEmpty) await openRunsOn(tester);
+  await tester.tap(
+    find.descendant(
+      of: find.byType(RunsOnCard),
+      matching: find.byType(RoleValue),
+    ),
+  );
+  await settle(tester);
+}
+
+/// Picks what reads [label] in the open Role, scrolled into sight, letting
+/// what it opens come.
+Future<void> pickInRole(WidgetTester tester, String label) async {
+  final item = find.descendant(
+    of: find.byType(RoleMenuPanel),
+    matching: itemSaying(label),
+  );
+  await tester.ensureVisible(item);
+  await settle(tester);
+  await tester.tap(item);
+  await settle(tester);
+}
+
+/// Opens New team on the template named [from], or on Empty, as a new
+/// chat's Role offers them, its one way in (navigation.md, *One + per
+/// page*), and lets its sheet grow in.
+Future<void> openNewTeam(WidgetTester tester, String from) async {
+  await openNewChatsRole(tester);
+  await pickInRole(tester, from);
 }
 
 /// Opens the chip saying [chip] and chooses [item] in its menu, letting
@@ -94,10 +127,11 @@ Finder get rolesView => find.byType(RolesTeamsView);
 Finder inRolesView(Finder finder) =>
     find.descendant(of: rolesView, matching: finder);
 
-/// Chooses Roles and teams in +, and lets it come.
+/// Opens Roles and teams by Roles and teams… at a new chat's Role's foot,
+/// its one way in (navigation.md, *One + per page*), and lets it come.
 Future<void> openRolesAndTeams(WidgetTester tester) async {
-  await chooseInPlus(tester, 'Roles and teams');
-  await settle(tester);
+  await openNewChatsRole(tester);
+  await pickInRole(tester, 'Roles and teams…');
 }
 
 /// Roles and teams' list, while it shows.

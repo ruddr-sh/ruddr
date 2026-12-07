@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/message_frame.dart' show MessageFrame;
-import 'package:ruddr_flutter/src/shell/rail.dart' show PlusMenu;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyphs;
@@ -81,31 +80,21 @@ void main() {
     'Given Design pages open on the desktop, with its page, decisions and threads,',
     () {
       testWidgets("when the pointer rests on the rail's +, "
-          'then its tip says New, naming Ctrl+N.', (tester) async {
+          'then its tip says New chat, naming Ctrl+N.', (tester) async {
         await openDesignPages(tester, withAllDoors());
-        final plus = find.descendant(
-          of: find.byType(PlusMenu),
-          matching: iconNamed('New'),
-        );
 
-        await restOn(tester, plus);
+        await restOn(tester, plusButton);
 
-        expect(tipSays(plus, 'New', keys: 'Ctrl+N'), findsOneWidget);
+        expect(tipSays(plusButton, 'New chat', keys: 'Ctrl+N'), findsOneWidget);
       });
 
-      testWidgets("when the rail's + is clicked, "
-          'then its New chat names Ctrl+N beside it.', (tester) async {
+      testWidgets("when the pointer rests on Bring in beside the rail's +, "
+          'then its tip says Bring in, naming no key.', (tester) async {
         await openDesignPages(tester, withAllDoors());
 
-        await tapThenSettle(
-          tester,
-          find.descendant(
-            of: find.byType(PlusMenu),
-            matching: iconNamed('New'),
-          ),
-        );
+        await restOn(tester, railBringIn);
 
-        expect(keyBeside(tester, 'New chat'), 'Ctrl+N');
+        expect(tipSays(railBringIn, 'Bring in'), findsOneWidget);
       });
 
       testWidgets("when the pointer rests on the chat's ⋯, "

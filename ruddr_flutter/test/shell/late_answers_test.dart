@@ -195,7 +195,7 @@ void main() {
   });
 
   test(
-    'Given New team open, the server slow to list the roles, '
+    "Given New team open on Empty in herdr, as a new chat's Role opens it, the server slow to list the roles, "
     'when it is cancelled and opened again, the second lists come, and the first then fail, '
     "then it stands open with the roles it read, saying nothing of those it couldn't.",
     () async {
@@ -203,12 +203,13 @@ void main() {
       final backend = FakeBackend(projects: Projects.all)
         ..rolesWait.add(first.future);
       final container = containerOver(backend);
-      final newTeam = container.read(newTeamProvider.notifier)..open();
+      final newTeam = container.read(newTeamProvider.notifier)
+        ..openOn(null, project: Projects.herdr, folder: Projects.herdr.folder);
       await pumpEventQueue();
 
       newTeam
         ..leave()
-        ..open();
+        ..openOn(null, project: Projects.herdr, folder: Projects.herdr.folder);
       await pumpEventQueue();
       first.completeError(StateError('the connection dropped'));
       await pumpEventQueue();
