@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.222.0
+<!-- at ddbecf84 -->
+
+- feat: Turns Send notes gold while your notes wait to go, and a thread whose words wait to go says Not sent and waits on your Send, not on you, unless a reply, or a comment on GitHub, came after them. <!-- 20261206144323-A205.md -->
+- feat: Sends the waiting notes of the page or review on screen with Ctrl+Enter, which Send notes' tip names, unless a box or the page's own view has the keys. <!-- 20261206144323-A205.md -->
+
 ## 0.221.0
 <!-- at 21165399 -->
 
