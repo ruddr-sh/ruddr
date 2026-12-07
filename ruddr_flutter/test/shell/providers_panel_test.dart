@@ -185,7 +185,7 @@ void main() {
 
     testWidgets(
       "when you click Claude and rest the pointer on Claude's week's pace mark, "
-      'then its tip says At this pace it lasts past its reset.',
+      'then its tip says At this pace it lasts past its reset, with room for 1.7× this pace.',
       (tester) async {
         await showDesktop(tester, backend);
         await openProvidersPanel(tester, claudeMark);
@@ -194,7 +194,10 @@ void main() {
         await restOn(tester, mark);
 
         expect(
-          tipSays(mark, 'At this pace it lasts past its reset'),
+          tipSays(
+            mark,
+            'At this pace it lasts past its reset, with room for 1.7× this pace',
+          ),
           findsOneWidget,
         );
       },

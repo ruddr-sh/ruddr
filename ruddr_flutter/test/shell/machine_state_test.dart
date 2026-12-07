@@ -256,7 +256,7 @@ void main() {
       final now = MachinePage.readAt;
 
       expect(
-        nextResetChange(MachinePage.drawn, now),
+        barResetChange(MachinePage.drawn, now),
         now.add(const Duration(minutes: 1)),
       );
     },
@@ -423,6 +423,105 @@ void main() {
       expect(
         [for (final window in folded) (window.name, window.left.shown)],
         [('5 h', 8), ('Week', 75)],
+      );
+    },
+  );
+
+  test(
+    "Given Main and Second each with its five hours and its week left, Main's five hours resetting in an hour and Second's in 4h 33m, "
+    "when the 5 hours' tip on its words is read, "
+    "then it names each one's reset by its length, the soonest first: Main's 5 h resets 15:31 · Second's 19:04.",
+    () {
+      final now = PlansDrawn.now;
+      final folded = combinedOf(
+        PlansDrawn.machineWith([
+          Subscription(
+            name: 'Main',
+            login: true,
+            plan: SubscriptionPlan.ultra,
+            windows: [
+              PlansDrawn.window(
+                UsageWindowKind.fiveHours,
+                20,
+                now.add(const Duration(hours: 1)),
+                minutes: 300,
+              ),
+              PlansDrawn.window(
+                UsageWindowKind.week,
+                50,
+                PlansDrawn.mainResets,
+              ),
+            ],
+            startsNew: true,
+          ),
+          PlansDrawn.secondWith(hoursUsed: 30, weekUsed: 40),
+        ]),
+      );
+
+      expect(
+        folded.firstWhere((window) => window.name == '5 h').resetsTipAt(now),
+        "Main's 5 h resets 15:31 · Second's 19:04",
+      );
+    },
+  );
+
+  test(
+    "Given Main and Second each with Fable's own week, Main's resetting Mon 12:31 and Second's Sun 02:31, "
+    "when Fable's tip on its words is read, "
+    "then it names each one's reset after Fable's name: Second's Fable week resets Sun 02:31 · Main's Mon 12:31.",
+    () {
+      final folded = combinedOf(
+        PlansDrawn.machineWith([
+          PlansDrawn.mainWith(weekUsed: 50),
+          Subscription(
+            name: 'Second',
+            id: 1,
+            plan: SubscriptionPlan.max,
+            windows: [
+              PlansDrawn.fiveHours(30),
+              PlansDrawn.window(
+                UsageWindowKind.week,
+                40,
+                PlansDrawn.secondResets,
+              ),
+              PlansDrawn.window(
+                UsageWindowKind.model,
+                10,
+                PlansDrawn.secondResets,
+                name: 'Fable',
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      expect(
+        folded
+            .firstWhere((window) => window.name == 'Fable · week')
+            .resetsTipAt(PlansDrawn.now),
+        "Second's Fable week resets Sun 02:31 · Main's Mon 12:31",
+      );
+    },
+  );
+
+  test(
+    'Given a week 4 days in, resetting in 3 days, with 11.8% of it used, '
+    "when its pace mark's tip is read, "
+    'then it says the room whole, 10×, as it rounds to 10 at one decimal.',
+    () {
+      final now = PlansDrawn.now;
+      final window = UsageWindow(
+        vendor: AgentKind.claude,
+        kind: UsageWindowKind.week,
+        usedPercent: 11.8,
+        resetsAt: now.add(const Duration(days: 3)),
+        minutes: WindowLength.week,
+        readAt: now,
+      );
+
+      expect(
+        paceTip(window, now),
+        'At this pace it lasts past its reset, with room for 10× this pace',
       );
     },
   );

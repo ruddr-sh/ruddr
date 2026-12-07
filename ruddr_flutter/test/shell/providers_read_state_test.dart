@@ -681,7 +681,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then Providers reads Claude read 2 min ago, with its combined 5 h at 77% and Week at 81% in all, Second's alone, and no Fable · week.",
+        "then Providers reads Claude read 2 min ago, with its combined 5 h at 77% and Week at 81% in all, Second's alone, no reset said as none was read, and no Fable · week.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -692,10 +692,8 @@ void main() {
             '2 subscriptions · read 2 min ago',
             '5 h',
             '77% left',
-            'in all',
             'Week',
             '81% left',
-            'in all',
             'Main · 8 chats',
             'Second · no chats',
           ]);

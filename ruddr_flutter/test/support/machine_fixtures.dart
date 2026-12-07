@@ -415,22 +415,68 @@ abstract final class PlansDrawn {
   );
 
   /// Main, on Ultra: its week [weekUsed] used and Fable's own all left,
-  /// out of its week until it resets while [out].
-  static Subscription mainWith({required double weekUsed, bool out = false}) =>
-      Subscription(
-        name: 'Main',
-        login: true,
-        plan: SubscriptionPlan.ultra,
-        windows: [
-          window(UsageWindowKind.week, weekUsed, mainResets),
-          window(UsageWindowKind.model, 0, mainResets, name: 'Fable'),
-        ],
-        readAt: readAt,
-        chats: out ? 0 : 8,
-        outUntil: out ? mainResets : null,
-        weekOutUntil: out ? mainResets : null,
-        startsNew: !out,
-      );
+  /// out of its week until it resets while [out]; new chats starting on it
+  /// while it isn't, or while [on] says they do.
+  static Subscription mainWith({
+    required double weekUsed,
+    bool out = false,
+    bool? on,
+  }) => Subscription(
+    name: 'Main',
+    login: true,
+    plan: SubscriptionPlan.ultra,
+    windows: [
+      window(UsageWindowKind.week, weekUsed, mainResets),
+      window(UsageWindowKind.model, 0, mainResets, name: 'Fable'),
+    ],
+    readAt: readAt,
+    chats: out ? 0 : 8,
+    outUntil: out ? mainResets : null,
+    weekOutUntil: out ? mainResets : null,
+    startsNew: on ?? !out,
+  );
+
+  /// Second, the subscription with id 1, on Max, out of its week until it
+  /// resets, Sun 02:31, its five hours all left, as design page 66 draws
+  /// it: no chat on it.
+  static final secondOut = Subscription(
+    name: 'Second',
+    id: 1,
+    plan: SubscriptionPlan.max,
+    windows: [fiveHours(0), window(UsageWindowKind.week, 100, secondResets)],
+    readAt: readAt,
+    tokenEnds: now.add(const Duration(days: 365)),
+    outUntil: secondResets,
+    weekOutUntil: secondResets,
+  );
+
+  /// Design page 66's Second out (`#desk-folded`): Main with 93% of its
+  /// week left and new chats on it, and Second out of its week
+  /// ([secondOut]).
+  static final secondOutOnly = [mainWith(weekUsed: 7), secondOut];
+
+  /// Design page 24's PC with Main as Claude's one subscription, out of
+  /// its week until Mon 12:31 and new chats still starting on it, Fable's
+  /// own all left: Claude's windows its own.
+  static Machine mainAloneOut() {
+    final main = mainWith(weekUsed: 100, out: true, on: true);
+    return ProvidersDrawn.machine.copyWith(
+      subscriptions: [main],
+      remaining: [
+        ...main.windows,
+        for (final window in ProvidersDrawn.machine.remaining)
+          if (window.vendor != AgentKind.claude) window,
+      ],
+    );
+  }
+
+  /// Design page 66's both out (`#desk-out`, `#phone-one`): Main out of its
+  /// week until Mon 12:31, new chats still starting on it, and Second out
+  /// of its own until Sun 02:31.
+  static final bothOut = [
+    mainWith(weekUsed: 100, out: true, on: true),
+    secondOut,
+  ];
 
   /// Second, the subscription with id 1, on [plan], Max as drawn, or none
   /// set: its five hours [hoursUsed] used and its week [weekUsed], read at

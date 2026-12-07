@@ -130,7 +130,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then Claude's one row reads the 5 hours 91% left, Second's alone, resetting in 4h 33m; the week 33% left, Second's 99% weighed as Max beside Main's none as Ultra, with Main back Mon 12:31; and Fable 0% left in all.",
+        "then Claude's one row reads the 5 hours 91% left, Second's alone, resetting in 4h 33m; the week 33% left, Second's 99% weighed as Max beside Main's none as Ultra, resetting in 1d 12h, Second's; and Fable 0% left, resetting in 2d 22h, Main's.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -144,10 +144,10 @@ void main() {
             'resets in 4h 33m',
             'Week',
             '33% left',
-            'Main back Mon 12:31',
+            'resets in 1d 12h',
             'Fable · week',
             '0% left',
-            'in all',
+            'resets in 2d 22h',
             'Second · 8 chats',
             'Main · none until Mon 12:31',
           ]);
@@ -442,7 +442,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then the week reads 30% left in all, Main's 46% weighed as Ultra beside Second's none as Max, with Second back Sun 02:31.",
+        "then the week reads 30% left in all, Main's 46% weighed as Ultra beside Second's none as Max, resetting in 1d 12h as Second comes back.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -450,7 +450,7 @@ void main() {
 
           expect(
             wordsOfVendor(tester, 'Claude'),
-            containsAllInOrder(['Week', '30% left', 'Second back Sun 02:31']),
+            containsAllInOrder(['Week', '30% left', 'resets in 1d 12h']),
           );
         },
       );
@@ -530,7 +530,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then the week reads Main's 46% left in all, Second standing out of it.",
+        "then the week reads Main's 46% left in all, resetting in 2d 22h with Main's, Second standing out of it.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -538,7 +538,7 @@ void main() {
 
           expect(
             wordsOfVendor(tester, 'Claude'),
-            containsAllInOrder(['Week', '46% left', 'in all']),
+            containsAllInOrder(['Week', '46% left', 'resets in 2d 22h']),
           );
         },
       );
@@ -583,19 +583,20 @@ void main() {
         },
       );
 
-      testWidgets('when you click Claude, '
-          'then the week reads 0% left in all, with Second back Sun 02:31.', (
-        tester,
-      ) async {
-        await showDesktop(tester, backend);
+      testWidgets(
+        'when you click Claude, '
+        'then the week reads 0% left in all, resetting in 1d 12h as Second comes back.',
+        (tester) async {
+          await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, claudeMark);
 
-        expect(
-          wordsOfVendor(tester, 'Claude'),
-          containsAllInOrder(['Week', '0% left', 'Second back Sun 02:31']),
-        );
-      });
+          expect(
+            wordsOfVendor(tester, 'Claude'),
+            containsAllInOrder(['Week', '0% left', 'resets in 1d 12h']),
+          );
+        },
+      );
     },
   );
 
@@ -864,7 +865,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then Claude's one row reads no 5 hours, Main's week left without them, and the week 33% left in all.",
+        "then Claude's one row reads no 5 hours, Main's week left without them, and the week 33% left in all, resetting in 1d 12h, Second's, and Fable's 100%, resetting in 2d 22h, Main's.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -875,10 +876,10 @@ void main() {
             '2 subscriptions · read 2 min ago',
             'Week',
             '33% left',
-            'in all',
+            'resets in 1d 12h',
             'Fable · week',
             '100% left',
-            'in all',
+            'resets in 2d 22h',
             'Main · 8 chats',
             'Second · no chats',
           ]);

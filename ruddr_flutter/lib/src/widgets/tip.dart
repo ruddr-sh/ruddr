@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'floating.dart';
 import 'primary_key.dart';
 
 /// How the app writes [key] wherever it names it, in a control's tip
@@ -151,6 +156,138 @@ class Tip extends ConsumerWidget {
       excludeFromSemantics: excludeFromSemantics,
       preferBelow: above ? false : null,
       child: child,
+    );
+  }
+}
+
+/// What resting on a row's parts says on the desktop, said on the phone by
+/// a tap on the row (design page 66's `#phone-tap`; machine.md,
+/// *Providers*): [tip] over the row's end, the row as [builder] draws it
+/// [shown] meanwhile, with its ground, until the next touch anywhere. A tap
+/// on the same row while it shows hides it. It floats from the row as what
+/// opens does ([Floating]), growing from its end and folding back there
+/// over a change of state's time, the motion as it starts: reduced motion
+/// shows and hides it at once, and one already moving as the setting turns
+/// ends on its own (motion.md).
+class TapTip extends HookWidget {
+  const TapTip({super.key, required this.tip, required this.builder});
+
+  final String tip;
+  final Widget Function(BuildContext context, bool shown) builder;
+
+  /// The room between it and its row.
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = Motion.of(context);
+    final portal = useMemoized(OverlayPortalController.new);
+    final growth = useAnimationController(duration: motion.short);
+    final growing = useMemoized(() => Motion.curved(growth), [growth]);
+    useEffect(() => growing.dispose, [growing]);
+    useEffect(() {
+      void ended(AnimationStatus status) {
+        if (status.isDismissed && portal.isShowing) portal.hide();
+      }
+
+      growth.addStatusListener(ended);
+      return () => growth.removeStatusListener(ended);
+    }, [growth]);
+    final shown = useState(false);
+    // Whether it showed as this touch came down, which hides it, so that
+    // the tap it makes leaves it hidden.
+    final wasShown = useRef(false);
+    void show() {
+      shown.value = true;
+      portal.show();
+      growth.duration = motion.short;
+      unawaited(growth.forward());
+    }
+
+    void hide() {
+      shown.value = false;
+      growth.reverseDuration = motion.short;
+      unawaited(growth.reverse());
+      // A reverse that takes no time doesn't report it ended.
+      if (growth.isDismissed && portal.isShowing) portal.hide();
+    }
+
+    void touched() {
+      wasShown.value = shown.value;
+      if (shown.value) hide();
+    }
+
+    return TapRegion(
+      // Any touch hides it.
+      onTapInside: (_) => touched(),
+      onTapOutside: (_) => touched(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!wasShown.value) show();
+        },
+        child: Semantics(
+          tooltip: tip,
+          child: Floating(
+            controller: portal,
+            place: (_) => const FloatAbove(gap: _gap, toEnd: true),
+            growth: growing,
+            floating: (_) => IgnorePointer(child: _TipBox(tip)),
+            child: builder(context, shown.value),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tip as Flutter's [Tooltip] draws it where the app's theme leaves it
+/// (design page 66's `.tp`): its words white on grey in the light theme,
+/// black on white in the dark, at the platform's size.
+class _TipBox extends StatelessWidget {
+  const _TipBox(this.tip);
+
+  final String tip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final desktop = switch (theme.platform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.linux ||
+      TargetPlatform.windows => true,
+      TargetPlatform.android ||
+      TargetPlatform.fuchsia ||
+      TargetPlatform.iOS => false,
+    };
+    final dark = theme.brightness == Brightness.dark;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: desktop ? 24 : 32),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: desktop ? 8 : 16,
+          vertical: 4,
+        ),
+        decoration: BoxDecoration(
+          color: dark
+              ? Colors.white.withValues(alpha: .9)
+              : Colors.grey[700]!.withValues(alpha: .9),
+          borderRadius: const BorderRadius.all(
+            Radius.circular(Radii.flutterTip),
+          ),
+        ),
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            tip,
+            style: theme.textTheme.bodyMedium!.copyWith(
+              color: dark ? Colors.black : Colors.white,
+              fontSize: desktop ? 12 : 14,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

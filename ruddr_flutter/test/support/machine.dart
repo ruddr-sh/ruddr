@@ -246,6 +246,15 @@ Finder paceMarkOn(WidgetTester tester, Finder bar) {
   );
 }
 
+/// How many pace marks stand on Providers' bars, on all of them.
+int paceMarksInProviders(WidgetTester tester) => [
+  for (final bar in inProvidersPanel(find.byType(MachineBar)).evaluate())
+    paceMarkOn(
+      tester,
+      find.byElementPredicate((each) => each == bar),
+    ).evaluate().length,
+].fold(0, (sum, count) => sum + count);
+
 /// The marks of the status bar's figures that stand on their ground with
 /// the pointer away, as one whose panel shows does, from the bar's left
 /// end.

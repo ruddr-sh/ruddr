@@ -14,7 +14,7 @@ import '../support/machine_fixtures.dart';
 import '../support/system.dart';
 import '../support/templates.dart' show buttonSaying;
 import '../support/threads.dart' show restOn;
-import 'machine_test.dart' show showSearchWithMachine;
+import 'machine_test.dart' show pageBackend, showSearchWithMachine;
 
 // Captures of Providers and the status bar with two subscriptions weighed
 // by their plans (A167), for the coordinator to hold to the providers page
@@ -22,7 +22,14 @@ import 'machine_test.dart' show showSearchWithMachine;
 // it, and with Fable's eye off; `#bar` with its tip, and Fable hidden;
 // `#open` opened per subscription, and Add with its plan; and `#codex`'s
 // Reset now with nothing used; and Second out of its week with no reading
-// of it (A220).
+// of it (A220). Then design page 66's (design/machine/panels.html, A238):
+// `#desk-folded`, Second out, resting on the week's words; `#desk-pace`,
+// opened, resting on Main's week's mark; `#desk-open`, opened; `#desk-out`,
+// both out; and the phone's `#phone-two`, both out, and `#phone-tap`, a tap
+// on Codex's week.
+
+/// Claude's combined row's head in Providers.
+final claudeHead = inProvidersPanel(find.text('Claude'));
 
 /// This device keeping Fable's figure off the status bar.
 final fableHidden = [
@@ -57,7 +64,7 @@ void main() {
   testWidgets(
     "Given Search's chat with Claude's subscriptions after the move, Main on Ultra out of its week and Second on Max, in the light theme, "
     'when Providers opens from Claude and the window is captured, '
-    "then the capture shows Claude's one row, its week 33% left in all with Main back Mon 12:31.",
+    "then the capture shows Claude's one row, its week 33% left in all resetting in 1d 12h, Second's.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, PlansDrawn.machineWith());
@@ -66,8 +73,8 @@ void main() {
       await captureWindow(tester, 'providers-folded-fa.light');
 
       expect(
-        inProvidersPanel(find.text('Main back Mon 12:31')),
-        findsOneWidget,
+        wordsOfVendor(tester, 'Claude'),
+        containsAllInOrder(['Week', '33% left', 'resets in 1d 12h']),
       );
     },
   );
@@ -278,7 +285,7 @@ void main() {
       testWidgets(
         'in the light theme, '
         'when Providers opens from Claude and the window is captured, '
-        "then the capture shows Claude's week 30% left in all, with Second back Sun 02:31.",
+        "then the capture shows Claude's week 30% left in all, resetting in 1d 12h as Second comes back.",
         (tester) async {
           setSystemBrightness(tester, Brightness.light);
           await showSearchWithMachine(tester, machine);
@@ -288,7 +295,7 @@ void main() {
 
           expect(
             wordsOfVendor(tester, 'Claude'),
-            containsAllInOrder(['Week', '30% left', 'Second back Sun 02:31']),
+            containsAllInOrder(['Week', '30% left', 'resets in 1d 12h']),
           );
         },
       );
@@ -296,7 +303,7 @@ void main() {
       testWidgets(
         'in the dark theme, '
         'when Providers opens from Claude and the window is captured, '
-        "then the capture shows Claude's week 30% left in all, with Second back Sun 02:31.",
+        "then the capture shows Claude's week 30% left in all, resetting in 1d 12h as Second comes back.",
         (tester) async {
           setSystemBrightness(tester, Brightness.dark);
           await showSearchWithMachine(tester, machine);
@@ -306,7 +313,7 @@ void main() {
 
           expect(
             wordsOfVendor(tester, 'Claude'),
-            containsAllInOrder(['Week', '30% left', 'Second back Sun 02:31']),
+            containsAllInOrder(['Week', '30% left', 'resets in 1d 12h']),
           );
         },
       );
@@ -347,6 +354,209 @@ void main() {
             tipSays(
               barFigure(claudeMark),
               "Claude, 2 subscriptions: 30% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Search's chat with design page 66's Second out: Main on Ultra with 93% of its week left and new chats on it, and Second on Max out of its week until Sun 02:31,",
+    () {
+      final machine = PlansDrawn.machineWith(PlansDrawn.secondOutOnly);
+
+      testWidgets(
+        'in the light theme, '
+        "when Providers opens from Claude, the pointer rests on its week's words, and the window is captured, "
+        "then the capture shows the week resetting in 1d 12h, its tip naming Second's reset and Main's.",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await showSearchWithMachine(tester, machine);
+          await openProvidersPanel(tester, claudeMark);
+          final words = inProvidersPanel(find.text('resets in 1d 12h'));
+
+          await restOn(tester, words);
+          await captureWindow(tester, 'providers-66-folded.light');
+
+          expect(
+            tipSays(words, "Second's week resets Sun 02:31 · Main's Mon 12:31"),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'in the dark theme, '
+        "when Providers opens from Claude, the pointer rests on its week's words, and the window is captured, "
+        "then the capture shows the week resetting in 1d 12h, its tip naming Second's reset and Main's.",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.dark);
+          await showSearchWithMachine(tester, machine);
+          await openProvidersPanel(tester, claudeMark);
+          final words = inProvidersPanel(find.text('resets in 1d 12h'));
+
+          await restOn(tester, words);
+          await captureWindow(tester, 'providers-66-folded.dark');
+
+          expect(
+            tipSays(words, "Second's week resets Sun 02:31 · Main's Mon 12:31"),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'in the light theme, '
+        "when Providers opens from Claude, its head opens it per subscription, the pointer rests on Main's week's pace mark, and the window is captured, "
+        'then the capture shows its tip saying it lasts past its reset, with room for 19 times this pace.',
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await showSearchWithMachine(tester, machine);
+          await openProvidersPanel(tester, claudeMark);
+          await tapInProviders(tester, claudeHead);
+          final mark = paceMarkOn(tester, barBeside(tester, '93% left'));
+
+          await restOn(tester, mark);
+          await captureWindow(tester, 'providers-66-pace.light');
+
+          expect(
+            tipSays(
+              mark,
+              'At this pace it lasts past its reset, with room for 19× this pace',
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'in the light theme, '
+        'when Providers opens from Claude, its head opens it per subscription, and the window is captured, '
+        "then the capture shows Second's plan chip with no border, and no pace mark on Second's windows.",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await showSearchWithMachine(tester, machine);
+          await openProvidersPanel(tester, claudeMark);
+
+          await tapInProviders(tester, claudeHead);
+          await captureWindow(tester, 'providers-66-open.light');
+
+          expect(
+            paceMarkOn(tester, barBeside(tester, '0% left')),
+            findsNothing,
+          );
+        },
+      );
+
+      testWidgets(
+        'in the dark theme, '
+        'when Providers opens from Claude, its head opens it per subscription, and the window is captured, '
+        "then the capture shows Second's plan chip with no border, and no pace mark on Second's windows.",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.dark);
+          await showSearchWithMachine(tester, machine);
+          await openProvidersPanel(tester, claudeMark);
+
+          await tapInProviders(tester, claudeHead);
+          await captureWindow(tester, 'providers-66-open.dark');
+
+          expect(
+            paceMarkOn(tester, barBeside(tester, '0% left')),
+            findsNothing,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Search's chat with design page 66's both out: Main out of its week until Mon 12:31 with new chats still starting on it, and Second on Max out of its own until Sun 02:31,",
+    () {
+      final machine = PlansDrawn.machineWith(PlansDrawn.bothOut);
+
+      testWidgets(
+        'in the light theme, '
+        'when Providers opens from Claude and the window is captured, '
+        "then the capture shows Claude's bars with no pace mark, Codex's alone keeping its own.",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await showSearchWithMachine(tester, machine);
+
+          await openProvidersPanel(tester, claudeMark);
+          await captureWindow(tester, 'providers-66-out.light');
+
+          expect(paceMarksInProviders(tester), 1);
+        },
+      );
+
+      testWidgets(
+        'on the phone, in the light theme, '
+        "when Providers' sheet opens and the screen is captured, "
+        "then the capture shows each of Claude's windows on one line, its week resetting in 1d 12h and Fable's in 2d 22h, with no word of a pace.",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await showPhone(tester, pageBackend(machine));
+
+          await openProvidersSheet(tester);
+          await captureWindow(tester, 'providers-66-phone.light');
+
+          expect(
+            wordsOfVendor(tester, 'Claude'),
+            containsAllInOrder([
+              'Week',
+              '0% left',
+              '1d 12h',
+              'Fable · week',
+              '0% left',
+              '2d 22h',
+            ]),
+          );
+        },
+      );
+
+      testWidgets(
+        'on the phone, in the dark theme, '
+        "when Providers' sheet opens and the screen is captured, "
+        "then the capture shows each of Claude's windows on one line, its week resetting in 1d 12h and Fable's in 2d 22h, with no word of a pace.",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.dark);
+          await showPhone(tester, pageBackend(machine));
+
+          await openProvidersSheet(tester);
+          await captureWindow(tester, 'providers-66-phone.dark');
+
+          expect(
+            wordsOfVendor(tester, 'Claude'),
+            containsAllInOrder([
+              'Week',
+              '0% left',
+              '1d 12h',
+              'Fable · week',
+              '0% left',
+              '2d 22h',
+            ]),
+          );
+        },
+      );
+
+      testWidgets(
+        'on the phone, in the light theme, '
+        "when Providers' sheet opens, Codex's week's row is tapped, and the screen is captured, "
+        'then the capture shows its tip saying when it runs out at this pace, over its row on its ground.',
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await showPhone(tester, pageBackend(machine));
+          await openProvidersSheet(tester);
+
+          await tapInProviders(tester, inProvidersPanel(find.text('68% left')));
+          await captureWindow(tester, 'providers-66-phone-tap.light');
+
+          expect(
+            tipSays(
+              inProvidersPanel(find.text('68% left')),
+              'At this pace it runs out Sun 02:35, 5 days before it resets',
             ),
             findsOneWidget,
           );

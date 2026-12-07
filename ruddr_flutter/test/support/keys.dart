@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart' show TapTip;
 
 // The window's keys and the tips that name them (navigation.md, *Doors,
 // menus and keys*): pressing a key as a keyboard does, and reading a
@@ -35,23 +36,17 @@ Future<void> pressKey(
 /// [control]'s tip, its own, as an icon button holds it (L270), or the
 /// nearest over it, showing as it reads: its words [tip], then the [keys]
 /// it names, for none its words alone. What the room between them is drawn
-/// with reads as one placeholder.
+/// with reads as one placeholder. A row's tap tip on the phone ([TapTip])
+/// is its tip too.
 Finder tipSays(Finder control, String tip, {String? keys}) {
-  final own = find.descendant(
-    of: control,
-    matching: find.byType(Tooltip),
-    matchRoot: true,
+  final tips = find.byWidgetPredicate(
+    (widget) => widget is Tooltip || widget is TapTip,
   );
+  final own = find.descendant(of: control, matching: tips, matchRoot: true);
   return find.descendant(
     of: own.evaluate().isNotEmpty
         ? own.first
-        : find
-              .ancestor(
-                of: control,
-                matching: find.byType(Tooltip),
-                matchRoot: true,
-              )
-              .first,
+        : find.ancestor(of: control, matching: tips, matchRoot: true).first,
     matching: find.text(keys == null ? tip : '$tip\u{FFFC}$keys'),
   );
 }

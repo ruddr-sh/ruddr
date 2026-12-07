@@ -211,16 +211,23 @@ class FloatOverEnd extends FloatPlace {
 }
 
 /// Stands what floats [gap] over its anchor, its left edge on the anchor's,
-/// or with [span] as wide as the anchor, no taller than the room up to the
-/// window's margin, or to [top] (the system's bar at the screen's top),
-/// whichever is lower: the list @ opens over its box (design page 16's
-/// `.ml`, A85). It grows from the anchor's top left corner, and folds back
-/// there.
+/// or with [toEnd] its right edge on the anchor's, as a row's tap tip over
+/// its end (design page 66's `.ps .tp`), or with [span] as wide as the
+/// anchor, no taller than the room up to the window's margin, or to [top]
+/// (the system's bar at the screen's top), whichever is lower: the list @
+/// opens over its box (design page 16's `.ml`, A85). It grows from the
+/// anchor's top corner it stands on, and folds back there.
 class FloatAbove extends FloatPlace {
-  const FloatAbove({required this.gap, this.span = false, this.top = 0});
+  const FloatAbove({
+    required this.gap,
+    this.span = false,
+    this.toEnd = false,
+    this.top = 0,
+  });
 
   final double gap;
   final bool span;
+  final bool toEnd;
   final double top;
 
   @override
@@ -230,21 +237,24 @@ class FloatAbove extends FloatPlace {
   );
 
   @override
-  Offset at(Rect anchor, Size size, Size window, double margin) =>
-      Offset(anchor.left, anchor.top - gap - size.height);
+  Offset at(Rect anchor, Size size, Size window, double margin) => Offset(
+    toEnd ? anchor.right - size.width : anchor.left,
+    anchor.top - gap - size.height,
+  );
 
   @override
-  Offset home(Rect anchor) => anchor.topLeft;
+  Offset home(Rect anchor) => toEnd ? anchor.topRight : anchor.topLeft;
 
   @override
   bool operator ==(Object other) =>
       other is FloatAbove &&
       other.gap == gap &&
       other.span == span &&
+      other.toEnd == toEnd &&
       other.top == top;
 
   @override
-  int get hashCode => Object.hash(gap, span, top);
+  int get hashCode => Object.hash(gap, span, toEnd, top);
 }
 
 class _Float extends SingleChildRenderObjectWidget {

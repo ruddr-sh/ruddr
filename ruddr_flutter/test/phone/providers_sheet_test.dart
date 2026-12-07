@@ -1,14 +1,76 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart' show ControlDecoration;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
+import 'package:ruddr_flutter/src/theme/motion.dart';
+
+import '../support/app.dart' show deliver, drawingClock, pumpApp;
+import '../support/buttons.dart' show paletteOf;
+import '../support/keys.dart' show tipSays;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
+import '../support/phone.dart' show setPhoneDrawingSize;
+import '../support/system.dart' show setReducedMotion;
 
 // Providers as the phone's sheet (design page 24, `#p-pprov`; machine.md,
-// *Two panels*, *Providers*; A125), from the vendors' half of Home's foot.
+// *Two panels*, *Providers*; A125), from the vendors' half of Home's foot;
+// each window one line, saying when it resets as "1d 12h", and a tap on its
+// row saying what resting on its mark and its words says on the desktop
+// (design page 66, `#phone-one` and `#phone-tap`; A238).
+
+/// What Codex's week says at this pace, as resting on its mark says it on
+/// the desktop.
+const codexPace = 'At this pace it runs out Sun 02:35, 5 days before it resets';
+
+/// The grounds drawn in Providers whose colour is the raised hover's, in
+/// full, each where it's drawn.
+List<Rect> raisedGrounds(WidgetTester tester) {
+  final raised = paletteOf(tester, providersPanel).hoverRaised;
+  return [
+    for (final element in inProvidersPanel(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is ControlDecoration &&
+            (widget.decoration as ControlDecoration).color == raised,
+      ),
+    ).evaluate())
+      tester.getRect(find.byElementPredicate((each) => each == element)),
+  ];
+}
+
+/// How opaque [tip] stands as drawn now, once shown.
+double tipOpacity(WidgetTester tester, String tip) => tester
+    .widget<FadeTransition>(
+      find
+          .ancestor(of: find.text(tip), matching: find.byType(FadeTransition))
+          .first,
+    )
+    .opacity
+    .value;
+
+/// Whether [text]'s words stand whole inside the room they're laid out in,
+/// none of them past its ends.
+bool wholeIn(WidgetTester tester, String text) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(
+      of: inProvidersPanel(find.text(text)),
+      matching: find.byType(RichText),
+    ),
+  );
+  final words = paragraph
+      .getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: text.length),
+      )
+      .single;
+  return words.left >= 0 && words.right <= paragraph.size.width;
+}
 
 /// Reset now in Providers' Resets row.
 final resetNow = inProvidersPanel(
@@ -44,7 +106,7 @@ void main() {
 
     testWidgets(
       "when you tap the vendors' half of Home's foot, "
-      "then the sheet reads each vendor and its windows, Codex's week saying under its bar when it runs out at this pace, then its 2 resets.",
+      "then the sheet reads each vendor and its windows, each on one line saying when it resets, then Codex's 2 resets.",
       (tester) async {
         await showPhone(tester, backend);
 
@@ -56,18 +118,18 @@ void main() {
           'read 2 min ago',
           '5 h',
           '82% left',
-          'resets in 3h 12m',
+          '3h 12m',
           'Week',
           '53% left',
-          'resets in 2d 20h',
+          '2d 20h',
           'Fable · week',
           '100% left',
-          'resets in 2d 20h',
+          '2d 20h',
           'Codex',
           'read 1 min ago',
           'Week',
           '68% left',
-          'resets in 6d 7h · at this pace, out Sun 02:35',
+          '6d 7h',
           'Resets',
           '2 available',
           'Reset now',
@@ -75,23 +137,26 @@ void main() {
       },
     );
 
-    testWidgets("when you tap the vendors' half of Home's foot, "
-        "then Codex's week's words sit under its bar, from the bar's start.", (
-      tester,
-    ) async {
-      await showPhone(tester, backend);
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, "
+      "then Codex's week says when it resets on its bar's line, after what's left.",
+      (tester) async {
+        await showPhone(tester, backend);
 
-      await openProvidersSheet(tester);
+        await openProvidersSheet(tester);
 
-      final bar = tester.getRect(barBeside(tester, '68% left'));
-      final words = tester.getRect(
-        inProvidersPanel(
-          find.text('resets in 6d 7h · at this pace, out Sun 02:35'),
-        ),
-      );
-      expect(words.top, greaterThan(bar.bottom));
-      expect(words.left, moreOrLessEquals(bar.left));
-    });
+        final bar = tester.getRect(barBeside(tester, '68% left'));
+        final left = tester.getRect(inProvidersPanel(find.text('68% left')));
+        final reset = tester.getRect(inProvidersPanel(find.text('6d 7h')));
+        expect(
+          (
+            onLine: reset.top < bar.bottom && reset.bottom > bar.top,
+            after: reset.left >= left.right,
+          ),
+          (onLine: true, after: true),
+        );
+      },
+    );
 
     testWidgets(
       "when you tap the vendors' half of Home's foot, "
@@ -108,6 +173,109 @@ void main() {
         expect(
           mark.dx,
           moreOrLessEquals(bar.left + bar.width * 151 / 168, epsilon: .5),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot and then Codex's week's row, "
+      'then its tip says when it runs out at this pace, as resting on its mark does on the desktop.',
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+
+        await tapInProviders(tester, inProvidersPanel(find.text('68% left')));
+
+        expect(
+          tipSays(inProvidersPanel(find.text('68% left')), codexPace),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot and then Codex's week's row, "
+      "then the row's ground shows under it, the raised hover's.",
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+
+        await tapInProviders(tester, inProvidersPanel(find.text('68% left')));
+
+        final figure = tester.getCenter(
+          inProvidersPanel(find.text('68% left')),
+        );
+        expect(
+          [for (final ground in raisedGrounds(tester)) ground.contains(figure)],
+          [true],
+        );
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, Codex's week's row, and then the sheet's title, "
+      "then the tip and the row's ground, shown after the first tap, go with the second.",
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+
+        await tapInProviders(tester, inProvidersPanel(find.text('68% left')));
+        final first = (
+          tip: tester.any(find.text(codexPace)),
+          grounds: raisedGrounds(tester).length,
+        );
+        await tapInProviders(tester, inProvidersPanel(find.text('Providers')));
+        final second = (
+          tip: tester.any(find.text(codexPace)),
+          grounds: raisedGrounds(tester).length,
+        );
+
+        expect(
+          (first: first, second: second),
+          (first: (tip: true, grounds: 1), second: (tip: false, grounds: 0)),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, and Codex's week's row twice, "
+      "then the tip and the row's ground, shown after the first tap, go with the second.",
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+
+        await tapInProviders(tester, inProvidersPanel(find.text('68% left')));
+        final first = (
+          tip: tester.any(find.text(codexPace)),
+          grounds: raisedGrounds(tester).length,
+        );
+        await tapInProviders(tester, inProvidersPanel(find.text('68% left')));
+        final second = (
+          tip: tester.any(find.text(codexPace)),
+          grounds: raisedGrounds(tester).length,
+        );
+
+        expect(
+          (first: first, second: second),
+          (first: (tip: true, grounds: 1), second: (tip: false, grounds: 0)),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, then Codex's week's row, and half a change of state passes, "
+      'then its tip is partly shown, fading in.',
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+
+        await tester.tap(inProvidersPanel(find.text('68% left')));
+        await tester.pump();
+        await tester.pump(Motion.full.short ~/ 2);
+
+        expect(
+          tipOpacity(tester, codexPace),
+          allOf(greaterThan(0), lessThan(1)),
         );
       },
     );
@@ -167,6 +335,206 @@ void main() {
         'Codex',
         'no reading yet',
       ]);
+    },
+  );
+
+  group(
+    "Given design page 66's both out: Main out of its week until Mon 12:31 with new chats still starting on it, and Second on Max out of its own until Sun 02:31,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: PlansDrawn.machineWith(PlansDrawn.bothOut),
+        );
+      });
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot, "
+        "then Claude's week says on its line it resets in 1d 12h and Fable's in 2d 22h, with no word of a pace.",
+        (tester) async {
+          await showPhone(tester, backend);
+
+          await openProvidersSheet(tester);
+
+          expect(wordsOfVendor(tester, 'Claude'), [
+            'Claude',
+            '2 subscriptions · read 2 min ago',
+            'Week',
+            '0% left',
+            '1d 12h',
+            'Fable · week',
+            '0% left',
+            '2d 22h',
+            'Main · none until Mon 12:31',
+            'Second · none until Sun 02:31',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot, "
+        "then no pace mark stands on Claude's bars, Codex's week keeping its own.",
+        (tester) async {
+          await showPhone(tester, backend);
+
+          await openProvidersSheet(tester);
+
+          expect(
+            (
+              all: paceMarksInProviders(tester),
+              codex: paceMarkOn(
+                tester,
+                barBeside(tester, '68% left'),
+              ).evaluate().length,
+            ),
+            (all: 1, codex: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot, "
+        "then the line under Claude's bars stands further from the last bar than the bars stand apart.",
+        (tester) async {
+          await showPhone(tester, backend);
+
+          await openProvidersSheet(tester);
+
+          final week = tester.getRect(barBeside(tester, '1d 12h'));
+          final fable = tester.getRect(barBeside(tester, '2d 22h'));
+          final runs = tester.getRect(
+            inProvidersPanel(find.textContaining('Main · none until')),
+          );
+          expect(runs.top - fable.bottom, greaterThan(fable.top - week.bottom));
+        },
+      );
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot and then Claude's week's row, "
+        "then its tip names each one's reset, Second's week Sun 02:31 then Main's Mon 12:31.",
+        (tester) async {
+          await showPhone(tester, backend);
+          await openProvidersSheet(tester);
+          final row = inProvidersPanel(find.text('1d 12h'));
+
+          await tapInProviders(tester, row);
+
+          expect(
+            tipSays(row, "Second's week resets Sun 02:31 · Main's Mon 12:31"),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given design page 66's Second out: Main on Ultra with 93% of its week left and new chats on it, and Second on Max out of its week until Sun 02:31, "
+    "when you tap the vendors' half of Home's foot and then Claude's week's row, "
+    "then its tip says Main's pace, then each one's reset, on two lines.",
+    (tester) async {
+      await showPhone(
+        tester,
+        FakeBackend(machine: PlansDrawn.machineWith(PlansDrawn.secondOutOnly)),
+      );
+      await openProvidersSheet(tester);
+      final row = inProvidersPanel(find.text('1d 12h'));
+
+      await tapInProviders(tester, row);
+
+      expect(
+        tipSays(
+          row,
+          'At this pace Main lasts past its reset, with room for 19× this pace\n'
+          "Second's week resets Sun 02:31 · Main's Mon 12:31",
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets("Given design page 24's providers and reduced motion, "
+      "when you tap the vendors' half of Home's foot, then Codex's week's row, and a frame passes, "
+      'then its tip shows whole.', (tester) async {
+    setReducedMotion(tester);
+    await showPhone(tester, FakeBackend(machine: ProvidersDrawn.machine));
+    await openProvidersSheet(tester);
+
+    await tester.tap(inProvidersPanel(find.text('68% left')));
+    await tester.pump();
+
+    expect(tipOpacity(tester, codexPace), 1);
+  });
+
+  testWidgets(
+    "Given Main, Claude's one subscription, out of its week until Mon 12:31 with Fable's own all left, "
+    "when you tap the vendors' half of Home's foot and then Fable's row, "
+    'then no tip says a pace.',
+    (tester) async {
+      await showPhone(tester, FakeBackend(machine: PlansDrawn.mainAloneOut()));
+      await openProvidersSheet(tester);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Fable · week')));
+
+      expect(tester.any(find.textContaining('At this pace')), isFalse);
+    },
+  );
+
+  testWidgets("Given design page 24's providers, "
+      "when you tap the vendors' half of Home's foot, then Codex's week's row, half a change of state passes, and reduced motion turns on, "
+      "then the tip ends shown, its row's ground under it.", (tester) async {
+    await showPhone(tester, FakeBackend(machine: ProvidersDrawn.machine));
+    await openProvidersSheet(tester);
+
+    await tester.tap(inProvidersPanel(find.text('68% left')));
+    await tester.pump();
+    await tester.pump(Motion.full.short ~/ 2);
+    setReducedMotion(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      (
+        tip: tipOpacity(tester, codexPace),
+        grounds: raisedGrounds(tester).length,
+      ),
+      (tip: 1, grounds: 1),
+    );
+  });
+
+  testWidgets(
+    "Given Antigravity's Auto pool of a 30-day month, read on December 27th and resetting on January 15th of the next year, "
+    "when you tap the vendors' half of Home's foot, "
+    'then its row says it resets Jan 15, 2027, whole on its line.',
+    (tester) async {
+      final now = DateTime(2026, 12, 27, 14, 30);
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          described: FakeAgents.withAntigravity,
+          machine: ProvidersDrawn.machine.copyWith(
+            remaining: [
+              ...ProvidersDrawn.machine.remaining,
+              UsageWindow(
+                vendor: UsageDrawn.antigravity,
+                kind: UsageWindowKind.model,
+                name: 'Auto',
+                usedPercent: 25,
+                resetsAt: DateTime(2027, 1, 15, 14, 30),
+                minutes: UsageDrawn.month,
+                readAt: now,
+              ),
+            ],
+          ),
+        ),
+        clock: drawingClock(now),
+      );
+      await deliver(tester);
+
+      await openProvidersSheet(tester);
+
+      expect(wholeIn(tester, 'Jan 15, 2027'), isTrue);
     },
   );
 }

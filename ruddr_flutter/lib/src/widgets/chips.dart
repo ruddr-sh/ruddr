@@ -21,7 +21,9 @@ import 'unselected.dart';
 /// where it is, as the note dialog's project does (design page 20's
 /// `.chip`). [outlined], it is design page 17's `.chip` instead, as a
 /// sheet's or a pane's choices are: outlined, with no ground until hovered,
-/// [detail] muted after its choice, and [small] as its `.chip.sm`.
+/// [detail] muted after its choice, and [small] as its `.chip.sm`; [bare],
+/// with no outline, as a token's plan on its subscription's head (design
+/// page 66's `.pc.gh`).
 class HeaderChip extends StatefulWidget {
   const HeaderChip({
     super.key,
@@ -30,10 +32,16 @@ class HeaderChip extends StatefulWidget {
     this.ground,
     this.large = false,
     this.outlined = false,
+    this.bare = false,
     this.small = false,
     this.detail,
     this.leading,
   });
+
+  /// How far a [bare] chip's words stand inside its ground, which reaches
+  /// as far into the room before it where it stands after words, as a
+  /// plan's after its subscription's name (page 66's `.pc.gh`).
+  static const bareInset = 6.0;
 
   final String label;
   final VoidCallback onTap;
@@ -53,6 +61,11 @@ class HeaderChip extends StatefulWidget {
   final bool outlined;
   final bool small;
 
+  /// Whether an [outlined] one draws no outline: its words and its chevron
+  /// alone, its ground the raised hover's as the pointer rests on it, as an
+  /// icon button's (design page 66; the owner's words: "No border here").
+  final bool bare;
+
   /// What stands after its choice, muted, as `herdr's` after a template's
   /// name: outlined only.
   final String? detail;
@@ -68,6 +81,7 @@ class _HeaderChipState extends State<HeaderChip> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final outlined = widget.outlined;
+    final bare = widget.bare;
     final small = widget.small;
     final detail = widget.detail;
     return TouchTarget(
@@ -85,26 +99,39 @@ class _HeaderChipState extends State<HeaderChip> {
                 builder: (context, t, row) => outlined
                     ? Container(
                         height: small ? 24 : 28,
-                        padding: small
+                        padding: bare
+                            ? const EdgeInsets.fromLTRB(
+                                HeaderChip.bareInset,
+                                0,
+                                5,
+                                0,
+                              )
+                            : small
                             ? const EdgeInsets.fromLTRB(8, 0, 6, 0)
                             : const EdgeInsets.fromLTRB(10, 0, 8, 0),
                         decoration: BoxDecoration(
-                          color: palette.hover.withValues(
-                            alpha: palette.hover.a * t,
-                          ),
+                          color: bare
+                              ? palette.hoverRaised.withValues(
+                                  alpha: palette.hoverRaised.a * t,
+                                )
+                              : palette.hover.withValues(
+                                  alpha: palette.hover.a * t,
+                                ),
                           borderRadius: BorderRadius.circular(
                             Radii.control(small ? 24 : 28),
                           ),
                         ),
-                        foregroundDecoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            Radii.control(small ? 24 : 28),
-                          ),
-                          border: PixelBorder.allOf(
-                            context,
-                            color: palette.line2,
-                          ),
-                        ),
+                        foregroundDecoration: bare
+                            ? null
+                            : BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  Radii.control(small ? 24 : 28),
+                                ),
+                                border: PixelBorder.allOf(
+                                  context,
+                                  color: palette.line2,
+                                ),
+                              ),
                         child: row,
                       )
                     : Container(

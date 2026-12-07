@@ -145,11 +145,12 @@ class _Vendors extends HookConsumerWidget {
   }
 
   /// When what the panel says next changes after [now] on its own: a
-  /// window's reset counting down, its pace mark with it, a vendor's or a
-  /// subscription's "read N min ago", or a token's end coming within the
-  /// week.
+  /// window's reset counting down, or the return of a subscription out of
+  /// its week, which the combined week counts as its reset, its pace mark
+  /// with it; a vendor's or a subscription's "read N min ago", or a token's
+  /// end coming within the week.
   static DateTime? _nextChange(Machine machine, DateTime now) {
-    DateTime? next = nextResetChange(machine, now);
+    DateTime? next = barResetChange(machine, now);
     void take(DateTime at) {
       if (next == null || at.isBefore(next!)) next = at;
     }
@@ -159,8 +160,6 @@ class _Vendors extends HookConsumerWidget {
       if (reading.readAt case final read?) take(waitLabelChanges(read, now));
     }
     for (final subscription in machine.subscriptions) {
-      final windows = Machine(remaining: subscription.windows);
-      if (nextResetChange(windows, now) case final reset?) take(reset);
       if (subscription.tokenEnds case final ends?) {
         for (final at in [
           ends.subtract(tokenShown),
@@ -361,19 +360,6 @@ class _Vendor extends HookConsumerWidget {
                   name: window.name,
                   window: null,
                   combined: window,
-                  fact: switch (window.kind) {
-                    // The five hours say when they next reset, of those
-                    // they combine; the week, when one out of it is back.
-                    UsageWindowKind.fiveHours =>
-                      resetsWords(window.resetAfter(now), now) ?? 'in all',
-                    UsageWindowKind.week => switch (firstBackOf(machine)) {
-                      final back? =>
-                        '${back.name} back '
-                            '${tryLabel(back.weekOutUntil!, now)}',
-                      null => 'in all',
-                    },
-                    _ => 'in all',
-                  },
                   eye: eyeOf(window.name),
                   now: now,
                   cause: cause,
@@ -385,6 +371,8 @@ class _Vendor extends HookConsumerWidget {
                   key: ValueKey(name),
                   name: name,
                   window: window,
+                  // Claude's, its one subscription out, keep no pace.
+                  out: ownOut(machine, vendor),
                   eye: eyeOf(name),
                   now: now,
                   cause: cause,
@@ -416,12 +404,16 @@ class _Vendor extends HookConsumerWidget {
 /// One of an agent's windows (design page 24's `.wn`; design page 28's
 /// `#usage`): its name, its bar with its pace mark, what's left, its bar
 /// and figure coloured by its level, and when it resets; a window not read
-/// yet reads – on an empty bar. Its eye stands after its words (`.eye`):
-/// it shows as the pointer rests on the row, which takes its ground
-/// (`.wn.hv`), each fading in as a change of state does (motion.md), and
-/// stays, crossed, on a window kept off the status bar. In the phone's
-/// sheet it is at the phone's size, its words under its bar, with when it
-/// runs out at this pace where it would before its reset (`.pwn`).
+/// yet reads – on an empty bar. A combined one says when it next resets,
+/// and resting on those words names each one's reset (design page 66). Its
+/// eye stands after its words (`.eye`): it shows as the pointer rests on
+/// the row, which takes its ground (`.wn.hv`), each fading in as a change
+/// of state does (motion.md), and stays, crossed, on a window kept off the
+/// status bar. In the phone's sheet it is one line at the phone's size, its
+/// name, its bar, what's left and when it resets, as "1d 12h", nothing
+/// under its bar (page 66's `#phone-one`; panels/p2 A), and a tap on it
+/// says what resting on its mark and its words says on the desktop, its
+/// ground under it while it does (`#phone-tap`).
 class _Window extends HookWidget {
   const _Window({
     super.key,
@@ -430,7 +422,7 @@ class _Window extends HookWidget {
     required this.now,
     required this.cause,
     this.combined,
-    this.fact,
+    this.out = false,
     this.muted = false,
     this.eye,
   });
@@ -451,12 +443,12 @@ class _Window extends HookWidget {
   /// [window].
   final CombinedWindow? combined;
 
-  /// What its words say in place of when it resets, as the combined row's
-  /// "in all".
-  final String? fact;
+  /// Whether its subscription is out, as one that says "none until …":
+  /// no pace mark ([paceOf]).
+  final bool out;
 
-  /// Whether its name and words are muted, as a subscription's out of its
-  /// week.
+  /// Whether its name and words are muted, as an opened subscription's out
+  /// of its week.
   final bool muted;
 
   /// What moved its reading, which its bar moves by.
@@ -478,13 +470,16 @@ class _Window extends HookWidget {
   static const _groundOut = 6.0;
 
   /// In the phone's sheet: its line's height and the room over and under
-  /// it, its name's and its figure's widths, and its words' size. Its name
-  /// is as wide as the desktop's, for a window's name and its length.
+  /// it, its name's and its figure's widths and its reset's least, and how far its
+  /// ground reaches past its ends while a tap's tip shows (page 66's
+  /// `.pw.one` and `.ps .tap`). Its name is as wide as the desktop's, for a
+  /// window's name and its length.
   static const _sheetLine = 24.0;
   static const _sheetRoom = 3.0;
   static const _sheetName = _name;
   static const _sheetFigure = 76.0;
-  static const _sheetSmall = 12.5;
+  static const _sheetReset = 52.0;
+  static const _sheetGroundOut = 8.0;
 
   @override
   Widget build(BuildContext context) {
@@ -496,6 +491,12 @@ class _Window extends HookWidget {
     final figure = combined?.left ?? leftOf(window);
     final level = levelColour(palette, figure.level);
     final muted = TextStyle(color: palette.ink3);
+    final paceSays = switch ((combined, window)) {
+      (final combined?, _) => combined.paceTipAt(now),
+      (null, final window?) => paceTip(window, now, out: out),
+      (null, null) => null,
+    };
+    final resetsSay = combined?.resetsTipAt(now);
     final bar = MachineBar(
       share: figure.shown,
       parts: combined?.rooms,
@@ -503,14 +504,11 @@ class _Window extends HookWidget {
       fill: level,
       pace: switch ((combined, window)) {
         (final combined?, _) => combined.paceAt(now),
-        (null, final window?) => paceOf(window, now),
+        (null, final window?) => paceOf(window, now, out: out),
         (null, null) => null,
       },
-      paceTip: switch ((combined, window)) {
-        (final combined?, _) => combined.paceTipAt(now),
-        (null, final window?) => paceTip(window, now),
-        (null, null) => null,
-      },
+      // In the phone's sheet, a tap on the row says it.
+      paceTip: sheet ? null : paceSays,
     );
     final left = Text(
       figure.shown == null ? figure.label : '${figure.label} left',
@@ -530,9 +528,14 @@ class _Window extends HookWidget {
       name,
       style: TextStyle(color: this.muted ? palette.ink3 : palette.ink2),
     );
-    final resets = fact ?? resetsWords(window?.resetsAt, now);
+    // A combined one's, the soonest of the resets it combines.
+    final resets = switch (combined) {
+      final combined? => resetsWords(combined.resetAfter(now), now),
+      null => resetsWords(window?.resetsAt, now),
+    };
     if (!sheet) {
       final eye = this.eye;
+      final words = _Words(resets ?? '', style: muted);
       final row = SizedBox(
         height: _height,
         child: Row(
@@ -543,7 +546,12 @@ class _Window extends HookWidget {
             SizedBox(width: _figure, child: left),
             SizedBox(
               width: _words,
-              child: _Words(resets ?? '', style: muted),
+              child: switch (resetsSay) {
+                // Over its words, as the pace mark's stands over its bar
+                // (page 66's `.tw`).
+                final says? => Tip(tip: says, above: true, child: words),
+                null => words,
+              },
             ),
             SizedBox(
               width: _eye,
@@ -571,61 +579,88 @@ class _Window extends HookWidget {
       return MouseRegion(
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
-        child: Stack(
-          clipBehavior: Clip.none,
+        child: _Ground(on: hovered.value, out: _groundOut, child: row),
+      );
+    }
+    // When it resets, short, as the status bar says it: a combined one's,
+    // the soonest of those it combines.
+    final reset = resetLabel(
+      combined?.resetAfter(now) ?? window?.resetsAt,
+      now,
+    );
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: _sheetRoom),
+      child: SizedBox(
+        height: _sheetLine,
+        child: Row(
+          spacing: _gap,
           children: [
-            // Its ground reaches past its ends, its words where they were.
-            Positioned(
-              left: -_groundOut,
-              right: -_groundOut,
-              top: 0,
-              bottom: 0,
-              child: StateFade(
-                on: hovered.value,
-                builder: (context, t, _) => DecoratedBox(
-                  decoration: ControlDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
-                    ),
-                  ),
+            SizedBox(width: _sheetName, child: named),
+            Expanded(child: bar),
+            SizedBox(width: _sheetFigure, child: left),
+            // As wide as a later year's day needs, as "Jan 15, 2027".
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: _sheetReset),
+              child: Text(
+                reset ?? '',
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                softWrap: false,
+                style: muted.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
-            row,
           ],
         ),
-      );
-    }
-    final words = [
-      ?resets,
-      if (combined != null)
-        ?combined.paceLineAt(now)
-      else if (window != null)
-        ?paceLine(window, now),
-    ].join(' · ');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: _sheetRoom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: _sheetLine,
-            child: Row(
-              spacing: _gap,
-              children: [
-                SizedBox(width: _sheetName, child: named),
-                Expanded(child: bar),
-                SizedBox(width: _sheetFigure, child: left),
-              ],
+      ),
+    );
+    // Its pace, then a combined one's resets, as resting on its mark and
+    // on its words says them on the desktop.
+    final says = [?paceSays, ?resetsSay].join('\n');
+    if (says.isEmpty) return row;
+    return TapTip(
+      tip: says,
+      builder: (context, shown) =>
+          _Ground(on: shown, out: _sheetGroundOut, child: row),
+    );
+  }
+}
+
+/// A row's ground (`.wn.hv`), the raised hover's, reaching [out] past its
+/// ends, fading in while it's [on] as a change of state does (motion.md),
+/// under [child], which stands where it was.
+class _Ground extends StatelessWidget {
+  const _Ground({required this.on, required this.out, required this.child});
+
+  final bool on;
+  final double out;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -out,
+          right: -out,
+          top: 0,
+          bottom: 0,
+          child: StateFade(
+            on: on,
+            builder: (context, t, _) => DecoratedBox(
+              decoration: ControlDecoration(
+                color: palette.hoverRaised.withValues(
+                  alpha: palette.hoverRaised.a * t,
+                ),
+              ),
             ),
           ),
-          if (words.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: _sheetName + _gap),
-              child: Text(words, style: muted.copyWith(fontSize: _sheetSmall)),
-            ),
-        ],
-      ),
+        ),
+        child,
+      ],
     );
   }
 }
@@ -662,23 +697,27 @@ class _Words extends StatelessWidget {
 
 /// Under Claude's combined bars (design page 32's `.runs`): how many chats
 /// run on each subscription with room, then when each out of its week
-/// comes back, as "Main · none until Mon 09:00".
+/// comes back, as "Main · none until Mon 09:00". In the phone's sheet it
+/// stands a little further from the last bar than the bars stand apart
+/// (design page 66's n2).
 class _Runs extends StatelessWidget {
   const _Runs({super.key, required this.machine, required this.now});
 
   final Machine machine;
   final DateTime now;
 
-  /// How tall its line is.
+  /// How tall its line is, and the room over it in the phone's sheet.
   static const _height = 26.0;
+  static const _sheetOver = 6.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
     final subscriptions = machine.subscriptions;
-    return SizedBox(
-      height: _height,
+    return Container(
+      height: _height + (sheet ? _sheetOver : 0),
+      padding: EdgeInsets.only(top: sheet ? _sheetOver : 0),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Wrap(
@@ -777,6 +816,13 @@ class _SubscriptionBlock extends StatelessWidget {
     ].nonNulls.toList();
     final plan = subscription.plan;
     final id = subscription.id;
+    final name = Text(
+      subscription.name,
+      style: const TextStyle(
+        fontSize: FontSizes.s,
+        fontWeight: FontWeight.w600,
+      ),
+    );
     return Padding(
       padding: EdgeInsets.only(top: first ? 0 : _apart),
       child: Column(
@@ -787,22 +833,27 @@ class _SubscriptionBlock extends StatelessWidget {
             child: Row(
               spacing: 8,
               children: [
-                Text(
-                  subscription.name,
-                  style: const TextStyle(
-                    fontSize: FontSizes.s,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
                 // A token's plan, which it can't say, is yours to set;
-                // Main's is its login's.
+                // Main's is its login's. The chip's ground reaches into
+                // the room before it, so that its words stand where
+                // Main's do (page 66's `.pc.gh`).
                 if (!subscription.login && id != null)
-                  _PlanChip(id: id, plan: plan, name: subscription.name)
-                else if (plan != null)
-                  Text(
-                    plan.label,
-                    style: TextStyle(fontSize: small, color: palette.ink3),
-                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8 - HeaderChip.bareInset,
+                    children: [
+                      name,
+                      _PlanChip(id: id, plan: plan, name: subscription.name),
+                    ],
+                  )
+                else ...[
+                  name,
+                  if (plan != null)
+                    Text(
+                      plan.label,
+                      style: TextStyle(fontSize: small, color: palette.ink3),
+                    ),
+                ],
                 Expanded(
                   child: Text.rich(
                     TextSpan(
@@ -838,6 +889,7 @@ class _SubscriptionBlock extends StatelessWidget {
               window: window,
               now: now,
               cause: ShareCause.itsOwn,
+              out: out != null,
               muted: out != null,
             ),
         ],
@@ -908,8 +960,10 @@ class KeptPlans extends KeptAsks<int, SubscriptionPlan> {
 }
 
 /// A token's plan on its subscription's head (subscriptions.md,
-/// *Providers*): an outlined chip, "No plan yet" while it has none, which
-/// opens Pro, Max and Ultra, its plan checked; a pick sets it on the server,
+/// *Providers*): a chip with no border, its words and its chevron, its
+/// ground showing as the pointer rests on it (design page 66), "No plan
+/// yet" while it has none, which opens Pro, Max and Ultra, its plan
+/// checked; a pick sets it on the server,
 /// which tells the machine's next reading. Your pick shows at once, and
 /// the menu checks it, until that reading comes ([keptPlansProvider]).
 class _PlanChip extends ConsumerWidget {
@@ -931,6 +985,7 @@ class _PlanChip extends ConsumerWidget {
       anchor: (context, toggle) => HeaderChip(
         label: shown?.label ?? 'No plan yet',
         outlined: true,
+        bare: true,
         small: !Popover.inSheet(context),
         onTap: toggle,
       ),

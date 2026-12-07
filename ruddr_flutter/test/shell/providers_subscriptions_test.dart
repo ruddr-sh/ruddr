@@ -84,7 +84,7 @@ void main() {
 
       testWidgets(
         'when you click Claude, '
-        "then Claude's one row reads 2 subscriptions, its week 40% left with Main back Mon 09:00, Fable's 32% left in all, and Second with 8 chats, Main with none until Mon 09:00.",
+        "then Claude's one row reads 2 subscriptions, its week 40% left and Fable's 32%, each resetting in 2d 18h as Main comes back, and Second with 8 chats, Main with none until Mon 09:00.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -95,10 +95,10 @@ void main() {
             '2 subscriptions · read 2 min ago',
             'Week',
             '40% left',
-            'Main back Mon 09:00',
+            'resets in 2d 18h',
             'Fable · week',
             '32% left',
-            'in all',
+            'resets in 2d 18h',
             'Second · 8 chats',
             'Main · none until Mon 09:00',
           ]);
@@ -192,7 +192,7 @@ void main() {
         expect(wordsOfVendor(tester, 'Claude').sublist(2, 5), [
           'Week',
           '40% left',
-          'Main back Mon 09:00',
+          'resets in 2d 18h',
         ]);
       });
     },
@@ -307,16 +307,22 @@ void main() {
       });
 
       testWidgets(
-        "when you tap the vendors' half of Home's foot, "
-        "then the sheet's week says under its bar, in all, when Main runs out at this pace (L225).",
+        "when you tap the vendors' half of Home's foot and then the week's row, "
+        "then its tip says when Main runs out at this pace (L225), then each one's reset.",
         (tester) async {
           await showPhone(tester, backend);
-
           await openProvidersSheet(tester);
+          final row = inProvidersPanel(find.text('67% left'));
+
+          await tapInProviders(tester, row);
 
           expect(
-            providersWords(tester),
-            contains('in all · at this pace, Main out Sat 19:21'),
+            tipSays(
+              row,
+              'At this pace Main runs out Sat 19:21, 3 days before it resets\n'
+              "Main's week resets Wed 06:31 · Second's Thu 14:00",
+            ),
+            findsOneWidget,
           );
         },
       );

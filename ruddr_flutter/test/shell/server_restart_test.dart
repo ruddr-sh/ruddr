@@ -286,7 +286,7 @@ void main() {
 
       testWidgets(
         "when Second's week comes back before its usage is read, the server's next reading holding no limit of it and none of its windows, and you click Claude, "
-        "then the week reads Main's 46% left in all, Second standing out of it.",
+        "then the week reads Main's 46% left in all, resetting in 2d 22h with Main's, Second standing out of it.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -306,7 +306,7 @@ void main() {
 
           expect(
             wordsOfVendor(tester, 'Claude'),
-            containsAllInOrder(['Week', '46% left', 'in all']),
+            containsAllInOrder(['Week', '46% left', 'resets in 2d 22h']),
           );
         },
       );

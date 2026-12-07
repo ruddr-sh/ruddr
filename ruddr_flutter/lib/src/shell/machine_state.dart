@@ -297,6 +297,14 @@ bool subscribes(AgentDescriptor agent) =>
 bool combines(Machine machine, AgentDescriptor agent) =>
     subscribes(agent) && machine.subscriptions.length > 1;
 
+/// Whether [agent]'s own windows ([windowsOf]), as Providers lists them
+/// uncombined, are those of a subscription that's out (design page 66):
+/// Claude's, with its one subscription out until a time.
+bool ownOut(Machine machine, AgentDescriptor agent) =>
+    subscribes(agent) &&
+    machine.subscriptions.length == 1 &&
+    machine.subscriptions.single.outUntil != null;
+
 /// The subscription new chats start on, once there are two or more
 /// (subscriptions.md, *Providers*), whose pace mark the combined bars show;
 /// none with one.
@@ -404,7 +412,7 @@ BarReading barReadingOf(Machine machine, AgentDescriptor agent) {
               own: row.own,
               length: row.length,
               left: row.left,
-              resets: row.resets,
+              resets: [for (final reset in row.resets) reset.at],
             ),
             row.kind,
             null,
@@ -453,10 +461,11 @@ List<BarWindow> _leading(List<(BarWindow, UsageWindowKind, int?)> windows) {
   ];
 }
 
-/// When what the status bar says of the vendors next changes after [now]:
-/// as one of the minutes left to a reset it may show goes down by one, of
-/// the machine's windows or of any subscription's, or to the return of one
-/// out of its week, which the combined week counts as its reset (A220).
+/// When what the status bar and Providers say of the vendors' resets next
+/// changes after [now]: as one of the minutes left to a reset either may
+/// show goes down by one, of the machine's windows or of any
+/// subscription's, or to the return of one out of its week, which the
+/// combined week counts as its reset (A220).
 DateTime? barResetChange(Machine machine, DateTime now) => _nextMinuteChange([
   for (final window in machine.remaining) window.resetsAt,
   for (final each in machine.subscriptions) ...[
@@ -475,7 +484,7 @@ List<(String, UsageWindow)> windowsOfSubscription(Subscription subscription) =>
 /// other from the left,
 /// as shares of the bar, each subscription's part its plan's week, and
 /// what's left in all, with the pace mark of the subscription new chats
-/// start on ([newChatsOn]) in its part.
+/// start on ([newChatsOn]) in its part while it has room.
 @immutable
 class CombinedWindow {
   const CombinedWindow({
@@ -487,6 +496,7 @@ class CombinedWindow {
     this.length,
     this.resets = const [],
     this.on,
+    this.onOut = false,
     this.onWindow,
     this.onFrom = 0,
     this.onShare = 0,
@@ -495,6 +505,10 @@ class CombinedWindow {
   /// The subscription new chats start on, by name, as the pace mark's tip
   /// names it; none with none.
   final String? on;
+
+  /// Whether that subscription is out, when its window keeps no pace
+  /// ([paceOf]).
+  final bool onOut;
 
   /// Its own of this window, where it read it and takes part in it: the
   /// only one whose pace mark the bar shows, as the subscriptions'
@@ -512,7 +526,7 @@ class CombinedWindow {
   /// own [paceOf] over [onShare], so that its room stops short of the mark
   /// exactly when its own bar's fill does; none where [paceOf] gives none.
   double? paceAt(DateTime now) => switch (onWindow) {
-    final window? => switch (paceOf(window, now)) {
+    final window? => switch (paceOf(window, now, out: onOut)) {
       final pace? => onFrom + pace * onShare,
       null => null,
     },
@@ -521,16 +535,40 @@ class CombinedWindow {
 
   /// What resting on its pace mark says at [now], its [paceTip] naming it.
   String? paceTipAt(DateTime now) => switch (onWindow) {
-    final window? => paceTip(window, now, who: on!),
+    final window? => paceTip(window, now, who: on!, out: onOut),
     null => null,
   };
 
-  /// What the phone's line under the bar adds at [now], its [paceLine]
-  /// naming it.
-  String? paceLineAt(DateTime now) => switch (onWindow) {
-    final window? => paceLine(window, now, who: on),
-    null => null,
-  };
+  /// Each of [resets] still to come at [now], the soonest first, as a tip
+  /// names them: the first's after [what] and "resets", as "Second's week
+  /// resets Sun 02:31", or with no [what] "Second's resets Sun 02:31", the
+  /// rest by their time alone, as "Main's Mon 12:31". The status bar's
+  /// Claude names the week's so ([combinedTip]), and Providers' words each
+  /// bar's ([resetsTipAt]).
+  List<String> resetsNamed(DateTime now, {String? what}) {
+    final coming = [
+      for (final reset in resets)
+        if (reset.at.isAfter(now)) reset,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    return [
+      for (final (index, reset) in coming.indexed)
+        index == 0
+            ? "${reset.name}'s ${what == null ? '' : '$what '}resets "
+                  '${tryLabel(reset.at, now)}'
+            : "${reset.name}'s ${tryLabel(reset.at, now)}",
+    ];
+  }
+
+  /// What resting on its words says at [now] (design page 66): each
+  /// subscription's reset ([resetsNamed]), the window named by its length
+  /// after its own name, as "Second's week resets Sun 02:31 · Main's Mon
+  /// 12:31" or "Main's 5 h resets 14:00 · Second's 16:00"; none with fewer
+  /// than two to come, its words saying it all.
+  String? resetsTipAt(DateTime now) {
+    final window = [?own, ?length].join(' ');
+    final named = resetsNamed(now, what: window.isEmpty ? name : window);
+    return named.length < 2 ? null : named.join(' · ');
+  }
 
   /// Which window, by its name ([windowNameOf]), as 5 h, Week or Fable ·
   /// week, and its kind.
@@ -550,12 +588,14 @@ class CombinedWindow {
   /// more than chats can still use; none while no subscription read it.
   final Figure left;
 
-  /// When each window it combines resets, in the subscriptions' order.
-  final List<DateTime> resets;
+  /// When each window it combines resets, in the subscriptions' order, by
+  /// its subscription's name.
+  final List<({String name, DateTime at})> resets;
 
-  /// The first of [resets] after [now], as the five hours' row says it;
-  /// none with none to come.
-  DateTime? resetAfter(DateTime now) => _firstAfter(resets, now);
+  /// The first of [resets] after [now], as its row says it; none with none
+  /// to come.
+  DateTime? resetAfter(DateTime now) =>
+      _firstAfter([for (final reset in resets) reset.at], now);
 
   @override
   bool operator ==(Object other) =>
@@ -568,6 +608,7 @@ class CombinedWindow {
       other.left.shown == left.shown &&
       listEquals(other.resets, resets) &&
       other.on == on &&
+      other.onOut == onOut &&
       other.onWindow == onWindow &&
       other.onFrom == onFrom &&
       other.onShare == onShare;
@@ -582,6 +623,7 @@ class CombinedWindow {
     left.shown,
     Object.hashAll(resets),
     on,
+    onOut,
     onWindow,
     onFrom,
     onShare,
@@ -743,9 +785,11 @@ CombinedWindow _combine(
         : _leftFigure((inAll / whole + 1e-9).floor()),
     resets: [
       for (final (index, window) in windows.indexed)
-        ?(backs[index] ?? window?.resetsAt),
+        if (backs[index] ?? window?.resetsAt case final at?)
+          (name: subscriptions[index].name, at: at),
     ],
     on: on?.name,
+    onOut: on?.outUntil != null,
     onWindow: onTakes ? windows[onIndex] : null,
     onFrom: onTakes
         ? rooms.take(onIndex).fold(0.0, (sum, room) => sum + room)
@@ -774,22 +818,13 @@ DateTime? _firstAfter(List<DateTime> times, DateTime now) {
   return first;
 }
 
-/// The subscription out of its week that comes back first, if any is out,
-/// as the combined week's row says it.
-Subscription? firstBackOf(Machine machine) {
-  Subscription? first;
-  for (final each in machine.subscriptions) {
-    final out = each.weekOutUntil;
-    if (out == null) continue;
-    if (first == null || out.isBefore(first.weekOutUntil!)) first = each;
-  }
-  return first;
-}
-
 /// Where [window]'s pace mark stands on its bar at [now] (machine/p5 A):
 /// at the share of its time still to run, from its length and its reset;
-/// none without either, or once past its reset.
-double? paceOf(UsageWindow window, DateTime now) {
+/// none without either, or once past its reset. A window has a pace only
+/// while it has something left and its subscription isn't [out] (design
+/// page 66): with nothing left, its subscription says when it's back.
+double? paceOf(UsageWindow window, DateTime now, {bool out = false}) {
+  if (out || leftOf(window).shown == 0) return null;
   final (minutes, resetsAt) = (window.minutes, window.resetsAt);
   if (minutes == null || minutes <= 0 || resetsAt == null) return null;
   final left =
@@ -816,28 +851,54 @@ DateTime? runOutOf(UsageWindow window, DateTime now) {
   return out.isBefore(resetsAt) ? out : null;
 }
 
+/// How much faster [window] could go and still last to its reset (design
+/// page 66): what's left over the time left, against what's used over the
+/// time gone, both at its reading, as [runOutOf] takes them; none with
+/// nothing used, or without its length or its reset.
+double? roomOf(UsageWindow window, DateTime now) {
+  final (minutes, resetsAt) = (window.minutes, window.resetsAt);
+  if (minutes == null || minutes <= 0 || resetsAt == null) return null;
+  final at = window.readAt ?? now;
+  final gone = at.difference(resetsAt.subtract(Duration(minutes: minutes)));
+  final left = resetsAt.difference(at);
+  final used = window.usedPercent;
+  if (gone <= Duration.zero || left <= Duration.zero || used <= 0) return null;
+  return (100 - used) / left.inMicroseconds / (used / gone.inMicroseconds);
+}
+
+/// [room] as its tip says it, before ×: one decimal under 10, as 2.4, and
+/// whole from 10, as 19.
+String roomLabel(double room) {
+  final tenths = (room * 10).round();
+  return tenths >= 100 ? '${room.round()}' : (tenths / 10).toStringAsFixed(1);
+}
+
 /// What resting on [window]'s pace mark says at [now] (machine/p5 A): when
 /// it runs out at this pace, and how long before its reset, as "At this
 /// pace it runs out Sun 05:00, 5 days before it resets"; or that it lasts
-/// past its reset. [who] names what runs out, as a subscription's name on
-/// Claude's combined bar (L225). None where it has no mark.
-String? paceTip(UsageWindow window, DateTime now, {String who = 'it'}) {
-  if (paceOf(window, now) == null) return null;
-  final out = runOutOf(window, now);
-  if (out == null) return 'At this pace $who lasts past its reset';
-  return 'At this pace $who runs out ${tryLabel(out, now)}, '
-      '${gapLabel(window.resetsAt!.difference(out))} before it resets';
-}
-
-/// What the phone's line under [window]'s bar adds at [now] when it would
-/// run out before its reset (machine.md, *Providers*), as "at this pace,
-/// out Sun 05:00", or with [who] naming what runs out, "at this pace, Main
-/// out Sun 05:00" (L225); none while it lasts, or has no mark.
-String? paceLine(UsageWindow window, DateTime now, {String? who}) {
-  if (paceOf(window, now) == null) return null;
-  final out = runOutOf(window, now);
-  if (out == null) return null;
-  return 'at this pace, ${who == null ? '' : '$who '}out ${tryLabel(out, now)}';
+/// past its reset, and how much faster it could go and still last
+/// ([roomOf]), as "At this pace it lasts past its reset, with room for 2.4×
+/// this pace" (design page 66). [who] names what runs out, as a
+/// subscription's name on Claude's combined bar (L225). None where it has
+/// no mark ([paceOf]), as while its subscription is [out].
+String? paceTip(
+  UsageWindow window,
+  DateTime now, {
+  String who = 'it',
+  bool out = false,
+}) {
+  if (paceOf(window, now, out: out) == null) return null;
+  final runsOut = runOutOf(window, now);
+  if (runsOut == null) {
+    return switch (roomOf(window, now)) {
+      final room? =>
+        'At this pace $who lasts past its reset, '
+            'with room for ${roomLabel(room)}× this pace',
+      null => 'At this pace $who lasts past its reset',
+    };
+  }
+  return 'At this pace $who runs out ${tryLabel(runsOut, now)}, '
+      '${gapLabel(window.resetsAt!.difference(runsOut))} before it resets';
 }
 
 /// [span] in its largest unit, rounded: days from a day, hours from an
@@ -987,19 +1048,10 @@ String combinedTip(
   DateTime now,
 ) {
   final week = read.lead?.left.shown;
-  final resets = [
-    for (final each in machine.subscriptions)
-      if (each.weekOutUntil ??
-              each.windows
-                  .where((window) => window.kind == UsageWindowKind.week)
-                  .firstOrNull
-                  ?.resetsAt
-          case final at? when at.isAfter(now))
-        (each.name, at),
-  ]..sort((a, b) => a.$2.compareTo(b.$2));
+  // The combined week's, as Providers' week names them.
   final whens = [
-    for (final (index, (name, at)) in resets.indexed)
-      "$name's ${index == 0 ? 'resets ' : ''}${tryLabel(at, now)}",
+    for (final row in combinedOf(machine))
+      if (row.kind == UsageWindowKind.week) ...row.resetsNamed(now),
   ];
   return [
     '${vendor.name}, ${countLabel(machine.subscriptions.length, 'subscription')}: '
@@ -1304,12 +1356,6 @@ String? resetWords(DateTime? resetsAt, DateTime now) {
   }
   return count(minutes, 'minute');
 }
-
-/// When what [resetLabel] says of any of [machine]'s windows next changes
-/// after [now]: as one's minutes left, rounded up, go down by one.
-DateTime? nextResetChange(Machine machine, DateTime now) => _nextMinuteChange([
-  for (final window in machine.remaining) window.resetsAt,
-], now);
 
 /// When what [resetLabel] says of any of [times] next changes after [now]:
 /// as the minutes left to one, rounded up, go down by one.
