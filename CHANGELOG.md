@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.228.0
+<!-- at 359d16af -->
+
+- feat: Says when each of Claude's combined bars in Providers next resets, and names each subscription's reset as the pointer rests on those words, in place of "in all" and "Second back …". <!-- 20261207140356-A238.md -->
+- feat: Says how much faster a window could go and still last to its reset as the pointer rests on its pace mark, as "with room for 2.4× this pace". <!-- 20261207140356-A238.md -->
+- fix: Stops showing a pace mark, and saying "at this pace", for a window with nothing left or of a subscription that's out, on the desktop and the phone. <!-- 20261207140356-A238.md -->
+- feat: Shows each window in the phone's Providers on one line, saying when it resets as "1d 12h", and a tap on its row shows what resting on it shows on the desktop. <!-- 20261207140356-A238.md -->
+- feat: Draws a subscription's plan chip in Providers without a border, its ground showing as the pointer rests on it. <!-- 20261207140356-A238.md -->
+- feat: Sends a page's waiting notes with ⌘+Enter from inside the page too, on a Mac, read from the key itself. <!-- 20261207142923-L356.md -->
+- feat: Raises Providers and This PC from behind the status bar at their full size, and sinks them back into it as they close, instead of growing them from its corner. <!-- 20261207143316-A240.md -->
+- fix: Presses a message's Enter again only once hc has pressed its own, so a slow send no longer gives Claude two Enters, the second of which could pick a picker's first option. <!-- 20261207151743-S365.md -->
+- fix: Spans the screen with a new chat's card on the phone, as every sheet does, where it stopped short of the right edge. <!-- 20261207152457-L357.md -->
+
 ## 0.227.1
 <!-- at 588dbd3d -->
 
