@@ -11,6 +11,7 @@ import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 
 import '../model/agents.dart';
+import '../model/answered_thread.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -432,11 +433,146 @@ class FakeBackend implements Backend {
 
   @override
   Stream<List<Chat>> watchChats() {
+    _followAnswered();
     return Stream.multi((listener) {
       listener.add(_chats);
       final changes = _changes.stream.listen(listener.add);
       listener.onCancel = changes.cancel;
     });
+  }
+
+  /// Each chat's threads where its agent answered words of yours and you
+  /// haven't read its answer (S356), as its row and its model last told
+  /// them; none for a chat with none.
+  final _answeredTold = <ChatId, List<AnsweredThread>>{};
+
+  /// Each chat whose threads where its agent answered you moved, as they
+  /// move, for the models' streams.
+  final _answeredChanged = StreamController<ChatId>.broadcast();
+
+  /// Whether the rows follow where each chat's agent answered you.
+  var _answeredFollowed = false;
+
+  /// Has the rows name where each chat's agent answered you, as the
+  /// server's do once its decisions are read (S356), and tell it again as
+  /// the pages' rows and threads move, and the decisions' (S356's
+  /// `_Answers.moved`).
+  void _followAnswered() {
+    if (_answeredFollowed) return;
+    _answeredFollowed = true;
+    _decisionChanges.stream.listen((_) => _answeredMoved());
+    _viewChanges.stream.listen((_) => _answeredMoved());
+    _pageChanges.stream.listen((_) => _answeredMoved());
+    _pageViewChanges.stream.listen((_) => _answeredMoved());
+    _answeredMoved();
+  }
+
+  /// Works out each chat's threads where its agent answered you again, and
+  /// tells the rows and the models of each chat whose moved.
+  void _answeredMoved() {
+    final (rows, moved) = _answeredOn(_chats);
+    if (moved.isEmpty) return;
+    _chats = rows;
+    _changes.add(_chats);
+    for (final chat in moved) {
+      _answeredChanged.add(chat);
+    }
+  }
+
+  /// [chats] each with its threads where its agent answered you as they
+  /// stand now, kept as told, and the chats whose moved since last told.
+  (List<Chat>, List<ChatId>) _answeredOn(List<Chat> chats) {
+    final moved = <ChatId>[];
+    final rows = [
+      for (final chat in chats)
+        switch (answeredIn(chat.id)) {
+          final now when listEquals(now, chat.answeredThreads) => chat,
+          final now => chat.copyWith(answeredThreads: now),
+        },
+    ];
+    for (final row in rows) {
+      final told = _answeredTold[row.id] ?? const <AnsweredThread>[];
+      if (listEquals(row.answeredThreads, told)) continue;
+      moved.add(row.id);
+      if (row.answeredThreads.isEmpty) {
+        _answeredTold.remove(row.id);
+      } else {
+        _answeredTold[row.id] = row.answeredThreads;
+      }
+    }
+    return (List.unmodifiable(rows), moved);
+  }
+
+  /// The threads where chat [chat]'s agent answered words of yours, and
+  /// you haven't read its answer, the newest answer first, as the server
+  /// works them out (S356): each note's on a page or a review the chat
+  /// holds, undropped, with a reply you haven't read, whose agent's latest
+  /// words there came after a note or a write of yours; and each decision
+  /// of its agent's with a reply you haven't seen, by your note or answer
+  /// before it.
+  List<AnsweredThread> answeredIn(ChatId chat) {
+    final threads = <AnsweredThread>[
+      for (final page in _pages)
+        if (page.chat == chat && !page.dropped)
+          for (final note in _pageViews[page.id]?.notes ?? const <PageNote>[])
+            if (note.unread)
+              if (note.thread
+                      .where(
+                        (entry) =>
+                            entry.kind == PageEntryKind.reply ||
+                            entry.kind == PageEntryKind.agentNote ||
+                            (entry.kind == PageEntryKind.draft && !entry.byYou),
+                      )
+                      .lastOrNull
+                  case final last?)
+                if (note.thread.any(
+                  (entry) =>
+                      entry.yours &&
+                      entryNumberOf(entry.id) < entryNumberOf(last.id),
+                ))
+                  AnsweredThread(
+                    kind: page.review ? AnsweredKind.review : AnsweredKind.page,
+                    title: page.review
+                        ? reviewLinesOf(note.path) != null
+                              ? note.path
+                              : page.topic
+                        : page.title ?? page.topic,
+                    at: last.at,
+                    note: note.id,
+                    page: page.id,
+                  ),
+      for (final decision in _decisions)
+        if (decision.chat == chat && decision.replyUnseen)
+          if (_views[decision.id]?.thread case final thread?)
+            if (thread.lastIndexWhere(
+                  (entry) => entry.kind == DecisionEntryKind.reply,
+                )
+                case final at when at >= 0)
+              AnsweredThread(
+                kind: AnsweredKind.decision,
+                title: '${decision.topic}/${decision.code}',
+                at: thread[at].at,
+                note:
+                    thread
+                        .take(at)
+                        .lastWhere(
+                          (entry) =>
+                              entry.kind == DecisionEntryKind.note ||
+                              entry.kind == DecisionEntryKind.answer,
+                          orElse: () => thread[at],
+                        )
+                        .id ??
+                    '',
+                decision: decision.id,
+              ),
+    ];
+    // The newest first; of two at once, a page's before a decision's.
+    threads.sort((a, b) {
+      final at = b.at.compareTo(a.at);
+      if (at != 0) return at;
+      return (a.page == null ? 1 : 0) - (b.page == null ? 1 : 0);
+    });
+    return List.unmodifiable(threads);
   }
 
   /// The chats as the server lists them now.
@@ -448,8 +584,18 @@ class FakeBackend implements Backend {
   /// answer.
   set chats(List<Chat> chats) {
     _endGone(chats);
-    _chats = List.unmodifiable(chats);
+    if (!_answeredFollowed) {
+      _chats = List.unmodifiable(chats);
+      _changes.add(_chats);
+      return;
+    }
+    // Each row names where its agent answered you, as it stands (S356).
+    final (rows, moved) = _answeredOn(chats);
+    _chats = rows;
     _changes.add(_chats);
+    for (final chat in moved) {
+      _answeredChanged.add(chat);
+    }
   }
 
   /// Forwards [chat]'s Allow? [item] to you with [note], or its stop when
@@ -727,6 +873,7 @@ class FakeBackend implements Backend {
       map: chatMaps[chat],
       state: _states[chat],
       threads: threadsOf(chat),
+      answered: answeredIn(chat),
       expiry: _expiries.containsKey(chat)
           ? HistoryExpiry(_expiries[chat])
           : null,
@@ -777,6 +924,7 @@ class FakeBackend implements Backend {
   ) {
     modelWatches++;
     viewsTold.add(view);
+    _followAnswered();
     var listed = <ChatId>[];
     // The decisions and pages each chat's model was told as they stood.
     final told =
@@ -966,6 +1114,12 @@ class FakeBackend implements Backend {
       _threadsChanged.stream.listen((chat) {
         if (tells(chat)) {
           listener.add(ChatThreadsChanged(chat, threadsOf(chat)));
+        }
+      }),
+      // Where its agent answered you (S356), whole.
+      _answeredChanged.stream.listen((chat) {
+        if (tells(chat)) {
+          listener.add(ChatAnsweredChanged(chat, answeredIn(chat)));
         }
       }),
     ];

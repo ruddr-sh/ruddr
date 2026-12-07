@@ -916,8 +916,18 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// decisions on the page*). With [keepList], picked from the chat's list
   /// the panel shows, or passed on from a decision picked there, it goes
   /// back to that list; else it forgets the list, and goes back to where it
-  /// was opened ([decisionsBackOf]; L175).
-  void open(DecisionId decision, {bool keepList = false}) {
+  /// was opened ([decisionsBackOf]; L175). [atThread], it brings its
+  /// thread's newest reply into sight, as a chip of a chat's answers does
+  /// (A236): expanded, its thread's column opens, and docked, its view goes
+  /// to its foot ([footAsksProvider]).
+  void open(
+    DecisionId decision, {
+    bool keepList = false,
+    bool atThread = false,
+  }) {
+    if (atThread) {
+      ref.read(footAsksProvider.notifier).ask(decisionThread(decision));
+    }
     final row = ref
         .read(decisionsProvider)
         .value
@@ -938,7 +948,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     _panel = SidePanel(
       decision: decision,
       expanded: state.expanded,
-      thread: state.thread,
+      thread: atThread || state.thread,
       seenAtOpen: decision == state.decision
           ? state.seenAtOpen
           : row?.seenVersion,
@@ -2781,6 +2791,56 @@ class PassedOn {
   final bool onPage;
   final bool withNotes;
 }
+
+/// The asks to bring a thread's newest reply into sight that wait for a
+/// view of it, as a chip of a chat's answers makes them (A236; threads.md,
+/// *A reply to your note says where it is*): each by the thread it names
+/// ([decisionThread], [noteThread]), with its number. The first view of
+/// that thread to stand, or one standing already, takes its view to its
+/// foot, as To the latest does, and serves it ([FootAsks.served]): one that
+/// opens later opens as it always does.
+final footAsksProvider = NotifierProvider<FootAsks, Map<Object, int>>(
+  FootAsks.new,
+);
+
+/// What [footAsksProvider] knows decision [id]'s thread by.
+Object decisionThread(DecisionId id) => ('decision', id);
+
+/// What [footAsksProvider] knows the thread of note [note] of page [page]
+/// by, a review's too.
+Object noteThread(PageId page, String note) => ('note', page, note);
+
+/// Makes and serves the asks to bring a thread's newest reply into sight
+/// ([footAsksProvider]).
+class FootAsks extends Notifier<Map<Object, int>> {
+  /// How many asks it took, which numbers each.
+  var _asked = 0;
+
+  @override
+  Map<Object, int> build() => const {};
+
+  /// Asks the views of [thread] to bring its newest reply into sight.
+  void ask(Object thread) => state = {...state, thread: ++_asked};
+
+  /// A view of [thread] took its view to its foot for ask [asked]: it waits
+  /// no more, unless another came since.
+  void served(Object thread, int asked) {
+    if (state[thread] != asked) return;
+    state = {...state}..remove(thread);
+  }
+}
+
+/// The ask that waits to bring [thread]'s newest reply into sight
+/// ([footAsksProvider]), for a view of it to take as its thread's
+/// `toFoot`, and what it tells once it did, which serves it.
+({int? toFoot, ValueChanged<int> onToFoot}) footAskOf(
+  WidgetRef ref,
+  Object thread,
+) => (
+  toFoot: ref.watch(footAsksProvider.select((asks) => asks[thread])),
+  onToFoot: (asked) =>
+      ref.read(footAsksProvider.notifier).served(thread, asked),
+);
 
 /// What the side panel last passed on from, as you answered ([PassedOn]);
 /// null before it did.

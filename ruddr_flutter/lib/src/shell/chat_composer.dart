@@ -172,12 +172,15 @@ class ChatComposer extends ConsumerWidget {
 
 /// The parts [ComposerUnder] lays out: what the composer writes to, above
 /// it, the chat's thread or its agent's terminal; the composer, with what
-/// stands with it at the foot; and what's staged on its top edge.
-enum ComposerPart { above, composer, staged }
+/// stands with it at the foot; what stands over the composer, taking its
+/// room from what's above, as where its agent answered you does; and
+/// what's staged on its top edge.
+enum ComposerPart { above, composer, over, staged }
 
 /// The composer on its place's foot, as tall as it needs up to all the
-/// room, what's above in what it leaves, and what's staged standing on the
-/// composer's top edge, over the foot of what's above.
+/// room, what stands over it on its top, what's above in what they leave,
+/// and what's staged standing on the composer's top edge, over the foot of
+/// what's above.
 class ComposerUnder extends MultiChildLayoutDelegate {
   @override
   void performLayout(Size size) {
@@ -189,24 +192,38 @@ class ComposerUnder extends MultiChildLayoutDelegate {
         maxHeight: size.height,
       ),
     );
-    final above = math.max(0.0, size.height - composer.height);
+    final room = math.max(0.0, size.height - composer.height);
+    final over = hasChild(ComposerPart.over)
+        ? layoutChild(
+            ComposerPart.over,
+            BoxConstraints(
+              minWidth: size.width,
+              maxWidth: size.width,
+              maxHeight: room,
+            ),
+          )
+        : Size.zero;
+    final above = math.max(0.0, room - over.height);
     layoutChild(
       ComposerPart.above,
       BoxConstraints.tight(Size(size.width, above)),
     );
-    positionChild(ComposerPart.composer, Offset(0, above));
+    if (hasChild(ComposerPart.over)) {
+      positionChild(ComposerPart.over, Offset(0, above));
+    }
+    positionChild(ComposerPart.composer, Offset(0, room));
     if (hasChild(ComposerPart.staged)) {
       final staged = layoutChild(
         ComposerPart.staged,
         BoxConstraints(
           minWidth: size.width,
           maxWidth: size.width,
-          maxHeight: above,
+          maxHeight: room,
         ),
       );
       positionChild(
         ComposerPart.staged,
-        Offset(0, above - staged.height + StagedTab.under),
+        Offset(0, room - staged.height + StagedTab.under),
       );
     }
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'answered_thread.dart';
 import 'chat_thread.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
@@ -762,6 +763,7 @@ class Chat {
     this.takesRole,
     this.pickStep,
     this.newsThread,
+    this.answeredThreads = const [],
     this.archivedAt,
     this.comingIn,
     this.hasArtifacts = false,
@@ -1061,6 +1063,13 @@ class Chat {
   /// started; null for none.
   final ChatThread? newsThread;
 
+  /// The threads where its agent answered words of yours, and you haven't
+  /// read its answer (S356; threads.md, *A reply to your note says where it
+  /// is*): a note's on its review or one of its pages, or a decision's, the
+  /// newest answer first. Its row's line names the newest until you read
+  /// it, as [newsThread]'s kin. None from a server before it.
+  final List<AnsweredThread> answeredThreads;
+
   /// When you archived it (S101; agents.md, *Archived chats wait at the
   /// list's foot*): its agent paused, and the chat at the list's foot until
   /// Reopen; null for every chat not archived.
@@ -1298,6 +1307,7 @@ class Chat {
     Object? takesRole = _same,
     Object? pickStep = _same,
     Object? newsThread = _same,
+    List<AnsweredThread>? answeredThreads,
     Object? archivedAt = _same,
     Object? comingIn = _same,
     List<Member>? members,
@@ -1375,6 +1385,7 @@ class Chat {
     newsThread: identical(newsThread, _same)
         ? this.newsThread
         : newsThread as ChatThread?,
+    answeredThreads: answeredThreads ?? this.answeredThreads,
     archivedAt: identical(archivedAt, _same)
         ? this.archivedAt
         : archivedAt as DateTime?,
@@ -1444,6 +1455,7 @@ class Chat {
     takesRole: takesRole,
     pickStep: pickStep,
     newsThread: newsThread,
+    answeredThreads: answeredThreads,
     archivedAt: archivedAt,
     comingIn: comingIn,
     hasArtifacts: hasArtifacts,

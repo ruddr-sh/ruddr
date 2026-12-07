@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
+import '../model/answered_thread.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/found.dart';
@@ -26,6 +27,7 @@ import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import 'answered_bar.dart' show answeredNameOf;
 import 'attention.dart';
 import 'bring_in.dart';
 import 'chat_avatar.dart';
@@ -631,7 +633,10 @@ class ProjectGroupName extends HookConsumerWidget {
 /// waits for (A165), else why its turn ended short and when Ruddr tries
 /// again, while it resumes it (S146), else which thread
 /// has news for you until you read it (threads.md, *The list's dot*; the
-/// coordinator's p5) while that news is newer than its latest message (L187), else
+/// coordinator's p5), or where its agent answered your note, by
+/// [answeredName], until you read it (S356; threads.md, *A reply to your
+/// note says where it is*), the newer of the two, while it is newer than
+/// its latest message (L187), else
 /// the command its agent left running in the background as it rests,
 /// since when it runs at [now], unless the row is [dotted]
 /// (chat-list/p2 A), else its latest message, as its bubble reads it
@@ -647,6 +652,7 @@ Widget latestOf(
   ChatNames chats = ChatNames.none,
   bool dotted = false,
   DateTime? now,
+  String? answeredName,
 }) => switch (chat) {
   // Where it came from, by its agent's name where that names it (A147).
   Chat(:final comingIn?) => Text(
@@ -686,6 +692,15 @@ Widget latestOf(
   Chat(state: AgentState.idle, interrupted: final interruption?, :final kind)
       when !interruption.waitsForYou =>
     InterruptionText(interruption: interruption, kind: kind, style: style),
+  Chat(answeredThreads: [final answered, ...], :final memberName)
+      when _answerIsNewest(answered, chat) =>
+    Text(
+      '${answered.kind.label} · ${answeredName ?? answered.title}: '
+      '${memberName ?? 'coordinator'} replied',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    ),
   Chat(:final newsThread?, :final memberName)
       when _threadIsNewest(newsThread, chat.latestWrittenAt) =>
     Text(
@@ -730,6 +745,20 @@ bool _threadIsNewest(ChatThread thread, DateTime? latest) =>
     switch ((thread.agentAt, latest)) {
       (final news?, final latest?) => news.isAfter(latest),
       _ => true,
+    };
+
+/// Whether [answered], the newest answer to a note of yours (S356), came
+/// after [chat]'s latest message and after its thread's news, by the rule
+/// a thread's news keeps (L187): a message or a thread's reply after it
+/// takes the line.
+bool _answerIsNewest(AnsweredThread answered, Chat chat) =>
+    switch (chat.latestWrittenAt) {
+      final latest? => answered.at.isAfter(latest),
+      null => true,
+    } &&
+    switch (chat.newsThread?.agentAt) {
+      final news? => answered.at.isAfter(news),
+      null => chat.newsThread == null,
     };
 
 /// The selected row's ground, drawn under it.
@@ -1298,6 +1327,15 @@ class ChatRow extends HookConsumerWidget {
                                       chats: named,
                                       dotted: mark != null,
                                       now: now,
+                                      answeredName: switch (chat
+                                          .answeredThreads
+                                          .firstOrNull) {
+                                        final answered? => answeredNameOf(
+                                          ref,
+                                          answered,
+                                        ),
+                                        null => null,
+                                      },
                                     ),
                                   },
                                 ),

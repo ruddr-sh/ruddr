@@ -1214,8 +1214,12 @@ class _NoteBody extends HookConsumerWidget {
     final draft = drafts ? _draftIn(note) : null;
     // A closed review's drafts stand, and it drafts no more (S291).
     final drafting = drafts && !_closedReview(ref, page);
+    // A chip of a chat's answers brings its newest reply into sight (A236).
+    final ask = footAskOf(ref, noteThread(page, note.id));
     return ThreadCardBody(
       padding: ThreadCardBody.notePadding,
+      toFoot: ask.toFoot,
+      onToFoot: ask.onToFoot,
       head: _NoteHead(page: page, note: note),
       onHead: onHead,
       before: [?_quoteOf(ref, page, ReviewThread.ofNote(note))],

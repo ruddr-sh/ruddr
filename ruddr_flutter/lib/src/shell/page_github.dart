@@ -331,6 +331,7 @@ class GitHubThreadCard extends HookConsumerWidget {
       active: active,
       seesAll: note == null || note.unreadReplies.every(seen.contains),
     );
+    final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
     return MarginThreadCard(
       label: gitHubThreadLabelOf(thread),
       look: look,
@@ -339,6 +340,10 @@ class GitHubThreadCard extends HookConsumerWidget {
       line: const SizedBox.shrink(),
       body: ThreadCardBody(
         padding: ThreadCardBody.notePadding,
+        // A chip of a chat's answers brings its newest reply into sight
+        // (A236).
+        toFoot: ask?.toFoot,
+        onToFoot: ask?.onToFoot,
         head: _GitHubHead(page: page, thread: thread),
         onHead: onHead,
         whole: whole,
@@ -845,6 +850,7 @@ class SheetGitHubThread extends HookConsumerWidget {
     final panel = ref.read(sidePanelProvider.notifier);
     final note = thread.note;
     final unread = _useReplies(ref, page, note, shows: true, active: active);
+    final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
     final open = reviewThreadOpen(thread);
     // The open threads as the list has them, which ‹ and › step through,
     // your notes among them, as a note's sheet does ([SheetThread]).
@@ -881,6 +887,10 @@ class SheetGitHubThread extends HookConsumerWidget {
         Flexible(
           child: FollowsFoot(
             entries: entries.length,
+            // A chip of a chat's answers brings its newest reply into sight
+            // (A236).
+            toFoot: ask?.toFoot,
+            onToFoot: ask?.onToFoot,
             calls: {
               for (final comment in thread.github!.comments)
                 ('github', comment.id),

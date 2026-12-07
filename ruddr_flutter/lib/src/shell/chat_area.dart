@@ -26,6 +26,7 @@ import '../widgets/whole_pixels.dart';
 import 'agent_card.dart';
 import 'bring_in.dart';
 import 'bring_in_view.dart';
+import 'answered_bar.dart';
 import 'chat_composer.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
@@ -1077,6 +1078,19 @@ class ChatBody extends ConsumerWidget {
         draft == null && !archived && !fullStateIn(context, ref, chat.id)
         ? StagedTab(chat: chat.id)
         : null;
+    // Where its agent answered you stands over the box with it, the
+    // thread giving it its room (review-threads/p2 B).
+    final answered = tab == null ? null : AnsweredBar(chat: chat.id);
+    // Dimmed in its preview with the composer, and taking nothing.
+    Widget quiet(Widget part) => IgnorePointer(
+      ignoring: inert,
+      child: StateFade(
+        on: inert,
+        builder: (context, t, drawn) =>
+            Opacity(opacity: lerpDouble(1, PendingDim.dim, t)!, child: drawn),
+        child: part,
+      ),
+    );
     return SeesChat(
       chat: draft == null ? chat.id : draft.started,
       child: CustomMultiChildLayout(
@@ -1099,23 +1113,10 @@ class ChatBody extends ConsumerWidget {
               ),
             ),
           ),
+          if (answered != null)
+            LayoutId(id: ComposerPart.over, child: quiet(answered)),
           LayoutId(id: ComposerPart.above, child: thread),
-          if (tab != null)
-            LayoutId(
-              id: ComposerPart.staged,
-              // Dimmed in its preview with the composer, and taking nothing.
-              child: IgnorePointer(
-                ignoring: inert,
-                child: StateFade(
-                  on: inert,
-                  builder: (context, t, drawn) => Opacity(
-                    opacity: lerpDouble(1, PendingDim.dim, t)!,
-                    child: drawn,
-                  ),
-                  child: tab,
-                ),
-              ),
-            ),
+          if (tab != null) LayoutId(id: ComposerPart.staged, child: quiet(tab)),
         ],
       ),
     );

@@ -378,6 +378,8 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _change(chat, (model) => model.copyWith(state: changed));
       case ChatThreadsChanged(:final chat, :final threads):
         _change(chat, (model) => model.copyWith(threads: threads));
+      case ChatAnsweredChanged(:final chat, :final answered):
+        _change(chat, (model) => model.copyWith(answered: answered));
       case ChatCaughtUp(:final chat, :final caughtUp):
         _change(chat, (model) => model.copyWith(caughtUp: caughtUp));
       case ChatModelsDropped():

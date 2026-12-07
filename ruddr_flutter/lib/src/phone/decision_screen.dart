@@ -418,6 +418,14 @@ class _Pages extends HookConsumerWidget {
       }
     }
 
+    // Asked to bring its thread's newest reply into sight (A236), it goes
+    // to the question's page, whose foot its thread holds.
+    ref.listen(
+      footAsksProvider.select((asks) => asks[decisionThread(decision.id)]),
+      (_, asked) {
+        if (asked != null) go(0);
+      },
+    );
     final at = page.value.clamp(0, options.length);
     final settled = ref.watch(
       decisionsProvider.select(
@@ -546,11 +554,15 @@ class _QuestionPage extends HookConsumerWidget {
     );
     final passed = ref.watch(passedOnProvider);
     final agent = ref.watch(agentNameProvider(decision.chat));
+    final ask = footAskOf(ref, decisionThread(decision.id));
     // At its foot, its thread's, which stands well clear of its box (L94),
-    // it follows what comes in (L69).
+    // it follows what comes in (L69), and goes there as you ask its newest
+    // reply into sight (A236).
     return FollowsFoot(
       entries: view.thread.length,
       calls: callsIn(view),
+      toFoot: ask.toFoot,
+      onToFoot: ask.onToFoot,
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1414,28 +1426,34 @@ class AnswerSheet extends HookConsumerWidget {
 /// A settled or built decision on the phone (the decisions page's phone,
 /// Answered): how it was settled, its question, and its thread, where its
 /// agent's reply comes under your answer.
-class _Answered extends StatelessWidget {
+class _Answered extends ConsumerWidget {
   const _Answered({super.key, required this.decision, required this.view});
 
   final Decision decision;
   final DecisionView view;
 
-  // At its foot, its thread's, it follows what comes in (L69).
+  // At its foot, its thread's, it follows what comes in (L69), and goes
+  // there as you ask its newest reply into sight (A236).
   @override
-  Widget build(BuildContext context) => FollowsFoot(
-    entries: view.thread.length,
-    calls: callsIn(view),
-    padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
-      children: [
-        _SettledBand(decision: decision, view: view),
-        _Question(view.question),
-        DecisionThread(decision: decision, view: view, write: false),
-      ],
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ask = footAskOf(ref, decisionThread(decision.id));
+    return FollowsFoot(
+      entries: view.thread.length,
+      calls: callsIn(view),
+      toFoot: ask.toFoot,
+      onToFoot: ask.onToFoot,
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          _SettledBand(decision: decision, view: view),
+          _Question(view.question),
+          DecisionThread(decision: decision, view: view, write: false),
+        ],
+      ),
+    );
+  }
 }
 
 /// How a decision was settled (the decisions page's `.dband`, on the phone):

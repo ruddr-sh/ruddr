@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/agents.dart';
+import '../model/answered_thread.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -231,6 +232,9 @@ Chat chatOf(
       final thread? => chatThreadOf(thread),
       null => null,
     },
+    // The threads where its agent answered you, the newest first, which
+    // its line names until you read it (S356).
+    answeredThreads: answeredThreadsOf(row.answeredThreads),
     // The subscription its process runs on, the one picked for it to move
     // to at its next rest, and its pin, for its card (S221;
     // subscriptions.md, *Pin a subscription*).
@@ -295,6 +299,42 @@ LimitWait? limitWaitOf(wire.LimitWait? wait) => switch (wait) {
   wire.LimitWait.room => LimitWait.room,
   wire.LimitWait.unknown || null => null,
 };
+
+/// [threads], where a chat's agent answered words of yours and you haven't
+/// read its answer (S356), as the window holds them, the newest answer
+/// first: a kind this app doesn't know is left out, and so is one with no
+/// row of the kind it names.
+List<AnsweredThread> answeredThreadsOf(List<wire.AnsweredThread>? threads) =>
+    List.unmodifiable([
+      for (final thread in threads ?? const <wire.AnsweredThread>[])
+        if (switch (thread) {
+              wire.AnsweredThread(
+                kind: wire.AnsweredThreadKind.review,
+                pageId: final page?,
+              ) =>
+                (AnsweredKind.review, PageId(page), null),
+              wire.AnsweredThread(
+                kind: wire.AnsweredThreadKind.page,
+                pageId: final page?,
+              ) =>
+                (AnsweredKind.page, PageId(page), null),
+              wire.AnsweredThread(
+                kind: wire.AnsweredThreadKind.decision,
+                decisionId: final decision?,
+              ) =>
+                (AnsweredKind.decision, null, DecisionId(decision)),
+              _ => null,
+            }
+            case (final kind, final page, final decision))
+          AnsweredThread(
+            kind: kind,
+            title: thread.title,
+            at: thread.at,
+            note: thread.note,
+            page: page,
+            decision: decision,
+          ),
+    ]);
 
 /// [thread] as the window holds a chat's thread (S94): where it stands, as
 /// the server reads it from its row each time it sends it.
@@ -2715,6 +2755,7 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
   threads: List.unmodifiable([
     for (final thread in model.threads) chatThreadOf(thread),
   ]),
+  answered: answeredThreadsOf(model.answeredThreads),
   expiry: HistoryExpiry(model.historyExpiresAt),
   fillKey: model.turn.fillKey,
   caughtUp: model.caughtUp ?? true,

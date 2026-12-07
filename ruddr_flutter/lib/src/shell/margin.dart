@@ -1572,7 +1572,9 @@ class MarginThreadCard extends StatelessWidget {
 /// view tells [onAway] whether it stands away from its foot, where that
 /// keeps its place. Its entries open at their foot, or with [opensAtFoot]
 /// off at their top, as a new thread's card shows the message it starts
-/// from (L288).
+/// from (L288); an ask that waits to bring its newest reply into sight,
+/// [toFoot], takes them to their foot, served through [onToFoot] (A236;
+/// [FollowsFoot.toFoot]).
 class ThreadCardBody extends StatelessWidget {
   const ThreadCardBody({
     super.key,
@@ -1594,6 +1596,8 @@ class ThreadCardBody extends StatelessWidget {
     this.foot,
     this.padding = threadPadding,
     this.opensAtFoot = true,
+    this.toFoot,
+    this.onToFoot,
     this.openRoom = .5,
   });
 
@@ -1630,6 +1634,8 @@ class ThreadCardBody extends StatelessWidget {
   final EdgeInsets padding;
 
   final bool opensAtFoot;
+  final int? toFoot;
+  final ValueChanged<int>? onToFoot;
   final double openRoom;
 
   /// A chat's thread's card's (page 11's `.tc`).
@@ -1679,6 +1685,8 @@ class ThreadCardBody extends StatelessWidget {
                   before.length + entries.length + after.length + live.length,
               calls: calls,
               opensAtFoot: opensAtFoot,
+              toFoot: toFoot,
+              onToFoot: onToFoot,
               onAway: onAway,
               padding: EdgeInsets.fromLTRB(left, gap, right, gap),
               // It rests on its newest entry as the chat does, so that what

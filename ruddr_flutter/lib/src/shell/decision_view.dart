@@ -191,6 +191,11 @@ class DecisionPane extends HookConsumerWidget {
       ).select((field) => (picked: field.picked, repicked: field.repicked)),
     );
     final going = ref.watch(answersGoingProvider.select((going) => going[id]));
+    // Asked to bring its thread's newest reply into sight (A236), its
+    // thread goes to its foot, the decision's docked.
+    final ask = readOnly
+        ? (toFoot: null, onToFoot: null)
+        : footAskOf(ref, decisionThread(id));
     // Its options take a pick while it is open, until your answer locks
     // them, and a check has none. Your answer that waits with its page's
     // notes leaves them yours, showing as their picks: another pick
@@ -413,6 +418,8 @@ class DecisionPane extends HookConsumerWidget {
                                 room: room.maxWidth,
                                 entries: view.thread.length,
                                 calls: callsIn(view),
+                                toFoot: ask.toFoot,
+                                onToFoot: ask.onToFoot,
                                 child: thread,
                               )
                             : null,
@@ -441,6 +448,8 @@ class DecisionPane extends HookConsumerWidget {
               FollowsFoot(
                 entries: view.thread.length,
                 calls: callsIn(view),
+                toFoot: ask.toFoot,
+                onToFoot: ask.onToFoot,
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
                   // As the decision settles, its band opens in over
@@ -538,6 +547,8 @@ class _ThreadColumn extends StatelessWidget {
     required this.room,
     required this.entries,
     required this.calls,
+    required this.toFoot,
+    required this.onToFoot,
     required this.child,
   });
 
@@ -549,6 +560,11 @@ class _ThreadColumn extends StatelessWidget {
 
   /// Those of them that call you ([FollowsFoot.calls]).
   final Set<Object> calls;
+
+  /// The ask that waits to bring its newest reply into sight, and what
+  /// serves it ([FollowsFoot.toFoot]).
+  final int? toFoot;
+  final ValueChanged<int>? onToFoot;
 
   final Widget child;
 
@@ -569,6 +585,8 @@ class _ThreadColumn extends StatelessWidget {
       child: FollowsFoot(
         entries: entries,
         calls: calls,
+        toFoot: toFoot,
+        onToFoot: onToFoot,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
         child: child,
       ),

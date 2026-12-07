@@ -628,6 +628,7 @@ class SheetThread extends HookConsumerWidget {
     final notes = view?.notes ?? const <PageNote>[];
     final found = notes.where((each) => each.id == note).firstOrNull;
     final unread = _useReplies(ref, page, found, shows: true, active: active);
+    final ask = footAskOf(ref, noteThread(page, note));
     // The open threads as the list has them, which ‹ and › step through, a
     // PR's review's on GitHub among them (A197).
     final open = [for (final each in sheetThreadsOf(ref, page).open) each];
@@ -654,10 +655,13 @@ class SheetThread extends HookConsumerWidget {
         const SizedBox(height: _sheetGap),
         if (found != null) ...[
           Flexible(
-            // At its foot, it follows what comes in (L69).
+            // At its foot, it follows what comes in (L69), and a chip of a
+            // chat's answers brings its newest reply into sight (A236).
             child: FollowsFoot(
               entries: found.thread.length,
               calls: _callsIn(found),
+              toFoot: ask.toFoot,
+              onToFoot: ask.onToFoot,
               padding: const EdgeInsets.fromLTRB(
                 _onSheetSide,
                 _onSheetTop,

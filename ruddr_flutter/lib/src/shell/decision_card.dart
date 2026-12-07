@@ -34,11 +34,21 @@ import 'time.dart';
 /// Opens decision [id] from its chat, as its card's Open decision does: on
 /// its own screen over the chat on the phone (decisions-app.md, A39's
 /// answers), or a page's question its page full screen (L56), and in the
-/// side panel on the desktop.
-void openDecisionFromChat(BuildContext context, WidgetRef ref, DecisionId id) =>
-    FormFactor.of(context) == FormFactor.phone
-    ? openOnPhone(ref, id)
-    : ref.read(sidePanelProvider.notifier).open(id);
+/// side panel on the desktop. [atThread], it brings its thread's newest
+/// reply into sight, wherever it shows already, as a chip of the chat's
+/// answers does (A236; [SidePanels.open]).
+void openDecisionFromChat(
+  BuildContext context,
+  WidgetRef ref,
+  DecisionId id, {
+  bool atThread = false,
+}) {
+  if (FormFactor.of(context) != FormFactor.phone) {
+    return ref.read(sidePanelProvider.notifier).open(id, atThread: atThread);
+  }
+  if (atThread) ref.read(footAsksProvider.notifier).ask(decisionThread(id));
+  openOnPhone(ref, id);
+}
 
 /// Whether decision [DecisionId] is a page's question, which gets no card in
 /// its chat: the page's card stands for it (round 2 of design page 2, rnext

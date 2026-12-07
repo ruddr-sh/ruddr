@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'answered_thread.dart';
 import 'chat.dart';
 import 'chat_map.dart';
 import 'chat_thread.dart';
@@ -24,6 +25,7 @@ class ChatModel {
     this.map,
     this.state,
     this.threads = const [],
+    this.answered = const [],
     this.expiry,
     this.fillKey,
     this.caughtUp = true,
@@ -61,6 +63,11 @@ class ChatModel {
   /// Its threads, in the order they were started (S94).
   final List<ChatThread> threads;
 
+  /// The threads where its agent answered words of yours, and you haven't
+  /// read its answer (S356; threads.md, *A reply to your note says where it
+  /// is*), the newest answer first: the bar over its box names each.
+  final List<AnsweredThread> answered;
+
   /// When Claude starts deleting its history; null until the server says.
   final HistoryExpiry? expiry;
 
@@ -88,6 +95,7 @@ class ChatModel {
     ChatMap? map,
     StateView? state,
     List<ChatThread>? threads,
+    List<AnsweredThread>? answered,
     HistoryExpiry? expiry,
     bool? caughtUp,
   }) => ChatModel(
@@ -99,6 +107,7 @@ class ChatModel {
     map: map ?? this.map,
     state: state ?? this.state,
     threads: threads ?? this.threads,
+    answered: answered ?? this.answered,
     expiry: expiry ?? this.expiry,
     fillKey: fillKey,
     caughtUp: caughtUp ?? this.caughtUp,
@@ -116,6 +125,7 @@ class ChatModel {
     map: map,
     state: state,
     threads: threads,
+    answered: answered,
     expiry: expiry,
     fillKey: fillKey,
     caughtUp: caughtUp,
@@ -336,6 +346,16 @@ final class ChatThreadsChanged extends ChatModelChange {
 
   final ChatId chat;
   final List<ChatThread> threads;
+}
+
+/// The threads where a chat's agent answered words of yours, and you
+/// haven't read its answer, changed (S356; [ChatModel.answered]): all of
+/// them, the newest answer first.
+final class ChatAnsweredChanged extends ChatModelChange {
+  const ChatAnsweredChanged(this.chat, this.answered);
+
+  final ChatId chat;
+  final List<AnsweredThread> answered;
 }
 
 /// Whether the server is caught up with a chat changed (S301;

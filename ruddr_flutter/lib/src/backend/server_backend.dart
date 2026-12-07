@@ -672,6 +672,14 @@ final class ServerBackend implements Backend {
             ]),
           ),
         ];
+      // The threads where its agent answered you (S356), whole.
+      case wire.ChatModelEventKind.answered when chat != null:
+        return [
+          ChatAnsweredChanged(
+            ChatId(chat),
+            answeredThreadsOf(event.answeredThreads),
+          ),
+        ];
       case wire.ChatModelEventKind.caughtUp when chat != null:
         return [
           if (event.caughtUp case final caughtUp?)

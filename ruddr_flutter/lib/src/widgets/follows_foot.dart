@@ -49,6 +49,8 @@ class FollowsFoot extends StatefulWidget {
     this.calls = const {},
     this.padding,
     this.opensAtFoot = false,
+    this.toFoot,
+    this.onToFoot,
     this.onAway,
     required this.child,
   });
@@ -70,6 +72,14 @@ class FollowsFoot extends StatefulWidget {
   /// than at its top. In a phone's sheet that pulls up, it opens at its top.
   final bool opensAtFoot;
 
+  /// An ask that it bring its newest entry into sight, by its number, as a
+  /// chip of a chat's answers makes it of a thread (A236): once laid out,
+  /// it takes the view to its foot, as To the latest does, a sheet's too,
+  /// which otherwise opens at its top, and tells [onToFoot] it did. One it
+  /// opens with opens its own scroll there. Null for none.
+  final int? toFoot;
+  final ValueChanged<int>? onToFoot;
+
   /// Told whether the view stands away from its foot, each time that
   /// changes, so that what stands at the foot keeps its place while you
   /// read above it, as the line of what a thread's agent does now does
@@ -89,7 +99,15 @@ class _FollowsFootState extends State<FollowsFoot> {
 
   /// Its own scroll, which opens at its foot as it does; a sheet's
   /// [_scroll] in its place there.
-  late final _own = WheelGlideController(opensAtEnd: widget.opensAtFoot);
+  late final _own = WheelGlideController(
+    opensAtEnd: widget.opensAtFoot || widget.toFoot != null,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.toFoot case final asked?) _toFootOnceLaidOut(asked);
+  }
 
   /// Whether the view has stood at its foot; whether it stands away from
   /// it, and has left it, standing there before; those of its entries
@@ -136,6 +154,19 @@ class _FollowsFootState extends State<FollowsFoot> {
   void didUpdateWidget(FollowsFoot oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.entries != oldWidget.entries) _cameIn = true;
+    if (widget.toFoot case final asked? when asked != oldWidget.toFoot) {
+      _toFootOnceLaidOut(asked);
+    }
+  }
+
+  /// Takes the view to its foot for ask [asked], once what it holds now is
+  /// laid out, and serves it.
+  void _toFootOnceLaidOut(int asked) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onToFoot?.call(asked);
+      unawaited(_toTheLatest());
+    });
   }
 
   @override
