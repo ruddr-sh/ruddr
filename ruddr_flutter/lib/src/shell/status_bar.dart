@@ -43,8 +43,9 @@ import 'window_keys.dart' show Keys;
 /// why in its tip, and ↻ after Disk starts them again (S270). A new reading changes the figures where
 /// they are, with no motion (motion.md, *Nothing else moves*). A vendor's
 /// figure opens Providers over the bar's left end, and the machine's open
-/// Machine over its right (machine.md, *Two panels*), above it, the figure
-/// whose panel shows lit. Once no agent keeps a window on the bar, each
+/// Machine over its right (machine.md, *Two panels*), above it, each rising
+/// from behind the bar's top edge and sinking back into it (panels/p1 A),
+/// the figure whose panel shows lit. Once no agent keeps a window on the bar, each
 /// gone, Providers' own button stands in their place, its icon alone with
 /// its tip, so that its eyes can put one back.
 ///
@@ -110,6 +111,7 @@ class StatusBar extends HookConsumerWidget {
     final vendorsEnd = Popover(
       over: true,
       overLeft: true,
+      rises: true,
       onOpen: (open) {
         if (!open) providersFrom.value = null;
       },
@@ -180,6 +182,7 @@ class StatusBar extends HookConsumerWidget {
     };
     final machineEnd = Popover(
       over: true,
+      rises: true,
       onOpen: (open) => machineOpen.value = open,
       anchor: (context, toggle) => Row(
         mainAxisSize: MainAxisSize.min,

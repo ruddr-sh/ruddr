@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -531,107 +532,228 @@ void main() {
     });
 
     testWidgets(
-      'when you click CPU, '
-      'then the Machine panel grows from its bottom right corner over the bar within the motion limit.',
+      'when you click Claude, '
+      "then from the first frame Providers stands at its full size under the bar's top edge, below where it comes to rest over the bar.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        // A popover laid out from its control reads it again in each frame,
-        // which the tester counts as motion: its end is read past the
-        // limit.
-        await tester.tap(onBar(findGlyph(Glyphs.cpu)));
+        await tester.tap(onBar(findGlyph(claudeMark)));
         await tester.pump();
-        await tester.pump(midMotion);
-        final growing = tester.getRect(machinePanel);
-        await tester.pump(motionLimit - midMotion);
-        final atLimit = tester.getRect(machinePanel);
+        final first = tester.getRect(providersPanel);
+        // A popover laid out from its control reads it again in each frame,
+        // which the tester counts as motion: its rest is read past the
+        // limit.
         await tester.pump(motionLimit);
-        final grown = tester.getRect(machinePanel);
+        final rest = tester.getRect(providersPanel);
 
-        expect(growing.width, inExclusiveRange(0, grown.width));
-        expect(growing.bottomRight, offsetMoreOrLessEquals(grown.bottomRight));
-        expect(atLimit, grown);
+        final edge = tester.getRect(statusBar).top;
+        expect(first.size, rest.size);
+        expect(first.top, greaterThanOrEqualTo(edge - precisionErrorTolerance));
+        expect(rest.bottom, lessThan(edge));
       },
     );
 
     testWidgets(
       'when you click Claude, '
-      'then the Providers panel grows from its bottom left corner over the bar within the motion limit.',
+      'then Providers rises frame by frame until it rests over the bar within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
 
-        // A popover laid out from its control reads it again in each frame,
-        // which the tester counts as motion: its end is read past the
-        // limit.
         await tester.tap(onBar(findGlyph(claudeMark)));
         await tester.pump();
-        await tester.pump(midMotion);
-        final growing = tester.getRect(providersPanel);
-        await tester.pump(motionLimit - midMotion);
-        final atLimit = tester.getRect(providersPanel);
+        final tops = [
+          tester.getRect(providersPanel).top,
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getRect(providersPanel).top,
+          ),
+        ];
         await tester.pump(motionLimit);
-        final grown = tester.getRect(providersPanel);
+        final rest = tester.getRect(providersPanel).top;
 
-        expect(growing.width, inExclusiveRange(0, grown.width));
-        expect(growing.bottomLeft, offsetMoreOrLessEquals(grown.bottomLeft));
-        expect(atLimit, grown);
+        expect(tops, orderedEquals([...tops]..sort((a, b) => b.compareTo(a))));
+        expect(tops.first, greaterThan(rest));
+        expect(tops.last, moreOrLessEquals(rest));
       },
     );
 
     testWidgets(
-      'when you click CPU and then ✕, '
-      'then the Machine panel folds back into its bottom right corner within the motion limit.',
+      'when you click Claude, '
+      'then Providers is drawn at the opacity it rests at in each frame of its rise.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
-        final open = tester.getRect(machinePanel);
 
-        await tester.tap(inMachinePanel(findGlyph(Glyphs.x)));
+        await tester.tap(onBar(findGlyph(claudeMark)));
         await tester.pump();
-        await tester.pump(midMotion);
-        final folding = tester.getRect(machinePanel);
+        final opacities = [
+          drawnOpacityOf(tester, providersPanel),
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => drawnOpacityOf(tester, providersPanel),
+          ),
+        ];
         await tester.pump(motionLimit);
+        final rest = drawnOpacityOf(tester, providersPanel);
 
-        expect(folding.width, inExclusiveRange(0, open.width));
-        expect(folding.bottomRight, offsetMoreOrLessEquals(open.bottomRight));
-        expect(machinePanel, findsNothing);
+        expect(opacities, everyElement(rest));
+      },
+    );
+
+    testWidgets(
+      'when you click Claude, '
+      "then nothing of Providers is drawn under the bar's top edge on its way up.",
+      (tester) async {
+        await showDesktop(tester, backend);
+
+        await tester.tap(onBar(findGlyph(claudeMark)));
+        await tester.pump();
+        final cuts = [
+          uncutOf(tester, providersPanel).bottom,
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => uncutOf(tester, providersPanel).bottom,
+          ),
+        ];
+
+        expect(
+          cuts,
+          everyElement(
+            lessThanOrEqualTo(
+              tester.getRect(statusBar).top + precisionErrorTolerance,
+            ),
+          ),
+        );
       },
     );
 
     testWidgets(
       'when you click Claude and then ✕, '
-      'then the Providers panel folds back into its bottom left corner within the motion limit.',
+      "then Providers sinks into the bar at its full size and opacity, nothing of it drawn under the bar's top edge, and is gone within the motion limit.",
       (tester) async {
         await showDesktop(tester, backend);
         await openProvidersPanel(tester, claudeMark);
         final open = tester.getRect(providersPanel);
+        final openOpacity = drawnOpacityOf(tester, providersPanel);
 
         await tester.tap(inProvidersPanel(findGlyph(Glyphs.x)));
         await tester.pump();
         await tester.pump(midMotion);
-        final folding = tester.getRect(providersPanel);
-        await tester.pump(motionLimit);
+        final sinking = tester.getRect(providersPanel);
+        final sinkingOpacity = drawnOpacityOf(tester, providersPanel);
+        final cut = uncutOf(tester, providersPanel).bottom;
+        await tester.pump(motionLimit - midMotion);
 
-        expect(folding.width, inExclusiveRange(0, open.width));
-        expect(folding.bottomLeft, offsetMoreOrLessEquals(open.bottomLeft));
+        final edge = tester.getRect(statusBar).top;
+        expect(sinking.size, open.size);
+        expect(sinkingOpacity, openOpacity);
+        expect(sinking.top, inExclusiveRange(open.top, edge));
+        expect(cut, lessThanOrEqualTo(edge + precisionErrorTolerance));
         expect(providersPanel, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when you click Claude and then the window outside Providers, '
+      "then Providers sinks into the bar at its full size and opacity, nothing of it drawn under the bar's top edge, and is gone within the motion limit.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, claudeMark);
+        final open = tester.getRect(providersPanel);
+        final openOpacity = drawnOpacityOf(tester, providersPanel);
+
+        await tester.tapAt(open.topRight + const Offset(40, 0));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final sinking = tester.getRect(providersPanel);
+        final sinkingOpacity = drawnOpacityOf(tester, providersPanel);
+        final cut = uncutOf(tester, providersPanel).bottom;
+        await tester.pump(motionLimit - midMotion);
+
+        final edge = tester.getRect(statusBar).top;
+        expect(sinking.size, open.size);
+        expect(sinkingOpacity, openOpacity);
+        expect(sinking.top, inExclusiveRange(open.top, edge));
+        expect(cut, lessThanOrEqualTo(edge + precisionErrorTolerance));
+        expect(providersPanel, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when you click CPU and then press Escape, '
+      "then This PC sinks into the bar at its full size and opacity, nothing of it drawn under the bar's top edge, and is gone within the motion limit.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openMachinePanel(tester, findGlyph(Glyphs.cpu));
+        final open = tester.getRect(machinePanel);
+        final openOpacity = drawnOpacityOf(tester, machinePanel);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final sinking = tester.getRect(machinePanel);
+        final sinkingOpacity = drawnOpacityOf(tester, machinePanel);
+        final cut = uncutOf(tester, machinePanel).bottom;
+        await tester.pump(motionLimit - midMotion);
+
+        final edge = tester.getRect(statusBar).top;
+        expect(sinking.size, open.size);
+        expect(sinkingOpacity, openOpacity);
+        expect(sinking.top, inExclusiveRange(open.top, edge));
+        expect(cut, lessThanOrEqualTo(edge + precisionErrorTolerance));
+        expect(machinePanel, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when you click Claude and then Disk, '
+      'then midway Providers stands lower than it stood open and This PC lower than it comes to rest, each at its full size.',
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, claudeMark);
+        final providersOpen = tester.getRect(providersPanel);
+
+        await tester.tap(onBar(findGlyph(Glyphs.disk)));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final providers = tester.getRect(providersPanel);
+        final machine = tester.getRect(machinePanel);
+        await tester.pump(motionLimit);
+        final machineRest = tester.getRect(machinePanel);
+
+        expect(
+          (providers: providers.size, machine: machine.size),
+          (providers: providersOpen.size, machine: machineRest.size),
+        );
+        expect(
+          (
+            providers: providers.top > providersOpen.top,
+            machine: machine.top > machineRest.top,
+          ),
+          (providers: true, machine: true),
+        );
       },
     );
   });
 
-  testWidgets("Given the page's machine and reduced motion, "
-      'when you click CPU, '
-      'then one frame opens the Machine panel whole.', (tester) async {
-    setReducedMotion(tester);
-    await showDesktop(tester, FakeBackend(machine: MachinePage.drawn));
+  testWidgets(
+    "Given the page's machine and reduced motion, "
+    'when you click CPU, '
+    'then This PC stands whole in its place over the bar from the first frame.',
+    (tester) async {
+      setReducedMotion(tester);
+      await showDesktop(tester, FakeBackend(machine: MachinePage.drawn));
 
-    await tester.tap(onBar(findGlyph(Glyphs.cpu)));
-    await tester.pump();
-    final first = tester.getRect(machinePanel);
-    await tester.pump(motionLimit);
+      await tester.tap(onBar(findGlyph(Glyphs.cpu)));
+      await tester.pump();
+      final first = tester.getRect(machinePanel);
+      await tester.pump(motionLimit);
 
-    expect(first, tester.getRect(machinePanel));
-  });
+      expect(first, tester.getRect(machinePanel));
+    },
+  );
 
   group('Given no reading yet,', () {
     late FakeBackend backend;

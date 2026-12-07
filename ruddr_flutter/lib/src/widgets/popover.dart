@@ -23,8 +23,9 @@ import 'whole_pixels.dart';
 
 /// What floats under the control that opened it, such as a chip's menu,
 /// kept above the keyboard and the system's bar at the screen's foot. It
-/// grows from that control and folds back into it (motion.md), and a tap
-/// elsewhere or Escape closes it. It leaves the focus where it was, so the
+/// grows from that control and folds back into it (motion.md), or, over a
+/// bar, rises from behind it and sinks back ([rises]), and a tap elsewhere
+/// or Escape closes it. It leaves the focus where it was, so the
 /// composer keeps it while a header chip's menu is open (the shell page,
 /// new).
 ///
@@ -50,6 +51,7 @@ class Popover extends StatefulWidget {
     this.asks,
     this.over = false,
     this.overLeft = false,
+    this.rises = false,
     this.toEnd = false,
     this.orAbove = false,
     this.sheetWidth,
@@ -57,7 +59,10 @@ class Popover extends StatefulWidget {
     this.hover = false,
     this.floats = false,
     this.onOpen,
-  });
+  }) : assert(
+         !rises || over,
+         'It rises from behind the control it floats over.',
+       );
 
   /// How far under the window's top a sheet floats ([sheetWidth]), as
   /// What's new does (design page 13's `.wn`).
@@ -130,8 +135,17 @@ class Popover extends StatefulWidget {
 
   /// Whether, floating over the control, its left edge is on the control's
   /// instead, as over the status bar's figures at its left end: it grows
-  /// from its bottom left corner then, and folds back into it.
+  /// from its bottom left corner then, and folds back into it, unless it
+  /// [rises].
   final bool overLeft;
+
+  /// Whether, floating over the control ([over]), it rises from behind the
+  /// control's top edge at its full size, rather than growing from its
+  /// corner, and sinks back behind it as it closes, in [Motion.long] and
+  /// [Motion.medium]: nothing of it shows under that edge, so it comes out
+  /// of what the control stands in, as Providers and This PC come out of the
+  /// status bar (panels/p1 A; motion.md). Nothing of it scales or fades.
+  final bool rises;
 
   /// What opens it when it changes, as something asks you what the control
   /// sets.
@@ -239,7 +253,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     super.didChangeDependencies();
     _motion = Motion.of(context);
     _within = _Within.of(context);
-    _growth.duration = _motion.short;
+    _time();
     _asSheet = FormFactor.of(context) == FormFactor.phone && !widget.floats;
     _followTickerMode();
     // The sheet over the window, built apart from here, takes again the
@@ -266,6 +280,13 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         _tell(true);
       }
     }
+  }
+
+  /// How long it grows and folds back, or rises and sinks ([Popover.rises]).
+  void _time() {
+    _growth
+      ..duration = widget.rises ? _motion.long : _motion.short
+      ..reverseDuration = widget.rises ? _motion.medium : null;
   }
 
   @override
@@ -409,6 +430,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       oldWidget.asks?.removeListener(_asked);
       widget.asks?.addListener(_asked);
     }
+    _time();
     _followTickerMode();
     if (widget.openOn != oldWidget.openOn) {
       // It opens after the frame that asks, outside its build.
@@ -583,24 +605,33 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       // layer does, so that what it holds can float tips of its own.
       return OverlayPortal.overlayChildLayoutBuilder(
         controller: _portal,
-        overlayChildBuilder: (context, info) => CustomSingleChildLayout(
-          delegate: _OverControl(
-            control: MatrixUtils.transformRect(
-              info.childPaintTransform,
-              Offset.zero & info.childSize,
+        overlayChildBuilder: (context, info) {
+          final control = MatrixUtils.transformRect(
+            info.childPaintTransform,
+            Offset.zero & info.childSize,
+          );
+          final floating = CustomSingleChildLayout(
+            delegate: _OverControl(
+              control: control,
+              gap: widget.gap,
+              top: MediaQuery.paddingOf(context).top,
+              left: widget.overLeft,
+              outdent: widget.outdent,
+              rise: widget.rises ? _growing : null,
             ),
-            gap: widget.gap,
-            top: MediaQuery.paddingOf(context).top,
-            left: widget.overLeft,
-            outdent: widget.outdent,
-          ),
-          child: _floating(
-            context,
-            from: widget.overLeft
-                ? Alignment.bottomLeft
-                : Alignment.bottomRight,
-          ),
-        ),
+            child: _floating(
+              context,
+              from: widget.overLeft
+                  ? Alignment.bottomLeft
+                  : Alignment.bottomRight,
+            ),
+          );
+          // Rising, nothing of it shows under the control's top edge, on
+          // its way or at rest: it comes out of what the control stands in.
+          return widget.rises
+              ? ClipRect(clipper: _Above(control.top), child: floating)
+              : floating;
+        },
         child: anchor,
       );
     }
@@ -640,27 +671,32 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   Widget _outOfSheet(Widget panel) =>
       widget.floats ? _Sheet(route: null, child: panel) : panel;
 
-  /// What floats, growing from its corner [from], on the control's side.
-  Widget _floating(BuildContext context, {required Alignment from}) =>
-      TapRegion(
-        groupId: this,
-        onTapOutside: (_) => _close(),
-        child: FadeTransition(
-          opacity: _growing,
-          child: ScaleTransition(
-            scale: _growing,
-            alignment: from,
-            // The menu takes clicks only while the view of its control
-            // does: a leaving chat's menu takes none. Its gate is the
-            // panel's, as large as it is drawn, since what lays it out
-            // spans the window.
-            child: PointerGate.around(
-              context,
-              _resting(_owned(widget.panel(context, _close))),
+  /// What floats, growing from its corner [from], on the control's side,
+  /// unless it rises ([Popover.rises]), which its place does
+  /// ([_OverControl.rise]).
+  Widget _floating(BuildContext context, {required Alignment from}) {
+    // The menu takes clicks only while the view of its control does: a
+    // leaving chat's menu takes none. Its gate is the panel's, as large as
+    // it is drawn, since what lays it out spans the window.
+    final panel = PointerGate.around(
+      context,
+      _resting(_owned(widget.panel(context, _close))),
+    );
+    return TapRegion(
+      groupId: this,
+      onTapOutside: (_) => _close(),
+      child: widget.rises
+          ? panel
+          : FadeTransition(
+              opacity: _growing,
+              child: ScaleTransition(
+                scale: _growing,
+                alignment: from,
+                child: panel,
+              ),
             ),
-          ),
-        ),
-      );
+    );
+  }
 
   /// Where the control's middle is in [overlay], as it was last laid out;
   /// the overlay's top left before it is.
@@ -780,15 +816,17 @@ class _Within extends InheritedWidget {
 /// [outdent] past it, or its [left] edge on the control's, and its foot
 /// [gap] over it, given the room from there to [gap] under [top], the
 /// system's bar at the screen's top: what doesn't fit scrolls (PopPanel).
-/// It keeps inside the window either way.
+/// It keeps inside the window either way. Rising ([rise]), it stands lower
+/// by what is left of its way up, from its top on the control's.
 class _OverControl extends SingleChildLayoutDelegate {
-  const _OverControl({
+  _OverControl({
     required this.control,
     required this.gap,
     required this.top,
     required this.left,
     this.outdent = 0,
-  });
+    this.rise,
+  }) : super(relayout: rise);
 
   /// Where the control is, in the window.
   final Rect control;
@@ -797,6 +835,10 @@ class _OverControl extends SingleChildLayoutDelegate {
   final double top;
   final bool left;
   final double outdent;
+
+  /// How far it has risen, from its top on the control's top edge at 0 to
+  /// its place at 1 ([Popover.rises]); none while it doesn't rise.
+  final Animation<double>? rise;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -813,7 +855,10 @@ class _OverControl extends SingleChildLayoutDelegate {
             0,
             math.min(control.right + outdent, size.width) - childSize.width,
           ),
-    control.top - gap - childSize.height,
+    control.top -
+        gap -
+        childSize.height +
+        (1 - (rise?.value ?? 1)) * (childSize.height + gap),
   );
 
   @override
@@ -822,7 +867,28 @@ class _OverControl extends SingleChildLayoutDelegate {
       oldDelegate.gap != gap ||
       oldDelegate.top != top ||
       oldDelegate.left != left ||
-      oldDelegate.outdent != outdent;
+      oldDelegate.outdent != outdent ||
+      oldDelegate.rise != rise;
+}
+
+/// What lies above [edge], a control's top edge, where what rises from
+/// behind it shows ([Popover.rises]).
+class _Above extends CustomClipper<Rect> {
+  const _Above(this.edge);
+
+  final double edge;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, 0, size.width, math.min(math.max(0, edge), size.height));
+
+  /// What it leaves, as what's around it asks, such as what tells what
+  /// shows: the whole box by default, rather than what it clips to.
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(_Above oldClipper) => oldClipper.edge != edge;
 }
 
 /// How a sheet on the phone follows a swipe, the popover's and a page's

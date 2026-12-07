@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
@@ -141,6 +142,40 @@ void main() {
       await openProvidersPanel(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-panel.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Providers halfway up its rise from Claude's figure over Search's chat drawing in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, MachinePage.drawn);
+      await tester.tap(onBar(findGlyph(claudeMark)));
+      await tester.pump();
+      await tester.pump(Motion.full.long ~/ 2);
+
+      final size = await captureWindow(tester, 'providers-rising.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Providers halfway up its rise from Claude's figure over Search's chat drawing in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithMachine(tester, MachinePage.drawn);
+      await tester.tap(onBar(findGlyph(claudeMark)));
+      await tester.pump();
+      await tester.pump(Motion.full.long ~/ 2);
+
+      final size = await captureWindow(tester, 'providers-rising.dark');
 
       expect(size, desktopDrawing);
     },
