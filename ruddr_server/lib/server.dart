@@ -60,6 +60,7 @@ import 'src/github/github_client.dart';
 import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
+import 'src/projects/ruddr_folder.dart';
 import 'src/loopback.dart';
 import 'src/machine/app_restart.dart';
 import 'src/machine/carried_server.dart';
@@ -254,6 +255,19 @@ Future<Serverpod> run(List<String> args) async {
       });
 
   final home = thisMachine.home;
+  // The folder of the chats in no project (S353), there from the start,
+  // before anything can ask about it: a draft's lists in No project are
+  // asked in it before any chat there has started (L354).
+  if (home != null) {
+    try {
+      await RuddrFolder.makeNoProject(home);
+    } on FileSystemException catch (error) {
+      stderr.writeln(
+        'agents: couldn\'t make ${RuddrFolder.noProjectIn(home)}: '
+        '${error.osError?.message ?? error.message}',
+      );
+    }
+  }
   // Each tool by the full path the machine found it at (S137); git by its
   // name when it found none, so each part that reads a repository fails
   // as it did, its gap named at the start.

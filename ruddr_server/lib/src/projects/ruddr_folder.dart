@@ -19,6 +19,13 @@ abstract final class RuddrFolder {
   static String noProjectIn(String home) =>
       Repositories.withHome('~/$name/agents/no_project', home);
 
+  /// Makes [home]'s folder of the chats in no project ([noProjectIn]),
+  /// with the folders it's in, as the server starts (L354): a draft's
+  /// lists in No project are asked of its agent there before any chat
+  /// there has started.
+  static Future<void> makeNoProject(String home) =>
+      Directory(noProjectIn(home)).create(recursive: true);
+
   /// Chat [chatId]'s own folder, a chat's in no project, in [home]:
   /// `~/.ruddr/agents/no_project/<its number>`.
   static String ofChat(String home, int chatId) =>
