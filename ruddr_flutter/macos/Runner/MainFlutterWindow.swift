@@ -10,6 +10,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    // ⌘+Enter in a page's own view, read from the key itself (L356).
+    SendKeyMonitor.start(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

@@ -203,6 +203,10 @@ abstract class PlatformViewCreation {
   /// they were made.
   final _channels = <String>{};
 
+  /// Each view's id, its keeping's when it's kept alive, as its controller
+  /// gives it, in the order they were made.
+  final _views = <Object>[];
+
   /// Answers the platform views' channel, and each view's own as the
   /// platform would, its history holding one page, still as the view goes,
   /// after the test.
@@ -226,9 +230,10 @@ abstract class PlatformViewCreation {
             '$key': value,
         });
         hybrid = (call.arguments as Map)['hybrid'] == true;
-        final channel = viewChannelOf(
-          params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object,
-        );
+        final view =
+            params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object;
+        _views.add(view);
+        final channel = viewChannelOf(view);
         _channels.add(channel);
         messenger.setMockMethodCallHandler(MethodChannel(channel), (
           call,
@@ -312,10 +317,46 @@ class AndroidWebViewCreation extends PlatformViewCreation {
 
 /// A page's view on a Mac's WKWebView, as the app makes it there (A123):
 /// the plugin over Flutter's platform views, whose `create` the test
-/// answers and keeps.
+/// answers and keeps, beside the app's runner, which reads ⌘+Enter in a
+/// view from the key itself (L356), whose `take` calls it keeps.
 class MacWebViewCreation extends PlatformViewCreation {
   @override
   void register() => MacOSInAppWebViewPlatform.registerWith();
+
+  static const _sendKey = MethodChannel('ruddr/send_key');
+
+  /// What the app told the runner of the view made last, in turn: whether
+  /// it takes ⌘+Enter from its page.
+  List<bool> get takesSendKey => [
+    for (final take in _takes)
+      if (take['view'] == '${_views.last}') take['takes'] as bool,
+  ];
+
+  final _takes = <Map<Object?, Object?>>[];
+
+  @override
+  void answer(WidgetTester tester) {
+    super.answer(tester);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_sendKey, (call) async {
+      if (call.method == 'take') {
+        _takes.add(call.arguments as Map<Object?, Object?>);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(_sendKey, null));
+  }
+
+  /// Has the runner tell the app ⌘+Enter was pressed in the view made last,
+  /// as it reads it from the key itself while the view takes it.
+  Future<void> runnerReadsSendKey(WidgetTester tester) =>
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        _sendKey.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('pressed', {'view': '${_views.last}'}),
+        ),
+        (_) {},
+      );
 
   /// Has WebKit end the content process of every view made so far, as it
   /// ends one that crashed or ran out of memory, and the plugin tell the

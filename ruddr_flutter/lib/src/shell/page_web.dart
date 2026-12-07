@@ -8,7 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
 import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart'
-    show MacOSInAppWebViewController;
+    show MacOSInAppWebViewController, MacOSInAppWebViewPlatform;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
     show WebViewFrames, WebViewSendKey, WindowsInAppWebViewPlatform;
@@ -20,6 +20,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import 'mac_send_key.dart';
 import 'page_script.dart';
 import '../widgets/primary_key.dart';
 
@@ -78,11 +79,12 @@ final class PageKey extends PageEvent {
   final SiteKey key;
 }
 
-/// Ctrl+Enter was pressed inside the page's own view while it takes the key
-/// ([PageSurface.sendKey]): the app's Send notes for the page (navigation.md,
-/// *Keys for what's used most*; L355). Read from the key itself, as the
-/// view's host has it, never from the page's script, which could send your
-/// notes without you, so no script can tell it.
+/// Ctrl+Enter, ⌘+Enter on a Mac, was pressed inside the page's own view
+/// while it takes the key ([PageSurface.sendKey]): the app's Send notes for
+/// the page (navigation.md, *Keys for what's used most*; L355, L356). Read
+/// from the key itself, as the view's host or the app's runner has it,
+/// never from the page's script, which could send your notes without you,
+/// so no script can tell it.
 final class PageSendKey extends PageEvent {
   const PageSendKey();
 }
@@ -526,8 +528,9 @@ abstract class PageSurface implements WebSurface {
   /// most*; L355): taken, the page never sees it, and each press is told as
   /// [PageSendKey], read from the key itself. Even with [takes], it leaves
   /// it to the page while one of the page's fields has the cursor, as the
-  /// page's script tells, since a box keeps Ctrl+Enter. On WebView2 alone,
-  /// for now: another view leaves it to the page.
+  /// page's script tells, since a box keeps Ctrl+Enter. On WebView2 and a
+  /// Mac's WKWebView, as its [sendKeyHost] reads the key, ⌘+Enter there
+  /// (L356): another view leaves it to the page.
   Future<void> sendKey(bool takes);
 
   @override
@@ -1073,8 +1076,8 @@ class _WebSurface implements PageSurface {
   });
   StreamSubscription<void>? _frames;
 
-  /// On WebView2, Ctrl+Enter's presses in its view while it takes them, as
-  /// its host reads them from WebView2's own key event (L355).
+  /// Ctrl+Enter's presses in its view while it takes them, as its
+  /// [sendKeyHost] reads them from the key itself (L355, L356).
   StreamSubscription<void>? _sendKeys;
 
   /// Whether the app has its view take Ctrl+Enter ([sendKey]), whether one
@@ -1089,12 +1092,13 @@ class _WebSurface implements PageSurface {
   /// the key and no field of the page's has the cursor, else to leave it to
   /// the page, once that changed.
   Future<void> _putSendKey() async {
-    if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
+    final host = sendKeyHost;
+    if (host == null) return;
     final controller = await _controller;
-    final takes = _takesSendKey && !_boxHasCursor;
+    final takes = _takesSendKey && !_boxHasCursor && !_disposed;
     if (takes == _hostTakes) return;
     _hostTakes = takes;
-    await WebViewSendKey.take(controller.getViewId(), takes);
+    await host.take(controller.getViewId(), takes);
   }
 
   @override
@@ -1282,8 +1286,10 @@ class _WebSurface implements PageSurface {
       _frames = WebViewFrames.of(
         controller.getViewId(),
       ).listen((_) => _placing.frame());
+    }
+    if (sendKeyHost case final host?) {
       unawaited(_sendKeys?.cancel());
-      _sendKeys = WebViewSendKey.of(controller.getViewId()).listen((_) {
+      _sendKeys = host.of(controller.getViewId()).listen((_) {
         if (!_events.isClosed) _events.add(const PageSendKey());
       });
     }
@@ -1429,12 +1435,34 @@ class _WebSurface implements PageSurface {
     _disposed = true;
     unawaited(_frames?.cancel());
     unawaited(_sendKeys?.cancel());
+    // Its view's host forgets it took the key.
+    if (_hostTakes) unawaited(_putSendKey().catchError((Object _) {}));
     _placing.dispose();
     unawaited(_events.close());
     unawaited(_gone.close());
     if (_built == 0) _letGo();
   }
 }
+
+/// What reads Ctrl+Enter in a page's view from the key itself, as the
+/// plugin's platform runs (navigation.md, *Keys for what's used most*):
+/// WebView2's host on Windows, as the app forks the plugin (L355), and the
+/// app's own runner on a Mac, ⌘+Enter there, the plugin as pub has it
+/// (L356); nothing elsewhere, where the page keeps the key. [of] tells each
+/// press in the view a controller's `getViewId()` names, while it takes the
+/// key, and [take] has that view take it or leave it to the page.
+({
+  Stream<void> Function(Object? view) of,
+  Future<void> Function(Object? view, bool takes) take,
+})?
+get sendKeyHost => switch (InAppWebViewPlatform.instance) {
+  WindowsInAppWebViewPlatform() => (
+    of: WebViewSendKey.of,
+    take: WebViewSendKey.take,
+  ),
+  MacOSInAppWebViewPlatform() => (of: MacSendKey.of, take: MacSendKey.take),
+  _ => null,
+};
 
 /// Completes once [frames] tells its next, as a view's next frame lands on
 /// WebView2, or once [within] passes with none, and stops listening to
