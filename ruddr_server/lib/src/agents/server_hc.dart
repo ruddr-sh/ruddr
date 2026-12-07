@@ -1,6 +1,7 @@
 import 'package:hc_client/hc_client.dart';
 
 import '../generated/protocol.dart';
+import '../transcripts/session_starts.dart';
 
 /// What the server's gateway to hc follows and needs (SPEC §7.1, §7.4).
 /// The package's defaults are every terminal, from any core with framed
@@ -16,6 +17,58 @@ abstract final class ServerHc {
     ...HcConnection.defaultRequiredFeatures,
     'status',
   };
+}
+
+/// The server's gateway to hc (SPEC §7.1), and what follows it from before
+/// it starts, so its first snapshot counts (§9.1): the sessions each
+/// SessionStart hook tells on its terminals, put in the server's form as
+/// they come (S268; [SessionStarts]). The server, and each test of what it
+/// builds on hc, take hc from here, so what follows it is the same in both
+/// (S364).
+final class ServerGateway {
+  ServerGateway._(this.gateway, this.sessionStarts);
+
+  /// Follows the core at [socketPath]: the terminals [ServerHc.filter]
+  /// names, from a core with [ServerHc.requiredFeatures], retrying after
+  /// [backoff]'s `min`, doubled up to its `max`, else the package's; its
+  /// sessions stamped by [now]. [log] tells what the gateway says, and
+  /// [sessionsLog] what its sessions' writes do.
+  factory ServerGateway.follow(
+    String socketPath, {
+    ({Duration min, Duration max})? backoff,
+    DateTime Function()? now,
+    void Function(String message)? log,
+    void Function(String message)? sessionsLog,
+  }) {
+    final gateway = switch (backoff) {
+      null => HcGateway(
+        socketPath: socketPath,
+        filter: ServerHc.filter,
+        requiredFeatures: ServerHc.requiredFeatures,
+        log: log,
+      ),
+      (:final min, :final max) => HcGateway(
+        socketPath: socketPath,
+        filter: ServerHc.filter,
+        requiredFeatures: ServerHc.requiredFeatures,
+        minBackoff: min,
+        maxBackoff: max,
+        log: log,
+      ),
+    };
+    final sessionStarts = SessionStarts(
+      gateway: gateway,
+      now: now,
+      log: sessionsLog,
+    )..start();
+    return ServerGateway._(gateway, sessionStarts);
+  }
+
+  final HcGateway gateway;
+  final SessionStarts sessionStarts;
+
+  /// Stops following its sessions; its gateway stops with what started it.
+  Future<void> close() => sessionStarts.close();
 }
 
 /// How the server ends a terminal of its own (S104): Stop's, a chat's

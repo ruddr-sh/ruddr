@@ -5,16 +5,15 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:hc_client/hc_client.dart';
 import 'package:hc_client/testing.dart' show ScratchCore;
 import 'package:ruddr_server/src/agents/agent_service.dart';
-import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/approvals/approval_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
+import '../hc/support/server_gateway.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 
@@ -45,13 +44,7 @@ void main() {
             core = await ScratchCore.start();
             addTearDown(core.stop);
             agents = AgentService(
-              gateway: HcGateway(
-                socketPath: core.socketPath,
-                filter: ServerHc.filter,
-                requiredFeatures: ServerHc.requiredFeatures,
-                minBackoff: const Duration(milliseconds: 50),
-                maxBackoff: const Duration(milliseconds: 500),
-              ),
+              gateway: serverGateway(core.socketPath),
               hooksDirectory: '${Directory.current.path}/hooks',
               withSession: <T>(action) => action(sessionBuilder.build()),
             );

@@ -96,7 +96,6 @@ import 'src/team/team_service.dart';
 import 'src/team/worktrees.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
-import 'src/transcripts/session_starts.dart';
 import 'src/transcripts/transcript_mirrors.dart';
 import 'src/transcripts/chat_tokens.dart';
 import 'src/transcripts/chat_work.dart';
@@ -231,12 +230,15 @@ Future<Serverpod> run(List<String> args) async {
     environment: environment,
     log: (message) => stderr.writeln('hc: $message'),
   );
-  final gateway = HcGateway(
-    socketPath: hcSocketPath(hcEnvironment),
-    filter: ServerHc.filter,
-    requiredFeatures: ServerHc.requiredFeatures,
+  // With the sessions each SessionStart hook tells on its terminals as
+  // they came, stamped as the server takes them (S268), those told while
+  // it was away at its first snapshot.
+  final serverGateway = ServerGateway.follow(
+    hcSocketPath(hcEnvironment),
     log: (message) => stderr.writeln('hc: $message'),
+    sessionsLog: (message) => stderr.writeln('sessions: $message'),
   );
+  final gateway = serverGateway.gateway;
   final core = RuddrServices.core = CoreStart(
     script: startCore,
     hc: thisMachine[Tool.hc],
@@ -1175,17 +1177,9 @@ Future<Serverpod> run(List<String> args) async {
   // Serverpod's own log tells each call of 100 ms or more, with where its
   // time went (S155; timeCalls).
   await pod.updateRuntimeSettings(_slowFrom100ms(pod.runtimeSettings));
-  // Before the gateway starts, so its first snapshot counts (SPEC §9.1):
-  // with the sessions each SessionStart hook told on its terminal as it
-  // came, stamped as the server takes them (S268), those told while it was
-  // away at that snapshot.
-  final sessionStarts = SessionStarts(
-    gateway: gateway,
-    log: (message) => stderr.writeln('sessions: $message'),
-  )..start();
   pod.experimental.shutdownTasks.addTask(
     'Session starts',
-    sessionStarts.close,
+    serverGateway.close,
   );
   // The transcripts the server writes itself, for an agent that writes
   // none of its own as lines, following what it keeps of its session, as

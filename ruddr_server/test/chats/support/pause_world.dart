@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentColumns, AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
@@ -28,7 +27,6 @@ import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
-import 'package:ruddr_server/src/transcripts/session_starts.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -160,13 +158,18 @@ final class PauseWorld {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
     final fakes = terminals ?? FakeTerminals(hc);
-    final gateway = HcGateway(
-      socketPath: hc.socketPath,
-      filter: ServerHc.filter,
-      requiredFeatures: ServerHc.requiredFeatures,
-      minBackoff: const Duration(milliseconds: 10),
-      maxBackoff: const Duration(milliseconds: 40),
+    // hc as the server follows it, the sessions each SessionStart hook
+    // tells included (S268, S364).
+    final serverGateway = ServerGateway.follow(
+      hc.socketPath,
+      backoff: (
+        min: const Duration(milliseconds: 10),
+        max: const Duration(milliseconds: 40),
+      ),
+      now: now,
     );
+    addTearDown(serverGateway.close);
+    final gateway = serverGateway.gateway;
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
     final logLines = <String>[];
@@ -323,10 +326,6 @@ final class PauseWorld {
     );
     // A coordinator's picks for its members go through the same (L213).
     team.picks = world.picks;
-    // The sessions each SessionStart hook tells as it came, as the server
-    // takes them (S268).
-    final starts = SessionStarts(gateway: gateway, now: now)..start();
-    addTearDown(starts.close);
     transcripts.start();
     await log.start();
     // Before the agents, as the server starts them.

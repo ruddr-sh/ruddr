@@ -3,10 +3,8 @@ library;
 
 import 'dart:io';
 
-import 'package:hc_client/hc_client.dart';
 import 'package:hc_client/testing.dart' show ScratchCore;
 import 'package:ruddr_server/src/agents/agent_service.dart';
-import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
@@ -17,6 +15,7 @@ import 'package:test/test.dart';
 import '../agents/agent_service_test.dart' show eventually;
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
+import '../hc/support/server_gateway.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fixtures.dart';
@@ -39,13 +38,7 @@ void main() {
         core = await ScratchCore.start();
         addTearDown(core.stop);
         await claude.onPath(core, 'claude', launch);
-        final gateway = HcGateway(
-          socketPath: core.socketPath,
-          filter: ServerHc.filter,
-          requiredFeatures: ServerHc.requiredFeatures,
-          minBackoff: const Duration(milliseconds: 50),
-          maxBackoff: const Duration(milliseconds: 500),
-        );
+        final gateway = serverGateway(core.socketPath);
         Future<T> withSession<T>(Future<T> Function(Session) action) =>
             action(sessionBuilder.build());
         agents = AgentService(
