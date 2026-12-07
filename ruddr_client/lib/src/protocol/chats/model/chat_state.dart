@@ -47,9 +47,10 @@ abstract class ChatState
     );
   }
 
-  /// Its blocks, facts and flags included, in the order each was first
-  /// written, each with its newest line alone and no thread; a fact
-  /// titled `Released…` with its lines of the last 7 days, for Today.
+  /// Its blocks, facts and flags included but those dropped, which no
+  /// frame draws (S352), in the order each was first written, each with
+  /// its newest line alone and no thread; a fact titled `Released…` with
+  /// its lines of the last 7 days, for Today.
   List<_ilz38d13.StateBlockView> blocks;
 
   /// The time of the newest version you were shown (state.seen), in UTC;

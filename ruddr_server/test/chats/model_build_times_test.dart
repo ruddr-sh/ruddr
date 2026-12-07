@@ -72,17 +72,18 @@ void main() {
       partOf(line, 'tail') -
       partOf(line, 'queue');
 
-  /// [line]'s time in whole microseconds, and its parts' but the lock's,
-  /// which is of its records, summed.
-  (int, int) wholeAndPartsOf(Map<String, Object?> line) {
+  /// [line]'s time in whole microseconds, and its longest part's but its
+  /// records', which take the recorded lines read beside them, and their
+  /// lock: its parts are read at once (S352), each within its whole.
+  (int, int) wholeAndLongestOf(Map<String, Object?> line) {
     int micros(num ms) => (ms * 1000).round();
     final parts = line['parts']! as Map<String, Object?>;
     return (
       micros(line['ms']! as num),
       [
         for (final MapEntry(:key, :value) in parts.entries)
-          if (key != 'lock') micros(value! as num),
-      ].fold(0, (sum, part) => sum + part),
+          if (key != 'records' && key != 'lock') micros(value! as num),
+      ].fold(0, (longest, part) => part > longest ? part : longest),
     );
   }
 
@@ -405,11 +406,11 @@ void main() {
             );
 
             test(
-              'then the line\'s parts, but the lock, add up to no more than its whole time.',
+              'then none of the line\'s parts but its records takes more than its whole time.',
               () {
-                final (whole, parts) = wholeAndPartsOf(lines.single);
+                final (whole, longest) = wholeAndLongestOf(lines.single);
 
-                expect(parts, lessThanOrEqualTo(whole));
+                expect(longest, lessThanOrEqualTo(whole));
               },
             );
           },

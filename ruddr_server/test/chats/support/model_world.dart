@@ -30,6 +30,7 @@ final class ModelWorld {
     this.state,
     this.models,
     this._threadsFolder,
+    this.logLines,
   );
 
   /// Starts the services, their decisions' clock [now] and their state's
@@ -38,9 +39,9 @@ final class ModelWorld {
   /// [recordedLinesWait], given that chat's id, first when given, its
   /// team's [roles] when given, its chats' maps kept by [maps] when given,
   /// each model a device's stream builds keeping its time in [times] when
-  /// given (S342), a read of an agent's screen waiting up to [screenWait];
-  /// after [after], stopped, as a server started again on the hc, the rows
-  /// and the data it left.
+  /// given (S342), a read of an agent's screen waiting up to [screenWait],
+  /// its decisions running [git]; after [after], stopped, as a server
+  /// started again on the hc, the rows and the data it left.
   static Future<ModelWorld> start(
     TestSessionBuilder sessionBuilder, {
     ModelWorld? after,
@@ -53,6 +54,7 @@ final class ModelWorld {
     Future<void>? Function(int chatId)? tailPace,
     CallTimes? times,
     Duration screenWait = const Duration(seconds: 2),
+    String git = 'git',
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     late final ThreadService threads;
@@ -67,6 +69,7 @@ final class ModelWorld {
       roles: roles,
       maps: maps,
       tailPace: tailPace,
+      git: git,
       // Before the rows' tails, as `run` starts them.
       beforeRows: (chats) async {
         threads = ThreadService(
@@ -95,6 +98,7 @@ final class ModelWorld {
     final views = ChatViews();
     world.chats.transcripts.fillView = () => views.view;
     views.moved.listen((_) => world.chats.transcripts.fillsMoved());
+    final logLines = <String>[];
     final models = ChatModels(
       agents: world.chats.agents,
       list: world.chats.list,
@@ -105,8 +109,16 @@ final class ModelWorld {
       views: views,
       times: times,
       screenWait: screenWait,
+      log: logLines.add,
     )..start();
-    final started = ModelWorld._(world, threads, state, models, threadsFolder);
+    final started = ModelWorld._(
+      world,
+      threads,
+      state,
+      models,
+      threadsFolder,
+      logLines,
+    );
     addTearDown(started.close);
     return started;
   }
@@ -117,6 +129,9 @@ final class ModelWorld {
   final StateService state;
   final ChatModels models;
   final String _threadsFolder;
+
+  /// What the chats' models logged.
+  final List<String> logLines;
 
   ChatWorld get chats => world.chats;
 

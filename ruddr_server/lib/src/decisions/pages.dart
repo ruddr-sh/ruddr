@@ -54,6 +54,11 @@ final class PageService {
   /// The pointer rows, by id, in the order they were opened.
   final _rows = <int, Page>{};
 
+  /// The reads of each page's files under way, outside the writes, by its
+  /// row's id ([standing]; S352): a write waits for them
+  /// ([DecisionService._write]).
+  final _reads = ReadsUnderWay<int>();
+
   final _changes = StreamController<PageEvent>.broadcast(sync: true);
 
   /// Each page's changes, as [get] streams them.
@@ -1407,37 +1412,47 @@ final class PageService {
   /// has it; its latest version, its thread and the notes with a reply you
   /// haven't read, as [get]'s snapshot has them; the decisions asked on
   /// it, by id, in the order they were opened; and a review's card's
-  /// ([ReviewService.cardOf]). Taken between two writes, as that snapshot
-  /// is. Null for no such page, and one whose latest version can't be
-  /// read.
+  /// ([ReviewService.cardOf]). Read in its own time (S352), never in turn
+  /// with another read: its row and its questions taken in one step once
+  /// the writes given before it are done, its files read after, within the
+  /// server's bound on what its chats' models read
+  /// ([DecisionService._files]), the writes after it waiting for them
+  /// ([DecisionService._readsDone]), so that its thread and its version
+  /// are those its row points at. Null for no such page, and one whose
+  /// latest version can't be read.
   Future<ChatPageState?> standing(int pageId) async {
     await _decisions._read.future;
-    if (!_rows.containsKey(pageId)) return null;
-    final state = await _decisions._write(() async {
-      final row = _rows[pageId];
-      if (row == null) return null;
-      try {
-        final thread = await _threadOf(row);
-        return ChatPageState(
-          page: row,
-          // A review has no versions (S115).
-          version: row.kind == PageKind.review
-              ? null
-              : await _versionOf(row, row.latestVersion),
-          thread: [for (final line in thread) _entryOf(line)],
-          unread: _unreadIn(thread, row),
-          questions: [
-            for (final question in _decisions._rows.values)
-              if (_isQuestionOf(question, row)) question.id!,
-          ],
-        );
-      } on Object catch (error) {
-        _decisions._log(
-          'page ${row.topic} can\'t be read for its chat: $error',
-        );
-        return null;
-      }
-    });
+    // Between two writes: its row as those given before it left it.
+    await _decisions._writes.idle;
+    final row = _rows[pageId];
+    if (row == null) return null;
+    final questions = [
+      for (final question in _decisions._rows.values)
+        if (_isQuestionOf(question, row)) question.id!,
+    ];
+    final state = await _reads.run(
+      [pageId],
+      () => _decisions._files.withResource(() async {
+        try {
+          final thread = await _threadOf(row);
+          return ChatPageState(
+            page: row,
+            // A review has no versions (S115).
+            version: row.kind == PageKind.review
+                ? null
+                : await _versionOf(row, row.latestVersion),
+            thread: [for (final line in thread) _entryOf(line)],
+            unread: _unreadIn(thread, row),
+            questions: questions,
+          );
+        } on Object catch (error) {
+          _decisions._log(
+            'page ${row.topic} can\'t be read for its chat: $error',
+          );
+          return null;
+        }
+      }),
+    );
     if (state == null || state.page.kind != PageKind.review) return state;
     // Its review's reads go beside the decisions' writes, never in them.
     return state.copyWith(review: await _decisions.reviews.cardOf(pageId));
@@ -2638,7 +2653,7 @@ final class PageService {
       for (final row in _rows.values)
         if (row.chatId == chatId || left.contains(row.id)) row,
     ];
-    final threads = await _eachRead(rows, _threadOf);
+    final threads = await _decisions._eachRead(rows, _threadOf);
     final lines = <ChatItem>[];
     for (final (index, row) in rows.indexed) {
       final holds = row.chatId == chatId;

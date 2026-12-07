@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../state/support/held_folders.dart';
 import '../team/support/team_support.dart' show Teammate;
@@ -12,7 +13,8 @@ import 'support/model_world.dart';
 
 /// A chat's model reads its state in its own time after a start (S349):
 /// never behind a write of the state or another chat's read, and holding
-/// the changes told before it and none after, which come after it.
+/// the changes told before it and none after, which come after it; and
+/// beside the model's other parts, none of them waiting for it (S352).
 void main() {
   /// Your message [prompt] at 09:[minute] and its reply [reply] a minute
   /// later.
@@ -188,6 +190,119 @@ void main() {
                         for (final line in block.lines) line.text,
                     ],
                     ['Planned'],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the chat "app", its plan at "Planned", '
+        'and a server whose reads of app\'s state wait while a gate is shut,',
+        () {
+          late ModelWorld world;
+          late Teammate app;
+          late HeldFolders state;
+
+          setUpAll(() async {
+            world = await ModelWorld.start(sessionBuilder);
+            app = await world.chatWith(
+              'app',
+              turnOf('Find the parser.', 'Found two.', 0),
+              last: 'Found two.',
+            );
+            await world.state.set(
+              app.token,
+              'plan',
+              title: 'Plan',
+              markdown: 'Planned',
+            );
+            final folder =
+                '${world.world.directory}/state/'
+                '${world.chats.agents.chat(app.chatId)!.projectId}/${app.chatId}/';
+            state = HeldFolders((path) => path.startsWith(folder));
+            addTearDown(state.open);
+          });
+
+          group(
+            'when a device opens its stream, '
+            'and app\'s agent opens the thread "Parser is slow" while app\'s state read waits, '
+            'and the gate opens,',
+            () {
+              late List<ChatModelEvent> whileHeld;
+              late ChatModel model;
+              late List<ChatModelEvent> after;
+
+              setUpAll(() async {
+                final stream = state.run(world.watch);
+                await untilDone(state.reached, 'app\'s state read held');
+                await world.threads.open(
+                  app.token,
+                  'Parser is slow',
+                  'It takes a minute a file.',
+                );
+                whileHeld = [...stream.events];
+                state.open();
+                model = await stream.modelOf(app.chatId);
+                await stream.until(
+                  (_) =>
+                      model.threads.isNotEmpty ||
+                      stream
+                          .after(app.chatId)
+                          .any(
+                            (event) => event.kind == ChatModelEventKind.threads,
+                          ),
+                  what: 'app\'s thread told in its model or after it',
+                );
+                after = stream.after(app.chatId);
+              });
+
+              test(
+                'then no model of app came while its state read waited.',
+                () {
+                  expect(
+                    [
+                      for (final event in whileHeld)
+                        if (event.model?.chatId == app.chatId) event.kind,
+                    ],
+                    isEmpty,
+                  );
+                },
+              );
+
+              test(
+                'then app\'s model holds its plan at "Planned" and no thread, its threads read before its state was.',
+                () {
+                  expect(
+                    [
+                      [
+                        for (final block in model.state.blocks)
+                          for (final line in block.lines) line.text,
+                      ],
+                      [for (final thread in model.threads) thread.topic],
+                    ],
+                    [
+                      ['Planned'],
+                      <String>[],
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then the stream tells app\'s thread "Parser is slow" after its model.',
+                () {
+                  expect(
+                    [
+                      for (final event in after)
+                        if (event.kind == ChatModelEventKind.threads)
+                          [for (final thread in event.threads!) thread.topic],
+                    ],
+                    [
+                      ['Parser is slow'],
+                    ],
                   );
                 },
               );

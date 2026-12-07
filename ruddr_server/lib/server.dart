@@ -52,6 +52,7 @@ import 'src/chats/relaunches.dart';
 import 'src/chats/skill_lines.dart';
 import 'src/decisions/decision_service.dart';
 import 'src/files/files_service.dart';
+import 'src/files_at_once.dart';
 import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
@@ -526,6 +527,9 @@ Future<Serverpod> run(List<String> args) async {
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     log: (message) => stderr.writeln('skills: $message'),
   );
+  // The files the chats' models read at once, at most, the decisions' and
+  // the state's together (S352): one bound for the server.
+  final files = filesBound();
   // In the data directory, beside the roles: the service's own folder, or
   // the checkout's for a development run (README).
   final decisions = RuddrServices.decisions = DecisionService(
@@ -567,6 +571,8 @@ Future<Serverpod> run(List<String> args) async {
       system: system,
       log: (message) => stderr.writeln('pages: $message'),
     ),
+    // The models' reads of a decision or a page, within the server's bound.
+    files: files,
     log: (message) => stderr.writeln('decisions: $message'),
   );
   // Beside the decisions.
@@ -585,6 +591,8 @@ Future<Serverpod> run(List<String> args) async {
     notes: projects,
     // Your questions' images, with their chat's (S192).
     images: images,
+    // The models' reads of a block, within the server's bound.
+    files: files,
     log: (message) => stderr.writeln('state: $message'),
   );
   // Windows' figures from its own PowerShell, WSL's, and each vendor's

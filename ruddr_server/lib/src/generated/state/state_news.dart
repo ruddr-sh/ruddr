@@ -49,7 +49,9 @@ abstract class StateNews
   /// Whether it was done since.
   bool finished;
 
-  /// Its lines since, the newest first.
+  /// None (S352): the app draws only that it changed, and its lines
+  /// since are its history's, which state.block reads whole. A server
+  /// before S352 sent them, the newest first.
   List<_ifxqry38.StateLine> lines;
 
   /// Returns a shallow copy of this [StateNews]

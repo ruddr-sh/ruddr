@@ -158,16 +158,7 @@ void main() {
             () async {
               final view = await world.viewOf(coordinator, 'conflict');
 
-              expect(
-                [
-                  view.news?.readVersion,
-                  [for (final line in view.news!.lines) line.version],
-                ],
-                [
-                  2,
-                  [3],
-                ],
-              );
+              expect([view.news?.readVersion, view.version], [2, 3]);
             },
           );
 
@@ -180,16 +171,7 @@ void main() {
             });
 
             test('then conflict is still read at v2, with v3 since.', () {
-              expect(
-                [
-                  view.news?.readVersion,
-                  [for (final line in view.news!.lines) line.version],
-                ],
-                [
-                  2,
-                  [3],
-                ],
-              );
+              expect([view.news?.readVersion, view.version], [2, 3]);
             });
           });
         },
@@ -413,23 +395,11 @@ void main() {
                   expect(
                     [
                       for (final view in opened.blocks!)
-                        [
-                          view.block,
-                          view.news?.readVersion,
-                          [
-                            for (final line
-                                in view.news?.lines ?? <StateLine>[])
-                              line.version,
-                          ],
-                        ],
+                        [view.block, view.news?.readVersion, view.version],
                     ],
                     [
-                      [
-                        'conflict',
-                        2,
-                        [3],
-                      ],
-                      ['batch', null, <int>[]],
+                      ['conflict', 2, 3],
+                      ['batch', null, 1],
                     ],
                   );
                 },

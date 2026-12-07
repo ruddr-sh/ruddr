@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 /// Folders whose looks wait while a gate is shut (S349): what [run]
@@ -65,6 +66,81 @@ final class _HeldFolder implements Directory {
     bool recursive = false,
     bool followLinks = true,
   }) => _folder.list(recursive: recursive, followLinks: followLinks);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Files whose looks and reads wait while a gate is shut (S352), as
+/// [HeldFolders] holds folders': what [run] starts finds out whether each
+/// file [holds] takes is there, or reads it whole, only once [open] is
+/// called, the others as they are. A decision's or a page's thread is read
+/// after such a look at its file, a decision's version so read.
+final class HeldFiles {
+  HeldFiles(this.holds);
+
+  /// Whether a look at the file at a path waits, asked as what [run]
+  /// starts names it.
+  final bool Function(String path) holds;
+
+  final _reached = Completer<void>();
+  final _gate = Completer<void>();
+
+  /// How many looks and reads waited at the gate while it was shut.
+  var waited = 0;
+
+  /// Completes once a look waits.
+  Future<void> get reached => _reached.future;
+
+  Future<void> _wait() async {
+    if (_gate.isCompleted) return;
+    waited++;
+    if (!_reached.isCompleted) _reached.complete();
+    await _gate.future;
+  }
+
+  /// Lets every look go on, those waiting and those to come.
+  void open() {
+    if (!_gate.isCompleted) _gate.complete();
+  }
+
+  /// Runs [body], each file it, or what it starts, names held.
+  T run<T>(T Function() body) {
+    final outside = Zone.current;
+    return IOOverrides.runZoned(
+      body,
+      createFile: (path) {
+        final file = outside.run(() => File(path));
+        return holds(path) ? _HeldFile(this, file) : file;
+      },
+    );
+  }
+}
+
+final class _HeldFile implements File {
+  _HeldFile(this._held, this._file);
+
+  final HeldFiles _held;
+  final File _file;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Future<bool> exists() async {
+    await _held._wait();
+    return _file.exists();
+  }
+
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) async {
+    await _held._wait();
+    return _file.readAsString(encoding: encoding);
+  }
+
+  @override
+  Future<List<String>> readAsLines({Encoding encoding = utf8}) =>
+      _file.readAsLines(encoding: encoding);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

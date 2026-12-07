@@ -3,8 +3,12 @@ import 'dart:async';
 import '../transcripts/chat_map.dart' show MapRead;
 
 /// What a chat's model, built for a device's stream, spent its time on
-/// (S342), each part timed apart, in the order the build meets them. They
-/// don't overlap, but [lock], which is of [records].
+/// (S342), each part timed apart. [ready], [tail] and [queue] come one
+/// after another; then its reads, at once (S352): [turn] then [records],
+/// beside [map], [state], [threads], [screen] and [history], each from
+/// its own start, so the model's whole is the slowest of them, not their
+/// sum, and [records] takes the recorded lines read beside it too. [lock]
+/// is of [records].
 enum BuildPart {
   /// Its stream's wait, as it opened, for the server to read its agents and
   /// its chats' rows: only the models a stream builds as it opens wait so.
@@ -23,13 +27,15 @@ enum BuildPart {
 
   /// The records it reads: the lines its turn's pages and its map take
   /// from the decisions, the pages and the server's other records
-  /// ([BuildTiming]), and the decisions and pages it holds, with their
-  /// threads. A read another build began, which served it, counts for
-  /// that build: its time stays in the part that waited for it.
+  /// ([BuildTiming]), its map's read beside it (S352), and the decisions
+  /// and pages it holds, with their threads. A read
+  /// another build began, which served it, counts for that build: its time
+  /// stays in the part that waited for it.
   records,
 
-  /// Of [records], the wait on the decisions' lock, as the decisions and
-  /// pages it holds are read.
+  /// Of [records], the wait on the decisions' lock, which the decisions
+  /// and pages it holds no longer take: they're read beside the writes
+  /// (S352).
   lock,
 
   /// Its map's own read, kept, extended or cut anew ([ModelBuild.map]), but
@@ -40,7 +46,8 @@ enum BuildPart {
   /// warming's or another device's.
   mapWait,
 
-  /// Its state's read, with its wait on the state's lock.
+  /// Its state's read, beside the state's writes (S349), its blocks within
+  /// the server's bound on reads at once (S352).
   state,
 
   /// Its threads' read.

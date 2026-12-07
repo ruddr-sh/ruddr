@@ -7,9 +7,10 @@ import 'support/state_world.dart';
 
 /// A block's frames and its whole (S154, S193): a chat's model carries each
 /// block as its first frame draws it, in its state and in each change, its
-/// newest line, its news since you read it and a release fact's week, read
-/// from its folder; the State panel opens it whole, every line the newest
-/// first, before a restart and after it.
+/// newest line, whether it changed since you read it, with none of its
+/// lines since (S352), and a release fact's week, read from its folder;
+/// the State panel opens it whole, every line the newest first, before a
+/// restart and after it.
 void main() {
   withServerpod(
     "A block's frames and its whole",
@@ -69,24 +70,11 @@ void main() {
             });
 
             test(
-              'then its news carries v5, v4 and v3, the newest first, since v2 you read.',
+              'then its news says it changed since v2 you read, with none of its lines, which its whole holds (S352).',
               () {
                 expect(
-                  [
-                    frame.news?.readVersion,
-                    [
-                      for (final line in frame.news?.lines ?? <StateLine>[])
-                        (line.version, line.text, line.at),
-                    ],
-                  ],
-                  [
-                    2,
-                    [
-                      (5, 'Fixed', DateTime(2026, 11, 11, 17).toUtc()),
-                      (4, 'Fixes asked', DateTime(2026, 11, 11, 16).toUtc()),
-                      (3, 'In review', DateTime(2026, 11, 11, 15).toUtc()),
-                    ],
-                  ],
+                  [frame.news?.readVersion, frame.news?.lines],
+                  [2, isEmpty],
                 );
               },
             );
@@ -122,25 +110,11 @@ void main() {
               });
 
               test(
-                'then its news carries v6, v5, v4 and v3, the newest first, since v2 you read.',
+                'then its news says it changed since v2 you read, with none of its lines.',
                 () {
                   expect(
-                    [
-                      changed.news?.readVersion,
-                      [
-                        for (final line in changed.news?.lines ?? <StateLine>[])
-                          (line.version, line.text),
-                      ],
-                    ],
-                    [
-                      2,
-                      [
-                        (6, 'Merged'),
-                        (5, 'Fixed'),
-                        (4, 'Fixes asked'),
-                        (3, 'In review'),
-                      ],
-                    ],
+                    [changed.news?.readVersion, changed.news?.lines],
+                    [2, isEmpty],
                   );
                 },
               );

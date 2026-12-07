@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:pool/pool.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
@@ -91,7 +92,9 @@ final class DecisionWorld {
   /// [homes], none without. With [subscriptions], the agents' besides Main
   /// (S203, S319), a chat on a token's launches with its file in
   /// [credentials], and a new one starts on the one [startsOn] names, as
-  /// [ChatWorld.start]'s do.
+  /// [ChatWorld.start]'s do. The decisions read their files within
+  /// [files], the server's bound on what its chats' models read at once
+  /// (S352), when given.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -107,6 +110,7 @@ final class DecisionWorld {
     Languages languages = Languages.none,
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
+    Pool? files,
     ChatLinkReader? links,
     ChatWorkReader? work,
     FolderWatch? watch,
@@ -181,6 +185,7 @@ final class DecisionWorld {
             watch,
           )
           .._pictures = pictures
+          .._files = files
           .._serve = serve
           .._wslDistro = wslDistro;
     world.decisions = await world._decisionsOn(
@@ -236,6 +241,10 @@ final class DecisionWorld {
   /// What makes the pages' pictures at each start; none without it.
   PagePictures Function()? _pictures;
 
+  /// The server's bound on the files its chats' models read at once
+  /// (S352), when given; else the decisions' own.
+  Pool? _files;
+
   /// The chats' streams, as `run` wires them, with the decisions now.
   ChatStreams get streams => ChatStreams(
     agents: chats.agents,
@@ -264,6 +273,7 @@ final class DecisionWorld {
       },
       folderWatch: _watch,
       wslDistro: _wslDistro,
+      files: _files,
       // Work's read adopts a folder that became a repository (S212).
       projects: projects,
       now: _now,

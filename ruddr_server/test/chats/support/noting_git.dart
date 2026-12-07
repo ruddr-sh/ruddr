@@ -1,0 +1,65 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import '../../support/executables.dart';
+
+/// A git that notes each call's arguments in its [calls] file, one call a
+/// line, then runs git with them (S352): a read of the commits linked to
+/// decisions is known by its command and its arguments. Not the one Bring
+/// in's test notes with, which keeps a call's folder and command alone
+/// (`found_at_once_test`). A call naming the commit [hold] names waits,
+/// once noted, till [open]. Gone after the test or group that made it.
+final class NotingGit {
+  NotingGit._(this._folder) : calls = File('${_folder.path}/calls');
+
+  final Directory _folder;
+
+  /// Each call's arguments, a line each, in order.
+  final File calls;
+
+  /// The git to run in its place: a script that notes, holds, then runs
+  /// git.
+  String get path => '${_folder.path}/git';
+
+  /// Makes one, its folder of its own.
+  static Future<NotingGit> make() async {
+    final folder = await Directory.systemTemp.createTemp('git.');
+    addTearDown(() => folder.delete(recursive: true));
+    final git = NotingGit._(folder);
+    final held = '${folder.path}/held';
+    final opened = '${folder.path}/open';
+    // A held call waits for the open file a minute at most, so none
+    // outlives a test that failed before it opened.
+    writeExecutable(
+      git.path,
+      '#!/bin/sh\n'
+      'printf \'%s\\n\' "\$*" >> \'${git.calls.path}\'\n'
+      'held=\$(cat \'$held\' 2>/dev/null)\n'
+      'if [ -n "\$held" ]; then\n'
+      '  case "\$*" in\n'
+      '    *"\$held"*)\n'
+      '      tries=0\n'
+      '      while [ ! -e \'$opened\' ] && [ \$tries -lt 3000 ]; do\n'
+      '        sleep 0.02\n'
+      '        tries=\$((tries + 1))\n'
+      '      done\n'
+      '      ;;\n'
+      '  esac\n'
+      'fi\n'
+      'exec git "\$@"\n',
+    );
+    return git;
+  }
+
+  /// Holds each call naming [sha] from now on, once noted, till [open].
+  Future<void> hold(String sha) =>
+      File('${_folder.path}/held').writeAsString(sha);
+
+  /// Lets every call held go on, those waiting and those to come.
+  Future<void> open() => File('${_folder.path}/open').writeAsString('');
+
+  /// The calls noted so far, each one's arguments.
+  List<String> get noted =>
+      calls.existsSync() ? calls.readAsLinesSync() : const [];
+}

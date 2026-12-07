@@ -25,6 +25,9 @@ dependencies:
   markdown: ^7.3.1
   # @visibleForTesting, for what only a test reads.
   meta: ^1.19.0
+  # The files the chats' models read at once, at most, one bound for the
+  # whole server (S352; filesAtOnce): the version Serverpod's packages bring.
+  pool: ^1.5.3
   # The content types a page's files are served with (S93), the one mapping
   # the app serves them with too (content_types.dart).
   ruddr_client:

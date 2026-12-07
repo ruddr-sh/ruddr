@@ -9,5 +9,7 @@ fields:
   readVersion: int
   ### Whether it was done since.
   finished: bool
-  ### Its lines since, the newest first.
+  ### None (S352): the app draws only that it changed, and its lines
+  ### since are its history's, which state.block reads whole. A server
+  ### before S352 sent them, the newest first.
   lines: List<StateLine>

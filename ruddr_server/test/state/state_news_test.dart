@@ -8,10 +8,11 @@ import 'support/state_world.dart';
 /// What's new on the state's items (design page 8, What changed is marked
 /// where it stands; S75): the server works out what changed on each item
 /// since you read it, so the agent writes no summary. Each view carries it
-/// as data, for the app to word: the version you read it at, whether it
-/// finished since, and its lines since, with no step it was at (S77). The
-/// headline, the facts and a flag out of the panel carry none. An item
-/// counts as read up to the later of its own mark and the chat's.
+/// as data, for the app to word: the version you read it at, and whether
+/// it finished since, with no step it was at (S77), and none of its lines
+/// since, which its history holds (S352). The headline, the facts and a
+/// flag out of the panel carry none. An item counts as read up to the
+/// later of its own mark and the chat's.
 void main() {
   withServerpod(
     'What changed since you read it',
@@ -129,32 +130,21 @@ void main() {
             });
 
             test(
-              'then conflict\'s news is read at v1, not finished, with its lines since, the latest first.',
+              'then conflict\'s news is read at v1, not finished, with none of its lines since, which its history holds (S352).',
               () {
-                expect(newsOf(views['conflict']!), [
-                  1,
-                  false,
-                  [
-                    (3, 'The reviewer is re-reviewing the two fixes'),
-                    (2, 'Moved to review, which asked for two fixes'),
-                  ],
-                ]);
+                expect(newsOf(views['conflict']!), [1, false, []]);
               },
             );
 
             test(
-              'then retry\'s news is read at v1, finished since, with its done line.',
+              'then retry\'s news is read at v1, finished since, with none of its lines.',
               () {
-                expect(newsOf(views['retry']!), [
-                  1,
-                  true,
-                  [(2, 'Merged to main')],
-                ]);
+                expect(newsOf(views['retry']!), [1, true, []]);
               },
             );
 
             test(
-              'then batch, schema and ci, never read, are new from v0 with every line.',
+              'then batch, schema and ci, never read, are new from v0, with none of their lines.',
               () {
                 expect(
                   [
@@ -163,21 +153,9 @@ void main() {
                     newsOf(views['ci']!),
                   ],
                   [
-                    [
-                      0,
-                      false,
-                      [(1, 'Server half built')],
-                    ],
-                    [
-                      0,
-                      false,
-                      [(1, 'After batch uploads')],
-                    ],
-                    [
-                      0,
-                      false,
-                      [(1, "Since Monday's runner image; nothing fails")],
-                    ],
+                    [0, false, []],
+                    [0, false, []],
+                    [0, false, []],
                   ],
                 );
               },
@@ -281,13 +259,9 @@ void main() {
             });
 
             test(
-              'then s24 counts as read up to v1, the chat\'s mark, with v2 since.',
+              'then s24 counts as read up to v1, the chat\'s mark, changed since.',
               () {
-                expect(newsOf(views['s24']!), [
-                  1,
-                  false,
-                  [(2, 'Review round 3 · server-reviewer')],
-                ]);
+                expect(newsOf(views['s24']!), [1, false, []]);
               },
             );
 
@@ -296,11 +270,7 @@ void main() {
             });
 
             test('then s25, first written after the mark, is new.', () {
-              expect(newsOf(views['s25']!), [
-                0,
-                false,
-                [(1, 'Approved · lands after S24')],
-              ]);
+              expect(newsOf(views['s25']!), [0, false, []]);
             });
           });
         },

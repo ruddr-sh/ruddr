@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:pool/pool.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart';
 import 'package:serverpod/serverpod.dart' show Column;
@@ -14,6 +15,7 @@ import '../agents/agent_service.dart'
 import '../agents/message_chips.dart';
 import '../agents/owner_voice.dart';
 import '../chats/chat_images.dart';
+import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import '../languages/language_server.dart';
@@ -119,11 +121,13 @@ final class DecisionService {
     this.folderWatch,
     Duration? mainEvery,
     Duration? pullEvery,
+    Pool? files,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : servers = servers ?? LanguageServers(languages: languages),
        mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
+       _files = files ?? filesBound(),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
@@ -320,6 +324,15 @@ final class DecisionService {
 
   /// The writes, one at a time, in the order the server took them.
   final _writes = Serial();
+
+  /// The server's bound on the files its chats' models read at once
+  /// (S352; [filesAtOnce]), which its state shares: a decision's or a
+  /// page's standing is one of them.
+  final Pool _files;
+
+  /// The reads of each decision's files under way, outside the writes, by
+  /// its row's id (S352): a write waits for them ([_write]).
+  final _reads = ReadsUnderWay<int>();
 
   /// Whether the rows kept were read: every call waits for it.
   final _read = Completer<void>();
@@ -836,8 +849,39 @@ final class DecisionService {
   }
 
   /// Runs [write] after the writes before it, in the order the server
-  /// took them.
-  Future<T> _write<T>(Future<T> Function() write) => _writes.run(write);
+  /// took them, and after the reads of the decisions' and the pages' files
+  /// under way ([_readsDone]).
+  Future<T> _write<T>(Future<T> Function() write) => _writes.run(() async {
+    await _readsDone();
+    return write();
+  });
+
+  /// Waits for the reads of the decisions' and the pages' files under way
+  /// ([standingOf], [PageService.standing]; S352), saying so when there
+  /// are any: each was taken between two writes, its rows as the first
+  /// left them, and reads their files as that write left them too, never
+  /// one the next write changed or removed meanwhile.
+  Future<void> _readsDone() async {
+    final reads = _reads.count + pages._reads.count;
+    if (reads == 0) return;
+    _log(
+      'a write waits for the ${reads == 1 ? 'read' : '$reads reads'} of '
+      'decisions and pages under way',
+    );
+    await Future.wait([_reads.idle, pages._reads.idle]);
+  }
+
+  /// [read] of each of [rows], in their order, at once within the
+  /// server's bound on the files read ([_files]; S352), as the chats'
+  /// models' reads are. Read one after another, a page of a chat of many
+  /// decisions and pages waited at each read for whatever else the
+  /// server's loop ran meanwhile (S91).
+  Future<List<T>> _eachRead<R, T>(
+    List<R> rows,
+    Future<T> Function(R row) read,
+  ) => Future.wait([
+    for (final row in rows) _files.withResource(() => read(row)),
+  ]);
 
   /// Writes [draft]'s folder with [markdown] as its v1.md, its code
   /// references' [lines] before it, and the page's note [copied] as its
@@ -1963,37 +2007,87 @@ final class DecisionService {
   /// (S154).
   Decision? rowOf(int decisionId) => _rows[decisionId];
 
-  /// Decision [decisionId] as a chat's model holds it (S154): its row as
-  /// [watch] has it, its latest version as [get]'s snapshot has it, and its
-  /// thread; taken between two writes, as that snapshot is. Null for no
-  /// such decision, and one whose latest version can't be read.
-  Future<ChatDecision?> standing(int decisionId) async {
+  /// Decision [decisionId] as a chat's model holds it (S154), read as
+  /// [standingOf] reads one. Null for no such decision, and one whose
+  /// latest version can't be read.
+  Future<ChatDecision?> standing(int decisionId) async =>
+      (await standingOf([decisionId]))[decisionId];
+
+  /// Decisions [decisionIds] as a chat's model holds each (S154), by id:
+  /// its row as [watch] has it, its latest version as [get]'s snapshot has
+  /// it, and its thread. Read in their own time (S352), never in turn with
+  /// another read: their rows are taken in one step once the writes given
+  /// before it are done, as [get]'s snapshot is; then each one's files are
+  /// read, at once within the server's bound ([_files]), the writes after
+  /// it waiting for them ([_readsDone]), and the subjects and dates of the
+  /// commits linked to them in one run of git for each repository they're
+  /// in. Each id with no decision, or whose latest version can't be read,
+  /// maps to null.
+  Future<Map<int, ChatDecision?>> standingOf(Iterable<int> decisionIds) async {
     await _read.future;
-    if (!_rows.containsKey(decisionId)) return null;
-    return _write(() async {
-      final row = _rows[decisionId];
-      if (row == null) return null;
-      try {
-        return ChatDecision(
-          decision: row,
-          version: DecisionVersion(
-            decisionId: decisionId,
-            version: row.latestVersion,
-            blocks: await _blocksOf(row, row.latestVersion),
-            captures: await _capturesOf(row),
-            code: await _codeOf(row, row.latestVersion),
-            commits: await _linkedCommitsOf(row),
+    // Between two writes: after those given before it, its rows as they
+    // left them, none read half written (S352).
+    await _writes.idle;
+    final ids = {...decisionIds};
+    final rows = [for (final id in ids) ?_rows[id]];
+    final read = await _reads.run(
+      [for (final row in rows) row.id!],
+      () => Future.wait([
+        for (final row in rows) _files.withResource(() => _standingRead(row)),
+      ]),
+    );
+    final commits = await _commitsAll([
+      for (final one in read)
+        if (one != null) (projectId: one.row.projectId, shas: one.linked),
+    ]);
+    return {
+      for (final id in ids) id: null,
+      for (final one in read)
+        if (one case final one?)
+          one.row.id!: ChatDecision(
+            decision: one.row,
+            version: one.version.copyWith(
+              commits: commits(one.row.projectId, one.linked),
+            ),
+            thread: one.thread,
           ),
-          thread: [for (final entry in await _threadOf(row)) _entryOf(entry)],
-        );
-      } on FileSystemException catch (error) {
-        _log(
-          'decision ${_idOf(row)} can\'t be read for its chat: '
-          '${error.message}',
-        );
-        return null;
-      }
-    });
+    };
+  }
+
+  /// [row]'s files as its standing reads them ([standingOf]): its latest
+  /// version but its commits' subjects and dates, its thread, read once,
+  /// and the commits linked to it; null for one whose files can't be read.
+  Future<
+    ({
+      Decision row,
+      DecisionVersion version,
+      List<DecisionEntry> thread,
+      List<String> linked,
+    })?
+  >
+  _standingRead(Decision row) async {
+    try {
+      final thread = await _threadOf(row);
+      return (
+        row: row,
+        version: DecisionVersion(
+          decisionId: row.id!,
+          version: row.latestVersion,
+          blocks: await _blocksOf(row, row.latestVersion),
+          captures: await _capturesOf(row),
+          code: await _codeOf(row, row.latestVersion),
+          commits: const [],
+        ),
+        thread: [for (final entry in thread) _entryOf(entry)],
+        linked: _commitsIn(thread),
+      );
+    } on FileSystemException catch (error) {
+      _log(
+        'decision ${_idOf(row)} can\'t be read for its chat: '
+        '${error.message}',
+      );
+      return null;
+    }
   }
 
   /// The threads where chat [chatId]'s agent answered words of yours, and
@@ -3285,11 +3379,33 @@ final class DecisionService {
   /// has them; none for one it doesn't hold.
   Future<List<DecisionCommit>> _linkedCommitsOf(Decision row) async {
     final linked = await _commitsOf(row);
-    if (linked.isEmpty) return [];
-    final gitDir = await _gitDirOrNull(row.projectId);
-    return [
-      for (final sha in linked)
-        switch (gitDir == null ? null : await _subjectAndDate(gitDir, sha)) {
+    final commits = await _commitsAll([
+      (projectId: row.projectId, shas: linked),
+    ]);
+    return commits(row.projectId, linked);
+  }
+
+  /// The commits [linked] names, of each project, read in one run of git
+  /// for each project's repository (S352): what gives each project's
+  /// [shas], in their order, each with its subject and its author's date
+  /// as that repository has them; one it doesn't hold, or one of a
+  /// project with none, with its sha alone, and the others as they are.
+  Future<List<DecisionCommit> Function(int projectId, List<String> shas)>
+  _commitsAll(List<({int projectId, List<String> shas})> linked) async {
+    final byProject = <int, Set<String>>{};
+    for (final (:projectId, :shas) in linked) {
+      if (shas.isEmpty) continue;
+      (byProject[projectId] ??= {}).addAll(shas);
+    }
+    final held = <int, Map<String, (String, DateTime)>>{};
+    for (final MapEntry(key: projectId, value: shas) in byProject.entries) {
+      final gitDir = await _gitDirOrNull(projectId);
+      if (gitDir == null) continue;
+      held[projectId] = await _subjectsAndDates(gitDir, shas);
+    }
+    return (projectId, shas) => [
+      for (final sha in shas)
+        switch (held[projectId]?[sha]) {
           (final subject, final at) => DecisionCommit(
             sha: sha,
             subject: subject,
@@ -3300,27 +3416,45 @@ final class DecisionService {
     ];
   }
 
-  /// Commit [sha]'s subject and its author's date, in UTC, as the
-  /// repository [gitDir] has them; null when it doesn't hold it.
-  Future<(String, DateTime)?> _subjectAndDate(String gitDir, String sha) async {
+  /// Commits [shas]' subjects and their authors' dates, in UTC, by each
+  /// sha as given, as the repository [gitDir] has them, read in one run of
+  /// git: one it doesn't hold, or that isn't a commit, has none, and the
+  /// others theirs (S352).
+  Future<Map<String, (String, DateTime)>> _subjectsAndDates(
+    String gitDir,
+    Iterable<String> shas,
+  ) async {
+    final asked = [...shas];
     final result = await Process.run(
       git,
       [
         '--git-dir=$gitDir',
         'log',
-        '-1',
-        '--format=%s%x00%aI',
-        '$sha^{commit}',
+        '--no-walk=unsorted',
+        '--ignore-missing',
+        '--format=%H%x00%s%x00%aI',
+        for (final sha in asked) '$sha^{commit}',
         '--',
       ],
       environment: environment,
       stdoutEncoding: utf8,
     );
-    if (result.exitCode != 0) return null;
-    return switch ((result.stdout as String).trimRight().split('\x00')) {
-      [final subject, final date] => (subject, DateTime.parse(date).toUtc()),
-      _ => null,
-    };
+    if (result.exitCode != 0) return const {};
+    final read = <String, (String, DateTime)>{};
+    for (final line in LineSplitter.split(result.stdout as String)) {
+      if (line.split('\x00') case [
+        final full,
+        final subject,
+        final date,
+      ]) {
+        final at = DateTime.parse(date).toUtc();
+        // Each sha as linked, a short one included.
+        for (final sha in asked) {
+          if (full.startsWith(sha.toLowerCase())) read[sha] = (subject, at);
+        }
+      }
+    }
+    return read;
   }
 
   /// [row], built when it is settled and one of the commits linked to it
@@ -3651,28 +3785,6 @@ typedef _Asked = ({
   String? from,
   bool addresses,
 });
-
-/// [read] of each of [rows], in their order, [_readsAtOnce] under way at a
-/// time. Read one after another, a page of a chat of many decisions and
-/// pages waited at each read for whatever else the server's loop ran
-/// meanwhile (S91).
-Future<List<T>> _eachRead<R, T>(
-  List<R> rows,
-  Future<T> Function(R row) read,
-) async {
-  final all = <T>[];
-  for (var start = 0; start < rows.length; start += _readsAtOnce) {
-    all.addAll(
-      await Future.wait([
-        for (final row in rows.skip(start).take(_readsAtOnce)) read(row),
-      ]),
-    );
-  }
-  return all;
-}
-
-/// The reads [_eachRead] has under way at once: each holds a file open.
-const _readsAtOnce = 32;
 
 /// How the decisions follow one project's main: its ref's follow, once it
 /// started, and whether a read waits to run.

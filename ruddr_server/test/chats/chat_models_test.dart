@@ -412,7 +412,7 @@ void main() {
           'when its agent writes its reply "Planned." and plan\'s lines "Designed" then "Implemented", and the read goes on,',
           () {
             late ChatModel model;
-            late List<ChatModelEventKind> after;
+            late List<String> after;
 
             setUpAll(() async {
               await appendLines(path, [planned.last]);
@@ -438,13 +438,23 @@ void main() {
                     .any((event) => event.draft?.text == 'After.'),
                 what: 'the draft "After."',
               );
+              // Its map, read beside its turn, comes again as it grew.
               after = [
-                for (final event in stream.after(chat.chatId)) event.kind,
+                for (final event in stream.after(chat.chatId))
+                  if (event.kind != ChatModelEventKind.map)
+                    switch (event) {
+                      ChatModelEvent(:final stateChange?) =>
+                        '${event.kind.name} '
+                            '${stateChange.block?.lines.firstOrNull?.text}',
+                      ChatModelEvent(:final draft?) =>
+                        '${event.kind.name} ${draft.text}',
+                      _ => event.kind.name,
+                    },
               ];
             });
 
             test(
-              'then the model holds the reply, and plan at "Implemented".',
+              'then the model holds the reply, and plan at "Planned", its state read as its build began, beside its turn (S352).',
               () {
                 expect(
                   [
@@ -456,16 +466,20 @@ void main() {
                   ],
                   [
                     ['p1', 'r1'],
-                    ['Implemented'],
+                    ['Planned'],
                   ],
                 );
               },
             );
 
             test(
-              'then the stream tells neither the reply nor plan\'s lines again: only the draft set after.',
+              'then the stream tells plan\'s "Designed" and "Implemented" once each after it, never the reply again, then the draft set after, beside its map.',
               () {
-                expect(after, [ChatModelEventKind.draft]);
+                expect(after, [
+                  'state Designed',
+                  'state Implemented',
+                  'draft After.',
+                ]);
               },
             );
           },

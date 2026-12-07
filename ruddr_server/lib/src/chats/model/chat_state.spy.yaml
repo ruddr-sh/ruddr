@@ -4,9 +4,10 @@
 ### its thread, as it opens.
 class: ChatState
 fields:
-  ### Its blocks, facts and flags included, in the order each was first
-  ### written, each with its newest line alone and no thread; a fact
-  ### titled `Released…` with its lines of the last 7 days, for Today.
+  ### Its blocks, facts and flags included but those dropped, which no
+  ### frame draws (S352), in the order each was first written, each with
+  ### its newest line alone and no thread; a fact titled `Released…` with
+  ### its lines of the last 7 days, for Today.
   blocks: List<StateBlockView>
   ### The time of the newest version you were shown (state.seen), in UTC;
   ### null for none.

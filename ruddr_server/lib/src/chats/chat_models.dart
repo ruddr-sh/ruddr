@@ -396,24 +396,27 @@ final class ChatModels {
   }
 
   /// [page] as a history sends it: its items cut, with the decisions and
-  /// pages they hold, each as it stands.
+  /// pages they hold, each as it stands: its pages read at once, then
+  /// their questions with its decisions in one read ([_decisionsOf]).
   Future<ChatHistory> _historyOf(ChatPage page) async {
     final refs = _refsIn(page.items);
     final pages = <ChatPageState>[];
     final decisionIds = {...refs.decisions};
-    for (final pageId in refs.pages) {
-      if ((await _pageOf(pageId)).value case final page?) {
+    for (final read in await Future.wait([
+      for (final pageId in refs.pages) _pageOf(pageId),
+    ])) {
+      if (read.value case final page?) {
         pages.add(page);
         decisionIds.addAll(page.questions);
       }
     }
+    final decisions = await _decisionsOf(decisionIds);
     return ChatHistory(
       items: [for (final item in page.items) cut(item)],
       before: page.before,
       lead: page.lead,
       decisions: [
-        for (final decisionId in decisionIds)
-          ?(await _decisionOf(decisionId)).value,
+        for (final decisionId in decisionIds) ?decisions[decisionId]!.value,
       ],
       pages: pages,
     );
@@ -459,52 +462,68 @@ final class ChatModels {
 
   /// Chat [chatId]'s model as it stands, and what [told] then holds of it;
   /// [follows] for a device's stream, which follows what moves of it, its
-  /// parts timed on [clock] when given (S342).
+  /// parts timed on [clock] when given (S342). Its parts are read at once,
+  /// each in its own time (S352): its records once its turn's items are
+  /// in, the others from the start, each holding what it read as it
+  /// began, as the changes after it say. It comes once the slowest is in.
   Future<ChatModel> _modelOf(
     int chatId,
     _Told told, {
     bool follows = true,
     _BuildClock? clock,
   }) async {
-    final turn = await _timed(clock, BuildPart.turn, () => _turnOf(chatId));
-    told
-      ..serial = turn.value.serial
-      ..tailUpTo = turn.value.told
-      ..seqs[_Kind.turn] = turn.seq
-      ..modelIds = {for (final item in turn.value.turn.items) item.id};
-    final (:pages, :decisions) = await _timed(
-      clock,
-      BuildPart.records,
-      () => _recordsOf(chatId, told, turn.value.turn.items),
-    );
-    final map = await _timed(
-      clock,
-      BuildPart.map,
-      () => _mapsOf(chatId).next(),
-    );
-    clock?.mapRead(map.value.read, map.value.took);
-    told
-      ..map = map.value.map
-      ..seqs[_Kind.map] = map.seq;
-    final state = await _timed(clock, BuildPart.state, () => _stateOf(chatId));
-    told.stateUpTo = state.told;
-    final threads = await _timed(
+    final first = () async {
+      final turn = await _timed(clock, BuildPart.turn, () => _turnOf(chatId));
+      told
+        ..serial = turn.value.serial
+        ..tailUpTo = turn.value.told
+        ..seqs[_Kind.turn] = turn.seq
+        ..modelIds = {for (final item in turn.value.turn.items) item.id};
+      final records = await _timed(
+        clock,
+        BuildPart.records,
+        () => _recordsOf(chatId, told, turn.value.turn.items),
+      );
+      return (turn: turn, records: records);
+    }();
+    final maps = _timed(clock, BuildPart.map, () => _mapsOf(chatId).next());
+    final states = _timed(clock, BuildPart.state, () => _stateOf(chatId));
+    final threadses = _timed(
       clock,
       BuildPart.threads,
       () => _threadsOf(chatId),
     );
-    told.seqs[_Kind.threads] = threads.seq;
-    final screen = await _timed(
-      clock,
-      BuildPart.screen,
-      () => _screenOf(chatId),
-    );
-    told.seqs[_Kind.screen] = screen.seq;
-    final expiry = await _timed(
+    final screens = _timed(clock, BuildPart.screen, () => _screenOf(chatId));
+    final expiries = _timed(
       clock,
       BuildPart.history,
       () => _expiryOf(chatId, follows: follows),
     );
+    // Each awaited below in turn: one that fails before another is
+    // awaited fails the build there, none left unheard.
+    for (final part in <Future<Object?>>[
+      first,
+      maps,
+      states,
+      threadses,
+      screens,
+      expiries,
+    ]) {
+      part.ignore();
+    }
+    final (:turn, records: (:pages, :decisions)) = await first;
+    final map = await maps;
+    clock?.mapRead(map.value.read, map.value.took);
+    told
+      ..map = map.value.map
+      ..seqs[_Kind.map] = map.seq;
+    final state = await states;
+    told.stateUpTo = state.told;
+    final threads = await threadses;
+    told.seqs[_Kind.threads] = threads.seq;
+    final screen = await screens;
+    told.seqs[_Kind.screen] = screen.seq;
+    final expiry = await expiries;
     told.seqs[_Kind.history] = expiry.seq;
     final draft = agents.draftOf(chatId);
     told.seqs[_Kind.draft] = ++_seq;
@@ -548,9 +567,17 @@ final class ChatModels {
       ..decisions.addAll(refs.decisions)
       ..pages.addAll(refs.pages)
       ..own.addAll(held);
+    // Its pages read at once, then their questions with the turn's
+    // decisions in one read, whose linked commits git reads once (S352).
+    final pageIds = [
+      ...{...refs.pages, ...held},
+    ];
+    final read = await Future.wait([
+      for (final pageId in pageIds) _pageOf(pageId),
+    ]);
     final pages = <ChatPageState>[];
-    for (final pageId in {...refs.pages, ...held}) {
-      final page = await _pageOf(pageId);
+    for (final (at, pageId) in pageIds.indexed) {
+      final page = read[at];
       told.pageSeqs[pageId] = page.seq;
       // One that left the chat before its read stays only as the turn's.
       told.ownIf(chatId, pageId, page.value, read: true);
@@ -559,9 +586,11 @@ final class ChatModels {
         told.decisions.addAll(page.questions);
       }
     }
+    final decisionIds = [...told.decisions];
+    final standing = await _decisionsOf(decisionIds);
     final decisions = <ChatDecision>[];
-    for (final decisionId in [...told.decisions]) {
-      final decision = await _decisionOf(decisionId);
+    for (final decisionId in decisionIds) {
+      final decision = standing[decisionId]!;
       told.decisionSeqs[decisionId] = decision.seq;
       if (decision.value case final decision?) decisions.add(decision);
     }
@@ -610,6 +639,60 @@ final class ChatModels {
       () => decisions.standing(decisionId),
       this,
     )).next();
+  }
+
+  /// Decisions [decisionIds] as they stand, by id, each read as
+  /// [_decisionOf] reads one, one read of a decision under way at a time
+  /// (SPEC §12.5), the log saying when one is: one whose next read waits
+  /// already takes it, as [_Reads.next] has it; the others are read
+  /// together, in one read ([DecisionService.standingOf]; S352) once the
+  /// reads of them under way are done, whose linked commits git reads
+  /// once, and which each one's reads asked meanwhile wait for, as for one
+  /// of its own.
+  Future<Map<int, _Seen<ChatDecision?>>> _decisionsOf(
+    Iterable<int> decisionIds,
+  ) async {
+    final decisions = this.decisions;
+    if (decisions == null) {
+      return {
+        for (final id in {...decisionIds}) id: _Seen(null, ++_seq),
+      };
+    }
+    final reads = {
+      for (final id in decisionIds)
+        id: _decisionReads[id] ??= _Reads(() => decisions.standing(id), this),
+    };
+    final busy = [
+      for (final MapEntry(key: id, value: read) in reads.entries)
+        if (!read.idle) id,
+    ];
+    if (busy.isNotEmpty) {
+      _log(
+        busy.length == 1
+            ? 'decision ${busy.single} waits for the read of it under way'
+            : 'decisions ${busy.join(', ')} wait for the reads of them under '
+                  'way',
+      );
+    }
+    // Those whose next read waits already take it; the others are read
+    // together once the reads of them under way are done.
+    final together = [
+      for (final MapEntry(key: id, value: read) in reads.entries)
+        if (!read.waits) id,
+    ];
+    final under = [for (final id in together) reads[id]!.settled];
+    Future<Map<int, ChatDecision?>>? all;
+    Future<ChatDecision?> readOf(int id) async => (await (all ??= () async {
+      await Future.wait(under);
+      return decisions.standingOf(together);
+    }()))[id];
+    final seen = {
+      for (final MapEntry(key: id, value: one) in reads.entries)
+        id: one.waits ? one.next() : one.nextWith(() => readOf(id)),
+    };
+    return {
+      for (final MapEntry(key: id, value: read) in seen.entries) id: await read,
+    };
   }
 
   Future<_Seen<ChatPageState?>> _pageOf(int pageId) {
@@ -1394,9 +1477,14 @@ final class _Client {
         decisions.addAll(page.questions);
       }
     }
-    for (final decisionId in decisions) {
-      if (!chat.decisions.add(decisionId)) continue;
-      final decision = await models._decisionOf(decisionId);
+    final added = [
+      for (final decisionId in decisions)
+        if (chat.decisions.add(decisionId)) decisionId,
+    ];
+    // In one read, whose linked commits git reads once (S352).
+    final standing = await models._decisionsOf(added);
+    for (final decisionId in added) {
+      final decision = standing[decisionId]!;
       chat.decisionSeqs[decisionId] = decision.seq;
       if (decision.value case final decision?) {
         _add(
@@ -1625,8 +1713,8 @@ final class _PageMoved extends _Fact {
 /// when its stream wanted it to its model told: its stream's wait for the
 /// server as it opened, if it was built then ([ready]), its wait for its
 /// live tail to open, if it waited, then its wait behind its chat's steps
-/// before it in its stream, then each read in turn, each part ending where
-/// the one before it ended.
+/// before it in its stream, each ending where the one before it ended;
+/// then its reads, at once (S352), each from its own start to its end.
 final class _BuildClock {
   _BuildClock({this.ready = Duration.zero});
 
@@ -1636,9 +1724,12 @@ final class _BuildClock {
   final _watch = Stopwatch()..start();
   final _parts = <BuildPart, Duration>{};
 
-  /// Where its last part ended, and what that part took.
+  /// Where its last part before its reads ended.
   var _lapped = Duration.zero;
-  var _last = Duration.zero;
+
+  /// What its map's part took, from its start to its end, as [mapRead]
+  /// splits it.
+  var _mapPart = Duration.zero;
 
   /// Whether it waits for its chat's live tail to open.
   var _waitsForTail = false;
@@ -1660,18 +1751,21 @@ final class _BuildClock {
   /// Its build begins: its wait behind its chat's steps ends.
   void begins() => _add(BuildPart.queue, _lap());
 
-  /// [read], its [part], run so that the recorded lines it reads count as
-  /// [BuildPart.records] ([BuildTiming]), and, for [BuildPart.records]
-  /// itself, its wait on the decisions' lock as [BuildPart.lock]
-  /// ([CallTiming], which the lock's Serial tells), each in timings of the
-  /// part's own, which what it leaves running after it never adds to.
+  /// [read], its [part], timed from its own start (S352), run so that the
+  /// recorded lines it reads count as [BuildPart.records] ([BuildTiming]),
+  /// and, for [BuildPart.records] itself, its wait on the decisions' lock
+  /// as [BuildPart.lock] ([CallTiming], which the lock's Serial tells),
+  /// each in timings of the part's own, which what it leaves running after
+  /// it never adds to.
   Future<T> timed<T>(BuildPart part, Future<T> Function() read) async {
     final waits = CallTiming();
     final lines = BuildTiming();
+    final watch = Stopwatch()..start();
     try {
       return await waits.run(() => lines.run(read));
     } finally {
-      final took = _lap();
+      final took = watch.elapsed;
+      if (part == BuildPart.map) _mapPart = took;
       if (part == BuildPart.records) {
         _add(BuildPart.records, took);
         _add(BuildPart.lock, waits.of(CallPart.lock));
@@ -1684,11 +1778,11 @@ final class _BuildClock {
   }
 
   /// Its map's read went as [read], taking [took] of the part that waited
-  /// for it, which just ended: the rest of that part was its wait for the
-  /// reads of the same map before it ([BuildPart.mapWait]).
+  /// for it, which ended: the rest of that part was its wait for the reads
+  /// of the same map before it ([BuildPart.mapWait]).
   void mapRead(MapRead read, Duration took) {
     map = read;
-    final waited = _last > took ? _last - took : Duration.zero;
+    final waited = _mapPart > took ? _mapPart - took : Duration.zero;
     _add(BuildPart.map, -waited);
     _add(BuildPart.mapWait, waited);
   }
@@ -1720,9 +1814,9 @@ final class _BuildClock {
   /// gives what it took.
   Duration _lap() {
     final now = _watch.elapsed;
-    _last = now - _lapped;
+    final took = now - _lapped;
     _lapped = now;
-    return _last;
+    return took;
   }
 
   void _add(BuildPart part, Duration took) =>
@@ -1750,32 +1844,51 @@ final class _Reads<T> {
   Future<_Seen<T>>? _underWay;
   Future<_Seen<T>>? _waiting;
 
-  Future<_Seen<T>> next() {
+  /// Whether no read is under way, nor waits.
+  bool get idle => _underWay == null && _waiting == null;
+
+  /// Whether a read waits behind the one under way: the next one asked
+  /// is that one.
+  bool get waits => _waiting != null;
+
+  /// Done once the read under way now is, however it ended; at once with
+  /// none.
+  Future<void> get settled =>
+      _underWay?.then<void>((_) {}, onError: (Object _) {}) ??
+      Future<void>.value();
+
+  Future<_Seen<T>> next() => nextWith(_read);
+
+  /// The next read, as [next] has it, begun through [read] when one
+  /// begins for it: one of many things read together, this among them
+  /// (S352), which a read asked meanwhile waits for, as for its own. One
+  /// that waits already is taken as it is.
+  Future<_Seen<T>> nextWith(Future<T> Function() read) {
     if (_waiting case final waiting?) return waiting;
     final before = _underWay;
-    if (before == null) return _begin();
+    if (before == null) return _begin(read);
     return _waiting = before.then<void>((_) {}, onError: (Object _) {}).then((
       _,
     ) {
       _waiting = null;
-      return _begin();
+      return _begin(read);
     });
   }
 
-  /// Begins a read, numbered as it begins: what moved after it is
-  /// numbered after, so that a read under way as it moved, done later,
-  /// never goes over it.
-  Future<_Seen<T>> _begin() {
+  /// Begins a read through [read], numbered as it begins: what moved
+  /// after it is numbered after, so that a read under way as it moved,
+  /// done later, never goes over it.
+  Future<_Seen<T>> _begin(Future<T> Function() read) {
     final seq = ++_models._seq;
-    final read = _underWay = () async {
-      return _Seen(await _read(), seq);
+    final under = _underWay = () async {
+      return _Seen(await read(), seq);
     }();
     unawaited(
-      read.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
-        if (identical(_underWay, read)) _underWay = null;
+      under.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+        if (identical(_underWay, under)) _underWay = null;
       }),
     );
-    return read;
+    return under;
   }
 }
 
