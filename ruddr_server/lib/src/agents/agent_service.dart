@@ -2803,10 +2803,13 @@ final class AgentService {
   /// [going]'s chat's transcript holds its line or its enqueue
   /// ([transcriptHolds]), [pasteHold] at most (L103, S335), whatever hc
   /// answers meanwhile. Every [pasteEvery] from the call, the agent's
-  /// screen is read: once Claude no longer shows `Pasting…` under its box
-  /// and the box still holds the message, its `[Image #N]` and its words,
-  /// its Enter was lost, and Enter is pressed again, at most once every
-  /// [enterAgainEvery] (docs/probes/l103-probe.txt). Once hc answered it,
+  /// screen is read: once hc answered it, which it does once its paste and
+  /// its Enter went, Claude no longer shows `Pasting…` under its box, and
+  /// the box still holds the message, its `[Image #N]` and its words, its
+  /// Enter was lost, and Enter is pressed again, at most once every
+  /// [enterAgainEvery] (docs/probes/l103-probe.txt); before hc's answer
+  /// the box holds it as it waits for hc's own Enter, which another would
+  /// double (S365). Once hc answered it,
   /// so its paste and its Enter went, one with no images lets go as a
   /// read shows it out of the box, its paste over: it went in, and its line
   /// follows; a paste of words shows at once, where an image's takes
@@ -2872,6 +2875,8 @@ final class AgentService {
           }
           continue;
         }
+        // Its Enter lost only once hc pressed it (S365).
+        if (answered != true) continue;
         if (pressed != null && pressed.elapsed < enterAgainEvery) continue;
         if (rest() <= Duration.zero) break;
         pressed = Stopwatch()..start();

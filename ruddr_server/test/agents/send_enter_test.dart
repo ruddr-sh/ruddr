@@ -214,6 +214,94 @@ void main() {
       );
 
       group(
+        'Given a Claude chat at rest, whose core holds its answer to the send of "Fix the parser." while its box shows it, and whose agent takes an Enter pressed,',
+        () {
+          late AtRest world;
+          late Completer<void> answer;
+          var reads = 0;
+
+          setUpAll(() async {
+            world = await claudeAtRest(sessionBuilder, session: 's365-held');
+            answer = Completer<void>();
+            addTearDown(() {
+              if (!answer.isCompleted) answer.complete();
+            });
+            final terminals = world.chats.terminals;
+            terminals.answeringSend = (terminal, text) {
+              terminals.screens[terminal] = claudeScreen(text);
+              return answer.future;
+            };
+            terminals.onRead = (terminal) {
+              if (terminal == world.agent.id) reads++;
+            };
+            terminals.onKeys = (terminal, keys) async {
+              if (keys.single != 'enter') return;
+              terminals.screens[terminal] = claudeScreen('');
+              await writeLines(world.path, [
+                claudePrompt('line-30', 'Fix the parser.', DateTime.now()),
+              ]);
+            };
+          });
+
+          group(
+            'when you send it with the id app-30, and the server reads its box twice before hc answers,',
+            () {
+              late Future<bool> sending;
+              late List<String> beforeAnswer;
+
+              setUpAll(() async {
+                sending = world.chats.agents.sendToChat(
+                  world.agent.chatId,
+                  'Fix the parser.',
+                  sendId: 'app-30',
+                );
+                addTearDown(() async {
+                  if (!answer.isCompleted) answer.complete();
+                  await sending;
+                });
+                // A key pressed ends the wait at once, for the then to read.
+                await until(
+                  () => reads >= 2 || typedAndPressed(world).length > 1,
+                );
+                beforeAnswer = typedAndPressed(world);
+              });
+
+              test('then nothing is pressed while hc holds its answer.', () {
+                expect(beforeAnswer, ['send Fix the parser.']);
+              });
+
+              group('and hc then answers, its box still holding it,', () {
+                late SendFate fate;
+                late List<String> afterAnswer;
+
+                setUpAll(() async {
+                  answer.complete();
+                  await sending;
+                  fate = await fateOnce(
+                    world.chats,
+                    'app-30',
+                    SendFateKind.typed,
+                  );
+                  afterAnswer = typedAndPressed(world);
+                });
+
+                test('then Enter is pressed again once.', () {
+                  expect(afterAnswer, ['send Fix the parser.', 'keys enter']);
+                });
+
+                test('then its fate is typed, as its agent\'s line.', () {
+                  expect(
+                    (fate.kind, fate.chatItemId),
+                    (SendFateKind.typed, 'line-30'),
+                  );
+                });
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat at rest, whose messages of yours hold its lane for 1.5 s at most, and whose agent holds "Fix the parser." in its box, taking no Enter,',
         () {
           late AtRest world;
@@ -310,6 +398,9 @@ void main() {
             );
             final terminals = world.chats.terminals;
             var box = '';
+            // hc answers a send at rest once its wait for a turn ends, the
+            // agent having taken nothing (docs/probes/s335-probe.txt): the
+            // test lets it then.
             terminals.answeringSend = (terminal, text) async {
               box += text;
               terminals.screens[terminal] = claudeScreen(box);
@@ -331,7 +422,7 @@ void main() {
           });
 
           group(
-            'when you send it, then "Check the tests." before hc answers the first, its answer coming once Claude took something,',
+            'when you send it, then "Check the tests." before hc answers the first, its answer coming as hc\'s wait for a turn ends, Claude having taken nothing,',
             () {
               setUpAll(() async {
                 final first = world.chats.agents.sendToChat(
@@ -346,8 +437,8 @@ void main() {
                   sendId: 'app-16',
                 );
                 await until(
-                  () => submitted.isNotEmpty,
-                  what: 'Claude taking a message',
+                  () => world.chats.agents.unansweredIn(world.agent.id) == 2,
+                  what: 'the second waiting behind the first',
                 );
                 answers.complete();
                 await Future.wait([first, second]);
