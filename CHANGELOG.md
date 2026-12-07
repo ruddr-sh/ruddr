@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.224.1
+<!-- at e00a0b3e -->
+
+- perf: Opens each chat after a restart without waiting for its transcripts to be read again from their start, as the server reads each one on from where it last stopped. <!-- 20261206191430-S354.md -->
+
 ## 0.224.0
 <!-- at 84293102 -->
 
