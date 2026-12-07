@@ -32,10 +32,15 @@ class HeaderChip extends StatefulWidget {
     this.outlined = false,
     this.small = false,
     this.detail,
+    this.leading,
   });
 
   final String label;
   final VoidCallback onTap;
+
+  /// What stands before its label, as No project's grey dot on a new
+  /// chat's project chip (design page 64, pin 3): unoutlined only.
+  final Widget? leading;
 
   /// Whether it is at the phone's size, as New chat's are there (design
   /// page 21's `.cp`; L128): 30 px tall, its words at 13.5 px.
@@ -122,6 +127,11 @@ class _HeaderChipState extends State<HeaderChip> {
                     mainAxisSize: MainAxisSize.min,
                     spacing: outlined ? 6 : 0,
                     children: [
+                      if (widget.leading case final leading?
+                          when !outlined) ...[
+                        leading,
+                        const SizedBox(width: 3),
+                      ],
                       Flexible(
                         child: Text(
                           widget.label,

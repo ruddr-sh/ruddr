@@ -64,6 +64,16 @@ abstract final class AvatarPalettes {
     Color(0xFFB9BBC1),
   ];
 
+  /// A chat's in no project (agents.md, *Chats with no project*): design
+  /// page 64's greys, zinc's five, never a project's.
+  static const noProject = [
+    Color(0xFFE4E4E7),
+    Color(0xFF3F3F46),
+    Color(0xFF71717A),
+    Color(0xFFA1A1AA),
+    Color(0xFFD4D4D8),
+  ];
+
   /// Ruddr's own, for its face where what a view reads will stand while
   /// it is on its way, everywhere but a chat's history, pages and threads
   /// (loading.md, *Whose face*): the app's slate, as design page 26 draws
@@ -85,6 +95,7 @@ abstract final class AvatarPalettes {
     NamedPalette.blue => serverpod,
     NamedPalette.teal => herdr,
     PickedPalette(:final colour) => familyOf(colour),
+    NoProjectPalette() => noProject,
   };
 
   /// The colour of a project with [palette] on its own, as its dot in the
@@ -97,6 +108,8 @@ abstract final class AvatarPalettes {
     NamedPalette.blue => const Color(0xFF2F6FCF),
     NamedPalette.teal => const Color(0xFF24898A),
     PickedPalette(:final colour) => colour,
+    // Page 64's `--none-dot`.
+    NoProjectPalette() => const Color(0xFF8E8E96),
   };
 
   /// The colours New project and a project's Overview offer (agents.md,

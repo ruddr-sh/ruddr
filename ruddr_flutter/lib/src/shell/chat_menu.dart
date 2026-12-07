@@ -390,8 +390,11 @@ class ChatMenuPanel extends ConsumerWidget {
       does();
     };
     // On the phone's sheet, its name over its items, its project under it
-    // (design page 21, A menu).
-    final title = SheetTitle(title: Text(chat.name), under: chat.project);
+    // (design page 21, A menu): none for a chat in no project.
+    final title = SheetTitle(
+      title: Text(chat.name),
+      under: chat.project.isEmpty ? null : chat.project,
+    );
     final delete = MenuItem(
       glyph: Glyphs.trash,
       label: 'Delete…',
@@ -599,7 +602,10 @@ class DraftMenu extends StatelessWidget {
       builder: (context, ref, _) {
         final chat = draft.chat;
         return MenuPanel(
-          sheetTitle: SheetTitle(title: Text(chat.name), under: chat.project),
+          sheetTitle: SheetTitle(
+            title: Text(chat.name),
+            under: chat.project.isEmpty ? null : chat.project,
+          ),
           children: [
             MenuItem(
               glyph: Glyphs.trash,
@@ -693,10 +699,15 @@ class DeleteSheet extends ConsumerWidget {
       chat.kind,
       for (final member in members) member.kind,
     ], suffix: "'s");
+    // A chat in no project, which has no members, keeps its folder as it is
+    // (agents.md, *Chats with no project*).
+    final kept = chat.inNoProject
+        ? 'Its folder stays as it is, with its files.'
+        : 'Its pages and decisions stay with ${chat.project}.';
     final (forgets, stays) = members.isEmpty
         ? (
             'Ruddr forgets the chat: its messages here, its name and its '
-                'avatar. Its pages and decisions stay with ${chat.project}.',
+                'avatar. $kept',
             'Its session stays $whose, where it ran, and Bring in can find '
                 'it again.',
           )

@@ -135,14 +135,18 @@ class ProjectViews extends ConsumerWidget {
 /// in the list's filter and over its group (design page 1, *Filter and
 /// group*).
 class ProjectDot extends StatelessWidget {
-  const ProjectDot(this.palette, {super.key});
+  const ProjectDot(this.palette, {super.key, this.size = 8});
 
   final ProjectPalette palette;
 
+  /// How wide it is: the list's 8, or a chip's 7, as No project's on a new
+  /// chat's project chip (design page 64's `.gd`).
+  final double size;
+
   @override
   Widget build(BuildContext context) => Container(
-    width: 8,
-    height: 8,
+    width: size,
+    height: size,
     decoration: BoxDecoration(
       color: AvatarPalettes.dotOf(palette),
       shape: BoxShape.circle,

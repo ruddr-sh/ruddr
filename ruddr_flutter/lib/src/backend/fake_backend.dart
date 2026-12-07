@@ -2407,7 +2407,12 @@ class FakeBackend implements Backend {
     String? name,
     List<MessageChip> chips = const [],
   }) async {
-    if (!folders.contains(folder) &&
+    // No project's own folder, or one in it, is in no project, as the
+    // server places it (S353).
+    final noProject =
+        folder == noProjectFolder || folder.startsWith('$noProjectFolder/');
+    if (!noProject &&
+        !folders.contains(folder) &&
         !_chats.any((c) => c.folder == folder) &&
         !_projects.any((p) => p.folder == folder)) {
       throw StateError('no folder at $folder');
@@ -2434,7 +2439,7 @@ class FakeBackend implements Backend {
       _chats.fold(0, (last, chat) => math.max(last, chat.id.value)) + 1,
     );
     final now = _clock.now();
-    final project = _projectFor(folder);
+    final project = noProject ? null : _projectFor(folder);
     if (name != null) _yours[id] = name;
     chats = [
       ..._chats,
@@ -2443,10 +2448,11 @@ class FakeBackend implements Backend {
         // Yours, as the server keeps it (L178), else New chat until titled.
         name: name ?? 'New chat',
         titled: name != null,
-        project: project.name,
-        projectId: project.id,
-        palette: project.palette,
-        folder: folder,
+        project: project?.name ?? '',
+        projectId: project?.id,
+        palette: project?.palette ?? ProjectPalette.noProject,
+        // No project's own makes it a folder of its own, by its number.
+        folder: folder == noProjectFolder ? '$folder/${id.value}' : folder,
         state: AgentState.working,
         latest: task,
         latestAt: now,

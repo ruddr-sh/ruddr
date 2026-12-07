@@ -822,15 +822,19 @@ class Chat {
   final bool titled;
 
   /// The project it works in, by its name: its folder's name until the
-  /// server places it in one.
+  /// server places it in one; none for a chat in no project.
   final String project;
 
   /// Its project, once the server placed it in one (SPEC §19).
   final ProjectId? projectId;
 
   /// The colours its avatars are drawn in: its project's (shell.md,
-  /// *Avatars*).
+  /// *Avatars*), or no project's greys ([ProjectPalette.noProject]).
   final ProjectPalette palette;
+
+  /// Whether it is in no project (agents.md, *Chats with no project*): in
+  /// no project's greys, which only such a chat is drawn in, naming none.
+  bool get inNoProject => palette == ProjectPalette.noProject;
 
   final AgentState state;
 

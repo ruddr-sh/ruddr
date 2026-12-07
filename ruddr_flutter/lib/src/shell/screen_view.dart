@@ -206,7 +206,11 @@ class ScreenView extends HookConsumerWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      [chat.name, chat.project, ?word].join(' · '),
+                      [
+                        chat.name,
+                        if (chat.project.isNotEmpty) chat.project,
+                        ?word,
+                      ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

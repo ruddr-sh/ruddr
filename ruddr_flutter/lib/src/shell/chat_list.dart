@@ -222,8 +222,10 @@ class ChatList extends HookConsumerWidget {
         : null;
     final now = useTime(ref.watch(clockProvider), (now) => parts?.ends(now));
     final runs = parts?.at(now) ?? (grouped ? byProject(listed) : [listed]);
-    // Grouped, each run under its project's name, but those in no project.
-    bool headed(List<Chat> run) => grouped && run.first.project.isNotEmpty;
+    // Grouped, each run under its project's name, and the chats in no
+    // project under No project (agents.md, *Chats with no project*).
+    bool headed(List<Chat> run) =>
+        grouped && (run.first.project.isNotEmpty || run.first.inNoProject);
     // The open chat's row stands where the list last placed it, from where
     // you opened it until you leave it (chat-list/p1 A; [keptIn]), and in
     // Focus, in its part, though it leaves it ([keptInParts]).
@@ -288,7 +290,7 @@ class ChatList extends HookConsumerWidget {
         for (final run in focus ? const <List<Chat>>[] : rows) ...[
           if (headed(run))
             ProjectGroupName(
-              key: ValueKey(('group', run.first.projectId, run.first.project)),
+              key: ValueKey(('group', chatGroupOf(run.first))),
               chat: run.first,
             ),
           for (final chat in run) rowOf(chat),
@@ -549,24 +551,32 @@ List<List<Chat>> keptIn(
 }
 
 /// [rows] split by project, in their order: each group where its first row
-/// stands, its rows in theirs ([chatGroupOf]).
+/// stands, its rows in theirs ([chatGroupOf]), but the chats in no project,
+/// last (agents.md, *Chats with no project*).
 List<List<Chat>> byProject(Iterable<Chat> rows) {
   final groups = <Object?, List<Chat>>{};
   for (final chat in rows) {
     groups.putIfAbsent(chatGroupOf(chat), () => []).add(chat);
   }
-  return [...groups.values];
+  final none = groups.remove(_noProject);
+  return [...groups.values, ?none];
 }
 
-/// The group [chat]'s row stands in, split by project: its project's, or
-/// for one in no project yet, its folder's.
-Object? chatGroupOf(Chat chat) => chat.projectId ?? chat.project;
+/// The group [chat]'s row stands in, split by project: its project's, for
+/// one the server hasn't placed yet, its folder's, and for one in no
+/// project, No project's.
+Object? chatGroupOf(Chat chat) =>
+    chat.inNoProject ? _noProject : chat.projectId ?? chat.project;
+
+/// No project's group, of the chats in no project.
+const _noProject = #noProject;
 
 /// A group's name in the list split by project (app.css's `.lgrp`): the
 /// project's colour and its name, in the third ink, and in ink while the
 /// pointer rests on it. A tap opens the project in Projects, on its
 /// Overview, as its name in a chat's header does (design page 1, *Filter
-/// and group*, note 3).
+/// and group*, note 3). The chats in no project's is No project, in its
+/// grey, which opens nothing (agents.md, *Chats with no project*).
 class ProjectGroupName extends HookConsumerWidget {
   const ProjectGroupName({super.key, required this.chat});
 
@@ -604,7 +614,7 @@ class ProjectGroupName extends HookConsumerWidget {
                   child: StateFade(
                     on: hovered.value && project != null,
                     builder: (context, t, _) => Text(
-                      chat.project,
+                      chat.inNoProject ? 'No project' : chat.project,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,

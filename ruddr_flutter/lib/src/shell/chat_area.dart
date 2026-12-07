@@ -44,6 +44,7 @@ import 'open_chat.dart';
 import 'pause.dart';
 import 'project_rename.dart' show ChatProjectName, RenamingAfter;
 import 'project_view.dart';
+import 'projects_rail.dart' show ProjectDot;
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'screen_view.dart';
@@ -1155,7 +1156,8 @@ class _PreviewTag extends StatelessWidget {
 }
 
 /// A chat's name, which renames it, and its project muted after it, or
-/// under it in the head's two rows ([over]; L188).
+/// under it in the head's two rows ([over]; L188): none for a chat in no
+/// project, which names none (design page 64, pin 6).
 class _Name extends StatelessWidget {
   const _Name({required this.chat, this.over = false});
 
@@ -1173,16 +1175,16 @@ class _Name extends StatelessWidget {
         // Muted until its agent titles it.
         untitled: palette.ink3,
       ),
-      under: ProjectLink(chat: chat),
+      under: chat.inNoProject ? null : ProjectLink(chat: chat),
     );
   }
 }
 
-/// A head's [name] and what names it further, [under]: its project. On one
-/// line, the name takes the room it needs and [under] the rest, so a long
-/// project is cut short before the name is, and what follows them comes
-/// right after; in the head's two rows ([over]; L188), [under] stands under
-/// it, as on the phone.
+/// A head's [name] and what names it further, [under]: its project, or
+/// nothing. On one line, the name takes the room it needs and [under] the
+/// rest, so a long project is cut short before the name is, and what
+/// follows them comes right after; in the head's two rows ([over]; L188),
+/// [under] stands under it, as on the phone.
 class _NameAndUnder extends StatelessWidget {
   const _NameAndUnder({
     required this.over,
@@ -1192,10 +1194,12 @@ class _NameAndUnder extends StatelessWidget {
 
   final bool over;
   final Widget name;
-  final Widget under;
+  final Widget? under;
 
   @override
   Widget build(BuildContext context) {
+    final under = this.under;
+    if (under == null) return name;
     if (over) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -1360,9 +1364,9 @@ class _NewChatHeader extends StatelessWidget {
 }
 
 /// A new chat's project chip (the shell page, new): the project it starts
-/// in, opening its menu, or Which folder? while none is known, which opens
-/// itself each time a message waits for one. Its role and what it runs on
-/// are its avatar's card's ([NewChatCard]; picker.md, *A new chat*; A140).
+/// in, or No project after no project's grey dot (design page 64, pin 3),
+/// opening its menu. Its role and what it runs on are its avatar's card's
+/// ([NewChatCard]; picker.md, *A new chat*; A140).
 ///
 /// Its menu reads what it shows itself, so a choice shows in the frame it
 /// is made, in the phone's sheet too, which comes again with its chip only
@@ -1384,20 +1388,25 @@ class NewChatProjectChip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(newChatProvider.notifier);
     return Popover(
-      // It asks again each time a message waits for its folder.
-      openOn: draft.asks,
       anchor: (context, toggle) => HeaderChip(
-        label: switch ((draft.project, draft.folder)) {
-          (final project?, _) => project.name,
-          (null, final folder?) => projectOf(folder),
-          (null, null) => 'Which folder?',
+        label: switch (draft) {
+          NewChat(project: final project?) => project.name,
+          NewChat(inNoProject: true) => 'No project',
+          NewChat(:final folder) => projectOf(folder),
         },
+        leading: draft.inNoProject
+            ? const ProjectDot(ProjectPalette.noProject, size: 7)
+            : null,
         large: large,
         onTap: toggle,
       ),
       panel: (context, close) => _ProjectMenu(
         onChosen: (project) {
           notifier.moveTo(project);
+          close();
+        },
+        onNoProject: () {
+          notifier.moveToNoProject();
           close();
         },
         onTyped: (folder) {
@@ -1409,14 +1418,21 @@ class NewChatProjectChip extends ConsumerWidget {
   }
 }
 
-/// The new chat's project chip's menu ([ProjectMenu]), with Another folder…:
-/// it reads the project chosen itself, which stays while the menu goes with
-/// a chat that started.
+/// The new chat's project chip's menu ([ProjectMenu]), with No project and
+/// Another folder…: it reads what is chosen itself, which stays while the
+/// menu goes with a chat that started.
 class _ProjectMenu extends ConsumerStatefulWidget {
-  const _ProjectMenu({required this.onChosen, required this.onTyped});
+  const _ProjectMenu({
+    required this.onChosen,
+    required this.onNoProject,
+    required this.onTyped,
+  });
 
   /// Takes the project chosen.
   final ValueChanged<Project> onChosen;
+
+  /// Takes No project, chosen.
+  final VoidCallback onNoProject;
 
   /// Takes the folder whose path you typed.
   final ValueChanged<String> onTyped;
@@ -1427,31 +1443,38 @@ class _ProjectMenu extends ConsumerStatefulWidget {
 
 class _ProjectMenuState extends ConsumerState<_ProjectMenu> {
   ProjectId? _chosen;
+  var _noProject = false;
 
   @override
   Widget build(BuildContext context) {
     if (ref.watch(newChatProvider) case final draft?) {
       _chosen = draft.project?.id;
+      _noProject = draft.inNoProject;
     }
     return ProjectMenu(
       chosen: _chosen,
       onChosen: widget.onChosen,
+      noProject: _noProject,
+      onNoProject: widget.onNoProject,
       onTyped: widget.onTyped,
     );
   }
 }
 
 /// A project chip's menu: every project, in the order of the list at the
-/// rail's foot, the [chosen] one checked; then, where a folder can make one
-/// ([onTyped]), as a new chat's can, Another folder…, a path you type, `~`
+/// rail's foot, the [chosen] one checked; then, where a chat can start in
+/// none ([onNoProject]), as a new chat's can, No project, checked while
+/// it's [noProject] (agents.md, *Chats with no project*); then, where a
+/// folder can make one ([onTyped]), Another folder…, a path you type, `~`
 /// for your home, for a folder no project holds yet, which the server makes
-/// one of, and with no project known the path at once. It reads the
-/// projects itself.
+/// one of. It reads the projects itself.
 class ProjectMenu extends ConsumerStatefulWidget {
   const ProjectMenu({
     super.key,
     required this.chosen,
     required this.onChosen,
+    this.noProject = false,
+    this.onNoProject,
     this.onTyped,
   });
 
@@ -1459,6 +1482,13 @@ class ProjectMenu extends ConsumerStatefulWidget {
 
   /// Takes the project chosen.
   final ValueChanged<Project> onChosen;
+
+  /// Whether No project is the one chosen.
+  final bool noProject;
+
+  /// Takes No project, chosen; null where a chat can't start in none, as a
+  /// note's menu.
+  final VoidCallback? onNoProject;
 
   /// Takes the folder whose path you typed; null where only a project the
   /// server has can be chosen, as a note's.
@@ -1469,16 +1499,13 @@ class ProjectMenu extends ConsumerStatefulWidget {
 }
 
 class _ProjectMenuListState extends ConsumerState<ProjectMenu> {
-  late var _typing =
-      widget.onTyped != null && _projects(ref.read(projectsProvider)).isEmpty;
-
-  static List<Project> _projects(AsyncValue<List<Project>> projects) =>
-      projects.value ?? const <Project>[];
+  var _typing = false;
 
   @override
   Widget build(BuildContext context) {
-    final projects = _projects(ref.watch(projectsProvider));
+    final projects = ref.watch(projectsProvider).value ?? const <Project>[];
     final onTyped = widget.onTyped;
+    final onNoProject = widget.onNoProject;
     return MenuPanel(
       // As wide as a path needs, so that Another folder… gives way to its
       // field in place.
@@ -1490,8 +1517,17 @@ class _ProjectMenuListState extends ConsumerState<ProjectMenu> {
             chosen: project.id == widget.chosen,
             onTap: () => widget.onChosen(project),
           ),
+        if ((onNoProject ?? onTyped) != null && projects.isNotEmpty)
+          const MenuDivider(),
+        // Under the projects, above Another folder… (design page 64, pin
+        // 1).
+        if (onNoProject != null)
+          MenuItem(
+            label: 'No project',
+            chosen: widget.noProject,
+            onTap: onNoProject,
+          ),
         if (onTyped != null) ...[
-          if (projects.isNotEmpty) const MenuDivider(),
           Fold(
             child: _typing
                 ? null

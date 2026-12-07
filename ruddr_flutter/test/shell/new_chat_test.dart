@@ -418,16 +418,14 @@ void main() {
 
   testWidgets('Given no chats, '
       'when you tap +, '
-      'then a new chat opens, its project chip asking which folder.', (
-    tester,
-  ) async {
+      'then a new chat opens in No project.', (tester) async {
     await pumpApp(tester, backend: FakeBackend());
 
     await tapPlus(tester);
     await tester.pump(motionLimit);
 
     expect(find.text('What should this chat work on?'), findsOneWidget);
-    expect(chip('Which folder?'), findsOneWidget);
+    expect(chip('No project'), findsOneWidget);
   });
 
   group('Given no chats and a new chat,', () {
@@ -441,36 +439,31 @@ void main() {
     }
 
     testWidgets('when you send its first message, '
-        'then nothing starts, and the message stays.', (tester) async {
+        "then its agent starts in No project's own folder.", (tester) async {
       await openNew(tester);
 
       await sendFromComposer(tester, 'Next: the empty state for Search.');
       await tester.pump();
 
-      expect(backend.launched, isEmpty);
-      expect(
-        tester.widget<EditableText>(field).controller.text,
-        'Next: the empty state for Search.',
-      );
-    });
-
-    testWidgets('when you send its first message, '
-        'then its project chip asks for the folder\'s path.', (tester) async {
-      await openNew(tester);
-
-      await sendFromComposer(tester, 'Next: the empty state for Search.');
-      await tester.pump();
-      await tester.pump(motionLimit);
-
-      expect(pathField, findsOneWidget);
-      expect(find.text("A folder's path, ~ for your home"), findsOneWidget);
+      expect(backend.launched, [
+        (
+          AgentKind.claude,
+          '~/.ruddr/agents/no_project',
+          'Next: the empty state for Search.',
+          'as56',
+          null,
+        ),
+      ]);
     });
 
     testWidgets('when you type a folder\'s path in its project chip, '
         'then the chip names the folder\'s project.', (tester) async {
       await openNew(tester);
 
-      await tester.tap(chip('Which folder?'));
+      await tester.tap(chip('No project'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.tap(item('Another folder…'));
       await tester.pump();
       await typePath(tester, '~/code/herdr');
 
@@ -481,7 +474,10 @@ void main() {
     testWidgets('when you type a folder\'s path and send its first message, '
         'then its agent starts in that folder.', (tester) async {
       await openNew(tester);
-      await tester.tap(chip('Which folder?'));
+      await tester.tap(chip('No project'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.tap(item('Another folder…'));
       await tester.pump();
       await typePath(tester, '~/code/herdr');
 
@@ -547,7 +543,7 @@ void main() {
   group('Given a new chat opened from Search,', () {
     testWidgets(
       'when you open its project chip, '
-      "then its menu lists the projects in the order they were made, as the rail's foot does, then Another folder….",
+      "then its menu lists the projects in the order they were made, as the rail's foot does, then No project, then Another folder….",
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -570,6 +566,7 @@ void main() {
             'herdr',
             'Basalt upkeep',
             'pebble_sync',
+            'No project',
             'Another folder…',
           ],
         );

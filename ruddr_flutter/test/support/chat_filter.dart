@@ -70,7 +70,14 @@ List<String> listLines(WidgetTester tester) {
             .evaluate())
       (
         tester.getTopLeft(find.byWidget(element.widget)).dy,
-        (element.widget as ProjectGroupName).chat.project,
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byWidget(element.widget),
+                matching: find.byType(Text),
+              ),
+            )
+            .data!,
       ),
     for (final element
         in find.descendant(of: list, matching: find.byType(ChatRow)).evaluate())

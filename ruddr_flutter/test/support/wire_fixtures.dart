@@ -21,9 +21,10 @@ wire.AgentDescriptor wireDescriptorOf(AgentDescriptor agent) =>
 /// When Retry fix's chat was made.
 final createdAt = DateTime.utc(2026, 11, 6, 13);
 
-/// Retry fix's row as the server lists it, with what [status], [stopped],
-/// [stopForward], [kind] and [approvals] say, running [runningCommand] since
-/// [runningSince], or since the chat was made.
+/// Retry fix's row as the server lists it, in pebble_sync, its project 5,
+/// with what [status], [stopped], [stopForward], [kind] and [approvals]
+/// say, running [runningCommand] since [runningSince], or since the chat
+/// was made.
 wire.ChatListRow retryFixRow({
   String? name = 'Retry fix',
   wire.AgentKind kind = wire.AgentKind.claude,
@@ -38,6 +39,7 @@ wire.ChatListRow retryFixRow({
 }) => wire.ChatListRow(
   chatId: 1,
   name: name,
+  projectId: 5,
   avatarSeed: 'aa53',
   cwd: '/home/you/code/pebble_sync',
   agentKind: kind,

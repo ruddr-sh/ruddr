@@ -191,8 +191,9 @@ class ChatScreen extends ConsumerWidget {
                       ),
                     ),
                   // A new chat's project chip takes a row of its own
-                  // under it (design page 21, New chat).
-                  if (draft == null && coordinator == null)
+                  // under it (design page 21, New chat); a chat in no
+                  // project names none (design page 64, pin 6).
+                  if (draft == null && coordinator == null && !chat.inNoProject)
                     // While its project renames, the name it takes, then
                     // Renaming….
                     ChatProjectName(chat: chat, style: under),

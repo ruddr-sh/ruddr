@@ -87,7 +87,7 @@ class ChatComposer extends ConsumerWidget {
         commands: true,
         openCard: () => cards.ask(chat.id),
       ),
-      NewChat(:final folder?) => BoxLists(
+      NewChat(:final folder) => BoxLists(
         agent: switch (agentOn(draft.kind, ref.watch(agentsProvider).value)) {
           final kind? => NewChatListsFor(
             kind,
@@ -104,8 +104,6 @@ class ChatComposer extends ConsumerWidget {
         },
         openCard: () => cards.ask(NewChat.id),
       ),
-      // With no folder yet, nothing lists for an agent.
-      NewChat() => null,
     };
     return Composer(
       draft: known,
@@ -121,7 +119,6 @@ class ChatComposer extends ConsumerWidget {
         onSent?.call();
         return sending;
       },
-      ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
       // A new chat's row reads when you last wrote in its box (A206).
       onEdited: draft == null
           ? null

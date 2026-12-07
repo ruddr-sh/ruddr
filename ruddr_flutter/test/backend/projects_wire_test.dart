@@ -115,6 +115,27 @@ void main() {
   });
 
   test(
+    "Given Trip plans' row in no project, in its own folder under No project's, "
+    'when the app reads the row, '
+    'then its chat is in no project, naming none, in its greys.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          chatId: 12,
+          name: 'Trip plans',
+          projectId: null,
+          cwd: '/home/you/.ruddr/agents/no_project/12',
+        ),
+      );
+
+      expect(
+        (chat.inNoProject, chat.project, chat.projectId, chat.palette),
+        (true, '', null, ProjectPalette.noProject),
+      );
+    },
+  );
+
+  test(
     'Given Retry fix\'s row in project 5, which the server lists as pebble_sync in purple, '
     'when the app reads the row, '
     'then its chat is in pebble_sync, in purple.',

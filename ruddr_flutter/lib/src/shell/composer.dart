@@ -192,8 +192,7 @@ class Composer extends StatelessWidget {
   /// Each edit you make in it ([MessageBox.onEdited]).
   final VoidCallback? onEdited;
 
-  /// Whether what you wrote can go now. When it can't, it stays, as while a
-  /// new chat asks for its folder.
+  /// Whether what you wrote can go now. When it can't, it stays.
   final bool Function()? ready;
 
   /// Presses the stop key of the agent it writes to, as Interrupt and send
@@ -1072,8 +1071,7 @@ class MessageBox extends HookConsumerWidget {
   /// when null.
   final FocusNode? focus;
 
-  /// Whether what you wrote can go now. When it can't, it stays, as while a
-  /// new chat asks for its folder.
+  /// Whether what you wrote can go now. When it can't, it stays.
   final bool Function()? ready;
 
   /// Presses the stop key of the agent it writes to, for Ctrl+Enter with

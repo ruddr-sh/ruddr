@@ -2290,7 +2290,10 @@ final _fromProvider = Provider.autoDispose.family<String, DecisionId>((
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final chat = chats.where((chat) => chat.id == decision?.chat).firstOrNull;
   if (chat == null) return '';
-  return '${chat.project} · ${listedChatOf(chat, chats).name}';
+  return [
+    if (chat.project.isNotEmpty) chat.project,
+    listedChatOf(chat, chats).name,
+  ].join(' · ');
 });
 
 /// Where chat [id]'s list of pages, or a web page opened from it, comes
@@ -2303,7 +2306,10 @@ final _chatFromProvider = Provider.autoDispose.family<String, ChatId>((
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final chat = chats.where((chat) => chat.id == id).firstOrNull;
   if (chat == null) return '';
-  return '${chat.project} · ${listedChatOf(chat, chats).name}';
+  return [
+    if (chat.project.isNotEmpty) chat.project,
+    listedChatOf(chat, chats).name,
+  ].join(' · ');
 });
 
 /// Where page [id] comes from, as the panel's head says it: its project
@@ -2316,5 +2322,8 @@ final _pageFromProvider = Provider.autoDispose.family<String, PageId>((
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final chat = chats.where((chat) => chat.id == page?.chat).firstOrNull;
   if (chat == null) return '';
-  return '${chat.project} · ${listedChatOf(chat, chats).name}';
+  return [
+    if (chat.project.isNotEmpty) chat.project,
+    listedChatOf(chat, chats).name,
+  ].join(' · ');
 });

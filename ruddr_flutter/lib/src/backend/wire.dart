@@ -87,12 +87,24 @@ Chat chatOf(
     // transcript's title, which name nothing in the app (L232).
     name: row.memberName ?? row.name ?? 'New chat',
     titled: row.memberName != null || row.name != null,
-    project: project?.name ?? projectOf(row.cwd),
+    // A row with no project is a chat in no project, which names none, in
+    // its greys (S353; agents.md, *Chats with no project*); one in a
+    // project the server hasn't listed yet is named after its folder, in
+    // teal, until it does.
+    project: switch ((row.projectId, project)) {
+      (null, _) => '',
+      (_, final project?) => project.name,
+      (_?, null) => projectOf(row.cwd),
+    },
     projectId: switch (row.projectId) {
       final id? => ProjectId(id),
       null => null,
     },
-    palette: project?.palette ?? ProjectPalette.teal,
+    palette: switch ((row.projectId, project)) {
+      (null, _) => ProjectPalette.noProject,
+      (_, final project?) => project.palette,
+      (_?, null) => ProjectPalette.teal,
+    },
     folder: row.cwd,
     seed: row.avatarSeed,
     kind: kindOf(row.agentKind),

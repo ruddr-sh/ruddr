@@ -26,8 +26,9 @@ import 'time.dart';
 
 /// A chat you opened with +, until its first message starts its agent (the
 /// shell page, new). There's no form: it opens at once in the project open
-/// in Projects, else the open chat's, or with none known it asks for a
-/// folder, with no role unless you choose one (phone.md, *New chat*; L130).
+/// in Projects, else the open chat's, or with none known in No project
+/// (agents.md, *Chats with no project*), with no role unless you choose one
+/// (phone.md, *New chat*; L130).
 /// An empty one you leave goes away; one you leave with words in its box
 /// keeps a row of its own until they're gone (shell.md, *A new chat's
 /// draft keeps its row*; A206).
@@ -48,7 +49,6 @@ class NewChat {
     this.pickedEffort,
     this.started,
     this.starting,
-    this.asks = 0,
     this.name,
     this.row,
     this.wrote,
@@ -70,13 +70,18 @@ class NewChat {
   final String seed;
 
   /// The project it starts in, which the project chip changes until you
-  /// send; null for a folder you typed, which the server places, and while
-  /// none is known.
+  /// send; null for a folder you typed, which the server places, and for
+  /// No project ([inNoProject]).
   final Project? project;
 
-  /// Where its agent starts: its project's folder, or one you typed; null
-  /// while none is known, which the project chip asks for.
-  final String? folder;
+  /// Where its agent starts: its project's folder, one you typed, or No
+  /// project's own ([noProjectFolder]), where the server makes it one of
+  /// its own.
+  final String folder;
+
+  /// Whether it starts in No project (agents.md, *Chats with no project*):
+  /// in No project's own folder, which names it as it starts.
+  bool get inNoProject => project == null && folder == noProjectFolder;
 
   /// When it opened, which places its row.
   final DateTime at;
@@ -145,9 +150,6 @@ class NewChat {
   /// what it runs on (A177).
   final Future<ChatId>? starting;
 
-  /// How many times it asked for its folder, as a message waited for one.
-  final int asks;
-
   /// The name you gave it, which its chat starts with and its agent's own
   /// titles never replace, as after a rename; null for none, New chat until
   /// its agent titles it (agents.md, *A new chat takes its name as you make
@@ -165,9 +167,9 @@ class NewChat {
   final DateTime? wrote;
 
   /// It as the chat's header draws it, and its row on top while you've
-  /// never left it with words: in its project's colours, or with a folder
-  /// you typed, in its name and teal until its chat's row names its
-  /// project.
+  /// never left it with words: in its project's colours, with a folder you
+  /// typed, in its name and teal until its chat's row names its project,
+  /// and in No project, in its greys, naming none.
   Chat get chat => chatAs(id);
 
   /// [chat] as the row of [row] draws it, the id it goes by, by when you
@@ -177,14 +179,11 @@ class NewChat {
     id: row,
     name: name ?? 'New chat',
     titled: name != null,
-    project:
-        project?.name ??
-        switch (folder) {
-          final folder? => projectOf(folder),
-          null => '',
-        },
+    project: project?.name ?? (inNoProject ? '' : projectOf(folder)),
     projectId: project?.id,
-    palette: project?.palette ?? ProjectPalette.teal,
+    palette:
+        project?.palette ??
+        (inNoProject ? ProjectPalette.noProject : ProjectPalette.teal),
     latest: 'Not started',
     latestAt: wrote ?? at,
     seed: seed,
@@ -192,16 +191,17 @@ class NewChat {
   );
 
   /// It with the roles the server [listed] for its project, those it can
-  /// take ([rolesToTake]), in the role you chose or in none, and on the
-  /// agent its role's file names, unless you chose another since.
+  /// take ([rolesToTake]), in the role you chose while it can take it there,
+  /// else in none, as one moved out of the project whose role it was, and
+  /// on the agent its role's file names, unless you chose another since.
+  /// The server starts none in a role it has no file of.
   NewChat withRoles(List<Role> listed) {
     final roles = rolesToTake(listed);
-    final role = this.role;
     final file = roles.where((file) => file.name == role).firstOrNull;
     final kind = kindChosen ? this.kind : file?.agent ?? this.kind;
     return copyWith(
       roles: List.unmodifiable(roles),
-      role: role,
+      role: file?.name,
       kind: kind,
       // A pick of another agent's goes with it.
       pickedModel: kind == this.kind ? pickedModel : null,
@@ -222,7 +222,6 @@ class NewChat {
     Object? pickedEffort = _same,
     ChatId? started,
     Object? starting = _same,
-    int? asks,
     Object? name = _same,
     ChatId? row,
     DateTime? wrote,
@@ -247,7 +246,6 @@ class NewChat {
     starting: identical(starting, _same)
         ? this.starting
         : starting as Future<ChatId>?,
-    asks: asks ?? this.asks,
     name: identical(name, _same) ? this.name : name as String?,
     row: row ?? this.row,
     wrote: wrote ?? this.wrote,
@@ -326,6 +324,11 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// ([edited]), never a write of the app's.
   DateTime? _wrote;
 
+  /// The latest read of the roles it can take where it starts ([_readRoles]),
+  /// which its first message waits for while it's in a role, so that it
+  /// starts in the role that read settles there ([_launch]).
+  Future<void> _rolesRead = Future.value();
+
   @override
   NewChat? build() {
     // Once its chat is in the list, the chat takes its place.
@@ -344,10 +347,13 @@ class NewChatNotifier extends Notifier<NewChat?> {
 
   /// Opens a new chat in the project open in Projects, else in the open
   /// chat's, else in the latest chat's (the shell page, new, note 4), in its
-  /// folder; with no project known, in that chat's folder, else in none yet:
-  /// its project chip asks for one. It asks the server for its roles at
-  /// once, and for its agents' lists again: their own defaults move when a
-  /// pick in another chat saves one (picker.md, *Other chats keep theirs*).
+  /// folder; with no project known, in that chat's folder, else in No
+  /// project, as on a first start (agents.md, *Chats with no project*). One
+  /// from a chat in no project starts in No project's own folder, never in
+  /// that chat's, which is that chat's alone. It asks the server for its
+  /// roles at once, and for its agents' lists again: their own defaults
+  /// move when a pick in another chat saves one (picker.md, *Other chats
+  /// keep theirs*).
   void open() {
     if (state != null) return;
     final (:project, :from) = startsIn(
@@ -358,7 +364,12 @@ class NewChatNotifier extends Notifier<NewChat?> {
       key: Object(),
       seed: ref.read(seedProvider)(),
       project: project,
-      folder: project?.folder ?? from?.folder,
+      folder:
+          project?.folder ??
+          switch (from) {
+            Chat(inNoProject: false, :final folder?) => folder,
+            _ => noProjectFolder,
+          },
       at: ref.read(clockProvider).now(),
     );
     _show(draft);
@@ -390,7 +401,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
     ref.invalidate(agentModelsProvider);
-    unawaited(_readRoles(project?.id));
+    _rolesRead = _readRoles(project?.id);
   }
 
   /// Gives the new chat the roles it can take in [project], as the server
@@ -419,8 +430,13 @@ class NewChatNotifier extends Notifier<NewChat?> {
     final draft = state;
     if (draft == null || draft.starting != null) return;
     state = draft.copyWith(project: project, folder: project.folder);
-    unawaited(_readRoles(project.id));
+    _rolesRead = _readRoles(project.id);
   }
+
+  /// Starts it in No project instead, until you send (agents.md, *Chats
+  /// with no project*): in No project's own folder, where the server makes
+  /// it one of its own. It takes your roles alone.
+  void moveToNoProject() => moveToFolder(noProjectFolder);
 
   /// Starts it in [folder] instead, a folder you typed, until you send: the
   /// server places its chat in a project. It takes your roles alone.
@@ -428,7 +444,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     final draft = state;
     if (draft == null || draft.starting != null) return;
     state = draft.copyWith(project: null, folder: folder);
-    unawaited(_readRoles(null));
+    _rolesRead = _readRoles(null);
   }
 
   /// Starts it in the role [name] instead, or in none when it's null, until
@@ -509,17 +525,6 @@ class NewChatNotifier extends Notifier<NewChat?> {
     state = draft.copyWith(seed: seed);
   }
 
-  /// Whether a message can go now: not while no folder is known, which the
-  /// project chip then asks for.
-  bool ready() {
-    final draft = state;
-    if (draft == null || draft.folder != null || draft.starting != null) {
-      return true;
-    }
-    state = draft.copyWith(asks: draft.asks + 1);
-    return false;
-  }
-
   /// Leaves it. One you sent nothing to goes away, but one with words in
   /// its box keeps a row of its own, which opens it again, until you
   /// discard it or leave it empty (shell.md, *A new chat's draft keeps its
@@ -577,9 +582,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
           .read(draftSyncProvider)
           .send(chat, text, images: images, chips: chips);
     }
-    final folder = draft.folder;
-    if (folder == null) return;
-    final launch = _launch(draft, folder, text, images, chips);
+    final launch = _launch(draft, draft.folder, text, images, chips);
     state = draft.copyWith(starting: launch);
     final ChatId chat;
     try {
@@ -609,9 +612,13 @@ class NewChatNotifier extends Notifier<NewChat?> {
   }
 
   /// Starts [draft]'s agent in [folder] with [text], its [images] and its
-  /// [chips], on the
-  /// agent it stands on, waiting for the registry while it's read
-  /// ([launchAgentOf]): never on an agent the server doesn't know.
+  /// [chips]. One in a role starts once the roles it can take there are
+  /// read ([_rolesRead]), in the role, on the agent and with the picks that
+  /// read settles, as one moved out of the project whose role it was starts
+  /// in none ([NewChat.withRoles]); one in none starts at once, as nothing
+  /// that read settles changes it. On the agent it stands on, waiting for
+  /// the registry while it's read ([launchAgentOf]): never on an agent the
+  /// server doesn't know.
   Future<ChatId> _launch(
     NewChat draft,
     String folder,
@@ -619,19 +626,24 @@ class NewChatNotifier extends Notifier<NewChat?> {
     List<YourImage> images,
     List<MessageChip> chips,
   ) async {
-    final kind = await launchAgentOf(ref, draft.kind);
+    if (draft.role != null) await _rolesRead;
+    final settled = switch (state) {
+      final now? when now.key == draft.key => now,
+      _ => draft,
+    };
+    final kind = await launchAgentOf(ref, settled.kind);
     return ref
         .read(backendProvider)
         .launch(
           kind: kind,
           folder: folder,
           task: text,
-          seed: draft.seed,
-          role: draft.role,
+          seed: settled.seed,
+          role: settled.role,
           // What you picked alone: the server takes the rest from the
           // role's file, else the agent's own.
-          model: draft.pickedModel,
-          effort: draft.pickedEffort,
+          model: settled.pickedModel,
+          effort: settled.pickedEffort,
           images: images,
           name: draft.name,
           chips: chips,

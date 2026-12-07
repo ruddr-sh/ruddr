@@ -34,11 +34,30 @@ sealed class ProjectPalette {
 
   /// herdr's, and that of a project the server hasn't named yet.
   static const teal = NamedPalette.teal;
+
+  /// No project's greys (agents.md, *Chats with no project*; design page
+  /// 64): a chat's in no project, which only such a chat is drawn in.
+  static const noProject = NoProjectPalette._();
 }
 
 /// One of the five palettes the server names, by its key, as a project made
 /// before New project has until you pick its colour.
 enum NamedPalette implements ProjectPalette { warm, green, purple, blue, teal }
+
+/// No project's greys, a chat's in no project ([ProjectPalette.noProject]):
+/// no project's own, as no project has a colour to pick.
+final class NoProjectPalette extends ProjectPalette {
+  const NoProjectPalette._();
+
+  @override
+  String toString() => 'ProjectPalette.noProject';
+}
+
+/// No project's own folder, as a new chat's launch names it (S353;
+/// agents.md, *Chats with no project*): under the home of the server's
+/// machine, where the server makes the chat a folder of its own, by its
+/// number, `~/.ruddr/agents/no_project/<its number>`.
+const noProjectFolder = '~/.ruddr/agents/no_project';
 
 /// The five shades of the one colour picked for a project, in New project
 /// or from its Overview (S106).

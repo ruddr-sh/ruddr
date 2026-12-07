@@ -597,7 +597,7 @@ List<Mentionable> mentionablesFor(
 }) {
   final byId = {for (final chat in chats) chat.id: chat};
   String aboutChat(Chat chat) => [
-    chat.project,
+    if (chat.project.isNotEmpty) chat.project,
     ?chat.role,
     if (chat.status case final status? when status.isNotEmpty) status,
   ].join(' · ');

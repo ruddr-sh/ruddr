@@ -657,7 +657,7 @@ class RunsOnCard extends ConsumerWidget {
                   Flexible(
                     child: _WhoIn(
                       name: title.name,
-                      where: 'in ${title.chat.project}',
+                      where: _WhoIn.whereOf(title.chat),
                       whereStyle: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
@@ -685,7 +685,7 @@ class RunsOnCard extends ConsumerWidget {
                   fontWeight: FontWeight.w600,
                   color: palette.ink,
                 ),
-                where: 'in ${title.chat.project}',
+                where: _WhoIn.whereOf(title.chat),
                 gap: 7,
               ),
             ),
@@ -1022,7 +1022,8 @@ class ModelMenuPanel extends StatelessWidget {
 }
 
 /// A card's title's words in one line (`.ag-who`): [name], then [where]
-/// [gap] after it, in their styles over the type around them. Where both
+/// [gap] after it, in their styles over the type around them, or [name]
+/// alone for a chat in no project, which is in none ([whereOf]). Where both
 /// can't stand whole, each gives up room as long as it is, its end cut, as
 /// the page's flex row shrinks its parts, so that a long project's name
 /// keeps within the card as a long role's does.
@@ -1037,9 +1038,14 @@ class _WhoIn extends StatelessWidget {
 
   final String name;
   final TextStyle? nameStyle;
-  final String where;
+  final String? where;
   final TextStyle? whereStyle;
   final double gap;
+
+  /// Where [chat] is, as its card's title says it after its name: in its
+  /// project, or nowhere for a chat in no project, which names none.
+  static String? whereOf(Chat chat) =>
+      chat.project.isEmpty ? null : 'in ${chat.project}';
 
   @override
   Widget build(BuildContext context) {
@@ -1059,7 +1065,10 @@ class _WhoIn extends StatelessWidget {
     );
     return Row(
       spacing: gap,
-      children: [part(name, nameStyle), part(where, whereStyle)],
+      children: [
+        part(name, nameStyle),
+        if (where case final where?) part(where, whereStyle),
+      ],
     );
   }
 }
