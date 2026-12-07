@@ -105,6 +105,21 @@ Future<Teammate> coordinatorIn(ChatWorld world, {String? cwd}) async {
   );
 }
 
+/// A coordinator in no project (S353): a Claude chat launched in no
+/// project's own folder, so it runs in one of its own in [world]'s home,
+/// in the fleet, and its token.
+Future<Teammate> coordinatorOfNoProject(ChatWorld world) async {
+  final agent = await world.agents.launch(
+    LaunchRequest(kind: AgentKind.claude, cwd: '~/.ruddr/agents/no_project'),
+  );
+  await until(() => world.agents.agents.containsKey(agent.id));
+  return (
+    agent: agent,
+    chatId: agent.chatId,
+    token: tokenOf(world.core, agent.chatId),
+  );
+}
+
 /// Starts [role]'s member of [coordinator]'s team, named [name] if given,
 /// waits for its agent in the fleet, and returns it.
 Future<Teammate> startIn(

@@ -1520,19 +1520,23 @@ class EndpointDecisions extends _isc.EndpointRef {
       );
 
   /// The app's Find: the decisions [text] finds, its case aside, in project
-  /// [projectId], or in every project without it, the newest opened first:
-  /// one whose code or id [text] is, by its code; any other by the first
-  /// line that holds it, in its latest version's question, context and
-  /// options, then in its thread's notes, answers and replies.
+  /// [projectId], or in every project without it, or, given chat [chatId],
+  /// where that chat's are kept, its project's or, for a chat in no
+  /// project, its own (S355), the newest opened first: one whose code or
+  /// id [text] is, by its code; any other by the first line that holds it,
+  /// in its latest version's question, context and options, then in its
+  /// thread's notes, answers and replies.
   _ida.Future<List<_i3skqhub.DecisionMatch>> search(
     String text, {
     int? projectId,
+    int? chatId,
   }) => caller.callServerEndpoint<List<_i3skqhub.DecisionMatch>>(
     'decisions',
     'search',
     {
       'text': text,
       'projectId': projectId,
+      'chatId': chatId,
     },
   );
 

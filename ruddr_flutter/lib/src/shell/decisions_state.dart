@@ -2660,12 +2660,13 @@ class DecisionsShownNotifier extends Notifier<DecisionsShown> {
 }
 
 /// The decisions Find finds for a text in a project, or in every project
-/// with null (decisions-app.md, A38's question on S46). A find the server
-/// refuses fails it.
+/// with null (decisions-app.md, A38's question on S46), or, given a chat,
+/// where its chat's are kept (S355). A find the server refuses fails it.
 final foundDecisionsProvider = FutureProvider.autoDispose
-    .family<List<DecisionMatch>, (String, ProjectId?)>(
-      (ref, key) =>
-          ref.watch(backendProvider).findDecisions(key.$1, project: key.$2),
+    .family<List<DecisionMatch>, (String, ProjectId?, ChatId?)>(
+      (ref, key) => ref
+          .watch(backendProvider)
+          .findDecisions(key.$1, project: key.$2, chat: key.$3),
       retry: (_, _) => null,
     );
 

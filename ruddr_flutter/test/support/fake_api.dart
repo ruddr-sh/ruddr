@@ -1286,16 +1286,18 @@ class FakeApi implements ServerApi {
   Completer<void>? _viewOpened;
 
   /// What [searchDecisions] finds for each text, by the project it looks
-  /// in, null for every project; nothing for any other.
-  final searchResults = <(String, int?), List<wire.DecisionMatch>>{};
+  /// in, null for every project, and the chat whose Decisions it looks in,
+  /// null for none; nothing for any other.
+  final searchResults = <(String, int?, int?), List<wire.DecisionMatch>>{};
 
   @override
   Future<List<wire.DecisionMatch>> searchDecisions(
     String text, {
     int? projectId,
+    int? chatId,
   }) async {
-    calls.add(['searchDecisions', text, projectId]);
-    return searchResults[(text, projectId)] ?? const [];
+    calls.add(['searchDecisions', text, projectId, chatId]);
+    return searchResults[(text, projectId, chatId)] ?? const [];
   }
 
   @override

@@ -556,13 +556,16 @@ abstract interface class Backend {
 
   /// The decisions [text] finds, its case aside, in [project], or in every
   /// project when it is null (the decisions page's find state;
-  /// decisions-app.md, A38's question on S46): those a code names in every
-  /// topic, as `p8`; otherwise those that hold it in their question, their
-  /// options' titles and words, their context, your notes and answers, or
-  /// their agents' replies, each with where it matched first and that line.
+  /// decisions-app.md, A38's question on S46), or, given [chat], where its
+  /// chat's are kept, as its Decisions find: its project's, or a chat in
+  /// no project's own (S355): those a code names in every topic, as `p8`;
+  /// otherwise those that hold it in their question, their options' titles
+  /// and words, their context, your notes and answers, or their agents'
+  /// replies, each with where it matched first and that line.
   Future<List<DecisionMatch>> findDecisions(
     String text, {
     required ProjectId? project,
+    ChatId? chat,
   });
 
   /// The bytes of decision [id]'s capture [name], a PNG, one of the names

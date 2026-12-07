@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -59,9 +60,9 @@ List<String> cardsShown(WidgetTester tester) => [
 ];
 
 /// Design pages' P8 and Brief's P3, with their questions, the server's
-/// Find giving [finds] for each words and project.
+/// Find giving [finds] for each words in each chat's Decisions.
 FakeBackend withP8AndP3({
-  required Map<(String, ProjectId?), List<DecisionMatch>> finds,
+  required Map<(String, ChatId), List<DecisionMatch>> finds,
 }) => FakeBackend(
   chats: DecisionsPage.chats,
   projects: Projects.all,
@@ -71,7 +72,7 @@ FakeBackend withP8AndP3({
     DecisionsPage.p3.copyWith(question: DecisionsPage.p3Question),
   ],
   decisionViews: DecisionsPage.views,
-  decisionFinds: finds,
+  chatDecisionFinds: finds,
 );
 
 void main() {
@@ -193,7 +194,7 @@ void main() {
       setUp(
         () => backend = withP8AndP3(
           finds: {
-            ('window', Projects.herdr.id): [
+            ('window', DecisionsPage.designPages.id): [
               DecisionMatch(
                 decision: DecisionsPage.p8.id,
                 where: MatchedIn.question,
@@ -275,7 +276,7 @@ void main() {
 
       setUp(
         () => backend = withP8AndP3(
-          finds: {('zebra', Projects.herdr.id): const []},
+          finds: {('zebra', DecisionsPage.designPages.id): const []},
         ),
       );
 
@@ -311,7 +312,7 @@ void main() {
       setReducedMotion(tester);
       await openDesignPages(
         tester,
-        withP8AndP3(finds: {('zebra', Projects.herdr.id): const []}),
+        withP8AndP3(finds: {('zebra', DecisionsPage.designPages.id): const []}),
       );
       await goThrough(tester, PanelKind.decisions);
 
@@ -327,6 +328,75 @@ void main() {
           moving: tester.hasRunningAnimations,
         ),
         (list: 0, none: 1, moving: false),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Porto, a chat in no project, open on the desktop, its Decisions in the panel holding its "Which day?", '
+    "and Find finding that question for 'day' in Porto's Decisions, "
+    "when 'day' is typed in its Find, "
+    'then its Find says it found 1, "Which day?".',
+    (tester) async {
+      final porto = Chat(
+        id: const ChatId(41),
+        name: 'Porto',
+        // In no project, as the app names it: by its folder.
+        project: 'no_project',
+        folder: '~/.ruddr/agents/no_project',
+        latest: 'Which day suits the trip?',
+        latestAt: DateTime(2026, 11, 6, 14, 31),
+        seed: 'p0r7',
+      );
+      // Where the server keeps a chat in no project's decisions, which no
+      // project's id is (S355).
+      final day = Decision(
+        id: const DecisionId(41),
+        project: const ProjectId(-41),
+        topic: 'misc',
+        code: 'p1',
+        chat: porto.id,
+        state: DecisionState.waiting,
+        kind: DecisionKind.one,
+        latestVersion: 1,
+        openedAt: DateTime(2026, 11, 6, 14, 31),
+        question: 'Which day?',
+      );
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [porto],
+          projects: Projects.all,
+          threads: {porto.id: const []},
+          decisions: [day],
+          chatDecisionFinds: {
+            ('day', porto.id): [
+              DecisionMatch(
+                decision: day.id,
+                where: MatchedIn.question,
+                line: 'Which day?',
+              ),
+            ],
+          },
+        ),
+        frame: FakeFrame(),
+      );
+      await readDecisions(tester);
+      await showChat(tester, porto.id);
+      await goThrough(tester, PanelKind.decisions);
+
+      await typeInPanelFind(tester, 'day');
+
+      expect(
+        (
+          found: find
+              .descendant(of: panelFind, matching: find.text('1 found'))
+              .evaluate()
+              .length,
+          day: inPanel(find.text('Which day?')).evaluate().length,
+        ),
+        (found: 1, day: 1),
       );
     },
   );

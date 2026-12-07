@@ -34,7 +34,9 @@ final class StateWorld {
   /// server mid-write does. With [withDecisions], the decisions start
   /// first, as `run` starts them, and the items wait on theirs. Its chats
   /// read the time from [chatsNow] when given. With [filesFlags] off, the
-  /// state files no flag as a note, as before S150.
+  /// state files no flag as a note, as before S150. The server's [home],
+  /// when given, holds the folders of its chats in no project (S353), for
+  /// its chats and its projects alike.
   static Future<StateWorld> start(
     TestSessionBuilder sessionBuilder, {
     required DateTime clock,
@@ -42,18 +44,21 @@ final class StateWorld {
     bool withDecisions = false,
     DateTime Function()? chatsNow,
     bool filesFlags = true,
+    String? home,
   }) async {
     late final StateWorld world;
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
       environment: scratchGit,
       now: () => world.clock,
+      home: home,
     );
     final chats = await ChatWorld.start(
       sessionBuilder,
       now: chatsNow,
       roles: await teamRoles(),
       projects: projects,
+      home: home,
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));

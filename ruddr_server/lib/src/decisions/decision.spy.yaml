@@ -6,7 +6,9 @@
 class: Decision
 table: decision
 fields:
-  ### The project of the chat that opened it.
+  ### The place of the chat that opened it (S355): its project's id, or,
+  ### for a chat in no project, that chat's own id negated, which no
+  ### project has. Its topic and code are that place's.
   projectId: int
   ### Its topic: lowercase letters, digits and -, as `shell`.
   topic: String
@@ -28,7 +30,7 @@ fields:
   ### a check, for a decision its agent waits for, and once settled.
   goesOnWith: String?
   ### Its folder, from the data directory:
-  ### `decisions/<project>/<topic>/<code>`.
+  ### `decisions/<place>/<topic>/<code>`, its place as [projectId].
   folder: String
   ### The number of the latest of your notes and answers its agent had,
   ### typed in, as 3 for n3; 0 for none. Each goes in once, a restart's

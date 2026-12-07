@@ -130,11 +130,13 @@ final class DecisionWorld {
     Subscriptions? subscriptions,
     String? credentials,
     Future<int?> Function()? startsOn,
+    String? home,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
       environment: scratchGit,
+      home: home,
     );
     final data = directory ?? await _dataFolder();
     final images = ChatImages(directory: '$data/images', now: now);
@@ -159,6 +161,7 @@ final class DecisionWorld {
       subscriptions: subscriptions,
       credentials: credentials,
       startsOn: startsOn,
+      home: home,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call(chatId);
         return [
@@ -318,6 +321,10 @@ final class DecisionWorld {
   /// that repository's project.
   Future<Teammate> coordinatorInRepository(String repository) =>
       coordinatorIn(chats, cwd: repository);
+
+  /// A coordinator in no project (S353), in its own folder in the
+  /// server's home, which [start] was given.
+  Future<Teammate> coordinatorInNoProject() => coordinatorOfNoProject(chats);
 
   /// Gives [caller]'s agent a record holding [lines], as its SessionStart
   /// hook labels its session [session], and waits until its chat's

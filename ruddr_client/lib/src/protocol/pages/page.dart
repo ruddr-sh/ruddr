@@ -16,10 +16,10 @@ import '../pages/page_notes.dart' as _ia2yxasw;
 import '../reviews/work_waits.dart' as _i1bp5t7n;
 
 /// A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
-/// the agent's own file in its project's repository, put on its chat by
-/// `ruddr page open`. Its versions and its thread are its folder in the
+/// the agent's own file in its folder's repository, or in its folder in
+/// none (S355), put on its chat by `ruddr page open`. Its versions and its thread are its folder in the
 /// server's data directory; this row points at it, and follows it, never
-/// ahead of it. One page per topic of a project.
+/// ahead of it. One page per topic of a place ([projectId]).
 abstract class Page
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   Page._({
@@ -122,7 +122,9 @@ abstract class Page
   /// the id will be null.
   int? id;
 
-  /// The project of the chat that opened it.
+  /// The place of the chat that opened it (S355): its project's id, or,
+  /// for a chat in no project, that chat's own id negated, which no
+  /// project has. Its topic is that place's.
   int projectId;
 
   /// Its topic: lowercase letters, digits and -, as `decisions`. Its
@@ -138,13 +140,15 @@ abstract class Page
   /// versions.
   _intqx8ga.PageKind kind;
 
-  /// Its file, as its path from the repository's root, as
+  /// Its file, as its path from its chat's repository's root, or from its
+  /// chat's folder in none (S355), as
   /// `design/decisions/index.html`: an HTML file, or a Markdown one, as
   /// `docs/features/threads.md`, which the server draws as a page (S93).
   /// Empty for a review (S115).
   String file;
 
-  /// Its folder, from the data directory: `pages/<project>/<topic>`.
+  /// Its folder, from the data directory: `pages/<place>/<topic>`, its
+  /// place as [projectId].
   String folder;
 
   /// Its latest version's number: `v<N>/` in its folder, 1 as opened, one

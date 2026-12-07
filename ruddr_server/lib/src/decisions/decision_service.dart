@@ -15,6 +15,7 @@ import '../agents/agent_service.dart'
 import '../agents/message_chips.dart';
 import '../agents/owner_voice.dart';
 import '../chats/chat_images.dart';
+import '../chats/chat_place.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
@@ -486,8 +487,8 @@ final class DecisionService {
   /// to its agent.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for a chat of no project, a topic that isn't
-  /// lowercase letters, digits and `-`, [waits] and [goesOnWith] together,
+  /// chat; `invalid` for a topic that isn't lowercase letters, digits and
+  /// `-`, [waits] and [goesOnWith] together,
   /// neither for a decision, [goesOnWith] for a check or naming none of its
   /// options, Markdown decisionBlocks refuses, or a pin on a page another
   /// chat holds; `notFound` for a pin with no page on the topic, or a
@@ -596,7 +597,7 @@ final class DecisionService {
     ];
     return (
       draft: Decision(
-        projectId: caller.projectId,
+        projectId: caller.place,
         topic: topic,
         code: '',
         chatId: caller.chatId,
@@ -676,8 +677,7 @@ final class DecisionService {
   /// coordinator ([_heardIn]). Returns its row's id.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
-  /// server's; `invalid` for one of no project, or Markdown
-  /// decisionBlocks refuses.
+  /// server's; `invalid` for Markdown decisionBlocks refuses.
   Future<int> openServerCheck(
     int chatId, {
     required String topic,
@@ -700,15 +700,13 @@ final class DecisionService {
   }) async {
     final chat = agents?.chat(chatId);
     if (chat == null) throw _notFound('no chat $chatId');
-    final projectId = chat.projectId;
-    if (projectId == null) throw _invalid('chat $chatId belongs to no project');
     if (!_topic.hasMatch(topic)) throw _invalid('topic "$topic"');
     final check = kind == DecisionKind.check;
     decisionBlocks(markdown, kind, answer: _wordOf(null));
     final row = await _write(
       () => _open(
         Decision(
-          projectId: projectId,
+          projectId: chat.place,
           topic: topic,
           code: '',
           chatId: chatId,
@@ -1447,10 +1445,16 @@ final class DecisionService {
   /// commits, none on main yet`.
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
-  /// for no commits, one that isn't 7 to 40 hex digits, a project with no
-  /// git repository, or a commit it hasn't.
+  /// for a chat in no project, whose folder no project's repository holds
+  /// (S355), no commits, one that isn't 7 to 40 hex digits, a project with
+  /// no git repository, or a commit it hasn't.
   Future<String> link(String token, String id, List<String> commits) async {
     final caller = await _callerOf(token);
+    if (caller.projectId == null) {
+      throw _invalid(
+        'your chat is in no project: no repository holds the commits to link',
+      );
+    }
     if (commits.isEmpty) throw _invalid('link needs the commits');
     for (final commit in commits) {
       if (!_commit.hasMatch(commit)) {
@@ -1743,7 +1747,7 @@ final class DecisionService {
     final caller = await _callerOf(token);
     final lines = <String>[];
     for (final row in _rows.values.toList()) {
-      if (row.projectId != caller.projectId) continue;
+      if (row.projectId != caller.place) continue;
       if (row.state != DecisionState.waiting &&
           row.state != DecisionState.notBlocking) {
         continue;
@@ -1762,7 +1766,7 @@ final class DecisionService {
   /// blank [text].
   Future<String> find(String token, String text) async {
     final caller = await _callerOf(token);
-    final found = await _matching(text, projectId: caller.projectId);
+    final found = await _matching(text, projectId: caller.place);
     if (found.isEmpty) return 'none found';
     return [for (final match in found) _idOf(_rows[match.decisionId]!)].join(
       ' · ',
@@ -1770,8 +1774,12 @@ final class DecisionService {
   }
 
   /// The decisions [text] finds, its case aside, in project [projectId],
-  /// or in every project when it is null, the newest opened first, as the
-  /// app's Find shows them (S46; the decisions page's find state). A code
+  /// or in every project when it is null, none of a chat in no project's
+  /// among them ([_matching]; S355), or, given chat [chatId], where that
+  /// chat's are kept ([ChatPlace.place]), as its Decisions' Find looks: its
+  /// project's, or a chat in no project's own. The newest opened come
+  /// first, as the app's Find shows them (S46; the decisions page's find
+  /// state). A code
   /// jumps: [text] that is a code, as `p8`, finds that code's decisions in
   /// every topic, and an id, as `shell/p8`, its decision, each by its code
   /// with no line, and nothing else. A text that names a topic, as `scroll`,
@@ -1783,14 +1791,36 @@ final class DecisionService {
   /// question, its context, each option's title then its text, then the
   /// notes, answers and replies of its thread, in the order they came.
   ///
-  /// Throws [AgentException] `invalid` for blank [text].
-  Future<List<DecisionMatch>> search(String text, {int? projectId}) async {
+  /// Throws [AgentException]: `notFound` for a [chatId] of no chat, or of
+  /// one deleted; `invalid` for blank [text].
+  Future<List<DecisionMatch>> search(
+    String text, {
+    int? projectId,
+    int? chatId,
+  }) async {
     await _read.future;
-    return _matching(text, projectId: projectId);
+    if (chatId == null) return _matching(text, projectId: projectId);
+    final chat = await _liveChat(chatId);
+    return _matching(text, projectId: chat.place);
   }
 
-  /// The decisions [text] finds in project [projectId], or in every
-  /// project when it is null, as [search] finds them.
+  /// Chat [chatId]'s row. Throws [AgentException] `notFound` for an id of
+  /// no chat, or of one deleted.
+  Future<Chat> _liveChat(int chatId) async {
+    final chat = await withSession(
+      (session) => Chat.db.findById(session, chatId),
+    );
+    if (chat == null || chat.deletedAt != null) {
+      throw _notFound('no chat $chatId');
+    }
+    return chat;
+  }
+
+  /// The decisions [text] finds in project [projectId], a chat in no
+  /// project's place among them ([ChatPlace.place]), or in every project
+  /// when it is null, as [search] finds them: never a chat in no project's
+  /// then, which shows in its chat alone (S355; agents.md, Chats with no
+  /// project).
   Future<List<DecisionMatch>> _matching(
     String text, {
     required int? projectId,
@@ -1799,7 +1829,10 @@ final class DecisionService {
     if (wanted.isEmpty) throw _invalid('find needs the text to look for');
     final rows = [
       for (final row in _rows.values.toList().reversed)
-        if (projectId == null || row.projectId == projectId) row,
+        if (projectId == null
+            ? isProjectPlace(row.projectId)
+            : row.projectId == projectId)
+          row,
     ];
     DecisionMatch byItsCode(Decision row) =>
         DecisionMatch(decisionId: row.id!, where: MatchedIn.code);
@@ -2480,21 +2513,23 @@ final class DecisionService {
     return ByteData.sublistView(bytes);
   }
 
-  /// The caller's chat, its project and the folder it runs in, where its
-  /// code references are read. Throws [AgentException] `unauthorized` for
-  /// a [token] of no live chat, `invalid` for a chat of no project.
+  /// The caller's chat, its project, its place and the folder it runs in,
+  /// where its code references are read. Throws [AgentException]
+  /// `unauthorized` for a [token] of no live chat.
   Future<_Caller> _callerOf(String token) async {
     final chat = await team.callerOf(token);
     await _read.future;
-    final projectId = chat.projectId;
-    if (projectId == null) throw _invalid('your chat belongs to no project');
-    return (
-      chatId: chat.id!,
-      projectId: projectId,
-      folder: chat.cwd,
-      member: chat.coordinatorChatId != null,
-    );
+    return _callerFor(chat);
   }
+
+  /// [chat] as a caller.
+  static _Caller _callerFor(Chat chat) => (
+    chatId: chat.id!,
+    projectId: chat.projectId,
+    place: chat.place,
+    folder: chat.cwd,
+    member: chat.coordinatorChatId != null,
+  );
 
   /// [caller]'s project's decision [id].
   Decision _rowOf(_Caller caller, String id) {
@@ -2503,7 +2538,7 @@ final class DecisionService {
         '"$id" is no decision\'s id: one is <topic>/<code>, as shell/p8',
       );
     }
-    return decisionIn(caller.projectId, id) ??
+    return decisionIn(caller.place, id) ??
         (throw _notFound('no decision $id in your project'));
   }
 
@@ -3761,16 +3796,22 @@ final class DecisionService {
       AgentException(kind: AgentErrorKind.notFound, message: message);
 }
 
-/// Who calls the CLI: its chat, that chat's project, and the folder it
-/// runs in.
-/// A caller of the CLI: its chat, its project and folder, and whether
-/// it's a member, whose questions go to its coordinator (S55).
 /// Your answer to one of the server's own checks or decisions (S222;
 /// DecisionService.serverAnswers): its row's [id], and the titles of the
 /// [options] you picked, none for a check.
 typedef ServerAnswer = ({int id, List<String> options});
 
-typedef _Caller = ({int chatId, int projectId, String folder, bool member});
+/// A caller of the CLI: its chat; its project, none for a chat in no
+/// project; its place, where what it opens is kept ([ChatPlace.place]);
+/// the folder it runs in; and whether it's a member, whose questions go to
+/// its coordinator (S55).
+typedef _Caller = ({
+  int chatId,
+  int? projectId,
+  int place,
+  String folder,
+  bool member,
+});
 
 /// A decision as [DecisionService.open] takes it, checked before it's
 /// written ([DecisionService._asked]): its row to write, but its code, its

@@ -3290,6 +3290,7 @@ class _DecisionsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String text, {
     int? projectId,
+    int? chatId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -3305,6 +3306,7 @@ class _DecisionsEndpoint {
           parameters: _ist.testObjectToJson({
             'text': text,
             'projectId': projectId,
+            'chatId': chatId,
           }),
           serializationManager: _serializationManager,
         );

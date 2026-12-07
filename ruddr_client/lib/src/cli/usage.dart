@@ -104,7 +104,9 @@ const groupIntros = {
       'Answer them with `note reply` and `note resolve`. A question on the\n'
       'page is a decision of its topic, pinned to it: publish it with the\n'
       'version that draws it, `page publish --decision`, so the page waits on\n'
-      'the owner from the start, or open it alone with `decision open --at`.',
+      'the owner from the start, or open it alone with `decision open --at`.\n'
+      'In a folder in no repository, as a chat\'s in no project, your folder\n'
+      'stands for your repository.',
   'note':
       'The owner\'s notes on your pages, reviews and decisions, and yours on\n'
       'your reviews, each by its topic and number, as design/n3.',
@@ -764,10 +766,11 @@ const commandHelps = [
     '''
   $cliName page new <topic>
       Writes <topic>.html in .ruddr/pages/ at your repository's top, which
-      git doesn't list, from the kit's template, the app's look baked in
-      and linked live from Ruddr, and prints its path; never over a file
-      that's there. Draw in it with the kit's classes, then put it on your
-      chat with `page open <file> --topic <topic>`.''',
+      git doesn't list, or in your folder when it's in none, from the kit's
+      template, the app's look baked in and linked live from Ruddr, and
+      prints its path; never over a file that's there. Draw in it with the
+      kit's classes, then put it on your chat with
+      `page open <file> --topic <topic>`.''',
   ),
   CommandHelp(
     'page',
@@ -775,9 +778,10 @@ const commandHelps = [
     'Puts a file on your chat as a topic\'s page.',
     '''
   $cliName page open <file> --topic <topic>
-      Puts the HTML or Markdown file, in your repository, on your chat as
-      the topic's page, a Markdown one drawn as the chat draws Markdown,
-      and snapshots its v1: `<topic> · page · v1`. Its file goes in
+      Puts the HTML or Markdown file, in your repository or in your folder
+      when it's in none, on your chat as the topic's page, a Markdown one
+      drawn as the chat draws Markdown, and snapshots its v1:
+      `<topic> · page · v1`. Its file goes in
       .ruddr/pages/ at your repository's top, which git doesn't list,
       unless the project keeps the page itself, as one whose design pages
       live under design/ does. An HTML page that links no kit opens as it

@@ -27,7 +27,9 @@ fields:
   ### feature or a fix, when it was done; for a fact or a flag, when it
   ### went out of the panel. Null while it's open.
   droppedAt: DateTime?
-  ### Its folder, from the data directory: `state/<project>/<chat>/<block>`.
+  ### Its folder, from the data directory: `state/<place>/<chat>/<block>`,
+  ### its chat's place its project's id, or, for a chat in no project, the
+  ### chat's own id negated (S355).
   folder: String
   ### The number of the latest of your questions on it typed into its
   ### chat's agent, as 3 for q3; 0 for none. Never moved back: each is

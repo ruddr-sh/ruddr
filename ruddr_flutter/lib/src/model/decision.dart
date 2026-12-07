@@ -126,7 +126,8 @@ class Decision {
 
   final DecisionId id;
 
-  /// The project of the chat that opened it.
+  /// The project of the chat that opened it; for a chat in no project, a
+  /// place of that chat's own, which no project's id is (S355).
   final ProjectId project;
 
   /// Its topic, as its agent named it: lowercase letters, digits and `-`,

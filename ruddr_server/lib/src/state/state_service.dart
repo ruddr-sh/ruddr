@@ -9,6 +9,7 @@ import 'package:serverpod/serverpod.dart'
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/chat_images.dart';
+import '../chats/chat_place.dart';
 import '../decisions/decision_service.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
@@ -153,8 +154,12 @@ final class StateService {
   /// A version's Markdown in a block's folder.
   static final _version = RegExp(r'^v([1-9][0-9]*)\.md$');
 
-  /// A number, as a project's or a chat's folder is named.
+  /// A number, as a chat's folder is named.
   static final _number = RegExp(r'^[1-9][0-9]*$');
+
+  /// A place's number, as its folder is named ([ChatPlace.place]): a
+  /// project's, or a chat in no project's own negated (S355).
+  static final _place = RegExp(r'^-?[1-9][0-9]*$');
 
   /// An entry's id in its block's thread: `q` and its number.
   static final _entryId = RegExp(r'^q([1-9][0-9]*)$');
@@ -326,8 +331,8 @@ final class StateService {
   /// Returns the CLI's line, as `s24 · v5`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live chat;
-  /// `invalid` for a chat of no project, an id that isn't lowercase
-  /// letters, digits and `-`, [title] or [who] for `now`, a blank or
+  /// `invalid` for an id that isn't lowercase letters, digits and `-`,
+  /// [title] or [who] for `now`, a blank or
   /// multi-line [title], a blank first line, a new block without [title],
   /// or a dropped one; `notFound` for a name of [who] no one in the
   /// caller's team has.
@@ -430,7 +435,7 @@ final class StateService {
         );
       }
       if (waits != null &&
-          decisions?.decisionIn(caller.projectId, waits) == null) {
+          decisions?.decisionIn(caller.chat.place, waits) == null) {
         throw _notFound('no decision $waits in your project');
       }
       final written = await _writeVersion(
@@ -495,11 +500,11 @@ final class StateService {
   ) async {
     await _read.future;
     final chat = team.agents.chat(chatId);
-    final projectId = chat?.projectId;
-    if (item == null || chat == null || projectId == null) {
+    // A team runs in a project (S355): a chat in no project has no units.
+    if (item == null || chat == null || chat.projectId == null) {
       return write((_, _) async {});
     }
-    final _Caller caller = (chat: chat, projectId: projectId);
+    final _Caller caller = (chat: chat);
     return _write(() async {
       _UnitVersion? written;
       final result = await write((session, transaction) async {
@@ -767,8 +772,9 @@ final class StateService {
 
   /// Flags [block] of the caller's chat for you, as `ruddr state flag`
   /// does: a case you'd rarely meet, left as it is, its [title] and its
-  /// [line]. One taken out is back in the panel. Returns the CLI's line,
-  /// as `ci · flag`.
+  /// [line], filed as a note of its chat's project (S150), none for a chat
+  /// in no project, whose flags stand in its panel alone (S355). One taken
+  /// out is back in the panel. Returns the CLI's line, as `ci · flag`.
   ///
   /// Throws [AgentException]: as [set] for the caller and [block];
   /// `invalid` for `now`, a blank or multi-line [title], a blank [line],
@@ -781,8 +787,8 @@ final class StateService {
   /// version of it, as [flag] writes one, the first last, so it's the one
   /// its row shows and the others its history, in the order given.
   ///
-  /// Throws [AgentException] as [flag] does, `invalid` for a chat in no
-  /// project, or none.
+  /// Throws [AgentException] as [flag] does, `invalid` for no chat
+  /// [chatId].
   Future<void> flagFor(
     int chatId,
     String block,
@@ -792,11 +798,9 @@ final class StateService {
     final chat = agents?.chat(chatId);
     if (chat == null) throw _invalid('chat $chatId is gone');
     await _read.future;
-    final projectId = chat.projectId;
-    if (projectId == null) throw _invalid('chat $chatId belongs to no project');
     for (final line in lines.reversed) {
       await _setAsideFor(
-        (chat: chat, projectId: projectId),
+        (chat: chat),
         block,
         StateItemKind.flag,
         title,
@@ -857,9 +861,12 @@ final class StateService {
         members: const [],
         item: (kind: kind, upNext: false, waits: null),
       );
-      if (kind == StateItemKind.flag) {
+      // Notes are a project's: a chat in no project's flags stand in its
+      // panel alone (S355; agents.md, Chats with no project).
+      final projectId = caller.chat.projectId;
+      if (kind == StateItemKind.flag && projectId != null) {
         await notes?.fileFlag(
-          projectId: caller.projectId,
+          projectId: projectId,
           chatId: caller.chat.id!,
           block: block,
           title: named,
@@ -933,7 +940,7 @@ final class StateService {
     );
     if (chat == null) return;
     await _writeVersion(
-      (chat: chat, projectId: chat.projectId ?? 0),
+      (chat: chat),
       row,
       block,
       '',
@@ -1775,7 +1782,7 @@ final class StateService {
     required _Item item,
   }) async {
     final folder =
-        row?.folder ?? 'state/${caller.projectId}/${caller.chat.id}/$block';
+        row?.folder ?? 'state/${caller.chat.place}/${caller.chat.id}/$block';
     final path = '$directory/$folder';
     await Directory(path).create(recursive: true);
     final version = await _nextVersion(path, row?.latestVersion ?? 0);
@@ -2144,7 +2151,7 @@ final class StateService {
     final state = Directory('$directory/state');
     if (await state.exists()) {
       await for (final project in state.list(followLinks: false)) {
-        if (project is! Directory || !_number.hasMatch(_nameOf(project))) {
+        if (project is! Directory || !_place.hasMatch(_nameOf(project))) {
           continue;
         }
         await for (final chat in project.list(followLinks: false)) {
@@ -2510,7 +2517,7 @@ final class StateService {
   StateWait? _waitOf(StateBlock row) {
     final id = row.waits;
     if (id == null || row.droppedAt != null) return null;
-    final decision = decisions?.decisionIn(_projectOf(row), id);
+    final decision = decisions?.decisionIn(_placeOf(row), id);
     if (decision == null ||
         (decision.state != DecisionState.waiting &&
             decision.state != DecisionState.notBlocking)) {
@@ -2529,7 +2536,7 @@ final class StateService {
   Future<void> _waitChanged(Decision decision) async {
     final id = '${decision.topic}/${decision.code}';
     for (final row in [..._rows.values]) {
-      if (row.waits != id || _projectOf(row) != decision.projectId) continue;
+      if (row.waits != id || _placeOf(row) != decision.projectId) continue;
       await _tellWaitOf(row);
     }
   }
@@ -2556,8 +2563,9 @@ final class StateService {
     _tellChanged(shown, await _viewOf(shown));
   }
 
-  /// The project [row]'s chat is in, as its folder names it.
-  static int _projectOf(StateBlock row) => int.parse(row.folder.split('/')[1]);
+  /// The place [row]'s chat keeps it in ([ChatPlace.place]), as its folder
+  /// names it.
+  static int _placeOf(StateBlock row) => int.parse(row.folder.split('/')[1]);
 
   /// Version [version]'s Markdown of [row].
   Future<String> _markdownOf(StateBlock row, int version) =>
@@ -2620,15 +2628,12 @@ final class StateService {
     if (!_headlineChanges.isClosed) _headlineChanges.add(chatId);
   }
 
-  /// The caller's chat and its project. Throws [AgentException]
-  /// `unauthorized` for a [token] of no live chat, `invalid` for a chat of
-  /// no project.
+  /// The caller's chat. Throws [AgentException] `unauthorized` for a
+  /// [token] of no live chat.
   Future<_Caller> _callerOf(String token) async {
     final chat = await team.callerOf(token);
     await _read.future;
-    final projectId = chat.projectId;
-    if (projectId == null) throw _invalid('your chat belongs to no project');
-    return (chat: chat, projectId: projectId);
+    return (chat: chat);
   }
 
   static void _checkId(String block) {
@@ -2716,8 +2721,9 @@ final class StateService {
       AgentException(kind: AgentErrorKind.notFound, message: message);
 }
 
-/// Who calls the CLI: its chat and that chat's project.
-typedef _Caller = ({Chat chat, int projectId});
+/// Who calls the CLI: its chat, whose place keeps what it writes
+/// ([ChatPlace.place]).
+typedef _Caller = ({Chat chat});
 
 /// A version of a block, as its record in the folder has it.
 typedef _Version = ({

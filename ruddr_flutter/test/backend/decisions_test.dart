@@ -540,7 +540,7 @@ void main() {
 
       setUp(() {
         api = FakeApi()
-          ..searchResults[('thread', 3)] = [
+          ..searchResults[('thread', 3, null)] = [
             wire.DecisionMatch(
               decisionId: 9,
               where: wire.MatchedIn.question,
@@ -565,7 +565,7 @@ void main() {
           api,
         ).findDecisions('thread', project: const ProjectId(3));
 
-        expect(api.calls.last, ['searchDecisions', 'thread', 3]);
+        expect(api.calls.last, ['searchDecisions', 'thread', 3, null]);
       });
 
       test(
@@ -600,7 +600,16 @@ void main() {
           "then it asks the server's search with no project.", () async {
         await backendOver(api).findDecisions('thread', project: null);
 
-        expect(api.calls.last, ['searchDecisions', 'thread', null]);
+        expect(api.calls.last, ['searchDecisions', 'thread', null, null]);
+      });
+
+      test("when the app finds 'thread' in chat 7's Decisions, "
+          "then it asks the server's search for 'thread' in chat 7.", () async {
+        await backendOver(
+          api,
+        ).findDecisions('thread', project: null, chat: const ChatId(7));
+
+        expect(api.calls.last, ['searchDecisions', 'thread', null, 7]);
       });
     },
   );

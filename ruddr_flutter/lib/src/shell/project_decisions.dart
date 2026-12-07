@@ -68,10 +68,14 @@ String decisionsSummary(String project, Iterable<Decision> decisions) {
 }
 
 /// What Find found for a text in a project, or in every project with null,
-/// each match with its decision's row: none for no text, and null until the
-/// server answers. A match whose row the window doesn't list is left out.
+/// or, given a chat, where its chat's are kept, each match with its
+/// decision's row: none for no text, and null until the server answers. A
+/// match whose row the window doesn't list is left out.
 final _foundProvider = Provider.autoDispose
-    .family<List<(Decision, DecisionMatch)>?, (String, ProjectId?)>((ref, key) {
+    .family<List<(Decision, DecisionMatch)>?, (String, ProjectId?, ChatId?)>((
+      ref,
+      key,
+    ) {
       if (key.$1.isEmpty) return const [];
       final matches = ref.watch(foundDecisionsProvider(key)).value;
       if (matches == null) return null;
@@ -87,16 +91,18 @@ final _foundProvider = Provider.autoDispose
     });
 
 /// What Find found for what [shown] looks for in [project], or in every
-/// project when it is null, each with its row, those [keeps] takes alone
-/// when given; while the server answers a new text, what it found for the
-/// last. Null while it looks for nothing, and before its first answer.
+/// project when it is null, or, given [chat], where its chat's are kept,
+/// each with its row, those [keeps] takes alone when given; while the
+/// server answers a new text, what it found for the last. Null while it
+/// looks for nothing, and before its first answer.
 List<(Decision, DecisionMatch)>? _useFound(
   WidgetRef ref,
   ProjectId? project,
   DecisionsShown shown, {
+  ChatId? chat,
   bool Function(Decision decision)? keeps,
 }) {
-  final found = ref.watch(_foundProvider((shown.find.trim(), project)));
+  final found = ref.watch(_foundProvider((shown.find.trim(), project, chat)));
   final last = useRef<List<(Decision, DecisionMatch)>?>(null);
   if (!shown.finding) {
     last.value = null;
@@ -117,26 +123,22 @@ List<(Decision, DecisionMatch)>? _useFound(
 const decisionsFindHint = 'Find a decision, a topic or a code';
 
 /// What Find found in chat [chat]'s Decisions ([ChatDecisionsFind]): what
-/// the server's Find found in its project, or in every project for a chat
-/// no project holds yet, kept to the chat's own and its team's.
+/// the server's Find found where the chat's are kept, its project's or, for
+/// a chat in no project, its own (S355), kept to the chat's own and its
+/// team's.
 List<(Decision, DecisionMatch)>? _useChatFound(
   WidgetRef ref,
   ChatId chat,
   DecisionsShown shown,
 ) {
-  final project = ref.watch(
-    chatsProvider.select(
-      (chats) =>
-          chats.value?.where((each) => each.id == chat).firstOrNull?.projectId,
-    ),
-  );
   final listed = {
     for (final decision in ref.watch(chatDecisionsProvider(chat))) decision.id,
   };
   return _useFound(
     ref,
-    project,
+    null,
     shown,
+    chat: chat,
     keeps: (decision) => listed.contains(decision.id),
   );
 }

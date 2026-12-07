@@ -66,6 +66,7 @@ class FakeBackend implements Backend {
     Map<DecisionId, DecisionView> decisionViews = const {},
     Map<(DecisionId, int), DecisionView> decisionVersions = const {},
     Map<(String, ProjectId?), List<DecisionMatch>> decisionFinds = const {},
+    Map<(String, ChatId), List<DecisionMatch>> chatDecisionFinds = const {},
     Map<(DecisionId, String), Uint8List> captures = const {},
     Map<(ChatId, String), Uint8List> images = const {},
     Map<ChatId, StateView> states = const {},
@@ -122,6 +123,7 @@ class FakeBackend implements Backend {
        _views = {...decisionViews},
        _versions = {...decisionVersions},
        _finds = {...decisionFinds},
+       _chatFinds = {...chatDecisionFinds},
        _captures = {...captures},
        _images = {...images},
        _noteImages = {...noteImages},
@@ -4293,7 +4295,12 @@ class FakeBackend implements Backend {
   /// every project's: none found unless set.
   final Map<(String, ProjectId?), List<DecisionMatch>> _finds;
 
-  /// Each find asked, its text and its project, in order.
+  /// What the server's find gives for each text in each chat's Decisions,
+  /// where its chat's are kept: none found unless set.
+  final Map<(String, ChatId), List<DecisionMatch>> _chatFinds;
+
+  /// Each find asked in a project or in every project, its text and its
+  /// project, in order.
   final finds = <(String, ProjectId?)>[];
 
   /// What a find of a text waits for before it answers, when set, as over
@@ -4304,10 +4311,14 @@ class FakeBackend implements Backend {
   Future<List<DecisionMatch>> findDecisions(
     String text, {
     required ProjectId? project,
+    ChatId? chat,
   }) async {
-    finds.add((text, project));
+    if (chat == null) finds.add((text, project));
     await findsAfter[text];
-    return _finds[(text, project)] ?? const [];
+    return (chat == null
+            ? _finds[(text, project)]
+            : _chatFinds[(text, chat)]) ??
+        const [];
   }
 
   /// Sets what a find of [text] in [project], or in every project when

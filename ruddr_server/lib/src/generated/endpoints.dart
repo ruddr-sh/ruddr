@@ -2123,6 +2123,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2133,6 +2138,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['text'],
                     projectId: params['projectId'],
+                    chatId: params['chatId'],
                   ),
         ),
         'capture': _is.MethodConnector(

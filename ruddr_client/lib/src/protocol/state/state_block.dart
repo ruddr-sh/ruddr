@@ -123,7 +123,9 @@ abstract class StateBlock
   /// went out of the panel. Null while it's open.
   DateTime? droppedAt;
 
-  /// Its folder, from the data directory: `state/<project>/<chat>/<block>`.
+  /// Its folder, from the data directory: `state/<place>/<chat>/<block>`,
+  /// its chat's place its project's id, or, for a chat in no project, the
+  /// chat's own id negated (S355).
   String folder;
 
   /// The number of the latest of your questions on it typed into its

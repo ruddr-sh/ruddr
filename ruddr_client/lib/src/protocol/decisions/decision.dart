@@ -177,7 +177,9 @@ abstract class Decision
   /// the id will be null.
   int? id;
 
-  /// The project of the chat that opened it.
+  /// The place of the chat that opened it (S355): its project's id, or,
+  /// for a chat in no project, that chat's own id negated, which no
+  /// project has. Its topic and code are that place's.
   int projectId;
 
   /// Its topic: lowercase letters, digits and -, as `shell`.
@@ -208,7 +210,7 @@ abstract class Decision
   String? goesOnWith;
 
   /// Its folder, from the data directory:
-  /// `decisions/<project>/<topic>/<code>`.
+  /// `decisions/<place>/<topic>/<code>`, its place as [projectId].
   String folder;
 
   /// The number of the latest of your notes and answers its agent had,

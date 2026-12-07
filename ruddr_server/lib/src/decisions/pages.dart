@@ -149,8 +149,8 @@ final class PageService {
     await _decisions.pictures?.close();
   }
 
-  /// The file the app opens for a page of [file], its path from the
-  /// repository's root: the file itself, or for a Markdown file the page
+  /// The file the app opens for a page of [file], its path from its root
+  /// ([_rootOf]): the file itself, or for a Markdown file the page
   /// the server draws of it, beside it as `<file>.html` (S93).
   static String _openedAs(String file) =>
       isMarkdownFile(file) ? '$file.html' : file;
@@ -163,7 +163,7 @@ final class PageService {
   /// Puts the page at [file], an absolute path in the caller's folder, on
   /// the caller's chat under [topic], as `ruddr page open` does. A new
   /// page snapshots its v1 ([_snapshot]); one the topic has already, of the
-  /// same file, its path from the repository's root, is the same page,
+  /// same file, its path from the root ([_rootOf]), is the same page,
   /// with every version and note, and moves to the caller's chat
   /// ([_moveTo]), whose folder supplies its publishes from then on. One its
   /// agent dropped comes back so ([_bringBack]), as `decisions · page · v3
@@ -180,10 +180,10 @@ final class PageService {
   /// ([RuddrFolder.keepOutOfStatus]), as `ruddr page new`'s is.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for a chat of no project, a topic that isn't
-  /// lowercase letters, digits and `-`, a file that isn't an HTML or a
-  /// Markdown file in the caller's repository, or a topic whose page is
-  /// another file; `notFound` for no such file.
+  /// chat; `invalid` for a topic that isn't lowercase letters, digits and
+  /// `-`, a file that isn't an HTML or a Markdown file under the caller's
+  /// root ([_rootOf]), or a topic whose page is another file; `notFound`
+  /// for no such file.
   Future<String> open(
     String token, {
     required String file,
@@ -195,16 +195,14 @@ final class PageService {
         'topic "$topic": a topic is lowercase letters, digits and -',
       );
     }
-    final (worktree: root, :gitDir, top: _) = await _repositoryOf(
-      caller.folder,
-    );
+    final (:root, :gitDir, :words) = await _rootOf(caller.folder);
     if (!await File(file).exists()) {
       throw DecisionService._notFound('no file $file');
     }
     final path = await _fromRoot(root, file);
     if (path == null) {
       throw DecisionService._invalid(
-        '$file is outside your repository: a page is a file in it',
+        '$file is outside $words: a page is a file in it',
       );
     }
     if (!RegExp(r'\.html?$', caseSensitive: false).hasMatch(path) &&
@@ -213,7 +211,7 @@ final class PageService {
         '$path is no HTML or Markdown file: a page is one',
       );
     }
-    if (path.startsWith('${RuddrFolder.name}/')) {
+    if (gitDir != null && path.startsWith('${RuddrFolder.name}/')) {
       await RuddrFolder.keepOutOfStatus(gitDir);
     }
     final opened = await _openOrTake(
@@ -234,7 +232,7 @@ final class PageService {
       },
       line: (held) => '$topic · page · v${held.latestVersion}',
     );
-    final held = _pageOf(caller.projectId, topic);
+    final held = _pageOf(caller.place, topic);
     return held == null ? opened : '$opened${await _kitNoteOf(held)}';
   }
 
@@ -263,18 +261,18 @@ final class PageService {
   }
 
   /// Writes a page from the kit's template, as `ruddr page new` does
-  /// (S208; pages.md, The kit): `<topic>.html` in `.ruddr/pages/` of the
-  /// caller's repository ([RuddrFolder.pages]; S305), made as needed and
-  /// kept out of its status ([RuddrFolder.keepOutOfStatus]), the kit's
+  /// (S208; pages.md, The kit): `<topic>.html` in `.ruddr/pages/` under
+  /// the caller's root ([_rootOf]; [RuddrFolder.pages]; S305), made as
+  /// needed and kept out of its repository's status, when it's in one
+  /// ([RuddrFolder.keepOutOfStatus]), the kit's
   /// base baked in ahead of its live link ([kitTemplate]), titled with
   /// [topic]'s words under the caller's project, today and v1, for its
   /// agent to draw in. Returns the CLI's line: the file's path. It opens
   /// nothing: `ruddr page open` does.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for a chat of no project, a topic that isn't
-  /// lowercase letters, digits and `-`, a caller's folder in no git
-  /// repository, or a file already at that path, which stays as it is.
+  /// chat; `invalid` for a topic that isn't lowercase letters, digits and
+  /// `-`, or a file already at that path, which stays as it is.
   Future<String> create(String token, {required String topic}) async {
     final caller = await _decisions._callerOf(token);
     if (!DecisionService._topic.hasMatch(topic)) {
@@ -282,9 +280,12 @@ final class PageService {
         'topic "$topic": a topic is lowercase letters, digits and -',
       );
     }
-    final project = await _decisions.withSession(
-      (session) => Project.db.findById(session, caller.projectId),
-    );
+    final projectId = caller.projectId;
+    final project = projectId == null
+        ? null
+        : await _decisions.withSession(
+            (session) => Project.db.findById(session, projectId),
+          );
     final now = _decisions._now();
     final eyebrow = [
       if (project != null) project.name,
@@ -296,9 +297,9 @@ final class PageService {
       title: '${words[0].toUpperCase()}${words.substring(1)}',
       eyebrow: eyebrow,
     );
-    final (:worktree, :gitDir, top: _) = await _repositoryOf(caller.folder);
-    await RuddrFolder.keepOutOfStatus(gitDir);
-    final pages = Directory('$worktree/${RuddrFolder.pages}');
+    final (:root, :gitDir, words: _) = await _rootOf(caller.folder);
+    if (gitDir != null) await RuddrFolder.keepOutOfStatus(gitDir);
+    final pages = Directory('$root/${RuddrFolder.pages}');
     await pages.create(recursive: true);
     final file = File('${pages.path}/$topic.html');
     try {
@@ -316,9 +317,9 @@ final class PageService {
 
   /// Shoots a state of a page's drawing at a capture's size and theme, as
   /// `ruddr page shot` does (L305; pages.md, *A drawing stays true to the
-  /// app*): the page on [topic] in the caller's project, its file in the
-  /// caller's repository as it is now, or the file [file] names, an
-  /// absolute path in it; at [address], `#<section>-<state>` with its `#`
+  /// app*): the page on [topic] in the caller's place, its file under the
+  /// caller's root ([_rootOf]) as it is now, or the file [file] names, an
+  /// absolute path under it; at [address], `#<section>-<state>` with its `#`
   /// or without; its drawing, or the element at [on] in its section, alone
   /// at real size ([PagePictures.shot]). The size and theme are the
   /// capture's at [capture], an absolute path: its record beside it,
@@ -347,13 +348,13 @@ final class PageService {
     String? out,
   }) async {
     final caller = await _decisions._callerOf(token);
-    final root = (await _repositoryOf(caller.folder)).worktree;
+    final (:root, gitDir: _, :words) = await _rootOf(caller.folder);
     if ((topic == null) == (file == null)) {
       throw DecisionService._invalid('a shot takes a page: its topic or file');
     }
     final String page;
     if (topic != null) {
-      final row = _pageOf(caller.projectId, topic);
+      final row = _pageOf(caller.place, topic);
       if (row == null) {
         throw DecisionService._notFound(
           'no page on $topic in your project: name its file',
@@ -370,7 +371,7 @@ final class PageService {
       page =
           await _fromRoot(root, file) ??
           (throw DecisionService._invalid(
-            '$file is outside your repository: a page is a file in it',
+            '$file is outside $words: a page is a file in it',
           ));
     }
     if (isMarkdownFile(page) ||
@@ -515,7 +516,7 @@ final class PageService {
     while (true) {
       final opened = await _decisions._write(() async {
         await _decisions._read.future;
-        final held = _pageOf(caller.projectId, topic);
+        final held = _pageOf(caller.place, topic);
         if (held == null) return fresh();
         check(held);
         // A review closed comes back as a dropped page does (S291).
@@ -540,7 +541,7 @@ final class PageService {
         return [line(held), if (back) 'back', 'moved here'].join(' · ');
       });
       if (opened != null) return opened;
-      final from = _pageOf(caller.projectId, topic)?.chatId;
+      final from = _pageOf(caller.place, topic)?.chatId;
       if (from == null) continue;
       _decisions._log(
         'the page on $topic moves to chat ${caller.chatId} once chat '
@@ -559,7 +560,7 @@ final class PageService {
     required String topic,
   }) async {
     final now = _decisions._now().toUtc();
-    final folder = 'pages/${caller.projectId}/$topic';
+    final folder = 'pages/${caller.place}/$topic';
     final version = await _snapshot(
       root: root,
       path: path,
@@ -571,7 +572,7 @@ final class PageService {
       (session) => Page.db.insertRow(
         session,
         Page(
-          projectId: caller.projectId,
+          projectId: caller.place,
           topic: topic,
           chatId: caller.chatId,
           file: path,
@@ -607,12 +608,12 @@ final class PageService {
       (session) => Page.db.insertRow(
         session,
         Page(
-          projectId: caller.projectId,
+          projectId: caller.place,
           topic: topic,
           chatId: caller.chatId,
           kind: PageKind.review,
           file: '',
-          folder: 'pages/${caller.projectId}/$topic',
+          folder: 'pages/${caller.place}/$topic',
           latestVersion: 0,
           openedAt: now,
           heldSince: now,
@@ -740,7 +741,7 @@ final class PageService {
     String? fromNote,
   }) async {
     final caller = await _decisions._callerOf(token);
-    final root = (await _repositoryOf(caller.folder)).worktree;
+    final (:root, gitDir: _, words: _) = await _rootOf(caller.folder);
     final pins = [pageAt, pageOn, fromNote].map(DecisionService._pinOf);
     if (decision == null && (several || pins.nonNulls.isNotEmpty)) {
       throw DecisionService._invalid(
@@ -2065,7 +2066,7 @@ final class PageService {
   /// [caller]'s project's page of [topic], which the caller's chat holds:
   /// none holds a page its agent dropped (S83).
   Page _heldBy(_Caller caller, String topic) {
-    final row = _pageOf(caller.projectId, topic);
+    final row = _pageOf(caller.place, topic);
     if (row == null) {
       throw DecisionService._notFound('no page on $topic in your project');
     }
@@ -3336,8 +3337,8 @@ final class PageService {
     return found;
   }
 
-  /// [address], as the file at [from] names it, as a path from the
-  /// repository's root; null for one outside it.
+  /// [address], as the file at [from] names it, as a path from the root
+  /// ([_rootOf]); null for one outside it.
   static String? _resolved(String from, String address) {
     final parts = from.split('/')..removeLast();
     for (final part in address.split('/')) {
@@ -3352,17 +3353,22 @@ final class PageService {
     return parts.isEmpty ? null : parts.join('/');
   }
 
-  /// The git repository [folder] is in ([Repositories.of]): its own
-  /// worktree's top, the root a page's path is from, and its common git
-  /// folder, whose `info/exclude` keeps [RuddrFolder] out of every
-  /// worktree's status.
-  ///
-  /// Throws [AgentException] `invalid` for a folder in none.
-  Future<Repository> _repositoryOf(String folder) async =>
-      await _repositories.of(folder) ??
-      (throw DecisionService._invalid(
-        'your folder is in no git repository: a page is a file in one',
-      ));
+  /// The root a page's path is from, for a chat in [folder]: the top of
+  /// its own worktree of the git repository [folder] is in
+  /// ([Repositories.of]), with that repository's common git folder, whose
+  /// `info/exclude` keeps [RuddrFolder] out of every worktree's status;
+  /// for a folder in none, as a chat in no project's (S355), [folder]
+  /// itself, with none. [words] name it in a refusal.
+  Future<({String root, String? gitDir, String words})> _rootOf(
+    String folder,
+  ) async => switch (await _repositories.of(folder)) {
+    final repository? => (
+      root: repository.worktree,
+      gitDir: repository.gitDir,
+      words: 'your repository',
+    ),
+    null => (root: folder, gitDir: null, words: 'your folder'),
+  };
 
   /// [file], an absolute path, as its path from [root], each with its
   /// links read; null for one outside it.

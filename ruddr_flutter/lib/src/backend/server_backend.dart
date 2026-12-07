@@ -1679,10 +1679,12 @@ final class ServerBackend implements Backend {
   Future<List<DecisionMatch>> findDecisions(
     String text, {
     required ProjectId? project,
+    ChatId? chat,
   }) async => List.unmodifiable([
     for (final match in await _api.searchDecisions(
       text,
       projectId: project?.value,
+      chatId: chat?.value,
     ))
       decisionMatchOf(match),
   ]);

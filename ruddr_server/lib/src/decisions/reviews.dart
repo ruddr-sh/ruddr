@@ -452,27 +452,30 @@ final class ReviewService {
   /// brought back, as a page's open does. Returns its page.
   ///
   /// Throws [AgentException]: `notFound` for no such chat; `invalid` for a
-  /// chat of no project, with no review yet and no folder holding its
-  /// changes, or a team's coordinator on no branch.
+  /// chat in no project ([_inProject]), with no review yet and no folder
+  /// holding its changes, or a team's coordinator on no branch.
   Future<Page> openForChat(int chatId) async {
     await _decisions._read.future;
-    final chat = await _decisions.withSession(
-      (session) => Chat.db.findById(session, chatId),
+    final chat = await _decisions._liveChat(chatId);
+    final caller = _inProject(
+      DecisionService._callerFor(chat),
+      'chat $chatId is in no project',
     );
-    if (chat == null || chat.deletedAt != null) {
-      throw DecisionService._notFound('no chat $chatId');
+    final opened = await _openBranch(caller);
+    return _pages._pageOf(caller.place, opened.topic)!;
+  }
+
+  /// [caller], while its chat is in a project. Throws [AgentException]
+  /// `invalid` for one in none, whose folder no project's repository
+  /// holds (S355), [which] naming it: a review reads a repository.
+  static _Caller _inProject(_Caller caller, String which) {
+    if (caller.projectId == null) {
+      throw DecisionService._invalid(
+        '$which: a review reads a project\'s repository, and its folder is in '
+        'none',
+      );
     }
-    final projectId = chat.projectId;
-    if (projectId == null) {
-      throw DecisionService._invalid('chat $chatId belongs to no project');
-    }
-    final opened = await _openBranch((
-      chatId: chatId,
-      projectId: projectId,
-      folder: chat.cwd,
-      member: chat.coordinatorChatId != null,
-    ));
-    return _pages._pageOf(projectId, opened.topic)!;
+    return caller;
   }
 
   /// Opens a review on the caller's chat, as `ruddr review open` does: of
@@ -498,7 +501,10 @@ final class ReviewService {
     String? repo,
     String? base,
   }) async {
-    final caller = await _decisions._callerOf(token);
+    final caller = _inProject(
+      await _decisions._callerOf(token),
+      'your chat is in no project',
+    );
     final pull = url?.trim() ?? '';
     final local = branch != null || repo != null;
     if (pull.isNotEmpty && (local || base != null)) {
@@ -524,7 +530,7 @@ final class ReviewService {
         : pull.isEmpty
         ? await _openBranch(caller)
         : await _openPull(caller, pull);
-    final pageId = _pages._pageOf(caller.projectId, opened.topic)?.id;
+    final pageId = _pages._pageOf(caller.place, opened.topic)?.id;
     if (pageId != null) {
       await _inReview(pageId, () async {
         final row = _rows[pageId];
@@ -574,7 +580,7 @@ final class ReviewService {
       topic = _pages._rows[held]!.topic;
     } else {
       final first = folders.first;
-      topic = _freeTopic(caller.projectId, 'review-${_slugOf(first.branch)}');
+      topic = _freeTopic(caller.place, 'review-${_slugOf(first.branch)}');
       review = Review(
         pageId: 0,
         source: ReviewSource.branch,
@@ -643,7 +649,7 @@ final class ReviewService {
             (session) => Chat.db.findById(session, caller.chatId),
           );
       topic = _freeTopic(
-        caller.projectId,
+        caller.place,
         'team-${_slugOf(chat?.name ?? 'work')}',
       );
       review = Review(
@@ -805,7 +811,7 @@ final class ReviewService {
           '$folder is on no branch: its HEAD is detached; name one with '
           '--branch <name>',
         ));
-    final held = _localHeld(caller.projectId, common, name);
+    final held = _localHeld(caller.place, common, name);
     final kept = held == null ? null : _rows[held];
     final baseRef = base ?? kept?.baseRef;
     // Read before anything is written: a branch or a base it can't read
@@ -831,7 +837,7 @@ final class ReviewService {
         same: (kept) async => kept.pageId == held,
       );
     }
-    final topic = _freeTopic(caller.projectId, 'review-${_slugOf(name)}');
+    final topic = _freeTopic(caller.place, 'review-${_slugOf(name)}');
     final review = await _localAt(
       Review(
         pageId: 0,
@@ -1029,7 +1035,7 @@ final class ReviewService {
   }) async {
     await _decisions._read.future;
     // Read before the decisions' write, which never waits on git.
-    final held = _pages._pageOf(caller.projectId, topic);
+    final held = _pages._pageOf(caller.place, topic);
     final heldReview = held == null ? null : _rows[held.id];
     if (heldReview != null && !await same(heldReview)) {
       throw DecisionService._invalid(
@@ -1090,7 +1096,7 @@ final class ReviewService {
         await _openRow(page.id!, pullClosedAt: review.pullClosedAt);
       },
     );
-    final page = _pages._pageOf(caller.projectId, topic)!;
+    final page = _pages._pageOf(caller.place, topic)!;
     final pageId = page.id!;
     if (back) await _inReview(pageId, () => _readOpen(pageId));
     _follow(pageId);

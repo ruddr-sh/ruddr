@@ -31,6 +31,7 @@ final class ModelWorld {
     this.models,
     this._threadsFolder,
     this.logLines,
+    this._home,
   );
 
   /// Starts the services, their decisions' clock [now] and their state's
@@ -40,8 +41,9 @@ final class ModelWorld {
   /// team's [roles] when given, its chats' maps kept by [maps] when given,
   /// each model a device's stream builds keeping its time in [times] when
   /// given (S342), a read of an agent's screen waiting up to [screenWait],
-  /// its decisions running [git]; after [after], stopped, as a server
-  /// started again on the hc, the rows and the data it left.
+  /// its decisions running [git], its chats in no project in [home] when
+  /// given (S353); after [after], stopped, as a server started again on
+  /// the hc, the rows, the data and the home it left.
   static Future<ModelWorld> start(
     TestSessionBuilder sessionBuilder, {
     ModelWorld? after,
@@ -55,8 +57,10 @@ final class ModelWorld {
     CallTimes? times,
     Duration screenWait = const Duration(seconds: 2),
     String git = 'git',
+    String? home,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
+    final serverHome = after?._home ?? home;
     late final ThreadService threads;
     final world = await DecisionWorld.start(
       sessionBuilder,
@@ -70,6 +74,7 @@ final class ModelWorld {
       maps: maps,
       tailPace: tailPace,
       git: git,
+      home: serverHome,
       // Before the rows' tails, as `run` starts them.
       beforeRows: (chats) async {
         threads = ThreadService(
@@ -118,6 +123,7 @@ final class ModelWorld {
       models,
       threadsFolder,
       logLines,
+      serverHome,
     );
     addTearDown(started.close);
     return started;
@@ -132,6 +138,7 @@ final class ModelWorld {
 
   /// What the chats' models logged.
   final List<String> logLines;
+  final String? _home;
 
   ChatWorld get chats => world.chats;
 

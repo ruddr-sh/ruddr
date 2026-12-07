@@ -308,11 +308,13 @@ abstract interface class ServerApi {
   /// its thread, then each new entry and each change to its captures.
   Stream<wire.DecisionViewEvent> watchDecision(int decisionId, {int? version});
 
-  /// `decisions.search(text, projectId:)`: the decisions [text] finds in
-  /// project [projectId], or in every project without it.
+  /// `decisions.search(text, projectId:, chatId:)`: the decisions [text]
+  /// finds in project [projectId], or in every project without it, or,
+  /// given chat [chatId], where its chat's are kept.
   Future<List<wire.DecisionMatch>> searchDecisions(
     String text, {
     int? projectId,
+    int? chatId,
   });
 
   /// `decisions.capture(decisionId, name)`.
@@ -1309,7 +1311,8 @@ class ClientApi implements ServerApi {
   Future<List<wire.DecisionMatch>> searchDecisions(
     String text, {
     int? projectId,
-  }) => client.decisions.search(text, projectId: projectId);
+    int? chatId,
+  }) => client.decisions.search(text, projectId: projectId, chatId: chatId);
 
   @override
   Future<ByteData> capture(int decisionId, String name) =>

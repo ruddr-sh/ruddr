@@ -151,8 +151,8 @@ void main() {
             DecisionsPage.p3.copyWith(question: DecisionsPage.p3Question),
           ],
           decisionViews: DecisionsPage.views,
-          decisionFinds: {
-            ('window', Projects.herdr.id): [
+          chatDecisionFinds: {
+            ('window', DecisionsPage.designPages.id): [
               DecisionMatch(
                 decision: DecisionsPage.p8.id,
                 where: MatchedIn.question,
