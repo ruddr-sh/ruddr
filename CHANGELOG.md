@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.227.1
+<!-- at 588dbd3d -->
+
+- fix: Keeps units built one over another together in a land: when one doesn't apply, it goes back to its member and the others stay passed, out of the queue, and when their check fails, each goes back, so none is checked or lands apart. <!-- 20261207095218-S361.md -->
+
 ## 0.227.0
 <!-- at e3319cde -->
 
