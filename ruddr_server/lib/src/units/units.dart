@@ -5909,7 +5909,11 @@ final class Units implements OwedLines, TeamUnits {
         ? await written((_, _) async {})
         : await state.unitItem(
             row.coordinatorChatId,
-            _itemOf(row, atCoordinator: atCoordinator),
+            _itemOf(
+              row,
+              atCoordinator: atCoordinator,
+              before: row.id == null ? null : _units[row.id],
+            ),
             written,
           );
     _units[saved.id!] = saved;
@@ -6069,19 +6073,50 @@ final class Units implements OwedLines, TeamUnits {
   /// writes with its rows ([_write]), and where the item stands from all
   /// its units, [unit] as it is now among them ([_standingOf]); null for a
   /// unit with no item. A new item is the unit's: its title, a feature or
-  /// a fix as it is (S102).
-  UnitItem? _itemOf(TeamUnit unit, {required bool atCoordinator}) {
+  /// a fix as it is (S102), parked [atCoordinator] or not. The line
+  /// repeats when [before], the unit's row before the write, had the same
+  /// item and the same line: a step that changes neither its status, its
+  /// round, its reviewer nor where it's parked, which adds no line to the
+  /// item's history (S331; state.md, An item's history).
+  UnitItem? _itemOf(
+    TeamUnit unit, {
+    required bool atCoordinator,
+    TeamUnit? before,
+  }) {
     final block = unit.item;
     if (block == null) return null;
     final (:upNext, :done) = _standingOf(unit);
-    UnitItem item(String line, {List<String>? who}) => (
+    final (:line, :who) = _itemLineOf(unit, atCoordinator: atCoordinator);
+    return (
       block: block,
+      unit: unit.name,
       line: line,
+      repeats:
+          before != null &&
+          before.item == block &&
+          _itemLineOf(
+                before,
+                atCoordinator:
+                    before.status == UnitStatus.parked &&
+                    _parkedAtItsCoordinator(before),
+              ).line ==
+              line,
       who: who,
       done: done,
       upNext: upNext,
       makes: (title: unit.title, kind: unit.kind),
     );
+  }
+
+  /// [unit]'s line on its item for where it stands, parked
+  /// [atCoordinator] or not, and the members it puts on the item when it
+  /// names them.
+  ({String line, List<String>? who}) _itemLineOf(
+    TeamUnit unit, {
+    required bool atCoordinator,
+  }) {
+    ({String line, List<String>? who}) item(String line, {List<String>? who}) =>
+        (line: line, who: who);
     return switch (unit.status) {
       UnitStatus.queued => item('${unit.name} · queued for ${unit.member}'),
       UnitStatus.working => item(

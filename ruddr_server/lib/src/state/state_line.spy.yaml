@@ -8,3 +8,7 @@ fields:
   text: String
   ### When that version was written, in UTC.
   at: DateTime
+  ### What it's about (S331; state.md, An item's history): the unit whose
+  ### step it tells, by its name, as `S317`; null for the item's own
+  ### words, as its agent writes them.
+  unit: String?

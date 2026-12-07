@@ -37,7 +37,9 @@ void main() {
               coordinator.chatId,
               (
                 block: 's79',
+                unit: 'S79',
                 line: 'S79 · server-implementer works on it',
+                repeats: false,
                 who: null,
                 done: false,
                 upNext: false,
@@ -109,7 +111,9 @@ void main() {
               coordinator.chatId,
               (
                 block: 's79',
+                unit: 'S79',
                 line: 'S79 · server-implementer works on it',
+                repeats: false,
                 who: null,
                 done: false,
                 upNext: false,

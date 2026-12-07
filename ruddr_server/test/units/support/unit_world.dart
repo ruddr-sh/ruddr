@@ -1023,14 +1023,18 @@ final class UnitWorld {
     return [?view.unit, ...?view.queue];
   }
 
+  /// The folder of [coordinator]'s state item [block], in the data
+  /// directory, which holds its versions.
+  String itemFolderOf(Teammate coordinator, String block) {
+    final chat = chats.agents.chat(coordinator.chatId)!;
+    return '$directory/state/${chat.projectId}/${chat.id}/$block';
+  }
+
   /// The line [coordinator]'s state item [block] says now, as its folder's
   /// latest version holds it, read at once, as from a hook that can't
   /// wait (mechanics only); null for none.
   String? itemLineOf(Teammate coordinator, String block) {
-    final chat = chats.agents.chat(coordinator.chatId)!;
-    final folder = Directory(
-      '$directory/state/${chat.projectId}/${chat.id}/$block',
-    );
+    final folder = Directory(itemFolderOf(coordinator, block));
     if (!folder.existsSync()) return null;
     final versions = [
       for (final entry in folder.listSync())

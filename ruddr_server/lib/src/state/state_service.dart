@@ -48,6 +48,21 @@ import '../transcripts/adapter.dart' show typedNote;
 /// `fact` or `flag` puts it back. Nothing goes into the project's
 /// repository.
 ///
+/// A line only when something changed (S331; state.md, An item's
+/// history): each line comes from its source, the item's own words or one
+/// of its units' steps, and names it on the wire, as its record does, the
+/// unit's name in `unit`, left out for the item's own words, as what a
+/// block of `ruddr state set` holds is; a version whose line repeats its
+/// source's last adds none, as a blank one doesn't, and its record says
+/// so, `repeats`, naming the newest version before it whose line shows,
+/// `lineAt`, so a read of the history goes to it at once, and the newest
+/// that's news, `newsAt`: itself when it moves where the item stands, as
+/// done or back in the panel, which is news with no line. It's kept all
+/// the same, for what else it moves. The
+/// versions written before S331, each item's up to its newest as the first
+/// start that knows S331 finds it, take these marks once ([_markLines]):
+/// the one change a version ever takes.
+///
 /// A chat's state is read in its own time, never in turn with the writes
 /// or another chat's read (S349): in one step it takes the chat's rows, its
 /// mark, each row's wait and how many changes were told, then reads the
@@ -232,7 +247,8 @@ final class StateService {
   /// folder goes. Then reads the headlines and the threads, types the
   /// questions owed into each agent once it's ready, and follows the
   /// decisions the items wait on. The log of the opens loses those older
-  /// than a year (S87).
+  /// than a year (S87). Once it's read, marks the versions written before
+  /// S331, in turn with the writes ([_markLines]).
   Future<void> start() async {
     try {
       final rows = await withSession(
@@ -247,6 +263,14 @@ final class StateService {
         ..clear()
         ..addEntries([for (final mark in marks) MapEntry(mark.chatId, mark)]);
       await _catchUp();
+      // Which versions are older than S331, before any write follows them.
+      var marksLines = true;
+      try {
+        await _readUnmarked();
+      } on Object catch (error) {
+        marksLines = false;
+        _log('could not read which versions from before S331 to mark: $error');
+      }
       for (final row in _rows.values) {
         _threads[row.id!] = await _readThread(row);
         _toldWaits[row.id!] = _waitOf(row);
@@ -297,14 +321,22 @@ final class StateService {
       }
       if (!_read.isCompleted) _read.complete();
       _headlines.keys.forEach(_tellHeadline);
+      if (marksLines) {
+        _marking = _markLines().catchError((Object error) {
+          _log('could not mark the versions from before S331: $error');
+        });
+      }
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
       rethrow;
     }
   }
 
-  /// Ends the state's streams.
+  /// Ends the state's streams, once the marking under way ([_markLines])
+  /// stops after the item it's at.
   Future<void> close() async {
+    _closing = true;
+    await _marking;
     await _ready?.cancel();
     await _decisionChanges?.cancel();
     await _changes.close();
@@ -487,9 +519,12 @@ final class StateService {
   ///
   /// The version holds the item's new line, in progress, an item up next
   /// or done going on, or done as the unit landed or went; its members the
-  /// item's [UnitItem.who] when given. Nothing for no [item], an item that's
-  /// gone or a fact or a flag now, which the log says unless it's done, as
-  /// an item done and cleared is, or one that says it already.
+  /// item's [UnitItem.who] when given. A line its unit wrote last
+  /// ([UnitItem.repeats]) adds none to the item's history (S331): its
+  /// version moves where the item stands or its members, and none is
+  /// written when that moves nothing. Nothing either for no [item], an
+  /// item that's gone or a fact or a flag now, which the log says unless
+  /// it's done, as an item done and cleared is.
   Future<T> unitItem<T>(
     int chatId,
     UnitItem? item,
@@ -506,6 +541,9 @@ final class StateService {
     }
     final _Caller caller = (chat: chat);
     return _write(() async {
+      // Its versions from before S331 marked first, as a write of its own
+      // words marks them.
+      if (_rowOf(chat.id!, item.block) case final row?) await _markOwed(row);
       _UnitVersion? written;
       final result = await write((session, transaction) async {
         written = await _unitVersion(caller, item, session, transaction);
@@ -558,11 +596,15 @@ final class StateService {
             for (final name in {...?item.who})
               ?_memberOrNull(caller.chat, name),
           ];
+    // An item its unit makes anew has no line before to repeat.
+    final repeats = row != null && item.repeats;
+    final moves =
+        row == null ||
+        _standingOf(row) != (dropped: item.done, upNext: item.upNext);
     if (row != null &&
-        row.upNext == item.upNext &&
-        (row.droppedAt != null) == item.done &&
-        _sameMembers(row.members, members) &&
-        await _latestIs(row, item.line)) {
+        repeats &&
+        !moves &&
+        _sameMembers(row.members, members)) {
       return null;
     }
     final next = await _nextRecord(
@@ -577,6 +619,9 @@ final class StateService {
         upNext: item.upNext,
         waits: item.done ? null : row?.waits,
       ),
+      unit: item.unit,
+      repeats: repeats,
+      quiet: repeats ? await _quietAfter(row, moves: moves) : null,
     );
     await _writeWhole('${next.markdown}$_aside', item.line);
     final saved = row == null
@@ -621,6 +666,230 @@ final class StateService {
     }
   }
 
+  /// The file that holds, while the versions written before S331 wait to
+  /// be marked ([_markLines]), each item's newest of them by its row's id,
+  /// in the state's folder: those up to it are older than S331, those
+  /// after it say what they are.
+  String get _linesBefore => '$directory/state/.lines-before';
+
+  /// The file that says the versions written before S331 are marked
+  /// ([_markLines]), in the state's folder.
+  String get _linesMarked => '$directory/state/.lines-marked';
+
+  /// The items whose versions written before S331 wait to be marked
+  /// ([_markLines]): the newest of those, by the item's row's id.
+  final _unmarked = <int, int>{};
+
+  /// The marking of the versions written before S331 ([_markLines]) under
+  /// way since the start; null before it.
+  Future<void>? _marking;
+
+  /// Whether [close] was called: the marking stops after the item it's at.
+  var _closing = false;
+
+  /// Reads which items' versions written before S331 wait to be marked
+  /// ([_unmarked]), as the start reads the rows, before any write: none
+  /// once they're marked ([_linesMarked]); those a start before found
+  /// ([_linesBefore]); else each item's up to its newest now, which no
+  /// write since S331 has followed yet, kept for the starts after it.
+  Future<void> _readUnmarked() async {
+    _unmarked.clear();
+    if (await File(_linesMarked).exists()) return;
+    final before = File(_linesBefore);
+    if (await before.exists()) {
+      final kept =
+          jsonDecode(await before.readAsString()) as Map<String, Object?>;
+      _unmarked.addAll({
+        for (final MapEntry(:key, :value) in kept.entries)
+          int.parse(key): value! as int,
+      });
+      return;
+    }
+    _unmarked.addAll({
+      for (final row in _rows.values) row.id!: row.latestVersion,
+    });
+    await before.parent.create(recursive: true);
+    await _writeWhole(
+      before.path,
+      jsonEncode({
+        for (final MapEntry(:key, :value) in _unmarked.entries) '$key': value,
+      }),
+    );
+  }
+
+  /// Marks, once, the versions the items kept from before S331 (S331;
+  /// state.md, An item's history), as a version's record says since: one
+  /// whose line is one a unit under its item wrote, word for word
+  /// ([_unitWrote]), names that unit (`unit`), and one whose line repeats
+  /// its source's last, that unit's or the item's own words' ([_repeats]),
+  /// says so (`repeats`); and each whose line shows none, a repeat or a
+  /// blank one, names the newest version before it with a line (`lineAt`)
+  /// and the newest that's news (`newsAt`), its record written whole again
+  /// with them. Those are each item's versions up to the
+  /// newest the first start that knew S331 found ([_unmarked]); the
+  /// versions after it say what they are. Each item is marked whole in
+  /// turn with the writes, unless a write to it marked it first
+  /// ([_markOwed]), and its watchers told of it when that changed a
+  /// record. Then the file that says it's done ([_linesMarked]), so no
+  /// later start reads them again; a stop before it, [close] included, has
+  /// the next start mark those left, to the same. An item that can't be
+  /// read is logged and left to the next start, the file that keeps what's
+  /// left ([_linesBefore]) holding it alone, until one marks it.
+  ///
+  /// It runs once the rows are read, rather than before, because it reads
+  /// every version kept, and writes again the record of each a unit wrote
+  /// and each repeat: about 7,100 and 3,600 on the owner's machine on
+  /// 2026-12-04, a minute's work at the load the team keeps, which the
+  /// server's start would wait for.
+  Future<void> _markLines() async {
+    if (await File(_linesMarked).exists()) return;
+    for (final id in [..._unmarked.keys]) {
+      if (_closing) return;
+      await _write(() async {
+        if (_closing) return;
+        final row = _rows[id];
+        if (row == null) {
+          _unmarked.remove(id);
+        } else if (await _markOwed(row)) {
+          final shown = _shownOf(row);
+          _tellChanged(shown, await _viewOf(shown));
+        }
+      });
+    }
+    if (_closing) return;
+    _unmarked.removeWhere((id, _) => !_rows.containsKey(id));
+    if (_unmarked.isNotEmpty) {
+      await _writeWhole(
+        _linesBefore,
+        jsonEncode({
+          for (final MapEntry(:key, :value) in _unmarked.entries) '$key': value,
+        }),
+      );
+      return;
+    }
+    await _writeWhole(_linesMarked, 'S331\n');
+    await File(_linesBefore).delete();
+  }
+
+  /// Marks [row]'s versions written before S331 as [_markLines] does, if
+  /// they wait to be ([_unmarked]), in turn with the writes. Returns
+  /// whether that wrote a record again. One that fails waits still.
+  Future<bool> _markOwed(StateBlock row) async {
+    final newest = _unmarked.remove(row.id);
+    if (newest == null) return false;
+    try {
+      final units = {
+        for (final unit in await withSession(
+          (session) => TeamUnit.db.find(
+            session,
+            where: (t) =>
+                t.coordinatorChatId.equals(row.chatId) &
+                t.item.equals(row.block),
+          ),
+        ))
+          unit.name,
+      };
+      return await _markLinesIn(row, newest, units);
+    } on Object catch (error) {
+      _unmarked[row.id!] = newest;
+      _log(
+        'chat ${row.chatId}\'s ${row.block}: its lines from before S331 '
+        'stay unmarked till the next start: $error',
+      );
+      return false;
+    }
+  }
+
+  /// Marks [row]'s versions up to [newest] as [_markLines] does, the
+  /// oldest first, with [units] the names of the units under it. Returns
+  /// whether it wrote a record again.
+  Future<bool> _markLinesIn(
+    StateBlock row,
+    int newest,
+    Set<String> units,
+  ) async {
+    var wrote = false;
+    // Each source's last line: a unit's by its name, the item's own by null.
+    final last = <String?, String>{};
+    // Where the item stood as of the version before, its newest line and
+    // its newest news.
+    _Standing? stood;
+    int? lineAt;
+    int? newsAt;
+    for (final version in await _versionsOf(row)) {
+      if (version > newest) break;
+      final path = '$directory/${row.folder}/v$version.json';
+      final record =
+          jsonDecode(await File(path).readAsString()) as Map<String, Object?>;
+      final line = _lineOf(await _markdownOf(row, version));
+      final unit = _unitWrote(line, units);
+      final standing = (
+        dropped: record['dropped'] == true,
+        upNext: record['next'] == true,
+      );
+      final repeats = _repeats(line, last[unit]);
+      final shows = line.isNotEmpty && !repeats;
+      final quiet = shows
+          ? null
+          : (lineAt: lineAt, newsAt: stood == standing ? newsAt : version);
+      if (line.isNotEmpty) last[unit] = line;
+      stood = standing;
+      if (shows) lineAt = version;
+      newsAt = quiet?.newsAt ?? version;
+      if (unit == record['unit'] &&
+          repeats == (record['repeats'] == true) &&
+          quiet?.lineAt == record['lineAt'] &&
+          quiet?.newsAt == record['newsAt']) {
+        continue;
+      }
+      await _writeWhole(
+        path,
+        jsonEncode({
+          for (final MapEntry(:key, :value) in record.entries)
+            if (!_marks.contains(key)) key: value,
+          'unit': ?unit,
+          if (repeats) 'repeats': true,
+          'lineAt': ?quiet?.lineAt,
+          'newsAt': ?quiet?.newsAt,
+        }),
+      );
+      wrote = true;
+    }
+    return wrote;
+  }
+
+  /// The keys of a record the marking writes ([_markLinesIn]).
+  static const _marks = {'unit', 'repeats', 'lineAt', 'newsAt'};
+
+  /// The unit of [units] that wrote [line], as a unit's line on its item
+  /// read, word for word, from S79 to S331 (`Units._itemLineOf`): its name,
+  /// ` · ` and where it stood, as `S316 · queued for server-implementer`;
+  /// null for any other, the item's own words, even one that opens as a
+  /// unit's does, as `S316 · waiting on CI, S317 next`.
+  static String? _unitWrote(String line, Set<String> units) {
+    final match = _unitLine.firstMatch(line);
+    if (match == null) return null;
+    final name = match.group(1)!;
+    return units.contains(name) ? name : null;
+  }
+
+  /// A unit's line on its item, each way one read from S79 to S331.
+  static final _unitLine = RegExp(
+    r'^(\S+) · (?:queued for \S+|\S+ works on it|at your gate, round \d+|'
+    r'in review, round \d+ · \S+|'
+    r"round \d+'s findings · \S+ fixes them|passed, round \d+|"
+    r"parked, round \d+: a repeat, the owner's decision|"
+    r'parked, round \d+: its coordinator lands it with its flags, or '
+    r'splits it|held|dropped|landed(?: as [0-9a-f]+)?)$',
+  );
+
+  /// Whether [line], from its source whose last was [last], repeats it
+  /// (S331): the same words, whatever else its version moves. A version
+  /// that moves where the item stands, done, back in progress, back in the
+  /// panel or started, is news all the same ([_newsOf]), with no line.
+  static bool _repeats(String line, String? last) =>
+      line.isNotEmpty && line == last;
+
   /// Whether [a] and [b] are the same members, in the same order.
   static bool _sameMembers(List<StateMember> a, List<StateMember> b) =>
       a.length == b.length &&
@@ -628,17 +897,6 @@ final class StateService {
         for (var i = 0; i < a.length; i++)
           a[i].name == b[i].name && a[i].chatId == b[i].chatId,
       ].every((same) => same);
-
-  /// Whether [row]'s latest version says [markdown], its blank lines at
-  /// either end aside; a version that can't be read doesn't.
-  Future<bool> _latestIs(StateBlock row, String markdown) async {
-    try {
-      return trimmedMarkdown(await _markdownOf(row, row.latestVersion)) ==
-          trimmedMarkdown(markdown);
-    } on FileSystemException {
-      return false;
-    }
-  }
 
   /// [name] of [chat]'s team as an item's member; null for none now.
   StateMember? _memberOrNull(Chat chat, String name) {
@@ -1738,7 +1996,8 @@ final class StateService {
   /// Writes block [block]'s next version, [markdown] as sent, in [row]'s
   /// folder, or a new one of [caller]'s chat for no [row], as [item] has
   /// it: its record first, then the Markdown, then the row, which the
-  /// watchers are told.
+  /// watchers are told. Its words are the item's own: a first line that
+  /// repeats their last ([_ownLineOf]) adds no line to its history (S331).
   Future<StateBlock> _writeVersion(
     _Caller caller,
     StateBlock? row,
@@ -1749,6 +2008,13 @@ final class StateService {
     bool dropped = false,
     required _Item item,
   }) async {
+    final line = _lineOf(markdown);
+    // Its own words before S331 told apart from its units' steps first.
+    if (row != null) await _markOwed(row);
+    final repeats = row != null && _repeats(line, await _ownLineOf(row));
+    final moves =
+        row == null ||
+        _standingOf(row) != (dropped: dropped, upNext: item.upNext);
     final next = await _nextRecord(
       caller,
       row,
@@ -1757,6 +2023,10 @@ final class StateService {
       members: members,
       dropped: dropped,
       item: item,
+      repeats: repeats,
+      quiet: line.isEmpty || repeats
+          ? await _quietAfter(row, moves: moves)
+          : null,
     );
     await _writeOnce(next.markdown, markdown);
     final saved = await withSession(
@@ -1768,9 +2038,14 @@ final class StateService {
   }
 
   /// Block [block]'s next version's record, in [row]'s folder or a new one
-  /// of [caller]'s chat for no [row], as [item] has it, written; returns
-  /// its row, unsaved, its number, its time, and the path its Markdown
-  /// goes to.
+  /// of [caller]'s chat for no [row], as [item] has it, written, naming the
+  /// [unit] whose step it tells, whether its line [repeats] its source's
+  /// last, and for one whose line shows none in the item's history, a
+  /// repeat or a blank one, [quiet]: the newest version before it whose
+  /// line does, so a read of its history goes to it at once, and the
+  /// newest that's news, itself for none, as one that moves where the item
+  /// stands is ([_quietAfter]); returns its row, unsaved, its number, its
+  /// time, and the path its Markdown goes to.
   Future<({StateBlock row, int version, DateTime at, String markdown})>
   _nextRecord(
     _Caller caller,
@@ -1780,6 +2055,9 @@ final class StateService {
     required List<StateMember> members,
     required bool dropped,
     required _Item item,
+    String? unit,
+    bool repeats = false,
+    _Quiet? quiet,
   }) async {
     final folder =
         row?.folder ?? 'state/${caller.chat.place}/${caller.chat.id}/$block';
@@ -1801,6 +2079,12 @@ final class StateService {
         if (item.kind != StateItemKind.fix) 'kind': item.kind.name,
         if (item.upNext) 'next': true,
         'waits': ?item.waits,
+        'unit': ?unit,
+        if (repeats) 'repeats': true,
+        if (quiet != null) ...{
+          'lineAt': ?quiet.lineAt,
+          'newsAt': quiet.newsAt ?? version,
+        },
       }),
     );
     return (
@@ -2254,8 +2538,9 @@ final class StateService {
   }
 
   /// Version [version]'s record in [folder], from the data directory: a key
-  /// it leaves out holds what a block of `ruddr state set` does. The steps
-  /// and step an item written before S77 kept go unread.
+  /// it leaves out holds what a block of `ruddr state set` does, the item's
+  /// own words with a line of their own. The steps and step an item written
+  /// before S77 kept go unread.
   Future<_Version> _recordOf(String folder, int version) async {
     final record =
         jsonDecode(
@@ -2280,6 +2565,10 @@ final class StateService {
         upNext: record['next'] == true,
         waits: record['waits'] as String?,
       ),
+      unit: record['unit'] as String?,
+      repeats: record['repeats'] == true,
+      lineAt: record['lineAt'] as int?,
+      newsAt: record['newsAt'] as int?,
     );
   }
 
@@ -2331,8 +2620,8 @@ final class StateService {
   Future<StateBlockView> _viewOf(_Shown shown, {bool whole = false}) async {
     final row = shown.row;
     final versions = await _versionsOf(row);
-    final read = <int, Future<StateLine?>>{};
-    Future<StateLine?> lineOf(int version) =>
+    final read = <int, Future<_LineIn>>{};
+    Future<_LineIn> lineOf(int version) =>
         read[version] ??= _lineIn(row, version);
     final kind = row.block == headline ? StateItemKind.headline : row.kind;
     final released =
@@ -2340,9 +2629,14 @@ final class StateService {
         (row.title?.startsWith('Released') ?? false);
     final since = _now().toUtc().subtract(releasesKept);
     final lines = <StateLine>[];
-    for (final version in versions.reversed) {
-      final line = await lineOf(version);
-      if (line == null) continue;
+    for (var at = versions.length - 1; at >= 0; at--) {
+      final (:line, :lineAt, newsAt: _) = await lineOf(versions[at]);
+      if (line == null) {
+        // One that shows no line names the newest before it that does
+        // (S331): those between show none either.
+        if (lineAt != null) at = _after(versions, lineAt, at);
+        continue;
+      }
       // The versions are written in turn, each at its time: one before the
       // week ends the week's.
       if (!whole && (!released || line.at.isBefore(since))) {
@@ -2363,7 +2657,16 @@ final class StateService {
       upNext: row.upNext,
       waits: shown.wait,
       version: row.latestVersion,
-      news: _carriesNews(row) ? await _newsOf(shown, versions, lineOf) : null,
+      news: _carriesNews(row)
+          ? await _newsOf(
+              shown,
+              versions,
+              lineOf,
+              newsAt: versions.isEmpty
+                  ? null
+                  : (await lineOf(versions.last)).newsAt ?? versions.last,
+            )
+          : null,
     );
   }
 
@@ -2432,14 +2735,20 @@ final class StateService {
   /// for nothing. With none of its lines since (S352): the app draws only
   /// that it changed, and its history, read whole as it opens ([blockOf]),
   /// holds them, so a view reads no more of its versions for more of them.
+  /// Versions since that are no news are nothing (S331): the newest that
+  /// is, [newsAt], a line or a move of where the item stands, done, back
+  /// in progress, back in the panel or started, read already. A version
+  /// that repeats its source's line and moves nothing is none.
   Future<StateNews?> _newsOf(
     _Shown shown,
     List<int> versions,
-    Future<StateLine?> Function(int version) lineOf,
-  ) async {
+    Future<_LineIn> Function(int version) lineOf, {
+    required int? newsAt,
+  }) async {
     final row = shown.row;
     final read = await _readIn(shown, () async => versions, lineOf);
     if (read >= row.latestVersion) return null;
+    if (newsAt != null && newsAt <= read) return null;
     return StateNews(
       readVersion: read,
       finished: row.droppedAt != null,
@@ -2461,11 +2770,13 @@ final class StateService {
   /// their number (S352): the versions are written in turn, each at its
   /// time, so those up to the mark come first, and halving them finds the
   /// newest of those by its record's time, from the first after the one
-  /// kept; then the newest of it and those before it with a line.
+  /// kept; then the newest of it and those before it with a line, or
+  /// news since S331, one that shows none naming it (`newsAt`): a move of
+  /// where the item stands is read as a line is.
   Future<int> _readIn(
     _Shown shown,
     Future<List<int>> Function() versions,
-    Future<StateLine?> Function(int version) lineOf,
+    Future<_LineIn> Function(int version) lineOf,
   ) async {
     final row = shown.row;
     final mark = shown.mark;
@@ -2490,9 +2801,22 @@ final class StateService {
       }
     }
     for (var at = low; at >= 0; at--) {
-      if (await lineOf(after[at]) != null) return after[at];
+      final (:line, lineAt: _, :newsAt) = await lineOf(after[at]);
+      if (line != null) return after[at];
+      if (newsAt != null && newsAt <= after[at]) {
+        return newsAt > row.readVersion ? newsAt : row.readVersion;
+      }
     }
     return row.readVersion;
+  }
+
+  /// The place in [versions], the oldest first, to go on from at [at] for
+  /// the one before [lineAt], so the next step back reads [lineAt]: [at]
+  /// itself for none such before it.
+  static int _after(List<int> versions, int lineAt, int at) {
+    if (lineAt >= versions[at]) return at;
+    final place = versions.indexOf(lineAt);
+    return place < 0 ? at : place + 1;
   }
 
   /// The numbers of [row]'s versions, the oldest first, up to the one it
@@ -2503,13 +2827,90 @@ final class StateService {
   ];
 
   /// [row]'s version [version] as a line, from its folder: its Markdown's
-  /// first line, at its record's time; null for a blank one, which no
-  /// frame or view shows.
-  Future<StateLine?> _lineIn(StateBlock row, int version) async {
-    final text = _lineOf(await _markdownOf(row, version));
-    if (text.isEmpty) return null;
+  /// first line, at its record's time, naming the unit whose step it tells;
+  /// none for a blank one, nor for one that repeats its source's last
+  /// (S331), which no frame or view shows, each with the newest version
+  /// before it that shows one and the newest that's news, when its record
+  /// names them (`lineAt`, `newsAt`).
+  Future<_LineIn> _lineIn(StateBlock row, int version) async {
     final record = await _recordOf(row.folder, version);
-    return StateLine(version: version, text: text, at: record.at);
+    final quiet = (
+      line: null,
+      lineAt: record.lineAt,
+      newsAt: record.newsAt,
+    );
+    if (record.repeats) return quiet;
+    final text = _lineOf(await _markdownOf(row, version));
+    if (text.isEmpty) return quiet;
+    return (
+      line: StateLine(
+        version: version,
+        text: text,
+        at: record.at,
+        unit: record.unit,
+      ),
+      lineAt: null,
+      newsAt: version,
+    );
+  }
+
+  /// For a version whose line shows none, a repeat or a blank one, written
+  /// after [row]'s (S331): the newest of them whose line shows in its
+  /// history ([_newestOf]), and the newest that's news, none, the version
+  /// itself, when it [moves] where the item stands.
+  Future<_Quiet> _quietAfter(StateBlock? row, {required bool moves}) async {
+    final (:lineAt, :newsAt) = await _newestOf(row);
+    return (lineAt: lineAt, newsAt: moves ? null : newsAt);
+  }
+
+  /// The newest of [row]'s versions whose line shows in its history, and
+  /// the newest that's news, a line or a move of where the item stands, as
+  /// its versions name them (S331): its newest's, read from it, a version
+  /// written before S331 that shows none and names none counting as news;
+  /// none for a version that can't be read, which a read of the history
+  /// then walks back over, and which counts as news.
+  Future<_Quiet> _newestOf(StateBlock? row) async {
+    if (row == null) return (lineAt: null, newsAt: null);
+    try {
+      final versions = await _versionsOf(row);
+      int? newsAt;
+      for (var at = versions.length - 1; at >= 0; at--) {
+        final (:line, :lineAt, newsAt: news) = await _lineIn(
+          row,
+          versions[at],
+        );
+        newsAt ??= news ?? versions[at];
+        if (line != null) return (lineAt: versions[at], newsAt: newsAt);
+        if (lineAt != null) return (lineAt: lineAt, newsAt: newsAt);
+      }
+      return (lineAt: null, newsAt: newsAt);
+    } on FileSystemException {
+      return (lineAt: null, newsAt: null);
+    } on FormatException {
+      return (lineAt: null, newsAt: null);
+    }
+  }
+
+  /// Where [row] stands: done, or out of the panel, and up next.
+  static _Standing _standingOf(StateBlock row) =>
+      (dropped: row.droppedAt != null, upNext: row.upNext);
+
+  /// The last line of [row]'s own words, the newest first line of its
+  /// versions that no unit wrote, a blank one aside; null for none, or
+  /// one that can't be read, which a write then doesn't take as repeated.
+  Future<String?> _ownLineOf(StateBlock row) async {
+    try {
+      for (final version in (await _versionsOf(row)).reversed) {
+        if ((await _recordOf(row.folder, version)).unit != null) continue;
+        final line = _lineOf(await _markdownOf(row, version));
+        if (line.isNotEmpty) return line;
+      }
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+    return null;
   }
 
   /// The decision [row] waits on, while that decision waits and [row]
@@ -2725,7 +3126,11 @@ final class StateService {
 /// ([ChatPlace.place]).
 typedef _Caller = ({Chat chat});
 
-/// A version of a block, as its record in the folder has it.
+/// A version of a block, as its record in the folder has it: the [unit]
+/// whose step it tells, null for the item's own words, whether its line
+/// [repeats] that source's last, and for one whose line shows none, the
+/// newest version before it whose line does, [lineAt], and the newest
+/// that's news, [newsAt] (S331).
 typedef _Version = ({
   int version,
   DateTime at,
@@ -2733,7 +3138,26 @@ typedef _Version = ({
   List<StateMember> members,
   bool dropped,
   _Item item,
+  String? unit,
+  bool repeats,
+  int? lineAt,
+  int? newsAt,
 });
+
+/// A version's line in its item's history (S331): none for a blank one or
+/// a repeat, which names, when its record does, the newest version before
+/// it whose line shows, [lineAt], and the newest that's news, itself or
+/// one before it, [newsAt]; one with a line is its own news.
+typedef _LineIn = ({StateLine? line, int? lineAt, int? newsAt});
+
+/// What a version whose line shows none names (S331): the newest version
+/// before it whose line shows, [lineAt], and the newest that's news,
+/// [newsAt], itself when null as it's written ([_nextRecord]).
+typedef _Quiet = ({int? lineAt, int? newsAt});
+
+/// Where an item stands, as a version leaves it (S331): done, or out of the
+/// panel, and up next.
+typedef _Standing = ({bool dropped, bool upNext});
 
 /// What an item is and where it stands, as a version has it: its kind,
 /// whether it's up next, and the decision it waits on, as `sync/p3`.
@@ -2750,13 +3174,17 @@ typedef _Shown = ({
 });
 
 /// The item a unit shows, as its unit writes it (S79): its [block], its
-/// new [line], its members [who] when given, and where it stands from its
-/// units (S102): [done] once each is landed or dropped, [upNext] while
-/// each waits to start, else under way. A new item is [makes]: the title
-/// and kind of the first unit added under it.
+/// [unit]'s name and new [line], which [repeats] the unit's line before
+/// it when its status, round and reviewer didn't change (S331), its
+/// members [who] when given, and where it stands from its units (S102):
+/// [done] once each is landed or dropped, [upNext] while each waits to
+/// start, else under way. A new item is [makes]: the title and kind of
+/// the first unit added under it.
 typedef UnitItem = ({
   String block,
+  String unit,
   String line,
+  bool repeats,
   List<String>? who,
   bool done,
   bool upNext,

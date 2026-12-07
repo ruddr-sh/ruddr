@@ -307,6 +307,317 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a coordinator whose feature grok was written at 16:34, 16:37 and 17:53, each time with the owner\'s same words, "Hold the Cursor work.",',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+          late StateBlockView view;
+
+          setUpAll(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 12, 3, 16, 34),
+            );
+            coordinator = await world.coordinatorOf('grok');
+            await world.state.item(
+              coordinator.token,
+              'grok',
+              kind: StateItemKind.feature,
+              title: 'Grok replaces Cursor',
+              markdown: 'Hold the Cursor work.',
+            );
+            for (final at in [
+              DateTime(2026, 12, 3, 16, 37),
+              DateTime(2026, 12, 3, 17, 53),
+            ]) {
+              world.clock = at;
+              await world.state.item(
+                coordinator.token,
+                'grok',
+                markdown: 'Hold the Cursor work.',
+              );
+            }
+          });
+
+          group('when the State panel opens grok,', () {
+            setUpAll(() async {
+              view = await world.wholeOf(coordinator, 'grok');
+            });
+
+            test(
+              'then grok\'s history has one line, the owner\'s words at 16:34.',
+              () {
+                expect(
+                  [
+                    for (final line in view.lines)
+                      (line.version, line.text, line.at),
+                  ],
+                  [
+                    (
+                      1,
+                      'Hold the Cursor work.',
+                      DateTime(2026, 12, 3, 16, 34).toUtc(),
+                    ),
+                  ],
+                );
+              },
+            );
+
+            test('then grok keeps its three versions, at v3.', () {
+              expect(
+                [view.version, world.filesOf(coordinator, 'grok')],
+                [
+                  3,
+                  [
+                    'v1.json',
+                    'v1.md',
+                    'v2.json',
+                    'v2.md',
+                    'v3.json',
+                    'v3.md',
+                  ],
+                ],
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator whose feature conflict said "Built", then "In review", then "Built" again,',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 12, 3, 16),
+            );
+            coordinator = await world.coordinatorOf('sync');
+            await world.state.item(
+              coordinator.token,
+              'conflict',
+              kind: StateItemKind.feature,
+              title: 'Conflict resolution',
+              markdown: 'Built',
+            );
+            for (final words in ['In review', 'Built']) {
+              await world.state.item(
+                coordinator.token,
+                'conflict',
+                markdown: words,
+              );
+            }
+          });
+
+          test(
+            'when the State panel opens conflict, '
+            'then each of the three is a line of its history, the newest first.',
+            () async {
+              final view = await world.wholeOf(coordinator, 'conflict');
+
+              expect(
+                [for (final line in view.lines) (line.version, line.text)],
+                [(3, 'Built'), (2, 'In review'), (1, 'Built')],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator whose feature grok says the owner\'s words, "Hold the Cursor work.", read by you up to them,',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 12, 3, 16, 34),
+            );
+            coordinator = await world.coordinatorOf('grok');
+            await world.memberOf(coordinator, 'reviewer', name: 'reviewer');
+            await world.state.item(
+              coordinator.token,
+              'grok',
+              kind: StateItemKind.feature,
+              title: 'Grok replaces Cursor',
+              markdown: 'Hold the Cursor work.',
+            );
+            await world.state.read(coordinator.chatId, 'grok', 1);
+          });
+
+          group(
+            'when its agent writes the same words again, putting the reviewer on it,',
+            () {
+              late StateBlockView view;
+
+              setUpAll(() async {
+                await world.state.item(
+                  coordinator.token,
+                  'grok',
+                  who: ['reviewer'],
+                  markdown: 'Hold the Cursor work.',
+                );
+                view = await world.viewOf(coordinator, 'grok');
+              });
+
+              test('then grok has the reviewer on it, at v2.', () {
+                expect(
+                  [
+                    [for (final member in view.members) member.name],
+                    view.version,
+                  ],
+                  [
+                    ['reviewer'],
+                    2,
+                  ],
+                );
+              });
+
+              test('then grok carries no news since you read it.', () {
+                expect(view.news, isNull);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator whose flag ci, "Builds take an hour", was read, then taken out of the panel,',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+
+          setUp(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 12, 7, 12),
+            );
+            coordinator = await world.coordinatorOf('sync');
+            await world.state.flag(
+              coordinator.token,
+              'ci',
+              'CI is slow',
+              'Builds take an hour',
+            );
+            await world.state.read(coordinator.chatId, 'ci', 1);
+            await world.state.drop(coordinator.token, 'ci', null);
+          });
+
+          test(
+            'when it flags ci again with the same words, '
+            'then ci shows as new since v1 you read.',
+            () async {
+              await world.state.flag(
+                coordinator.token,
+                'ci',
+                'CI is slow',
+                'Builds take an hour',
+              );
+
+              final view = await world.viewOf(coordinator, 'ci');
+              expect(view.news?.readVersion, 1);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator whose feature retry was done with "Retries hold", and read so,',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+
+          setUp(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 12, 7, 12),
+            );
+            coordinator = await world.coordinatorOf('sync');
+            await world.state.item(
+              coordinator.token,
+              'retry',
+              kind: StateItemKind.feature,
+              title: 'Retries',
+              markdown: 'Retrying on a timeout',
+            );
+            await world.state.done(coordinator.token, 'retry', 'Retries hold');
+            await world.state.read(coordinator.chatId, 'retry', 2);
+          });
+
+          test(
+            'when its agent writes "Retries hold" again, putting it back in progress, '
+            'then retry shows as new since v2 you read.',
+            () async {
+              await world.state.item(
+                coordinator.token,
+                'retry',
+                markdown: 'Retries hold',
+              );
+
+              final view = await world.viewOf(coordinator, 'retry');
+              expect(view.news?.readVersion, 2);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator whose feature sync said "All checks passed", read so,',
+        () {
+          late StateWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await StateWorld.start(
+              sessionBuilder,
+              clock: DateTime(2026, 12, 7, 12),
+            );
+            coordinator = await world.coordinatorOf('sync');
+            await world.state.item(
+              coordinator.token,
+              'sync',
+              kind: StateItemKind.feature,
+              title: 'Batch sync',
+              markdown: 'All checks passed',
+            );
+            await world.state.read(coordinator.chatId, 'sync', 1);
+          });
+
+          group('when its agent marks it done with the same words,', () {
+            late StateBlockView view;
+
+            setUpAll(() async {
+              world.clock = DateTime(2026, 12, 7, 12, 1);
+              await world.state.done(
+                coordinator.token,
+                'sync',
+                'All checks passed',
+              );
+              view = await world.wholeOf(coordinator, 'sync');
+            });
+
+            test('then sync\'s history holds the words once, v1.', () {
+              expect(
+                [for (final line in view.lines) (line.version, line.text)],
+                [(1, 'All checks passed')],
+              );
+            });
+
+            test('then sync shows as finished since v1 you read.', () {
+              expect(
+                [view.news?.readVersion, view.news?.finished],
+                [1, true],
+              );
+            });
+          });
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

@@ -21,12 +21,14 @@ abstract class StateLine
     required this.version,
     required this.text,
     required this.at,
+    this.unit,
   });
 
   factory StateLine({
     required int version,
     required String text,
     required DateTime at,
+    String? unit,
   }) = _StateLineImpl;
 
   factory StateLine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -34,6 +36,7 @@ abstract class StateLine
       version: jsonSerialization['version'] as int,
       text: jsonSerialization['text'] as String,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      unit: jsonSerialization['unit'] as String?,
     );
   }
 
@@ -45,6 +48,11 @@ abstract class StateLine
   /// When that version was written, in UTC.
   DateTime at;
 
+  /// What it's about (S331; state.md, An item's history): the unit whose
+  /// step it tells, by its name, as `S317`; null for the item's own
+  /// words, as its agent writes them.
+  String? unit;
+
   /// Returns a shallow copy of this [StateLine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -52,6 +60,7 @@ abstract class StateLine
     int? version,
     String? text,
     DateTime? at,
+    String? unit,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -60,6 +69,7 @@ abstract class StateLine
       'version': version,
       'text': text,
       'at': at.toJson(),
+      if (unit != null) 'unit': unit,
     };
   }
 
@@ -70,6 +80,7 @@ abstract class StateLine
       'version': version,
       'text': text,
       'at': at.toJson(),
+      if (unit != null) 'unit': unit,
     };
   }
 
@@ -79,15 +90,19 @@ abstract class StateLine
   }
 }
 
+class _Undefined {}
+
 class _StateLineImpl extends StateLine {
   _StateLineImpl({
     required int version,
     required String text,
     required DateTime at,
+    String? unit,
   }) : super._(
          version: version,
          text: text,
          at: at,
+         unit: unit,
        );
 
   /// Returns a shallow copy of this [StateLine]
@@ -98,11 +113,13 @@ class _StateLineImpl extends StateLine {
     int? version,
     String? text,
     DateTime? at,
+    Object? unit = _Undefined,
   }) {
     return StateLine(
       version: version ?? this.version,
       text: text ?? this.text,
       at: at ?? this.at,
+      unit: unit is String? ? unit : this.unit,
     );
   }
 }
