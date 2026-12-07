@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../agents/taught_skills.dart';
+import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
@@ -211,6 +212,61 @@ final class _TaskScan extends TranscriptScan {
   var _place = 0;
 
   static final _taskId = RegExp(r'<task-id>([^<]+)</task-id>');
+
+  @override
+  String get reading => 'claude 1';
+
+  @override
+  KeptScan kept(KeptScan row) => row.copyWith(
+    commands: [
+      for (final MapEntry(key: call, value: (:command, :since))
+          in _calls.entries)
+        ScannedCommand(call: call, command: command, since: since),
+      for (final MapEntry(key: task, value: (:command, :since))
+          in _running.entries)
+        ScannedCommand(task: task, command: command, since: since),
+    ],
+    stopping: [..._stops],
+    skills: [
+      for (final MapEntry(key: folder, value: (:hash, :at)) in _skills.entries)
+        ScannedSkill(skill: folder, hash: hash, at: at),
+    ],
+    told: [
+      for (final MapEntry(key: name, value: at) in _told.entries)
+        ScannedSkill(skill: name, at: at),
+    ],
+    place: _place,
+  );
+
+  @override
+  void restore(KeptScan row) {
+    _running.clear();
+    _calls.clear();
+    for (final scanned in row.commands) {
+      final command = (command: scanned.command, since: scanned.since);
+      if (scanned.task case final task?) {
+        _running[task] = command;
+      } else if (scanned.call case final call?) {
+        _calls[call] = command;
+      }
+    }
+    _stops
+      ..clear()
+      ..addAll(row.stopping ?? const []);
+    _skills
+      ..clear()
+      ..addAll({
+        for (final skill in row.skills ?? const <ScannedSkill>[])
+          skill.skill: (hash: skill.hash ?? '', at: skill.at),
+      });
+    _told
+      ..clear()
+      ..addAll({
+        for (final skill in row.told ?? const <ScannedSkill>[])
+          skill.skill: skill.at,
+      });
+    _place = row.place ?? 0;
+  }
 
   static final _needles = ScanNeedles([
     '"name":"Bash"',

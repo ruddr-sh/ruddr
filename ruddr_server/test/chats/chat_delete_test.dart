@@ -11,6 +11,8 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show Teammate;
 import '../decisions/support/decision_world.dart';
 import 'support/chat_world.dart';
+import 'support/compaction_world.dart'
+    show claudeBackgroundCall, claudePrompt, claudeTaskStarted, claudeTurnEnd;
 import '../reviews/support/work_records.dart';
 import '../units/support/unit_world.dart';
 
@@ -497,6 +499,64 @@ void main() {
                     [false, false],
                   ],
                 );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator on a server keeping its transcripts\' scans, whose agent started the background task "Wait five minutes", '
+        'and its transcript\'s scan kept,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await DecisionWorld.start(sessionBuilder, keepsScans: true);
+            coordinator = await world.coordinatorOf('s354-kept');
+            final startedAt = DateTime.now().toUtc();
+            await world.recordFor(coordinator, [
+              claudePrompt('p1', 'Wait for the build.', startedAt),
+              claudeBackgroundCall(
+                'b1',
+                'sleep 300',
+                startedAt,
+                description: 'Wait five minutes',
+              ),
+              claudeTaskStarted('b1', startedAt),
+              claudeTurnEnd('e1', startedAt),
+            ], session: 's354-kept');
+            await until(
+              () =>
+                  world.chats.agents
+                      .recordOf(coordinator.chatId)
+                      ?.liveTerminal
+                      ?.tasks
+                      .isNotEmpty ??
+                  false,
+              what: 'its record to hold its task',
+            );
+            await world.chats.scans!.keepNow();
+          });
+
+          group('when it is deleted,', () {
+            late (int, int) rows;
+
+            setUpAll(() async {
+              Future<int> rowsOfIts() async => (await KeptScan.db.find(
+                sessionBuilder.build(),
+                where: (t) => t.chatId.equals(coordinator.chatId),
+              )).length;
+              final before = await rowsOfIts();
+              await deletesWithDecisions(world).delete(coordinator.chatId);
+              rows = (before, await rowsOfIts());
+            });
+
+            test(
+              'then its transcript\'s scan, kept until then, goes with it.',
+              () {
+                expect(rows, (1, 0));
               },
             );
           });

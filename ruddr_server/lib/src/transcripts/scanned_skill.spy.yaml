@@ -1,0 +1,12 @@
+### A skill a Claude transcript's scan found (S354; KeptScan.skills and
+### KeptScan.told): one its session holds, by its folder, with its body's
+### hash, or one the server's note told it changed, by its name; and the
+### place of the newest line that did.
+class: ScannedSkill
+serverOnly: true
+fields:
+  ### Its folder, held; its name, told.
+  skill: String
+  ### The hash of its body, held (TaughtSkills.hashOf).
+  hash: String?
+  at: int

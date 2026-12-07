@@ -386,6 +386,11 @@ final class _HeldFile implements File {
   @override
   Future<bool> exists() => file.exists();
 
+  /// How long it is, as a background reader looks before it reads on
+  /// (S354): a look, never held.
+  @override
+  Future<int> length() => file.length();
+
   @override
   Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
       _HeldHandle(await file.open(mode: mode), beforeRead);

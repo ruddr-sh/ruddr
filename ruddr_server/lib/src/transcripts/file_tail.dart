@@ -73,6 +73,11 @@ final class FileTail {
   var _partial = BytesBuilder(copy: false);
   var _partialStart = 0;
   var _oversized = false;
+
+  /// The [checked] bytes before [wholeTo], or as many as there are, and
+  /// the last [checked] of those read past it, a partial line's (S354).
+  var _before = Uint8List(0);
+  var _pendingTail = Uint8List(0);
   var _closed = false;
   var _draining = false;
   var _again = false;
@@ -86,6 +91,12 @@ final class FileTail {
   /// Where the whole lines it handed on end (S140): the start of the line
   /// it reads next, which a partial line waits at.
   int get wholeTo => _partialStart;
+
+  /// The [checked] bytes before [wholeTo], or as many as there are, as
+  /// its file held them as they were read (S354): what a scan that its
+  /// lines moved marks its place by ([markOf]), as a read of the file's
+  /// bytes does.
+  Uint8List get wholeBefore => _before;
 
   Future<void> close() async {
     if (_closed) return;
@@ -119,6 +130,17 @@ final class FileTail {
       _offset = await wholeToOf(path) ?? 0;
     }
     _partialStart = _offset;
+    // What stands before where it starts, for where its whole lines end
+    // (S354; [wholeBefore]).
+    if (_offset > 0) {
+      final raf = await file.open();
+      try {
+        await raf.setPosition(max(0, _offset - checked));
+        _before = await raf.read(min(_offset, checked));
+      } finally {
+        await raf.close();
+      }
+    }
     if (_closed) return;
     _watch = file
         .watch(events: FileSystemEvent.modify)
@@ -336,12 +358,34 @@ final class FileTail {
       bytes = await raf.read(to - from);
       budget?.take(bytes.length);
     }
-    // FNV-1a's, of 32 bits.
+    return markOf(bytes);
+  }
+
+  /// The mark of [bytes], FNV-1a's of 32 bits: what [linesOf] tells a file
+  /// written on from one written anew by, from the [checked] bytes before
+  /// where its whole lines end, and a transcript's kept scan the
+  /// transcript it was read from (S354; KeptScan.mark).
+  static int markOf(List<int> bytes) {
     var mark = 0x811c9dc5;
     for (final byte in bytes) {
       mark = ((mark ^ byte) * 0x01000193) & 0xffffffff;
     }
     return mark;
+  }
+
+  /// The last [checked] bytes of [first] followed by [then], or as many as
+  /// there are: what stands before where a read reached, once it passed
+  /// [then] (S354).
+  static Uint8List lastChecked(Uint8List first, Uint8List then) {
+    if (then.length >= checked) {
+      return Uint8List.fromList(
+        Uint8List.sublistView(then, then.length - checked),
+      );
+    }
+    final keep = min(first.length, checked - then.length);
+    return Uint8List(keep + then.length)
+      ..setRange(0, keep, first, first.length - keep)
+      ..setRange(keep, keep + then.length, then);
   }
 
   Future<void> _readNew() async {
@@ -355,6 +399,8 @@ final class FileTail {
         _partial = BytesBuilder(copy: false);
         _partialStart = 0;
         _oversized = false;
+        _before = Uint8List(0);
+        _pendingTail = Uint8List(0);
       }
       if (length == _offset) return;
       await raf.setPosition(_offset);
@@ -391,6 +437,20 @@ final class FileTail {
         _oversized = true;
         _partial = BytesBuilder(copy: false);
       }
+    }
+    // The bytes before where its whole lines end now, an oversized line's
+    // included, before its lines are told.
+    if (start > 0) {
+      _before = lastChecked(
+        lastChecked(_before, _pendingTail),
+        Uint8List.sublistView(bytes, 0, start),
+      );
+      _pendingTail = lastChecked(
+        Uint8List(0),
+        Uint8List.sublistView(bytes, start),
+      );
+    } else {
+      _pendingTail = lastChecked(_pendingTail, bytes);
     }
     if (lines.isNotEmpty && !_closed) _lines.add(lines);
   }

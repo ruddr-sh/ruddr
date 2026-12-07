@@ -27,6 +27,7 @@ import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/chat_work.dart';
+import 'package:ruddr_server/src/transcripts/kept_scans.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/session_titles.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -51,6 +52,7 @@ final class ChatWorld {
     this.team,
     this._withSession, {
     this.projects,
+    this.scans,
     PagePictures? pictures,
     String? artifactPictures,
     Future<void> Function()? warmingPace,
@@ -132,10 +134,14 @@ final class ChatWorld {
   /// [tailPace] before it opens, when given. hc's gateway subscribes
   /// again, a snapshot squaring every record, each time nothing comes for
   /// [heartbeatTimeout], as the fake core sends no heartbeat: hc's own
-  /// wait unless given. An agent that reads its rules in a folder of its
-  /// chat's own (S337) has it in [rulesFolders], else in a scratch folder
-  /// of the world's; the skills its agents are taught are [taughtSkills],
-  /// set before its agents load, as `run` sets them. With [keeps], the
+  /// wait unless given. With [keepsScans], each transcript's scan is kept
+  /// in the database as it moves, and a start reads on from what was kept
+  /// (S354), as `run` has it, its whole reads and why logged to [log];
+  /// [close] keeps what moved, as the server's stop does. An agent that
+  /// reads its rules in a folder of its chat's own (S337) has it in
+  /// [rulesFolders], else in a scratch folder of the world's; the skills
+  /// its agents are taught are [taughtSkills], set before its agents load,
+  /// as `run` sets them. With [keeps], the
   /// folder of a chat in no project is trusted in each agent's own files as
   /// it's made (S353), as `run` trusts it.
   static Future<ChatWorld> start(
@@ -179,6 +185,7 @@ final class ChatWorld {
     void Function(String message)? log,
     bool keepsReads = false,
     RowReads? reads,
+    bool keepsScans = false,
     Future<void>? Function(int chatId)? tailPace,
     Duration heartbeatTimeout = const Duration(seconds: 45),
     String? rulesFolders,
@@ -235,6 +242,13 @@ final class ChatWorld {
       agents: agents,
       worktrees: Worktrees(environment: scratchGit),
     );
+    final scans = keepsScans
+        ? KeptScans(
+            DatabaseScanKeeps(withSession),
+            keepAfter: const Duration(milliseconds: 10),
+            log: log,
+          )
+        : null;
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
@@ -249,6 +263,7 @@ final class ChatWorld {
       typedByRuddr: typedByRuddr ?? agents.typedQueued,
       // Its proven sends' ids, as the server's (S307).
       withSendId: agents.sendOnce.withSendId,
+      scans: scans,
       links: links,
       work: work,
       maps: maps,
@@ -270,6 +285,7 @@ final class ChatWorld {
       team,
       withSession,
       projects: projects,
+      scans: scans,
       pictures: pictures,
       artifactPictures: artifactPictures,
       warmingPace: warmingPace,
@@ -309,6 +325,9 @@ final class ChatWorld {
 
   /// The projects its chats join, when it was started with them.
   final ProjectService? projects;
+
+  /// Where its transcripts' scans are kept, when it keeps them (S354).
+  final KeptScans? scans;
   final ChatStreams streams;
   late final ChatList list;
 
@@ -338,6 +357,9 @@ final class ChatWorld {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    // What the scans read and haven't kept yet, as the server's stop keeps
+    // it (S354).
+    await scans?.keepNow();
     await warming.close();
     await list.close();
     await asks.close();

@@ -87,6 +87,7 @@ final class TranscriptService {
     this.images,
     this.typedByRuddr,
     this.withSendId,
+    this.scans,
     ChatLinkReader? links,
     ChatWorkReader? work,
     ChatTokensReader? tokens,
@@ -103,6 +104,12 @@ final class TranscriptService {
 
   final HcGateway gateway;
   final WithSession withSession;
+
+  /// Where each transcript's scan of the commands its agent left running
+  /// and the skills it holds is kept as it moves, and found again at a
+  /// start, which reads on from there (S354; [BackgroundReader.keepIn]);
+  /// none keeps them in memory alone, each read whole at a start.
+  final ScanKeeper? scans;
 
   /// When this server began: hc's word moved before it with no server to
   /// hear it, and after it as this one hears each move (S336).
@@ -458,9 +465,17 @@ final class TranscriptService {
     if (_background[chatId] case final reader? when reader.path == path) {
       return reader;
     }
-    final reader = BackgroundReader.of(chat.agentKind, path);
+    final reader = _backgroundReaderOf(chat, path);
     if (reader == null) return null;
     return _background[chatId] = reader;
+  }
+
+  /// A new reader of [chat]'s transcript at [path], its scan kept in
+  /// [scans] as it moves, and taken from there at its first read (S354).
+  BackgroundReader? _backgroundReaderOf(Chat chat, String path) {
+    final reader = BackgroundReader.of(chat.agentKind, path);
+    if (scans case final scans?) reader?.keepIn(scans, chat.id!);
+    return reader;
   }
 
   /// The record of the commands [chat]'s agent left running in its
@@ -475,9 +490,7 @@ final class TranscriptService {
     if (current != null && current.path == path) {
       reader = current;
     } else {
-      reader =
-          _otherReaders.remove(path) ??
-          BackgroundReader.of(chat.agentKind, path);
+      reader = _otherReaders.remove(path) ?? _backgroundReaderOf(chat, path);
       if (reader == null) return null;
       _otherReaders[path] = reader;
       if (_otherReaders.length > _keptReaders) {

@@ -1,0 +1,67 @@
+### A transcript's scan as it was last kept (S354; startup.md, *It keeps
+### each transcript's scan too*): where it stopped, the mark of the bytes
+### before, and what it found there, so a start reads the transcript on
+### from there, never from its first byte. Ids, commands as the chat shows
+### them, times and places alone: never a message, a reply or a tool's
+### output.
+class: KeptScan
+serverOnly: true
+table: transcript_scan
+fields:
+  ### The chat whose transcript it is.
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### The transcript's path.
+  path: String
+  ### What read it, and the version of that reading (TranscriptScan
+  ### .reading): one kept by another is read again whole.
+  reading: String
+  ### Where it stopped: the start of the line it reads next.
+  readTo: int
+  ### The mark of the bytes before [readTo] (FileTail.markOf): a
+  ### transcript whose bytes there changed was written anew, and is read
+  ### again whole.
+  mark: int
+  ### The commands its agent left running, and the calls that may leave
+  ### one, oldest first: Claude's background tasks and its newest Bash
+  ### calls; each command Codex's ledger holds, once, which its links below
+  ### name by their place here (CommandLedger).
+  commands: List<ScannedCommand>
+  ### Claude's TaskStop calls whose result hasn't come, by their ids.
+  stopping: List<String>?
+  ### The skills Claude's session holds, each its folder, the hash of its
+  ### body and the place of the newest line that put that copy in its
+  ### context (S289, L348).
+  skills: List<ScannedSkill>?
+  ### The skills the server's notes told Claude's session changed, each
+  ### its name and the place of the newest line that told it.
+  told: List<ScannedSkill>?
+  ### The place the next line its skills' reads take gets: what [skills]
+  ### and [told] compare by, across restarts too.
+  place: int?
+  ### Codex's calls whose output hasn't come, by their ids, oldest first:
+  ### each its output's script, and the cell it waits on, a wait's (S360).
+  pending: Map<String, ScannedScript>?
+  ### Codex's commands running, by the sessions their calls' outputs
+  ### named, oldest first: each its place in [commands].
+  open: Map<String, int>?
+  ### Codex's calls that left something running, by their ids: the
+  ### commands their outputs named, and their own scripts run on as cells.
+  calls: Map<String, ScannedCall>?
+  ### Codex's polls, by their ids: each the place in [commands] of the
+  ### command it waits on.
+  polls: Map<String, int>?
+  ### Codex's cells running past their yield, by their ids, oldest first:
+  ### the script each runs (S360).
+  cells: Map<String, ScannedScript>?
+  ### Codex's sessions whose record landed, oldest first: each with where
+  ### that record's line starts (S360).
+  ended: Map<String, int>?
+  ### The call whose own script each Codex wait's output said ended, by
+  ### that wait's call id, oldest first (S360).
+  scriptEnds: Map<String, String>?
+  ### When it was kept, in UTC.
+  at: DateTime
+indexes:
+  transcript_scan_path_idx:
+    fields: path
+    unique: true

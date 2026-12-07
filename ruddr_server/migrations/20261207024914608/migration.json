@@ -1,0 +1,206 @@
+{
+  "__className__": "serverpod.DatabaseMigration",
+  "actions": [
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "createTable",
+      "createTable": {
+        "__className__": "serverpod.TableDefinition",
+        "name": "transcript_scan",
+        "dartName": "KeptScan",
+        "module": "ruddr",
+        "schema": "public",
+        "columns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "id",
+            "fieldName": "id",
+            "columnType": 6,
+            "isNullable": false,
+            "columnDefault": "serial",
+            "dartType": "int?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "chatId",
+            "fieldName": "chatId",
+            "columnType": 6,
+            "isNullable": false,
+            "dartType": "int"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "path",
+            "fieldName": "path",
+            "columnType": 0,
+            "isNullable": false,
+            "dartType": "String"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "reading",
+            "fieldName": "reading",
+            "columnType": 0,
+            "isNullable": false,
+            "dartType": "String"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "readTo",
+            "fieldName": "readTo",
+            "columnType": 6,
+            "isNullable": false,
+            "dartType": "int"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "mark",
+            "fieldName": "mark",
+            "columnType": 6,
+            "isNullable": false,
+            "dartType": "int"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "commands",
+            "fieldName": "commands",
+            "columnType": 8,
+            "isNullable": false,
+            "dartType": "List<protocol:ScannedCommand>"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "stopping",
+            "fieldName": "stopping",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<String>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "skills",
+            "fieldName": "skills",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:ScannedSkill>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "told",
+            "fieldName": "told",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:ScannedSkill>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "place",
+            "fieldName": "place",
+            "columnType": 6,
+            "isNullable": true,
+            "dartType": "int?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "pending",
+            "fieldName": "pending",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "Map<String,protocol:ScannedScript>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "open",
+            "fieldName": "open",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "Map<String,int>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "calls",
+            "fieldName": "calls",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "Map<String,protocol:ScannedCall>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "polls",
+            "fieldName": "polls",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "Map<String,int>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "cells",
+            "fieldName": "cells",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "Map<String,protocol:ScannedScript>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "ended",
+            "fieldName": "ended",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "Map<String,int>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "scriptEnds",
+            "fieldName": "scriptEnds",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "Map<String,String>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "at",
+            "fieldName": "at",
+            "columnType": 4,
+            "isNullable": false,
+            "dartType": "DateTime"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "__className__": "serverpod.ForeignKeyDefinition",
+            "constraintName": "transcript_scan_fk_0",
+            "columns": [
+              "chatId"
+            ],
+            "referenceTable": "chat",
+            "referenceTableSchema": "public",
+            "referenceColumns": [
+              "id"
+            ],
+            "onUpdate": 3,
+            "onDelete": 4
+          }
+        ],
+        "indexes": [
+          {
+            "__className__": "serverpod.IndexDefinition",
+            "indexName": "transcript_scan_path_idx",
+            "elements": [
+              {
+                "__className__": "serverpod.IndexElementDefinition",
+                "type": 0,
+                "definition": "path"
+              }
+            ],
+            "type": "btree",
+            "isUnique": true,
+            "isPrimary": false
+          }
+        ],
+        "managed": true
+      }
+    }
+  ],
+  "warnings": [],
+  "migrationApiVersion": 1
+}

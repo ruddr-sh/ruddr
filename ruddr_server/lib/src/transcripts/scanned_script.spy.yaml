@@ -1,0 +1,11 @@
+### A script whose output a Codex call's is (S354, S360; KeptScan.pending
+### and KeptScan.cells): its command's own call's, or a poll's of it.
+class: ScannedScript
+serverOnly: true
+fields:
+  ### The place in KeptScan.commands of the command it's of.
+  command: int
+  ### Whether it polls that command, a poll's; else that command's call's.
+  polls: bool
+  ### The cell a wait waits on, a pending wait's; none for any other.
+  cell: String?

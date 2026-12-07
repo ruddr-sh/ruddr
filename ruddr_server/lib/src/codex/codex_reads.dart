@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
@@ -178,6 +179,19 @@ final class _CommandScan extends TranscriptScan {
     '"task_complete"',
     '"turn_aborted"',
   ]);
+
+  @override
+  String get reading => 'codex 1';
+
+  /// Its ledger's, which its tail moves as it feeds it (S354).
+  @override
+  ScanPlace get place => _ledger.place;
+
+  @override
+  KeptScan kept(KeptScan row) => _ledger.kept(row);
+
+  @override
+  void restore(KeptScan row) => _ledger.restore(row);
 
   @override
   Iterable<BackgroundCommand> get commands => _ledger.running;

@@ -33,6 +33,12 @@ String codexIndexLine(String name, {required String thread}) {
 /// The lines of the probe fixture [name].
 List<String> fixtureLines(String name) => File(fixture(name)).readAsLinesSync();
 
+/// [line] with each of [swaps]' keys replaced by its value.
+String swapped(String line, Map<String, String> swaps) => swaps.entries.fold(
+  line,
+  (line, swap) => line.replaceAll(swap.key, swap.value),
+);
+
 /// The lines of the probe fixture [name] through the [nth] that holds
 /// [marker].
 List<String> linesThrough(String name, String marker, {int nth = 1}) =>

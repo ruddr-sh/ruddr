@@ -82,7 +82,8 @@ final class DecisionWorld {
   /// chats keep what their records told of links and work as [links] and
   /// [work] keep it, when given, else in memory alone; their pages are read
   /// by what [pager] makes, their maps kept by [maps] and their rows' reads
-  /// by [reads], when given.
+  /// by [reads], when given; with [keepsScans], their transcripts' scans
+  /// are kept in the database, as `run` keeps them (S354).
   /// [beforeRows] runs once the agents start, before the rail's rows, as
   /// [ChatWorld.start]'s does, and [waitsForHc] as its own. On [core] and
   /// its [terminals], with the data
@@ -126,6 +127,7 @@ final class DecisionWorld {
     String? wslDistro,
     Future<void>? Function(int chatId)? tailPace,
     RowReads? reads,
+    bool keepsScans = false,
     Map<AgentKind, String> homes = const {},
     Subscriptions? subscriptions,
     String? credentials,
@@ -157,6 +159,7 @@ final class DecisionWorld {
       maps: maps,
       tailPace: tailPace,
       reads: reads,
+      keepsScans: keepsScans,
       homes: homes,
       subscriptions: subscriptions,
       credentials: credentials,

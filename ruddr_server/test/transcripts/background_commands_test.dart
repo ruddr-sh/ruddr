@@ -27,12 +27,6 @@ void main() {
   List<String> lines(int from, int to) =>
       fixtureLines(rollout).sublist(from - 1, to);
 
-  /// [line] with each of [swaps]' keys replaced by its value.
-  String swapped(String line, Map<String, String> swaps) => swaps.entries.fold(
-    line,
-    (line, swap) => line.replaceAll(swap.key, swap.value),
-  );
-
   /// A reader of a rollout holding [written], in a scratch folder.
   Future<(CodexCommands, String)> rolloutOf(List<String> written) async {
     final path = '${(await scratchFolder()).path}/rollout.jsonl';

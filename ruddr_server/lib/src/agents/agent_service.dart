@@ -7835,6 +7835,13 @@ final class AgentService {
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
         );
+        // Each of its transcripts' scans (S354), which its row, staying,
+        // never cascades to.
+        await KeptScan.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
         await ChatPause.db.deleteWhere(
           db,
           where: (t) => t.chatId.inSet(ids),

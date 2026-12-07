@@ -1,0 +1,29 @@
+### A command a transcript's scan found its agent left running, or a call
+### that may leave one (S354; KeptScan.commands): its ids, its command as
+### the chat shows it and when it started, and for Codex's where its call
+### is and its record.
+class: ScannedCommand
+serverOnly: true
+fields:
+  ### The id of the call that started it; none for a Claude task, which
+  ### its scan holds by its task alone.
+  call: String?
+  ### The task its call's result named, Claude's, or the session its
+  ### call's output named, Codex's; none for a call whose result or
+  ### output hasn't named one yet.
+  task: String?
+  ### Its command as the chat shows it, its call's one-line summary; none
+  ### for a script that names none.
+  command: String?
+  ### When its call was made.
+  since: DateTime
+  ### Codex's: where its call's line starts.
+  callAt: int?
+  ### Codex's: the id of its record once it ended, and where that
+  ### record's line starts.
+  record: String?
+  recordAt: int?
+  ### Codex's: whether a step of its agent's came since its call's
+  ### output or its latest poll, and whether its record landed late.
+  passed: bool?
+  late: bool?

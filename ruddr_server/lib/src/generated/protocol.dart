@@ -347,10 +347,15 @@ import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
+import 'transcripts/kept_scan.dart' as _iwjhxx40;
 import 'transcripts/lost_connection_end.dart' as _i6lvuti1;
 import 'transcripts/lost_connection_line.dart' as _iv0tgx7g;
 import 'transcripts/map_day.dart' as _i5wtag5m;
 import 'transcripts/map_stretch.dart' as _i39r3be9;
+import 'transcripts/scanned_call.dart' as _izp3iumo;
+import 'transcripts/scanned_command.dart' as _imas31zy;
+import 'transcripts/scanned_script.dart' as _ix3g5ccn;
+import 'transcripts/scanned_skill.dart' as _iv1p218m;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
 import 'units/land_entry.dart' as _igor8ojn;
 import 'units/land_part.dart' as _imflvbqj;
@@ -657,10 +662,15 @@ export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
+export 'transcripts/kept_scan.dart';
 export 'transcripts/lost_connection_end.dart';
 export 'transcripts/lost_connection_line.dart';
 export 'transcripts/map_day.dart';
 export 'transcripts/map_stretch.dart';
+export 'transcripts/scanned_call.dart';
+export 'transcripts/scanned_command.dart';
+export 'transcripts/scanned_script.dart';
+export 'transcripts/scanned_skill.dart';
 export 'transcripts/subscription_line.dart';
 export 'units/land_entry.dart';
 export 'units/land_part.dart';
@@ -981,10 +991,15 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2omzmyl.ChatPageLead>,
           _is.getType<_i6c78sgh.ChatTranscript>,
           _is.getType<_it4fccl7.CompactionCause>,
+          _is.getType<_iwjhxx40.KeptScan>,
           _is.getType<_i6lvuti1.LostConnectionEnd>,
           _is.getType<_iv0tgx7g.LostConnectionLine>,
           _is.getType<_i5wtag5m.MapDay>,
           _is.getType<_i39r3be9.MapStretch>,
+          _is.getType<_izp3iumo.ScannedCall>,
+          _is.getType<_imas31zy.ScannedCommand>,
+          _is.getType<_ix3g5ccn.ScannedScript>,
+          _is.getType<_iv1p218m.ScannedSkill>,
           _is.getType<_i9oje0rk.SubscriptionLine>,
           _is.getType<_igor8ojn.LandEntry>,
           _is.getType<_imflvbqj.LandPart>,
@@ -1291,10 +1306,15 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2omzmyl.ChatPageLead?>,
           _is.getType<_i6c78sgh.ChatTranscript?>,
           _is.getType<_it4fccl7.CompactionCause?>,
+          _is.getType<_iwjhxx40.KeptScan?>,
           _is.getType<_i6lvuti1.LostConnectionEnd?>,
           _is.getType<_iv0tgx7g.LostConnectionLine?>,
           _is.getType<_i5wtag5m.MapDay?>,
           _is.getType<_i39r3be9.MapStretch?>,
+          _is.getType<_izp3iumo.ScannedCall?>,
+          _is.getType<_imas31zy.ScannedCommand?>,
+          _is.getType<_ix3g5ccn.ScannedScript?>,
+          _is.getType<_iv1p218m.ScannedSkill?>,
           _is.getType<_i9oje0rk.SubscriptionLine?>,
           _is.getType<_igor8ojn.LandEntry?>,
           _is.getType<_imflvbqj.LandPart?>,
@@ -1433,6 +1453,16 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2iyzbpy.ChatLink>>,
           _is.getType<List<_i39r3be9.MapStretch>>,
           _is.getType<List<_i5wtag5m.MapDay>>,
+          _is.getType<List<_imas31zy.ScannedCommand>>,
+          _is.getType<List<_iv1p218m.ScannedSkill>>,
+          _is.getType<List<_iv1p218m.ScannedSkill>?>,
+          _is.getType<Map<String, _ix3g5ccn.ScannedScript>>,
+          _is.getType<Map<String, _ix3g5ccn.ScannedScript>?>,
+          _is.getType<Map<String, int>>,
+          _is.getType<Map<String, int>?>,
+          _is.getType<Map<String, _izp3iumo.ScannedCall>>,
+          _is.getType<Map<String, _izp3iumo.ScannedCall>?>,
+          _is.getType<Map<String, String>?>,
           _is.getType<List<_imflvbqj.LandPart>>,
           _is.getType<List<_imflvbqj.LandPart>?>,
           _is.getType<List<_igor8ojn.LandEntry>>,
@@ -1760,10 +1790,15 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
+          'KeptScan',
           'LostConnectionEnd',
           'LostConnectionLine',
           'MapDay',
           'MapStretch',
+          'ScannedCall',
+          'ScannedCommand',
+          'ScannedScript',
+          'ScannedSkill',
           'SubscriptionLine',
           'LandEntry',
           'LandPart',
@@ -5688,6 +5723,157 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'transcript_scan',
+      dartName: 'KeptScan',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'path',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'reading',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'readTo',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'mark',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commands',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<protocol:ScannedCommand>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'stopping',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'skills',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:ScannedSkill>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'told',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:ScannedSkill>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'place',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pending',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,protocol:ScannedScript>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'open',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,int>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'calls',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,protocol:ScannedCall>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'polls',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,int>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'cells',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,protocol:ScannedScript>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'ended',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,int>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'scriptEnds',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'Map<String,String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'transcript_scan_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'transcript_scan_path_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'path',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'unit_land',
       dartName: 'UnitLand',
       schema: 'public',
@@ -7329,6 +7515,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _it4fccl7.CompactionCause) {
       return _it4fccl7.CompactionCause.fromJson(data) as T;
     }
+    if (t == _iwjhxx40.KeptScan) {
+      return _iwjhxx40.KeptScan.fromJson(data) as T;
+    }
     if (t == _i6lvuti1.LostConnectionEnd) {
       return _i6lvuti1.LostConnectionEnd.fromJson(data) as T;
     }
@@ -7340,6 +7529,18 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i39r3be9.MapStretch) {
       return _i39r3be9.MapStretch.fromJson(data) as T;
+    }
+    if (t == _izp3iumo.ScannedCall) {
+      return _izp3iumo.ScannedCall.fromJson(data) as T;
+    }
+    if (t == _imas31zy.ScannedCommand) {
+      return _imas31zy.ScannedCommand.fromJson(data) as T;
+    }
+    if (t == _ix3g5ccn.ScannedScript) {
+      return _ix3g5ccn.ScannedScript.fromJson(data) as T;
+    }
+    if (t == _iv1p218m.ScannedSkill) {
+      return _iv1p218m.ScannedSkill.fromJson(data) as T;
     }
     if (t == _i9oje0rk.SubscriptionLine) {
       return _i9oje0rk.SubscriptionLine.fromJson(data) as T;
@@ -8390,6 +8591,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_iwjhxx40.KeptScan?>()) {
+      return (data != null ? _iwjhxx40.KeptScan.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i6lvuti1.LostConnectionEnd?>()) {
       return (data != null ? _i6lvuti1.LostConnectionEnd.fromJson(data) : null)
           as T;
@@ -8403,6 +8607,20 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i39r3be9.MapStretch?>()) {
       return (data != null ? _i39r3be9.MapStretch.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_izp3iumo.ScannedCall?>()) {
+      return (data != null ? _izp3iumo.ScannedCall.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_imas31zy.ScannedCommand?>()) {
+      return (data != null ? _imas31zy.ScannedCommand.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ix3g5ccn.ScannedScript?>()) {
+      return (data != null ? _ix3g5ccn.ScannedScript.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iv1p218m.ScannedSkill?>()) {
+      return (data != null ? _iv1p218m.ScannedSkill.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i9oje0rk.SubscriptionLine?>()) {
       return (data != null ? _i9oje0rk.SubscriptionLine.fromJson(data) : null)
@@ -9280,6 +9498,90 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_imas31zy.ScannedCommand>) {
+      return (data as List)
+              .map((e) => deserialize<_imas31zy.ScannedCommand>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iv1p218m.ScannedSkill>) {
+      return (data as List)
+              .map((e) => deserialize<_iv1p218m.ScannedSkill>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iv1p218m.ScannedSkill>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iv1p218m.ScannedSkill>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == Map<String, _ix3g5ccn.ScannedScript>) {
+      return (data as Map).map(
+            (k, v) => MapEntry(
+              deserialize<String>(k),
+              deserialize<_ix3g5ccn.ScannedScript>(v),
+            ),
+          )
+          as T;
+    }
+    if (t == _is.getType<Map<String, _ix3g5ccn.ScannedScript>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) => MapEntry(
+                    deserialize<String>(k),
+                    deserialize<_ix3g5ccn.ScannedScript>(v),
+                  ),
+                )
+              : null)
+          as T;
+    }
+    if (t == Map<String, int>) {
+      return (data as Map).map(
+            (k, v) => MapEntry(deserialize<String>(k), deserialize<int>(v)),
+          )
+          as T;
+    }
+    if (t == _is.getType<Map<String, int>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) =>
+                      MapEntry(deserialize<String>(k), deserialize<int>(v)),
+                )
+              : null)
+          as T;
+    }
+    if (t == Map<String, _izp3iumo.ScannedCall>) {
+      return (data as Map).map(
+            (k, v) => MapEntry(
+              deserialize<String>(k),
+              deserialize<_izp3iumo.ScannedCall>(v),
+            ),
+          )
+          as T;
+    }
+    if (t == _is.getType<Map<String, _izp3iumo.ScannedCall>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) => MapEntry(
+                    deserialize<String>(k),
+                    deserialize<_izp3iumo.ScannedCall>(v),
+                  ),
+                )
+              : null)
+          as T;
+    }
+    if (t == _is.getType<Map<String, String>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) =>
+                      MapEntry(deserialize<String>(k), deserialize<String>(v)),
+                )
+              : null)
+          as T;
+    }
     if (t == List<_imflvbqj.LandPart>) {
       return (data as List)
               .map((e) => deserialize<_imflvbqj.LandPart>(e))
@@ -9776,10 +10078,15 @@ class Protocol extends _is.DatabaseSerializationManager
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
+      _iwjhxx40.KeptScan => 'KeptScan',
       _i6lvuti1.LostConnectionEnd => 'LostConnectionEnd',
       _iv0tgx7g.LostConnectionLine => 'LostConnectionLine',
       _i5wtag5m.MapDay => 'MapDay',
       _i39r3be9.MapStretch => 'MapStretch',
+      _izp3iumo.ScannedCall => 'ScannedCall',
+      _imas31zy.ScannedCommand => 'ScannedCommand',
+      _ix3g5ccn.ScannedScript => 'ScannedScript',
+      _iv1p218m.ScannedSkill => 'ScannedSkill',
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
       _igor8ojn.LandEntry => 'LandEntry',
       _imflvbqj.LandPart => 'LandPart',
@@ -10393,6 +10700,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
         return 'CompactionCause';
+      case _iwjhxx40.KeptScan():
+        return 'KeptScan';
       case _i6lvuti1.LostConnectionEnd():
         return 'LostConnectionEnd';
       case _iv0tgx7g.LostConnectionLine():
@@ -10401,6 +10710,14 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MapDay';
       case _i39r3be9.MapStretch():
         return 'MapStretch';
+      case _izp3iumo.ScannedCall():
+        return 'ScannedCall';
+      case _imas31zy.ScannedCommand():
+        return 'ScannedCommand';
+      case _ix3g5ccn.ScannedScript():
+        return 'ScannedScript';
+      case _iv1p218m.ScannedSkill():
+        return 'ScannedSkill';
       case _i9oje0rk.SubscriptionLine():
         return 'SubscriptionLine';
       case _igor8ojn.LandEntry():
@@ -11320,6 +11637,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'CompactionCause') {
       return deserialize<_it4fccl7.CompactionCause>(data['data']);
     }
+    if (dataClassName == 'KeptScan') {
+      return deserialize<_iwjhxx40.KeptScan>(data['data']);
+    }
     if (dataClassName == 'LostConnectionEnd') {
       return deserialize<_i6lvuti1.LostConnectionEnd>(data['data']);
     }
@@ -11331,6 +11651,18 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'MapStretch') {
       return deserialize<_i39r3be9.MapStretch>(data['data']);
+    }
+    if (dataClassName == 'ScannedCall') {
+      return deserialize<_izp3iumo.ScannedCall>(data['data']);
+    }
+    if (dataClassName == 'ScannedCommand') {
+      return deserialize<_imas31zy.ScannedCommand>(data['data']);
+    }
+    if (dataClassName == 'ScannedScript') {
+      return deserialize<_ix3g5ccn.ScannedScript>(data['data']);
+    }
+    if (dataClassName == 'ScannedSkill') {
+      return deserialize<_iv1p218m.ScannedSkill>(data['data']);
     }
     if (dataClassName == 'SubscriptionLine') {
       return deserialize<_i9oje0rk.SubscriptionLine>(data['data']);
@@ -11473,6 +11805,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iyrddyu2.ThreadSpan.t;
       case _i6c78sgh.ChatTranscript:
         return _i6c78sgh.ChatTranscript.t;
+      case _iwjhxx40.KeptScan:
+        return _iwjhxx40.KeptScan.t;
       case _i3jseyln.TeamUnit:
         return _i3jseyln.TeamUnit.t;
       case _ix6kcl5o.UnitLand:

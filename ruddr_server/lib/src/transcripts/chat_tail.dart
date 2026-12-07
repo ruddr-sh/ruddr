@@ -1256,6 +1256,16 @@ final class ChatTail {
         );
       }
     }
+    // Where its lines reach, which its record of the commands left
+    // running took, and the bytes before, in the same step as it took
+    // them: its reader keeps that record there (S354).
+    if (_file case final file? when lines.isNotEmpty) {
+      _ledger.readOn(
+        from: lines.first.offset,
+        to: file.wholeTo,
+        before: file.wholeBefore,
+      );
+    }
     flush();
     final path = _path;
     if (lines.isEmpty || path == null) return;

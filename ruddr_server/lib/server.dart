@@ -100,6 +100,7 @@ import 'src/transcripts/transcript_mirrors.dart';
 import 'src/transcripts/chat_tokens.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
+import 'src/transcripts/kept_scans.dart';
 import 'src/transcripts/session_titles.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/landing.dart';
@@ -751,6 +752,12 @@ Future<Serverpod> run(List<String> args) async {
   );
   // What it knows of a terminal goes with the terminal.
   final linesGone = statusLines.follow(gateway.changes);
+  final scans = KeptScans(
+    DatabaseScanKeeps(withSession),
+    log: (message) => stderr.writeln('transcripts: $message'),
+  );
+  // What the scans read and haven't kept yet is kept as the server stops.
+  pod.experimental.shutdownTasks.addTask('Transcript scans', scans.keepNow);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: withSession,
@@ -784,6 +791,9 @@ Future<Serverpod> run(List<String> args) async {
     // A message of yours whose line proved a send typed carries its id
     // (S307).
     withSendId: agents.sendOnce.withSendId,
+    // Each transcript's scan of the commands left running and the skills
+    // held, kept as it moves, which a start reads on from (S354).
+    scans: scans,
     // What each chat's transcripts told of links, kept across restarts
     // (S103).
     links: ChatLinkReader(

@@ -1,7 +1,9 @@
+import 'dart:typed_data';
+
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
-import 'launch_reads.dart' show BackgroundCommand;
+import 'launch_reads.dart' show BackgroundCommand, ScanPlace;
 
 // The one machine that decides what names a chat's live line (S336;
 // chat.md, *One machine decides it*; docs/probes/s330-live-line.md, 4),
@@ -131,10 +133,19 @@ typedef _Script = ({_Command command, bool polls});
 /// never runs as one; but the call whose own script it runs stands, ended,
 /// while it runs, as one that left a command running does, until a wait's
 /// output says its script ended.
+///
+/// It's kept, where its lines reach and the bytes before, in one step
+/// ([kept]), whoever fed it last, its reader or its tail, and a start
+/// takes it back ([restore]) to read on from there (S354).
 final class CommandLedger {
   /// Past the start of the last line it took: a line that starts before
   /// it was taken already.
   var readTo = 0;
+
+  /// Where the lines it took reach in its transcript, and the bytes before
+  /// (S354): its reader's place, which its tail moves as it feeds it
+  /// ([readOn]).
+  final place = ScanPlace();
 
   /// The calls whose output hasn't come, by id, the newest [_keptCalls],
   /// each with the command its output is of, whether it polls that command
@@ -391,10 +402,166 @@ final class CommandLedger {
       (command: command.command, since: command.since),
   ];
 
+  /// Its tail read its transcript on from the line at [from] to [to],
+  /// taking each line ([take]), [before] the bytes before [to] as it read
+  /// them (S354): its place moves there with what it took, as its reader's
+  /// read moves it. A tail that read from past its place, which would
+  /// leave lines between unread, moves it nowhere.
+  void readOn({required int from, required int to, required Uint8List before}) {
+    if (from > place.offset || to <= place.offset) return;
+    place
+      ..offset = to
+      ..before = before;
+    _tailMoves[this]?.call();
+  }
+
+  /// What hears its tail move it on ([readOn]), each ledger's: its reader,
+  /// which keeps it as it moves, whoever moved it (S354). Held beside it,
+  /// never in it: a copy of it goes to be read apart (readApart), and its
+  /// reader can't go with it.
+  static final _tailMoves = Expando<void Function()>('tail moves');
+
+  /// Tells [moved] each time its tail moves it on ([readOn]); null tells
+  /// none.
+  set onTailMoved(void Function()? moved) => _tailMoves[this] = moved;
+
+  /// [row], its transcript's scan kept where it stopped, with what it
+  /// holds (S354): each command it links, once, which its links name by
+  /// their place in [KeptScan.commands], and each of its links, in its
+  /// order: the calls whose output hasn't come, the commands running, the
+  /// calls that left something running, the polls, the cells running past
+  /// their yield, the sessions whose record landed and the calls whose
+  /// script a wait's output said ended. A command's record links it by the
+  /// record's id it holds.
+  KeptScan kept(KeptScan row) {
+    final commands = <_Command, int>{};
+    int placeOf(_Command command) =>
+        commands.putIfAbsent(command, () => commands.length);
+    ScannedScript scanned(_Script script, {String? cell}) => ScannedScript(
+      command: placeOf(script.command),
+      polls: script.polls,
+      cell: cell,
+    );
+    final pending = {
+      for (final MapEntry(:key, :value) in _pending.entries)
+        key: scanned(value.script, cell: value.cell),
+    };
+    final open = {
+      for (final MapEntry(:key, :value) in _open.entries) key: placeOf(value),
+    };
+    final calls = {
+      for (final MapEntry(:key, :value) in _byCall.entries)
+        key: ScannedCall(
+          commands: [for (final command in value.commands) placeOf(command)],
+          ranOn: value.ranOn,
+          scriptEndedAt: value.scriptEndedAt,
+        ),
+    };
+    final polls = {
+      for (final MapEntry(:key, :value) in _byPoll.entries) key: placeOf(value),
+    };
+    final cells = {
+      for (final MapEntry(:key, :value) in _cells.entries) key: scanned(value),
+    };
+    _byRecord.values.forEach(placeOf);
+    return row.copyWith(
+      commands: [
+        for (final command in commands.keys)
+          ScannedCommand(
+            call: command.call,
+            task: command.session,
+            command: command.command,
+            since: command.since,
+            callAt: command.callAt,
+            record: command.record,
+            recordAt: command.recordAt,
+            passed: command.passed,
+            late: command.late,
+          ),
+      ],
+      pending: pending,
+      open: open,
+      calls: calls,
+      polls: polls,
+      cells: cells,
+      ended: {..._ended},
+      scriptEnds: {..._scriptEnds},
+    );
+  }
+
+  /// Takes what [row], kept where its reading stopped ([kept]), holds, its
+  /// lines read up to there (S354): each command once, linked as it was.
+  void restore(KeptScan row) {
+    readTo = row.readTo;
+    final commands = [
+      for (final scanned in row.commands)
+        _Command(
+            call: scanned.call!,
+            command: scanned.command,
+            since: scanned.since,
+            callAt: scanned.callAt!,
+          )
+          ..session = scanned.task
+          ..record = scanned.record
+          ..recordAt = scanned.recordAt
+          ..passed = scanned.passed ?? false
+          ..late = scanned.late ?? false,
+    ];
+    _Script script(ScannedScript scanned) =>
+        (command: commands[scanned.command], polls: scanned.polls);
+    _pending
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, :value) in (row.pending ?? {}).entries)
+          key: (script: script(value), cell: value.cell),
+      });
+    _open
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, :value) in (row.open ?? {}).entries)
+          key: commands[value],
+      });
+    _byCall
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, :value) in (row.calls ?? {}).entries)
+          key: _Call()
+            ..commands.addAll([for (final at in value.commands) commands[at]])
+            ..ranOn = value.ranOn
+            ..scriptEndedAt = value.scriptEndedAt,
+      });
+    _byRecord
+      ..clear()
+      ..addAll({
+        for (final command in commands) ?command.record: command,
+      });
+    _byPoll
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, :value) in (row.polls ?? {}).entries)
+          key: commands[value],
+      });
+    _cells
+      ..clear()
+      ..addAll({
+        for (final MapEntry(:key, :value) in (row.cells ?? {}).entries)
+          key: script(value),
+      });
+    _ended
+      ..clear()
+      ..addAll(row.ended ?? {});
+    _scriptEnds
+      ..clear()
+      ..addAll(row.scriptEnds ?? {});
+  }
+
   /// Takes what [read], a copy of it that read on apart, holds: the same
   /// record, read further (BackgroundReader).
   void adopt(CommandLedger read) {
     readTo = read.readTo;
+    place
+      ..offset = read.place.offset
+      ..before = read.place.before;
     _pending
       ..clear()
       ..addAll(read._pending);

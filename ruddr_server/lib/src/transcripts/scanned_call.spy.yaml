@@ -1,0 +1,14 @@
+### A Codex call that left something running (S354, S360;
+### KeptScan.calls): each command its outputs named, and its own script,
+### run on as a cell.
+class: ScannedCall
+serverOnly: true
+fields:
+  ### The places in KeptScan.commands of the commands its outputs named,
+  ### oldest first.
+  commands: List<int>
+  ### Whether its own script ran on as a cell past its output.
+  ranOn: bool
+  ### Where the line that said that script ended starts; none while it
+  ### runs.
+  scriptEndedAt: int?

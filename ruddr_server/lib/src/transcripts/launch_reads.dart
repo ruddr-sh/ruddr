@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import '../generated/protocol.dart';
 import '../agents/agent_programs.dart';
+import 'file_tail.dart';
 import 'line_machine.dart';
 import 'pager.dart';
 
@@ -141,7 +142,11 @@ typedef SkillsHeld = ({
 /// The first read of a chat's transcript reads it whole, which the owner's
 /// hold up to 1.3 GiB of (S91): a stretch longer than [inlineBytes] is read
 /// apart ([readApart]), so the server's loop answers meanwhile, and only
-/// the lines whose bytes hold what the reader looks for are decoded.
+/// the lines whose bytes hold what the reader looks for are decoded. With
+/// a [ScanKeeper] ([keepIn]), its scan is kept as it moves, and its first
+/// read takes the one kept, reading on from where it stopped, never from
+/// the transcript's first byte, while the transcript still fits it (S354;
+/// startup.md, *It keeps each transcript's scan too*).
 abstract base class BackgroundReader {
   BackgroundReader(this.path, this._scan);
 
@@ -155,6 +160,45 @@ abstract base class BackgroundReader {
   /// What the lines read so far told, and where the next read starts.
   TranscriptScan _scan;
   Future<void> _reading = Future.value();
+
+  /// Where its scan is kept, as chat [_chatId]'s transcript's (S354); none
+  /// keeps it in memory alone.
+  ScanKeeper? _keeper;
+  int? _chatId;
+
+  /// Whether its first read looked for its scan kept.
+  var _looked = false;
+
+  /// Keeps its scan through [keeper] as it moves, as chat [chatId]'s
+  /// transcript's, whoever moves it, its read or its tail as it feeds its
+  /// ledger ([CommandLedger.readOn]), and takes the one kept at its first
+  /// read (S354).
+  void keepIn(ScanKeeper keeper, int chatId) {
+    _keeper = keeper;
+    _chatId = chatId;
+    _scan.ledger?.onTailMoved = () => keeper.moved(this);
+  }
+
+  /// Its scan as it stands now, to keep, taken in one step: what it found,
+  /// where it stopped, and the mark of the bytes before, whoever moved it,
+  /// its tail included (S354). Null before it read any, or with no chat to
+  /// keep it as.
+  KeptScan? kept() {
+    final chatId = _chatId;
+    final scan = _scan;
+    if (chatId == null || scan.offset == 0) return null;
+    return scan.kept(
+      KeptScan(
+        chatId: chatId,
+        path: path,
+        reading: scan.reading,
+        readTo: scan.offset,
+        mark: scan.place.mark,
+        commands: const [],
+        at: DateTime.now().toUtc(),
+      ),
+    );
+  }
 
   /// The ones running now, oldest first, by the transcript as it is now.
   Future<List<BackgroundCommand>> running() =>
@@ -192,20 +236,83 @@ abstract base class BackgroundReader {
   Future<void> _readOn() async {
     final file = File(path);
     if (!await file.exists()) return;
+    final keeper = _keeper;
+    if (keeper != null && !_looked) {
+      _looked = true;
+      await _takeKept(keeper, file);
+    }
     final end = await file.length();
     final scan = _scan;
     if (end <= scan.offset) return;
+    final whole = scan.offset == 0 ? Stopwatch() : null;
+    whole?.start();
     if (end - scan.offset > inlineBytes) {
       _scan = (await _readApart(scan, path, end))..tookOver(scan, path);
-      return;
+    } else {
+      final from = scan.offset;
+      final raf = await file.open();
+      final Uint8List bytes;
+      try {
+        await raf.setPosition(from);
+        bytes = await raf.read(end - from);
+      } finally {
+        await raf.close();
+      }
+      // Past the lines its tail took meanwhile, which moved its place to
+      // the start of a line they hold (S354; CommandLedger.readOn).
+      final past = scan.offset - from;
+      if (past < bytes.length) scan.take(Uint8List.sublistView(bytes, past));
     }
-    final raf = await file.open();
+    if (keeper == null) return;
+    if (whole != null) {
+      keeper.log(
+        'read $path whole: $end bytes in ${whole.elapsedMilliseconds} ms'
+        '${switch (kept()) {
+          final row? => '; its scan keeps ${keptSize(row)}',
+          null => '',
+        }}',
+      );
+    }
+    keeper.moved(this);
+  }
+
+  /// Takes its scan as [keeper] kept it, when its transcript, [file],
+  /// still fits where it stopped (S354): as long as that at least, and the
+  /// bytes before it as they were, by its mark, read by the same reading.
+  /// Else it reads its transcript whole, and says why.
+  Future<void> _takeKept(ScanKeeper keeper, File file) async {
+    KeptScan? row;
     try {
-      await raf.setPosition(scan.offset);
-      scan.take(await raf.read(end - scan.offset));
-    } finally {
-      await raf.close();
+      row = await keeper.keptAt(path);
+    } on Object catch (error) {
+      keeper.log('could not read the scan kept of $path: $error');
     }
+    final String why;
+    if (row == null) {
+      why = 'none kept';
+    } else if (row.reading != _scan.reading) {
+      why = 'kept by another reading, ${row.reading}';
+    } else if (await file.length() < row.readTo) {
+      why = 'shorter than where its kept scan stopped';
+    } else {
+      final raf = await file.open();
+      final Uint8List before;
+      try {
+        await raf.setPosition(max(0, row.readTo - FileTail.checked));
+        before = await raf.read(min(row.readTo, FileTail.checked));
+      } finally {
+        await raf.close();
+      }
+      if (FileTail.markOf(before) == row.mark) {
+        _scan
+          ..restore(row)
+          ..place.offset = row.readTo
+          ..place.before = before;
+        return;
+      }
+      why = 'rewritten before where its kept scan stopped';
+    }
+    keeper.log('reading $path whole: $why');
   }
 
   /// [scan] once it has read [path] up to [end], apart: a copy goes there,
@@ -263,6 +370,15 @@ final class _NoCommands extends TranscriptScan {
   static final _needles = ScanNeedles(['\u0000']);
 
   @override
+  String get reading => 'none 1';
+
+  @override
+  KeptScan kept(KeptScan row) => row;
+
+  @override
+  void restore(KeptScan row) {}
+
+  @override
   Iterable<BackgroundCommand> get commands => const [];
 
   @override
@@ -276,9 +392,26 @@ final class _NoCommands extends TranscriptScan {
 /// read starts, the start of a line, and what the lines before told. Plain
 /// data, so that an isolate can read on with a copy and hand it back.
 abstract base class TranscriptScan {
+  /// Where the next read starts, and the bytes before it (S354).
+  ScanPlace get place => _scanPlace;
+  final _scanPlace = ScanPlace();
+
   /// Where the next read starts: a line's start, as a line still being
   /// written is read again, whole, the next time.
-  var offset = 0;
+  int get offset => place.offset;
+
+  /// What reads it, and the version of that reading (S354): a scan kept
+  /// by another reads its transcript whole again. A change to what a
+  /// scan reads, or how, gives it another.
+  String get reading;
+
+  /// [row], its transcript's scan kept where this one stopped, with what
+  /// it found there (S354; [KeptScan]).
+  KeptScan kept(KeptScan row);
+
+  /// Takes what [row], a scan kept by the same [reading], found where it
+  /// stopped (S354).
+  void restore(KeptScan row);
 
   /// The ones running, oldest first.
   Iterable<BackgroundCommand> get commands;
@@ -327,7 +460,7 @@ abstract base class TranscriptScan {
       }
       start = end + 1;
     }
-    offset += start;
+    place.pass(bytes, start);
   }
 
   /// This scan once it has read the transcript at [path] from [offset] up
@@ -389,4 +522,65 @@ final class ScanNeedles {
     }
     return false;
   }
+}
+
+/// Where a transcript's scan stopped, and the bytes before it as its file
+/// held them as they were read (S354): a line's start, where its next read
+/// starts, and what its kept scan marks that place by ([FileTail.markOf]),
+/// so a start that finds those bytes as they were reads on from there.
+/// Plain data, as its scan is.
+final class ScanPlace {
+  /// Where the next read starts.
+  var offset = 0;
+
+  /// The [FileTail.checked] bytes before [offset], or as many as there
+  /// are.
+  var before = Uint8List(0);
+
+  /// The mark of [before], which a kept scan holds.
+  int get mark => FileTail.markOf(before);
+
+  /// Moves past the first [end] of [bytes], which start at [offset].
+  void pass(Uint8List bytes, int end) {
+    if (end == 0) return;
+    before = FileTail.lastChecked(before, Uint8List.sublistView(bytes, 0, end));
+    offset += end;
+  }
+}
+
+/// Where a [BackgroundReader]'s scan is kept as it moves, and found again
+/// (S354; KeptScans).
+abstract interface class ScanKeeper {
+  /// The scan kept of the transcript at [path]; null for none.
+  Future<KeptScan?> keptAt(String path);
+
+  /// [reader]'s scan moved: it's kept a few at a time, in one step each.
+  void moved(BackgroundReader reader);
+
+  /// Logs [message], a whole read and why.
+  void log(String message);
+}
+
+/// What [row] keeps, numbers alone (S354): its size encoded, and how many
+/// of each it holds, so a log measures what's kept without a line of its
+/// transcript.
+String keptSize(KeptScan row) {
+  final counts = {
+    'commands': row.commands.length,
+    'stopping': row.stopping?.length,
+    'skills': row.skills?.length,
+    'told': row.told?.length,
+    'pending': row.pending?.length,
+    'running': row.open?.length,
+    'calls': row.calls?.length,
+    'polls': row.polls?.length,
+    'cells': row.cells?.length,
+    'ended': row.ended?.length,
+    'script ends': row.scriptEnds?.length,
+  };
+  return '${utf8.encode(jsonEncode(row.toJson())).length} bytes: '
+      '${[
+        for (final MapEntry(:key, :value) in counts.entries)
+          if (value != null) '$value $key',
+      ].join(', ')}';
 }
