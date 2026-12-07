@@ -74,7 +74,7 @@ void main() {
               },
             ],
           );
-          herdrProject = await projects.projectFor(herdr);
+          herdrProject = (await projects.projectFor(herdr))!;
 
           await homes.claudeSession(
             designPages,

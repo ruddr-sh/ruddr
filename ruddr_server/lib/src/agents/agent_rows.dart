@@ -67,19 +67,30 @@ final class AgentRows {
   });
 
   /// Inserts [row], a new chat's, with [record], its machine's first move
-  /// (S168), and [logs] as its log's first rows, in one transaction.
-  /// Returns the row as stored.
+  /// (S168), and [logs] as its log's first rows, in one transaction. With
+  /// [folderOf], its folder is the one [folderOf] makes for its id, a
+  /// chat's in no project (S353), in the same transaction: one it can't
+  /// make leaves no row. Returns the row as stored.
   Future<Chat> insertFirst(
     Session db,
     Chat row,
     AgentRecord record,
-    List<MoveLog> logs,
-  ) => db.db.transaction((tx) async {
-    final stored = await Chat.db.insertRow(
+    List<MoveLog> logs, {
+    Future<String> Function(int chatId)? folderOf,
+  }) => db.db.transaction((tx) async {
+    var stored = await Chat.db.insertRow(
       db,
       row.copyWith(agentRecord: jsonEncode(record.toJson())),
       transaction: tx,
     );
+    if (folderOf != null) {
+      stored = await Chat.db.updateRow(
+        db,
+        stored.copyWith(cwd: await folderOf(stored.id!)),
+        columns: (t) => [t.cwd],
+        transaction: tx,
+      );
+    }
     for (final log in logs) {
       await AgentLog.db.insertRow(db, logRow(stored.id!, log), transaction: tx);
     }

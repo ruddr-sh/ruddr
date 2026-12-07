@@ -33,9 +33,9 @@ void main() {
         'then it is no repository (S212).',
         () async {
           final projects = await projectsOn();
-          final projectId = await projects.projectFor(
+          final projectId = (await projects.projectFor(
             await scratchFolder('sled'),
-          );
+          ))!;
 
           final view = await projects.view(projectId);
 
@@ -53,7 +53,7 @@ void main() {
           setUpAll(() async {
             projects = await projectsOn();
             final folder = await scratchFolder('sled');
-            projectId = await projects.projectFor(folder);
+            projectId = (await projects.projectFor(folder))!;
             events = <ProjectEvent>[];
             final watching = projects.watch().listen(events.add);
             addTearDown(watching.cancel);

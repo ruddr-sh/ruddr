@@ -73,23 +73,11 @@ final class CodexKeeps extends FolderKeeps {
     String from,
     String to,
     Undos undos,
-  ) async {
+  ) => FolderKeeps.writing(config, () async {
     final file = File(config);
     if (!await file.exists()) return;
     final text = await file.readAsString();
-    final Map<String, Object?> read;
-    try {
-      read = TomlDocument.parse(text).toMap();
-    } on TomlException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: '$config isn\'t TOML as it is now: $error',
-      );
-    }
-    final tables = switch (read['projects']) {
-      final Map<String, Object?> projects => projects,
-      _ => const <String, Object?>{},
-    };
+    final tables = _tablesIn(config, text);
     final added = StringBuffer();
     for (final MapEntry(:key, :value) in tables.entries) {
       if (!holds(from, key) || value is! Map<String, Object?>) continue;
@@ -101,18 +89,79 @@ final class CodexKeeps extends FolderKeeps {
     final block = '${text.isEmpty || text.endsWith('\n') ? '' : '\n'}$added';
     await file.writeAsString(block, mode: FileMode.append, flush: true);
     log('carried Codex\'s folder tables under $to');
-    undos.add('Codex\'s tables under $to', () async {
-      final now = await file.readAsString();
-      final at = now.lastIndexOf(block);
-      if (at < 0) {
-        log('Codex\'s tables under $to are no longer as they were added');
-        return;
+    undos.add(
+      'Codex\'s tables under $to',
+      () => FolderKeeps.writing(config, () async {
+        final now = await file.readAsString();
+        final at = now.lastIndexOf(block);
+        if (at < 0) {
+          log('Codex\'s tables under $to are no longer as they were added');
+          return;
+        }
+        await file.writeAsString(
+          '${now.substring(0, at)}${now.substring(at + block.length)}',
+          flush: true,
+        );
+      }),
+    );
+  });
+
+  /// [folder]'s `[projects."…"]` table in its `config.toml`, `trust_level
+  /// = "trusted"`, as its trust question's Yes saves it: added as text at
+  /// the file's end, the rest byte for byte, as [carry] adds one, one of
+  /// the server's writes of it at a time ([FolderKeeps.writing]). The
+  /// file, and its home, are made when they aren't there yet, as before
+  /// Codex's first run; a table of [folder] there already is left as it
+  /// is.
+  ///
+  /// Throws [AgentException] `failed` for a file that isn't TOML.
+  @override
+  Future<void> trust(String folder) async {
+    final home = this.home;
+    if (home == null) return;
+    final config = '$home/config.toml';
+    await FolderKeeps.writing(config, () => _trust(File(config), folder));
+  }
+
+  Future<void> _trust(File file, String folder) async {
+    final config = file.path;
+    if (!await file.exists()) {
+      await FolderKeeps.make(file, '');
+      log('made Codex\'s config at $config, to trust $folder in');
+    }
+    final text = await file.readAsString();
+    final kept = _tablesIn(config, text)[folder];
+    if (kept != null) {
+      if (kept is! Map<String, Object?> || kept['trust_level'] != 'trusted') {
+        log('Codex\'s table of $folder is there, not trusting it');
       }
-      await file.writeAsString(
-        '${now.substring(0, at)}${now.substring(at + block.length)}',
-        flush: true,
+      return;
+    }
+    final table = _projectTable(folder, const {'trust_level': 'trusted'});
+    final block = '${text.isEmpty || text.endsWith('\n') ? '' : '\n'}\n$table';
+    await file.writeAsString(block, mode: FileMode.append, flush: true);
+    log('trusted $folder in Codex\'s config');
+  }
+
+  /// The `[projects."…"]` tables of [text], [config]'s, by their folders,
+  /// as TOML reads them (the toml package, as the server reads Codex's
+  /// config); none for no `projects`.
+  ///
+  /// Throws [AgentException] `failed` for a file that isn't TOML.
+  static Map<String, Object?> _tablesIn(String config, String text) {
+    final Map<String, Object?> read;
+    try {
+      read = TomlDocument.parse(text).toMap();
+    } on TomlException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: '$config isn\'t TOML as it is now: $error',
       );
-    });
+    }
+    return switch (read['projects']) {
+      final Map<String, Object?> projects => projects,
+      _ => const <String, Object?>{},
+    };
   }
 
   /// Codex's `[projects."<path>"]` table for [path], holding [keys]: as

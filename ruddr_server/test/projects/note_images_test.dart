@@ -64,7 +64,7 @@ void main() {
       setUpAll(() async {
         images = await scratchFolder('images');
         final projects = await serving(images);
-        projectId = await projects.projectFor(await scratchFolder('kept'));
+        projectId = (await projects.projectFor(await scratchFolder('kept')))!;
       });
 
       group('when the app saves a note whose text carries a pasted image,', () {
@@ -136,7 +136,7 @@ void main() {
       setUpAll(() async {
         images = await scratchFolder('images');
         projects = await serving(images);
-        projectId = await projects.projectFor(await scratchFolder('two'));
+        projectId = (await projects.projectFor(await scratchFolder('two')))!;
         kept = (await projects.save(
           note(
             id,
@@ -188,9 +188,9 @@ void main() {
       setUpAll(() async {
         images = await scratchFolder('images');
         projects = await serving(images);
-        final projectId = await projects.projectFor(
+        final projectId = (await projects.projectFor(
           await scratchFolder('deleted'),
-        );
+        ))!;
         image = (await projects.save(
           note(id, projectId, '[image 1]', images: ['']),
           images: [pngImage('pasted-0900.png')],
@@ -237,7 +237,9 @@ void main() {
       setUpAll(() async {
         images = await scratchFolder('images');
         projects = await serving(images);
-        projectId = await projects.projectFor(await scratchFolder('refused'));
+        projectId = (await projects.projectFor(
+          await scratchFolder('refused'),
+        ))!;
       });
 
       test(
@@ -326,7 +328,7 @@ void main() {
       setUpAll(() async {
         images = await scratchFolder('images');
         projects = await serving(images);
-        projectId = await projects.projectFor(await scratchFolder('gone'));
+        projectId = (await projects.projectFor(await scratchFolder('gone')))!;
         await projects.save(note(id, projectId, 'Words'));
         await projects.delete(id);
       });

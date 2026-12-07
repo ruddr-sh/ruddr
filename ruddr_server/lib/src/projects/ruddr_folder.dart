@@ -1,13 +1,41 @@
 import 'dart:io';
 
+import 'repositories.dart';
+
 /// The one folder Ruddr leaves in a repository (machine.md, *The team's
 /// scratch*): `.ruddr/`, at the top of a worktree, which holds a unit's
 /// review and land worktrees (ReviewWorktrees) and the pages' files
 /// (S305; [pages]), kept out of the repository's status by its
-/// `info/exclude` ([keepOutOfStatus]).
+/// `info/exclude` ([keepOutOfStatus]). In the home of the machine the
+/// agents run on, it holds the folders of the chats in no project
+/// ([noProjectIn]).
 abstract final class RuddrFolder {
   /// Its name, at the top of a worktree.
   static const name = '.ruddr';
+
+  /// The folder of the chats in no project (S353; agents.md, Chats with
+  /// no project) in [home]: `~/.ruddr/agents/no_project`, where each such
+  /// chat has a folder of its own ([ofChat]).
+  static String noProjectIn(String home) =>
+      Repositories.withHome('~/$name/agents/no_project', home);
+
+  /// Chat [chatId]'s own folder, a chat's in no project, in [home]:
+  /// `~/.ruddr/agents/no_project/<its number>`.
+  static String ofChat(String home, int chatId) =>
+      '${noProjectIn(home)}/$chatId';
+
+  /// Whether [folder] is [home]'s folder of the chats in no project
+  /// ([noProjectIn]) itself: a new chat's there starts in a folder of its
+  /// own in it ([ofChat]).
+  static bool namesNoProject(String home, String folder) =>
+      folder == noProjectIn(home);
+
+  /// Whether [folder] is [home]'s folder of the chats in no project
+  /// ([noProjectIn]) or a folder in it: in no project, so it makes none.
+  static bool inNoProject(String home, String folder) {
+    final root = noProjectIn(home);
+    return folder == root || folder.startsWith('$root/');
+  }
 
   /// Where a page's file goes, from the top of a worktree, as `ruddr page
   /// new` writes it (S305).

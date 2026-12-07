@@ -140,6 +140,57 @@ final class ClaudeKeeps extends FolderKeeps {
     }
   }
 
+  /// [folder]'s entry in its config's `projects`, `hasTrustDialogAccepted`
+  /// true, as its trust dialog's Yes saves it and as Claude 2.1.337 tells
+  /// you to set it by hand; the entry's other keys and the file's kept,
+  /// one of the server's writes of it at a time ([FolderKeeps.writing]).
+  /// A config that isn't there yet, as before Claude's first run, is made
+  /// holding that entry alone, Claude taking its defaults for the rest; one
+  /// that trusts it already is left as it is.
+  ///
+  /// Throws [AgentException] `failed` for a config that isn't a JSON
+  /// object, or whose `projects` isn't one.
+  @override
+  Future<void> trust(String folder) async {
+    final config = this.config;
+    if (config == null) return;
+    await FolderKeeps.writing(config, () => _trust(File(config), folder));
+  }
+
+  Future<void> _trust(File file, String folder) async {
+    final config = file.path;
+    if (!await file.exists()) {
+      await FolderKeeps.make(
+        file,
+        _encodeLike({
+          'projects': {
+            folder: {'hasTrustDialogAccepted': true},
+          },
+        }, ''),
+      );
+      log('made Claude\'s config at $config, trusting $folder');
+      return;
+    }
+    final read = await _readJson(file);
+    final projects = switch (read.json['projects']) {
+      final Map<String, Object?> projects => projects,
+      null => <String, Object?>{},
+      _ => throw AgentException(
+        kind: AgentErrorKind.failed,
+        message: 'the projects of $config aren\'t a JSON object',
+      ),
+    };
+    final entry = switch (projects[folder]) {
+      final Map<String, Object?> entry => entry,
+      _ => const <String, Object?>{},
+    };
+    if (entry['hasTrustDialogAccepted'] == true) return;
+    projects[folder] = {...entry, 'hasTrustDialogAccepted': true};
+    read.json['projects'] = projects;
+    await replaceFile(file, _encodeLike(read.json, read.text));
+    log('trusted $folder in Claude\'s config');
+  }
+
   /// The folders inside [from], beside those [known] names already, that
   /// one of Claude's transcripts in [home]'s `projects/` says it ran in:
   /// each folder there whose name starts as [from]'s does, read for its
@@ -191,14 +242,15 @@ final class ClaudeKeeps extends FolderKeeps {
   /// Carries Claude's entry of each folder inside [from] in [config]'s
   /// `projects` to its path under [to], unless that path has one: only
   /// the keys it adds change, on a copy read just before, which then
-  /// replaces the file at once. Taken back by removing those keys from the
-  /// file as it is then.
+  /// replaces the file at once, one of the server's writes of it at a
+  /// time ([FolderKeeps.writing]). Taken back by removing those keys from
+  /// the file as it is then.
   Future<void> _carryClaude(
     String config,
     String from,
     String to,
     Undos undos,
-  ) async {
+  ) => FolderKeeps.writing(config, () async {
     final file = File(config);
     if (!await file.exists()) return;
     final read = await _readJson(file);
@@ -213,14 +265,17 @@ final class ClaudeKeeps extends FolderKeeps {
     projects.addAll(added);
     await replaceFile(file, _encodeLike(read.json, read.text));
     log('carried Claude\'s ${added.length} folder entries under $to');
-    undos.add('Claude\'s entries under $to', () async {
-      final now = await _readJson(file);
-      final kept = now.json['projects'];
-      if (kept is! Map<String, Object?>) return;
-      added.keys.forEach(kept.remove);
-      await replaceFile(file, _encodeLike(now.json, now.text));
-    });
-  }
+    undos.add(
+      'Claude\'s entries under $to',
+      () => FolderKeeps.writing(config, () async {
+        final now = await _readJson(file);
+        final kept = now.json['projects'];
+        if (kept is! Map<String, Object?>) return;
+        added.keys.forEach(kept.remove);
+        await replaceFile(file, _encodeLike(now.json, now.text));
+      }),
+    );
+  });
 
   /// [file] as JSON, an object, and its text.
   ///

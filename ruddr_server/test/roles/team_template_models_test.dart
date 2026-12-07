@@ -81,7 +81,7 @@ void main() {
             setUpAll(() async {
               final repository = await gitRepository(name: 'app');
               final projects = await projectsRead();
-              projectId = await projects.projectFor(repository);
+              projectId = (await projects.projectFor(repository))!;
               RuddrServices.projects = projects;
               addTearDown(() => RuddrServices.projects = null);
             });

@@ -98,9 +98,10 @@ final class TeamService {
   /// ([settleNames]). Returns it, and the member's chat.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for a member as caller, no task, a name that isn't an
-  /// hc name, `coordinator`, a name taken in the team, a role there's none
-  /// of, a model or effort its agent's lists don't have, as `agent pick`
+  /// chat; `invalid` for a member as caller, or one in no project (S353),
+  /// no task, a name that isn't an hc name, `coordinator`, a name taken in
+  /// the team, a role there's none of, a model or effort its agent's lists
+  /// don't have, as `agent pick`
   /// refuses them ([AgentService.checkRunsOn]), before anything starts, or
   /// a branch [Worktrees.add] refuses; and what a launch throws.
   Future<({String name, int chatId})> startMember(
@@ -115,6 +116,14 @@ final class TeamService {
     final caller = await _caller(token);
     if (caller.chat.coordinatorChatId != null) {
       throw _invalid('a member starts no members: ask your coordinator');
+    }
+    // A team runs in a project (S353; agents.md, *A team runs in a
+    // project*).
+    if (agents.inNoProject(caller.chat.id!)) {
+      throw _invalid(
+        'you run in no project, and a team runs in a project: you start '
+        'no members',
+      );
     }
     if (task.trim().isEmpty) {
       throw _invalid('pipe in the task: agent start $role <<\'MD\' … MD');
@@ -198,7 +207,8 @@ final class TeamService {
   /// ([settleNames]). Returns what it did, the member's name and its chat.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for a member as caller, a name that isn't an hc name,
+  /// chat; `invalid` for a member as caller, or one in no project (S353),
+  /// a name that isn't an hc name,
   /// `coordinator`, or a name taken in the team, a role that isn't
   /// lowercase letters, digits and `-`, or a session whose folder is
   /// another project's than the caller's (S67); `notFound` for a session
@@ -214,6 +224,14 @@ final class TeamService {
     final caller = await _caller(token);
     if (caller.chat.coordinatorChatId != null) {
       throw _invalid('a member brings in no members: ask your coordinator');
+    }
+    // A team runs in a project (S353; agents.md, *A team runs in a
+    // project*).
+    if (agents.inNoProject(caller.chat.id!)) {
+      throw _invalid(
+        'you run in no project, and a team runs in a project: you bring in '
+        'no members',
+      );
     }
     if (!_role.hasMatch(role)) {
       throw _invalid('a role is lowercase letters, digits and -, not $role');
@@ -292,8 +310,8 @@ final class TeamService {
   /// session is already.
   ///
   /// Throws [AgentException]: `notFound` for no such chat; `invalid` for a
-  /// member's chat, or a session whose folder is another project's; and
-  /// what a bring-in throws.
+  /// member's chat, or one in no project (S353), or a session whose folder
+  /// is another project's; and what a bring-in throws.
   Future<BringInStart> bringInDropped(LaunchRequest request) async {
     await agents.untilRead();
     final team = request.coordinatorChatId!;
@@ -308,6 +326,14 @@ final class TeamService {
       throw _invalid(
         'chat $team is a member of chat ${coordinator.coordinatorChatId}\'s '
         'team: drop it onto that one, or bring it in alone',
+      );
+    }
+    // A team runs in a project (S353; agents.md, *A team runs in a
+    // project*).
+    if (agents.inNoProject(team)) {
+      throw _invalid(
+        'chat $team runs in no project, and a team runs in a project: '
+        'bring it in alone',
       );
     }
     if (_closed.contains(team)) {
@@ -701,7 +727,8 @@ final class TeamService {
   /// name its agent gives it. Returns the coordinator's agent; a member
   /// that doesn't start is logged, and the rest go on.
   ///
-  /// Throws [AgentException] `invalid` for a coordinator with neither a
+  /// Throws [AgentException] `invalid` for a folder of a chat in no
+  /// project (S353), a coordinator with neither a
   /// role nor an agent, a member's name that isn't an hc name, or is
   /// `coordinator` or taken in the template, a role there's none of; and
   /// what the coordinator's launch throws.
@@ -711,6 +738,15 @@ final class TeamService {
     String? name,
   }) async {
     await agents.untilRead();
+    // A team runs in a project (S353; agents.md, *A team runs in a
+    // project*), as New team in a chat in no project would start one in
+    // that chat's folder.
+    if (agents.folderInNoProject(cwd)) {
+      throw _invalid(
+        '$cwd is a folder of a chat in no project, and a team runs in a '
+        'project: start it in one',
+      );
+    }
     final roles = agents.roles;
     if (roles == null) throw _invalid('this server keeps no roles');
     final project = await agents.templatesFor(cwd);

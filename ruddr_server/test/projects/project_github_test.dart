@@ -58,7 +58,7 @@ void main() {
           () async {
             final projects = await projectsOn();
             final view = await projects.view(
-              await projects.projectFor(repository),
+              (await projects.projectFor(repository))!,
             );
 
             expect(view.gitHub, 'acme/rocket-sled');
@@ -89,7 +89,7 @@ void main() {
           () async {
             final projects = await projectsOn();
             final view = await projects.view(
-              await projects.projectFor(repository),
+              (await projects.projectFor(repository))!,
             );
 
             expect(view.gitHub, 'acme/rocket-sled');
@@ -125,7 +125,7 @@ void main() {
           () async {
             final projects = await projectsOn();
             final view = await projects.view(
-              await projects.projectFor(repository),
+              (await projects.projectFor(repository))!,
             );
 
             expect(view.gitHub, 'me/rocket-sled');
@@ -155,7 +155,7 @@ void main() {
           () async {
             final projects = await projectsOn();
             final view = await projects.view(
-              await projects.projectFor(repository),
+              (await projects.projectFor(repository))!,
             );
 
             expect(view.gitHub, 'acme/rocket-sled');
@@ -173,7 +173,7 @@ void main() {
         setUpAll(() async {
           final folder = await scratchFolder('sled-later');
           projects = await projectsOn();
-          projectId = await projects.projectFor(folder);
+          projectId = (await projects.projectFor(folder))!;
           await gitInit(folder);
           await gitOrigin(folder, 'git@github.com:acme/rocket-sled.git');
         });
@@ -208,8 +208,8 @@ void main() {
           () async {
             final projects = await projectsOn();
             final views = [
-              await projects.view(await projects.projectFor(onGitLab)),
-              await projects.view(await projects.projectFor(outside)),
+              await projects.view((await projects.projectFor(onGitLab))!),
+              await projects.view((await projects.projectFor(outside))!),
             ];
 
             expect([for (final view in views) view.gitHub], [null, null]);
@@ -229,7 +229,7 @@ void main() {
           repository = await gitRepository(name: 'sled-moved');
           await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
           projects = await projectsOn();
-          projectId = await projects.projectFor(repository);
+          projectId = (await projects.projectFor(repository))!;
           await projects.view(projectId);
         });
 
@@ -270,7 +270,7 @@ void main() {
             },
           );
           final folder = await scratchFolder('sled-held');
-          projectId = await projects.projectFor(folder);
+          projectId = (await projects.projectFor(folder))!;
           await gitInit(folder);
           await gitOrigin(folder, 'git@github.com:acme/rocket-sled.git');
           addTearDown(() {
@@ -325,7 +325,7 @@ void main() {
       setUpAll(() async {
         clock = DateTime.utc(2026, 11, 20, 8);
         projects = await projectsOn(now: () => clock);
-        projectId = await projects.projectFor(await scratchFolder('folded'));
+        projectId = (await projects.projectFor(await scratchFolder('folded')))!;
         events = <ProjectEvent>[];
         final watching = projects.watch().listen(events.add);
         addTearDown(watching.cancel);
@@ -377,7 +377,7 @@ void main() {
           projects = await projectsOn(
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
-          projectId = await projects.projectFor(repository);
+          projectId = (await projects.projectFor(repository))!;
           await projects.save(
             NoteView(
               id: noteId,
@@ -464,7 +464,7 @@ void main() {
           await projects.save(
             NoteView(
               id: noteId,
-              projectId: await projects.projectFor(repository),
+              projectId: (await projects.projectFor(repository))!,
               title: 'Flaky CI',
               text: 'Seen on Monday',
             ),
@@ -515,9 +515,9 @@ void main() {
           projects = await projectsOn(
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
-          projectId = await projects.projectFor(
+          projectId = (await projects.projectFor(
             await scratchFolder('sled-nowhere'),
-          );
+          ))!;
           await projects.save(
             NoteView(
               id: noteId,
@@ -581,7 +581,7 @@ void main() {
           projects = await projectsOn(
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
-          projectId = await projects.projectFor(repository);
+          projectId = (await projects.projectFor(repository))!;
           await projects.save(
             NoteView(
               id: noteId,
@@ -643,7 +643,7 @@ void main() {
           await projects.save(
             NoteView(
               id: noteId,
-              projectId: await projects.projectFor(repository),
+              projectId: (await projects.projectFor(repository))!,
               title: 'Flaky CI',
               text: 'Seen on Monday',
             ),

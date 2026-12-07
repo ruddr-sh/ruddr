@@ -17,6 +17,7 @@ import 'package:ruddr_server/src/chats/chat_warming.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
+import 'package:ruddr_server/src/projects/agent_keeps.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/member_asks.dart';
@@ -134,7 +135,9 @@ final class ChatWorld {
   /// wait unless given. An agent that reads its rules in a folder of its
   /// chat's own (S337) has it in [rulesFolders], else in a scratch folder
   /// of the world's; the skills its agents are taught are [taughtSkills],
-  /// set before its agents load, as `run` sets them.
+  /// set before its agents load, as `run` sets them. With [keeps], the
+  /// folder of a chat in no project is trusted in each agent's own files as
+  /// it's made (S353), as `run` trusts it.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -180,6 +183,7 @@ final class ChatWorld {
     Duration heartbeatTimeout = const Duration(seconds: 45),
     String? rulesFolders,
     TaughtSkills? taughtSkills,
+    AgentKeeps? keeps,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -211,6 +215,7 @@ final class ChatWorld {
       projectOf: projects?.projectFor,
       projectHeld: projects?.projectHolding,
       projectFolder: projects?.folderOf,
+      trust: keeps?.trust,
       attentionAfter: attentionAfter,
       pasteHold: pasteHold,
       outside: outside,

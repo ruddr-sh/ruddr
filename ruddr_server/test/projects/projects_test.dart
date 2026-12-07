@@ -120,7 +120,7 @@ void main() {
           final repository = await gitRepository(name: 'app');
           copy = await gitRepository(name: 'app-copy');
           await projects.projectFor(repository);
-          copyProject = await projects.projectFor(copy);
+          copyProject = (await projects.projectFor(copy))!;
           await gitOrigin(repository, 'https://github.com/example/app.git');
           await gitOrigin(copy, 'https://github.com/example/app.git');
         });

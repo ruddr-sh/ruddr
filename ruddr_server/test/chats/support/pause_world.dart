@@ -118,7 +118,8 @@ final class PauseWorld {
   /// boot (S278): the gateway's connection, and all that follows hc's first
   /// snapshot; without, it reaches at once. An agent that reads its rules
   /// in a folder of its chat's own (S337) has it in [rulesFolders], else in
-  /// a scratch folder of the world's.
+  /// a scratch folder of the world's. [home] is the server's home, where a
+  /// chat in no project has its folder (S353), the user's unless given.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -154,6 +155,7 @@ final class PauseWorld {
     bool decisions = false,
     LateStart? lateStart,
     String? rulesFolders,
+    String? home,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -185,6 +187,7 @@ final class PauseWorld {
       rulesFolders: rulesFolders ?? await scratchRules(),
       homes: homes,
       launchPaths: launchPaths,
+      home: home,
       log: logLines.add,
     );
     agents.subscriptions = subscriptions;

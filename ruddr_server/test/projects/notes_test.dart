@@ -20,7 +20,10 @@ void main() {
         withSession: <T>(action) => action(builder.build()),
       );
       await projects.start();
-      return (projects, await projects.projectFor(await scratchFolder(name)));
+      return (
+        projects,
+        (await projects.projectFor(await scratchFolder(name)))!,
+      );
     }
 
     NoteView note(String id, int projectId, String title, {String? text}) =>
@@ -222,7 +225,7 @@ void main() {
 
       setUpAll(() async {
         (projects, first) = await projectNamed('mine');
-        other = await projects.projectFor(await scratchFolder('theirs'));
+        other = (await projects.projectFor(await scratchFolder('theirs')))!;
         await projects.save(note(mine, first, 'Mine'));
       });
 

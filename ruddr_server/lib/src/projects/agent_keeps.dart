@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../serial.dart';
 import 'folder_moves.dart';
 
 /// A folder an agent keeps by a folder's path, from where it is to where a
@@ -20,7 +23,9 @@ typedef SizeOf = Future<int?> Function(String path);
 /// with its folder (S129; agents.md, Rename), and which the disk's walk
 /// counts as the project's (S144): each agent's, as its program says
 /// (AgentProgram.folderKeepsIn; S180), Claude's and Codex's as Claude
-/// 2.1.328 and Codex 0.169 keep them (ClaudeKeeps, CodexKeeps).
+/// 2.1.328 and Codex 0.169 keep them (ClaudeKeeps, CodexKeeps). Their
+/// trust of a folder Ruddr made for its agents is added there too
+/// ([trust]; S353).
 final class AgentKeeps {
   AgentKeeps({this.agents = const []});
 
@@ -71,6 +76,20 @@ final class AgentKeeps {
       await agent.carry(plan.from, plan.to, undos);
     }
   }
+
+  /// Trusts [folder], one Ruddr made for its agents (S353; agents.md,
+  /// Chats with no project), for each agent in its own files, so none
+  /// asks its own trust question there. Each agent's that fails is logged,
+  /// and that agent asks.
+  Future<void> trust(String folder) async {
+    for (final agent in agents) {
+      try {
+        await agent.trust(folder);
+      } on Object catch (error) {
+        agent.log('could not trust $folder for ${agent.kind.name}: $error');
+      }
+    }
+  }
 }
 
 /// What one agent keeps by a folder's path (S129, S144; S180): the folders
@@ -100,6 +119,36 @@ abstract base class FolderKeeps {
   /// Carries its entries of each folder inside [from] to its path under
   /// [to], each step kept in [undos].
   Future<void> carry(String from, String to, Undos undos);
+
+  /// Trusts [folder] in its own files (S353), as its own trust question's
+  /// Yes would, every other entry left as it is.
+  Future<void> trust(String folder);
+
+  /// Runs [write], a read of the agent's config at [config] and its write
+  /// back, once the server's writes of that file before it ended (S353):
+  /// two chats starting in no project at once, or a start and a rename's
+  /// carry, each keep what the other wrote. An agent's own write of it,
+  /// under its own lock, isn't waited for.
+  static Future<T> writing<T>(String config, Future<T> Function() write) =>
+      _writes.run(config, write);
+  static final _writes = KeyedSerial<String>();
+
+  /// Makes [file], an agent's config, holding [text], readable by its user
+  /// alone, as Claude and Codex keep theirs, with the folders it's in
+  /// (S353): a home where its agent hasn't run yet.
+  static Future<void> make(File file, String text) async {
+    await file.parent.create(recursive: true);
+    await file.writeAsString(text, flush: true);
+    final chmod = await Process.run('chmod', ['600', file.path]);
+    if (chmod.exitCode != 0) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            'could not make ${file.path} its user\'s alone: '
+            '${chmod.stderr}',
+      );
+    }
+  }
 
   /// What it keeps on the disk, read for one walk of the disk (S144).
   Future<SessionsOnDisk> onDisk();

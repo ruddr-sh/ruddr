@@ -159,7 +159,7 @@ void main() {
             repository,
             'https://github.com/example/s106-app.git',
           );
-          app = await projects.projectFor(repository);
+          app = (await projects.projectFor(repository))!;
           worktree = await Worktrees(
             environment: scratchGit,
           ).add(repository, 'docs');

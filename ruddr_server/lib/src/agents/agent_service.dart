@@ -15,6 +15,7 @@ import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
 import '../projects/repositories.dart';
+import '../projects/ruddr_folder.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
 import '../serial.dart';
@@ -125,6 +126,7 @@ final class AgentService {
     this.projectOf,
     this.projectHeld,
     this.projectFolder,
+    this.trust,
     this.images,
     this.models,
     this.credentials,
@@ -228,8 +230,9 @@ final class AgentService {
   final Roles? roles;
 
   /// The project of a chat in a folder (§19, ProjectService.projectFor),
-  /// made when none holds it; no chat has one without it.
-  final Future<int> Function(String cwd)? projectOf;
+  /// made when none holds it, none for a folder of the chats in no
+  /// project (S353); no chat has one without it.
+  final Future<int?> Function(String cwd)? projectOf;
 
   /// The project that holds a folder, as [projectOf] finds it but never
   /// made: null when none does yet (ProjectService.projectHolding).
@@ -239,6 +242,11 @@ final class AgentService {
   /// ProjectService.folderOf): with it, a launch's role is its project's
   /// own when it has one; without it, yours alone.
   final Future<String?> Function(int projectId)? projectFolder;
+
+  /// Trusts a folder Ruddr made for its agents, a chat's in no project
+  /// (S353; AgentKeeps.trust), for each agent in its own files, so none
+  /// asks its own trust question there; none, and each asks it.
+  final Future<void> Function(String folder)? trust;
 
   /// Your messages' images, each chat's in its folder (S72); a message
   /// with images is refused without them.
@@ -988,6 +996,21 @@ final class AgentService {
       return null;
     }
   }
+
+  /// Whether chat [chatId] runs in no project (S353; agents.md, *A team
+  /// runs in a project*): in a folder of the chats in no project, under
+  /// `~/.ruddr/agents/no_project` ([RuddrFolder.inNoProject]).
+  bool inNoProject(int chatId) => switch (_chats[chatId]?.cwd) {
+    final cwd? => folderInNoProject(cwd),
+    null => false,
+  };
+
+  /// Whether [folder], a leading `~` naming the server's home, is a folder
+  /// of the chats in no project (S353; [RuddrFolder.inNoProject]).
+  bool folderInNoProject(String folder) => switch (home) {
+    final home? => RuddrFolder.inNoProject(home, _folderOf(folder)),
+    null => false,
+  };
 
   /// Whether a chat in [cwd] would be in chat [chatId]'s project, as a
   /// chat started there finds its project, none made for it (S67; SPEC
@@ -4393,8 +4416,23 @@ final class AgentService {
         message: 'unknown agent kind',
       );
     }
+    // A chat started in No project's own folder (S353; agents.md, Chats
+    // with no project) runs in a folder of its own there, made as its row
+    // is; until then it's in No project's, where its project, none, and
+    // its role are found.
     final cwd = _folderOf(request.cwd);
-    if (!cwd.startsWith('/') || !Directory(cwd).existsSync()) {
+    final home = this.home;
+    final noProject = home != null && RuddrFolder.namesNoProject(home, cwd);
+    if (noProject) {
+      if (request.session != null) {
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message:
+              'a session comes in from the folder it ran in, never No '
+              'project\'s',
+        );
+      }
+    } else if (!cwd.startsWith('/') || !Directory(cwd).existsSync()) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message: 'no folder at $cwd',
@@ -4560,6 +4598,9 @@ final class AgentService {
               ),
               moved.record,
               moved.logs,
+              folderOf: noProject
+                  ? (chatId) => _noProjectFolder(home, chatId)
+                  : null,
             ),
           );
           // Its projection, as [start] keeps each row.
@@ -4574,6 +4615,8 @@ final class AgentService {
     } finally {
       if (session != null) _bringing.remove(session);
     }
+    // Its own folder trusted for each agent before its agent runs there.
+    if (noProject) await _trustMade(chat.cwd);
     // What its process ran with, which the wait reads while it runs
     // (S48): a session running outside always waits.
     LaunchChoices? commandLine;
@@ -4616,6 +4659,37 @@ final class AgentService {
       firstTask: firstTask,
       taskFrom: taskFrom,
     );
+  }
+
+  /// Makes chat [chatId]'s own folder, a chat's in no project, in [home]
+  /// (S353; RuddrFolder.ofChat), with the folders it's in, and returns it.
+  ///
+  /// Throws [AgentException] `failed` for one it couldn't make, in the
+  /// system's words.
+  Future<String> _noProjectFolder(String home, int chatId) async {
+    final folder = RuddrFolder.ofChat(home, chatId);
+    try {
+      await Directory(folder).create(recursive: true);
+    } on FileSystemException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            'couldn\'t make $folder: '
+            '${error.osError?.message ?? error.message}',
+      );
+    }
+    _log('made $folder for chat $chatId, in no project');
+    return folder;
+  }
+
+  /// Trusts [folder], one made for a chat's agents ([trust]); one it
+  /// couldn't is logged, and its agent asks its own question there.
+  Future<void> _trustMade(String folder) async {
+    try {
+      await trust?.call(folder);
+    } on Object catch (error) {
+      _log('could not trust $folder: $error');
+    }
   }
 
   /// [request]'s first message, its chips written in its agent's own form

@@ -10,6 +10,7 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import 'repositories.dart';
+import 'ruddr_folder.dart';
 import '../serial.dart';
 
 /// A project as it's made (S126; [ProjectService.made]), and what a
@@ -26,7 +27,9 @@ typedef MadeProject = ({Project project, Set<String> clonesName});
 /// the project whose folder holds its own. The first chat in a folder
 /// outside every project makes one, named after the folder, its palette by
 /// shell.md's Avatars: the owner's projects by name, any other the one the
-/// fewest projects have, earliest in the list.
+/// fewest projects have, earliest in the list. A chat in no project, in its
+/// own folder in the home's `.ruddr/agents/no_project/`
+/// (RuddrFolder.noProjectIn; S353), is in none, and makes none.
 ///
 /// New project (S106; agents.md, A project of your own) makes one before
 /// any agent runs there, with your name and your colour, which a later
@@ -168,9 +171,9 @@ final class ProjectService {
     }
   }
 
-  /// The project of a chat in [cwd], made when no project holds it.
-  Future<int> projectFor(String cwd) =>
-      _find(() async => (await _projectFor(cwd))!);
+  /// The project of a chat in [cwd], made when no project holds it; none
+  /// for a folder of the chats in no project (S353).
+  Future<int?> projectFor(String cwd) => _find(() => _projectFor(cwd));
 
   /// The project a chat in [cwd] would be in, as [projectFor] finds it,
   /// but never made: null when no project holds it yet (S67: a member
@@ -221,9 +224,10 @@ final class ProjectService {
   /// either.
   ///
   /// Throws [AgentException]: `invalid` for a relative folder or a colour
-  /// that isn't `#rrggbb`, and for a folder it couldn't make, in the
-  /// system's words, as one in a folder you can't write in or a file in
-  /// its way; `notFound` for no folder there without [makeFolder].
+  /// that isn't `#rrggbb`, for a folder of the chats in no project (S353),
+  /// and for a folder it couldn't make, in the system's words, as one in a
+  /// folder you can't write in or a file in its way; `notFound` for no
+  /// folder there without [makeFolder].
   Future<ProjectView> make(
     String folder, {
     required String name,
@@ -237,6 +241,12 @@ final class ProjectService {
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message: 'a project\'s folder is absolute or under ~, not $folder',
+      );
+    }
+    if (_inNoProject(path)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: '$folder is a folder of the chats in no project',
       );
     }
     if (!await FileSystemEntity.isDirectory(path)) {
@@ -459,7 +469,8 @@ final class ProjectService {
   }
 
   /// The project of [cwd], made when none holds it and [make], named
-  /// [name] or after its folder, in [color] or none.
+  /// [name] or after its folder, in [color] or none; none for a folder of
+  /// the chats in no project, which makes none (S353).
   Future<int?> _projectFor(
     String cwd, {
     bool make = true,
@@ -467,6 +478,7 @@ final class ProjectService {
     String? color,
   }) async {
     await _read.future;
+    if (_inNoProject(cwd)) return null;
     final folder = await Repositories.realPath(cwd);
     final repository = await repositories.of(folder);
     if (repository case (:final gitDir, :final top, worktree: _)) {
@@ -488,6 +500,13 @@ final class ProjectService {
     return _holderOf(folder)?.id ??
         (make ? await _make(folder, name: name, color: color) : null);
   }
+
+  /// Whether [folder] is the home's folder of the chats in no project, or
+  /// one in it (RuddrFolder.inNoProject; S353): none without a home.
+  bool _inNoProject(String folder) => switch (home) {
+    final home? => RuddrFolder.inNoProject(home, folder),
+    null => false,
+  };
 
   /// The project of [repository] itself: by its git folder, or its main
   /// worktree's top as the project's folder; null for none.

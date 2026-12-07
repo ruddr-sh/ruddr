@@ -394,6 +394,13 @@ Future<Serverpod> run(List<String> args) async {
     dataFolder: thisMachine.dataFolder,
     log: (message) => stderr.writeln('start: $message'),
   );
+  // What the agents keep by a folder's path, as they find it themselves.
+  final keeps = AgentKeeps.of(
+    environment,
+    home,
+    userId: system.userId,
+    log: (message) => stderr.writeln('projects: $message'),
+  );
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     // The folder a launch's `~` names.
@@ -404,6 +411,9 @@ Future<Serverpod> run(List<String> args) async {
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
     projectFolder: projects.folderOf,
+    // A chat in no project's folder, trusted for each agent as it's made
+    // (S353).
+    trust: keeps.trust,
     images: images,
     models: models,
     // Where a launch on another of Claude's subscriptions leaves its
@@ -1038,13 +1048,6 @@ Future<Serverpod> run(List<String> args) async {
     reads: machine.subscriptionReads,
     askIn: (chatId) => agents.chat(chatId)?.coordinatorChatId ?? chatId,
     log: (message) => stderr.writeln('plans: $message'),
-  );
-  // What the agents keep by a folder's path, as they find it themselves.
-  final keeps = AgentKeeps.of(
-    environment,
-    home,
-    userId: system.userId,
-    log: (message) => stderr.writeln('projects: $message'),
   );
   // A project's rename (S129): its folder, what its agents keep by its
   // path, and its agents with it.

@@ -1240,7 +1240,7 @@ void main() {
             );
             sled = await watching(
               world.list,
-              await projects.projectFor(repository),
+              (await projects.projectFor(repository))!,
             );
           });
 
