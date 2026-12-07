@@ -4228,6 +4228,16 @@ class EndpointTeam extends _isc.EndpointRef {
         {'token': token},
       );
 
+  /// `ruddr team check` (agents-cli/p1 2): after an edit of `team.yaml`
+  /// or a role, each member's lane and reviewer as they read now, with
+  /// where they come from; refused, naming each file it can't read
+  /// (Units.checkTeam).
+  _ida.Future<String> check(String token) => caller.callServerEndpoint<String>(
+    'team',
+    'check',
+    {'token': token},
+  );
+
   /// `ruddr agent peek`: the caller's member [name]'s last lines, as its
   /// terminal shows them now, under a line naming it, its state, its unit
   /// in hand and its shells running (L350; Units.peek), so no agent

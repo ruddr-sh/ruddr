@@ -95,13 +95,15 @@ final class UnitWorld {
   /// is the compiled one, as the service's is (S306). A unit's review
   /// worktree is made by [reviewGit], with [reviewGitEnvironment] too, as
   /// a HeldGit's script and its folder (L335). The roles in [codex]
-  /// run on Codex (S190). The rows it writes go after the test or group
+  /// run on Codex (S190), and each role's frontmatter holds [roleKeys]'
+  /// lines for it beside its agent, as `lane: light` (L349). The rows it writes go after the test or group
   /// that started it (S306). Its hc's gateway subscribes again each time
   /// nothing comes from hc for [heartbeatTimeout] ([ChatWorld.start]).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
     Set<String> codex = const {},
+    Map<String, String> roleKeys = const {},
     Duration gather = const Duration(milliseconds: 300),
     DateTime Function()? now,
     HeldTimers? timers,
@@ -126,7 +128,8 @@ final class UnitWorld {
     addTearDown(() => roles.delete(recursive: true));
     for (final role in ['implementer', 'reviewer']) {
       await File('${roles.path}/$role.md').writeAsString(
-        '---\nagent: ${codex.contains(role) ? 'codex' : 'claude'}\n---\n'
+        '---\nagent: ${codex.contains(role) ? 'codex' : 'claude'}\n'
+        '${roleKeys[role] ?? ''}---\n'
         'You are the $role.\n',
       );
     }
@@ -198,9 +201,14 @@ final class UnitWorld {
       repositories.path,
       (git: reviewGit, environment: reviewGitEnvironment),
     );
+    world.roles = roles.path;
     await world._startUnits();
     return world;
   }
+
+  /// Your roles' folder, Ruddr's `roles/`: `implementer.md` and
+  /// `reviewer.md`.
+  late final String roles;
 
   /// The chats now: the latest [restartServer]'s.
   ChatWorld chats;

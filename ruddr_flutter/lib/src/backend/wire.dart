@@ -1953,6 +1953,9 @@ Role roleOf(wire.AgentRole role) => Role(
   featuresOff: role.featuresOff,
   // When its agents start fresh (S125), carried so too.
   startsFresh: startsFreshOf(role.startsFresh),
+  // Its members' lane and reviewer (agents-cli/p1 2), carried so too.
+  lane: role.lane,
+  reviewer: role.reviewer,
 );
 
 /// [role] as the server writes it.
@@ -1974,6 +1977,8 @@ wire.AgentRole wireRoleOf(Role role) => wire.AgentRole(
     StartsFresh.betweenUnits => wire.StartsFresh.betweenUnits,
     null => null,
   },
+  lane: role.lane,
+  reviewer: role.reviewer,
 );
 
 /// When a role's agents start fresh, as the server says it (S125); null

@@ -11,6 +11,18 @@ import '../whole_file.dart';
 /// gets as its own instructions, trimmed, empty when it has none.
 typedef RoleFile = ({AgentRole role, String body});
 
+/// A role's file as `ruddr team check` reads it ([Roles.readEach]): its
+/// name, its place, its path as the check shows it, its text, and the
+/// role it holds, or, null, why it can't be read as one, [refusal].
+typedef RoleRead = ({
+  String name,
+  TemplatePlace place,
+  String shown,
+  String text,
+  RoleFile? file,
+  String? refusal,
+});
+
 /// The roles a new chat's agent can start in (SPEC §19), and the team
 /// templates a new team starts from (S101; agents.md, Templates): one
 /// Markdown file each, `<name>.md`, in two places, the project's own, in
@@ -60,6 +72,15 @@ typedef RoleFile = ({AgentRole role, String body});
 /// file and reads as never there, or `between-units`. It's read where it
 /// counts, as a skills change or a unit reaches the agent, so an edit
 /// counts from then, with no relaunch.
+///
+/// Two more give its members' units their lane and reviewer
+/// (agents-cli/p1 2; SPEC §19, Units), which a member's line in
+/// `team.yaml` overrides ([memberLane]), read as a unit is added or moved:
+///
+/// ```md
+/// lane: standard
+/// reviewer: server-reviewer
+/// ```
 final class Roles {
   Roles({
     required this.directory,
@@ -120,6 +141,54 @@ final class Roles {
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
+  /// Each role file in both places, the project's in [project], its
+  /// folder, when given, then yours, as `ruddr team check` reads them
+  /// (agents-cli/p1 2): its name, its place, its path as the check shows
+  /// it ([shownPath]), its text, and the role it holds, or why it can't be
+  /// read as one. A file whose name isn't a role's is left out, as [list]
+  /// leaves it out.
+  Future<List<RoleRead>> readEach({String? project}) async => [
+    if (project != null)
+      ...await _all(
+        projectRoles(project),
+        TemplatePlace.project,
+        'role',
+        _readOf,
+      ),
+    ...await _all(directory, TemplatePlace.yours, 'role', _readOf),
+  ];
+
+  /// The path a role file [name] of [place] shows as, from the folder its
+  /// place is in: `roles/<name>.md`, yours, in Ruddr's folder, or
+  /// `.agents/roles/<name>.md`, a project's, in its repository.
+  static String shownPath(TemplatePlace place, String name) =>
+      place == TemplatePlace.project
+      ? '.agents/roles/$name.md'
+      : 'roles/$name.md';
+
+  static RoleRead _readOf(
+    String name,
+    String text,
+    TemplatePlace place,
+    String path,
+  ) {
+    RoleFile? file;
+    String? refusal;
+    try {
+      file = _parseRole(name, text, place, path);
+    } on FormatException catch (error) {
+      refusal = error.message;
+    }
+    return (
+      name: name,
+      place: place,
+      shown: shownPath(place, name),
+      text: text,
+      file: file,
+      refusal: refusal,
+    );
+  }
+
   /// The role [name] as its file holds it now: with [project], the
   /// project's own when it has one, else yours.
   ///
@@ -159,8 +228,9 @@ final class Roles {
   /// Writes [template] where its role's place says, a new role or one
   /// changed: what it runs on in its frontmatter, then its body. What its
   /// agents leave out (S121, S124), and when they start fresh (S125), is
-  /// [template]'s role's, and for each key it leaves null, as an app from
-  /// before S121, S124 or S125 does, the file's there; an unknown
+  /// [template]'s role's, as are its members' lane and reviewer
+  /// (agents-cli/p1 2), and for each key it leaves null, as an app from
+  /// before S121, S124, S125 or L349 does, the file's there; an unknown
   /// [AgentRole.startsFresh], one an older app couldn't read, too. It
   /// reaches who runs in the role at their next launch, and its name goes
   /// on [written]. Returns it as its file holds it now.
@@ -194,6 +264,8 @@ final class Roles {
             null || StartsFresh.unknown => kept?.startsFresh,
             final given => given,
           },
+          lane: role.lane ?? kept?.lane,
+          reviewer: role.reviewer ?? kept?.reviewer,
         ),
         template.body,
       ),
@@ -533,13 +605,16 @@ RoleFile parseRole(String name, String text) {
         // Left out, or what no Ruddr says: never.
         _ => null,
       },
+      lane: given('lane'),
+      reviewer: given('reviewer'),
     ),
     body: body,
   );
 }
 
 /// [role]'s file, its frontmatter what it runs on, what its agents leave
-/// out (S121, S124) and when they start fresh (S125), then [body].
+/// out (S121, S124), when they start fresh (S125) and its members' lane
+/// and reviewer (agents-cli/p1 2), then [body].
 String roleText(AgentRole role, String body) => [
   '---',
   'agent: ${role.agent.name}',
@@ -558,6 +633,8 @@ String roleText(AgentRole role, String body) => [
     StartsFresh.betweenUnits => 'starts-fresh: between-units',
     null || StartsFresh.unknown => null,
   },
+  if (role.lane case final lane?) 'lane: ${_quoted(lane)}',
+  if (role.reviewer case final reviewer?) 'reviewer: ${_quoted(reviewer)}',
   '---',
   if (body.trim().isNotEmpty) body.trim(),
   '',

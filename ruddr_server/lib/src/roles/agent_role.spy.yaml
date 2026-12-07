@@ -41,3 +41,12 @@ fields:
   ### writes, a duplicate's included; a role written with it null, or
   ### unknown, keeps its file's (Roles.write).
   startsFresh: StartsFresh?
+  ### The lane of the units its members build, and the member who reviews
+  ### them, as its file's `lane:` and `reviewer:` say (agents-cli/p1 2;
+  ### SPEC §19, Units): a member's line in `team.yaml` overrides either.
+  ### Null for a key its file leaves out. The app shows neither yet, and
+  ### carries them as it reads them into what it writes, a duplicate's
+  ### included; a role written with one null keeps its file's
+  ### (Roles.write).
+  lane: String?
+  reviewer: String?

@@ -19,6 +19,7 @@ import 'finding_kinds.dart';
 import 'landing.dart';
 import 'remote_checks.dart';
 import 'review_worktrees.dart';
+import 'team_check.dart';
 import 'team_settings.dart';
 import 'team_units.dart';
 import 'unit_files.dart';
@@ -672,8 +673,8 @@ final class Units implements OwedLines, TeamUnits {
     if (match[1] != null && title.contains('**')) {
       title = title.substring(0, title.indexOf('**')).trim();
     }
-    team.chatNamed(caller, member);
-    final (:lane, :reviewer) = _laneFor(member, review);
+    final role = await _roleOf(team.chatNamed(caller, member));
+    final (:lane, :reviewer) = _laneFor(member, review, role);
     if (reviewer != null) team.chatNamed(caller, reviewer);
     if (item != null) await state?.takesUnits(teamId, item);
     return _locked(() async {
@@ -767,7 +768,7 @@ final class Units implements OwedLines, TeamUnits {
         'move takes one of --after <unit>, --first, --to <member>, --out',
       );
     }
-    if (to != null) team.chatNamed(caller, to);
+    final role = to == null ? null : await _roleOf(team.chatNamed(caller, to));
     return _locked(() async {
       var moved = _unitIn(teamId, unit);
       if (out) {
@@ -796,7 +797,7 @@ final class Units implements OwedLines, TeamUnits {
       }
       final from = moved.member;
       if (to != null) {
-        final (:lane, :reviewer) = _laneFor(to, null);
+        final (:lane, :reviewer) = _laneFor(to, null, role);
         moved = moved.copyWith(
           member: to,
           lane: lane,
@@ -6225,12 +6226,17 @@ final class Units implements OwedLines, TeamUnits {
     }
   }
 
-  /// The lane and the reviewer of a unit of [member]'s, by the settings'
-  /// defaults, [review] naming another reviewer.
-  ({String lane, String? reviewer}) _laneFor(String member, String? review) {
+  /// The lane and the reviewer of a unit of [member]'s, its line in the
+  /// settings' over its [role]'s (agents-cli/p1 2; [memberLane]), [review]
+  /// naming another reviewer.
+  ({String lane, String? reviewer}) _laneFor(
+    String member,
+    String? review,
+    AgentRole? role,
+  ) {
     final workflow = settings.current;
-    final defaults = workflow.members[member];
-    final lane = defaults?.lane ?? 'standard';
+    final defaults = memberLane(workflow, member, role: role);
+    final lane = defaults.lane;
     final settled = workflow.lanes[lane];
     if (settled == null) {
       throw _invalid('the team\'s settings have no lane $lane');
@@ -6241,7 +6247,7 @@ final class Units implements OwedLines, TeamUnits {
       }
       return (lane: lane, reviewer: null);
     }
-    final reviewer = review ?? defaults?.reviewer;
+    final reviewer = review ?? defaults.reviewer;
     if (reviewer == null) {
       throw _invalid(
         '$member has no reviewer in the team\'s settings: name '
@@ -6250,6 +6256,50 @@ final class Units implements OwedLines, TeamUnits {
     }
     return (lane: lane, reviewer: reviewer);
   }
+
+  /// `ruddr team check` (agents-cli/p1 2; SPEC §20): after an edit of
+  /// `team.yaml` or a role, reads both as they are now, and prints what it
+  /// read, each of the caller's members' lane and reviewer with where they
+  /// come from, and each role whose file is yours and its project's and
+  /// differs ([teamCheck]). It changes nothing: a unit's lane is read as
+  /// it's added or moved.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller, or naming each file it can't
+  /// read, a line each.
+  Future<String> checkTeam(String token) async {
+    final caller = await _coordinator(token);
+    final roles = agents.roles;
+    final projectId = caller.projectId;
+    final project = projectId == null
+        ? null
+        : await agents.templatesOf(projectId);
+    try {
+      return teamCheck(
+        teamYaml: File(settings.path).existsSync(),
+        teamYamlRefusal: settings.refusal,
+        workflow: settings.current,
+        roles: roles == null
+            ? const []
+            : await roles.readEach(project: project),
+        members: [
+          for (final member in await team.list(token))
+            (name: member.name, role: member.role),
+        ],
+      );
+    } on TeamCheckRefused catch (refused) {
+      throw _invalid('$refused');
+    }
+  }
+
+  /// The role [member] runs in, as its file holds it now, which gives its
+  /// units' lane and reviewer unless the settings' line for it overrides
+  /// them (agents-cli/p1 2); null for none.
+  ///
+  /// Throws [AgentException] `invalid` for a role whose file can't be
+  /// read.
+  Future<AgentRole?> _roleOf(Chat member) async =>
+      (await agents.roleFileOf(member))?.role;
 
   Lane _laneOf(TeamUnit unit) =>
       settings.current.lanes[unit.lane] ??

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:io/io.dart' show shellSplit;
 import 'package:yaml/yaml.dart';
 
+import '../generated/protocol.dart' show AgentRole;
 import '../team/branches.dart';
 import 'word_list.dart';
 
@@ -20,8 +21,49 @@ typedef Lane = ({
   bool parksRepeats,
 });
 
-/// A member's defaults for the units it builds: its lane and its reviewer.
-typedef MemberDefaults = ({String lane, String? reviewer});
+/// A member's line in `team.yaml`: the lane and the reviewer of the units
+/// it builds, each null where it names none, which its role's file then
+/// gives ([memberLane]).
+typedef MemberDefaults = ({String? lane, String? reviewer});
+
+/// Where a member's lane and reviewer come from (agents-cli/p1 2; SPEC
+/// §19, Units), as `ruddr team check` says it: its line in `team.yaml`,
+/// which overrides its role; its role's file; or neither, the standard
+/// lane with no reviewer.
+enum LaneSource {
+  teamYaml('team.yaml overrides'),
+  role('from its role'),
+  fallback('the fallback');
+
+  const LaneSource(this.words);
+
+  /// How `ruddr team check` says it.
+  final String words;
+}
+
+/// The lane and the reviewer of member [member]'s units, and where they
+/// come from (agents-cli/p1 2; SPEC §19, Units): each its line's in
+/// [workflow]'s `members:`, else its [role]'s file's, the one it runs in,
+/// else the standard lane and no reviewer.
+({String lane, String? reviewer, LaneSource from}) memberLane(
+  TeamWorkflow workflow,
+  String member, {
+  required AgentRole? role,
+}) {
+  final line = workflow.members[member];
+  final lane = line?.lane ?? role?.lane;
+  final reviewer = line?.reviewer ?? role?.reviewer;
+  return (
+    lane: lane ?? 'standard',
+    reviewer: reviewer,
+    // A member's line names a lane or a reviewer, or it isn't read.
+    from: line != null
+        ? LaneSource.teamYaml
+        : (lane ?? reviewer) != null
+        ? LaneSource.role
+        : LaneSource.fallback,
+  );
+}
 
 /// How a project's units land (S80; design page 10, Our workflow, as
 /// settings): the branch a land commits on; the branches its remote takes
@@ -146,7 +188,8 @@ final class TeamWorkflow {
   /// The lanes, by name.
   final Map<String, Lane> lanes;
 
-  /// Each member's defaults, by its name in the team.
+  /// Each member's line, by its name in the team: what overrides its
+  /// role's lane and reviewer ([memberLane]).
   final Map<String, MemberDefaults> members;
 
   /// Over how many tokens a reviewer compacts before a new unit's review:
@@ -208,6 +251,7 @@ final class TeamWorkflow {
 ///   standard: { review: reviewer, wake: [pass, third round], repeats: park }
 /// members:
 ///   server-implementer: { lane: standard, reviewer: server-reviewer }
+///   light-implementer: { lane: light } # its role's reviewer kept
 /// compact:
 ///   reviewer: before each unit
 ///   implementer: before its next, over 250k
@@ -304,7 +348,8 @@ final class TeamSettingsException implements Exception {
 /// Throws [TeamSettingsException] for text that isn't one: YAML that
 /// doesn't parse, a key it doesn't know, a lane with no `review` or one
 /// other than `coordinator` or `reviewer`, a `wake` other than `pass` and
-/// `third round`, a member whose lane isn't one, a compaction other than
+/// `third round`, a member whose line names neither a lane nor a
+/// reviewer, or a lane that isn't one, a compaction other than
 /// `before each unit`, `over <n>k` or `never`, a stall other than
 /// `<n>s`, `<n>m`, `<n>h` or `never`, a number in either over
 /// 1000000000, a project with no branch, a branch, its own, a team's or
@@ -350,14 +395,21 @@ TeamWorkflow parseTeamWorkflow(String text) {
     for (final MapEntry(:key, :value) in _map(node, 'members').nodes.entries) {
       final fields = _map(value, '$key');
       _known(fields, const {'lane', 'reviewer'});
-      final lane = _text(fields.nodes['lane'] ?? value, '$key\'s lane');
-      if (!lanes.containsKey(lane)) {
+      final laneNode = fields.nodes['lane'];
+      final reviewer = fields.nodes['reviewer'];
+      if (laneNode == null && reviewer == null) {
         throw TeamSettingsException(
-          '${_at(fields.nodes['lane'] ?? value)}: $key\'s lane $lane is none '
+          '${_at(value)}: $key names neither a lane nor a reviewer: its '
+          'role gives both, so leave it out',
+        );
+      }
+      final lane = laneNode == null ? null : _text(laneNode, '$key\'s lane');
+      if (lane != null && !lanes.containsKey(lane)) {
+        throw TeamSettingsException(
+          '${_at(laneNode!)}: $key\'s lane $lane is none '
           'of ${lanes.keys.join(', ')}',
         );
       }
-      final reviewer = fields.nodes['reviewer'];
       members[_text(key, 'a member')] = (
         lane: lane,
         reviewer: reviewer == null ? null : _text(reviewer, '$key\'s reviewer'),

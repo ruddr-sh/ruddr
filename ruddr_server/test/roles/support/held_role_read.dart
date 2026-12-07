@@ -2,20 +2,25 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-/// Holds the next read of one role's file, once [arm]ed with its path,
-/// until [release]: a read by what [run]'s body starts, a server's too,
+/// Holds a read of one role's file, the next once [arm]ed with its path
+/// unless told to let some go by, until [release]: a read by what [run]'s body starts, a server's too,
 /// through [IOOverrides] (mechanics only).
 final class HeldRoleRead {
   final _outside = Zone.current;
   final _release = Completer<void>();
   String? _path;
+  int _passing = 0;
 
   /// Whether the held read has begun, its file's text read and not yet
   /// given back.
   bool reached = false;
 
-  /// Holds the next read of the file at [path].
-  void arm(String path) => _path = path;
+  /// Holds the next read of the file at [path], once [passing] reads of
+  /// it have gone by.
+  void arm(String path, {int passing = 0}) {
+    _path = path;
+    _passing = passing;
+  }
 
   /// Gives the held read its text: it, and every read after it, goes on.
   void release() {
@@ -33,6 +38,10 @@ final class HeldRoleRead {
 
   Future<void> _hold() async {
     if (_path == null) return;
+    if (_passing > 0) {
+      _passing--;
+      return;
+    }
     _path = null;
     reached = true;
     await _release.future;

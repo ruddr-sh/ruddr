@@ -114,7 +114,12 @@ final class AgentCommand extends RuddrFamily {
           .map(
             (member) => [
               member.name,
-              member.role ?? '-',
+              // Its role, and the file it reads it from (agents-cli/p1 2).
+              switch ((member.role, member.roleFile)) {
+                (final role?, final file?) => '$role ($file)',
+                (final role?, null) => role,
+                (null, _) => '-',
+              },
               member.agentKind.name,
               member.state,
               // Its unit in hand, its queue after it and its context (S79).

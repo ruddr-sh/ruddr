@@ -104,6 +104,13 @@ class TeamEndpoint extends Endpoint {
   Future<List<TeamMemberView>> list(Session session, String token) async =>
       RuddrServices.units.withWork(await RuddrServices.team.list(token));
 
+  /// `ruddr team check` (agents-cli/p1 2): after an edit of `team.yaml`
+  /// or a role, each member's lane and reviewer as they read now, with
+  /// where they come from; refused, naming each file it can't read
+  /// (Units.checkTeam).
+  Future<String> check(Session session, String token) =>
+      RuddrServices.units.checkTeam(token);
+
   /// `ruddr agent peek`: the caller's member [name]'s last lines, as its
   /// terminal shows them now, under a line naming it, its state, its unit
   /// in hand and its shells running (L350; Units.peek), so no agent

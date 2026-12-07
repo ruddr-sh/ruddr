@@ -21,3 +21,7 @@ fields:
   queue: List<String>?
   ### Its agent's context now, in tokens; null when unknown.
   contextTokens: int?
+  ### Its role's file, as `ruddr agent ls` names it (agents-cli/p1 2):
+  ### `roles/<role>.md`, yours, or `.agents/roles/<role>.md`, its
+  ### project's; null with no role, or one whose file can't be read.
+  roleFile: String?

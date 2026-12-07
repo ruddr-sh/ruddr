@@ -59,7 +59,8 @@ Usage:
       can yourself, telling the member another way with `agent send` once
       it's free.
   ruddr agent ls
-      Lists your team, one line each: name, role, agent, state, then, when
+      Lists your team, one line each: name, role with the file it reads,
+      `implementer (roles/implementer.md)`, agent, state, then, when
       known, its unit in hand, `unit:S79`, its queue after it,
       `queue:S80,S93`, and its context, `context:182k`, then its message.
   ruddr agent peek <name>

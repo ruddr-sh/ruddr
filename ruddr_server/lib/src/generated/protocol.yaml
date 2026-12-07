@@ -249,6 +249,7 @@ team:
   - deny:
   - forward:
   - list:
+  - check:
   - peek:
   - stop:
   - detach:

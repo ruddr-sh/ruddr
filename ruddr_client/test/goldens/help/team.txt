@@ -1,4 +1,17 @@
+Your team as a whole: how its settings, team.yaml and the roles,
+shape your members' units, and what its units took.
 Usage:
+  ruddr team check
+      Run it after you edit team.yaml or a role. Reads both as they are now
+      and prints `read team.yaml and 6 roles`, then each of your members, a
+      line each: its units' lane and reviewer, `standard · reviewed by
+      server-reviewer` or `light · your gate`, and where they come from:
+      `from its role`, its file's `lane:` and `reviewer:`, or `team.yaml
+      overrides`, its line under `members:`. A role that is yours and its
+      project's, and differs, gets a line: `implementer.md  yours and the
+      project's differ: 3 lines`. Refuses, naming each file it can't read:
+      `refused: team.yaml: line 3: …`. It changes nothing: a unit takes its
+      lane as it's added or moved. Only a coordinator checks its team.
   ruddr team report [--since <date>]
       Gives your team's units added in the last day, or since <date>: a
       date, as 2026-11-28 or 11-28, or a date and time, as

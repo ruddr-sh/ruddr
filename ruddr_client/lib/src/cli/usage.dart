@@ -65,6 +65,9 @@ const groupIntros = {
   'agent':
       'Your team: the members you start, each in a role, and the chats you\n'
       'reach. What your team sends you arrives in your chat as a message.',
+  'team':
+      'Your team as a whole: how its settings, team.yaml and the roles,\n'
+      'shape your members\' units, and what its units took.',
   'unit':
       'A unit is one piece of work for a member: its brief, its reviewer and\n'
       'its rounds. Ruddr keeps each member\'s queue, hands a member its next\n'
@@ -213,7 +216,8 @@ const commandHelps = [
   ),
   CommandHelp('agent', 'ls', 'Lists your team, one line each.', '''
   $cliName agent ls
-      Lists your team, one line each: name, role, agent, state, then, when
+      Lists your team, one line each: name, role with the file it reads,
+      `implementer (roles/implementer.md)`, agent, state, then, when
       known, its unit in hand, `unit:S79`, its queue after it,
       `queue:S80,S93`, and its context, `context:182k`, then its message.'''),
   CommandHelp(
@@ -318,6 +322,23 @@ const commandHelps = [
     '''
   $cliName worktree add <branch>
       Makes the branch's worktree beside the repository, and prints its path.''',
+  ),
+  CommandHelp(
+    'team',
+    'check',
+    'Run it after you edit team.yaml or a role: each member\'s lane.',
+    '''
+  $cliName team check
+      Run it after you edit team.yaml or a role. Reads both as they are now
+      and prints `read team.yaml and 6 roles`, then each of your members, a
+      line each: its units' lane and reviewer, `standard · reviewed by
+      server-reviewer` or `light · your gate`, and where they come from:
+      `from its role`, its file's `lane:` and `reviewer:`, or `team.yaml
+      overrides`, its line under `members:`. A role that is yours and its
+      project's, and differs, gets a line: `implementer.md  yours and the
+      project's differ: 3 lines`. Refuses, naming each file it can't read:
+      `refused: team.yaml: line 3: …`. It changes nothing: a unit takes its
+      lane as it's added or moved. Only a coordinator checks its team.''',
   ),
   CommandHelp(
     'team',

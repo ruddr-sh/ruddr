@@ -29,6 +29,7 @@ abstract class TeamMemberView
     this.unit,
     this.queue,
     this.contextTokens,
+    this.roleFile,
   });
 
   factory TeamMemberView({
@@ -41,6 +42,7 @@ abstract class TeamMemberView
     String? unit,
     List<String>? queue,
     int? contextTokens,
+    String? roleFile,
   }) = _TeamMemberViewImpl;
 
   factory TeamMemberView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -60,6 +62,7 @@ abstract class TeamMemberView
               jsonSerialization['queue'],
             ),
       contextTokens: jsonSerialization['contextTokens'] as int?,
+      roleFile: jsonSerialization['roleFile'] as String?,
     );
   }
 
@@ -90,6 +93,11 @@ abstract class TeamMemberView
   /// Its agent's context now, in tokens; null when unknown.
   int? contextTokens;
 
+  /// Its role's file, as `ruddr agent ls` names it (agents-cli/p1 2):
+  /// `roles/<role>.md`, yours, or `.agents/roles/<role>.md`, its
+  /// project's; null with no role, or one whose file can't be read.
+  String? roleFile;
+
   /// Returns a shallow copy of this [TeamMemberView]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -103,6 +111,7 @@ abstract class TeamMemberView
     String? unit,
     List<String>? queue = const _is.$UndefinedList<String>(),
     int? contextTokens,
+    String? roleFile,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -117,6 +126,7 @@ abstract class TeamMemberView
       if (unit != null) 'unit': unit,
       if (queue != null) 'queue': queue?.toJson(),
       if (contextTokens != null) 'contextTokens': contextTokens,
+      if (roleFile != null) 'roleFile': roleFile,
     };
   }
 
@@ -133,6 +143,7 @@ abstract class TeamMemberView
       if (unit != null) 'unit': unit,
       if (queue != null) 'queue': queue?.toJson(),
       if (contextTokens != null) 'contextTokens': contextTokens,
+      if (roleFile != null) 'roleFile': roleFile,
     };
   }
 
@@ -155,6 +166,7 @@ class _TeamMemberViewImpl extends TeamMemberView {
     String? unit,
     List<String>? queue,
     int? contextTokens,
+    String? roleFile,
   }) : super._(
          name: name,
          chatId: chatId,
@@ -165,6 +177,7 @@ class _TeamMemberViewImpl extends TeamMemberView {
          unit: unit,
          queue: queue,
          contextTokens: contextTokens,
+         roleFile: roleFile,
        );
 
   /// Returns a shallow copy of this [TeamMemberView]
@@ -181,6 +194,7 @@ class _TeamMemberViewImpl extends TeamMemberView {
     Object? unit = _Undefined,
     List<String>? queue = const _is.$UndefinedList<String>(),
     Object? contextTokens = _Undefined,
+    Object? roleFile = _Undefined,
   }) {
     return TeamMemberView(
       name: name ?? this.name,
@@ -194,6 +208,7 @@ class _TeamMemberViewImpl extends TeamMemberView {
           ? this.queue?.map((e0) => e0).toList()
           : queue,
       contextTokens: contextTokens is int? ? contextTokens : this.contextTokens,
+      roleFile: roleFile is String? ? roleFile : this.roleFile,
     );
   }
 }

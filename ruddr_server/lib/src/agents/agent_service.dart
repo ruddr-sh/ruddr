@@ -7511,6 +7511,13 @@ final class AgentService {
     }
   }
 
+  /// [chat]'s role as its file holds it now, its project's own when it has
+  /// one, else yours, as its launch reads it: for its units' lane and
+  /// reviewer (agents-cli/p1 2) and `ruddr agent ls`. Null for no role, or
+  /// a server that keeps none. Throws as Roles.read does.
+  Future<RoleFile?> roleFileOf(Chat chat) =>
+      _roleFileOf(chat.role, chat.projectId);
+
   /// The role [name] as its file holds it now, project [projectId]'s own
   /// when it has one, else yours; null for no role, or a server that keeps
   /// none. Throws as Roles.read does.

@@ -40,6 +40,8 @@ class Role {
     this.connectorsOff,
     this.featuresOff,
     this.startsFresh,
+    this.lane,
+    this.reviewer,
   });
 
   /// The coordinator's name: the role a new chat starts in unless you choose
@@ -96,6 +98,14 @@ class Role {
   /// keeps the file's for a null.
   final StartsFresh? startsFresh;
 
+  /// The lane of the units its members build, and the member who reviews
+  /// them, as its file's `lane:` and `reviewer:` say (agents-cli/p1 2);
+  /// null for a key its file leaves out. The app shows neither: it carries
+  /// them as it reads them into what it writes, a duplicate included, and
+  /// the server keeps the file's for a null.
+  final String? lane;
+  final String? reviewer;
+
   /// Where it lives, yours when the server doesn't say.
   TemplatePlace get placed => place ?? TemplatePlace.yours;
 
@@ -131,6 +141,8 @@ class Role {
     connectorsOff: connectorsOff,
     featuresOff: featuresOff,
     startsFresh: startsFresh,
+    lane: lane,
+    reviewer: reviewer,
   );
 
   @override
@@ -147,7 +159,9 @@ class Role {
       listEquals(other.toolsOff, toolsOff) &&
       other.connectorsOff == connectorsOff &&
       listEquals(other.featuresOff, featuresOff) &&
-      other.startsFresh == startsFresh;
+      other.startsFresh == startsFresh &&
+      other.lane == lane &&
+      other.reviewer == reviewer;
 
   @override
   int get hashCode => Object.hash(
@@ -163,6 +177,8 @@ class Role {
     connectorsOff,
     Object.hashAll(featuresOff ?? const []),
     startsFresh,
+    lane,
+    reviewer,
   );
 
   @override

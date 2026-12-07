@@ -6,8 +6,9 @@ import 'package:test/test.dart';
 import 'support/cli_harness.dart';
 import 'support/help_goldens.dart';
 
-// `ruddr team report` (S357): its request and its printed lines, against a
-// fake server. All data is synthetic.
+// `ruddr team report` (S357), `ruddr team check` and the role files
+// `ruddr agent ls` names (agents-cli/p1 2): each command's request and its
+// printed lines, against a fake server. All data is synthetic.
 void main() {
   late CliHarness cli;
   final help = HelpGoldens();
@@ -81,6 +82,76 @@ void main() {
         "out": "",
         "err": help.command("team", "report"),
         "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given a coordinator's team, when team check is called, then its request carries the token and the server's lines are printed.",
+    () async {
+      final result = await cli.run(
+        ["team", "check"],
+        replies: [
+          "read team.yaml and 2 roles\n"
+              "server-implementer   standard · reviewed by server-reviewer   from its role",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "read team.yaml and 2 roles\n"
+            "server-implementer   standard · reviewed by server-reviewer   from its role\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/check",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member in a role read from its project's file and its coordinator in none, when agent ls is called, then the member's line names its role and that file.",
+    () async {
+      final result = await cli.run(
+        ["agent", "ls"],
+        replies: [
+          [
+            {
+              "__className__": "TeamMemberView",
+              "name": "server-implementer",
+              "chatId": 11,
+              "role": "implementer",
+              "roleFile": ".agents/roles/implementer.md",
+              "agentKind": "claude",
+              "state": "idle",
+            },
+            {
+              "__className__": "TeamMemberView",
+              "name": "coordinator",
+              "chatId": 5,
+              "agentKind": "claude",
+              "state": "idle",
+            },
+          ],
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "server-implementer implementer (.agents/roles/implementer.md) claude idle\n"
+            "coordinator - claude idle\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/list",
+            "body": {"token": "test-token"},
+          },
+        ],
       });
     },
   );

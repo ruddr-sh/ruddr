@@ -35,6 +35,8 @@ abstract class AgentRole
     this.connectorsOff,
     this.featuresOff,
     this.startsFresh,
+    this.lane,
+    this.reviewer,
   }) : replaced = replaced ?? false;
 
   factory AgentRole({
@@ -50,6 +52,8 @@ abstract class AgentRole
     bool? connectorsOff,
     List<String>? featuresOff,
     _iez4c1ug.StartsFresh? startsFresh,
+    String? lane,
+    String? reviewer,
   }) = _AgentRoleImpl;
 
   factory AgentRole.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -92,6 +96,8 @@ abstract class AgentRole
           : _iez4c1ug.StartsFresh.fromJson(
               (jsonSerialization['startsFresh'] as String),
             ),
+      lane: jsonSerialization['lane'] as String?,
+      reviewer: jsonSerialization['reviewer'] as String?,
     );
   }
 
@@ -144,6 +150,17 @@ abstract class AgentRole
   /// unknown, keeps its file's (Roles.write).
   _iez4c1ug.StartsFresh? startsFresh;
 
+  /// The lane of the units its members build, and the member who reviews
+  /// them, as its file's `lane:` and `reviewer:` say (agents-cli/p1 2;
+  /// SPEC §19, Units): a member's line in `team.yaml` overrides either.
+  /// Null for a key its file leaves out. The app shows neither yet, and
+  /// carries them as it reads them into what it writes, a duplicate's
+  /// included; a role written with one null keeps its file's
+  /// (Roles.write).
+  String? lane;
+
+  String? reviewer;
+
   /// Returns a shallow copy of this [AgentRole]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -160,6 +177,8 @@ abstract class AgentRole
     bool? connectorsOff,
     List<String>? featuresOff = const _is.$UndefinedList<String>(),
     _iez4c1ug.StartsFresh? startsFresh,
+    String? lane,
+    String? reviewer,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -177,6 +196,8 @@ abstract class AgentRole
       if (connectorsOff != null) 'connectorsOff': connectorsOff,
       if (featuresOff != null) 'featuresOff': featuresOff?.toJson(),
       if (startsFresh != null) 'startsFresh': startsFresh?.toJson(),
+      if (lane != null) 'lane': lane,
+      if (reviewer != null) 'reviewer': reviewer,
     };
   }
 
@@ -196,6 +217,8 @@ abstract class AgentRole
       if (connectorsOff != null) 'connectorsOff': connectorsOff,
       if (featuresOff != null) 'featuresOff': featuresOff?.toJson(),
       if (startsFresh != null) 'startsFresh': startsFresh?.toJson(),
+      if (lane != null) 'lane': lane,
+      if (reviewer != null) 'reviewer': reviewer,
     };
   }
 
@@ -221,6 +244,8 @@ class _AgentRoleImpl extends AgentRole {
     bool? connectorsOff,
     List<String>? featuresOff,
     _iez4c1ug.StartsFresh? startsFresh,
+    String? lane,
+    String? reviewer,
   }) : super._(
          name: name,
          agent: agent,
@@ -234,6 +259,8 @@ class _AgentRoleImpl extends AgentRole {
          connectorsOff: connectorsOff,
          featuresOff: featuresOff,
          startsFresh: startsFresh,
+         lane: lane,
+         reviewer: reviewer,
        );
 
   /// Returns a shallow copy of this [AgentRole]
@@ -253,6 +280,8 @@ class _AgentRoleImpl extends AgentRole {
     Object? connectorsOff = _Undefined,
     List<String>? featuresOff = const _is.$UndefinedList<String>(),
     Object? startsFresh = _Undefined,
+    Object? lane = _Undefined,
+    Object? reviewer = _Undefined,
   }) {
     return AgentRole(
       name: name ?? this.name,
@@ -277,6 +306,8 @@ class _AgentRoleImpl extends AgentRole {
       startsFresh: startsFresh is _iez4c1ug.StartsFresh?
           ? startsFresh
           : this.startsFresh,
+      lane: lane is String? ? lane : this.lane,
+      reviewer: reviewer is String? ? reviewer : this.reviewer,
     );
   }
 }

@@ -462,9 +462,10 @@ final class TeamService {
         ? null
         : agents.chat(coordinatorId);
     return [
-      if (coordinatorChat != null) _viewOf(coordinatorChat, coordinator),
+      if (coordinatorChat != null) await _viewOf(coordinatorChat, coordinator),
       for (final member in _newestByName(coordinatorId ?? caller.chat.id!))
-        if (member.id != caller.chat.id) _viewOf(member, member.memberName!),
+        if (member.id != caller.chat.id)
+          await _viewOf(member, member.memberName!),
     ];
   }
 
@@ -486,7 +487,7 @@ final class TeamService {
     }
     final chat = _memberNamed(caller.chat.id!, name);
     if (chat == null) throw _notFound(name);
-    final member = _viewOf(chat, name);
+    final member = await _viewOf(chat, name);
     final agent = agents.agentOf(chat.id!);
     if (agent == null ||
         !agent.live ||
@@ -1132,7 +1133,7 @@ final class TeamService {
   /// [chat]'s member as `ls` shows it: paused or ended as its record has
   /// it (S344, S169), or ended once hc says its terminal exited; else hc's
   /// word on it, starting before its first.
-  TeamMemberView _viewOf(Chat chat, String name) {
+  Future<TeamMemberView> _viewOf(Chat chat, String name) async {
     final agent = agents.agentOf(chat.id!);
     final record = agents.recordOf(chat.id!);
     final status = agent?.status;
@@ -1155,7 +1156,23 @@ final class TeamService {
       agentKind: chat.agentKind,
       state: state,
       message: state == 'ended' || state == 'paused' ? null : status?.message,
+      roleFile: await _roleFileShown(chat),
     );
+  }
+
+  /// [chat]'s role's file as `ruddr agent ls` names it (agents-cli/p1 2),
+  /// the one its launch reads; null with no role, or one whose file can't
+  /// be read, which is logged.
+  Future<String?> _roleFileShown(Chat chat) async {
+    try {
+      final role = (await agents.roleFileOf(chat))?.role;
+      return role == null
+          ? null
+          : Roles.shownPath(role.place ?? TemplatePlace.yours, role.name);
+    } on AgentException catch (error) {
+      _log('chat ${chat.id}\'s role file: ${error.message}');
+      return null;
+    }
   }
 
   static AgentException _invalid(String message) =>

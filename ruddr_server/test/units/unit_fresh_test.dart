@@ -386,7 +386,7 @@ void main() {
       );
 
       group(
-        'Given an implementer role that starts its agents fresh between units, its server-implementer resting after a turn, and that role\'s file\'s next read held,',
+        'Given an implementer role that starts its agents fresh between units, its server-implementer resting after a turn, and that role\'s file\'s read to start it fresh held,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -411,7 +411,11 @@ void main() {
               'reviewer',
               name: 'server-reviewer',
             );
-            read.arm('${world.chats.agents.roles!.directory}/implementer.md');
+            // S79's add reads it first, for its lane and reviewer.
+            read.arm(
+              '${world.chats.agents.roles!.directory}/implementer.md',
+              passing: 1,
+            );
           });
 
           group(
@@ -459,7 +463,7 @@ void main() {
       );
 
       group(
-        'Given an implementer role that starts its agents fresh between units, its server-implementer resting after a turn, and S79 added for it as your message "Finish the new task." went in and its agent worked, while that role\'s file was read,',
+        'Given an implementer role that starts its agents fresh between units, its server-implementer resting after a turn, and S79 added for it as your message "Finish the new task." went in and its agent worked, while that role\'s file was read to start it fresh,',
         () {
           late UnitWorld world;
           late Teammate implementer;
@@ -482,7 +486,11 @@ void main() {
               'reviewer',
               name: 'server-reviewer',
             );
-            read.arm('${world.chats.agents.roles!.directory}/implementer.md');
+            // S79's add reads it first, for its lane and reviewer.
+            read.arm(
+              '${world.chats.agents.roles!.directory}/implementer.md',
+              passing: 1,
+            );
             await _addedAsItWorks(
               world,
               read,
