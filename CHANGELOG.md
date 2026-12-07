@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.229.0
+<!-- at fda3c2f5 -->
+
+- fix: Gives an item's history a line only when something changed: its own words written again, or a unit's step that leaves its unit where it stood, add none and leave the item read, and the repeats items hold already read as none. <!-- 20261204122007-S331.md -->
+- feat: Shows each file's language mark before its name in Code's tree, the path bar and Go to: Dart's diamond and YAML's square. <!-- 20261207160524-A243.md -->
+
 ## 0.228.0
 <!-- at 359d16af -->
 
