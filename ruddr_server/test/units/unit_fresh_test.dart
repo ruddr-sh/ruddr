@@ -8,6 +8,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../roles/support/held_role_read.dart';
 import '../team/support/team_support.dart';
+import '../transcripts/support/fixtures.dart' show fixtureLines;
 import 'support/unit_world.dart';
 
 /// Starting fresh between units (S125; agents.md, Starts fresh): a member
@@ -179,6 +180,110 @@ void main() {
               setUpAll(() async {
                 await world.restartServer(
                   whileDown: () => world.taskEnds(reviewer, 'review-test'),
+                );
+                fresh = await _freshOf(world, reviewer);
+                await world.watchWith(fresh, 'unit S79 to review');
+              });
+
+              test('then S79\'s line goes into the fresh session alone.', () {
+                expect(world.typedInto(fresh), [
+                  '<ruddr-watch>\n'
+                      'unit S79 to review, round 1, from server-implementer · '
+                      'ruddr unit next\n'
+                      '</ruddr-watch>',
+                ]);
+              });
+
+              test(
+                'then the reviewer\'s earlier session is typed nothing more.',
+                () {
+                  expect(
+                    world.typedInto(reviewer).skip(1).toList(),
+                    <String>[],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a reviewer role on Codex that starts its agents fresh between units, its server-reviewer resting after a turn whose first cell ran `sleep 20; echo finished` to its end, its summary naming that command\'s ended session again, '
+        'and whose second cell left `sleep 30; echo finished > done.txt` running (the Codex kit\'s cell_completed.jsonl and cell_left_running.jsonl), '
+        'and S79\'s done come from its server-implementer while that ran, its review waiting for the reviewer\'s fresh start (S360: chat 9\'s hold),',
+        () {
+          late UnitWorld world;
+          late Teammate reviewer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              codex: {'reviewer'},
+            );
+            await _startsFreshIn(world, 'reviewer', 'between-units');
+            final coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            final completed = fixtureLines('codex/cell_completed.jsonl');
+            final leftRunning = fixtureLines('codex/cell_left_running.jsonl');
+            await world.recordedLines(reviewer, [
+              for (final line in [18, 20, 26, 28, 32, 34, 38, 40, 41])
+                completed[line - 1],
+              for (final line in [16, 18, 24, 26]) leftRunning[line - 1],
+            ]);
+            await world.endTurn(reviewer);
+            await until(
+              () =>
+                  world.chats.agents
+                      .recordOf(reviewer.chatId)
+                      ?.liveTerminal
+                      ?.tasks
+                      .isNotEmpty ??
+                  false,
+              what: 'the reviewer\'s record to hold its command',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+            await world.watchWith(implementer, 'unit S79 is yours');
+            _comesUpIdle(world);
+            await world.units.done(
+              implementer.token,
+              'S79',
+              await world.patchAdding(coordinator, 'from S79'),
+              '',
+            );
+            await until(
+              () => world.logLines.contains(
+                'chat ${reviewer.chatId} didn\'t rest to start fresh: its '
+                'unit waits for its next rest',
+              ),
+              what: 'S79\'s review to wait for the fresh start',
+            );
+          });
+
+          group(
+            'when that command\'s record lands while the server is down, and the server starts again,',
+            () {
+              late Teammate fresh;
+
+              setUpAll(() async {
+                await world.restartServer(
+                  whileDown: () => world.recordedLines(reviewer, [
+                    fixtureLines('codex/cell_left_running.jsonl')[32],
+                  ]),
                 );
                 fresh = await _freshOf(world, reviewer);
                 await world.watchWith(fresh, 'unit S79 to review');
@@ -646,15 +751,20 @@ void main() {
   );
 }
 
-/// Writes [role]'s file in [world]'s roles, on Claude, its body as
-/// UnitWorld writes it, its `starts-fresh:` [startsFresh].
+/// Writes [role]'s file in [world]'s roles, on the agent and with the body
+/// UnitWorld wrote it, its `starts-fresh:` [startsFresh].
 Future<void> _startsFreshIn(
   UnitWorld world,
   String role,
   String startsFresh,
 ) async {
-  await File('${world.chats.agents.roles!.directory}/$role.md').writeAsString(
-    '---\nagent: claude\nstarts-fresh: $startsFresh\n---\nYou are the $role.\n',
+  final file = File('${world.chats.agents.roles!.directory}/$role.md');
+  final agent = RegExp(
+    r'^agent: (\w+)$',
+    multiLine: true,
+  ).firstMatch(await file.readAsString())![1];
+  await file.writeAsString(
+    '---\nagent: $agent\nstarts-fresh: $startsFresh\n---\nYou are the $role.\n',
   );
 }
 

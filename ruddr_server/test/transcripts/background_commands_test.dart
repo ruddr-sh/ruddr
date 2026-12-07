@@ -12,7 +12,11 @@ import 'support/fixtures.dart';
 /// rollout tells them (S58's probes on Codex 0.167, fixtures/README.md): its
 /// exec call's output names the session the command runs on in, and the
 /// command ends with its CommandExecution, whose `process_id` is that
-/// session. A call whose output names none, and a poll, never count.
+/// session. A call whose output names none, and a poll, never count. In
+/// Codex 0.169's code mode (S360's probes), a cell still running past its
+/// yield is waited on with `wait`, a poll of it whose output is its exec
+/// call's; and a session named after its record, as a script's summary
+/// names it, stays ended.
 void main() {
   const rollout = 'codex/background_commands.jsonl';
 
@@ -334,6 +338,114 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  // S360's probes of Codex's code mode: a cell whose `exec` script ran on
+  // past its yield, and each `wait` on it. The first, cell_completed.jsonl:
+  // its exec call (line 18), its output naming session 93456 (20), three
+  // waits (26, 32, 38), the command's CommandExecution (40) and the third
+  // wait's output, `Script completed`, its summary naming session 93456
+  // again (41). The second, cell_left_running.jsonl: its exec call (16),
+  // its output naming session 56060 (18), one wait (24) and its output
+  // naming it (26), the turn's end (32), and the command's
+  // CommandExecution, after it (33).
+  const completed = 'codex/cell_completed.jsonl';
+  const leftRunning = 'codex/cell_left_running.jsonl';
+  const sleep20 = 'sleep 20; echo finished';
+  const sleep30 = 'sleep 30; echo finished > done.txt';
+  const cellCall = 'call_574c5c9a753b4a43a0205bf0add2bf62';
+
+  test(
+    'Given S360\'s probe, whose cell started `sleep 20; echo finished` in session 93456 and ran on past its yield, waited on three times, the command\'s CommandExecution landing before the third wait\'s output, `Script completed`, whose summary names session 93456 again (codex/cell_completed.jsonl), '
+    'when its commands are read, '
+    'then none runs.',
+    () async {
+      final (reader, _) = await rolloutOf(fixtureLines(completed));
+
+      expect(await reader.running(), isEmpty);
+    },
+  );
+
+  test(
+    'Given S360\'s probe whole (codex/cell_completed.jsonl), then an exec call of `sleep 20; echo finished` made at 20:30, after session 93456 ended, whose output names session 93456 anew (lines 18 and 20 so written), '
+    'when its commands are read, '
+    'then `sleep 20; echo finished` runs since 20:30: an id an ended session had names the command a later call started.',
+    () async {
+      final probe = fixtureLines(completed);
+      final (reader, _) = await rolloutOf([
+        ...probe,
+        swapped(probe[17], {
+          cellCall: 'call_later',
+          '2026-12-06T20:18:42.138Z': '2026-12-06T20:30:00.000Z',
+        }),
+        swapped(probe[19], {
+          cellCall: 'call_later',
+          '2026-12-06T20:18:48.702Z': '2026-12-06T20:30:05.000Z',
+        }),
+      ]);
+
+      expect(await reader.running(), [
+        (command: sleep20, since: DateTime.parse('2026-12-06T20:30:00.000Z')),
+      ]);
+    },
+  );
+
+  group(
+    'Given S360\'s second probe to its turn\'s end, whose cell started `sleep 30; echo finished > done.txt` in session 56060 and still ran at its one wait (codex/cell_left_running.jsonl, lines 1 to 32),',
+    () {
+      late CodexCommands reader;
+      late String path;
+
+      setUp(() async {
+        (reader, path) = await rolloutOf(
+          fixtureLines(leftRunning).sublist(0, 32),
+        );
+      });
+
+      test(
+        'when its commands are read, '
+        'then `sleep 30; echo finished > done.txt` runs since its exec call.',
+        () async {
+          final running = await reader.running();
+
+          expect(running, [
+            (
+              command: sleep30,
+              since: DateTime.parse('2026-12-06T20:20:50.841Z'),
+            ),
+          ]);
+        },
+      );
+
+      test(
+        'when the command\'s CommandExecution comes, after its turn\'s end (line 33), '
+        'then none runs.',
+        () async {
+          await reader.running();
+          await appendLines(path, fixtureLines(leftRunning).sublist(32));
+
+          expect(await reader.running(), isEmpty);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given S360\'s second probe to its turn\'s end, its exec call\'s output naming no session (line 18 without session 56060), so that its wait\'s output names it first (line 26), '
+    'when its commands are read, '
+    'then `sleep 30; echo finished > done.txt` runs since its exec call: a wait\'s output is its cell\'s call\'s.',
+    () async {
+      final probe = fixtureLines(leftRunning).sublist(0, 32);
+      final (reader, _) = await rolloutOf([
+        ...probe.sublist(0, 17),
+        swapped(probe[17], {r'\"session_id\":56060,': ''}),
+        ...probe.sublist(18),
+      ]);
+
+      expect(await reader.running(), [
+        (command: sleep30, since: DateTime.parse('2026-12-06T20:20:50.841Z')),
+      ]);
     },
   );
 }

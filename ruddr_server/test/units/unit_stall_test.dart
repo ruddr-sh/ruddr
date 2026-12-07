@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../chats/support/resume_world.dart' show claudeApiError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show HeldGit;
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/unit_world.dart';
@@ -29,7 +30,8 @@ void main() {
       final stallTeam = quietTeam.replaceFirst('stall: never', 'stall: 40m');
 
       /// Starts a world on [team] whose units' clock is [now] and whose
-      /// timers are [timers], with a coordinator and its members
+      /// timers are [timers], its reviews' worktrees made by [reviewGit]
+      /// when given, as a HeldGit's, with a coordinator and its members
       /// implementer, named [member], and reviewer, named server-reviewer,
       /// all resting; returns the world, the coordinator, the implementer
       /// and the reviewer (mechanics only).
@@ -38,6 +40,7 @@ void main() {
         required DateTime Function() now,
         required HeldTimers timers,
         required String member,
+        HeldGit? reviewGit,
       }) async {
         final world = await UnitWorld.start(
           sessionBuilder,
@@ -45,7 +48,11 @@ void main() {
           gather: gather,
           now: now,
           timers: timers,
+          reviewGit: reviewGit?.git ?? 'git',
+          reviewGitEnvironment: reviewGit?.environment ?? const {},
         );
+        // Its hand lets go before the units close, which wait for it.
+        if (reviewGit != null) addTearDown(reviewGit.release);
         final coordinator = await world.coordinator();
         final implementer = await world.member(
           coordinator,
@@ -852,6 +859,154 @@ projects:
                 ]);
               },
             );
+          });
+        },
+      );
+
+      /// A world whose stall is 40 minutes, its units' clock [now] and its
+      /// timers [timers], whose S79 its server-implementer handed in, the
+      /// git making S79's review worktree held by [git] as its
+      /// server-reviewer comes to rest; returns the world, the coordinator
+      /// and the reviewer (mechanics only).
+      Future<(UnitWorld, Teammate, Teammate)> reviewHeld({
+        required DateTime Function() now,
+        required HeldTimers timers,
+        required HeldGit git,
+      }) async {
+        final (world, coordinator, implementer, reviewer) = await teamOf(
+          team: stallTeam,
+          now: now,
+          timers: timers,
+          member: 'server-implementer',
+          reviewGit: git,
+        );
+        await handed(
+          world,
+          coordinator,
+          implementer,
+          unit: 'S79',
+          member: 'server-implementer',
+        );
+        // The reviewer works on a message till S79 is done, so its review
+        // waits for its rest, after done's own check of the patch.
+        await world.chats.team.send(
+          coordinator.token,
+          'server-reviewer',
+          'Look at S78 first',
+        );
+        await until(
+          () => world.typedInto(reviewer).contains('Look at S78 first'),
+        );
+        await world.units.done(
+          implementer.token,
+          'S79',
+          await world.patchAdding(coordinator, 'from S79'),
+          '',
+        );
+        // Its worktree is added at the coordinator's HEAD, git's last word.
+        await git.holdLast(
+          await world.git(world.repositoryOf(coordinator), [
+            'rev-parse',
+            'HEAD',
+          ]),
+        );
+        await rested(world, reviewer);
+        await until(() => git.held, what: 'S79\'s review worktree held');
+        return (world, coordinator, reviewer);
+      }
+
+      group(
+        'Given settings whose stall is 40 minutes, the units\' clock and timers held by the test, and S79 handed in by its server-implementer while its server-reviewer works on the coordinator\'s message "Look at S78 first", which it then rests from, the git making S79\'s review worktree held, so S79 isn\'t handed to the reviewer,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late HeldTimers timers;
+          late DateTime clock;
+
+          setUpAll(() async {
+            clock = wholeNow();
+            timers = HeldTimers();
+            (world, coordinator, _) = await reviewHeld(
+              now: () => clock,
+              timers: timers,
+              git: await HeldGit.make(),
+            );
+          });
+
+          group('when its stall passes with no step,', () {
+            late List<String> stalls;
+
+            setUpAll(() async {
+              stalls = await stallsAfter(
+                world,
+                timers,
+                coordinator,
+                'S79',
+                (by) => clock = clock.add(by),
+              );
+            });
+
+            test(
+              'then the coordinator is woken with the stall, which says its reviewer has rested 40m and wasn\'t handed it, and how to look at the reviewer.',
+              () {
+                expect(stalls, [
+                  'unit S79 stalls: server-reviewer has rested 40m and '
+                      'wasn\'t handed it · ruddr agent peek server-reviewer',
+                ]);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given settings whose stall is 40 minutes, the units\' clock and timers held by the test, S79 handed in by its server-implementer while its server-reviewer works on the coordinator\'s message "Look at S78 first", which it then rests from, the git making S79\'s review worktree held, '
+        'and S79\'s stall told, 40 minutes on,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate reviewer;
+          late HeldGit git;
+
+          setUpAll(() async {
+            var clock = wholeNow();
+            final timers = HeldTimers();
+            git = await HeldGit.make();
+            (world, coordinator, reviewer) = await reviewHeld(
+              now: () => clock,
+              timers: timers,
+              git: git,
+            );
+            await stallsAfter(
+              world,
+              timers,
+              coordinator,
+              'S79',
+              (by) => clock = clock.add(by),
+            );
+          });
+
+          group('when its git lets go,', () {
+            late List<String> line;
+
+            setUpAll(() async {
+              await git.release();
+              line = await world.watchWith(reviewer, 'unit S79 to review');
+            });
+
+            test('then S79\'s review line goes to the reviewer.', () {
+              expect(line, [
+                'unit S79 to review, round 1, from server-implementer · '
+                    'ruddr unit next',
+              ]);
+            });
+
+            test('then S79 stands stalled no more: its hand ended it.', () {
+              expect(
+                world.units.unitNamed(coordinator.chatId, 'S79').stalledAt,
+                isNull,
+              );
+            });
           });
         },
       );

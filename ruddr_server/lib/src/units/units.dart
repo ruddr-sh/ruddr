@@ -240,6 +240,11 @@ final class Units implements OwedLines, TeamUnits {
   /// stall.
   final _waiting = <int>{};
 
+  /// Since when each member chat has had no unit in hand with its next one
+  /// to hand, as last seen: the stall of a unit waiting for its hand counts
+  /// from then at the earliest (S360).
+  final _freeSince = <int, DateTime>{};
+
   Timer? _stallTimer;
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _writes = Serial();
@@ -5332,6 +5337,9 @@ final class Units implements OwedLines, TeamUnits {
           status: started ? UnitStatus.working : current.status,
           startedAt: started ? at : current.startedAt,
           handedAt: at,
+          // Its hand ends its wait for it, and the stall that told of it
+          // (S360).
+          stalledAt: null,
         ),
         steps: [if (started) _stepOf(UnitStepKind.started, current.member)],
         lines: [
@@ -5491,7 +5499,11 @@ final class Units implements OwedLines, TeamUnits {
   /// recorded, for the settings' stall (S297): a wake it asked, until its
   /// line went in, its agent's open interruption, or its question or block
   /// on the unit, while it waits on its coordinator. Once a wait ends, the
-  /// stall counts from then.
+  /// stall counts from then. A unit waiting for its hand, the next to hand
+  /// to a member with none in hand, stalls as one in it does, from the
+  /// latest of its member's rest, its hand coming free and its own last
+  /// step; one in it counts from its hand at the earliest, as one whose
+  /// hand came late (S360).
   void _armStall() {
     _stallTimer?.cancel();
     _stallTimer = null;
@@ -5502,16 +5514,19 @@ final class Units implements OwedLines, TeamUnits {
     DateTime? soonest;
     final looked = <int>{};
     for (final unit in _units.values) {
-      if (unit.handedAt == null ||
-          unit.stalledAt != null ||
-          _asking.contains(unit.id)) {
+      final handed = unit.handedAt != null;
+      if (!handed && !_inQueue(unit)) continue;
+      final holder = _holderOf(unit) ?? '';
+      final holderId = _chatNamed(unit.coordinatorChatId, holder)?.id;
+      if (holderId == null) continue;
+      if (handed) {
+        _freeSince.remove(holderId);
+      } else if (_nextFor(unit, holder)) {
+        _freeSince.putIfAbsent(holderId, () => now);
+      } else {
         continue;
       }
-      final holderId = _chatNamed(
-        unit.coordinatorChatId,
-        _holderOf(unit) ?? '',
-      )?.id;
-      if (holderId == null) continue;
+      if (unit.stalledAt != null || _asking.contains(unit.id)) continue;
       if (looked.add(holderId)) {
         if (_waitsOn(holderId)) {
           _waiting.add(holderId);
@@ -5522,7 +5537,11 @@ final class Units implements OwedLines, TeamUnits {
       }
       final since = _restingSince[holderId];
       if (since == null || _waiting.contains(holderId)) continue;
-      final from = since.isAfter(unit.steppedAt) ? since : unit.steppedAt;
+      final from = [
+        since,
+        unit.steppedAt,
+        if (handed) unit.handedAt! else ?_freeSince[holderId],
+      ].reduce((a, b) => a.isAfter(b) ? a : b);
       final due = from.add(stall);
       if (!due.isAfter(now)) {
         unawaited(_stalled(unit, stall));
@@ -5534,6 +5553,22 @@ final class Units implements OwedLines, TeamUnits {
       _stallTimer = _timer(soonest.difference(now), _armStall);
     }
   }
+
+  /// Whether [unit], not handed, stands in its holder's queue: one that
+  /// may be its next to hand ([_nextToHand]).
+  static bool _inQueue(TeamUnit unit) => switch (unit.status) {
+    UnitStatus.queued ||
+    UnitStatus.working ||
+    UnitStatus.fixing ||
+    UnitStatus.review => true,
+    _ => false,
+  };
+
+  /// Whether [unit], not handed, waits for its hand: [holder] has none in
+  /// hand, and [unit] is its next to hand (S360).
+  bool _nextFor(TeamUnit unit, String holder) =>
+      _inHandOf(unit.coordinatorChatId, holder) == null &&
+      _nextToHand(unit.coordinatorChatId, holder)?.id == unit.id;
 
   /// A wake was asked, dropped or told (S297; [Wakes]): what a member's
   /// stall waits on moved, so the next stall is timed again, from now for
@@ -5607,33 +5642,35 @@ final class Units implements OwedLines, TeamUnits {
 
   Future<void> _stalled(TeamUnit unit, Duration stall) => _locked(() async {
     final current = _units[unit.id];
-    if (current == null ||
-        current.stalledAt != null ||
-        current.handedAt == null) {
-      return;
-    }
-    final holder = _chatNamed(
-      current.coordinatorChatId,
-      _holderOf(current) ?? '',
-    );
+    if (current == null || current.stalledAt != null) return;
+    final name = _holderOf(current) ?? '';
+    // In its hand, or still the next to hand to it, its hand free.
+    final handed = current.handedAt != null;
+    if (!handed && !_nextFor(current, name)) return;
+    final holder = _chatNamed(current.coordinatorChatId, name);
     // It still rests, and waits on nothing it recorded.
     if (holder == null ||
         !_restingSince.containsKey(holder.id) ||
         _waitsOn(holder.id!)) {
       return;
     }
-    final last = await _lastWaitOf(current, holder.id!);
+    final String line;
+    if (handed) {
+      final last = await _lastWaitOf(current, holder.id!);
+      line =
+          'unit ${current.name} stalls: $name rests with no step for '
+          '${_durationOf(stall)}, waiting on nothing it recorded · '
+          '${last == null ? 'it recorded no wait for ${current.name}' : 'it last waited on $last'}';
+    } else {
+      line =
+          'unit ${current.name} stalls: $name has rested '
+          '${_durationOf(stall)} and wasn\'t handed it · ruddr agent peek '
+          '$name';
+    }
     await _write(
       current.copyWith(stalledAt: _now().toUtc()),
       steps: [_stepOf(UnitStepKind.stalled, 'ruddr')],
-      lines: [
-        _wakeOf(
-          current,
-          'unit ${current.name} stalls: ${_holderOf(current)} rests with no '
-          'step for ${_durationOf(stall)}, waiting on nothing it recorded · '
-          '${last == null ? 'it recorded no wait for ${current.name}' : 'it last waited on $last'}',
-        ),
-      ],
+      lines: [_wakeOf(current, line)],
     );
   });
 
@@ -6642,6 +6679,7 @@ final class Units implements OwedLines, TeamUnits {
         _gathers.remove(chatId)?.cancel();
         _restingSince.remove(chatId);
         _waiting.remove(chatId);
+        _freeSince.remove(chatId);
         _handing.remove(chatId);
         _again.remove(chatId);
         _woken.remove(chatId);

@@ -86,11 +86,13 @@ Marks _marksOf(ChatItem item) => (
 /// live; and through its newest page, whose lines one machine reads, the
 /// record of the commands left running read whole and asked by the ids
 /// they hold ([namedFromPage]). Then the calls the live tail leaves in the
-/// run, and those the rollout's newest page draws, each with its marks,
-/// oldest first, as an app from before reads them.
+/// run, those the restarted tail leaves in the run the newest page of
+/// [given] drew as it started, and those the rollout's newest page draws,
+/// each with its marks, oldest first, as an app from before reads them.
 typedef Ways = ({
   ({Named? live, Named? readBack, Named? restart, Named? page}) named,
   List<Marks> liveRun,
+  List<Marks> restartRun,
   List<Marks> page,
 });
 
@@ -119,6 +121,17 @@ Future<Ways> waysOf(
     return tail;
   }
 
+  // The newest page of the rollout at [path], with its record of the
+  // commands left running read whole, as a server reads a page.
+  Future<(TranscriptPage, CommandLedger?)> newestPageOf(String path) async {
+    final ledger = await CodexCommands(path).ledger();
+    final page = await TranscriptPager(adapter: adapter).page(
+      [TranscriptFile(key: 'codex', path: path)],
+      ledgerOf: (read) async => read == path ? ledger : null,
+    );
+    return (page, ledger);
+  }
+
   // Live: from the rollout's start, as it's written.
   final livePath = '${folder.path}/live.jsonl';
   await File(livePath).writeAsString('');
@@ -139,9 +152,11 @@ Future<Ways> waysOf(
   await back.ready;
 
   // Across a restart: the next server starts at the end of what the last
-  // one read, with a record of its own read anew.
+  // one read, with a record of its own read anew, its app holding the
+  // newest page of what that one read.
   final restartPath = '${folder.path}/restart.jsonl';
   await writeLines(restartPath, given);
+  final (reopened, _) = await newestPageOf(restartPath);
   final after = tailOn(restartPath);
   final told = tailEventsOf(after);
   await after.ready;
@@ -156,11 +171,7 @@ Future<Ways> waysOf(
 
   // The page: the newest, with the rollout's record of the commands left
   // running read whole.
-  final ledger = await CodexCommands(backPath).ledger();
-  final page = await TranscriptPager(adapter: adapter).page(
-    [TranscriptFile(key: 'codex', path: backPath)],
-    ledgerOf: (path) async => path == backPath ? ledger : null,
-  );
+  final (page, ledger) = await newestPageOf(backPath);
   final fromPage = await namedFromPage(
     backPath,
     from: page.before?.offset ?? 0,
@@ -168,13 +179,18 @@ Future<Ways> waysOf(
     threadIdOf: threadIdOf,
   );
 
-  final run = <String, ChatItem>{};
-  for (final event in events.whereType<TailItems>()) {
-    for (final item in [...event.items, ...event.ended]) {
-      run[item.id] = item;
+  // The run an app holds: [drawn], then what the tail told, in order.
+  Iterable<ChatItem> runOf(List<ChatItem> drawn, List<TailEvent> told) {
+    final run = {for (final item in drawn) item.id: item};
+    for (final event in told.whereType<TailItems>()) {
+      for (final item in [...event.items, ...event.ended]) {
+        run[item.id] = item;
+      }
+      event.removedIds.forEach(run.remove);
     }
-    event.removedIds.forEach(run.remove);
+    return run.values;
   }
+
   bool isCall(ChatItem item) => item.kind == ChatItemKind.toolCall;
   return (
     named: (
@@ -184,7 +200,11 @@ Future<Ways> waysOf(
       page: fromPage,
     ),
     liveRun: [
-      for (final item in run.values)
+      for (final item in runOf(const [], events))
+        if (isCall(item)) _marksOf(item),
+    ],
+    restartRun: [
+      for (final item in runOf(reopened.items, told))
         if (isCall(item)) _marksOf(item),
     ],
     page: [

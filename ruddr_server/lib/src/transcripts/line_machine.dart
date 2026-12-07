@@ -40,7 +40,12 @@ bool isStep(ChatItem item) =>
 /// that started it, the session its output named, each poll of it, and its
 /// record once it ends.
 final class _Command {
-  _Command({required this.call, required this.command, required this.since});
+  _Command({
+    required this.call,
+    required this.command,
+    required this.since,
+    required this.callAt,
+  });
 
   /// The id of the call that started it.
   final String call;
@@ -51,6 +56,13 @@ final class _Command {
 
   /// When its call was made.
   final DateTime since;
+
+  /// Where its call's line starts: a session whose record lands after it
+  /// is one its call ran, ended, whatever names it after (S360).
+  final int callAt;
+
+  /// The session it runs on, once an output of its call named it.
+  String? session;
 
   /// The id of its record, once it ended, and where that record's line
   /// starts.
@@ -63,7 +75,30 @@ final class _Command {
 
   /// Whether its record landed late, no step of its agent's.
   var late = false;
+
+  /// Another command its call started, on a session of its own, as a
+  /// cell's script may start a second.
+  _Command another() =>
+      _Command(call: call, command: command, since: since, callAt: callAt);
 }
+
+/// A call that left something running past its output, as its ledger
+/// links it (S360): each command its outputs named, and its own script,
+/// run on as a cell. It stands, ended, until all of them ended.
+final class _Call {
+  /// The commands its outputs named, oldest first.
+  final commands = <_Command>[];
+
+  /// Whether its own script ran on as a cell past its output, and where
+  /// the line that said that script ended starts, null while it runs.
+  var ranOn = false;
+  int? scriptEndedAt;
+}
+
+/// Whose output a script's is (S360): [command]'s own call's, whose
+/// outputs may name the commands it left running, or, when it [polls],
+/// a poll's of [command], whose outputs name that command alone.
+typedef _Script = ({_Command command, bool polls});
 
 /// The one record of the commands an agent left running past their calls
 /// (S336; chat.md, *One machine decides it*, 2), as Codex's `exec` leaves a
@@ -82,28 +117,55 @@ final class _Command {
 /// call's output, or since its latest poll of it. A poll is a step, which
 /// passes every other command, and after which its own command's record
 /// stands for it. Plain data, so a reader apart can read on with a copy.
+///
+/// Codex's code mode runs each `exec` script as a cell (S360): one still
+/// running past its yield says so in its call's output, and each `wait` on
+/// it polls it, no call of its own, its output its exec call's, until one
+/// says its script ended. A session any of a cell's outputs names is that
+/// call's command, left running until its record lands. A record ends its
+/// session for every call made before it: a call's output that names it
+/// after, as a script's summary does, names a command that ended; only a
+/// call made after it may name that session anew. A poll's script runs as
+/// a cell as well: each `wait` on it polls the command it polls, and its
+/// outputs name no command of their own. A cell itself is no command, and
+/// never runs as one; but the call whose own script it runs stands, ended,
+/// while it runs, as one that left a command running does, until a wait's
+/// output says its script ended.
 final class CommandLedger {
   /// Past the start of the last line it took: a line that starts before
   /// it was taken already.
   var readTo = 0;
 
-  /// The calls whose output hasn't come, by id, the newest [_keptCalls].
-  final _pending = <String, _Command>{};
+  /// The calls whose output hasn't come, by id, the newest [_keptCalls],
+  /// each with the command its output is of, whether it polls that command
+  /// ([_Script]), and the cell it waits on, a `wait`'s, which ends with its
+  /// output unless that says it runs on (S360).
+  final _pending = <String, ({_Script script, String? cell})>{};
   static const _keptCalls = 64;
 
   /// The commands running, by the session their call's output named,
   /// oldest first.
   final _open = <String, _Command>{};
 
-  /// Each command, by its call's id, its record's and each poll's.
-  final _byCall = <String, _Command>{};
+  /// Each call that left something running, by its id (S360); each
+  /// command, by its record's id and each poll's.
+  final _byCall = <String, _Call>{};
   final _byRecord = <String, _Command>{};
   final _byPoll = <String, _Command>{};
 
-  /// The sessions whose record came before any call's output named them,
-  /// as a command a call waited on, the newest [_keptEnds].
-  final _endedFirst = <String>{};
+  /// The cells running past their yield, each by its id, with the script
+  /// it runs, the newest [_keptCalls] (S360).
+  final _cells = <String, _Script>{};
+
+  /// The sessions whose record landed, each with where that record's line
+  /// starts, the newest [_keptEnds]: a call made before it names a command
+  /// that ended (S360).
+  final _ended = <String, int>{};
   static const _keptEnds = 1024;
+
+  /// The call whose own script each wait's output said ended, by that
+  /// wait's call id, the newest [_keptEnds] (S360).
+  final _scriptEnds = <String, String>{};
 
   /// Takes [entry], the line that starts at offset [at], unless it took
   /// that line already.
@@ -112,12 +174,29 @@ final class CommandLedger {
     readTo = at + 1;
     switch (entry) {
       // A poll: a step that names the command it waits on, after which
-      // that command's record stands for it.
+      // that command's record stands for it. Its script may run on as a
+      // cell, whose waits poll that command too (S360).
       case ItemEntry(:final item, pollsSession: final session?):
         final polled = _open[session];
-        if (polled != null) _byPoll[item.id] = polled;
+        if (polled != null) {
+          _byPoll[item.id] = polled;
+          _pend(item.toolCallId ?? item.id, (command: polled, polls: true));
+        }
         for (final command in _open.values) {
           command.passed = !identical(command, polled);
+        }
+        return;
+      // A cell's poll, a `wait`: a step that names its script's command,
+      // after which the record of each command that script left running,
+      // or polls, stands for it; its output is that script's (S360).
+      case ItemEntry(:final item, pollsCell: final cell?):
+        final ran = _cells[cell];
+        if (ran != null) {
+          _byPoll[item.id] = ran.command;
+          _pend(item.toolCallId ?? item.id, ran, cell: cell);
+        }
+        for (final command in _open.values) {
+          command.passed = !_polls(ran, command);
         }
         return;
       // A command's record, which ends it, the call that left it running
@@ -127,13 +206,11 @@ final class CommandLedger {
       // that names no command is once its own command's record lands
       // (chat.md, *One machine decides it*, 5).
       case ItemEntry(:final item, endsSession: final session?):
-        final command = _open.remove(session);
-        if (command == null) {
-          _endedFirst.add(session);
-          if (_endedFirst.length > _keptEnds) {
-            _endedFirst.remove(_endedFirst.first);
-          }
-        } else {
+        _ended
+          ..remove(session)
+          ..[session] = at;
+        if (_ended.length > _keptEnds) _ended.remove(_ended.keys.first);
+        if (_open.remove(session) case final command?) {
           command
             ..record = item.id
             ..recordAt = at
@@ -143,18 +220,42 @@ final class CommandLedger {
       // A call made, whose output may name a command it leaves running.
       case ItemEntry(:final item, transient: true) when RunningCalls.runs(item):
         final id = item.toolCallId ?? item.id;
-        _pending[id] = _Command(
-          call: id,
-          command: item.noStep == true ? null : item.toolSummary,
-          since: item.at,
-        );
-        if (_pending.length > _keptCalls) _pending.remove(_pending.keys.first);
-      case CallEnded(:final callId, :final session):
-        final command = _pending.remove(callId);
-        if (command == null || session == null) return;
-        if (_endedFirst.remove(session) || _open.containsKey(session)) return;
-        _open[session] = command;
-        _byCall[callId] = command;
+        _pend(id, (
+          command: _Command(
+            call: id,
+            command: item.noStep == true ? null : item.toolSummary,
+            since: item.at,
+            callAt: at,
+          ),
+          polls: false,
+        ));
+      case CallEnded(:final callId, :final session, :final cell):
+        final output = _pending.remove(callId);
+        if (output == null) return;
+        final (:script, cell: waited) = output;
+        _ranAs(script, cell, waited: waited);
+        final (:command, :polls) = script;
+        // A poll's names the command it polls alone.
+        if (polls) return;
+        // Its call's own script runs on, or ended with this wait's output.
+        if (waited == null && cell != null) {
+          _callOf(command).ranOn = true;
+        } else if (waited != null && cell == null) {
+          _callOf(command).scriptEndedAt = at;
+          _scriptEnds
+            ..remove(callId)
+            ..[callId] = command.call;
+          if (_scriptEnds.length > _keptEnds) {
+            _scriptEnds.remove(_scriptEnds.keys.first);
+          }
+        }
+        if (session == null || _open.containsKey(session)) return;
+        // Its record landed after the call: one it ran, that ended.
+        if ((_ended[session] ?? -1) > command.callAt) return;
+        final opened = command.session == null ? command : command.another();
+        opened.session = session;
+        _open[session] = opened;
+        _callOf(opened).commands.add(opened);
         return;
       default:
     }
@@ -164,6 +265,43 @@ final class CommandLedger {
       }
     }
   }
+
+  /// The call that started [command], as it links it.
+  _Call _callOf(_Command command) =>
+      _byCall.putIfAbsent(command.call, _Call.new);
+
+  /// Waits for call [id]'s output, [script]'s, a wait's on [cell],
+  /// keeping the newest [_keptCalls].
+  void _pend(String id, _Script script, {String? cell}) {
+    _pending
+      ..remove(id)
+      ..[id] = (script: script, cell: cell);
+    if (_pending.length > _keptCalls) _pending.remove(_pending.keys.first);
+  }
+
+  /// [script] runs on as [cell], as its output said; the cell its wait
+  /// [waited] on, unless that one, ended (S360).
+  void _ranAs(_Script script, String? cell, {String? waited}) {
+    if (waited != null && waited != cell) {
+      if (identical(_cells[waited]?.command, script.command)) {
+        _cells.remove(waited);
+      }
+    }
+    if (cell == null) return;
+    _cells
+      ..remove(cell)
+      ..[cell] = script;
+    if (_cells.length > _keptCalls) _cells.remove(_cells.keys.first);
+  }
+
+  /// Whether a wait on a cell that runs [script] polls [command]: the
+  /// one a poll's script polls, or each its own call's script left
+  /// running (S360).
+  static bool _polls(_Script? script, _Command command) => switch (script) {
+    (command: final polled, polls: true) => identical(polled, command),
+    (command: final polled, polls: false) => polled.call == command.call,
+    null => false,
+  };
 
   /// Whether [entry] is a step of its agent's: its turn's start or end, or
   /// a line that draws one ([isStep]) as its marks stand ([mark]), never a
@@ -204,23 +342,35 @@ final class CommandLedger {
     _ => entry,
   };
 
-  /// Whether call [callId]'s output named a command it left running, as
-  /// far as it read: whether that command ended or not, [leftRunning] says,
-  /// whatever a reader read after the call.
+  /// Whether call [callId]'s output named a command it left running, or
+  /// said its own script runs on as a cell (S360), as far as it read:
+  /// whether either still runs, [leftRunning] says, whatever a reader read
+  /// after the call.
   bool leftOne(String callId) => _byCall.containsKey(callId);
 
-  /// Whether call [callId] left a command running that hasn't ended as
-  /// far as it read, or by the line that starts at offset [at] when given,
-  /// as a tail reads on: its call stands, ended, until that record lands.
-  bool leftRunning(String callId, {int? at}) => switch (_byCall[callId]) {
-    _Command(record: null) => true,
-    _Command(:final recordAt?) => at != null && recordAt > at,
-    _ => false,
-  };
+  /// Whether call [callId] left running a command whose record hasn't
+  /// landed, any of those its outputs named, or its own script, run on as
+  /// a cell, that hasn't ended (S360), as far as it read, or by the line
+  /// that starts at offset [at] when given, as a tail reads on: its call
+  /// stands, ended, until all of them ended.
+  bool leftRunning(String callId, {int? at}) {
+    final call = _byCall[callId];
+    if (call == null) return false;
+    bool runs(int? endedAt) => endedAt == null || (at != null && endedAt > at);
+    return call.commands.any((command) => runs(command.recordAt)) ||
+        (call.ranOn && runs(call.scriptEndedAt));
+  }
 
-  /// The id of the call whose place record [recordId] takes: the call that
-  /// left its command running; null for any other.
+  /// The id of the call whose place record [recordId] takes, once nothing
+  /// it left running runs ([leftRunning]): the call that left its command
+  /// running; null for any other.
   String? callOf(String recordId) => _byRecord[recordId]?.call;
+
+  /// The id of the call whose own script, run on as a cell, the output of
+  /// call [callId], a wait's, said ended: that call goes then, once
+  /// nothing it left running runs ([leftRunning]); null for any other
+  /// (S360).
+  String? scriptEndOf(String callId) => _scriptEnds[callId];
 
   /// The command poll [pollId] waits on, and when its call was made; null
   /// for one whose command it doesn't know, or that names none.
@@ -260,9 +410,15 @@ final class CommandLedger {
     _byPoll
       ..clear()
       ..addAll(read._byPoll);
-    _endedFirst
+    _cells
       ..clear()
-      ..addAll(read._endedFirst);
+      ..addAll(read._cells);
+    _ended
+      ..clear()
+      ..addAll(read._ended);
+    _scriptEnds
+      ..clear()
+      ..addAll(read._scriptEnds);
   }
 }
 

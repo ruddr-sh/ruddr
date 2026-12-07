@@ -146,10 +146,13 @@ final class CodexChoices implements ChoicesReader {
 /// the CommandExecution of that session. One whose output names none never
 /// counts: one waited on inside its turn, and one whose command was
 /// refused, its script failed or caught it (S58's review probes). Nor does
-/// one naming a session that already ended: a script that waits on its
-/// command with write_stdin prints its session after the command's
-/// CommandExecution. A call that only polls a session
-/// (CodexAdapter.pollsOnly) starts nothing.
+/// one naming a session whose record landed after the call: a script that
+/// waits on its command with write_stdin prints its session after the
+/// command's CommandExecution, and one may print it again in its summary
+/// (S360's probes on Codex 0.169). A call that only polls a session
+/// (CodexAdapter.pollsOnly) starts nothing, nor do the waits on the cell
+/// its script runs as past its yield; a `wait` on an exec call's cell
+/// starts nothing of its own, its output that call's (S360).
 ///
 /// What it reads is the chat's one record of those commands (S336;
 /// [CommandLedger]): each link, from call to session to record, its

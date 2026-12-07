@@ -1149,9 +1149,11 @@ final class ChatTail {
           // Its calls run, and those its results answer stop (S279).
           ended.addAll(stopped);
           // Its record takes the place of the call that left its command
-          // running, ended until now (S321).
+          // running, ended until now (S321), once nothing else that call
+          // left running runs, its script on as a cell (S360).
           if (endsSession != null) {
-            if (_ledger.callOf(item.id) case final callId?) {
+            if (_ledger.callOf(item.id) case final callId?
+                when !_ledger.leftRunning(callId, at: line.offset)) {
               removed.add(callId);
             }
           }
@@ -1169,12 +1171,19 @@ final class ChatTail {
         // end (S279): its line goes whole; one that left its command
         // running stands, ended, until that command's record lands (S321),
         // as its record of those commands has it as of this line (S336).
+        // A wait's output that says the script its cell ran ended takes
+        // that script's call, unless a command it left running still runs
+        // (S360).
         case CallEnded(:final callId):
           if (_ledger.leftRunning(callId, at: line.offset)) {
             items.addAll(stopped);
             flush();
           } else {
             removed.add(callId);
+          }
+          if (_ledger.scriptEndOf(callId) case final call?
+              when !_ledger.leftRunning(call, at: line.offset)) {
+            removed.add(call);
           }
         case final Enqueued enqueued:
           final message = _queue(enqueued);

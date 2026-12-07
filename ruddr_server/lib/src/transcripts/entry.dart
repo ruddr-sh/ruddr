@@ -88,6 +88,7 @@ final class ItemEntry extends TranscriptEntry {
     this.callsInTranscript = false,
     this.endsSession,
     this.pollsSession,
+    this.pollsCell,
   });
 
   final ChatItem item;
@@ -102,6 +103,11 @@ final class ItemEntry extends TranscriptEntry {
   /// write_stdin names its `session_id` (S58): one a call left running,
   /// whose command the poll waits on (S321).
   final String? pollsSession;
+
+  /// The cell its line's call polls, as Codex's `wait` names its `cell_id`
+  /// (S360): an `exec` script still running past its yield, whose output,
+  /// as each poll's, is its exec call's.
+  final String? pollsCell;
 
   /// Whether the call ids its items carry are its transcript's alone, as
   /// Antigravity's, made of its steps' indices, which start again in each
@@ -174,6 +180,7 @@ final class ItemEntry extends TranscriptEntry {
     callsInTranscript: callsInTranscript,
     endsSession: endsSession,
     pollsSession: pollsSession,
+    pollsCell: pollsCell,
   );
 
   /// This entry, drawing [after] after its item.
@@ -193,6 +200,7 @@ final class ItemEntry extends TranscriptEntry {
     callsInTranscript: callsInTranscript,
     endsSession: endsSession,
     pollsSession: pollsSession,
+    pollsCell: pollsCell,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -213,6 +221,7 @@ final class ItemEntry extends TranscriptEntry {
     callsInTranscript: callsInTranscript,
     endsSession: endsSession,
     pollsSession: pollsSession,
+    pollsCell: pollsCell,
   );
 
   /// The other Claude session a message from it, or a message to it,
@@ -322,7 +331,7 @@ final class ContextEntry extends TranscriptEntry {
 /// A call's output that draws nothing itself: it ends the transient item of
 /// [callId].
 final class CallEnded extends TranscriptEntry {
-  const CallEnded(this.callId, {this.session, this.at});
+  const CallEnded(this.callId, {this.session, this.cell, this.at});
 
   final String callId;
 
@@ -332,9 +341,15 @@ final class CallEnded extends TranscriptEntry {
   /// The session its output names, as Codex's `exec` prints one for a
   /// command it gave a short yield (S58): left running past the call, its
   /// call stands ended until that session's record lands
-  /// ([ItemEntry.endsSession]; S321), unless that record came first, a
-  /// command the call waited on, or the call only polls one.
+  /// ([ItemEntry.endsSession]; S321), unless that record came after the
+  /// call, a command it waited on, or the call only polls one.
   final String? session;
+
+  /// The cell its output says still runs, as Codex's `exec` and `wait` say
+  /// `Script running with cell ID <n>` (S360): its script, yielded, runs
+  /// on, polled by `wait` ([ItemEntry.pollsCell]); null for an output that
+  /// says it ended.
+  final String? cell;
 }
 
 /// The transcript's end-of-turn marker (§9.6): Claude's

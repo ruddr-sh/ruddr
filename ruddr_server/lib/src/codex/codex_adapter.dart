@@ -98,6 +98,7 @@ final class CodexAdapter implements TranscriptAdapter {
           final String id => CallEnded(
             id,
             session: sessionOf(payload['output']),
+            cell: runningCellOf(payload['output']),
             at: at,
           ),
           _ => const Skipped(),
@@ -351,9 +352,10 @@ final class CodexAdapter implements TranscriptAdapter {
   /// whose output names a command it left running stands ended until that
   /// command's item lands (CallEnded.session; S321). A poll is no step
   /// ([ChatItem.noStep]; S58), and names the session it polls
-  /// ([ItemEntry.pollsSession]); nor is a script that runs no command of
-  /// its own, whose item, a file or a tool's argument, names the step once
-  /// it lands (S336; chat.md, *One machine decides it*, 5).
+  /// ([ItemEntry.pollsSession]), or, a `wait`, the cell
+  /// ([ItemEntry.pollsCell]; S360); nor is a script that runs no command
+  /// of its own, whose item, a file or a tool's argument, names the step
+  /// once it lands (S336; chat.md, *One machine decides it*, 5).
   TranscriptEntry _call(Map<dynamic, dynamic> payload, DateTime at) {
     final callId = payload['call_id'];
     if (callId is! String) return const Skipped();
@@ -372,8 +374,43 @@ final class CodexAdapter implements TranscriptAdapter {
       ),
       transient: true,
       pollsSession: polls ? polledSession(payload) : null,
+      pollsCell: payload['name'] == 'wait' ? polledCell(payload) : null,
     );
   }
+
+  /// The cell [payload], a `wait`, polls: its `cell_id` (S360's probes on
+  /// Codex 0.169); null when it names none.
+  static String? polledCell(Map<dynamic, dynamic> payload) {
+    final arguments = payload['arguments'] ?? payload['input'];
+    if (arguments is! String) return null;
+    try {
+      return switch (jsonDecode(arguments)) {
+        {'cell_id': final String cell} => cell,
+        {'cell_id': final int cell} => '$cell',
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The cell a call's [output] says still runs, as Codex's code mode
+  /// starts an `exec` or a `wait` output whose script runs on past its
+  /// yield, `Script running with cell ID <n>`, read from its first part
+  /// alone, never from what the script printed after it (S360's probes on
+  /// Codex 0.169); null for one that says its script ended, as `Script
+  /// completed`, and any other.
+  static String? runningCellOf(Object? output) {
+    final first = switch (output) {
+      final String text => text,
+      [final String text, ...] => text,
+      [{'text': final String text}, ...] => text,
+      _ => null,
+    };
+    return first == null ? null : _cellRunning.matchAsPrefix(first)?[1];
+  }
+
+  static final _cellRunning = RegExp(r'Script running with cell ID (\S+)');
 
   /// The session [payload], a poll ([pollsOnly]), writes to: its
   /// `session_id`, as write_stdin's arguments give it, or as an `exec`
@@ -412,11 +449,12 @@ final class CodexAdapter implements TranscriptAdapter {
 
   /// Whether [payload], a call, only polls a command already running (S58):
   /// a write_stdin call, or an `exec` script that calls write_stdin and no
-  /// exec_command.
+  /// exec_command; or a cell still running, a `wait` (S360), whose output
+  /// is its exec call's.
   static bool pollsOnly(Map<dynamic, dynamic> payload) {
     final input = payload['input'] ?? payload['arguments'];
     return switch (payload['name']) {
-      'write_stdin' => true,
+      'write_stdin' || 'wait' => true,
       'exec' =>
         input is String &&
             input.contains('write_stdin') &&

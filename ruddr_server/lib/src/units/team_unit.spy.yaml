@@ -53,7 +53,8 @@ fields:
   handedAt: DateTime?
   ### Its last step's time, from which a stall counts.
   steppedAt: DateTime
-  ### When its stall woke the coordinator; cleared by its next step.
+  ### When its stall woke the coordinator, in its holder's hand or waiting
+  ### for it (S360); cleared by its next step, or its hand.
   stalledAt: DateTime?
 indexes:
   team_unit_name_idx:

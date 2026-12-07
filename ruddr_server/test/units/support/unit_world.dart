@@ -839,6 +839,19 @@ final class UnitWorld {
     ]);
   }
 
+  /// Writes [lines] in [teammate]'s transcript, as its agent's kit
+  /// recorded them, each dated now, reading nothing (mechanics only).
+  Future<void> recordedLines(Teammate teammate, List<String> lines) {
+    final at = DateTime.now().toUtc().toIso8601String();
+    return appendLines(_transcripts[teammate.chatId]!, [
+      for (final line in lines)
+        jsonEncode({
+          ...jsonDecode(line) as Map<String, Object?>,
+          'timestamp': at,
+        }),
+    ]);
+  }
+
   /// Writes in [teammate]'s transcript, as Claude does, task [id]'s notice
   /// taken at rest, and the end of the turn it begins, now, reading
   /// nothing, as while the server is down.

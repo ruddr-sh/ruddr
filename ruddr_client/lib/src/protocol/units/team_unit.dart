@@ -200,7 +200,8 @@ abstract class TeamUnit
   /// Its last step's time, from which a stall counts.
   DateTime steppedAt;
 
-  /// When its stall woke the coordinator; cleared by its next step.
+  /// When its stall woke the coordinator, in its holder's hand or waiting
+  /// for it (S360); cleared by its next step, or its hand.
   DateTime? stalledAt;
 
   /// Returns a shallow copy of this [TeamUnit]
