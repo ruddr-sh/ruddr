@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.225.0
+<!-- at 8ebb1c28 -->
+
+- feat: Says where a chat's agent answered your notes on its reviews, pages and decisions: its row names the newest reply until you read it, and a bar over its box holds a chip for each, which opens that reply. <!-- 20261207005333-A236.md -->
+- feat: Ctrl+Enter sends a page's waiting notes from inside the page too, on Windows <!-- 20261207055747-L355.md -->
+
 ## 0.224.1
 <!-- at e00a0b3e -->
 
