@@ -323,16 +323,20 @@ CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
   };
 }
 
-/// Who wrote last in [thread] (review/A197's ruling): a GitHub comment's
-/// author, you by [login], or your note's entries, your words or the
-/// agent's, a draft its agent wrote included; null for no word at all.
-({DateTime at, bool yours})? _lastWordIn(
+/// The last word of GitHub's [thread] (review/A197's ruling; A205's), of
+/// its comments and its note's entries together: a comment's author, you
+/// by [of]'s login; your words, the agent's replies, and a draft for
+/// GitHub, yours or the agent's. The entry it is while it is one of its
+/// note's, none for a comment; null for no word at all.
+({DateTime at, bool yours, PageEntry? entry})? lastWordIn(
   ReviewThread thread,
   ReviewGitHub? of,
 ) {
-  ({DateTime at, bool yours})? last;
-  void heard(DateTime at, bool yours) {
-    if (last == null || !at.isBefore(last!.at)) last = (at: at, yours: yours);
+  ({DateTime at, bool yours, PageEntry? entry})? last;
+  void heard(DateTime at, bool yours, [PageEntry? entry]) {
+    if (last == null || !at.isBefore(last!.at)) {
+      last = (at: at, yours: yours, entry: entry);
+    }
   }
 
   for (final comment in thread.github?.comments ?? const []) {
@@ -341,16 +345,27 @@ CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
   for (final entry in thread.note?.thread ?? const <PageEntry>[]) {
     switch (entry.kind) {
       case PageEntryKind.note || PageEntryKind.write:
-        heard(entry.at, true);
+        heard(entry.at, true, entry);
       case PageEntryKind.reply:
-        heard(entry.at, false);
+        heard(entry.at, false, entry);
       case PageEntryKind.draft:
-        heard(entry.at, entry.byYou);
+        heard(entry.at, entry.byYou, entry);
       default:
         break;
     }
   }
   return last;
+}
+
+/// Whether [thread]'s folded row says Draft (A205's ruling): its note's
+/// draft for GitHub ([reviewDraftsOf]) is its last word ([lastWordIn]), of
+/// GitHub's comments, [of] telling yours, and its note's entries. A write
+/// of yours after it, or a comment, has the row stand as they say.
+bool reviewThreadDrafted(ReviewThread thread, ReviewGitHub? of) {
+  final note = thread.note;
+  if (thread.github == null || note == null) return false;
+  final draft = reviewDraftsOf(note.thread)[note.id];
+  return draft != null && lastWordIn(thread, of)?.entry?.id == draft.id;
 }
 
 /// Whether [thread] is open: your note's while it is; GitHub's until
@@ -370,25 +385,65 @@ bool reviewThreadOpen(ReviewThread thread) {
       github.comments.any((comment) => comment.at.isAfter(resolved));
 }
 
-/// Where [thread] stands in Threads on [page], its row (A197's ruling):
-/// your note's as [noteStandingOf] has it; GitHub's resolved, here or on
-/// GitHub, settled; else by its last word, of GitHub's comments and its
-/// note's entries together: waiting on you while someone else's is last,
-/// as long as yours wait to be sent, else answered. [of] tells your
-/// comments on GitHub from others'.
-Standing reviewThreadStandingOf(
-  ReviewThread thread,
-  AgentPage? page,
-  ReviewGitHub? of,
-) {
+/// Where [thread] stands in Threads (A197's ruling): your note's as
+/// [noteStandingOf] has it; GitHub's resolved, here or on GitHub, settled;
+/// else by its last word, of GitHub's comments and its note's entries
+/// together: waiting on you while someone else's is last, else answered,
+/// your words last answered even while they wait for Send notes, which
+/// counts them (small/p1 A; A205). [of] tells your comments on GitHub from
+/// others'.
+Standing reviewThreadStandingOf(ReviewThread thread, ReviewGitHub? of) {
   final note = thread.note;
   if (thread.github == null) {
-    return note == null ? Standing.settled : noteStandingOf(note, page);
+    return note == null ? Standing.settled : noteStandingOf(note);
   }
   if (!reviewThreadOpen(thread)) return Standing.settled;
-  final last = _lastWordIn(thread, of);
-  if (last == null || !last.yours) return Standing.waiting;
-  return note != null && page != null && note.waitsOn(page)
-      ? Standing.waiting
-      : Standing.answered;
+  final last = lastWordIn(thread, of);
+  return last == null || !last.yours ? Standing.waiting : Standing.answered;
+}
+
+/// A thread as Threads holds it: its [thread], its [lines] at an end of the
+/// review, none for one on the review itself, one [outdated], or GitHub's
+/// on the whole file, and whether it opens [under] its row
+/// ([reviewThreadOpensUnderItsRow]).
+typedef ReviewThreadHeld = ({
+  ReviewThread thread,
+  CodeLines? lines,
+  bool outdated,
+  bool under,
+});
+
+/// [review]'s [threads] as its list's Threads holds them (round 4's
+/// *Threads*): each on its lines, outdated, on the review itself, or
+/// GitHub's, with the lines it's on, whether it's outdated and whether it
+/// opens under its row, by where it stands, by its last word for GitHub's
+/// (A197), in their order; a closed one's every thread,
+/// your review's summary's too, as its threads are all it keeps, its
+/// drafts in them (S291; review/p7 A).
+Map<Standing, List<ReviewThreadHeld>> reviewThreadsHeld(
+  Review review,
+  List<ReviewThread> threads,
+) {
+  final standing = <Standing, List<ReviewThreadHeld>>{};
+  for (final thread in threads) {
+    final lines = reviewThreadLinesOf(thread, review);
+    final outdated = reviewThreadOutdated(thread, review);
+    final itself = switch (thread) {
+      ReviewThread(github: null, :final note?) => onReviewItself(note.path),
+      _ => false,
+    };
+    if (review.closed != null ||
+        lines != null ||
+        outdated ||
+        itself ||
+        thread.github != null) {
+      (standing[reviewThreadStandingOf(thread, review.github)] ??= []).add((
+        thread: thread,
+        lines: lines,
+        outdated: outdated,
+        under: reviewThreadOpensUnderItsRow(thread, review),
+      ));
+    }
+  }
+  return standing;
 }

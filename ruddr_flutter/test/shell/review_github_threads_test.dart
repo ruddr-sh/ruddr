@@ -571,6 +571,54 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given PR #212's review given the window, its notes going together, the reply its agent drafted in tvaldez's thread where you asked for one, and your write after the draft not sent yet, "
+    'when Threads is clicked in its list, '
+    "then the thread's row says it's not sent, your write its last word, not Draft.",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [
+          PageEntry(
+            kind: PageEntryKind.note,
+            at: DateTime(2026, 11, 23, 11),
+            id: 'n4',
+            note: 'n4',
+            words: '',
+            path: '${ReviewPage.picker}:42-43',
+            github: 501,
+            asksDraft: true,
+          ),
+          PageEntry(
+            kind: PageEntryKind.draft,
+            at: DateTime(2026, 11, 23, 11, 2),
+            id: 'n5',
+            note: 'n4',
+            words: 'It returns so that a second pick keeps nothing.',
+          ),
+          PageEntry(
+            kind: PageEntryKind.write,
+            at: DateTime(2026, 11, 23, 11, 5),
+            id: 'n6',
+            note: 'n4',
+            words: 'Or say a second pick never comes.',
+          ),
+        ],
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await showThreads(tester);
+
+      expect(
+        (
+          notSent: reviewListed(tester).contains('Not sent'),
+          draft: reviewListed(tester).contains('DRAFT'),
+        ),
+        (notSent: true, draft: false),
+      );
+    },
+  );
+
   group(
     "Given PR #212's review given the window, your question in tvaldez's thread and its agent's answer, opened,",
     () {
@@ -688,6 +736,205 @@ void main() {
           (resolved: true, waiting: false),
         );
       });
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its notes going together, and your reply in tvaldez's thread on the picker's lines 42 to 43 not sent yet, "
+    'when Threads is clicked in its list, '
+    "then the thread stands under Answered, its row saying it's not sent, none under Waiting on you.",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [
+          PageEntry(
+            kind: PageEntryKind.note,
+            at: DateTime(2026, 11, 23, 11),
+            id: 'n4',
+            note: 'n4',
+            words: 'It returns so that a second pick keeps nothing.',
+            path: '${ReviewPage.picker}:42-43',
+            github: 501,
+          ),
+        ],
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await showThreads(tester);
+
+      expect(
+        (
+          waiting: reviewListed(tester).contains('WAITING ON YOU'),
+          answered: reviewListed(
+            tester,
+          ).skipWhile((each) => each != 'ANSWERED').take(3).join(' / '),
+          notSent: reviewListed(tester).contains('Not sent'),
+        ),
+        (
+          waiting: false,
+          answered: 'ANSWERED / 1 / Lines 42–43  picker.dart',
+          notSent: true,
+        ),
+      );
+    },
+  );
+
+  group(
+    "Given PR #212's review given the window, its notes going together, your reply in tvaldez's thread on the picker's lines 42 to 43 not sent yet, and his comment on GitHub after it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime.utc(2026, 11, 23, 11),
+              id: 'n4',
+              note: 'n4',
+              words: 'It returns so that a second pick keeps nothing.',
+              path: '${ReviewPage.picker}:42-43',
+              github: 501,
+            ),
+          ],
+          github: PullReview.githubOf(
+            threads: [
+              ReviewGitHubThread(
+                id: 501,
+                path: ReviewPage.picker,
+                line: 43,
+                startLine: 42,
+                side: CodeSide.head,
+                commit: ReviewPage.second,
+                comments: [
+                  ...PullReview.thread.comments,
+                  ReviewGitHubComment(
+                    id: 502,
+                    who: 'tvaldez',
+                    at: DateTime.utc(2026, 11, 23, 12),
+                    body: 'Does a second pick ever come?',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      });
+
+      testWidgets('when Threads is clicked in its list, '
+          'then the thread stands under Waiting on you, none under Answered.', (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await showThreads(tester);
+
+        expect(
+          (
+            waiting: reviewListed(
+              tester,
+            ).skipWhile((each) => each != 'WAITING ON YOU').take(3).join(' / '),
+            answered: reviewListed(tester).contains('ANSWERED'),
+          ),
+          (
+            waiting: 'WAITING ON YOU / 1 / Lines 42–43  picker.dart',
+            answered: false,
+          ),
+        );
+      });
+
+      testWidgets(
+        'when Threads is clicked in its list, '
+        "then the thread's row doesn't say it's not sent, his comment its last word.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await showThreads(tester);
+
+          expect(
+            (
+              row: reviewListed(tester).contains('Lines 42–43  picker.dart'),
+              notSent: reviewListed(tester).contains('Not sent'),
+            ),
+            (row: true, notSent: false),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens, '
+        'then its Threads key counts the thread waiting on you, as the phone\'s Threads does.',
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+
+          expect(
+            tester.widget<Text>(threadsKey).textSpan!.toPlainText(),
+            'Threads 1',
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window as you-there, its notes going together, your reply in tvaldez's thread on the picker's lines 42 to 43 not sent yet, and your own comment on GitHub after it, "
+    'when Threads is clicked in its list, '
+    "then the thread stands under Answered, its row not saying it's not sent.",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [
+          PageEntry(
+            kind: PageEntryKind.note,
+            at: DateTime.utc(2026, 11, 23, 11),
+            id: 'n4',
+            note: 'n4',
+            words: 'It returns so that a second pick keeps nothing.',
+            path: '${ReviewPage.picker}:42-43',
+            github: 501,
+          ),
+        ],
+        github: ReviewGitHub(
+          talk: PullReview.githubOf().talk,
+          login: 'you-there',
+          threads: [
+            ReviewGitHubThread(
+              id: 501,
+              path: ReviewPage.picker,
+              line: 43,
+              startLine: 42,
+              side: CodeSide.head,
+              commit: ReviewPage.second,
+              comments: [
+                ...PullReview.thread.comments,
+                ReviewGitHubComment(
+                  id: 502,
+                  who: 'you-there',
+                  at: DateTime.utc(2026, 11, 23, 12),
+                  body: 'It never keeps a second pick.',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await showThreads(tester);
+
+      expect(
+        (
+          answered: reviewListed(
+            tester,
+          ).skipWhile((each) => each != 'ANSWERED').take(3).join(' / '),
+          notSent: reviewListed(tester).contains('Not sent'),
+        ),
+        (answered: 'ANSWERED / 1 / Lines 42–43  picker.dart', notSent: false),
+      );
     },
   );
 

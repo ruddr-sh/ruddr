@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewCode, ReviewFoldRow;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
+import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit, settle;
 import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
@@ -689,6 +690,68 @@ void main() {
           ),
           (waits: 1, send: 1),
         );
+      });
+
+      testWidgets(
+        'when Threads is clicked in its list, '
+        'then its row stands under Answered, none under Waiting on you, as what waits is your Send.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await tester.tap(threadsKey);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              waiting: reviewListed(tester).contains('WAITING ON YOU'),
+              answered: reviewListed(
+                tester,
+              ).skipWhile((each) => each != 'ANSWERED').take(3).join(' / '),
+            ),
+            (
+              waiting: false,
+              answered: 'ANSWERED / 1 / Lines 42–43  picker.dart',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Send notes is clicked, '
+        "then its card no longer says your answer waits, as a sent thread's doesn't.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await tester.tap(inReview(find.text('Send notes')));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              cards: card.evaluate().length,
+              waits: find
+                  .descendant(
+                    of: card,
+                    matching: find.text('Waits for Send notes'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (cards: 1, waits: 0),
+          );
+        },
+      );
+
+      testWidgets('when Ctrl+Enter is pressed, no box having the cursor, '
+          "then the server sends the review's notes.", (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.enter, ctrl: true);
+        await letPageSettle(tester);
+
+        expect(backend.notesSent, [ReviewPage.id]);
       });
     },
   );

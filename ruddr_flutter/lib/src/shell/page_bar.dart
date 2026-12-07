@@ -526,7 +526,9 @@ class _PageButtons extends ConsumerWidget {
                     MenuItem(
                       glyph: Glyphs.send,
                       label: 'Send notes',
-                      onTap: then(() => unawaited(_sendNotes(ref, page.id))),
+                      keys: Keys.sendNotes,
+                      gold: true,
+                      onTap: then(() => unawaited(sendNotesOn(ref, page.id))),
                     ),
                   if (onList != null && folded.contains(_threadsFolds))
                     MenuItem(
@@ -1147,12 +1149,15 @@ class PagePhoneBar extends ConsumerWidget {
 /// A button of the page's bar (design page 9's `.tbtn`): its icon, its
 /// words while it [shows] them, with its tip while it doesn't, and its
 /// [count], when it has one; on the raised ground, or on none until
-/// hovered as a [ghost] one, and in the ink while [on], as a toggle; 28
-/// points tall, unless given its [height]. A count of what waits on [you]
-/// is in the accent, as a chat's door's is (design page 14's `.n.you`). A
-/// toggle whose look stays is [toggled] for screen readers alone. A new
-/// icon crosses into the old one, as a small change of state does
-/// (motion.md).
+/// hovered as a [ghost] one, in the ink while [on], as a toggle, and on
+/// the accent's gold while [gold], its count in its words' ink (design
+/// page 51's `.sendgold`); 28 points tall, unless given its [height]. A
+/// count of what waits on [you] is in the accent, as a chat's door's is
+/// (design page 14's `.n.you`). Its [keys] are named in its tip on the
+/// desktop, its words shown or not (navigation.md, *Doors, menus and
+/// keys*, rule 5). A toggle whose look stays is [toggled] for screen
+/// readers alone. A new icon crosses into the old one, as a small change
+/// of state does (motion.md).
 class _BarButton extends StatefulWidget {
   const _BarButton({
     required this.glyph,
@@ -1167,7 +1172,16 @@ class _BarButton extends StatefulWidget {
     this.glyphSize = 14,
     this.toggled,
     this.folds = false,
+    this.gold = false,
+    this.keys,
   });
+
+  /// Whether it stands on the accent, as Send notes does while notes wait
+  /// to go (small/p1 A; A205).
+  final bool gold;
+
+  /// The key that does what it does, which its tip names.
+  final SingleActivator? keys;
 
   /// Whether its words fold past the room it's given, its icon alone with
   /// its tip, as it stands [Flexible] in a row of tools (page-bar/p1 A).
@@ -1214,6 +1228,12 @@ class _BarButtonState extends State<_BarButton> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final (ground, hover, ink) = switch (widget) {
+      // As a primary button's: 12% of the ink mixed in on hover.
+      _BarButton(gold: true) => (
+        palette.accent,
+        Color.lerp(palette.accent, palette.ink, .12)!,
+        palette.onAccent,
+      ),
       _BarButton(on: true) => (
         palette.ink,
         Color.lerp(palette.ink, palette.page, .12)!,
@@ -1229,18 +1249,19 @@ class _BarButtonState extends State<_BarButton> {
     final count = widget.count;
     // Its words, while they show, else its tip says them.
     final named = widget.shows && (_worded || !widget.folds);
+    final wordsStyle = TextStyle(
+      fontSize: FontSizes.s,
+      fontWeight: FontWeight.w500,
+      height: 1,
+      color: ink,
+    );
     final words = Padding(
       padding: const EdgeInsetsDirectional.only(start: _gap),
       child: Text(
         widget.label,
         maxLines: 1,
         softWrap: false,
-        style: TextStyle(
-          fontSize: FontSizes.s,
-          fontWeight: FontWeight.w500,
-          height: 1,
-          color: ink,
-        ),
+        style: wordsStyle,
       ),
     );
     final button = TouchTarget(
@@ -1292,7 +1313,11 @@ class _BarButtonState extends State<_BarButton> {
                   if (count != null)
                     Padding(
                       padding: const EdgeInsetsDirectional.only(start: _gap),
-                      child: _BarCount(count, you: widget.you, on: widget.on),
+                      // On gold, as its words are (design page 51's
+                      // `.sendgold b`).
+                      child: widget.gold
+                          ? Text('$count', style: wordsStyle)
+                          : _BarCount(count, you: widget.you, on: widget.on),
                     ),
                 ],
               ),
@@ -1301,6 +1326,17 @@ class _BarButtonState extends State<_BarButton> {
         ),
       ),
     );
+    if (widget.keys case final keys?) {
+      // Its key named in its tip on the desktop, its words shown or not; on
+      // the phone, which names no key, as any other's.
+      return Tip(
+        tip: widget.label,
+        keys: keys,
+        onPhone: !named,
+        excludeFromSemantics: named,
+        child: button,
+      );
+    }
     return named ? button : Tooltip(message: widget.label, child: button);
   }
 }

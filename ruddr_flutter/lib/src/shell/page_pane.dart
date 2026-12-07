@@ -101,7 +101,7 @@ import 'thread_landing.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
 import 'warm_chat.dart';
-import 'window_keys.dart' show windowKey, windowKeysWork;
+import 'window_keys.dart' show Keys, windowKey, windowKeysWork;
 import 'window_bar.dart';
 import 'window_frame.dart';
 import '../widgets/unselected.dart';

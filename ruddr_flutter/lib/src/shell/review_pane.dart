@@ -3932,11 +3932,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 _threadOpen ??
                 (review.closed == null
                     ? null
-                    : reviewFirstThreadOf(
-                        review,
-                        threads,
-                        ref.read(agentPageProvider(widget.page)),
-                      )),
+                    : reviewFirstThreadOf(review, threads)),
             opens: widget.goes,
             onThread: (note) {
               if (_phone) return _openThread(note);
@@ -4633,13 +4629,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// ([reviewFirstThreadOf]), its card whole, its lines as its note keeps
   /// them at its top, at Conversation's width; nothing for one with none.
   Widget _closedOf(Review review, List<ReviewThread> threads) {
-    final key =
-        _threadOpen ??
-        reviewFirstThreadOf(
-          review,
-          threads,
-          ref.read(agentPageProvider(widget.page)),
-        );
+    final key = _threadOpen ?? reviewFirstThreadOf(review, threads);
     final thread = reviewThreadNamed(threads, key);
     final palette = Palette.of(context);
     return KeyedSubtree(

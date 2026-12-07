@@ -768,32 +768,25 @@ class PageNote {
   /// and resolve it as yours, but it is never yours to edit or delete.
   bool get agents => first.kind == PageEntryKind.agentNote;
 
-  /// Whether its last word is its agent's: a reply after all of yours, or
-  /// its own note with none of yours after it (S333), as a thread that
-  /// waits on you says it (navigation.md, *Every list in three groups*).
-  bool get repliedLast => switch (thread
+  /// Its last word, which stands it wherever it shows (A205's ruling): the
+  /// latest of your words, sent or waiting to go, its agent's replies and
+  /// its agent's own note (S333); none for a thread with none.
+  PageEntry? get lastWord => thread
       .where(
         (entry) =>
             entry.yours ||
             entry.kind == PageEntryKind.reply ||
             entry.kind == PageEntryKind.agentNote,
       )
-      .lastOrNull
-      ?.kind) {
+      .lastOrNull;
+
+  /// Whether its last word is its agent's: a reply after all of yours, or
+  /// its own note with none of yours after it (S333), as a thread that
+  /// waits on you says it (navigation.md, *Every list in three groups*).
+  bool get repliedLast => switch (lastWord?.kind) {
     PageEntryKind.reply || PageEntryKind.agentNote => true,
     _ => false,
   };
-
-  /// Whether words of yours in it, its note or a write, wait to be sent on
-  /// [page], its page's row (S81).
-  bool waitsOn(AgentPage page) =>
-      thread.any((entry) => entry.yours && page.waits(entryNumberOf(entry.id)));
-
-  /// Whether words of yours in it went to its agent, which wasn't given
-  /// them yet, on [page], its page's row (L96).
-  bool queuedOn(AgentPage page) => thread.any(
-    (entry) => entry.yours && page.queued(entryNumberOf(entry.id)),
-  );
 
   /// The ids of the replies a mark for one you haven't read is on, while
   /// it is [unread]: those after the latest your reads reached, its

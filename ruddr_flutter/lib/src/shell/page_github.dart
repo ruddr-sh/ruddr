@@ -135,6 +135,7 @@ PageEntry? _draftIn(PageNote? note) =>
 /// it, else where your words in it stand ([standsOf]), a dot before them
 /// while a reply is one you haven't read. Its card's ground and line,
 /// folded, as a note's ([NoteFold]). A click opens it, [onOpen].
+/// folded, as a note's ([NoteFold]). A click opens it, [onOpen].
 class GitHubThreadFold extends ConsumerWidget {
   const GitHubThreadFold({
     super.key,
@@ -166,11 +167,12 @@ class GitHubThreadFold extends ConsumerWidget {
     final answered =
         note?.thread.any((entry) => entry.kind == PageEntryKind.reply) ?? false;
     final first = github.comments.firstOrNull;
+    // Where it stands by its last word, GitHub's comments and its note's
+    // entries together, the review telling your comments (A205's ruling).
+    final of = ref.watch(reviewShownProvider(page)).value?.github;
     final stands = !open
         ? resolvedLabel
-        : note == null
-        ? ''
-        : standsOf(note, row);
+        : reviewThreadStandsOf(thread, of, row);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return Semantics(
       container: true,
@@ -253,7 +255,7 @@ class GitHubThreadFold extends ConsumerWidget {
                         null => const SizedBox.shrink(),
                       },
                     ),
-                    if (_draftIn(note) != null)
+                    if (reviewThreadDrafted(thread, of))
                       const DraftChip()
                     else
                       ?ThreadReplies.of(

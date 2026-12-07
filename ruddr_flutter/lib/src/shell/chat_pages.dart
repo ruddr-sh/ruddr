@@ -146,7 +146,6 @@ ListedPage _listedFrom(Ref ref, ChatPageState held, List<ChatDecision> asked) {
     page,
     view,
     PageStanding.of(
-      page,
       view,
       [for (final ChatDecision(:decision) in asked) decision],
       toSend: notesToSendOn(page, view, [

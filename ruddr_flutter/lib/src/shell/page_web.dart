@@ -602,7 +602,8 @@ final class SiteLink {
 /// and keys*, rule 5): Ctrl+T for a new page (L119, A109), Escape once the
 /// page leaves it, Ctrl+Shift+N for a note, Ctrl+N for a new chat, F2 to
 /// rename, and Ctrl+1 to 3 for the chat's doors. The site's own view takes
-/// Alt+←, Alt+→ and Ctrl+R itself, and a page keeps Ctrl+F.
+/// Alt+←, Alt+→ and Ctrl+R itself, and a page keeps Ctrl+F, and Ctrl+Enter:
+/// none of these is Send notes, which no page's script may raise (A205).
 enum SiteKey {
   address('l'),
   close('w'),

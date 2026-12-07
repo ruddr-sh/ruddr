@@ -7,10 +7,13 @@ import '../model/chat_model.dart' show ChatModel, ChatPageState;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../model/review.dart' show Review;
 import 'chat_models.dart' show liveChatModelsProvider;
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'page_web.dart';
+import 'review_state.dart' show reviewShownProvider;
+import 'review_threads.dart' show reviewThreadsHeld, reviewThreadsOf;
 
 // What the window keeps of the pages agents draw (decisions.md, *A page in
 // the app*): each one's row and view, its questions, what it read of each
@@ -287,29 +290,39 @@ class PageStanding {
     this.threadsOnAgent = 0,
   });
 
-  /// What of [page] waits, as [view], its latest version with its thread,
+  /// What of a page waits, as [view], its latest version with its thread,
   /// and [questions], those asked on it, have it, with [toSend] of your
   /// notes waiting to be sent ([notesToSendOn]): its open questions by whom
-  /// each waits on, and its open threads by whose word is the last, one
-  /// with words of yours waiting to be sent counted with those alone. A
-  /// page's list reads them from its chat's model (A138), its open pane
-  /// from what it reads.
+  /// each waits on, and its open threads where [noteStandingOf] stands
+  /// them, by their last word, as its list of threads does, words of yours
+  /// waiting to be sent counted in [toSend] alone (A205's ruling). A
+  /// review's, [review], as its list's Threads holds them
+  /// ([reviewThreadsHeld]), GitHub's by their last word of their comments
+  /// and your note together, so that its bar's Threads, the phone's and
+  /// its list's tab count alike. A page's list reads them from its chat's
+  /// model (A138), its open pane from what it reads.
   factory PageStanding.of(
-    AgentPage page,
     AgentPageView? view,
     Iterable<Decision> questions, {
     required int toSend,
+    Review? review,
   }) {
-    var threads = 0;
-    var threadsOnAgent = 0;
-    for (final note in view?.notes ?? const <PageNote>[]) {
-      if (!note.open || note.waitsOn(page)) continue;
-      if (note.repliedLast) {
-        threads++;
-      } else {
-        threadsOnAgent++;
-      }
-    }
+    final notes = view?.notes ?? const <PageNote>[];
+    final Map<Standing, int> stands = switch (review) {
+      final review? => {
+        for (final MapEntry(:key, :value) in reviewThreadsHeld(
+          review,
+          reviewThreadsOf(review, notes),
+        ).entries)
+          key: value.length,
+      },
+      null => {
+        for (final group in Standing.values)
+          group: notes.where((note) => noteStandingOf(note) == group).length,
+      },
+    };
+    final threads = stands[Standing.waiting] ?? 0;
+    final threadsOnAgent = stands[Standing.answered] ?? 0;
     return PageStanding(
       questions: questions.where((question) => question.onYou).length,
       toSend: toSend,
@@ -333,7 +346,8 @@ class PageStanding {
   final int questionsOnAgent;
 
   /// How many of its threads wait on its agent: open, their last word
-  /// yours, given to it.
+  /// yours. One whose last words wait to be sent counts too, which shows
+  /// nowhere: [toSend] stands the page waiting on you meanwhile.
   final int threadsOnAgent;
 
   /// Waiting while one of its questions or threads waits on you, or a note
@@ -360,14 +374,15 @@ class PageStanding {
 }
 
 /// Where [note] stands in its list's three groups (navigation.md, *Every
-/// list in three groups*; A151's answer 7) on [page], its row: waiting on
-/// you while open with its agent's word last, or with words of yours
-/// waiting for Send notes (S81), which [PageStanding] counts in its
-/// `toSend`; answered while open, waiting on its agent; settled once
-/// resolved.
-Standing noteStandingOf(PageNote note, AgentPage? page) => !note.open
+/// list in three groups*; A151's answer 7): waiting on you while open with
+/// its agent's word last, a reply you haven't answered; answered while
+/// open with yours last, waiting on its agent, even while those words wait
+/// for Send notes (S81): they wait on your Send, not on you, and Send notes
+/// counts them (small/p1 A; A205), as your answer that waits with them
+/// leaves its question answered (S136); settled once resolved.
+Standing noteStandingOf(PageNote note) => !note.open
     ? Standing.settled
-    : note.repliedLast || (page != null && note.waitsOn(page))
+    : note.repliedLast
     ? Standing.waiting
     : Standing.answered;
 
@@ -381,10 +396,10 @@ final pageStandingProvider = Provider.autoDispose.family<PageStanding, PageId>((
   final page = ref.watch(agentPageProvider(id));
   if (page == null) return const PageStanding();
   return PageStanding.of(
-    page,
     ref.watch(pageViewProvider(id)).value,
     ref.watch(pageQuestionsProvider(id)),
     toSend: ref.watch(pageNotesToSendProvider(id)),
+    review: page.review ? ref.watch(reviewShownProvider(id)).value : null,
   );
 });
 

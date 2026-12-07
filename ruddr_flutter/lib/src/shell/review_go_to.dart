@@ -22,7 +22,7 @@ import 'files_view.dart' show useSettled;
 import 'find_field.dart' show FindField;
 import 'list_groups.dart' show Standing;
 import 'message_text.dart' show messageLineSpans;
-import 'pages_state.dart' show agentPageProvider, pageViewProvider;
+import 'pages_state.dart' show pageViewProvider;
 import 'review_state.dart' show reviewShownProvider;
 import 'review_threads.dart';
 import 'window_keys.dart' show Keys;
@@ -517,7 +517,6 @@ class ReviewGoTo extends HookConsumerWidget {
     final notes =
         ref.watch(pageViewProvider(review.page)).value?.notes ??
         const <PageNote>[];
-    final page = ref.watch(agentPageProvider(review.page));
     final found =
         <(ReviewThread, _Named, List<TextSpan>, List<int>, List<int>)>[];
     for (final thread in reviewThreadsOf(review, notes)) {
@@ -582,7 +581,7 @@ class ReviewGoTo extends HookConsumerWidget {
     }
     // Open ones first, in their own order.
     int settled(ReviewThread thread) =>
-        reviewThreadStandingOf(thread, page, review.github) == Standing.settled
+        reviewThreadStandingOf(thread, review.github) == Standing.settled
         ? 1
         : 0;
     found.sort((a, b) => settled(a.$1).compareTo(settled(b.$1)));

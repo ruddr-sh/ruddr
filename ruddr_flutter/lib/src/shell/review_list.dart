@@ -22,7 +22,7 @@ import 'list_groups.dart';
 import 'message_text.dart' show messageLineSpans;
 import '../widgets/share_bar.dart';
 import 'files_state.dart' show FilesTree;
-import 'page_pane.dart' show ThreadReplies, standsOf;
+import 'page_pane.dart' show ThreadReplies, reviewThreadStandsOf;
 import 'pages_state.dart'
     show agentPageProvider, noteStandingOf, pageViewProvider;
 import 'path_tree.dart';
@@ -203,7 +203,7 @@ class ReviewList extends HookConsumerWidget {
     // last word.
     final threads = reviewThreadsOf(review, notes);
     final pageRow = ref.watch(agentPageProvider(review.page));
-    final standing = reviewThreadsHeld(review, threads, pageRow);
+    final standing = reviewThreadsHeld(review, threads);
     // A thread opened while it stands under Resolved, folded, opens
     // Resolved as it opens, so that its row shows, and its card under it
     // for one on the review itself; once for each time it's opened
@@ -556,6 +556,7 @@ class ReviewList extends HookConsumerWidget {
                   lines: lines,
                   outdated: outdated,
                   page: pageRow,
+                  github: review.github,
                   selected: thread.key == openNote,
                   onTap: () => onThread?.call(thread.key),
                 ),
@@ -789,6 +790,7 @@ class _ThreadRow extends StatelessWidget {
     required this.lines,
     required this.outdated,
     required this.page,
+    required this.github,
     required this.selected,
     required this.onTap,
   });
@@ -800,6 +802,10 @@ class _ThreadRow extends StatelessWidget {
   /// names its lines as they were written, marked so.
   final bool outdated;
   final AgentPage? page;
+
+  /// The PR's review on GitHub, which tells your comments from others' in
+  /// its last word ([reviewThreadStandsOf]).
+  final ReviewGitHub? github;
   final bool selected;
   final VoidCallback onTap;
 
@@ -842,11 +848,8 @@ class _ThreadRow extends StatelessWidget {
         .where((entry) => entry.kind == PageEntryKind.reply)
         .lastOrNull
         ?.words;
-    final stands = note == null ? '' : standsOf(note, page);
-    final drafted =
-        github != null &&
-        note != null &&
-        reviewDraftsOf(note.thread).containsKey(note.id);
+    final stands = reviewThreadStandsOf(thread, this.github, page);
+    final drafted = reviewThreadDrafted(thread, this.github);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return _Row(
       label: [at, ?file, if (outdated) 'outdated'].join(', '),
@@ -934,63 +937,11 @@ class _ThreadRow extends StatelessWidget {
   }
 }
 
-/// A thread as Threads holds it: its [thread], its [lines] at an end of the
-/// review, none for one on the review itself, one [outdated], or GitHub's
-/// on the whole file, and whether it opens [under] its row
-/// ([reviewThreadOpensUnderItsRow]).
-typedef ReviewThreadHeld = ({
-  ReviewThread thread,
-  CodeLines? lines,
-  bool outdated,
-  bool under,
-});
-
-/// [review]'s [threads] as its list's Threads holds them (round 4's
-/// *Threads*): each on its lines, outdated, on the review itself, or
-/// GitHub's, with the lines it's on, whether it's outdated and whether it
-/// opens under its row, by where it stands on [page], its row, by its last
-/// word for GitHub's (A197), in their order; a closed one's every thread,
-/// your review's summary's too, as its threads are all it keeps, its
-/// drafts in them (S291; review/p7 A).
-Map<Standing, List<ReviewThreadHeld>> reviewThreadsHeld(
-  Review review,
-  List<ReviewThread> threads,
-  AgentPage? page,
-) {
-  final standing = <Standing, List<ReviewThreadHeld>>{};
-  for (final thread in threads) {
-    final lines = reviewThreadLinesOf(thread, review);
-    final outdated = reviewThreadOutdated(thread, review);
-    final itself = switch (thread) {
-      ReviewThread(github: null, :final note?) => onReviewItself(note.path),
-      _ => false,
-    };
-    if (review.closed != null ||
-        lines != null ||
-        outdated ||
-        itself ||
-        thread.github != null) {
-      (standing[reviewThreadStandingOf(thread, page, review.github)] ??= [])
-          .add((
-            thread: thread,
-            lines: lines,
-            outdated: outdated,
-            under: reviewThreadOpensUnderItsRow(thread, review),
-          ));
-    }
-  }
-  return standing;
-}
-
 /// The key of [review]'s first thread as its list's Threads holds them
 /// ([reviewThreadsHeld]), Waiting on you's first, then Answered's, then
 /// Resolved's; none for a review with none.
-String? reviewFirstThreadOf(
-  Review review,
-  List<ReviewThread> threads,
-  AgentPage? page,
-) {
-  final standing = reviewThreadsHeld(review, threads, page);
+String? reviewFirstThreadOf(Review review, List<ReviewThread> threads) {
+  final standing = reviewThreadsHeld(review, threads);
   return [
     for (final group in Standing.values) ...?standing[group],
   ].firstOrNull?.thread.key;

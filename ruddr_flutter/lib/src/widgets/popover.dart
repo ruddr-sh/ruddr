@@ -2068,7 +2068,9 @@ class SheetHead extends StatelessWidget {
 /// project's folders are, keeps its glyph chosen, its check at its end, on
 /// the raised hover's ground, and its detail, a path, is in the mono font
 /// (design page 17's round 2's `.fo`). One with a [lead] draws it where
-/// its glyph stands, as a project's Colour… its swatch.
+/// its glyph stands, as a project's Colour… its swatch. One [gold] stands
+/// on the accent, as Send notes does while notes wait to go, wherever it
+/// stands (small/p1 A; A205).
 class MenuItem extends StatefulWidget {
   const MenuItem({
     super.key,
@@ -2082,6 +2084,7 @@ class MenuItem extends StatefulWidget {
     this.keys,
     this.negative = false,
     this.place = false,
+    this.gold = false,
   }) : _line = false;
 
   /// A line among the items that says what the menu can't offer yet, as
@@ -2097,6 +2100,7 @@ class MenuItem extends StatefulWidget {
       keys = null,
       negative = false,
       place = false,
+      gold = false,
       _line = true;
 
   final String label;
@@ -2116,6 +2120,11 @@ class MenuItem extends StatefulWidget {
 
   /// Whether it does what can't be undone, in the negative's ink.
   final bool negative;
+
+  /// Whether it stands on the accent's gold, 12% of the ink mixed in on
+  /// hover, as a primary button does, its glyph, its words and its key in
+  /// the ink drawn on it.
+  final bool gold;
 
   /// Whether it is the choice made: checked, on the accent's tint, and
   /// selected for a screen reader.
@@ -2155,6 +2164,8 @@ class _MenuItemState extends State<MenuItem> {
         fontWeight: widget.chosen ? FontWeight.w500 : null,
         color: off
             ? palette.ink4
+            : widget.gold
+            ? palette.onAccent
             : widget.negative
             ? palette.negative
             : widget._line
@@ -2188,7 +2199,13 @@ class _MenuItemState extends State<MenuItem> {
                 vertical: detail == null ? 0 : 7,
               ),
               decoration: BoxDecoration(
-                color: widget.chosen && !widget.place
+                color: widget.gold
+                    ? Color.lerp(
+                        palette.accent,
+                        Color.lerp(palette.accent, palette.ink, .12),
+                        t,
+                      )
+                    : widget.chosen && !widget.place
                     ? palette.accentSoft
                     : palette.hoverRaised.withValues(
                         alpha: palette.hoverRaised.a * (widget.chosen ? 1 : t),
@@ -2227,6 +2244,8 @@ class _MenuItemState extends State<MenuItem> {
                         size: glyphSize,
                         color: off
                             ? palette.ink4
+                            : widget.gold
+                            ? palette.onAccent
                             : widget.negative
                             ? palette.negative
                             : palette.ink3,
@@ -2269,7 +2288,16 @@ class _MenuItemState extends State<MenuItem> {
                     padding: const EdgeInsets.only(left: 12),
                     child: Text(
                       keyName(keys),
-                      style: TextStyle(fontSize: 11.5, color: palette.ink3),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        // On gold, the tint of its words, as a grounded
+                        // button's key.
+                        color: widget.gold
+                            ? palette.onAccent.withValues(
+                                alpha: palette.onAccent.a * .62,
+                              )
+                            : palette.ink3,
+                      ),
                     ),
                   ),
                 ?widget.trailing,

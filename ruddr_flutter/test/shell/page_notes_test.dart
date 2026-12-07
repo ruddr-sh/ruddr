@@ -1,9 +1,11 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/chat_name.dart' show NameField;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -14,6 +16,8 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
+import '../support/buttons.dart';
+import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -23,8 +27,11 @@ import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
 
 // A page's notes going together or at once (decisions.md, *A page's notes
 // go together or at once*; S81): the notes' switch in the page's bar, Send
-// notes with how many wait while any does, a waiting note dimmed in its
-// card, saying so, with Delete, and the page waiting on you outside it.
+// notes with how many wait while any does, gold, and Ctrl+Enter, which
+// sends them while no box has the cursor, never from a page's own view,
+// which keeps it (small/p1 A; A205), a waiting
+// note dimmed in its card, saying so, with Delete, its folded line saying
+// Not sent, and the page waiting on you outside it.
 
 /// The notes' switch in the page's bar, by its tip: Together's, and At
 /// once's.
@@ -107,6 +114,17 @@ Finder deleteOf(String words) => find
 Finder glyphOf(GlyphData glyph) =>
     find.byWidgetPredicate((widget) => widget is Glyph && widget.data == glyph);
 
+/// Whether the chat's name's field holds the keys, its cursor in it.
+bool nameFieldHasKeys(WidgetTester tester) => tester
+    .widget<EditableText>(
+      find.descendant(
+        of: find.byType(NameField),
+        matching: find.byType(EditableText),
+      ),
+    )
+    .focusNode
+    .hasFocus;
+
 /// Has the page on [web] tell a click on its rule to note it, and waits out
 /// the new note's card coming.
 Future<void> noteTheRule(WidgetTester tester, FakePageWeb web) async {
@@ -161,6 +179,102 @@ void main() {
         expect(inSendNotes('Send notes'), findsOneWidget);
         expect(inSendNotes('2'), findsOneWidget);
       });
+
+      testWidgets(
+        'when it opens docked, '
+        "then Send notes stands on the accent's gold, its icon and its count in the ink drawn on it, the count on the gold itself.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+
+          await openPageIn(tester);
+
+          final palette = paletteOf(tester, sendNotes);
+          expect(
+            (
+              face: barButtonFaceOf(tester, sendNotes),
+              count: tester.widget<Text>(inSendNotes('2')).style?.color,
+              countOn: groundUnder(tester, inSendNotes('2')),
+            ),
+            (
+              face: goldFace(palette),
+              count: palette.onAccent,
+              countOn: palette.accent,
+            ),
+          );
+        },
+      );
+
+      testWidgets('when it opens docked and the pointer rests on Send notes, '
+          'then its tip says Send notes, naming Ctrl+Enter.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageIn(tester);
+
+        await restOn(tester, sendNotes);
+
+        expect(
+          tipSays(sendNotes, 'Send notes', keys: 'Ctrl+Enter'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        'when it opens docked and Ctrl+Enter is pressed, no box having the cursor, '
+        "then the server sends the page's notes.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageIn(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.enter, ctrl: true);
+          await letPageSettle(tester);
+
+          expect(backend.notesSent, [PagesPage.id]);
+        },
+      );
+
+      testWidgets(
+        "when it opens docked, F2 is pressed and Ctrl+Enter pressed in the chat's name's field, "
+        'then the server sends no notes, the field keeping the cursor.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageIn(tester);
+          await pressKey(tester, LogicalKeyboardKey.f2);
+          await letPageSettle(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.enter, ctrl: true);
+          await letPageSettle(tester);
+
+          expect(
+            (sent: backend.notesSent.length, named: nameFieldHasKeys(tester)),
+            (sent: 0, named: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when a note is written on the rule given the window and Ctrl+Enter pressed in its box, '
+        "then the box sends it as it sends with Enter, and the server sends none of the page's notes.",
+        (tester) async {
+          final web = webWith();
+          await startWithPage(tester, backend, web);
+          await openPageExpanded(tester);
+          await noteTheRule(tester, web);
+          await tester.enterText(pageWords, 'Shorter?');
+          await tester.pump();
+
+          await pressKey(tester, LogicalKeyboardKey.enter, ctrl: true);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              noted: [
+                for (final (_, entry) in backend.pageNotes) entry.words,
+              ].join(' / '),
+              sent: backend.notesSent.length,
+            ),
+            (noted: 'Shorter?', sent: 0),
+          );
+        },
+      );
 
       testWidgets('when it shows given the window, n4 whole in the margin, '
           'then n4 and your write in it are dimmed, each saying it waits.', (
@@ -404,19 +518,87 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when Threads is clicked docked, '
+        "then n4's folded card says it's not sent, and n1's says its reply.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith(), size: wideWindow);
+          await openPageIn(tester);
+
+          await openThreads(tester);
+
+          expect(
+            find.descendant(of: n4Card, matching: find.text('Not sent')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: n1Card, matching: find.text('1 reply')),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page going together, n1 talked over, sent and resolved, then opened again by your write in it, n4, not sent yet, beside Design pages,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together,
+          view: AgentPageView(
+            page: PagesPage.id,
+            version: 1,
+            file: PagesPage.file,
+            thread: [
+              PagesPage.note,
+              PagesPage.reply,
+              PagesPage.addIt,
+              PageEntry(
+                kind: PageEntryKind.resolve,
+                at: DateTime(2026, 11, 6, 14, 8),
+                note: 'n1',
+                upTo: 3,
+                byYou: true,
+              ),
+              PageEntry(
+                kind: PageEntryKind.write,
+                at: DateTime(2026, 11, 6, 14, 20),
+                id: 'n4',
+                note: 'n1',
+                words: 'And on the phone?',
+              ),
+            ],
+          ),
+        ),
+      );
+
       testWidgets('when Threads is clicked docked, '
-          "then n4's folded card says it waits, and n1's says its reply.", (
-        tester,
-      ) async {
+          "then n1's folded card says it's not sent.", (tester) async {
         await startWithPage(tester, backend, webWith(), size: wideWindow);
         await openPageIn(tester);
 
         await openThreads(tester);
 
         expect(
-          find.descendant(of: n4Card, matching: find.text('Waits')),
+          find.descendant(of: n1Card, matching: find.text('Not sent')),
           findsOneWidget,
         );
+      });
+
+      testWidgets('when Send notes is clicked docked, and Threads then, '
+          "then n1's folded card says its reply, as a sent thread's does.", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith(), size: wideWindow);
+        await openPageIn(tester);
+
+        await tester.tap(sendNotes);
+        await letPageSettle(tester);
+        await openThreads(tester);
+
         expect(
           find.descendant(of: n1Card, matching: find.text('1 reply')),
           findsOneWidget,
@@ -445,6 +627,17 @@ void main() {
 
         expect(togetherSwitch, findsOneWidget);
         expect(sendNotes, findsNothing);
+      });
+
+      testWidgets('when it opens docked and Ctrl+Enter is pressed, '
+          'then the server is asked to send nothing.', (tester) async {
+        await startWithPage(tester, backend, webWith());
+        await openPageIn(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.enter, ctrl: true);
+        await letPageSettle(tester);
+
+        expect(backend.notesSent, isEmpty);
       });
 
       testWidgets(
@@ -818,6 +1011,97 @@ void main() {
           expect(inSendNotes('1'), findsOneWidget);
         },
       );
+    },
+  );
+
+  group(
+    'Given the decisions page given the window, its notes going together, your note sent, a follow-up of yours waiting to go, and its agent\'s reply after it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.together.copyWith(sentUpTo: 1, watchedUpTo: 1),
+          view: AgentPageView(
+            page: PagesPage.id,
+            version: 1,
+            file: PagesPage.file,
+            thread: [
+              PagesPage.note,
+              PageEntry(
+                kind: PageEntryKind.write,
+                at: DateTime(2026, 11, 6, 14, 2, 30),
+                id: 'n2',
+                note: 'n1',
+                words: 'Would the same work on the phone?',
+              ),
+              PageEntry(
+                kind: PageEntryKind.reply,
+                at: PagesPage.reply.at,
+                id: 'n3',
+                note: 'n1',
+                words: PagesPage.reply.words,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets('when it opens expanded, '
+          'then Threads counts the 1 thread waiting on you, its reply.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith(), size: wideWindow);
+
+        await openPageExpanded(tester);
+
+        expect(
+          find
+              .descendant(
+                of: find
+                    .ancestor(
+                      of: threadsButton,
+                      matching: find.byType(TouchTarget),
+                    )
+                    .first,
+                matching: find.text('1'),
+              )
+              .evaluate()
+              .length,
+          1,
+        );
+      });
+
+      testWidgets(
+        'when it opens docked and Threads is clicked, '
+        "then n1's folded card says its reply, as a thread waiting on you does, and not that it's not sent.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith(), size: wideWindow);
+          await openPageIn(tester);
+
+          await openThreads(tester);
+
+          int saying(String words) => find
+              .descendant(of: n1Card, matching: find.text(words))
+              .evaluate()
+              .length;
+          expect(
+            (reply: saying('1 reply'), notSent: saying('Not sent')),
+            (reply: 1, notSent: 0),
+          );
+        },
+      );
+
+      testWidgets('when it opens expanded, '
+          'then Send notes counts the 1 follow-up waiting to go.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, webWith(), size: wideWindow);
+
+        await openPageExpanded(tester);
+
+        expect(inSendNotes('1'), findsOneWidget);
+      });
     },
   );
 }

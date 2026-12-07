@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 /// How a button is drawn: its ground, its words' ink, and whether its ends
 /// are round, its corners half its height.
@@ -47,6 +48,38 @@ ButtonFace faceOf(WidgetTester tester, Finder button) {
     round: corner >= tester.getSize(face.first).height / 2,
   );
 }
+
+/// How the page bar's button at [button] is drawn, as it rests: its
+/// ground, its icon's ink, as its words', and whether its ends are round.
+ButtonFace barButtonFaceOf(WidgetTester tester, Finder button) {
+  final ground = find
+      .descendant(of: button, matching: find.byType(Container), matchRoot: true)
+      .evaluate()
+      .firstWhere(
+        (each) => (each.widget as Container).decoration is BoxDecoration,
+      );
+  final decoration = (ground.widget as Container).decoration! as BoxDecoration;
+  final corner = (decoration.borderRadius as BorderRadius?)?.topLeft.x ?? 0;
+  final icon = tester.widget<Glyph>(
+    find.descendant(of: button, matching: find.byType(Glyph)).first,
+  );
+  return (
+    ground: decoration.color,
+    words: icon.color,
+    round: corner >= ground.size!.height / 2,
+  );
+}
+
+/// The ground [finder]'s one widget is drawn on: the colour of the nearest
+/// box over it that has one.
+Color? groundUnder(WidgetTester tester, Finder finder) => tester
+    .widgetList<DecoratedBox>(
+      find.ancestor(of: finder, matching: find.byType(DecoratedBox)),
+    )
+    .map((box) => box.decoration)
+    .whereType<BoxDecoration>()
+    .firstWhere((decoration) => decoration.color != null)
+    .color;
 
 /// The ground of the one [Button] at [button], or inside it, as its hold
 /// fills it: where the fill stands, at its start, and the rest, at its end.

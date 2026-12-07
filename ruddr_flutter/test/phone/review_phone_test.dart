@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
@@ -969,6 +970,174 @@ void main() {
           expect(
             inPhoneCode(find.bySemanticsLabel('26 lines, PickerView.pick')),
             findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Design pages' review on the phone, its notes going together, your note on lines 42 to 43 sent, a follow-up of yours waiting to go, and its agent's reply after it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          row: ReviewPage.row.copyWith(
+            notes: PageNotes.together,
+            sentUpTo: 1,
+            watchedUpTo: 1,
+          ),
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            PageEntry(
+              kind: PageEntryKind.write,
+              at: DateTime(2026, 11, 6, 13, 51),
+              id: 'n2',
+              note: 'n1',
+              words: 'What happens with the default?',
+            ),
+            PageEntry(
+              kind: PageEntryKind.reply,
+              at: ReviewPage.reply.at,
+              id: 'n3',
+              note: 'n1',
+              words: ReviewPage.reply.words,
+            ),
+          ]),
+        ),
+      );
+
+      testWidgets('when the review opens, '
+          'then Threads counts the 1 thread waiting on you, its reply.', (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+
+        expect(
+          find.descendant(of: phoneThreads, matching: find.text('1')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when the review opens and Threads is tapped, '
+          'then its sheet lists the thread under Waiting on you.', (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+
+        await tester.tap(phoneThreads);
+        await letPageSettle(tester);
+
+        expect(inReviewSheet(find.text('WAITING ON YOU')), findsOneWidget);
+      });
+
+      testWidgets(
+        'when the review opens and Threads is tapped, '
+        'then its sheet\'s Send notes counts the 1 follow-up waiting to go.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await tester.tap(phoneThreads);
+          await letPageSettle(tester);
+
+          expect(
+            find.descendant(of: sheetSendNotes, matching: find.text('1')),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given PR #212's review on the phone, its notes going together, your reply in tvaldez's thread on the picker's lines 42 to 43 not sent yet, and his comment on GitHub after it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime.utc(2026, 11, 23, 11),
+              id: 'n4',
+              note: 'n4',
+              words: 'The second pick keeps nothing.',
+              path: '${ReviewPage.picker}:42-43',
+              github: 501,
+            ),
+          ],
+          github: PullReview.githubOf(
+            threads: [
+              ReviewGitHubThread(
+                id: 501,
+                path: ReviewPage.picker,
+                line: 43,
+                startLine: 42,
+                side: CodeSide.head,
+                commit: ReviewPage.second,
+                comments: [
+                  ...PullReview.thread.comments,
+                  ReviewGitHubComment(
+                    id: 502,
+                    who: 'tvaldez',
+                    at: DateTime.utc(2026, 11, 23, 12),
+                    body: 'Does a second pick ever come?',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      });
+
+      testWidgets(
+        'when it opens and Threads is tapped, '
+        'then Threads counts the thread, its sheet lists it under Waiting on you, and Send notes counts your reply.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          final badge = find
+              .descendant(of: phoneThreads, matching: find.text('1'))
+              .evaluate()
+              .length;
+
+          await tester.tap(phoneThreads);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              badge: badge,
+              waiting: inReviewSheet(
+                find.text('WAITING ON YOU'),
+              ).evaluate().length,
+              sends: find
+                  .descendant(of: sheetSendNotes, matching: find.text('1'))
+                  .evaluate()
+                  .length,
+            ),
+            (badge: 1, waiting: 1, sends: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens and Threads is tapped, '
+        "then the thread's row in its sheet doesn't say it's not sent, his comment its last word.",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await tester.tap(phoneThreads);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              rows: inReviewSheet(
+                find.textContaining('tvaldez: '),
+              ).evaluate().length,
+              notSent: inReviewSheet(find.text('Not sent')).evaluate().length,
+            ),
+            (rows: 1, notSent: 0),
           );
         },
       );

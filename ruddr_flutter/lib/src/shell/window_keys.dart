@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +19,9 @@ import 'find_field.dart';
 import 'live_pages.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
+import 'page_pane.dart' show sendNotesOn;
 import 'page_web.dart';
+import 'pages_state.dart' show pageNotesToSendProvider;
 import 'quick_note.dart';
 import 'web_page_pane.dart';
 
@@ -73,6 +77,13 @@ abstract final class Keys {
   /// Sending now: Interrupt and send from the composer, Keep in the note
   /// dialog (chat.md).
   static SingleActivator get sendNow => primaryKey(LogicalKeyboardKey.enter);
+
+  /// Send notes, on a page or a review whose notes wait for it, wherever
+  /// the focus is in the window but in a box, whose own the key stays, as
+  /// the composer's [sendNow], or in a page's own view, which keeps it: no
+  /// page hands it on, as no page's script may send your notes
+  /// (decisions.md, *Ctrl+Enter sends them*; A205).
+  static SingleActivator get sendNotes => primaryKey(LogicalKeyboardKey.enter);
 
   /// The review's: marking a change and going to the next, and a name's
   /// definition (review.md; A102).
@@ -179,6 +190,24 @@ void renameWhatsOpen(WidgetRef ref) {
   }
 }
 
+/// Sends the notes that wait on the page or the review the panel shows, as
+/// its Send notes does (decisions.md, *Ctrl+Enter sends them*; A205):
+/// nothing while a box has the cursor, whose own the key is, nor while the
+/// panel shows neither, or none of its notes waits.
+void sendNotesHere(WidgetRef ref) {
+  if (_boxHasCursor()) return;
+  final panel = ref.read(sidePanelProvider);
+  final page = panel.pageShown ?? panel.reviewPageShown;
+  if (page == null || ref.read(pageNotesToSendProvider(page)) == 0) return;
+  unawaited(sendNotesOn(ref, page));
+}
+
+/// Whether a box has the cursor: the focus is in a field you write in.
+bool _boxHasCursor() =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>() !=
+    null;
+
 /// Opens the live terminal of the chat the window shows, as Terminal in its
 /// menu does (A124); nothing while it shows none, or its agent has no
 /// terminal.
@@ -212,8 +241,8 @@ bool windowKeysWork(BuildContext context, WidgetRef ref) =>
     !ref.read(onPhoneProvider) || FormFactor.of(context) == FormFactor.desktop;
 
 /// The window's keys on the desktop, wherever the focus is under [child]:
-/// a new chat, Find, Rename, the three doors, a new page and the agent's
-/// live terminal, and a live page's while one shows in the panel
+/// a new chat, Find, Rename, the three doors, a new page, the agent's live
+/// terminal and Send notes, and a live page's while one shows in the panel
 /// ([liveBindings]). What has the focus
 /// takes a key first, and a field takes none of these as a character. The
 /// focus a field gives up, as a click away from it does, stays under it, in
@@ -239,6 +268,7 @@ class WindowKeys extends ConsumerWidget {
         Keys.code: () => windowKey(ref, SiteKey.codeDoor),
         Keys.newPage: () => windowKey(ref, SiteKey.newPage),
         Keys.terminal: () => openTerminalHere(ref),
+        Keys.sendNotes: () => sendNotesHere(ref),
         if (live != null) ...liveBindings(ref, live),
       },
       child: FocusScope(autofocus: true, child: child),

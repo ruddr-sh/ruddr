@@ -162,7 +162,7 @@ void main() {
 
       testWidgets(
         'when a note on the review is written with Note and sent, '
-        "then its list's Threads holds its row, The review, waiting on you.",
+        "then its list's Threads holds its row, The review, under Answered, as what waits is your Send.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -170,7 +170,7 @@ void main() {
           await noteOnTheReview(tester, 'Split it in two?');
 
           expect(reviewListed(tester).skip(4).take(4), [
-            'WAITING ON YOU',
+            'ANSWERED',
             '1',
             'The review',
             'Split it in two?',

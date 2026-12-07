@@ -183,6 +183,9 @@ class PageThreadList extends HookConsumerWidget {
     final leaving = useLeavingQuestions(questions);
     final fresh = useFreshQuestions(settled);
     final row = ref.watch(agentPageProvider(page));
+    final review = row?.review ?? false
+        ? ref.watch(reviewShownProvider(page)).value
+        : null;
     // Its threads as ‹ and › step through them, a PR's review's on GitHub
     // among them (A197).
     final (:open, :resolved, :resolvedOnGitHub) = sheetThreadsOf(ref, page);
@@ -209,10 +212,7 @@ class PageThreadList extends HookConsumerWidget {
         final first? => '${first.who}: ${first.body}',
         null => '',
       },
-      stands: switch (thread.note) {
-        final note? => standsOf(note, row),
-        null => '',
-      },
+      stands: reviewThreadStandsOf(thread, review?.github, row),
       unread: thread.note?.unread ?? false,
       on: '${thread.github!.path.split('/').last} ${gitHubLinesLabel(thread)}',
       faded: !reviewThreadOpen(thread),
@@ -442,11 +442,11 @@ sheetThreadsOf(WidgetRef ref, PageId page) {
       ? [
           for (final group in [Standing.waiting, Standing.answered]) ...[
             for (final note in notes)
-              if (note.open && noteStandingOf(note, row) == group)
+              if (note.open && noteStandingOf(note) == group)
                 (group: group, note: note, thread: null),
             for (final thread in gitHub)
               if (reviewThreadOpen(thread) &&
-                  reviewThreadStandingOf(thread, row, review?.github) == group)
+                  reviewThreadStandingOf(thread, review?.github) == group)
                 (group: group, note: thread.note, thread: thread),
           ],
         ]
@@ -541,14 +541,46 @@ String questionTextOf(WidgetRef ref, Decision question) =>
           question.topicLabel;
 
 /// Where [note] stands, as a list's row and a folded card say it after its
-/// first line: `Waits` while words of yours in it wait for Send notes on
-/// [page], its row (S81), then `Queued` until its agent is given them
-/// (L96), else its replies ([repliesOf]).
-String standsOf(PageNote note, AgentPage? page) => switch (page) {
-  final page? when note.waitsOn(page) => 'Waits',
-  final page? when note.queuedOn(page) => 'Queued',
-  _ => repliesOf(note),
+/// first line, by its last word ([PageNote.lastWord]; A205's ruling):
+/// `Not sent` while it is words of yours that wait for Send notes on
+/// [page], its row (S81; small/p1 A, n12), `Queued` until its agent is
+/// given them (L96), else its replies ([repliesOf]), as any thread waiting
+/// on you says them.
+String standsOf(PageNote note, AgentPage? page) =>
+    _standsBy(note.lastWord, note, page);
+
+/// Where [thread] stands, as Threads' row, the review's list and its fold
+/// say it: a note's as [standsOf] says it; GitHub's by its last word of its
+/// comments and its note's entries together ([lastWordIn]; A205's ruling),
+/// [of] telling your comments, so that a comment after your waiting write
+/// stands it as the comment does.
+String reviewThreadStandsOf(
+  ReviewThread thread,
+  ReviewGitHub? of,
+  AgentPage? page,
+) => switch (thread) {
+  ReviewThread(github: null, :final note?) => standsOf(note, page),
+  ReviewThread(:final note?) => _standsBy(
+    lastWordIn(thread, of)?.entry,
+    note,
+    page,
+  ),
+  _ => '',
 };
+
+/// `Not sent` or `Queued` while [last], a thread's last word, is words of
+/// yours that wait for Send notes on [page], or went to its agent not yet
+/// given them; else [note]'s replies.
+String _standsBy(PageEntry? last, PageNote note, AgentPage? page) =>
+    switch ((last, page)) {
+      (final last?, final page?)
+          when last.yours && page.waits(entryNumberOf(last.id)) =>
+        'Not sent',
+      (final last?, final page?)
+          when last.yours && page.queued(entryNumberOf(last.id)) =>
+        'Queued',
+      _ => repliesOf(note),
+    };
 
 /// The head of the page's list in its sheet, on the phone, its title row
 /// (design page 21, A page's threads; L128): Threads at a sheet's title's
@@ -748,8 +780,9 @@ Future<void> _turnNotes(WidgetRef ref, AgentPage page) => _reported(
   "while turning a page's notes",
 );
 
-/// Send notes on [page] (S81).
-Future<void> _sendNotes(WidgetRef ref, PageId page) => _reported(
+/// Send notes on [page] (S81), as its button, its item and its key do
+/// ([Keys.sendNotes]; A205).
+Future<void> sendNotesOn(WidgetRef ref, PageId page) => _reported(
   ref.read(backendProvider).sendPageNotes(page),
   "while sending a page's notes",
 );
@@ -807,12 +840,13 @@ class _NotesSwitch extends ConsumerWidget {
 }
 
 /// Send notes, with how many of your notes on [page] wait to be sent,
-/// [count] (S81): on the raised ground, its words while it [shows] them, as
-/// given the window and on the phone, else its icon and count with its tip.
-/// It opens in place as the first note waits, what's beside it giving way,
-/// and folds away once they're sent or the notes go at once (motion.md,
-/// *The rule*); [gap] stands between it and what it follows, and goes with
-/// it.
+/// [count] (S81): on the accent's gold, as what waits to go (small/p1 A;
+/// A205), its words while it [shows] them, as given the window and on the
+/// phone, else its icon and count, with its tip, which names its key
+/// ([Keys.sendNotes]). It opens in place as the first note waits, what's
+/// beside it giving way, and folds away once they're sent or the notes go
+/// at once (motion.md, *The rule*); [gap] stands between it and what it
+/// follows, and goes with it.
 class _SendNotes extends ConsumerWidget {
   const _SendNotes({
     required this.page,
@@ -842,7 +876,9 @@ class _SendNotes extends ConsumerWidget {
                 shows: shows,
                 count: count,
                 on: false,
-                onPressed: () => unawaited(_sendNotes(ref, page.id)),
+                gold: true,
+                keys: Keys.sendNotes,
+                onPressed: () => unawaited(sendNotesOn(ref, page.id)),
               ),
             ),
     );

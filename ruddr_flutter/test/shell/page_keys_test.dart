@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/page_web.dart' show siteKeysHandler;
+import 'package:ruddr_flutter/src/shell/page_web.dart'
+    show SiteKey, siteKeysHandler;
 
 import '../support/chromium.dart';
 
@@ -7,8 +8,9 @@ import '../support/chromium.dart';
 // keys*, rule 5; live.md, *A new page*; A109, A112): the app's script hands
 // them to the app, as a site's page hands it the head's keys, and the page
 // never sees them; Escape goes to the app only once the page leaves it, and
-// Ctrl+F stays the page's. In headless Chromium, which runs the script as
-// WebView2 does.
+// Ctrl+F stays the page's, and Ctrl+Enter too: no page hands the app Send
+// notes, nor can its script raise it (A205). In headless Chromium, which
+// runs the script as WebView2 does.
 
 /// A page with a line of words, whose own script counts the keys it hears.
 const countingKeys = '''
@@ -65,6 +67,10 @@ Future<Map<String, Object?>> heard(ChromiumPage page) async => {
   'app': await keysHanded(page),
   'page': await keysHeardByPage(page),
 };
+
+/// Presses Ctrl+Enter in [page].
+Future<void> pressCtrlEnter(ChromiumPage page) =>
+    page.pressKey('Enter', code: 'Enter', keyCode: 13, ctrl: true);
 
 /// Presses Escape in [page], and waits for the page to have had it.
 Future<void> pressEscape(ChromiumPage page) async {
@@ -174,6 +180,13 @@ void main() {
         expect(await heard(page), {'app': <Object?>[], 'page': 1});
       });
 
+      test('when Ctrl+Enter is pressed in it, '
+          'then the page hears it, and the app none.', () async {
+        await pressCtrlEnter(page);
+
+        expect(await heard(page), {'app': <Object?>[], 'page': 1});
+      });
+
       test(
         'when Escape is pressed in it, '
         'then the page hears it, and the app too, the page leaving it.',
@@ -186,6 +199,15 @@ void main() {
           });
         },
       );
+    },
+  );
+
+  test(
+    "Given the keys a page's script can hand the app by their codes, "
+    "when it hands 'enter', as Ctrl+Enter's would be, "
+    'then the app reads no key in it, Send notes being no key of a page.',
+    () {
+      expect(SiteKey.of('enter'), isNull);
     },
   );
 
@@ -268,6 +290,13 @@ void main() {
         await pressEscape(page);
 
         expect(await keysHanded(page), ['escape']);
+      });
+
+      test('when Ctrl+Enter is pressed in it, '
+          'then the page hears it, and the app none.', () async {
+        await pressCtrlEnter(page);
+
+        expect(await heard(page), {'app': <Object?>[], 'page': 1});
       });
     },
   );

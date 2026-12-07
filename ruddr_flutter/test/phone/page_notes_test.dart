@@ -8,11 +8,13 @@ import '../shell/page_notes_test.dart'
     show deleteOf, inSendNotes, sendNotes, togetherSwitch, waitingBackend;
 import '../shell/page_pane_test.dart' show threadOn;
 import '../support/app.dart';
+import '../support/buttons.dart' show barButtonFaceOf, goldFace, paletteOf;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 
 // A page's notes going together on the phone (S81): the notes' switch and
-// Send notes at the head of the list in the page's sheet, and a waiting
+// Send notes at the head of the list in the page's sheet, gold while notes
+// wait (small/p1 A; A205), and a waiting
 // note's Delete in its thread there, shown once its words are tapped.
 
 /// Where n4's element and n1's are in the page's window on the phone.
@@ -69,6 +71,19 @@ void main() {
           [1, 1],
         );
       });
+
+      testWidgets(
+        "when its card's Open page and ‹ Threads are tapped, "
+        "then the sheet's Send notes stands on the accent's gold, its icon in the ink drawn on it.",
+        (tester) async {
+          await openFromCard(tester);
+
+          expect(
+            barButtonFaceOf(tester, inSheet(sendNotes)),
+            goldFace(paletteOf(tester, inSheet(sendNotes))),
+          );
+        },
+      );
 
       testWidgets(
         "when its card's Open page, ‹ Threads and the sheet's Send notes are tapped, "

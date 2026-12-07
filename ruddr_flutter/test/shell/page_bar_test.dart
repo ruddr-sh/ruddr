@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/material.dart' show Text, Tooltip;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart'
 
 import '../support/app.dart'
     show FakeFrame, FakeInstall, pumpApp, readDecisions, runningBuild;
+import '../support/buttons.dart' show groundUnder, paletteOf;
 import '../support/decision_panel.dart' show wordsIn;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -22,6 +23,7 @@ import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart' show openReviewExpanded, startWithReview;
 import '../support/state_strip.dart' show restMouseOn;
+import 'icon_tips_test.dart' show keyBeside;
 import 'head_beside_page_test.dart'
     show clickPageTitle, headButton, openBeside, pageClose, pageTitle;
 import 'new_page_test.dart' show drift;
@@ -347,39 +349,78 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Given the decisions page at v12, changed since the v11 you saw, P9 waiting on you, and your note on it waiting to go with the others, in Design pages, its panel at its least, in a desktop window with another build installed, '
-    'when it opens docked in the panel and ⋯ is clicked, '
-    "then ⋯ stands alone among the tools, holding Seen, the notes' switch, Send notes, Threads and Note.",
-    (tester) async {
-      final backend = PagesPage.backend(
-        row: PagesPage.page.copyWith(
-          latestVersion: 12,
-          seenVersion: 11,
-          notes: PageNotes.together,
+  group(
+    'Given the decisions page at v12, changed since the v11 you saw, P9 waiting on you, and your note on it waiting to go with the others, in Design pages, its panel at its least, in a desktop window with another build installed,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(
+            latestVersion: 12,
+            seenVersion: 11,
+            notes: PageNotes.together,
+          ),
+          view: AgentPageView(
+            page: PagesPage.id,
+            version: 12,
+            file: PagesPage.file,
+            thread: [PagesPage.note],
+          ),
+          questions: [PagesPage.p9],
         ),
-        view: AgentPageView(
-          page: PagesPage.id,
-          version: 12,
-          file: PagesPage.file,
-          thread: [PagesPage.note],
-        ),
-        questions: [PagesPage.p9],
       );
-      await openAtLeast(tester, backend, FakePageWeb(), update: true);
 
-      await tester.tap(headButton('More'));
-      await letPageSettle(tester);
+      testWidgets(
+        'when it opens docked in the panel and ⋯ is clicked, '
+        "then ⋯ stands alone among the tools, holding Seen, the notes' switch, Send notes, Threads and Note.",
+        (tester) async {
+          await openAtLeast(tester, backend, FakePageWeb(), update: true);
 
-      expect(
-        (
-          tools: toolsShown(tester).join(' / '),
-          menu: menuItems(tester).join(' / '),
-        ),
-        (
-          tools: 'More',
-          menu: 'Seen / Notes go together / Send notes / Threads / Note',
-        ),
+          await tester.tap(headButton('More'));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              tools: toolsShown(tester).join(' / '),
+              menu: menuItems(tester).join(' / '),
+            ),
+            (
+              tools: 'More',
+              menu: 'Seen / Notes go together / Send notes / Threads / Note',
+            ),
+          );
+        },
+      );
+
+      testWidgets('when it opens docked in the panel and ⋯ is clicked, '
+          'then Ctrl+Enter stands beside its Send notes.', (tester) async {
+        await openAtLeast(tester, backend, FakePageWeb(), update: true);
+
+        await tester.tap(headButton('More'));
+        await letPageSettle(tester);
+
+        expect(keyBeside(tester, 'Send notes'), 'Ctrl+Enter');
+      });
+
+      testWidgets(
+        'when it opens docked in the panel and ⋯ is clicked, '
+        "then its Send notes stands on the accent's gold, its words in the ink drawn on it.",
+        (tester) async {
+          await openAtLeast(tester, backend, FakePageWeb(), update: true);
+
+          await tester.tap(headButton('More'));
+          await letPageSettle(tester);
+
+          final palette = paletteOf(tester, inMenu('Send notes'));
+          expect(
+            (
+              ground: groundUnder(tester, inMenu('Send notes')),
+              words: tester.widget<Text>(inMenu('Send notes')).style?.color,
+            ),
+            (ground: palette.accent, words: palette.onAccent),
+          );
+        },
       );
     },
   );
