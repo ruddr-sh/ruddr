@@ -855,8 +855,9 @@ class _StepButton extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    return Tooltip(
-      message: label,
+    return Tip(
+      tip: label,
+      onPhone: true,
       child: TouchTarget(
         child: Semantics(
           button: true,

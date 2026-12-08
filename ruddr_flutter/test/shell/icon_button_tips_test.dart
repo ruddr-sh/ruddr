@@ -24,9 +24,9 @@ import 'thread_hover_test.dart' show showThreads;
 // it does, on hover on the desktop and on a long press on the phone,
 // through the app's one Tip, and none shows two.
 
-/// [button] alone on the light theme's page, in [formFactor], on the phone
-/// for the phone's.
-Widget alone(FormFactor formFactor, IconButtonGhost button) => ProviderScope(
+/// [button], or any control, alone on the light theme's page, in
+/// [formFactor], on the phone for the phone's.
+Widget alone(FormFactor formFactor, Widget button) => ProviderScope(
   overrides: [
     onPhoneProvider.overrideWithValue(formFactor == FormFactor.phone),
   ],

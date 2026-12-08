@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
-import 'package:flutter/material.dart' show Theme, Tooltip, TooltipVisibility;
+import 'package:flutter/material.dart' show Theme, TooltipVisibility;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -43,6 +43,7 @@ import 'thread_landing.dart';
 import 'time.dart';
 import 'on_its_way.dart';
 import '../widgets/unselected.dart';
+import '../widgets/tip.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
 /// several, embeds, thread, goes, settled and built states): its header,
@@ -1199,8 +1200,9 @@ class CopyIdButton extends StatelessWidget {
   final Decision decision;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'Copy its id',
+  Widget build(BuildContext context) => Tip(
+    tip: 'Copy its id',
+    onPhone: true,
     child: CopyButton(text: decision.path, label: 'Copy its id'),
   );
 }
@@ -1455,8 +1457,9 @@ class _DecisionPillState extends State<DecisionPill> {
     // One tree whether folded or not, so that the fold keeps its place.
     return TooltipVisibility(
       visible: !_whole,
-      child: Tooltip(
-        message: widget.words,
+      child: Tip(
+        tip: widget.words,
+        onPhone: true,
         excludeFromSemantics: _whole,
         child: pill,
       ),

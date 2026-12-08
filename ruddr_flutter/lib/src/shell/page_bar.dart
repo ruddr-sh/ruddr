@@ -1355,7 +1355,9 @@ class _BarButtonState extends State<_BarButton> {
         child: button,
       );
     }
-    return named ? button : Tooltip(message: widget.label, child: button);
+    return named
+        ? button
+        : Tip(tip: widget.label, onPhone: true, child: button);
   }
 }
 

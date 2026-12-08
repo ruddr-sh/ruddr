@@ -15,6 +15,7 @@ import '../widgets/beam.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/tip.dart';
 
 // A project's colour (agents.md, *A project of your own*; design page 17's
 // round 2): the swatches New project picks from, and its Overview's dot,
@@ -197,8 +198,9 @@ class Swatch extends HookWidget {
         label: tip,
         onTap: () => onPick(colour),
         excludeSemantics: true,
-        child: Tooltip(
-          message: tip,
+        child: Tip(
+          tip: tip,
+          onPhone: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             onEnter: (_) {
@@ -310,8 +312,9 @@ class AnyColour extends StatelessWidget {
           label: 'Any colour',
           onTap: toggle,
           excludeSemantics: true,
-          child: Tooltip(
-            message: 'Any colour',
+          child: Tip(
+            tip: 'Any colour',
+            onPhone: true,
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               onEnter: (_) => onTry(null),

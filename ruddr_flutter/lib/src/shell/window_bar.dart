@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +17,7 @@ import '../widgets/zoom.dart';
 import 'needs_you.dart';
 import 'reopen.dart';
 import 'window_frame.dart';
+import '../widgets/tip.dart';
 
 /// The app's mark, its dot live: amber while Needs you holds anything, and
 /// the colour of its r again once Needs you is empty, changing as a colour
@@ -171,8 +171,8 @@ class _WindowButtonState extends State<_WindowButton> {
       const Color(0xFF000000).withValues(alpha: _darker),
       ground,
     );
-    return Tooltip(
-      message: widget.tip,
+    return Tip(
+      tip: widget.tip,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),

@@ -73,8 +73,7 @@ class _NewChatFaceState extends ConsumerState<NewChatFace> {
           onExit: (_) => setState(() => _onFace = false),
           child: CardDoor(
             label: tip,
-            tipped: (child) =>
-                phone ? child : Tooltip(message: tip, child: child),
+            tipped: (child) => phone ? child : Tip(tip: tip, child: child),
             openOn: ref.watch(
               agentCardAsksProvider.select((asks) => asks[NewChat.id]),
             ),

@@ -1750,7 +1750,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                 strong: true,
               );
               return switch (lostConnectionTip(item, agent)) {
-                final tip? => Tooltip(message: tip, child: line),
+                final tip? => Tip(tip: tip, onPhone: true, child: line),
                 null => line,
               };
             },

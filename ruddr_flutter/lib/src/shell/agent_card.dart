@@ -273,7 +273,7 @@ class AgentAvatar extends ConsumerWidget {
     final tip = agentTip(chat, ref.watch(agentProvider(chat.kind)));
     Widget tipped(Widget child) => FormFactor.of(context) == FormFactor.phone
         ? child
-        : Tooltip(message: tip, child: child);
+        : Tip(tip: tip, child: child);
     return CardDoor(
       label: tip,
       tipped: tipped,

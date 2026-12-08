@@ -10,7 +10,6 @@ import 'package:flutter/gestures.dart'
         PointerSignalEvent,
         kLongPressTimeout,
         kTouchSlop;
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/rendering.dart' show RenderBox, RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

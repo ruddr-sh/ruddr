@@ -108,10 +108,6 @@ abstract final class Radii {
 
   /// The bracket under Machine's big bar that spans the VM's share.
   static const bracketMark = 4.0;
-
-  /// A tip as Flutter's own draws it, as page 66 draws the phone's tap tip
-  /// after it (`.tp`).
-  static const flutterTip = 4.0;
 }
 
 /// A control's ground whose height its words and room set (look.md,

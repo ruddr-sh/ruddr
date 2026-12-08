@@ -21,6 +21,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'kept_choices.dart';
 import 'time.dart';
+import '../widgets/tip.dart';
 
 // A chat's context and its compaction (SPEC §22; the shell page's
 // compaction state): the donut beside Send, its popover, and the words of
@@ -569,8 +570,9 @@ class ContextPanel extends HookConsumerWidget {
                     alignment: AlignmentDirectional.centerStart,
                     // The rule tells itself on a hover, and on the phone on
                     // a long press, as a tip does there.
-                    child: Tooltip(
-                      message: ruleTip(shown, now),
+                    child: Tip(
+                      tip: ruleTip(shown, now),
+                      onPhone: true,
                       child: ToggleSwitch(
                         on: shown.autoCompact,
                         label: 'Compact when idle',

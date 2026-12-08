@@ -50,14 +50,15 @@ String keyName(SingleActivator key) {
 /// A control's tip on the desktop: [tip], and after it the [keys] that do
 /// what it does, fainter, on the ink, as the note button's names
 /// Ctrl+Shift+N (design page 20's `.qtip`) and Send's names Ctrl+S (design
-/// page 22's `.tipb .kc`), written by [keyName]; with no keys, the app's
-/// plain tip. The phone shows none: it names no key, and a long press there
-/// is a row's menu (navigation.md, *Doors, menus and keys*); but an icon
-/// button's, [onPhone], which a long press on it shows there, plain, as
-/// every icon has a tip (navigation.md, rule 1; L270). The phone is the
-/// platform ([onPhoneProvider]), not the layout: a desktop window made
-/// short or narrow takes the phone's layout, and its mouse still rests on
-/// what it points at (A186).
+/// page 22's `.tipb .kc`), written by [keyName]; with no keys, its words
+/// alone on the same ink, with a control's corner for its height (look.md,
+/// *Corners*; L358). Every tip in the app is one. The phone shows none: it
+/// names no key, and a long press there is a row's menu (navigation.md,
+/// *Doors, menus and keys*); but an icon button's, [onPhone], which a long
+/// press on it shows there, as every icon has a tip (navigation.md, rule 1;
+/// L270). The phone is the platform ([onPhoneProvider]), not the layout: a
+/// desktop window made short or narrow takes the phone's layout, and its
+/// mouse still rests on what it points at (A186).
 class Tip extends ConsumerWidget {
   const Tip({
     super.key,
@@ -67,7 +68,9 @@ class Tip extends ConsumerWidget {
     this.above = false,
     this.onPhone = false,
     required this.child,
-  }) : rich = null;
+  }) : rich = null,
+       widest = null,
+       padding = tipPadding;
 
   /// A tip whose words keep their own styles, [rich], on the ink as a tip
   /// with keys is, as a page's title's tip names the chat that holds it in
@@ -78,6 +81,8 @@ class Tip extends ConsumerWidget {
     super.key,
     this.excludeFromSemantics = false,
     this.above = false,
+    this.widest,
+    this.padding = tipPadding,
     required this.child,
   }) : tip = null,
        keys = null,
@@ -99,66 +104,73 @@ class Tip extends ConsumerWidget {
   /// 24's `.ptip`).
   final bool above;
 
+  /// The widest a [rich] one goes, its words wrapping inside, as a path's
+  /// tip does; as wide as its words when null.
+  final double? widest;
+
+  /// The room around its words: [tipPadding] but where a [rich] one's last
+  /// line holds room of its own under it.
+  final EdgeInsets padding;
+
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tip = this.tip;
-    if (ref.watch(onPhoneProvider)) {
-      if (!onPhone || tip == null) return child;
-      return Tooltip(
-        message: tip,
-        triggerMode: TooltipTriggerMode.longPress,
-        excludeFromSemantics: excludeFromSemantics,
-        preferBelow: above ? false : null,
-        child: child,
-      );
-    }
-    final keys = this.keys;
-    if (keys == null && rich == null) {
-      return Tooltip(
-        message: tip,
-        excludeFromSemantics: excludeFromSemantics,
-        preferBelow: above ? false : null,
-        child: child,
-      );
-    }
     final palette = Palette.of(context);
+    final phone = ref.watch(onPhoneProvider);
+    if (phone && (!onPhone || tip == null)) return child;
+    final keys = phone ? null : this.keys;
     return Tooltip(
-      richMessage: TextSpan(
-        children: [
-          rich ?? TextSpan(text: tip),
-          if (keys != null) ...[
-            const WidgetSpan(child: SizedBox(width: 8)),
-            TextSpan(
-              text: keyName(keys),
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: palette.page.withValues(alpha: .66),
-              ),
+      message: keys == null && rich == null ? tip : null,
+      richMessage: keys == null && rich == null
+          ? null
+          : TextSpan(
+              children: [
+                rich ?? TextSpan(text: tip),
+                if (keys != null) ...[
+                  const WidgetSpan(child: SizedBox(width: 8)),
+                  TextSpan(
+                    text: keyName(keys),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: palette.page.withValues(alpha: .66),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ],
-      ),
-      textStyle: TextStyle(
-        fontFamily: Fonts.ui,
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        height: 1,
-        color: palette.page,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: ControlDecoration(
-        color: palette.ink,
-        boxShadow: palette.shadow2,
-      ),
+      textStyle: tipWords(palette),
+      padding: padding,
+      // As tall as its words and their room, on the phone too, whose
+      // Flutter tip stands taller.
+      constraints: BoxConstraints(maxWidth: widest ?? double.infinity),
+      decoration: tipGround(palette),
+      triggerMode: phone ? TooltipTriggerMode.longPress : null,
       excludeFromSemantics: excludeFromSemantics,
       preferBelow: above ? false : null,
       child: child,
     );
   }
 }
+
+/// The room around a tip's words (design page 20's `.qtip`).
+const tipPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 7);
+
+/// A tip's words, the page's colour on the ink (design page 20's `.qtip`).
+TextStyle tipWords(Palette palette) => TextStyle(
+  fontFamily: Fonts.ui,
+  fontSize: 12,
+  fontWeight: FontWeight.w500,
+  height: 1,
+  color: palette.page,
+);
+
+/// A tip's ground: the ink, with a control's corner for its height
+/// (look.md, *Corners*), and the shadow of what floats.
+Decoration tipGround(Palette palette) =>
+    ControlDecoration(color: palette.ink, boxShadow: palette.shadow2);
 
 /// What resting on a row's parts says on the desktop, said on the phone by
 /// a tap on the row (design page 66's `#phone-tap`; machine.md,
@@ -241,9 +253,8 @@ class TapTip extends HookWidget {
   }
 }
 
-/// A tip as Flutter's [Tooltip] draws it where the app's theme leaves it
-/// (design page 66's `.tp`): its words white on grey in the light theme,
-/// black on white in the dark, at the platform's size.
+/// A tip as [Tip] draws it (design page 20's `.qtip`; L358): its words on
+/// the ink, with a control's corner for its height.
 class _TipBox extends StatelessWidget {
   const _TipBox(this.tip);
 
@@ -251,42 +262,12 @@ class _TipBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final desktop = switch (theme.platform) {
-      TargetPlatform.macOS ||
-      TargetPlatform.linux ||
-      TargetPlatform.windows => true,
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.iOS => false,
-    };
-    final dark = theme.brightness == Brightness.dark;
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: desktop ? 24 : 32),
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: desktop ? 8 : 16,
-          vertical: 4,
-        ),
-        decoration: BoxDecoration(
-          color: dark
-              ? Colors.white.withValues(alpha: .9)
-              : Colors.grey[700]!.withValues(alpha: .9),
-          borderRadius: const BorderRadius.all(
-            Radius.circular(Radii.flutterTip),
-          ),
-        ),
-        child: Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Text(
-            tip,
-            style: theme.textTheme.bodyMedium!.copyWith(
-              color: dark ? Colors.black : Colors.white,
-              fontSize: desktop ? 12 : 14,
-            ),
-          ),
-        ),
+    final palette = Palette.of(context);
+    return DecoratedBox(
+      decoration: tipGround(palette),
+      child: Padding(
+        padding: tipPadding,
+        child: Text(tip, style: tipWords(palette)),
       ),
     );
   }

@@ -14,6 +14,7 @@ import '../widgets/touch_target.dart';
 import 'chat_pages.dart' show ListedRow;
 import 'time.dart';
 import 'web_page_pane.dart' show addressShownOf;
+import '../widgets/tip.dart';
 
 // A chat's artifacts and links in its Pages, after its open pages (live.md,
 // *The chat's Pages*; design page 19's `links`; L118), and its links under
@@ -236,8 +237,9 @@ class _RemoveLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Tooltip(
-      message: label,
+    return Tip(
+      tip: label,
+      onPhone: true,
       child: Semantics(
         button: true,
         label: label,

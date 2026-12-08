@@ -6,6 +6,7 @@ import '../theme/palette.dart';
 import 'glyph.dart';
 import 'shown_fade.dart';
 import 'state_fade.dart';
+import 'tip.dart';
 import 'touch_target.dart';
 
 /// A round button that jumps through the thread, as the one to the latest
@@ -111,7 +112,7 @@ class JumpButton extends StatelessWidget {
       shown: shown,
       child: FormFactor.of(context) == FormFactor.phone
           ? button
-          : Tooltip(message: label, child: button),
+          : Tip(tip: label, child: button),
     );
   }
 }

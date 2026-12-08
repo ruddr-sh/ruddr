@@ -35,6 +35,7 @@ import 'message_text.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'time.dart' show stampLabel, tryLabel;
+import '../widgets/tip.dart';
 
 /// How many lines a run shows open: its last four.
 const openLines = 4;
@@ -462,8 +463,9 @@ class _Rest extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return TouchTarget(
-      child: Tooltip(
-        message: 'Show the rest',
+      child: Tip(
+        tip: 'Show the rest',
+        onPhone: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
@@ -720,7 +722,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       }
       if (!copies || !desktop) return copying;
       return file == null
-          ? Tooltip(message: 'Copy the path', child: copying)
+          ? Tip(tip: 'Copy the path', child: copying)
           : PathTip(path: file, child: copying);
     }
     if (words == null) return line;
@@ -1235,14 +1237,17 @@ class PathTip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    // Its words keep their own type over the tip's.
     final pathStyle = TextStyle(
       fontFamily: Fonts.mono,
       fontSize: _size,
+      fontWeight: FontWeight.w400,
       height: Fonts.height,
       color: palette.page,
     );
-    return Tooltip(
-      richMessage: TextSpan(
+    return Tip.rich(
+      TextSpan(
+        style: pathStyle,
         children: [
           TextSpan(text: copies ? '$path\n' : path),
           // Its line holds the gap above it, and as much under it, which
@@ -1259,13 +1264,10 @@ class PathTip extends StatelessWidget {
             ),
         ],
       ),
-      textStyle: pathStyle,
-      padding: EdgeInsets.fromLTRB(10, 7, 10, copies ? 7 - _gap : 7),
-      constraints: const BoxConstraints(maxWidth: _width),
-      decoration: ControlDecoration(
-        color: palette.ink,
-        boxShadow: palette.shadow2,
+      padding: tipPadding.copyWith(
+        bottom: copies ? tipPadding.bottom - _gap : null,
       ),
+      widest: _width,
       child: child,
     );
   }

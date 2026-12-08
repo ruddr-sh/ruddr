@@ -7,6 +7,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import 'buttons.dart';
 import 'glyph.dart';
+import 'tip.dart';
 
 /// A handbrake, not a button (shell.md; the shell page's `.btn.hold`): a
 /// [Button] that does what it does only once held for [Motion.holdFor], by
@@ -113,6 +114,6 @@ class HoldButton extends HookWidget {
     );
     return FormFactor.of(context) == FormFactor.phone
         ? button
-        : Tooltip(message: tip, child: button);
+        : Tip(tip: tip, child: button);
   }
 }
