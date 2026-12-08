@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.229.5
+<!-- at ba986bf2 -->
+
+- fix: A review's list stands wider beside its code, Go to on the page's ground, and a PR's Conversation marks a force push with a dashed ring, its review's pencil editing the drafted summary. <!-- 20261207190346-L360.md -->
+
 ## 0.229.4
 <!-- at 5dd86315 -->
 
