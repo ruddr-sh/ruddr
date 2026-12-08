@@ -167,6 +167,10 @@ import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
     as _imc3iblo;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
+import 'package:ruddr_server/src/generated/terminals/chat_terminal.dart'
+    as _iggl4a6w;
+import 'package:ruddr_server/src/generated/terminals/terminals_event.dart'
+    as _iupxkjga;
 import 'package:ruddr_server/src/generated/threads/chat_thread.dart'
     as _ism7id8u;
 import 'package:ruddr_server/src/generated/threads/thread_event.dart'
@@ -356,6 +360,8 @@ class TestEndpoints {
 
   late final _TeamEndpoint team;
 
+  late final _TerminalsEndpoint terminals;
+
   late final _ThreadsEndpoint threads;
 
   late final _UnitsEndpoint units;
@@ -447,6 +453,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     team = _TeamEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    terminals = _TerminalsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -9481,6 +9491,179 @@ class _TeamEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _TerminalsEndpoint {
+  _TerminalsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_iupxkjga.TerminalsEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_iupxkjga.TerminalsEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'terminals',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'terminals',
+              methodName: 'watch',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_iupxkjga.TerminalsEvent> watchProject(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_iupxkjga.TerminalsEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'terminals',
+              method: 'watchProject',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'terminals',
+              methodName: 'watchProject',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_iggl4a6w.ChatTerminal> open(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'terminals',
+            method: 'open',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'terminals',
+          methodName: 'open',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iggl4a6w.ChatTerminal>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_i2j4fsz9.TerminalEvent> view(
+    _ist.TestSessionBuilder sessionBuilder,
+    String address,
+    _ida.Stream<_ibwqvhse.TerminalView> view,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i2j4fsz9.TerminalEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'terminals',
+              method: 'view',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'terminals',
+              methodName: 'view',
+              arguments: {'address': address},
+              requestedInputStreams: ['view'],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {'view': view},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<void> end(
+    _ist.TestSessionBuilder sessionBuilder,
+    String address,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'terminals',
+            method: 'end',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'terminals',
+          methodName: 'end',
+          parameters: _ist.testObjectToJson({'address': address}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

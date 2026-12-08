@@ -356,22 +356,14 @@ final class SignIns {
     if (_left.isNotEmpty) _closeAtResync();
   }
 
-  /// Stops the terminal at [address] and removes it, as Stop ends a chat's
-  /// ([TerminalEnd.endTerminal]), or removes it once it ended: whether it's
-  /// gone, true for one hc no longer holds. Never throws: what fails is
-  /// logged.
+  /// Stops the terminal at [address] and removes it, as Stop ends a chat's,
+  /// or removes it once it ended ([TerminalEnd.closeTerminal]): whether
+  /// it's gone, true for one hc no longer holds. Never throws: what fails
+  /// is logged.
   Future<bool> _stop(String address) async {
     try {
-      final terminal = await gateway.get(address);
-      if (terminal.live) {
-        await gateway.endTerminal(address, within: stopWait);
-      } else {
-        await gateway.rm(address);
-      }
+      await gateway.closeTerminal(address, within: stopWait);
       return true;
-    } on HcException catch (error) {
-      if (error.kind == 'not_found') return true;
-      _log('the sign-in $address couldn\'t be stopped: $error');
     } on Object catch (error) {
       _log('the sign-in $address couldn\'t be stopped: $error');
     }

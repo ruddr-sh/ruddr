@@ -1,0 +1,10 @@
+### What `terminals.watch` streams of a chat's terminals, and
+### `terminals.watchProject` of a project's (S378; SPEC §12.1): all of
+### them as hc reports them first, then all of them again each time that
+### changes.
+class: TerminalsEvent
+fields:
+  kind: TerminalsEventKind
+  ### A snapshot's and a change's: the terminals, by chat, each chat's
+  ### oldest first. A chat with none has none listed.
+  terminals: List<ChatTerminal>?

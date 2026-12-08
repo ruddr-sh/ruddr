@@ -40,6 +40,11 @@ final class LoginShell {
   /// again.
   List<String> get exec => [path, _flags, _exec];
 
+  /// The shell itself, as a terminal of yours runs it (S378;
+  /// ChatTerminals): a login shell, so that what your profile sets is
+  /// there, and interactive, as hc gives it a terminal.
+  List<String> get interactive => [path, '-l'];
+
   /// [exec], with [first] run before the program: a line bash, zsh and
   /// fish read alike.
   List<String> after(String first) => [path, _flags, '$first; $_exec'];

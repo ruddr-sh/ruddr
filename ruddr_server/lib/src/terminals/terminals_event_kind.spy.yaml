@@ -1,0 +1,9 @@
+### What an event of a chat's or a project's terminals tells (S378): all
+### of them, first or as they changed.
+enum: TerminalsEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - unknown

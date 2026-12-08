@@ -195,6 +195,12 @@ final class LaunchRecipe {
   /// The label that names the chat a terminal is the agent of.
   static const chatLabel = 'ruddr.chat';
 
+  /// The label of a terminal of yours a chat started (S378; ChatTerminals),
+  /// in place of a chat's [chatLabel]: the id of its team's chat, the
+  /// coordinator's, whichever of the team's chats started it. It's no
+  /// agent's.
+  static const terminalLabel = 'ruddr.terminal';
+
   /// The variable the token of a launch on another subscription goes in
   /// (S203; LoginShell.credential): that of the agent whose subscriptions
   /// Ruddr keeps ([subscribedAgent]: Claude's), by the name it had before

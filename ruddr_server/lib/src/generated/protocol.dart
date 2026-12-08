@@ -333,6 +333,9 @@ import 'team/house_line.dart' as _ik0xk59v;
 import 'team/member_ask.dart' as _iijholvw;
 import 'team/team_member.dart' as _i6x84fa7;
 import 'team/team_member_view.dart' as _iz3ib3zs;
+import 'terminals/chat_terminal.dart' as _ifonk1qt;
+import 'terminals/terminals_event.dart' as _i7usbpmn;
+import 'terminals/terminals_event_kind.dart' as _i1nm3kow;
 import 'threads/chat_thread.dart' as _i57mmuz2;
 import 'threads/thread_event.dart' as _ibld1vu0;
 import 'threads/thread_event_kind.dart' as _i5eujt25;
@@ -649,6 +652,9 @@ export 'team/house_line.dart';
 export 'team/member_ask.dart';
 export 'team/team_member.dart';
 export 'team/team_member_view.dart';
+export 'terminals/chat_terminal.dart';
+export 'terminals/terminals_event.dart';
+export 'terminals/terminals_event_kind.dart';
 export 'threads/chat_thread.dart';
 export 'threads/thread_event.dart';
 export 'threads/thread_event_kind.dart';
@@ -979,6 +985,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iijholvw.MemberAsk>,
           _is.getType<_i6x84fa7.TeamMember>,
           _is.getType<_iz3ib3zs.TeamMemberView>,
+          _is.getType<_ifonk1qt.ChatTerminal>,
+          _is.getType<_i7usbpmn.TerminalsEvent>,
+          _is.getType<_i1nm3kow.TerminalsEventKind>,
           _is.getType<_i57mmuz2.ChatThread>,
           _is.getType<_ibld1vu0.ThreadEvent>,
           _is.getType<_i5eujt25.ThreadEventKind>,
@@ -1295,6 +1304,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iijholvw.MemberAsk?>,
           _is.getType<_i6x84fa7.TeamMember?>,
           _is.getType<_iz3ib3zs.TeamMemberView?>,
+          _is.getType<_ifonk1qt.ChatTerminal?>,
+          _is.getType<_i7usbpmn.TerminalsEvent?>,
+          _is.getType<_i1nm3kow.TerminalsEventKind?>,
           _is.getType<_i57mmuz2.ChatThread?>,
           _is.getType<_ibld1vu0.ThreadEvent?>,
           _is.getType<_i5eujt25.ThreadEventKind?>,
@@ -1454,6 +1466,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_i87ijajv.StateUnit>?>,
           _is.getType<List<_ilhkkugp.UnitStep>>,
+          _is.getType<List<_ifonk1qt.ChatTerminal>>,
+          _is.getType<List<_ifonk1qt.ChatTerminal>?>,
           _is.getType<List<_i2iyzbpy.ChatLink>>,
           _is.getType<List<_i39r3be9.MapStretch>>,
           _is.getType<List<_i5wtag5m.MapDay>>,
@@ -1780,6 +1794,9 @@ class Protocol extends _is.DatabaseSerializationManager
           'MemberAsk',
           'TeamMember',
           'TeamMemberView',
+          'ChatTerminal',
+          'TerminalsEvent',
+          'TerminalsEventKind',
           'ChatThread',
           'ThreadEvent',
           'ThreadEventKind',
@@ -7563,6 +7580,15 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iz3ib3zs.TeamMemberView) {
       return _iz3ib3zs.TeamMemberView.fromJson(data) as T;
     }
+    if (t == _ifonk1qt.ChatTerminal) {
+      return _ifonk1qt.ChatTerminal.fromJson(data) as T;
+    }
+    if (t == _i7usbpmn.TerminalsEvent) {
+      return _i7usbpmn.TerminalsEvent.fromJson(data) as T;
+    }
+    if (t == _i1nm3kow.TerminalsEventKind) {
+      return _i1nm3kow.TerminalsEventKind.fromJson(data) as T;
+    }
     if (t == _i57mmuz2.ChatThread) {
       return _i57mmuz2.ChatThread.fromJson(data) as T;
     }
@@ -8638,6 +8664,17 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _iz3ib3zs.TeamMemberView.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_ifonk1qt.ChatTerminal?>()) {
+      return (data != null ? _ifonk1qt.ChatTerminal.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i7usbpmn.TerminalsEvent?>()) {
+      return (data != null ? _i7usbpmn.TerminalsEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i1nm3kow.TerminalsEventKind?>()) {
+      return (data != null ? _i1nm3kow.TerminalsEventKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i57mmuz2.ChatThread?>()) {
       return (data != null ? _i57mmuz2.ChatThread.fromJson(data) : null) as T;
     }
@@ -9576,6 +9613,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ifonk1qt.ChatTerminal>) {
+      return (data as List)
+              .map((e) => deserialize<_ifonk1qt.ChatTerminal>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ifonk1qt.ChatTerminal>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ifonk1qt.ChatTerminal>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i2iyzbpy.ChatLink>) {
       return (data as List)
               .map((e) => deserialize<_i2iyzbpy.ChatLink>(e))
@@ -10160,6 +10211,9 @@ class Protocol extends _is.DatabaseSerializationManager
       _iijholvw.MemberAsk => 'MemberAsk',
       _i6x84fa7.TeamMember => 'TeamMember',
       _iz3ib3zs.TeamMemberView => 'TeamMemberView',
+      _ifonk1qt.ChatTerminal => 'ChatTerminal',
+      _i7usbpmn.TerminalsEvent => 'TerminalsEvent',
+      _i1nm3kow.TerminalsEventKind => 'TerminalsEventKind',
       _i57mmuz2.ChatThread => 'ChatThread',
       _ibld1vu0.ThreadEvent => 'ThreadEvent',
       _i5eujt25.ThreadEventKind => 'ThreadEventKind',
@@ -10769,6 +10823,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TeamMember';
       case _iz3ib3zs.TeamMemberView():
         return 'TeamMemberView';
+      case _ifonk1qt.ChatTerminal():
+        return 'ChatTerminal';
+      case _i7usbpmn.TerminalsEvent():
+        return 'TerminalsEvent';
+      case _i1nm3kow.TerminalsEventKind():
+        return 'TerminalsEventKind';
       case _i57mmuz2.ChatThread():
         return 'ChatThread';
       case _ibld1vu0.ThreadEvent():
@@ -11693,6 +11753,15 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'TeamMemberView') {
       return deserialize<_iz3ib3zs.TeamMemberView>(data['data']);
+    }
+    if (dataClassName == 'ChatTerminal') {
+      return deserialize<_ifonk1qt.ChatTerminal>(data['data']);
+    }
+    if (dataClassName == 'TerminalsEvent') {
+      return deserialize<_i7usbpmn.TerminalsEvent>(data['data']);
+    }
+    if (dataClassName == 'TerminalsEventKind') {
+      return deserialize<_i1nm3kow.TerminalsEventKind>(data['data']);
     }
     if (dataClassName == 'ChatThread') {
       return deserialize<_i57mmuz2.ChatThread>(data['data']);

@@ -159,6 +159,10 @@ import 'package:ruddr_client/src/protocol/state/state_item_kind.dart'
     as _iiiwo13z;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
+import 'package:ruddr_client/src/protocol/terminals/chat_terminal.dart'
+    as _izufifmg;
+import 'package:ruddr_client/src/protocol/terminals/terminals_event.dart'
+    as _ixcjudou;
 import 'package:ruddr_client/src/protocol/threads/chat_thread.dart'
     as _imjp6pcz;
 import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
@@ -4521,6 +4525,84 @@ class EndpointTeam extends _isc.EndpointRef {
   );
 }
 
+/// A chat's own terminals (S378; terminal.md, *A chat's own terminals*):
+/// login shells of yours in hc, each its team's, listed with what hc
+/// reports of them. Errors are [AgentException]s.
+/// {@category Endpoint}
+class EndpointTerminals extends _isc.EndpointRef {
+  EndpointTerminals(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'terminals';
+
+  /// Chat [chatId]'s terminals, its team's: a member's chat lists its
+  /// coordinator's. All of them first, then all of them again each time
+  /// that changes.
+  _ida.Stream<_ixcjudou.TerminalsEvent> watch(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ixcjudou.TerminalsEvent>,
+        _ixcjudou.TerminalsEvent
+      >(
+        'terminals',
+        'watch',
+        {'chatId': chatId},
+        {},
+      );
+
+  /// Project [projectId]'s terminals, every chat's of it, by chat, as
+  /// [watch] gives a chat's: a chat with none has none listed.
+  _ida.Stream<_ixcjudou.TerminalsEvent> watchProject(int projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ixcjudou.TerminalsEvent>,
+        _ixcjudou.TerminalsEvent
+      >(
+        'terminals',
+        'watchProject',
+        {'projectId': projectId},
+        {},
+      );
+
+  /// Starts a terminal of yours from chat [chatId]: your login shell, its
+  /// team's, in the team's chat's folder. Returns it as hc started it.
+  /// Yours alone: an agent's process is refused (§20, Only the app speaks
+  /// for you).
+  _ida.Future<_izufifmg.ChatTerminal> open(int chatId) =>
+      caller.callServerEndpoint<_izufifmg.ChatTerminal>(
+        'terminals',
+        'open',
+        {'chatId': chatId},
+      );
+
+  /// The terminal of yours at [address], as `agents.sizedTerminal` streams
+  /// an agent's: sized to the narrowest view open on it, typed into with
+  /// the bytes [view] types, through that one sizer, and never narrow, as
+  /// no reader watches it. One whose shell ended gives its last screen,
+  /// then its end. Opening and closing it marks it seen, for every device.
+  /// Only the app watches and types: an agent's process is refused.
+  _ida.Stream<_i5kpgm5v.TerminalEvent> view(
+    String address,
+    _ida.Stream<_iq66cojg.TerminalView> view,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i5kpgm5v.TerminalEvent>,
+        _i5kpgm5v.TerminalEvent
+      >(
+        'terminals',
+        'view',
+        {'address': address},
+        {'view': view},
+      );
+
+  /// A tab's ×: stops the terminal of yours at [address] and removes it,
+  /// or removes it once its shell ended. Yours alone: an agent's process
+  /// is refused.
+  _ida.Future<void> end(String address) => caller.callServerEndpoint<void>(
+    'terminals',
+    'end',
+    {'address': address},
+  );
+}
+
 /// A chat's threads (S94; docs/features/threads.md): the app follows a
 /// chat's threads, reads their pages, starts them, writes in them, resolves
 /// and reads them; the agents' CLI opens, answers and resolves its own
@@ -5089,6 +5171,7 @@ class Client extends _isc.ServerpodClientShared {
     roles = EndpointRoles(this);
     state = EndpointState(this);
     team = EndpointTeam(this);
+    terminals = EndpointTerminals(this);
     threads = EndpointThreads(this);
     units = EndpointUnits(this);
     wakes = EndpointWakes(this);
@@ -5134,6 +5217,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointTeam team;
 
+  late final EndpointTerminals terminals;
+
   late final EndpointThreads threads;
 
   late final EndpointUnits units;
@@ -5162,6 +5247,7 @@ class Client extends _isc.ServerpodClientShared {
     'roles': roles,
     'state': state,
     'team': team,
+    'terminals': terminals,
     'threads': threads,
     'units': units,
     'wakes': wakes,

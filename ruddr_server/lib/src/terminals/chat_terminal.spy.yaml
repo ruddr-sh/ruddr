@@ -1,0 +1,22 @@
+### A terminal of yours, started from a chat (S378; terminal.md, *A chat's
+### own terminals*, terminal/p5 D, p7 B, p8 A): a login shell in hc, its
+### team's, listed with what hc reports of it alone. It's never an agent.
+class: ChatTerminal
+fields:
+  ### Its address in hc, as `t7`: its id, for its view and its ×.
+  address: String
+  ### The team's chat it's listed under: the coordinator's, whichever of
+  ### the team's chats started it, and the one whose folder it started in.
+  chatId: int
+  ### What runs in it: its title, as hc reports it, else its command.
+  name: String
+  ### Whether its shell still runs. One that ended stays listed, its last
+  ### screen kept, until its × closes it.
+  running: bool
+  ### When hc started it.
+  startedAt: DateTime
+  ### When its shell ended, as hc reports it; null while it runs.
+  endedAt: DateTime?
+  ### When you last looked at it, on any device: the server's clock as
+  ### its view last opened or closed; null for never.
+  seenAt: DateTime?

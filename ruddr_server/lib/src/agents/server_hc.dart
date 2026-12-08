@@ -72,8 +72,8 @@ final class ServerGateway {
 }
 
 /// How the server ends a terminal of its own (S104): Stop's, a chat's
-/// record's end, a second agent's, and a subscription's read with no
-/// message (S223; TokenReads).
+/// record's end, a second agent's, a subscription's read with no message
+/// (S223; TokenReads), a sign-in's (S351) and a terminal of yours (S378).
 extension TerminalEnd on HcGateway {
   /// Ends the program at [address], hc's `terminal.kill`, then removes its
   /// terminal once the program ended or [within] passed, by [now]. Throws
@@ -91,6 +91,27 @@ extension TerminalEnd on HcGateway {
       terminal = await get(address);
     }
     await rm(address);
+  }
+
+  /// Ends the program at [address] as [endTerminal] does, or removes its
+  /// terminal once its program ended: a sign-in's (SignIns) and a terminal
+  /// of yours (S378; ChatTerminals). Done too for a terminal hc no longer
+  /// holds; throws what else hc throws.
+  Future<void> closeTerminal(
+    String address, {
+    required Duration within,
+    DateTime Function() now = DateTime.now,
+  }) async {
+    try {
+      final terminal = await get(address);
+      if (terminal.live) {
+        await endTerminal(address, within: within, now: now);
+      } else {
+        await rm(address);
+      }
+    } on HcException catch (error) {
+      if (error.kind != 'not_found') rethrow;
+    }
   }
 }
 

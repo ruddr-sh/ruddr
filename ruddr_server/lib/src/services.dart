@@ -34,6 +34,7 @@ import 'state/state_service.dart';
 import 'team/housekeeping.dart';
 import 'team/member_answers.dart';
 import 'team/team_service.dart';
+import 'terminals/chat_terminals.dart';
 import 'files/files_service.dart';
 import 'threads/thread_service.dart';
 import 'transcripts/transcript_service.dart';
@@ -91,6 +92,15 @@ abstract final class RuddrServices {
       _chatModels ?? (throw StateError('the chats\' models are not running'));
 
   static set chatModels(ChatModels? service) => _chatModels = service;
+
+  static ChatTerminals? _terminals;
+
+  /// The chats' own terminals (S378). Throws [StateError] before `run` set
+  /// them up.
+  static ChatTerminals get terminals =>
+      _terminals ?? (throw StateError('the chats\' terminals are not set up'));
+
+  static set terminals(ChatTerminals? service) => _terminals = service;
 
   static ChatList? _chatList;
 

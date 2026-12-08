@@ -94,6 +94,7 @@ import 'src/team/member_answers.dart';
 import 'src/team/member_asks.dart';
 import 'src/team/team_service.dart';
 import 'src/team/worktrees.dart';
+import 'src/terminals/chat_terminals.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/transcript_mirrors.dart';
@@ -699,6 +700,15 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('sign-ins: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Sign-ins', signIns.close);
+  // A chat's own terminals (S378): your login shell in hc, its team's,
+  // found where your profile puts it, as the chats' launches are (S267);
+  // they run on in hc as the server stops.
+  final terminals = RuddrServices.terminals = ChatTerminals(
+    agents: agents,
+    shell: launchPaths.shell,
+    log: (message) => stderr.writeln('terminals: $message'),
+  )..start();
+  pod.experimental.shutdownTasks.addTask('Terminals', terminals.close);
   // The server's shutdown ends the reads under way and removes their
   // folder, once it takes no more calls.
   pod.experimental.shutdownTasks.addTask(

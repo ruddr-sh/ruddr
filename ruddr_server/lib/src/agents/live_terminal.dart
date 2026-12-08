@@ -35,7 +35,9 @@ const terminalHistory = 5000;
 /// What the view types, as the view that holds the keys (terminal/p2 A),
 /// [sizes] types through the terminal's one sizer, in the order it came.
 /// Without, it only watches, as for an app from before S228, and never
-/// resizes or types into the terminal.
+/// resizes or types into the terminal. A terminal with no [readers], as a
+/// terminal of yours (S378; ChatTerminals), whose screen Ruddr never reads,
+/// is never narrow, whatever its size.
 ///
 /// The app tells in [view] how many of the output's bytes it has drawn,
 /// in all, as it draws them. Once it has been sent [window] bytes more
@@ -57,6 +59,7 @@ Stream<TerminalEvent> watchTerminal(
   String address, {
   required Stream<TerminalView> view,
   TerminalSizes? sizes,
+  bool readers = true,
   int window = terminalWindow,
   int history = terminalHistory,
   Object Function(Object error)? failure,
@@ -103,7 +106,7 @@ Stream<TerminalEvent> watchTerminal(
         kind: TerminalEventKind.size,
         cols: cols,
         rows: rows,
-        narrow: cols < readersColumns,
+        narrow: readers && cols < readersColumns,
       ),
     );
   }

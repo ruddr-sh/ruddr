@@ -12440,9 +12440,11 @@ final class AgentService {
 
   AgentView? _viewOf(HcTerminal terminal) {
     // A subscription's read with no message (S223, TokenReads), or a new
-    // one's sign-in (S351, SignIns): the server's own, of no chat.
+    // one's sign-in (S351, SignIns): the server's own, of no chat. A
+    // terminal of yours a chat started (S378, ChatTerminals): no agent.
     if (terminal.labels[LaunchRecipe.readLabel] != null ||
-        terminal.labels[LaunchRecipe.signInLabel] != null) {
+        terminal.labels[LaunchRecipe.signInLabel] != null ||
+        terminal.labels[LaunchRecipe.terminalLabel] != null) {
       return null;
     }
     final chatId = chatIdOf(terminal);

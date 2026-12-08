@@ -65,6 +65,7 @@ import '../reviews/reviews_endpoint.dart' as _iiv23w4j;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
 import '../state/state_endpoint.dart' as _i13fkwog;
 import '../team/team_endpoint.dart' as _i0haph79;
+import '../terminals/terminals_endpoint.dart' as _i3zsjxqv;
 import '../threads/threads_endpoint.dart' as _ic7a5ntr;
 import '../units/units_endpoint.dart' as _idwbktqj;
 import '../units/wakes_endpoint.dart' as _idkdk07p;
@@ -191,6 +192,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'team',
+          null,
+        ),
+      'terminals': _i3zsjxqv.TerminalsEndpoint()
+        ..initialize(
+          server,
+          'terminals',
           null,
         ),
       'threads': _ic7a5ntr.ThreadsEndpoint()
@@ -7069,6 +7076,121 @@ class Endpoints extends _is.EndpointDispatch {
                     params['token'],
                     params['branch'],
                   ),
+        ),
+      },
+    );
+    connectors['terminals'] = _is.EndpointConnector(
+      name: 'terminals',
+      endpoint: endpoints['terminals']!,
+      methodConnectors: {
+        'open': _is.MethodConnector(
+          name: 'open',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['terminals'] as _i3zsjxqv.TerminalsEndpoint).open(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'end': _is.MethodConnector(
+          name: 'end',
+          params: {
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['terminals'] as _i3zsjxqv.TerminalsEndpoint).end(
+                    session,
+                    params['address'],
+                  ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) =>
+                  (endpoints['terminals'] as _i3zsjxqv.TerminalsEndpoint).watch(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'watchProject': _is.MethodStreamConnector(
+          name: 'watchProject',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['terminals'] as _i3zsjxqv.TerminalsEndpoint)
+                  .watchProject(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'view': _is.MethodStreamConnector(
+          name: 'view',
+          params: {
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {
+            'view': _is.StreamParameterDescription<_ibwqvhse.TerminalView>(
+              name: 'view',
+              nullable: false,
+            ),
+          },
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['terminals'] as _i3zsjxqv.TerminalsEndpoint).view(
+                session,
+                params['address'],
+                streamParams['view']!.cast<_ibwqvhse.TerminalView>(),
+              ),
         ),
       },
     );
