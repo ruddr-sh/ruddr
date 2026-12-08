@@ -447,9 +447,16 @@ abstract base class AgentProgram {
   /// answers yes (S85's second probe); Codex's `/model` asks nothing.
   bool asksToSwitch(String screen) => false;
 
+  /// [text] as it's typed into it, so that its line holds what was meant
+  /// (S335, S369): every message, note, command and answer the server
+  /// types goes so. [text] as it is for an agent that takes it so, as
+  /// Codex keeps what it's given; Claude's without what loses its Enter,
+  /// and with each blank line kept through its paste.
+  String typable(String text) => text;
+
   /// How it may lose the Enter of a message typed into it, as Claude's does
   /// over a pasted image (L103) or a Bidi_Control character (S335): Ruddr
-  /// types each message without what loses it, holds the lane for one of
+  /// types each message without what loses it ([typable]), holds the lane for one of
   /// yours until it's out of the box or its line shows it went in, and
   /// reads its screen for one held in its box; null for an agent that keeps
   /// it, as Codex keeps an image's path as text.
@@ -664,10 +671,6 @@ abstract interface class QueuePull {
 /// How an agent may lose the Enter of a message typed into it (L103, S335;
 /// AgentProgram.lostEnter).
 abstract interface class LostEnter {
-  /// [text] as it's typed into the agent: without the characters that lose
-  /// its Enter, which its line keeps none of.
-  String typable(String text);
-
   /// Whether [screen] shows a paste still going into its box.
   bool pasting(String screen);
 

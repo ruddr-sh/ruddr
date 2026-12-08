@@ -97,7 +97,7 @@ void main() {
             );
 
             test(
-              'then its agent is told your words in that thread, then the file, its lines and the worktree, then those lines.',
+              'then its agent is told your words in that thread, a blank line, which goes into Claude holding a zero-width space (S369), then the file, its lines and the worktree, then those lines.',
               () {
                 expect(
                   [
@@ -106,7 +106,7 @@ void main() {
                   ],
                   [
                     '[thread t1 · Why slow here?] Why slow here?\n'
-                        '\n'
+                        '\u200B\n'
                         'on lib/sled.sled:4-5 in $app:\n'
                         '  4 | fn slow(grip) {\n'
                         '  5 |   return 1',
@@ -337,7 +337,7 @@ void main() {
 
         test(
           'when you note line 5 of lib/sled.sled, "Like this?", with a PNG named pasted-1.png, naming that chat, '
-          'then its agent is typed your words, the place and its line, then the image\'s path on a line of its own.',
+          'then its agent is typed your words, a blank line holding a zero-width space (S369), the place and its line, then the image\'s path on a line of its own.',
           () async {
             await world.files.note(
               projectId,
@@ -357,7 +357,7 @@ void main() {
               ],
               [
                 '[thread t1 · Like this?] Like this?\n'
-                    '\n'
+                    '\u200B\n'
                     'on lib/sled.sled:5 in $app:\n'
                     '  5 |   return 1\n'
                     '${world.images}/${chat.chatId}/'

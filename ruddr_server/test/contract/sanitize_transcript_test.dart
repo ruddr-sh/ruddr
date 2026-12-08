@@ -30,6 +30,51 @@ void main() {
     },
   );
 
+  test(
+    'Given Codex\'s line that its patch moved /work/a.txt to /work/b.txt and went in, with the patch\'s diff and its output, '
+    'when the sanitizer keeps it for a kit, '
+    'then it keeps the change\'s kind, where the file went and the item\'s status, and nothing of what the patch wrote (S369).',
+    () {
+      final kept = sanitizer.sanitizeLine(
+        AgentKind.codex,
+        jsonEncode({
+          'timestamp': '2026-12-07T22:40:15.662Z',
+          'type': 'event_msg',
+          'payload': {
+            'type': 'item_completed',
+            'item': {
+              'type': 'FileChange',
+              'id': 'exec-1',
+              'changes': {
+                '/work/a.txt': {
+                  'type': 'update',
+                  'unified_diff': '@@ -1 +1 @@\n-one\n+one\n',
+                  'move_path': '/work/b.txt',
+                },
+              },
+              'status': 'completed',
+              'stdout':
+                  'Success. Updated the following files:\nM /work/b.txt\n',
+              'stderr': '',
+            },
+          },
+        }),
+      );
+
+      expect((jsonDecode(kept) as Map)['payload'], {
+        'type': 'item_completed',
+        'item': {
+          'type': 'FileChange',
+          'id': 'exec-1',
+          'changes': {
+            '/work/a.txt': {'type': 'update', 'move_path': '/work/b.txt'},
+          },
+          'status': 'completed',
+        },
+      });
+    },
+  );
+
   /// Claude's line asking its Bash tool to run [command], as its call [id].
   String bashCall(String id, String command) => jsonEncode({
     'type': 'assistant',

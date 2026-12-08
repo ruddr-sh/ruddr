@@ -3010,13 +3010,17 @@ final class AgentService {
   };
 
   /// Types [text] into [agentId] with hc as [caller], or the server, as
-  /// its program takes it ([LostEnter.typable], S335): without the
-  /// characters that lose its Enter. Every message, note and command the
-  /// server types into an agent goes so.
+  /// its program takes it ([AgentProgram.typable], S335, S369): Claude's
+  /// without the characters that lose its Enter, and with its blank lines
+  /// kept through its paste. Every message, note and command the server
+  /// types into an agent goes so.
   Future<HcSendResult> _send(String agentId, String text, {String? caller}) =>
       gateway.send(
         agentId,
-        _lostEnterOf(agentId)?.typable(text) ?? text,
+        switch (_views[agentId]?.kind) {
+          final kind? => programOf(kind)?.typable(text) ?? text,
+          null => text,
+        },
         caller: caller,
       );
 

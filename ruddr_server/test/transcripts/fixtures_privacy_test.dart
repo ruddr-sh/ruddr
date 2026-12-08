@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are seventy-one of them.', () {
-      expect(fixtures.length, 71);
+        'then there are seventy-three of them.', () {
+      expect(fixtures.length, 73);
     });
 
     test(
@@ -234,6 +234,10 @@ void main() {
           'payload.item.tool',
           'payload.item.arguments.*',
           'payload.item.changes{}.type',
+          // Where a patch moved a file, and whether it went in, which its
+          // line and the chat's work read (S369; codexWork).
+          'payload.item.changes{}.move_path',
+          'payload.item.status',
         };
         // Antigravity's steps (S259): its words, its calls, what its
         // request read, and its own failed tries' words (S359); none of a

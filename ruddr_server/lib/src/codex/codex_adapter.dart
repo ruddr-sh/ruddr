@@ -317,35 +317,65 @@ final class CodexAdapter implements TranscriptAdapter {
   /// as Claude's Edit draws one, by its path, its file marked as one
   /// (`toolFiles`; L272), in the order Codex names them; the first under
   /// the item's id, each after it under the id and its place, `<id>:2`.
-  /// What it wrote is never read. One that names no file reads as its
-  /// item's type.
+  /// A file it moved names where it went (S369): its line reads "Moved
+  /// a.txt to", its file the one its change's `move_path` names. What it
+  /// wrote is never read. One that names no file reads as its item's type.
+  /// Codex writes the item of a patch that went in alone: one whose lines
+  /// it didn't find, or that you declined, writes none
+  /// (docs/probes/s369-probe.md).
   static TranscriptEntry _fileChange(
     String id,
     Map<dynamic, dynamic> item,
     DateTime at,
   ) {
-    final paths = switch (item['changes']) {
-      final Map<dynamic, dynamic> changes => changes.keys.whereType<String>(),
-      _ => const <String>[],
-    }.toList();
-    ChatItem edit(String lineId, String? path) => chatItem(
-      id: lineId,
-      kind: ChatItemKind.toolCall,
-      at: at,
-      toolName: path == null ? 'FileChange' : 'Edit',
-      toolCallId: lineId,
-      toolSummary: path,
-      toolFiles: path == null ? null : [path],
-    );
-    if (paths.isEmpty) return ItemEntry(edit(id, null));
+    ChatItem edit(String lineId, ({String path, String? movedTo})? change) {
+      final file = change?.movedTo ?? change?.path;
+      return chatItem(
+        id: lineId,
+        kind: ChatItemKind.toolCall,
+        at: at,
+        toolName: switch (change) {
+          null => 'FileChange',
+          (:final path, movedTo: _?) => 'Moved ${path.split('/').last} to',
+          (path: _, movedTo: null) => 'Edit',
+        },
+        toolCallId: lineId,
+        toolSummary: file,
+        toolFiles: file == null ? null : [file],
+      );
+    }
+
+    final changes = fileChangesOf(item);
+    if (changes.isEmpty) return ItemEntry(edit(id, null));
     return ItemEntry(
-      edit(id, paths.first),
+      edit(id, changes.first),
       after: [
-        for (final (index, path) in paths.indexed.skip(1))
-          edit('$id:${index + 1}', path),
+        for (final (index, change) in changes.indexed.skip(1))
+          edit('$id:${index + 1}', change),
       ],
     );
   }
+
+  /// The files a FileChange [item] changes, in the order Codex names
+  /// them (L220, S130, S369): each by its path, its `changes` map's key,
+  /// and where it moved it, its change's `move_path`, for one it moved.
+  /// The patch's line and the chat's work both read them so (codexWork).
+  static List<({String path, String? movedTo})> fileChangesOf(
+    Map<dynamic, dynamic> item,
+  ) => switch (item['changes']) {
+    final Map<dynamic, dynamic> changes => [
+      for (final MapEntry(:key, :value) in changes.entries)
+        if (key case final String path)
+          (
+            path: path,
+            movedTo: switch (value) {
+              {'move_path': final String to} when to.isNotEmpty => to,
+              _ => null,
+            },
+          ),
+    ],
+    _ => const [],
+  };
 
   /// A call the model made: drawn running until its output line, while its
   /// CommandExecution item, which lands in between, carries the result; one

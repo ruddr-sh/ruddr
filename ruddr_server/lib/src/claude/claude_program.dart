@@ -253,6 +253,46 @@ final class ClaudeProgram extends AgentProgram {
   String compactLine(String focus) =>
       focus.isEmpty ? '/compact' : '/compact $focus';
 
+  /// [text] as Claude takes it typed:
+  ///
+  /// - **Without its Bidi_Control characters** (S335): a paste holding any
+  ///   of them, U+061C, U+200E, U+200F, U+202A to U+202E or U+2066 to
+  ///   U+2069, loses the Enter after it, at rest or working, however long
+  ///   after it comes, and Claude's line keeps none of them
+  ///   (docs/probes/s335-probe.txt).
+  /// - **Each blank line between its words with a zero-width space,
+  ///   U+200B, after what white space it holds** (S369): a paste that holds
+  ///   a line Claude attaches an image from loses every line that holds
+  ///   nothing but white space, wherever that line stands
+  ///   (docs/probes/s78-probe.txt, s369-probe.md); one that holds U+200B
+  ///   it keeps, and its line drops that character, as it drops every
+  ///   U+200B (s335-probe.txt), so the message reaches Claude with its
+  ///   blank lines, each as it was. A paste with no such line kept them
+  ///   anyway, and its line is the same.
+  @override
+  String typable(String text) =>
+      _blankLinesKept(text.replaceAll(_bidiControls, ''));
+
+  static final _bidiControls = RegExp(r'\p{Bidi_Control}', unicode: true);
+
+  /// [text] with a zero-width space after the white space of each line
+  /// that holds nothing else, between two that hold something, before a
+  /// `\r` that ends it ([typable]).
+  static String _blankLinesKept(String text) {
+    final lines = text.split('\n');
+    bool blank(String line) => line.trim().isEmpty;
+    final first = lines.indexWhere((line) => !blank(line));
+    final last = lines.lastIndexWhere((line) => !blank(line));
+    if (first < 0 || first == last) return text;
+    String kept(String line) => line.endsWith('\r')
+        ? '${line.substring(0, line.length - 1)}\u200B\r'
+        : '$line\u200B';
+    return [
+      for (final (index, line) in lines.indexed)
+        index > first && index < last && blank(line) ? kept(line) : line,
+    ].join('\n');
+  }
+
   @override
   LostEnter get lostEnter => const ClaudeLostEnter();
 

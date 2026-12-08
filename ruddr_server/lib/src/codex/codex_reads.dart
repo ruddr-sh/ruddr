@@ -43,16 +43,10 @@ LineWork? codexWork(String line) {
     case ('event_msg', 'item_completed'):
       final item = payload['item'];
       if (item is! Map) break;
-      if (item['type'] == 'FileChange' &&
-          item['status'] == 'completed' &&
-          item['changes'] is Map) {
-        for (final MapEntry(:key, :value) in (item['changes'] as Map).entries) {
-          if (key case final String path when isFullPath(path)) wrote.add(path);
-          if (value is Map) {
-            if (value['move_path'] case final String to when isFullPath(to)) {
-              wrote.add(to);
-            }
-          }
+      if (item['type'] == 'FileChange' && item['status'] == 'completed') {
+        for (final (:path, :movedTo) in CodexAdapter.fileChangesOf(item)) {
+          if (isFullPath(path)) wrote.add(path);
+          if (movedTo != null && isFullPath(movedTo)) wrote.add(movedTo);
         }
       }
       if (item['type'] == 'CommandExecution') {

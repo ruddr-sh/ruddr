@@ -171,6 +171,10 @@ const codexDrawn = {
   // The files a patch changes, each with its kind of change, never what
   // it wrote (L220).
   'payload.item.changes{}.type',
+  // Where a patch moved a file, and whether it went in, which its
+  // line and the chat's work read (S369; codexWork).
+  'payload.item.changes{}.move_path',
+  'payload.item.status',
   'payload.info.last_token_usage.input_tokens',
   'payload.info.model_context_window',
 };

@@ -381,12 +381,10 @@ final class ApprovalService {
         // hc refuses words to a program it reports blocked: they go once
         // its question has gone, as its hooks tell hc; else an empty line
         // skips it, with no reason, rather than leave it asking for one.
-        // Without what loses its Enter (S335; LostEnter.typable).
+        // As its program takes them typed (S335, S369;
+        // AgentProgram.typable).
         case final words when await _leftBlock(address):
-          await gateway.send(
-            address,
-            program.lostEnter?.typable(words) ?? words,
-          );
+          await gateway.send(address, program.typable(words));
         case _:
           _log(
             '$address: still blocked $wordsWithin after its dialog\'s '

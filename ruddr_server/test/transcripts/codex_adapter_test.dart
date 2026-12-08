@@ -222,6 +222,43 @@ void main() {
     },
   );
 
+  group(
+    'Given S369\'s Codex probe transcript, a.txt added by a patch, then moved to b.txt by another, whose update has a Move to line (test/contract/kits/README.md),',
+    () {
+      group('when its lines are read,', () {
+        late List<ChatItem> items;
+
+        setUpAll(() {
+          items = itemsOf(entriesOf(adapter, 'codex/patches.jsonl'));
+        });
+
+        test(
+          'then its move\'s line reads "Moved a.txt to", marked as b.txt, where it went.',
+          () {
+            final move = items.singleWhere(
+              (item) => item.id == 'exec-02fee985-386d-40d5-b1f8-3c9f955dc02a',
+            );
+
+            expect(
+              (
+                move.kind,
+                move.toolName,
+                move.toolSummary,
+                move.toolFiles?.join(', '),
+              ),
+              (
+                ChatItemKind.toolCall,
+                'Moved a.txt to',
+                '/tmp/hc.PQIOIA/work/b.txt',
+                '/tmp/hc.PQIOIA/work/b.txt',
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
+
   group('Given single Codex lines,', () {
     String line(String type, Map<String, Object?> payload) => jsonEncode({
       'timestamp': '2026-11-07T08:00:00.000Z',

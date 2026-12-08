@@ -20,17 +20,10 @@ final class ClaudeQueuePull implements QueuePull {
 
 /// How Claude may lose the Enter of a message typed into it: while it
 /// pastes a big image (L103), or after a paste that holds a Bidi_Control
-/// character (S335). Either way it holds the message in its box.
+/// character (S335), which its program types none of
+/// (ClaudeProgram.typable). Either way it holds the message in its box.
 final class ClaudeLostEnter implements LostEnter {
   const ClaudeLostEnter();
-
-  /// [text] without its Bidi_Control characters: a paste holding any of
-  /// them, U+061C, U+200E, U+200F, U+202A to U+202E or U+2066 to U+2069,
-  /// loses the Enter after it, at rest or working, however long after it
-  /// comes, and Claude's line keeps none of them
-  /// (docs/probes/s335-probe.txt).
-  @override
-  String typable(String text) => text.replaceAll(_bidiControls, '');
 
   /// Whether `Pasting…` shows under its box, as it does while an image
   /// pastes (docs/probes/l103-probe.txt): below the box's closing rule,
@@ -72,8 +65,6 @@ final class ClaudeLostEnter implements LostEnter {
   String get stillInBox =>
       'Claude\'s box still holds your message that wasn\'t sent: send it '
       'again, or clear it in its terminal';
-
-  static final _bidiControls = RegExp(r'\p{Bidi_Control}', unicode: true);
 }
 
 /// Claude's hint in its empty box while messages are queued (2.1.322).

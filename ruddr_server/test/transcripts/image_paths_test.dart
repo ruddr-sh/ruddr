@@ -22,12 +22,28 @@ const probeFolder = '/dev/shm/s72probe/images/17';
 /// scratch images folder.
 const s78ProbeFolder = '/dev/shm/s78probe/images/17';
 
-/// The lines of the probe fixture [name], each image path in [probeFolder]
-/// or [s78ProbeFolder] moved to [folder].
+/// The folder S369's probe's images were in: chat 17's too, under its own
+/// scratch images folder.
+const s369ProbeFolder = '/dev/shm/s369probe/images/17';
+
+/// The lines of the probe fixture [name], each image path in [probeFolder],
+/// [s78ProbeFolder] or [s369ProbeFolder] moved to [folder].
 List<String> linesIn(String name, String folder) => [
   for (final line in fixtureLines(name))
-    line.replaceAll(probeFolder, folder).replaceAll(s78ProbeFolder, folder),
+    line
+        .replaceAll(probeFolder, folder)
+        .replaceAll(s78ProbeFolder, folder)
+        .replaceAll(s369ProbeFolder, folder),
 ];
+
+/// S78's three short paragraphs (docs/probes/s78-probe.txt), a blank line
+/// between each.
+const shortParagraphs =
+    'Reply with one word: the main color of this image.\n'
+    '\n'
+    'It is a small square of one color.\n'
+    '\n'
+    'Answer with the color alone.';
 
 /// A paragraph of S78's probe's long message (docs/probes/s78-probe.txt),
 /// which the message holds five times.
@@ -138,10 +154,13 @@ Future<void> sendAlone(ChatWorld world, int chatId, String name) =>
 ///
 /// And the words of a message with images come back as its agent got them
 /// (S78; docs/probes/s78-probe.txt): Claude's without its placeholders,
-/// which it writes at the start, and without a blank line, as it drops
-/// every one of a message it attaches an image from; Codex's as typed. A
-/// stand-in for A66's numbered token stays where it stands in both, as do
-/// words of yours that hold a placeholder's text.
+/// which it writes at the start; Codex's as typed. A stand-in for A66's
+/// numbered token stays where it stands in both, as do words of yours that
+/// hold a placeholder's text. Claude's paste drops every blank line of a
+/// message it attaches an image from, as S78's recordings, typed before
+/// S369, show; since S369, each blank line goes into Claude holding a
+/// zero-width space, which its paste keeps and its line drops, so the
+/// message comes back with its blank lines (docs/probes/s369-probe.md).
 void main() {
   withServerpod('Images read back', (builder, _) {
     group(
@@ -1478,6 +1497,242 @@ void main() {
             },
           );
         });
+      },
+    );
+
+    group(
+      'Given a watched Claude chat at rest, its transcript followed,',
+      () {
+        late ChatWorld world;
+        late String images;
+        late AgentView agent;
+        late List<ChatEvent> events;
+        late DateTime now;
+        late String path;
+
+        setUpAll(() async {
+          now = DateTime.utc(2026, 12, 7, 23, 5, 10, 847);
+          (world, images) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = <ChatEvent>[];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty);
+        });
+
+        group(
+          'when you send S78\'s three short paragraphs with f1-blue.png at 23:05:10.847, its five long ones with f2-green.png at 23:05:13.176, the three short alone at 23:05:15.400, and, while its agent works, the three short with f4-red.png at 23:05:19.800, and its transcript then records S369\'s probe\'s session, the last taken mid-turn,',
+          () {
+            setUpAll(() async {
+              await world.agents.sendToChat(
+                agent.chatId,
+                shortParagraphs,
+                images: [ChatImage(name: 'f1-blue.png', bytes: png)],
+              );
+              now = DateTime.utc(2026, 12, 7, 23, 5, 13, 176);
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Reply with one word: the main color of this image.\n'
+                '\n'
+                '$filler$filler\n'
+                '\n'
+                'The picture [picture 1] is a small square of one color. '
+                '$filler\n'
+                '\n'
+                '$filler$filler\n'
+                '\n'
+                'Answer with the color alone.',
+                images: [ChatImage(name: 'f2-green.png', bytes: png)],
+              );
+              now = DateTime.utc(2026, 12, 7, 23, 5, 15, 400);
+              await world.agents.sendToChat(agent.chatId, shortParagraphs);
+              now = DateTime.utc(2026, 12, 7, 23, 5, 19, 800);
+              await world.report(agent.id, 'working');
+              await world.agents.sendToChat(
+                agent.chatId,
+                shortParagraphs,
+                images: [ChatImage(name: 'f4-red.png', bytes: png)],
+              );
+              await appendLines(
+                path,
+                linesIn(
+                  'claude/image_blank_lines.jsonl',
+                  '$images/${agent.chatId}',
+                ),
+              );
+              await until(
+                () => itemsOf(events).any(
+                  (item) => item.id == '60ba7634-0960-49f0-b2b3-bb7f770bd545',
+                ),
+              );
+            });
+
+            test(
+              'then each blank line of each went in holding a zero-width space, and each image\'s path on a line of its own after its words.',
+              () {
+                const blank = '\u200B';
+                final shortTyped =
+                    'Reply with one word: the main color of this image.\n'
+                    '$blank\n'
+                    'It is a small square of one color.\n'
+                    '$blank\n'
+                    'Answer with the color alone.';
+
+                expect(world.typedInto(agent.id), [
+                  '$shortTyped\n'
+                      '$images/${agent.chatId}/'
+                      '20261207T230510.847Z-f1-blue.png',
+                  'Reply with one word: the main color of this image.\n'
+                      '$blank\n'
+                      '$filler$filler\n'
+                      '$blank\n'
+                      'The picture [picture 1] is a small square of one color. '
+                      '$filler\n'
+                      '$blank\n'
+                      '$filler$filler\n'
+                      '$blank\n'
+                      'Answer with the color alone.\n'
+                      '$images/${agent.chatId}/'
+                      '20261207T230513.176Z-f2-green.png',
+                  shortTyped,
+                  '$shortTyped\n'
+                      '$images/${agent.chatId}/'
+                      '20261207T230519.800Z-f4-red.png',
+                ]);
+              },
+            );
+
+            group('and its page is read,', () {
+              late List<ChatItem> items;
+
+              setUpAll(() async {
+                items = (await world.streams.page(agent.chatId)).items;
+              });
+
+              test(
+                'then the three short paragraphs it took at rest show with their blank lines, as its agent got them, and f1-blue.png.',
+                () {
+                  expect(shown(items, 'f5303c55-2f94-472a-8dfc-0bd52db0a605'), [
+                    shortParagraphs,
+                    ['20261207T230510.847Z-f1-blue.png'],
+                  ]);
+                },
+              );
+
+              test(
+                'then the five long paragraphs show with their blank lines, [picture 1] where it stood, and f2-green.png.',
+                () {
+                  expect(shown(items, 'd813c4c8-437d-4600-bd0b-ca367d7d3bcb'), [
+                    'Reply with one word: the main color of this image.\n'
+                        '\n'
+                        '$filler$filler\n'
+                        '\n'
+                        'The picture [picture 1] is a small square of one color. '
+                        '$filler\n'
+                        '\n'
+                        '$filler$filler\n'
+                        '\n'
+                        'Answer with the color alone.',
+                    ['20261207T230513.176Z-f2-green.png'],
+                  ]);
+                },
+              );
+
+              test(
+                'then the three short paragraphs with no image show as you wrote them.',
+                () {
+                  expect(shown(items, 'd9a0093f-b649-4f84-a1ae-94e49f4f1e21'), [
+                    shortParagraphs,
+                    null,
+                  ]);
+                },
+              );
+
+              test(
+                'then the three short paragraphs it took mid-turn show with their blank lines, and f4-red.png.',
+                () {
+                  expect(shown(items, '60ba7634-0960-49f0-b2b3-bb7f770bd545'), [
+                    shortParagraphs,
+                    ['20261207T230519.800Z-f4-red.png'],
+                  ]);
+                },
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group('Given a Claude chat at rest,', () {
+      late ChatWorld world;
+      late AgentView agent;
+
+      setUpAll(() async {
+        (world, _) = await imagesWorld(builder);
+        agent = await readyChatIn(world);
+      });
+
+      test(
+        'when you send a text example whose line between two others holds two spaces, '
+        'then it goes in with those two spaces, a zero-width space after them, which Claude\'s line drops (S369).',
+        () async {
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Explain the bytes in this example:\n'
+            '```text\n'
+            'first\n'
+            '  \n'
+            'second\n'
+            '```',
+          );
+
+          expect(world.typedInto(agent.id), [
+            'Explain the bytes in this example:\n'
+                '```text\n'
+                'first\n'
+                '  \u200B\n'
+                'second\n'
+                '```',
+          ]);
+        },
+      );
+    });
+
+    group(
+      'Given a Codex chat at rest,',
+      () {
+        late ChatWorld world;
+        late String images;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, images) = await imagesWorld(
+            builder,
+            now: () => DateTime.utc(2026, 12, 7, 23, 5, 10, 847),
+          );
+          agent = await world.launch(kind: AgentKind.codex);
+          await world.report(agent.id, 'idle');
+        });
+
+        test(
+          'when you send S78\'s three short paragraphs with f1-blue.png, '
+          'then they go in as you wrote them, and the image\'s path on a line of its own after them.',
+          () async {
+            await world.agents.sendToChat(
+              agent.chatId,
+              shortParagraphs,
+              images: [ChatImage(name: 'f1-blue.png', bytes: png)],
+            );
+
+            expect(world.typedInto(agent.id), [
+              '$shortParagraphs\n'
+                  '$images/${agent.chatId}/20261207T230510.847Z-f1-blue.png',
+            ]);
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
