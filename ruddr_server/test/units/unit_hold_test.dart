@@ -322,7 +322,7 @@ void main() {
       );
 
       group(
-        'Given the coordinator\'s item s79 up next, and its server-implementer resting,',
+        'Given the coordinator\'s item s79 up next since before its team came, and its server-implementer resting,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -331,6 +331,13 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.next(
+              coordinator.token,
+              's79',
+              kind: StateItemKind.feature,
+              title: 'The team through Ruddr',
+              line: 'Next: S79',
+            );
             implementer = await world.member(
               coordinator,
               'implementer',
@@ -340,13 +347,6 @@ void main() {
               coordinator,
               'reviewer',
               name: 'server-reviewer',
-            );
-            await world.state.next(
-              coordinator.token,
-              's79',
-              kind: StateItemKind.feature,
-              title: 'The team through Ruddr',
-              line: 'Next: S79',
             );
           });
 

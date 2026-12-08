@@ -121,12 +121,10 @@ void main() {
       });
 
       group(
-        'Given a coordinator in the project "app" with its members server-implementer and server-reviewer,',
+        'Given a coordinator in the project "app", working alone,',
         () {
           late StateWorld world;
           late Teammate coordinator;
-          late Teammate implementer;
-          late Teammate reviewer;
 
           setUpAll(() async {
             world = await StateWorld.start(
@@ -134,20 +132,10 @@ void main() {
               clock: DateTime(2026, 11, 9, 15, 20),
             );
             coordinator = await world.coordinatorOf('app');
-            implementer = await world.memberOf(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
-            reviewer = await world.memberOf(
-              coordinator,
-              'reviewer',
-              name: 'server-reviewer',
-            );
           });
 
           group(
-            'when it sets s24 titled "S24 · Pause one agent" with both on it, from "Through the gate, in review" and its detail,',
+            'when it sets s24 titled "S24 · Pause one agent", from "Through the gate, in review" and its detail,',
             () {
               late String line;
               late String stored;
@@ -159,7 +147,6 @@ void main() {
                   coordinator.token,
                   's24',
                   title: 'S24 · Pause one agent',
-                  who: ['server-implementer', 'server-reviewer'],
                   markdown: throughTheGate,
                 );
                 final folder = world.folderOf(coordinator, 's24');
@@ -182,7 +169,7 @@ void main() {
               );
 
               test(
-                'then v1.json records its title and both members with their chats.',
+                'then v1.json records its title and no members.',
                 () {
                   expect(record, {
                     'at': DateTime(
@@ -193,20 +180,14 @@ void main() {
                       20,
                     ).toUtc().toIso8601String(),
                     'title': 'S24 · Pause one agent',
-                    'members': [
-                      {
-                        'name': 'server-implementer',
-                        'chatId': implementer.chatId,
-                      },
-                      {'name': 'server-reviewer', 'chatId': reviewer.chatId},
-                    ],
+                    'members': <Object>[],
                     'dropped': false,
                   });
                 },
               );
 
               test(
-                'then its row has the title and both members with their chats, at v1.',
+                'then its row has the title and no members, at v1.',
                 () {
                   expect(
                     [
@@ -225,10 +206,7 @@ void main() {
                       [
                         's24',
                         'S24 · Pause one agent',
-                        [
-                          ('server-implementer', implementer.chatId),
-                          ('server-reviewer', reviewer.chatId),
-                        ],
+                        <(String, int)>[],
                         1,
                       ],
                     ],
@@ -241,11 +219,10 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose block s24, "S24 · Pause one agent", names its members server-implementer and server-reviewer at v1,',
+        'Given a coordinator working alone, whose block s24, "S24 · Pause one agent", is at v1,',
         () {
           late StateWorld world;
           late Teammate coordinator;
-          late Teammate reviewer;
 
           setUp(() async {
             world = await StateWorld.start(
@@ -253,28 +230,17 @@ void main() {
               clock: DateTime(2026, 11, 9, 15, 20),
             );
             coordinator = await world.coordinatorOf('app');
-            await world.memberOf(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
-            reviewer = await world.memberOf(
-              coordinator,
-              'reviewer',
-              name: 'server-reviewer',
-            );
             await world.state.set(
               coordinator.token,
               's24',
               title: 'S24 · Pause one agent',
-              who: ['server-implementer', 'server-reviewer'],
               markdown: throughTheGate,
             );
           });
 
           test(
-            'when it sets s24 again with no --title or --who, '
-            'then its row keeps its title and members, at v2.',
+            'when it sets s24 again with no --title, '
+            'then its row keeps its title, at v2.',
             () async {
               final line = await world.state.set(
                 coordinator.token,
@@ -284,18 +250,8 @@ void main() {
 
               final row = (await world.rowsOf(coordinator)).single;
               expect(
-                [
-                  line,
-                  row.title,
-                  [for (final member in row.members) member.name],
-                  row.latestVersion,
-                ],
-                [
-                  's24 · v2',
-                  'S24 · Pause one agent',
-                  ['server-implementer', 'server-reviewer'],
-                  2,
-                ],
+                [line, row.title, row.latestVersion],
+                ['s24 · v2', 'S24 · Pause one agent', 2],
               );
             },
           );
@@ -313,44 +269,6 @@ void main() {
 
               final row = (await world.rowsOf(coordinator)).single;
               expect(row.title, 'S24 · Pause one agent, round 3');
-            },
-          );
-
-          test(
-            'when it sets s24 again with --who alone, '
-            'then its row names no members.',
-            () async {
-              await world.state.set(
-                coordinator.token,
-                's24',
-                who: [],
-                markdown: roundThree,
-              );
-
-              final row = (await world.rowsOf(coordinator)).single;
-              expect(row.members, isEmpty);
-            },
-          );
-
-          test(
-            'when it sets s24 again with --who server-reviewer, '
-            'then its row names server-reviewer alone.',
-            () async {
-              await world.state.set(
-                coordinator.token,
-                's24',
-                who: ['server-reviewer'],
-                markdown: roundThree,
-              );
-
-              final row = (await world.rowsOf(coordinator)).single;
-              expect(
-                [
-                  for (final member in row.members)
-                    (member.name, member.chatId),
-                ],
-                [('server-reviewer', reviewer.chatId)],
-              );
             },
           );
 

@@ -617,7 +617,8 @@ Future<Serverpod> run(List<String> args) async {
     // Each open's context and chat, as the rail's rows read them (S87),
     // set up below, before any call comes.
     rowOf: (chatId) => RuddrServices.chatList.rowOf(chatId),
-    // Each flag is a note of its chat's project too (S150).
+    // The agents' notes, the flags filed as notes before round 3 (S150),
+    // which its start clears once (S367).
     notes: projects,
     // Your questions' images, with their chat's (S192).
     images: images,
@@ -1183,11 +1184,8 @@ Future<Serverpod> run(List<String> args) async {
     ..compactor = compactor
     ..state = state
     ..rulingOf = decisions.ruling;
-  // A flag's note deleted takes the flag out of its chat's state first, and
-  // names its chat as the rail does (S150).
-  projects
-    ..takeOutFlag = state.takeOutFlag
-    ..chatName = ((chatId) => chatList.rowOf(chatId)?.name);
+  // A note an agent left names its chat as the rail does (S150).
+  projects.chatName = ((chatId) => chatList.rowOf(chatId)?.name);
   // A planned stop says so (S301; startup.md): each machine watch hears
   // the server is restarting before the stop closes the streams.
   pod.beforeShutdown = machine.restarting;

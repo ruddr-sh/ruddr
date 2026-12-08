@@ -5,6 +5,9 @@ import 'command.dart';
 
 final class StateCommand extends RuddrFamily {
   StateCommand(super.context) {
+    // `--who` stays read for a call that still names members, as before
+    // round 3, but its help names it no more (S367): only an agent working
+    // alone writes these, and it has no members to name.
     action(
       'set',
       const ArgumentShape(
@@ -90,6 +93,9 @@ final class StateCommand extends RuddrFamily {
       ),
       (client, token, args) =>
           client.state.flag(token, args[0], args[1], args.tail(2).join(' ')),
+      // Retired (S367; state-r3/p4 A): the server writes nothing and says
+      // why, for an agent that still calls it, and help lists it no more.
+      hidden: true,
     );
     action(
       'drop',

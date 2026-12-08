@@ -1,0 +1,14 @@
+### When you last closed a chat's State panel (S367; state.md, Today and
+### Next: a dashed line marks it, so what's right of it came since you
+### looked), on either device: the time the app gave, one row per chat for
+### every device. It never moves back.
+class: StateClosed
+serverOnly: true
+table: state_closed
+fields:
+  chatId: int
+  closedAt: DateTime
+indexes:
+  state_closed_chat_idx:
+    fields: chatId
+    unique: true

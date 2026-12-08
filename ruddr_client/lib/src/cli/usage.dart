@@ -134,9 +134,11 @@ const groupIntros = {
   'state':
       'The owner follows your chat\'s state, under its header in Ruddr,\n'
       'rather than your turns: a headline, and your work as features and\n'
-      'fixes, each in progress, up next or done. A team\'s units make its\n'
-      'items (`unit add --item`); working alone, with no units, keep them\n'
-      'with `state item`, `next` and `done`. The owner can ask about a block:\n'
+      'fixes, each in progress, up next or done. In a team, write your\n'
+      'headline alone, `state set now`, as where things stand changes: its\n'
+      'units make its items (`unit add --item`). Working alone, with no\n'
+      'team, keep them with `state item`, `next` and `done`. Installed is\n'
+      'a fact the install scripts write. The owner can ask about a block:\n'
       'each question comes once, as `<id> question q1 · “…”`, a line of a\n'
       '`<ruddr-watch>` message; answer it with `state reply`, never in your\n'
       'chat.',
@@ -511,7 +513,7 @@ const commandHelps = [
     'land',
     'Queues passed units to land on your project\'s branch, a commit each.',
     '''
-  $cliName unit land <unit>… [--first] [--alone] [--flag <text>…] <<'MD'
+  $cliName unit land <unit>… [--first] [--alone] <<'MD'
       Queues passed units to land on your project's branch, as the team's
       settings give it, each as a commit of its own, its message piped
       in: a line for each unit, in the order named. Each land is checked
@@ -528,14 +530,14 @@ const commandHelps = [
       member with why, and the rest land, never parting units built one
       over another: of those, the first whose patch doesn't apply goes
       back, the others staying passed, out of the queue, to land with its
-      next round, and when their check fails, each goes back. --flag, for
-      one unit, puts its texts in your Flags once it landed. A unit with another not landed
-      built over it is refused, as the unit over it needs it: land them
-      together, or pass --alone when it stands on its own. Prints its
-      place at once, as `S80 · queued to land on <branch>, behind S79`,
-      and the queue runs on: anything else that fails wakes you, and a
-      land that passes shows in the units' items. `unit move` moves it
-      while it waits, or takes it back out with --out.''',
+      next round, and when their check fails, each goes back. A unit with
+      another not landed built over it is refused, as the unit over it
+      needs it: land them together, or pass --alone when it stands on its
+      own. Prints its place at once, as
+      `S80 · queued to land on <branch>, behind S79`, and the queue runs
+      on: anything else that fails wakes you, and a land that passes shows
+      in the units' items. `unit move` moves it while it waits, or takes
+      it back out with --out.''',
   ),
   CommandHelp(
     'unit',
@@ -1022,55 +1024,48 @@ const commandHelps = [
     'Sets your headline, or adds a line to a block.',
     '''
   $cliName state set now <<'MD'
-      Sets your chat's headline, the first line you pipe in.
-  $cliName state set <id> [--title <title>] [--who <name>…] <<'MD'
-      Adds a line to your chat's block <id>, lowercase letters, digits and
-      -: the first line you pipe in is its new line, the rest its detail. A
-      block's first write names its title, and a later --title renames it;
-      --who names the members on it, replacing those before, none clearing
-      them. Prints `<id> · v<n>`. Its blocks show as fixes: keep your work
-      with `state item`, `next` and `done` instead.''',
+      Sets your chat's headline, the first line you pipe in, as where
+      things stand changes, never each turn.
+  $cliName state set <id> [--title <title>] <<'MD'
+      For an agent working alone, with no team: adds a line to your chat's
+      block <id>, lowercase letters, digits and -: the first line you pipe
+      in is its new line, the rest its detail. A block's first write names
+      its title, and a later --title renames it. Prints `<id> · v<n>`. Its
+      blocks show as fixes: keep your work with `state item`, `next` and
+      `done` instead.''',
   ),
   CommandHelp('state', 'drop', 'Drops a block with its last line.', '''
   $cliName state drop <id> '<last line>'
-      Drops the block with its last line, under Done until the owner clears
-      it. A dropped block takes answers until it goes. Prints
-      `<id> · dropped`.'''),
+      Working alone, with no team: drops the block with its last line,
+      under Done until the owner reads it. A dropped block takes answers
+      until it goes. Prints `<id> · dropped`.'''),
   CommandHelp(
     'state',
     'item',
     'Adds a line to an item of yours, working alone.',
     '''
-  $cliName state item <id> [--feature '<title>' | --fix '<title>'] [--who <name>…] [--waits <decision>] <<'MD'
-      For an agent working alone, with no units: adds a line to your item
+  $cliName state item <id> [--feature '<title>' | --fix '<title>'] [--waits <decision>] <<'MD'
+      For an agent working alone, with no team: adds a line to your item
       <id>, in progress, the first line you pipe in, the rest its detail. A
       new item names its kind and title; a later line leaves them out.
-      --who names the members on it, and --waits the decision it waits on,
-      as sync/p3. Prints `<id> · v<n>`.''',
+      --waits names the decision it waits on, as sync/p3. Prints
+      `<id> · v<n>`.''',
   ),
   CommandHelp('state', 'next', 'Puts an item up next.', '''
   $cliName state next <id> --feature|--fix '<title>' '<line>'
-      Puts item <id> up next, not started yet; `state item` starts it.
-      Prints `<id> · next`.'''),
+      Working alone, with no team: puts item <id> up next, not started yet;
+      `state item` starts it. Prints `<id> · next`.'''),
   CommandHelp('state', 'done', 'Moves an item to done.', '''
   $cliName state done <id> '<last line>'
-      Moves your item <id> to done with its last line, under Done until the
-      owner clears it. Prints `<id> · done`.'''),
+      Working alone, with no team: moves your item <id> to done with its
+      last line, under Done until the owner reads it. Prints
+      `<id> · done`.'''),
   CommandHelp('state', 'fact', 'Sets a fact of your routine.', '''
   $cliName state fact <id> '<label>' '<value>'
       Sets a fact of your routine no item knows, as
       `$cliName state fact release 'Released' '0.9.2 on pub.dev'`, shown at the
       foot of your state; a fact `release` marks each release in your
       team's day. Prints `<id> · v<n>`.'''),
-  CommandHelp(
-    'state',
-    'flag',
-    'Flags an edge the owner could meet, left as it is.',
-    '''
-  $cliName state flag <id> '<title>' '<line>'
-      Flags an edge the owner could meet, left as it is, never what a page,
-      a decision or a doc settled. Prints `<id> · flag`.''',
-  ),
   CommandHelp('state', 'show', 'Prints your chat\'s state back.', '''
   $cliName state show
       Prints your chat's state back, each block's latest line with its

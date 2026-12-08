@@ -13,7 +13,7 @@ void main() {
     'Showing the state',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator whose state holds, in the order first written, s23 dropped, s24 at v2 naming its members, its headline with a detail, and a24 naming none,',
+        'Given a coordinator working alone, whose state holds, in the order first written, s23 dropped, s24 at v2, its headline with a detail, and a24,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -24,16 +24,6 @@ void main() {
               clock: DateTime(2026, 11, 9, 15, 7),
             );
             coordinator = await world.coordinatorOf('app');
-            await world.memberOf(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
-            await world.memberOf(
-              coordinator,
-              'reviewer',
-              name: 'server-reviewer',
-            );
             await world.state.set(
               coordinator.token,
               's23',
@@ -49,7 +39,6 @@ void main() {
               coordinator.token,
               's24',
               title: 'S24 · Pause one agent',
-              who: ['server-implementer', 'server-reviewer'],
               markdown: 'Through the gate, in review\nThe first round.',
             );
             await world.state.set(
@@ -91,8 +80,8 @@ void main() {
                   'now · Landing round 2: S24 and A24 in their last review, '
                   'S25 next\n'
                   'A25 waits for the reset.\n'
-                  's24 · S24 · Pause one agent · server-implementer, '
-                  'server-reviewer · Review round 3 · server-reviewer\n'
+                  's24 · S24 · Pause one agent · Review round 3 · '
+                  'server-reviewer\n'
                   'Fixes four, accepts three in SPEC §21.\n'
                   'a24 · A24 · Pause, in the app · Approved · lands with S24\n'
                   'done: s23 · S23 and A23 · landed as a7e19eb',

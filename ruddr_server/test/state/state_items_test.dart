@@ -11,19 +11,19 @@ import 'support/state_world.dart';
 /// The state's items (design page 8, What the agent writes; S75): a
 /// feature or a fix, in progress, up next or done, with no steps or stage
 /// (S77; the owner, 2026-11-12, note state/n1: "There is no need for the
-/// `--steps` and `--at`"), beside the facts of the routine and the flags,
-/// each call printing its one short line, and each item read back by the
-/// app as it was written.
+/// `--steps` and `--at`"), beside the facts of the routine, each call
+/// printing its one short line, and each item read back by the app as it
+/// was written: an agent working alone's, since a team's agent writes its
+/// headline alone, and flags are retired (S367; state-r3/p1 A, p4 A).
 void main() {
   withServerpod(
     "Writing the state's items",
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator in the project "sync" with its member reviewer,',
+        'Given a coordinator in the project "sync", working alone,',
         () {
           late StateWorld world;
           late Teammate coordinator;
-          late Teammate reviewer;
 
           setUpAll(() async {
             world = await StateWorld.start(
@@ -31,15 +31,10 @@ void main() {
               clock: DateTime(2026, 11, 11, 18, 40),
             );
             coordinator = await world.coordinatorOf('sync');
-            reviewer = await world.memberOf(
-              coordinator,
-              'reviewer',
-              name: 'reviewer',
-            );
           });
 
           group(
-            'when it puts conflict in progress as the feature "Conflict resolution" with the reviewer on it from "The reviewer is re-reviewing the two fixes" and a detail,',
+            'when it puts conflict in progress as the feature "Conflict resolution" from "The reviewer is re-reviewing the two fixes" and a detail,',
             () {
               late String line;
               late StateBlockView view;
@@ -51,7 +46,6 @@ void main() {
                   'conflict',
                   kind: StateItemKind.feature,
                   title: 'Conflict resolution',
-                  who: ['reviewer'],
                   markdown:
                       'The reviewer is re-reviewing the two fixes\n'
                       'A merge that drops a field, and a test that can\'t fail.',
@@ -69,14 +63,14 @@ void main() {
               });
 
               test(
-                'then the app reads a feature in progress titled "Conflict resolution" with the reviewer on it and that line.',
+                'then the app reads a feature in progress titled "Conflict resolution" with that line, and no one on it.',
                 () {
                   expect(standing(view), {
                     'kind': StateItemKind.feature,
                     'title': 'Conflict resolution',
                     'upNext': false,
                     'dropped': false,
-                    'members': [('reviewer', reviewer.chatId)],
+                    'members': <(String, int)>[],
                     'lines': [
                       (1, 'The reviewer is re-reviewing the two fixes'),
                     ],
@@ -96,9 +90,7 @@ void main() {
                       40,
                     ).toUtc().toIso8601String(),
                     'title': 'Conflict resolution',
-                    'members': [
-                      {'name': 'reviewer', 'chatId': reviewer.chatId},
-                    ],
+                    'members': <Object>[],
                     'dropped': false,
                     'kind': 'feature',
                   });
@@ -222,39 +214,6 @@ void main() {
                   });
                 },
               );
-            },
-          );
-
-          group(
-            'when it flags ci as "Windows CI is twice as slow" with "Since Monday\'s runner image; nothing fails",',
-            () {
-              late String line;
-              late StateBlockView view;
-
-              setUpAll(() async {
-                line = await world.state.flag(
-                  coordinator.token,
-                  'ci',
-                  'Windows CI is twice as slow',
-                  "Since Monday's runner image; nothing fails",
-                );
-                view = await world.viewOf(coordinator, 'ci');
-              });
-
-              test('then it prints "ci · flag".', () {
-                expect(line, 'ci · flag');
-              });
-
-              test('then the app reads a flag with its title and line.', () {
-                expect(standing(view), {
-                  'kind': StateItemKind.flag,
-                  'title': 'Windows CI is twice as slow',
-                  'upNext': false,
-                  'dropped': false,
-                  'members': <(String, int)>[],
-                  'lines': [(1, "Since Monday's runner image; nothing fails")],
-                });
-              });
             },
           );
         },
@@ -444,11 +403,10 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose conflict is the feature "Conflict resolution" in progress with the reviewer on it,',
+        'Given a coordinator whose conflict is the feature "Conflict resolution" in progress,',
         () {
           late StateWorld world;
           late Teammate coordinator;
-          late Teammate reviewer;
 
           setUpAll(() async {
             world = await StateWorld.start(
@@ -456,17 +414,11 @@ void main() {
               clock: DateTime(2026, 11, 11, 18, 2),
             );
             coordinator = await world.coordinatorOf('sync');
-            reviewer = await world.memberOf(
-              coordinator,
-              'reviewer',
-              name: 'reviewer',
-            );
             await world.state.item(
               coordinator.token,
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              who: ['reviewer'],
               markdown: 'Review asked for two fixes',
             );
           });
@@ -499,7 +451,7 @@ void main() {
                     'title': 'Conflict resolution',
                     'upNext': false,
                     'dropped': false,
-                    'members': [('reviewer', reviewer.chatId)],
+                    'members': <(String, int)>[],
                     'lines': [
                       (2, 'The reviewer is re-reviewing the two fixes'),
                       (1, 'Review asked for two fixes'),
@@ -575,162 +527,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator that flagged ci, "Windows CI is twice as slow",',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-
-          setUpAll(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 11, 11, 18, 20),
-            );
-            coordinator = await world.coordinatorOf('sync');
-            await world.state.flag(
-              coordinator.token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
-            );
-          });
-
-          group('when it drops ci with no line,', () {
-            late String line;
-            late StateBlockView view;
-
-            setUpAll(() async {
-              world.clock = DateTime(2026, 11, 11, 19);
-              line = await world.state.drop(coordinator.token, 'ci', null);
-              view = await world.viewOf(coordinator, 'ci');
-            });
-
-            test('then it prints "ci · dropped".', () {
-              expect(line, 'ci · dropped');
-            });
-
-            test(
-              'then the app reads the flag out of the panel, its history kept with no line added.',
-              () {
-                expect(
-                  [view.droppedAt, standing(view)['lines']],
-                  [
-                    DateTime(2026, 11, 11, 19).toUtc(),
-                    [(1, "Since Monday's runner image; nothing fails")],
-                  ],
-                );
-              },
-            );
-          });
-        },
-      );
-
-      group(
-        'Given a coordinator that flagged ci, then dropped it,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-
-          setUpAll(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 11, 11, 18, 20),
-            );
-            coordinator = await world.coordinatorOf('sync');
-            await world.state.flag(
-              coordinator.token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
-            );
-            await world.state.drop(coordinator.token, 'ci', null);
-          });
-
-          group(
-            'when it flags ci again with "Slower again since today\'s image",',
-            () {
-              late String line;
-              late StateBlockView view;
-
-              setUpAll(() async {
-                line = await world.state.flag(
-                  coordinator.token,
-                  'ci',
-                  'Windows CI is twice as slow',
-                  "Slower again since today's image",
-                );
-                view = await world.wholeOf(coordinator, 'ci');
-              });
-
-              test('then it prints "ci · flag".', () {
-                expect(line, 'ci · flag');
-              });
-
-              test(
-                'then the app reads the flag back in the panel, at v3.',
-                () {
-                  expect(
-                    [view.droppedAt, standing(view)['lines']],
-                    [
-                      null,
-                      [
-                        (3, "Slower again since today's image"),
-                        (1, "Since Monday's runner image; nothing fails"),
-                      ],
-                    ],
-                  );
-                },
-              );
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a coordinator that took its flag ci out of the panel,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-
-          setUpAll(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 11, 11, 18, 20),
-            );
-            coordinator = await world.coordinatorOf('sync');
-            await world.state.flag(
-              coordinator.token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
-            );
-            await world.state.drop(coordinator.token, 'ci', null);
-          });
-
-          test(
-            'when it drops ci again, '
-            'then it is refused, naming the flag call that puts it back, and nothing is written.',
-            () async {
-              final error = await failureOf(
-                () => world.state.drop(coordinator.token, 'ci', null),
-              );
-
-              expect(
-                [error, world.filesOf(coordinator, 'ci')],
-                [
-                  refused(
-                    AgentErrorKind.invalid,
-                    'ci is out of the panel: state flag ci puts it back',
-                  ),
-                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
-                ],
-              );
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a coordinator with the feature conflict and the fix crash in progress, schema up next, the fact release and the flag ci,',
+        'Given a coordinator with the feature conflict and the fix crash in progress, schema up next and the fact release,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -767,12 +564,6 @@ void main() {
               'release',
               'Released',
               '0.9.2 on pub.dev',
-            );
-            await world.state.flag(
-              coordinator.token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
             );
           });
 
@@ -862,16 +653,16 @@ void main() {
           );
 
           test(
-            'when it marks the flag ci done, '
+            'when it marks the fact release done, '
             'then it is refused, naming the drop that takes it out.',
             () async {
               expect(
                 await failureOf(
-                  () => world.state.done(coordinator.token, 'ci', 'Fixed'),
+                  () => world.state.done(coordinator.token, 'release', 'Gone'),
                 ),
                 refused(
                   AgentErrorKind.invalid,
-                  'ci is a flag: state drop ci takes it out',
+                  'release is a fact: state drop release takes it out',
                 ),
               );
             },

@@ -9,7 +9,10 @@ import '../services.dart';
 /// agent's token, from its RUDDR_TOKEN, and acting in that chat; the app
 /// follows a chat's state, asks on its blocks and marks what it showed
 /// you. Errors are [AgentException]s; a token of no live chat is
-/// `unauthorized`.
+/// `unauthorized`. Since round 3 (S367; state-r3/p1 A), a team's chat's
+/// agent writes its headline alone, Ruddr its items from its units: its
+/// `setBlock` of any other block, `item`, `next`, `done` and `drop` are
+/// `invalid`, saying so.
 class StateEndpoint extends Endpoint {
   /// `ruddr state set`: a new version of the caller's block [block] from
   /// [markdown], its first line the block's new line; a first write names
@@ -92,8 +95,8 @@ class StateEndpoint extends Endpoint {
     String value,
   ) => RuddrServices.state.fact(token, block, label, value);
 
-  /// `ruddr state flag`: flags [block] for you, its [title] and its
-  /// [line]. Returns the CLI's line, as `ci · flag`.
+  /// `ruddr state flag`: flags nothing since round 3 (S367; state-r3/p4
+  /// A), and says flags are retired, as an `invalid` [AgentException].
   Future<String> flag(
     Session session,
     String token,
@@ -202,13 +205,23 @@ class StateEndpoint extends Endpoint {
 
   /// Reads chat [chatId]'s item [block] up to [version], the version the
   /// app showed you, by ✓ on its row, a rest on it or a click on it, on
-  /// every device; never moved back. Errors are [AgentException]s:
-  /// `notFound` for no such item, or a [version] it doesn't have.
+  /// every device; never moved back. One done and read in a chat with no
+  /// team leaves the list, its history kept (S367): a second read marks
+  /// nothing more. Errors are [AgentException]s: `notFound` for no such
+  /// item, or a [version] it doesn't have.
   Future<void> read(Session session, int chatId, String block, int version) =>
       RuddrServices.state.read(chatId, block, version);
 
   /// Clear all: each feature and fix done in chat [chatId] goes, however
-  /// long ago it finished.
+  /// long ago it finished. Kept for the apps that still show Clear all:
+  /// since round 3 (S367), a done item goes once read.
   Future<void> clearDone(Session session, int chatId) =>
       RuddrServices.state.clearDone(chatId);
+
+  /// You closed chat [chatId]'s State panel at [at], on this device (S367;
+  /// state.md, Today and Next: a dashed line marks it, on either device):
+  /// kept for every device, never moved back, and told to [watch]'s
+  /// watchers as it moves.
+  Future<void> closed(Session session, int chatId, DateTime at) =>
+      RuddrServices.state.closed(chatId, at);
 }

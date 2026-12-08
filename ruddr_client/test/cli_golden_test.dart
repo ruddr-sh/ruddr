@@ -3732,16 +3732,29 @@ void main() {
   );
 
   test(
-    "Given a state flag, when its command succeeds, then its request and printed result match the golden.",
+    "Given flags retired, when a state flag is called, then its request and the server's refusal match the golden.",
     () async {
       final result = await cli.run(
         ["state", "flag", "s24", "Waiting", "Owner", "answer"],
-        replies: ["s24 · v1"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message":
+                "flags are retired: an edge the owner would meet in normal "
+                "use becomes a unit at its land, and any other stays in its "
+                "unit's record",
+          },
+        ],
+        status: 500,
       );
 
       expect(result, {
-        "code": 0,
-        "out": "s24 · v1\n",
+        "code": 1,
+        "out":
+            "refused: flags are retired: an edge the owner would meet in "
+            "normal use becomes a unit at its land, and any other stays in "
+            "its unit's record\n",
         "err": "",
         "requests": [
           {
@@ -4534,7 +4547,7 @@ void main() {
   );
 
   test(
-    "Given state flag, when the command line is invalid, then the help of state flag is printed with exit code 2.",
+    "Given state flag, retired, with no help of its own, when the command line is invalid, then the top list is printed with exit code 2.",
     () async {
       final result = await cli.run([
         "state",
@@ -4546,7 +4559,7 @@ void main() {
       expect(result, {
         "code": 2,
         "out": "",
-        "err": help.command("state", "flag"),
+        "err": help.top,
         "requests": [],
       });
     },

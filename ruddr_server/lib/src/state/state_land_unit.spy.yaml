@@ -1,0 +1,7 @@
+### A unit of a land as its coordinator's state draws it (S367): its name,
+### as `S79`, its title and its kind, a feature or a fix.
+class: StateLandUnit
+fields:
+  name: String
+  title: String
+  kind: StateItemKind

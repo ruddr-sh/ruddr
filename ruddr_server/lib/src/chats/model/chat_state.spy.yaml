@@ -16,3 +16,10 @@ fields:
   ### open, and those landed or dropped in the last 7 days; none for a
   ### chat with no team.
   units: List<StateUnit>
+  ### A coordinator's land queue (S367), in its order, as
+  ### StateEvent.lands; none for a chat with no team, null from a server
+  ### before S367.
+  lands: List<StateLand>?
+  ### When you last closed its State panel (state.closed), in UTC; null for
+  ### never.
+  closedAt: DateTime?

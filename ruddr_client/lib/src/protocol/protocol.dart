@@ -300,6 +300,8 @@ import 'state/state_entry_kind.dart' as _isgup22x;
 import 'state/state_event.dart' as _i9qqlyrr;
 import 'state/state_event_kind.dart' as _iupfs36u;
 import 'state/state_item_kind.dart' as _i5nkautg;
+import 'state/state_land.dart' as _i3mw7z9o;
+import 'state/state_land_unit.dart' as _ih6sh00x;
 import 'state/state_line.dart' as _ia1gwqkw;
 import 'state/state_member.dart' as _ikcg568c;
 import 'state/state_news.dart' as _inwk0r1c;
@@ -586,6 +588,8 @@ export 'state/state_entry_kind.dart';
 export 'state/state_event.dart';
 export 'state/state_event_kind.dart';
 export 'state/state_item_kind.dart';
+export 'state/state_land.dart';
+export 'state/state_land_unit.dart';
 export 'state/state_line.dart';
 export 'state/state_member.dart';
 export 'state/state_news.dart';
@@ -887,6 +891,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i9qqlyrr.StateEvent>,
           _isc.getType<_iupfs36u.StateEventKind>,
           _isc.getType<_i5nkautg.StateItemKind>,
+          _isc.getType<_i3mw7z9o.StateLand>,
+          _isc.getType<_ih6sh00x.StateLandUnit>,
           _isc.getType<_ia1gwqkw.StateLine>,
           _isc.getType<_ikcg568c.StateMember>,
           _isc.getType<_inwk0r1c.StateNews>,
@@ -1173,6 +1179,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i9qqlyrr.StateEvent?>,
           _isc.getType<_iupfs36u.StateEventKind?>,
           _isc.getType<_i5nkautg.StateItemKind?>,
+          _isc.getType<_i3mw7z9o.StateLand?>,
+          _isc.getType<_ih6sh00x.StateLandUnit?>,
           _isc.getType<_ia1gwqkw.StateLine?>,
           _isc.getType<_ikcg568c.StateMember?>,
           _isc.getType<_inwk0r1c.StateNews?>,
@@ -1249,6 +1257,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i9jqdasl.PageEntry>>,
           _isc.getType<List<_ifyec8zy.StateBlockView>>,
           _isc.getType<List<_i87ijajv.StateUnit>>,
+          _isc.getType<List<_i3mw7z9o.StateLand>>,
+          _isc.getType<List<_i3mw7z9o.StateLand>?>,
           _isc.getType<List<_iwvx0u37.TitledOption>>,
           _isc.getType<List<_iwvx0u37.TitledOption>?>,
           _isc.getType<List<_ismbzuvx.Decision>>,
@@ -1327,6 +1337,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_idev2tsj.StateEntry>>,
           _isc.getType<List<_ifyec8zy.StateBlockView>?>,
           _isc.getType<List<_i87ijajv.StateUnit>?>,
+          _isc.getType<List<_ih6sh00x.StateLandUnit>>,
           _isc.getType<List<_ilhkkugp.UnitStep>>,
           _isc.getType<List<_ifonk1qt.ChatTerminal>>,
           _isc.getType<List<_ifonk1qt.ChatTerminal>?>,
@@ -1611,6 +1622,8 @@ class Protocol extends _isc.SerializationManager
           'StateEvent',
           'StateEventKind',
           'StateItemKind',
+          'StateLand',
+          'StateLandUnit',
           'StateLine',
           'StateMember',
           'StateNews',
@@ -2419,6 +2432,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i5nkautg.StateItemKind) {
       return _i5nkautg.StateItemKind.fromJson(data) as T;
+    }
+    if (t == _i3mw7z9o.StateLand) {
+      return _i3mw7z9o.StateLand.fromJson(data) as T;
+    }
+    if (t == _ih6sh00x.StateLandUnit) {
+      return _ih6sh00x.StateLandUnit.fromJson(data) as T;
     }
     if (t == _ia1gwqkw.StateLine) {
       return _ia1gwqkw.StateLine.fromJson(data) as T;
@@ -3395,6 +3414,13 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i5nkautg.StateItemKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i3mw7z9o.StateLand?>()) {
+      return (data != null ? _i3mw7z9o.StateLand.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ih6sh00x.StateLandUnit?>()) {
+      return (data != null ? _ih6sh00x.StateLandUnit.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_ia1gwqkw.StateLine?>()) {
       return (data != null ? _ia1gwqkw.StateLine.fromJson(data) : null) as T;
     }
@@ -3762,6 +3788,20 @@ class Protocol extends _isc.SerializationManager
       return (data as List)
               .map((e) => deserialize<_i87ijajv.StateUnit>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_i3mw7z9o.StateLand>) {
+      return (data as List)
+              .map((e) => deserialize<_i3mw7z9o.StateLand>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i3mw7z9o.StateLand>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i3mw7z9o.StateLand>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_iwvx0u37.TitledOption>) {
@@ -4292,6 +4332,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_ih6sh00x.StateLandUnit>) {
+      return (data as List)
+              .map((e) => deserialize<_ih6sh00x.StateLandUnit>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ilhkkugp.UnitStep>) {
       return (data as List)
               .map((e) => deserialize<_ilhkkugp.UnitStep>(e))
@@ -4743,6 +4789,8 @@ class Protocol extends _isc.SerializationManager
       _i9qqlyrr.StateEvent => 'StateEvent',
       _iupfs36u.StateEventKind => 'StateEventKind',
       _i5nkautg.StateItemKind => 'StateItemKind',
+      _i3mw7z9o.StateLand => 'StateLand',
+      _ih6sh00x.StateLandUnit => 'StateLandUnit',
       _ia1gwqkw.StateLine => 'StateLine',
       _ikcg568c.StateMember => 'StateMember',
       _inwk0r1c.StateNews => 'StateNews',
@@ -5291,6 +5339,10 @@ class Protocol extends _isc.SerializationManager
         return 'StateEventKind';
       case _i5nkautg.StateItemKind():
         return 'StateItemKind';
+      case _i3mw7z9o.StateLand():
+        return 'StateLand';
+      case _ih6sh00x.StateLandUnit():
+        return 'StateLandUnit';
       case _ia1gwqkw.StateLine():
         return 'StateLine';
       case _ikcg568c.StateMember():
@@ -6120,6 +6172,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'StateItemKind') {
       return deserialize<_i5nkautg.StateItemKind>(data['data']);
+    }
+    if (dataClassName == 'StateLand') {
+      return deserialize<_i3mw7z9o.StateLand>(data['data']);
+    }
+    if (dataClassName == 'StateLandUnit') {
+      return deserialize<_ih6sh00x.StateLandUnit>(data['data']);
     }
     if (dataClassName == 'StateLine') {
       return deserialize<_ia1gwqkw.StateLine>(data['data']);

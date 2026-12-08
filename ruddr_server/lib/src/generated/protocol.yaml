@@ -250,6 +250,7 @@ state:
   - savings:
   - read:
   - clearDone:
+  - closed:
 team:
   - start:
   - bringIn:

@@ -48,6 +48,18 @@ fields:
   ### back. The chat's mark ([StateSeen], Mark all read) reads every
   ### version up to it as well.
   readVersion: int, default=0
+  ### The number of its item's first question (S367; state-r3/p1 A): 1, or,
+  ### for an item made anew under the id of one gone ([StateService]), one
+  ### more than the gone one's last, whose thread its history keeps. A
+  ### reply to a question before it is the gone item's: it goes in the
+  ### history alone.
+  questionsFrom: int, default=1
+  ### When its item went from its chat's list for good (S367; state-r3/p1
+  ### A): done in a chat with no team, read up to its done version. Only
+  ### that read sets it; nothing after it, a teammate starting included,
+  ### brings the item back, and an item made anew under its id is a new
+  ### one, which has none. Null for an item still listed.
+  goneAt: DateTime?
 indexes:
   state_block_idx:
     fields: chatId, block

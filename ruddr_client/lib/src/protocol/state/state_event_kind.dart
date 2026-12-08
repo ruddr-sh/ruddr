@@ -21,6 +21,13 @@ enum StateEventKind implements _isc.SerializableModel {
 
   /// A unit of the chat's team stepped or moved (S102).
   unit,
+
+  /// The land queue of the chat's team changed (S367): a land queued,
+  /// started, ended, split or moved.
+  lands,
+
+  /// You closed the chat's State panel, on either device (S367).
+  closed,
   unknown;
 
   static StateEventKind fromJson(String name) {
@@ -35,6 +42,10 @@ enum StateEventKind implements _isc.SerializableModel {
         return StateEventKind.seen;
       case 'unit':
         return StateEventKind.unit;
+      case 'lands':
+        return StateEventKind.lands;
+      case 'closed':
+        return StateEventKind.closed;
       case 'unknown':
         return StateEventKind.unknown;
       default:

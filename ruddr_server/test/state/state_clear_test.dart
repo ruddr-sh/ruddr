@@ -9,15 +9,15 @@ import 'support/state_world.dart';
 /// Clear all (design page 8, Done stays until Clear all; S75):
 /// `state.clearDone(chatId)` takes every feature and fix done out of a
 /// chat's state, however long ago it finished, `ruddr state set`'s
-/// dropped blocks with them; what's in progress or up next, the headline,
-/// the facts and the flags, out of the panel or in it, stay, and so does
-/// every other chat's Done.
+/// dropped blocks with them; what's in progress or up next, the headline
+/// and the facts, out of the panel or in it, stay, and so does every other
+/// chat's Done.
 void main() {
   withServerpod(
     'Clearing Done',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator with conflict in progress, schema up next, retry done, the block s23 dropped, the flag ci in the panel, the flag old out of it, the fact release and the headline, a second coordinator whose fix crash is done, and the app watching both chats,',
+        'Given a coordinator with conflict in progress, schema up next, retry done, the block s23 dropped, the fact old out of the panel, the fact release and the headline, a second coordinator whose fix crash is done, and the app watching both chats,',
         () {
           late StateWorld world;
           late Teammate first;
@@ -66,17 +66,11 @@ void main() {
               markdown: 'Through the gate, in review',
             );
             await world.state.drop(first.token, 's23', 'Landed as a7e19eb');
-            await world.state.flag(
-              first.token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
-            );
-            await world.state.flag(
+            await world.state.fact(
               first.token,
               'old',
-              'Linux CI was slow',
-              'Since the old runner image',
+              'Released',
+              '0.9.1 on pub.dev',
             );
             await world.state.drop(first.token, 'old', null);
             await world.state.fact(
@@ -120,11 +114,11 @@ void main() {
             });
 
             test(
-              'then its rows are the rest: the headline, conflict, schema, ci, old and release.',
+              'then its rows are the rest: the headline, conflict, schema, old and release.',
               () {
                 expect(
                   [for (final row in firstRows) row.block],
-                  ['now', 'conflict', 'schema', 'ci', 'old', 'release'],
+                  ['now', 'conflict', 'schema', 'old', 'release'],
                 );
               },
             );

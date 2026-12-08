@@ -14,7 +14,7 @@ void main() {
     'The blocks of state set as items',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator whose s24 was set with its title and its member, whose s23 was set then dropped, and whose headline was set,',
+        'Given a coordinator working alone, whose s24 was set with its title, whose s23 was set then dropped, and whose headline was set,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -25,16 +25,10 @@ void main() {
               clock: DateTime(2026, 11, 9, 17, 2),
             );
             coordinator = await world.coordinatorOf('app');
-            await world.memberOf(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
             await world.state.set(
               coordinator.token,
               's24',
               title: 'S24 · Pause one agent',
-              who: ['server-implementer'],
               markdown: 'Through the gate, in review',
             );
             await world.state.set(
@@ -92,11 +86,10 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose s24 was set with its title and its member server-implementer,',
+        'Given a coordinator working alone, whose s24 was set with its title,',
         () {
           late StateWorld world;
           late Teammate coordinator;
-          late Teammate implementer;
 
           setUpAll(() async {
             world = await StateWorld.start(
@@ -104,16 +97,10 @@ void main() {
               clock: DateTime(2026, 11, 9, 17, 2),
             );
             coordinator = await world.coordinatorOf('app');
-            implementer = await world.memberOf(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
             await world.state.set(
               coordinator.token,
               's24',
               title: 'S24 · Pause one agent',
-              who: ['server-implementer'],
               markdown: 'Through the gate, in review',
             );
           });
@@ -139,22 +126,11 @@ void main() {
               });
 
               test(
-                'then s24 is a feature in progress, keeping its title and its member.',
+                'then s24 is a feature in progress, keeping its title.',
                 () {
                   expect(
-                    [
-                      view.kind,
-                      view.upNext,
-                      view.title,
-                      for (final member in view.members)
-                        (member.name, member.chatId),
-                    ],
-                    [
-                      StateItemKind.feature,
-                      false,
-                      'S24 · Pause one agent',
-                      ('server-implementer', implementer.chatId),
-                    ],
+                    [view.kind, view.upNext, view.title],
+                    [StateItemKind.feature, false, 'S24 · Pause one agent'],
                   );
                 },
               );

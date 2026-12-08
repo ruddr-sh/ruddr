@@ -10,15 +10,15 @@ import 'support/state_world.dart';
 /// since you read it, so the agent writes no summary. Each view carries it
 /// as data, for the app to word: the version you read it at, and whether
 /// it finished since, with no step it was at (S77), and none of its lines
-/// since, which its history holds (S352). The headline, the facts and a
-/// flag out of the panel carry none. An item counts as read up to the
+/// since, which its history holds (S352). The headline and the facts, in
+/// the panel or out of it, carry none. An item counts as read up to the
 /// later of its own mark and the chat's.
 void main() {
   withServerpod(
     'What changed since you read it',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator whose feature conflict, read at v1, then moved to review at 17:48 and was re-reviewed at 18:40, whose fix retry, read at v1, was done at 17:30, whose fix crash was read at its latest, and whose feature batch, schema up next and flag ci were never read, with the headline, the fact release and the flag old out of the panel,',
+        'Given a coordinator whose feature conflict, read at v1, then moved to review at 17:48 and was re-reviewed at 18:40, whose fix retry, read at v1, was done at 17:30, whose fix crash was read at its latest, and whose feature batch and schema up next were never read, with the headline, the fact release and the fact old out of the panel,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -42,11 +42,11 @@ void main() {
               title: 'Conflict resolution',
               markdown: 'Built: last-writer-wins per field',
             );
-            await world.state.flag(
+            await world.state.fact(
               coordinator.token,
               'old',
-              'Linux CI was slow',
-              'Since the old runner image',
+              'Released',
+              '0.9.1 on pub.dev',
             );
             await world.state.drop(coordinator.token, 'old', null);
             world.clock = DateTime(2026, 11, 11, 14);
@@ -104,13 +104,6 @@ void main() {
               title: 'Batch uploads',
               markdown: 'Server half built',
             );
-            world.clock = DateTime(2026, 11, 11, 18, 20);
-            await world.state.flag(
-              coordinator.token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
-            );
             world.clock = DateTime(2026, 11, 11, 18, 40);
             await world.state.item(
               coordinator.token,
@@ -144,16 +137,11 @@ void main() {
             );
 
             test(
-              'then batch, schema and ci, never read, are new from v0, with none of their lines.',
+              'then batch and schema, never read, are new from v0, with none of their lines.',
               () {
                 expect(
+                  [newsOf(views['batch']!), newsOf(views['schema']!)],
                   [
-                    newsOf(views['batch']!),
-                    newsOf(views['schema']!),
-                    newsOf(views['ci']!),
-                  ],
-                  [
-                    [0, false, []],
                     [0, false, []],
                     [0, false, []],
                   ],
@@ -166,7 +154,7 @@ void main() {
             });
 
             test(
-              'then the headline, the fact release and the flag old out of the panel carry no news.',
+              'then the headline, the fact release and the fact old out of the panel carry no news.',
               () {
                 expect(
                   [
@@ -195,7 +183,6 @@ void main() {
                     'release': 1,
                     'crash': 1,
                     'batch': 1,
-                    'ci': 1,
                   },
                 );
               },

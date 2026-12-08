@@ -143,8 +143,8 @@ class UnitsEndpoint extends Endpoint {
     String? note,
   }) => RuddrServices.units.pass(token, unit, note: note ?? '');
 
-  /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
-  /// messages [message] piped in ([Units.land], S80; S227); put next with
+  /// `ruddr unit land <unit>…`, the commits' messages [message] piped in
+  /// ([Units.land], S80; S227), flags retired (S367); put next with
   /// [first], `--first` (S243), and a base with a unit over it taken alone
   /// with [alone], `--alone` (L276). A CLI from before them lands in its
   /// turn, and refuses such a base.
@@ -152,7 +152,6 @@ class UnitsEndpoint extends Endpoint {
     Session session,
     String token,
     List<String> units,
-    List<String>? flags,
     String message, {
     bool? first,
     bool? alone,
@@ -160,7 +159,6 @@ class UnitsEndpoint extends Endpoint {
     token,
     units,
     message: message,
-    flags: flags ?? const [],
     first: first ?? false,
     alone: alone ?? false,
   );

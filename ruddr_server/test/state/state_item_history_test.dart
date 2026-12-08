@@ -7,8 +7,8 @@ import 'support/state_world.dart';
 
 /// An item's history (design page 8, An item open; S75): each of its
 /// versions a line on it, the latest first, with its time, from its folder
-/// after a restart as before it. A fact or a flag out of the panel keeps it
-/// past Clear all, which removes what's done.
+/// after a restart as before it. A fact out of the panel keeps it past
+/// Clear all, which removes what's done.
 void main() {
   withServerpod(
     "An item's history",
@@ -209,7 +209,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator that took its fact release and its flag ci out of the panel, and finished its fix crash, all at 19:00 on 11 November,',
+        'Given a coordinator that took its fact release out of the panel, and finished its fix crash, both at 19:00 on 11 November,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -226,12 +226,6 @@ void main() {
               'Released',
               '0.9.2 on pub.dev',
             );
-            await world.state.flag(
-              coordinator.token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
-            );
             await world.state.item(
               coordinator.token,
               'crash',
@@ -241,7 +235,6 @@ void main() {
             );
             world.clock = DateTime(2026, 11, 11, 19);
             await world.state.drop(coordinator.token, 'release', null);
-            await world.state.drop(coordinator.token, 'ci', null);
             await world.state.done(
               coordinator.token,
               'crash',
@@ -251,7 +244,7 @@ void main() {
 
           test(
             'when you clear Done at 07:00 on 12 November, '
-            'then only crash goes: release and ci keep their rows and their histories.',
+            'then only crash goes: release keeps its row and its history.',
             () async {
               world.clock = DateTime(2026, 11, 12, 7);
               await world.state.clearDone(coordinator.chatId);
@@ -263,12 +256,10 @@ void main() {
                       row.block,
                   ],
                   world.filesOf(coordinator, 'release'),
-                  world.filesOf(coordinator, 'ci'),
                   world.filesOf(coordinator, 'crash'),
                 ],
                 [
-                  ['release', 'ci'],
-                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
+                  ['release'],
                   ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
                   isEmpty,
                 ],
@@ -278,7 +269,7 @@ void main() {
 
           test(
             'when the server restarts at 07:00 on 12 November, '
-            'then all three keep their rows and their histories, crash still done.',
+            'then both keep their rows and their histories, crash still done.',
             () async {
               await world.restart(at: DateTime(2026, 11, 12, 7));
 
@@ -289,16 +280,13 @@ void main() {
                       (row.block, row.droppedAt),
                   ],
                   world.filesOf(coordinator, 'release'),
-                  world.filesOf(coordinator, 'ci'),
                   world.filesOf(coordinator, 'crash'),
                 ],
                 [
                   [
                     ('release', DateTime(2026, 11, 11, 19).toUtc()),
-                    ('ci', DateTime(2026, 11, 11, 19).toUtc()),
                     ('crash', DateTime(2026, 11, 11, 19).toUtc()),
                   ],
-                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
                   ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
                   ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
                 ],
@@ -429,66 +417,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose feature grok says the owner\'s words, "Hold the Cursor work.", read by you up to them,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-
-          setUpAll(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 12, 3, 16, 34),
-            );
-            coordinator = await world.coordinatorOf('grok');
-            await world.memberOf(coordinator, 'reviewer', name: 'reviewer');
-            await world.state.item(
-              coordinator.token,
-              'grok',
-              kind: StateItemKind.feature,
-              title: 'Grok replaces Cursor',
-              markdown: 'Hold the Cursor work.',
-            );
-            await world.state.read(coordinator.chatId, 'grok', 1);
-          });
-
-          group(
-            'when its agent writes the same words again, putting the reviewer on it,',
-            () {
-              late StateBlockView view;
-
-              setUpAll(() async {
-                await world.state.item(
-                  coordinator.token,
-                  'grok',
-                  who: ['reviewer'],
-                  markdown: 'Hold the Cursor work.',
-                );
-                view = await world.viewOf(coordinator, 'grok');
-              });
-
-              test('then grok has the reviewer on it, at v2.', () {
-                expect(
-                  [
-                    [for (final member in view.members) member.name],
-                    view.version,
-                  ],
-                  [
-                    ['reviewer'],
-                    2,
-                  ],
-                );
-              });
-
-              test('then grok carries no news since you read it.', () {
-                expect(view.news, isNull);
-              });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a coordinator whose flag ci, "Builds take an hour", was read, then taken out of the panel,',
+        'Given a coordinator whose feature retry was put up next with "After the queue", and read so,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -499,69 +428,28 @@ void main() {
               clock: DateTime(2026, 12, 7, 12),
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.state.flag(
-              coordinator.token,
-              'ci',
-              'CI is slow',
-              'Builds take an hour',
-            );
-            await world.state.read(coordinator.chatId, 'ci', 1);
-            await world.state.drop(coordinator.token, 'ci', null);
-          });
-
-          test(
-            'when it flags ci again with the same words, '
-            'then ci shows as new since v1 you read.',
-            () async {
-              await world.state.flag(
-                coordinator.token,
-                'ci',
-                'CI is slow',
-                'Builds take an hour',
-              );
-
-              final view = await world.viewOf(coordinator, 'ci');
-              expect(view.news?.readVersion, 1);
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a coordinator whose feature retry was done with "Retries hold", and read so,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-
-          setUp(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 12, 7, 12),
-            );
-            coordinator = await world.coordinatorOf('sync');
-            await world.state.item(
+            await world.state.next(
               coordinator.token,
               'retry',
               kind: StateItemKind.feature,
               title: 'Retries',
-              markdown: 'Retrying on a timeout',
+              line: 'After the queue',
             );
-            await world.state.done(coordinator.token, 'retry', 'Retries hold');
-            await world.state.read(coordinator.chatId, 'retry', 2);
+            await world.state.read(coordinator.chatId, 'retry', 1);
           });
 
           test(
-            'when its agent writes "Retries hold" again, putting it back in progress, '
-            'then retry shows as new since v2 you read.',
+            'when its agent writes "After the queue" again, putting it in progress, '
+            'then retry shows as new since v1 you read.',
             () async {
               await world.state.item(
                 coordinator.token,
                 'retry',
-                markdown: 'Retries hold',
+                markdown: 'After the queue',
               );
 
               final view = await world.viewOf(coordinator, 'retry');
-              expect(view.news?.readVersion, 2);
+              expect(view.news?.readVersion, 1);
             },
           );
         },

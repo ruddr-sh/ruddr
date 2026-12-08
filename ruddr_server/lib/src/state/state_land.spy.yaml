@@ -1,0 +1,16 @@
+### A land of a coordinator's units as its state draws it (S367;
+### state.md, Today and Next): the coordinator's lane holds the land
+### queue, the land being checked ringed, then how many more, and To land
+### lists them, each with when its check started or how long it waited.
+class: StateLand
+fields:
+  ### Its key, which names it from its call to its end (UnitLand.key).
+  key: String
+  ### Its units, in the order they land.
+  units: List<StateLandUnit>
+  ### Whether its check is under way, its commit after it included.
+  checking: bool
+  ### When its check started; null for one that waits its turn.
+  checkingAt: DateTime?
+  ### When it was queued, by `ruddr unit land`.
+  queuedAt: DateTime

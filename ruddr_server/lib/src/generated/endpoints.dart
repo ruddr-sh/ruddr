@@ -6562,6 +6562,30 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                   ),
         ),
+        'closed': _is.MethodConnector(
+          name: 'closed',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'at': _is.ParameterDescription(
+              name: 'at',
+              type: _is.getType<DateTime>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['state'] as _i13fkwog.StateEndpoint).closed(
+                session,
+                params['chatId'],
+                params['at'],
+              ),
+        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {
@@ -7951,11 +7975,6 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<String>>(),
               nullable: false,
             ),
-            'flags': _is.ParameterDescription(
-              name: 'flags',
-              type: _is.getType<List<String>?>(),
-              nullable: true,
-            ),
             'message': _is.ParameterDescription(
               name: 'message',
               type: _is.getType<String>(),
@@ -7980,7 +7999,6 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['token'],
                 params['units'],
-                params['flags'],
                 params['message'],
                 first: params['first'],
                 alone: params['alone'],

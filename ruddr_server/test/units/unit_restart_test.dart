@@ -168,7 +168,7 @@ void main() {
       );
 
       group(
-        'Given S79 added with --item s79, the coordinator\'s item up next, for its server-implementer, which works on something else, on a server that stops just after it writes S79 handed,',
+        'Given S79 added with --item s79, the coordinator\'s item up next since before its team came, for its server-implementer, which works on something else, on a server that stops just after it writes S79 handed,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -177,6 +177,13 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.next(
+              coordinator.token,
+              's79',
+              kind: StateItemKind.feature,
+              title: 'Handed',
+              line: 'Next: S79',
+            );
             implementer = await world.member(
               coordinator,
               'implementer',
@@ -188,13 +195,6 @@ void main() {
               name: 'server-reviewer',
             );
             await world.status(implementer, 'working');
-            await world.state.next(
-              coordinator.token,
-              's79',
-              kind: StateItemKind.feature,
-              title: 'Handed',
-              line: 'Next: S79',
-            );
             await world.units.add(
               coordinator.token,
               member: 'server-implementer',
@@ -421,7 +421,7 @@ void main() {
       );
 
       group(
-        'Given S79 worked on by its server-implementer and S80 queued after it, shown by the coordinator\'s item s80, with the light-implementer at work on something else, on a server that stops just after it writes S80 moved to the light-implementer,',
+        'Given S79 worked on by its server-implementer and S80 queued after it, shown by the coordinator\'s item s80, up next since before its team came, with the light-implementer at work on something else, on a server that stops just after it writes S80 moved to the light-implementer,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -431,6 +431,13 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.next(
+              coordinator.token,
+              's80',
+              kind: StateItemKind.feature,
+              title: 'Moved',
+              line: 'Next: S80',
+            );
             implementer = await world.member(
               coordinator,
               'implementer',
@@ -447,13 +454,6 @@ void main() {
               name: 'light-implementer',
             );
             await world.status(light, 'working');
-            await world.state.next(
-              coordinator.token,
-              's80',
-              kind: StateItemKind.feature,
-              title: 'Moved',
-              line: 'Next: S80',
-            );
             await world.units.add(
               coordinator.token,
               member: 'server-implementer',
@@ -545,7 +545,7 @@ void main() {
       );
 
       group(
-        'Given S79 passed for its server-implementer, shown by the coordinator\'s item s79, and S81 queued for it after S79\'s land, on a server that stops just after it writes S79 landed,',
+        'Given S79 passed for its server-implementer, shown by the coordinator\'s item s79, up next since before its team came, and S81 queued for it after S79\'s land, on a server that stops just after it writes S79 landed,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -554,6 +554,13 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.next(
+              coordinator.token,
+              's79',
+              kind: StateItemKind.feature,
+              title: 'Landed',
+              line: 'Next: S79',
+            );
             implementer = await world.member(
               coordinator,
               'implementer',
@@ -563,13 +570,6 @@ void main() {
               coordinator,
               'reviewer',
               name: 'server-reviewer',
-            );
-            await world.state.next(
-              coordinator.token,
-              's79',
-              kind: StateItemKind.feature,
-              title: 'Landed',
-              line: 'Next: S79',
             );
             await world.units.add(
               coordinator.token,

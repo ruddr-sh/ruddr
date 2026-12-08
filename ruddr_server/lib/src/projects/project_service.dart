@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:serverpod/serverpod.dart'
-    show Column, ColumnOrderingOperations, Session, Uuid;
+import 'package:serverpod/serverpod.dart' show Column, ColumnOrderingOperations;
 
 import '../agents/agent_service.dart';
 import '../chats/chat_images.dart';
@@ -47,14 +46,14 @@ typedef MadeProject = ({Project project, Set<String> clonesName});
 /// folder of [images], since a note has no chat: one a save leaves out
 /// leaves the disk then, and a deleted note's go with its words.
 ///
-/// A flag is a note an agent left (S150; flags.md): `ruddr state flag`
-/// files it on its chat's project ([fileFlag]), naming the chat, the flag's
-/// id in its state and the unit it came from, and its chat's state keeps
-/// the same flag. Taking it out of the state takes its note out
-/// ([unfileFlag]), and deleting its note takes it out of the state first
-/// ([takeOutFlag]). The fold of a project's flags counts as new those
-/// filed after you last opened it ([openFlags]). Any note can go to the
-/// project's repository on GitHub as an issue ([postIssue]).
+/// A flag was a note an agent left (S150), filed as `ruddr state flag`
+/// wrote it, naming the chat, the flag's id in its state and the unit it
+/// came from. Flags are retired since round 3 (S367; state-r3/p4 A;
+/// flags.md): the state's start deletes the agents' notes once
+/// ([retireFlags]), yours staying. The fold of a project's flags counts as
+/// new those filed after you last opened it ([openFlags]), as the app still
+/// asks. Any note can go to the project's repository on GitHub as an
+/// issue ([postIssue]).
 final class ProjectService {
   ProjectService({
     required this.withSession,
@@ -89,11 +88,6 @@ final class ProjectService {
   /// GitHub, as your gh login, which Post as an issue writes to (S150);
   /// none, and it's refused.
   final GitHubClient? gitHub;
-
-  /// Takes chat [chatId]'s flag [block] out of its state (S150), as a
-  /// delete of its note does first: the chats' state's, set as the server
-  /// starts; none, and the note goes alone.
-  Future<void> Function(int chatId, String block)? takeOutFlag;
 
   /// Chat [chatId]'s name as the rail shows it, for a flag's author
   /// (S150): the rail's, set as the server starts; none, and none is
@@ -958,9 +952,7 @@ final class ProjectService {
   }
 
   /// Deletes note [id], keeping its id so it is never saved again; nothing
-  /// for one deleted already. A flag's goes out of its chat's state first
-  /// ([takeOutFlag], S150), so a stop between the two leaves the note,
-  /// which the state's start takes out then.
+  /// for one deleted already.
   ///
   /// Throws [AgentException] `notFound` for no note with that id.
   Future<void> delete(String id) async {
@@ -981,9 +973,6 @@ final class ProjectService {
       );
     }
     if (kept.deletedAt != null) return;
-    if ((kept.byChatId, kept.byBlock) case (final chatId?, final block?)) {
-      await takeOutFlag?.call(chatId, block);
-    }
     await _write(() => _deleted(kept.uuid));
   }
 
@@ -1007,88 +996,33 @@ final class ProjectService {
     await images?.forgetIn(ImageFolder.note(kept.uuid));
   });
 
-  /// Files chat [chatId]'s flag [block] as a note of project [projectId]
-  /// (S150; flags.md, A flag is a note an agent left), as `ruddr state
-  /// flag` writes it: its [title] and its [text], the chat as its author
-  /// and the unit it came from read from [block] ([unitOf]). A flag filed
-  /// already, standing, takes the new words, its time moving to now, or
-  /// [at]; one taken out since is filed anew, under a new id.
-  ///
-  /// Throws [AgentException] `notFound` for no such project.
-  Future<void> fileFlag({
-    required int projectId,
-    required int chatId,
-    required String block,
-    required String title,
-    required String text,
-    DateTime? at,
-  }) => _write(() async {
+  /// Deletes every note an agent left, the flags filed as notes before
+  /// round 3 (S367; state-r3/p4 A; flags.md), as a delete of each does
+  /// ([delete]), your own notes staying, and tells [watch]'s listeners each
+  /// project whose notes it deleted, as it stands then.
+  Future<void> retireFlags() => _write(() async {
     await _read.future;
-    _project(projectId);
-    final time = (at ?? _now()).toUtc();
-    await withSession((session) async {
-      final kept = await _flagIn(session, chatId, block);
-      if (kept == null) {
-        await Note.db.insertRow(
-          session,
-          Note(
-            uuid: const Uuid().v4(),
-            projectId: projectId,
-            title: title,
-            text: text,
-            updatedAt: time,
-            byChatId: chatId,
-            byBlock: block,
-            byUnit: unitOf(block),
-          ),
-        );
-      } else {
-        await Note.db.updateRow(
-          session,
-          kept.copyWith(title: title, text: text, updatedAt: time),
-        );
-      }
-    });
-  });
-
-  /// Deletes the note of chat [chatId]'s flag [block], as its state takes
-  /// the flag out (S150): nothing for none standing.
-  Future<void> unfileFlag(int chatId, String block) => _write(() async {
-    await _read.future;
-    final kept = await withSession(
-      (session) => _flagIn(session, chatId, block),
-    );
-    if (kept != null) await _deleted(kept.uuid);
-  });
-
-  /// The flags filed and standing, by their chat's id and their id in
-  /// that chat's state, each with its note's time (S150).
-  Future<Map<(int, String), DateTime>> flagsFiled() async {
-    await _read.future;
-    final notes = await withSession(
+    final flags = await withSession(
       (session) => Note.db.find(
         session,
         where: (t) => t.byChatId.notEquals(null) & t.deletedAt.equals(null),
       ),
     );
-    return {
-      for (final note in notes)
-        if ((note.byChatId, note.byBlock) case (final chatId?, final block?))
-          (chatId, block): note.updatedAt,
-    };
-  }
-
-  /// The flags' fold of each of [projectIds] counted as seen now, where it
-  /// was never opened (S150): the flags the state's start files from
-  /// before S150 come as they stood, with no dot.
-  Future<void> flagsSeenWhereNone(Set<int> projectIds) => _find(() async {
-    await _read.future;
-    final at = _now().toUtc();
-    for (final project in [..._projects]) {
-      if (!projectIds.contains(project.id) || project.flagsSeenAt != null) {
-        continue;
-      }
-      await _seenFlags(project, at);
+    for (final note in flags) {
+      await _deleted(note.uuid);
+    }
+    for (final projectId in {for (final note in flags) note.projectId}) {
+      final project = _projects.where((each) => each.id == projectId);
+      if (project.isEmpty) continue;
+      _changes.add(
+        ProjectEvent(
+          kind: ProjectEventKind.changed,
+          project: await _counted(project.first),
+        ),
+      );
+    }
+    if (flags.isNotEmpty) {
+      _log('deleted the ${flags.length} notes the agents left, as flags');
     }
   });
 
@@ -1206,26 +1140,6 @@ final class ProjectService {
       message: 'GitHub answered no issue for $repository',
     );
   }
-
-  /// The unit a flag [block] came from (S150), as `L179`: the first of its
-  /// `-` parts that is a letter and digits, as `l179`, `f-a101` or
-  /// `fl-a57-l53-s67`'s `a57`, in upper case; null for none.
-  static String? unitOf(String block) {
-    for (final part in block.split('-')) {
-      if (RegExp(r'^[a-z][0-9]+$').hasMatch(part)) return part.toUpperCase();
-    }
-    return null;
-  }
-
-  /// The note of chat [chatId]'s flag [block] standing, if any.
-  static Future<Note?> _flagIn(Session session, int chatId, String block) =>
-      Note.db.findFirstRow(
-        session,
-        where: (t) =>
-            t.byChatId.equals(chatId) &
-            t.byBlock.equals(block) &
-            t.deletedAt.equals(null),
-      );
 
   Future<T> _write<T>(Future<T> Function() write) => _writes.run(write);
 

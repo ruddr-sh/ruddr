@@ -25,11 +25,10 @@ void main() {
     'Dropping a block',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator whose block s23, "S23 and A23", names server-implementer at v1,',
+        'Given a coordinator working alone, whose block s23, "S23 and A23", is at v1,',
         () {
           late StateWorld world;
           late Teammate coordinator;
-          late Teammate implementer;
 
           setUpAll(() async {
             world = await StateWorld.start(
@@ -37,16 +36,10 @@ void main() {
               clock: DateTime(2026, 11, 9, 14, 40),
             );
             coordinator = await world.coordinatorOf('app');
-            implementer = await world.memberOf(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
             await world.state.set(
               coordinator.token,
               's23',
               title: 'S23 and A23',
-              who: ['server-implementer'],
               markdown: 'Through the gate, in review',
             );
           });
@@ -79,7 +72,7 @@ void main() {
               });
 
               test(
-                'then v2.json records the drop, with the block\'s title and member.',
+                'then v2.json records the drop, with the block\'s title and no members.',
                 () {
                   expect(record, {
                     'at': DateTime(
@@ -90,19 +83,14 @@ void main() {
                       7,
                     ).toUtc().toIso8601String(),
                     'title': 'S23 and A23',
-                    'members': [
-                      {
-                        'name': 'server-implementer',
-                        'chatId': implementer.chatId,
-                      },
-                    ],
+                    'members': <Object>[],
                     'dropped': true,
                   });
                 },
               );
 
               test(
-                'then its row is at v2, changed and dropped at 15:07, its title and member kept.',
+                'then its row is at v2, changed and dropped at 15:07, its title kept, with no members.',
                 () {
                   expect(
                     [
@@ -121,7 +109,7 @@ void main() {
                         DateTime(2026, 11, 9, 15, 7).toUtc(),
                         DateTime(2026, 11, 9, 15, 7).toUtc(),
                         'S23 and A23',
-                        ['server-implementer'],
+                        <String>[],
                       ],
                     ],
                   );

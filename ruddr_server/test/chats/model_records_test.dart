@@ -16,7 +16,7 @@ import 'support/noting_git.dart';
 /// threads and the questions asked on them, each whole, the commits linked
 /// to them read by one run of git for them all, a commit the repository no
 /// longer holds taking none of the others down; and its state's items, a
-/// dropped flag left out, each saying whether it changed since you read
+/// dropped fact left out, each saying whether it changed since you read
 /// it, with none of its lines since. The pages, the questions, the commits
 /// and the items are made up.
 void main() {
@@ -27,7 +27,7 @@ void main() {
         'Given a coordinator in the git repository "app", its decisions running a git that notes each call, '
         'and its page "design", holding your note "Fewer?", answered "Fewer now.", '
         'and asking "Which way?", waiting, "Which color?", settled on A and linked to "Paint it blue", "Paint it green" and "Paint it red", a commit the repository no longer holds, and "Which font?", settled on B and linked to "Use Inter", '
-        'and its state, all marked read at 10:00, then its feature parser moved twice, its fix crash finished, its flag ci raised and its flag old dropped,',
+        'and its state, all marked read at 10:00, then its feature parser moved twice, its fix crash finished and its fact old dropped,',
         () {
           late ModelWorld world;
           late Teammate chat;
@@ -130,11 +130,10 @@ void main() {
               title: 'Crash on an empty table',
               markdown: 'Guarding it',
             );
-            await state.flag(chat.token, 'old', 'Old runner', 'Slow');
+            await state.fact(chat.token, 'old', 'Released', '0.9.1');
             stateNow = DateTime.utc(2026, 11, 20, 10, 10);
             await state.item(chat.token, 'parser', markdown: 'Built');
             await state.done(chat.token, 'crash', 'Guarded');
-            await state.flag(chat.token, 'ci', 'CI is slow', 'Since Monday');
             await state.drop(chat.token, 'old', null);
           });
 
@@ -235,7 +234,7 @@ void main() {
             );
 
             test(
-              'then its state holds parser, crash and ci at their newest lines, and not old, dropped.',
+              'then its state holds parser and crash at their newest lines, and not old, dropped.',
               () {
                 expect(
                   {
@@ -245,14 +244,13 @@ void main() {
                   {
                     'parser': ['Built'],
                     'crash': ['Guarded'],
-                    'ci': ['Since Monday'],
                   },
                 );
               },
             );
 
             test(
-              'then parser, crash and ci each say they changed since you read them, with none of their lines, crash finished.',
+              'then parser and crash each say they changed since you read them, with none of their lines, crash finished.',
               () {
                 expect(
                   {
@@ -265,7 +263,6 @@ void main() {
                   {
                     'parser': (false, 0),
                     'crash': (true, 0),
-                    'ci': (false, 0),
                   },
                 );
               },

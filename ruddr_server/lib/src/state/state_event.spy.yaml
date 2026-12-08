@@ -21,3 +21,11 @@ fields:
   units: List<StateUnit>?
   ### unit: one of them as it is now, after a step or a move.
   unit: StateUnit?
+  ### snapshot and lands: the land queue of the chat's team (S367), a
+  ### coordinator's, in its order: the lands being checked first, then
+  ### those that wait their turn; none for a chat with no team, or no land
+  ### under way or queued.
+  lands: List<StateLand>?
+  ### snapshot and closed: when you last closed the chat's State panel
+  ### (state.closed), in UTC; null for never.
+  closedAt: DateTime?

@@ -100,7 +100,7 @@ void main() {
       );
 
       group(
-        'Given the coordinator\'s item s102 up next, with S102 and S103 added under it for its server-implementer, which works on S101,',
+        'Given the coordinator\'s item s102 up next since before its team came, with S102 and S103 added under it for its server-implementer, which works on S101,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -109,6 +109,13 @@ void main() {
           setUp(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.next(
+              coordinator.token,
+              's102',
+              kind: StateItemKind.feature,
+              title: 'Where things stand',
+              line: 'Next: S102 and S103',
+            );
             implementer = await world.member(
               coordinator,
               'implementer',
@@ -125,13 +132,6 @@ void main() {
               brief: briefOf('S101', 'Before them'),
             );
             await world.watchWith(implementer, 'unit S101 is yours');
-            await world.state.next(
-              coordinator.token,
-              's102',
-              kind: StateItemKind.feature,
-              title: 'Where things stand',
-              line: 'Next: S102 and S103',
-            );
             for (final (name, title) in [
               ('S102', 'The server\'s reads'),
               ('S103', 'The panel'),
@@ -193,7 +193,7 @@ void main() {
       );
 
       group(
-        'Given the coordinator\'s item s102 done, its one unit S102 dropped, and its server-implementer at work on S101,',
+        'Given the coordinator\'s item s102, written before its team came, done, its one unit S102 dropped, and its server-implementer at work on S101,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -201,6 +201,13 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.next(
+              coordinator.token,
+              's102',
+              kind: StateItemKind.feature,
+              title: 'Where things stand',
+              line: 'Next: S102',
+            );
             final implementer = await world.member(
               coordinator,
               'implementer',
@@ -217,13 +224,6 @@ void main() {
               brief: briefOf('S101', 'Before them'),
             );
             await world.watchWith(implementer, 'unit S101 is yours');
-            await world.state.next(
-              coordinator.token,
-              's102',
-              kind: StateItemKind.feature,
-              title: 'Where things stand',
-              line: 'Next: S102',
-            );
             await world.units.add(
               coordinator.token,
               member: 'server-implementer',

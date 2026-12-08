@@ -39,10 +39,13 @@ abstract class StateBlock
     bool? upNext,
     this.waits,
     int? readVersion,
+    int? questionsFrom,
+    this.goneAt,
   }) : typedUpTo = typedUpTo ?? 0,
        kind = kind ?? _id0ql02t.StateItemKind.fix,
        upNext = upNext ?? false,
-       readVersion = readVersion ?? 0;
+       readVersion = readVersion ?? 0,
+       questionsFrom = questionsFrom ?? 1;
 
   factory StateBlock({
     int? id,
@@ -59,6 +62,8 @@ abstract class StateBlock
     bool? upNext,
     String? waits,
     int? readVersion,
+    int? questionsFrom,
+    DateTime? goneAt,
   }) = _StateBlockImpl;
 
   factory StateBlock.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -89,6 +94,10 @@ abstract class StateBlock
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['upNext']),
       waits: jsonSerialization['waits'] as String?,
       readVersion: jsonSerialization['readVersion'] as int?,
+      questionsFrom: jsonSerialization['questionsFrom'] as int?,
+      goneAt: jsonSerialization['goneAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['goneAt']),
     );
   }
 
@@ -150,6 +159,20 @@ abstract class StateBlock
   /// version up to it as well.
   int readVersion;
 
+  /// The number of its item's first question (S367; state-r3/p1 A): 1, or,
+  /// for an item made anew under the id of one gone ([StateService]), one
+  /// more than the gone one's last, whose thread its history keeps. A
+  /// reply to a question before it is the gone item's: it goes in the
+  /// history alone.
+  int questionsFrom;
+
+  /// When its item went from its chat's list for good (S367; state-r3/p1
+  /// A): done in a chat with no team, read up to its done version. Only
+  /// that read sets it; nothing after it, a teammate starting included,
+  /// brings the item back, and an item made anew under its id is a new
+  /// one, which has none. Null for an item still listed.
+  DateTime? goneAt;
+
   /// Returns a shallow copy of this [StateBlock]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -168,6 +191,8 @@ abstract class StateBlock
     bool? upNext,
     String? waits,
     int? readVersion,
+    int? questionsFrom,
+    DateTime? goneAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -187,6 +212,8 @@ abstract class StateBlock
       'upNext': upNext,
       if (waits != null) 'waits': waits,
       'readVersion': readVersion,
+      'questionsFrom': questionsFrom,
+      if (goneAt != null) 'goneAt': goneAt?.toJson(),
     };
   }
 
@@ -208,6 +235,8 @@ abstract class StateBlock
       'upNext': upNext,
       if (waits != null) 'waits': waits,
       'readVersion': readVersion,
+      'questionsFrom': questionsFrom,
+      if (goneAt != null) 'goneAt': goneAt?.toJson(),
     };
   }
 
@@ -235,6 +264,8 @@ class _StateBlockImpl extends StateBlock {
     bool? upNext,
     String? waits,
     int? readVersion,
+    int? questionsFrom,
+    DateTime? goneAt,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -250,6 +281,8 @@ class _StateBlockImpl extends StateBlock {
          upNext: upNext,
          waits: waits,
          readVersion: readVersion,
+         questionsFrom: questionsFrom,
+         goneAt: goneAt,
        );
 
   /// Returns a shallow copy of this [StateBlock]
@@ -271,6 +304,8 @@ class _StateBlockImpl extends StateBlock {
     bool? upNext,
     Object? waits = _Undefined,
     int? readVersion,
+    int? questionsFrom,
+    DateTime? goneAt = const _isc.$UndefinedDateTime(),
   }) {
     return StateBlock(
       id: id is int? ? id : this.id,
@@ -289,6 +324,8 @@ class _StateBlockImpl extends StateBlock {
       upNext: upNext ?? this.upNext,
       waits: waits is String? ? waits : this.waits,
       readVersion: readVersion ?? this.readVersion,
+      questionsFrom: questionsFrom ?? this.questionsFrom,
+      goneAt: goneAt is _isc.UndefinedSentinel ? this.goneAt : goneAt,
     );
   }
 }

@@ -8896,6 +8896,41 @@ class _StateEndpoint {
       }
     });
   }
+
+  _ida.Future<void> closed(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    DateTime at,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'state',
+            method: 'closed',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'state',
+          methodName: 'closed',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'at': at,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 }
 
 class _TeamEndpoint {
@@ -10552,7 +10587,6 @@ class _UnitsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String token,
     List<String> units,
-    List<String>? flags,
     String message, {
     bool? first,
     bool? alone,
@@ -10571,7 +10605,6 @@ class _UnitsEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'units': units,
-            'flags': flags,
             'message': message,
             'first': first,
             'alone': alone,

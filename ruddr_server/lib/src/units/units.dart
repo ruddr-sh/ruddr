@@ -110,7 +110,7 @@ final class Units implements OwedLines, TeamUnits {
     ReviewWorktrees? worktrees,
     Landing? landing,
     this.compactor,
-    this.state,
+    StateService? state,
     this.gather = const Duration(minutes: 1),
     this.freshWait = const Duration(minutes: 5),
     DateTime Function()? now,
@@ -120,7 +120,9 @@ final class Units implements OwedLines, TeamUnits {
        landing = landing ?? Landing(),
        _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}) {
+    this.state = state;
+  }
 
   final WithSession withSession;
 
@@ -144,9 +146,16 @@ final class Units implements OwedLines, TeamUnits {
   /// member rests once its agent takes typing, and none is compacted.
   Compactor? compactor;
 
-  /// The coordinators' state, whose item a unit's `--item` names; set by
+  /// The coordinators' state, whose item a unit's `--item` names, and
+  /// whose state carries its land queue ([stateLandsOf], S367); set by
   /// `run` before [follow]. Without it, no item is written.
-  StateService? state;
+  StateService? get state => _state;
+  set state(StateService? state) {
+    _state = state;
+    state?.landsOf = stateLandsOf;
+  }
+
+  StateService? _state;
 
   /// The agents' asks to be woken (S157), a land's fired in the
   /// transaction of the step that ends it; set by `run` before [follow].
@@ -252,8 +261,59 @@ final class Units implements OwedLines, TeamUnits {
   /// takes up where they stood. A unit lands now while one holds it, and
   /// waits for its land while one that holds it has committed. A land is
   /// known by its key alone, never by its row's id, which a row made after
-  /// its delete may take again.
-  final _open = <String, UnitLand>{};
+  /// its delete may take again. Each change tells its coordinator's state
+  /// its queue may have moved ([_landsMoved], S367).
+  late final _open = _OpenLands(_landsMoved);
+
+  /// The coordinators whose land queue may have moved since their state
+  /// was last told ([_landsMoved]).
+  final _landsMoving = <int>{};
+
+  /// Tells coordinator [chatId]'s state its land queue may have moved
+  /// (S367; [StateService.landsMoved]), once for all the changes of the
+  /// step that moved it: as each land is queued, taken, saved, ended,
+  /// split or moved.
+  void _landsMoved(int chatId) {
+    if (!_landsMoving.add(chatId) || _landsMoving.length > 1) return;
+    scheduleMicrotask(() {
+      final moved = [..._landsMoving];
+      _landsMoving.clear();
+      for (final chatId in moved) {
+        state?.landsMoved(chatId);
+      }
+    });
+  }
+
+  /// Coordinator [chatId]'s land queue as its state draws it (S367;
+  /// state.md, Today and Next: the coordinator's lane holds it, and To land
+  /// lists it), in the queue's order ([_byTurn]): the lands under way
+  /// first, then those that wait their turn; each with its units, whether
+  /// its check is under way, its commit after it included, and since
+  /// when, and when it was queued. A land whose delete began is none.
+  List<StateLand> stateLandsOf(int chatId) => [
+    for (final land in _open.values.toList()..sort(_byTurn))
+      if (land.coordinatorChatId == chatId && land.deletedAt == null)
+        _stateLandOf(land),
+  ];
+
+  /// [land] as its coordinator's state draws it ([stateLandsOf]).
+  StateLand _stateLandOf(UnitLand land) {
+    final checking = switch (land.phase) {
+      LandPhase.checking || LandPhase.committing => true,
+      _ => false,
+    };
+    return StateLand(
+      key: land.key,
+      units: [
+        for (final id in land.units)
+          if (_units[id] case final unit?)
+            StateLandUnit(name: unit.name, title: unit.title, kind: unit.kind),
+      ],
+      checking: checking,
+      checkingAt: checking ? land.checkingAt : null,
+      queuedAt: land.queuedAt,
+    );
+  }
 
   /// The end of each open land's count in its folder (S129), which a
   /// rename waits for, by its key.
@@ -1829,8 +1889,9 @@ final class Units implements OwedLines, TeamUnits {
   /// project's branch, or its team's own ([_placeOf], S134), each as a
   /// commit of its own, as `ruddr unit land` does (S227; patches/c5, area
   /// 7 of design/patches): [message] is their messages, a line each in the
-  /// order named, or the whole of it for one unit; [flags], for one unit
-  /// alone, go to the caller's state's Flags once it landed. It returns at
+  /// order named, or the whole of it for one unit; flags are retired
+  /// (S367; state-r3/p4 A), an edge the owner would meet becoming a unit of
+  /// its own. It returns at
   /// once, once they're found ready, with their place, and the queue runs
   /// on ([_runLands]), each land checked alone, with the units its own call
   /// names and no other (S243; team/p28 A), in the order they passed, each
@@ -1864,7 +1925,7 @@ final class Units implements OwedLines, TeamUnits {
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, no message, or not one line
-  /// for each of several units, flags for several, a unit not passed or
+  /// for each of several units, a unit not passed or
   /// landing now, one built over a unit not landed that the land doesn't
   /// take, one that another unit not landed is built over, unless [alone]
   /// ([_refuseUnder], L276), a project the team's settings have no land for, a team they put
@@ -1877,7 +1938,6 @@ final class Units implements OwedLines, TeamUnits {
     String token,
     List<String> names, {
     required String message,
-    List<String> flags = const [],
     bool first = false,
     bool alone = false,
   }) async {
@@ -1915,16 +1975,6 @@ final class Units implements OwedLines, TeamUnits {
       for (final (at, id) in named.indexed)
         id: named.length == 1 ? message.trim() : lines[at],
     };
-    final flagged = [
-      for (final flag in flags)
-        if (flag.trim().isNotEmpty) flag.trim(),
-    ];
-    if (flagged.isNotEmpty && named.length > 1) {
-      throw _invalid(
-        'flags go with one unit: land it alone, ruddr unit land '
-        '${units.first.name} --flag <text>',
-      );
-    }
     final place = await _placeOf(caller);
     final land = _landOf(place);
     final cwd = place.folder;
@@ -1945,7 +1995,8 @@ final class Units implements OwedLines, TeamUnits {
           patch: patch,
           sha: unit.patchSha ?? '',
           message: messages[unit.id]!,
-          flags: flagged,
+          // Flags are retired (S367; state-r3/p4 A): none, as since.
+          flags: const [],
           readyAt: (unit.passedAt ?? _now()).toUtc(),
         ),
       );
@@ -4615,7 +4666,7 @@ final class Units implements OwedLines, TeamUnits {
   /// landed with the after-steps of the parts its commits touch to run
   /// (S227); then, once committed, what waits for its land starts, or is
   /// held when the rest of it failed, for you to release; a landed unit's
-  /// flags go to your state's Flags, and its after-steps run
+  /// after-steps run
   /// ([_runSteps]); a failure wakes the coordinator, its row ending in the
   /// transaction of that wake, so it goes once.
   ///
@@ -4644,7 +4695,6 @@ final class Units implements OwedLines, TeamUnits {
       _uncount(land.key);
       if (steps.isNotEmpty) _stepping[ended.key] = ended;
       await _afterLandEnded(land.coordinatorChatId, units, hold: false);
-      await _flagged(ended);
       _runSteps();
       return;
     }
@@ -4725,27 +4775,6 @@ final class Units implements OwedLines, TeamUnits {
       for (final part in parts)
         if (paths.any((path) => partHas(part.paths, path))) part,
     ];
-  }
-
-  /// [land]'s units' flags, landed, in its coordinator's state's Flags
-  /// (S227), each unit's one item, `f-<unit>`, titled by its unit, its
-  /// flags its lines in the order given, the first on its row. What fails
-  /// is logged.
-  Future<void> _flagged(UnitLand land) async {
-    for (final entry in _entriesOf(land)) {
-      final unit = _units[entry.unit];
-      if (unit == null || entry.flags.isEmpty) continue;
-      try {
-        await state?.flagFor(
-          land.coordinatorChatId,
-          'f-${unit.name.toLowerCase()}',
-          '${unit.title} (${unit.name})',
-          entry.flags,
-        );
-      } on Object catch (error) {
-        _log('could not flag ${unit.name}\'s land: $error');
-      }
-    }
   }
 
   /// Runs the landed lands' after-steps, one at a time, the first landed
@@ -7048,4 +7077,42 @@ final class _Waiting extends _Ahead {
 /// Nothing for the member to take now.
 final class _NothingAhead extends _Ahead {
   const _NothingAhead();
+}
+
+/// The open lands, by their keys ([Units._open]; S164), which tell [moved]
+/// each coordinator whose land queue a change of them may move (S367): a
+/// land put, saved again or taken out.
+final class _OpenLands extends MapBase<String, UnitLand> {
+  _OpenLands(this.moved);
+
+  final void Function(int coordinatorChatId) moved;
+  final _lands = <String, UnitLand>{};
+
+  @override
+  UnitLand? operator [](Object? key) => _lands[key];
+
+  @override
+  void operator []=(String key, UnitLand land) {
+    _lands[key] = land;
+    moved(land.coordinatorChatId);
+  }
+
+  @override
+  void clear() {
+    final coordinators = {
+      for (final land in _lands.values) land.coordinatorChatId,
+    };
+    _lands.clear();
+    coordinators.forEach(moved);
+  }
+
+  @override
+  Iterable<String> get keys => _lands.keys;
+
+  @override
+  UnitLand? remove(Object? key) {
+    final land = _lands.remove(key);
+    if (land != null) moved(land.coordinatorChatId);
+    return land;
+  }
 }

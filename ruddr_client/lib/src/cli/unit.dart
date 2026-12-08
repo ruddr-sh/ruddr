@@ -172,22 +172,16 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'land',
-      // The units, --first, --alone, and --flag and its texts, to the next
-      // option.
+      // The units, --first and --alone; flags are retired (S367).
       const ArgumentShape(
         rest: 'unit',
         minimumRest: 1,
         intermixed: true,
-        options: {
-          'flag': CliOption.names,
-          'first': CliOption.flag,
-          'alone': CliOption.flag,
-        },
+        options: {'first': CliOption.flag, 'alone': CliOption.flag},
       ),
       (client, token, args) async => client.units.land(
         token,
         args.tail(0),
-        args.names('flag'),
         await context.piped(),
         first: args.flag('first'),
         alone: args.flag('alone'),

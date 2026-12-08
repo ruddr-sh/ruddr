@@ -9,4 +9,9 @@ values:
   - seen
   ### A unit of the chat's team stepped or moved (S102).
   - unit
+  ### The land queue of the chat's team changed (S367): a land queued,
+  ### started, ended, split or moved.
+  - lands
+  ### You closed the chat's State panel, on either device (S367).
+  - closed
   - unknown

@@ -317,11 +317,14 @@ import 'roles/team_template_agent.dart' as _ie4w1wxq;
 import 'roles/template_place.dart' as _ilkcx22a;
 import 'state/state_block.dart' as _inzkjam3;
 import 'state/state_block_view.dart' as _ifyec8zy;
+import 'state/state_closed.dart' as _i71jmoo3;
 import 'state/state_entry.dart' as _idev2tsj;
 import 'state/state_entry_kind.dart' as _isgup22x;
 import 'state/state_event.dart' as _i9qqlyrr;
 import 'state/state_event_kind.dart' as _iupfs36u;
 import 'state/state_item_kind.dart' as _i5nkautg;
+import 'state/state_land.dart' as _i3mw7z9o;
+import 'state/state_land_unit.dart' as _ih6sh00x;
 import 'state/state_line.dart' as _ia1gwqkw;
 import 'state/state_member.dart' as _ikcg568c;
 import 'state/state_news.dart' as _inwk0r1c;
@@ -636,11 +639,14 @@ export 'roles/team_template_agent.dart';
 export 'roles/template_place.dart';
 export 'state/state_block.dart';
 export 'state/state_block_view.dart';
+export 'state/state_closed.dart';
 export 'state/state_entry.dart';
 export 'state/state_entry_kind.dart';
 export 'state/state_event.dart';
 export 'state/state_event_kind.dart';
 export 'state/state_item_kind.dart';
+export 'state/state_land.dart';
+export 'state/state_land_unit.dart';
 export 'state/state_line.dart';
 export 'state/state_member.dart';
 export 'state/state_news.dart';
@@ -969,11 +975,14 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ilkcx22a.TemplatePlace>,
           _is.getType<_inzkjam3.StateBlock>,
           _is.getType<_ifyec8zy.StateBlockView>,
+          _is.getType<_i71jmoo3.StateClosed>,
           _is.getType<_idev2tsj.StateEntry>,
           _is.getType<_isgup22x.StateEntryKind>,
           _is.getType<_i9qqlyrr.StateEvent>,
           _is.getType<_iupfs36u.StateEventKind>,
           _is.getType<_i5nkautg.StateItemKind>,
+          _is.getType<_i3mw7z9o.StateLand>,
+          _is.getType<_ih6sh00x.StateLandUnit>,
           _is.getType<_ia1gwqkw.StateLine>,
           _is.getType<_ikcg568c.StateMember>,
           _is.getType<_inwk0r1c.StateNews>,
@@ -1288,11 +1297,14 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ilkcx22a.TemplatePlace?>,
           _is.getType<_inzkjam3.StateBlock?>,
           _is.getType<_ifyec8zy.StateBlockView?>,
+          _is.getType<_i71jmoo3.StateClosed?>,
           _is.getType<_idev2tsj.StateEntry?>,
           _is.getType<_isgup22x.StateEntryKind?>,
           _is.getType<_i9qqlyrr.StateEvent?>,
           _is.getType<_iupfs36u.StateEventKind?>,
           _is.getType<_i5nkautg.StateItemKind?>,
+          _is.getType<_i3mw7z9o.StateLand?>,
+          _is.getType<_ih6sh00x.StateLandUnit?>,
           _is.getType<_ia1gwqkw.StateLine?>,
           _is.getType<_ikcg568c.StateMember?>,
           _is.getType<_inwk0r1c.StateNews?>,
@@ -1387,6 +1399,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i9jqdasl.PageEntry>>,
           _is.getType<List<_ifyec8zy.StateBlockView>>,
           _is.getType<List<_i87ijajv.StateUnit>>,
+          _is.getType<List<_i3mw7z9o.StateLand>>,
+          _is.getType<List<_i3mw7z9o.StateLand>?>,
           _is.getType<List<_iwvx0u37.TitledOption>>,
           _is.getType<List<_iwvx0u37.TitledOption>?>,
           _is.getType<List<_ismbzuvx.Decision>>,
@@ -1465,6 +1479,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_idev2tsj.StateEntry>>,
           _is.getType<List<_ifyec8zy.StateBlockView>?>,
           _is.getType<List<_i87ijajv.StateUnit>?>,
+          _is.getType<List<_ih6sh00x.StateLandUnit>>,
           _is.getType<List<_ilhkkugp.UnitStep>>,
           _is.getType<List<_ifonk1qt.ChatTerminal>>,
           _is.getType<List<_ifonk1qt.ChatTerminal>?>,
@@ -1778,11 +1793,14 @@ class Protocol extends _is.DatabaseSerializationManager
           'TemplatePlace',
           'StateBlock',
           'StateBlockView',
+          'StateClosed',
           'StateEntry',
           'StateEntryKind',
           'StateEvent',
           'StateEventKind',
           'StateItemKind',
+          'StateLand',
+          'StateLandUnit',
           'StateLine',
           'StateMember',
           'StateNews',
@@ -5293,6 +5311,19 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'int',
           columnDefault: '0',
         ),
+        _isp.ColumnDefinition(
+          name: 'questionsFrom',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '1',
+        ),
+        _isp.ColumnDefinition(
+          name: 'goneAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -5307,6 +5338,50 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'block',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'state_closed',
+      dartName: 'StateClosed',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'closedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'state_closed_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
             ),
           ],
           type: 'btree',
@@ -7532,6 +7607,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ifyec8zy.StateBlockView) {
       return _ifyec8zy.StateBlockView.fromJson(data) as T;
     }
+    if (t == _i71jmoo3.StateClosed) {
+      return _i71jmoo3.StateClosed.fromJson(data) as T;
+    }
     if (t == _idev2tsj.StateEntry) {
       return _idev2tsj.StateEntry.fromJson(data) as T;
     }
@@ -7546,6 +7624,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i5nkautg.StateItemKind) {
       return _i5nkautg.StateItemKind.fromJson(data) as T;
+    }
+    if (t == _i3mw7z9o.StateLand) {
+      return _i3mw7z9o.StateLand.fromJson(data) as T;
+    }
+    if (t == _ih6sh00x.StateLandUnit) {
+      return _ih6sh00x.StateLandUnit.fromJson(data) as T;
     }
     if (t == _ia1gwqkw.StateLine) {
       return _ia1gwqkw.StateLine.fromJson(data) as T;
@@ -8612,6 +8696,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _ifyec8zy.StateBlockView.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i71jmoo3.StateClosed?>()) {
+      return (data != null ? _i71jmoo3.StateClosed.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_idev2tsj.StateEntry?>()) {
       return (data != null ? _idev2tsj.StateEntry.fromJson(data) : null) as T;
     }
@@ -8628,6 +8715,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i5nkautg.StateItemKind?>()) {
       return (data != null ? _i5nkautg.StateItemKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i3mw7z9o.StateLand?>()) {
+      return (data != null ? _i3mw7z9o.StateLand.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ih6sh00x.StateLandUnit?>()) {
+      return (data != null ? _ih6sh00x.StateLandUnit.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_ia1gwqkw.StateLine?>()) {
@@ -9077,6 +9171,20 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_i87ijajv.StateUnit>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_i3mw7z9o.StateLand>) {
+      return (data as List)
+              .map((e) => deserialize<_i3mw7z9o.StateLand>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i3mw7z9o.StateLand>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i3mw7z9o.StateLand>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_iwvx0u37.TitledOption>) {
@@ -9605,6 +9713,12 @@ class Protocol extends _is.DatabaseSerializationManager
                     .map((e) => deserialize<_i87ijajv.StateUnit>(e))
                     .toList()
               : null)
+          as T;
+    }
+    if (t == List<_ih6sh00x.StateLandUnit>) {
+      return (data as List)
+              .map((e) => deserialize<_ih6sh00x.StateLandUnit>(e))
+              .toList()
           as T;
     }
     if (t == List<_ilhkkugp.UnitStep>) {
@@ -10195,11 +10309,14 @@ class Protocol extends _is.DatabaseSerializationManager
       _ilkcx22a.TemplatePlace => 'TemplatePlace',
       _inzkjam3.StateBlock => 'StateBlock',
       _ifyec8zy.StateBlockView => 'StateBlockView',
+      _i71jmoo3.StateClosed => 'StateClosed',
       _idev2tsj.StateEntry => 'StateEntry',
       _isgup22x.StateEntryKind => 'StateEntryKind',
       _i9qqlyrr.StateEvent => 'StateEvent',
       _iupfs36u.StateEventKind => 'StateEventKind',
       _i5nkautg.StateItemKind => 'StateItemKind',
+      _i3mw7z9o.StateLand => 'StateLand',
+      _ih6sh00x.StateLandUnit => 'StateLandUnit',
       _ia1gwqkw.StateLine => 'StateLine',
       _ikcg568c.StateMember => 'StateMember',
       _inwk0r1c.StateNews => 'StateNews',
@@ -10791,6 +10908,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateBlock';
       case _ifyec8zy.StateBlockView():
         return 'StateBlockView';
+      case _i71jmoo3.StateClosed():
+        return 'StateClosed';
       case _idev2tsj.StateEntry():
         return 'StateEntry';
       case _isgup22x.StateEntryKind():
@@ -10801,6 +10920,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StateEventKind';
       case _i5nkautg.StateItemKind():
         return 'StateItemKind';
+      case _i3mw7z9o.StateLand():
+        return 'StateLand';
+      case _ih6sh00x.StateLandUnit():
+        return 'StateLandUnit';
       case _ia1gwqkw.StateLine():
         return 'StateLine';
       case _ikcg568c.StateMember():
@@ -11706,6 +11829,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'StateBlockView') {
       return deserialize<_ifyec8zy.StateBlockView>(data['data']);
     }
+    if (dataClassName == 'StateClosed') {
+      return deserialize<_i71jmoo3.StateClosed>(data['data']);
+    }
     if (dataClassName == 'StateEntry') {
       return deserialize<_idev2tsj.StateEntry>(data['data']);
     }
@@ -11720,6 +11846,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'StateItemKind') {
       return deserialize<_i5nkautg.StateItemKind>(data['data']);
+    }
+    if (dataClassName == 'StateLand') {
+      return deserialize<_i3mw7z9o.StateLand>(data['data']);
+    }
+    if (dataClassName == 'StateLandUnit') {
+      return deserialize<_ih6sh00x.StateLandUnit>(data['data']);
     }
     if (dataClassName == 'StateLine') {
       return deserialize<_ia1gwqkw.StateLine>(data['data']);
@@ -11964,6 +12096,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iuzxgfz6.WorkKept.t;
       case _inzkjam3.StateBlock:
         return _inzkjam3.StateBlock.t;
+      case _i71jmoo3.StateClosed:
+        return _i71jmoo3.StateClosed.t;
       case _im4r3kpx.StateOpen:
         return _im4r3kpx.StateOpen.t;
       case _irrpryll.StateSeen:

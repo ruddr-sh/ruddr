@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../../state/state_block_view.dart' as _ilz38d13;
+import '../../state/state_land.dart' as _ia0lh5gg;
 import '../../state/state_unit.dart' as _i1vql7ot;
 
 /// A chat's state as its model holds it (S154): what its strip and its
@@ -25,12 +26,16 @@ abstract class ChatState
     required this.blocks,
     this.seenAt,
     required this.units,
+    this.lands,
+    this.closedAt,
   });
 
   factory ChatState({
     required List<_ilz38d13.StateBlockView> blocks,
     DateTime? seenAt,
     required List<_i1vql7ot.StateUnit> units,
+    List<_ia0lh5gg.StateLand>? lands,
+    DateTime? closedAt,
   }) = _ChatStateImpl;
 
   factory ChatState.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -44,6 +49,14 @@ abstract class ChatState
       units: _iiuo4gst.Protocol().deserialize<List<_i1vql7ot.StateUnit>>(
         jsonSerialization['units'],
       ),
+      lands: jsonSerialization['lands'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ia0lh5gg.StateLand>>(
+              jsonSerialization['lands'],
+            ),
+      closedAt: jsonSerialization['closedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['closedAt']),
     );
   }
 
@@ -62,6 +75,15 @@ abstract class ChatState
   /// chat with no team.
   List<_i1vql7ot.StateUnit> units;
 
+  /// A coordinator's land queue (S367), in its order, as
+  /// StateEvent.lands; none for a chat with no team, null from a server
+  /// before S367.
+  List<_ia0lh5gg.StateLand>? lands;
+
+  /// When you last closed its State panel (state.closed), in UTC; null for
+  /// never.
+  DateTime? closedAt;
+
   /// Returns a shallow copy of this [ChatState]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -69,6 +91,9 @@ abstract class ChatState
     List<_ilz38d13.StateBlockView>? blocks,
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_i1vql7ot.StateUnit>? units,
+    List<_ia0lh5gg.StateLand>? lands =
+        const _isc.$UndefinedList<_ia0lh5gg.StateLand>(),
+    DateTime? closedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -77,6 +102,8 @@ abstract class ChatState
       'blocks': blocks.toJson(valueToJson: (v) => v.toJson()),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       'units': units.toJson(valueToJson: (v) => v.toJson()),
+      if (lands != null) 'lands': lands?.toJson(valueToJson: (v) => v.toJson()),
+      if (closedAt != null) 'closedAt': closedAt?.toJson(),
     };
   }
 
@@ -87,6 +114,9 @@ abstract class ChatState
       'blocks': blocks.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       'units': units.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (lands != null)
+        'lands': lands?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (closedAt != null) 'closedAt': closedAt?.toJson(),
     };
   }
 
@@ -101,10 +131,14 @@ class _ChatStateImpl extends ChatState {
     required List<_ilz38d13.StateBlockView> blocks,
     DateTime? seenAt,
     required List<_i1vql7ot.StateUnit> units,
+    List<_ia0lh5gg.StateLand>? lands,
+    DateTime? closedAt,
   }) : super._(
          blocks: blocks,
          seenAt: seenAt,
          units: units,
+         lands: lands,
+         closedAt: closedAt,
        );
 
   /// Returns a shallow copy of this [ChatState]
@@ -115,11 +149,18 @@ class _ChatStateImpl extends ChatState {
     List<_ilz38d13.StateBlockView>? blocks,
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_i1vql7ot.StateUnit>? units,
+    List<_ia0lh5gg.StateLand>? lands =
+        const _isc.$UndefinedList<_ia0lh5gg.StateLand>(),
+    DateTime? closedAt = const _isc.$UndefinedDateTime(),
   }) {
     return ChatState(
       blocks: blocks ?? this.blocks.map((e0) => e0.copyWith()).toList(),
       seenAt: seenAt is _isc.UndefinedSentinel ? this.seenAt : seenAt,
       units: units ?? this.units.map((e0) => e0.copyWith()).toList(),
+      lands: lands is _isc.UndefinedSentinel
+          ? this.lands?.map((e0) => e0.copyWith()).toList()
+          : lands,
+      closedAt: closedAt is _isc.UndefinedSentinel ? this.closedAt : closedAt,
     );
   }
 }

@@ -3940,7 +3940,10 @@ class EndpointRoles extends _isc.EndpointRef {
 /// agent's token, from its RUDDR_TOKEN, and acting in that chat; the app
 /// follows a chat's state, asks on its blocks and marks what it showed
 /// you. Errors are [AgentException]s; a token of no live chat is
-/// `unauthorized`.
+/// `unauthorized`. Since round 3 (S367; state-r3/p1 A), a team's chat's
+/// agent writes its headline alone, Ruddr its items from its units: its
+/// `setBlock` of any other block, `item`, `next`, `done` and `drop` are
+/// `invalid`, saying so.
 /// {@category Endpoint}
 class EndpointState extends _isc.EndpointRef {
   EndpointState(_isc.EndpointCaller caller) : super(caller);
@@ -4053,8 +4056,8 @@ class EndpointState extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr state flag`: flags [block] for you, its [title] and its
-  /// [line]. Returns the CLI's line, as `ci · flag`.
+  /// `ruddr state flag`: flags nothing since round 3 (S367; state-r3/p4
+  /// A), and says flags are retired, as an `invalid` [AgentException].
   _ida.Future<String> flag(
     String token,
     String block,
@@ -4212,8 +4215,10 @@ class EndpointState extends _isc.EndpointRef {
 
   /// Reads chat [chatId]'s item [block] up to [version], the version the
   /// app showed you, by ✓ on its row, a rest on it or a click on it, on
-  /// every device; never moved back. Errors are [AgentException]s:
-  /// `notFound` for no such item, or a [version] it doesn't have.
+  /// every device; never moved back. One done and read in a chat with no
+  /// team leaves the list, its history kept (S367): a second read marks
+  /// nothing more. Errors are [AgentException]s: `notFound` for no such
+  /// item, or a [version] it doesn't have.
   _ida.Future<void> read(
     int chatId,
     String block,
@@ -4229,11 +4234,28 @@ class EndpointState extends _isc.EndpointRef {
   );
 
   /// Clear all: each feature and fix done in chat [chatId] goes, however
-  /// long ago it finished.
+  /// long ago it finished. Kept for the apps that still show Clear all:
+  /// since round 3 (S367), a done item goes once read.
   _ida.Future<void> clearDone(int chatId) => caller.callServerEndpoint<void>(
     'state',
     'clearDone',
     {'chatId': chatId},
+  );
+
+  /// You closed chat [chatId]'s State panel at [at], on this device (S367;
+  /// state.md, Today and Next: a dashed line marks it, on either device):
+  /// kept for every device, never moved back, and told to [watch]'s
+  /// watchers as it moves.
+  _ida.Future<void> closed(
+    int chatId,
+    DateTime at,
+  ) => caller.callServerEndpoint<void>(
+    'state',
+    'closed',
+    {
+      'chatId': chatId,
+      'at': at,
+    },
   );
 }
 
@@ -5011,15 +5033,14 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
-  /// messages [message] piped in ([Units.land], S80; S227); put next with
+  /// `ruddr unit land <unit>…`, the commits' messages [message] piped in
+  /// ([Units.land], S80; S227), flags retired (S367); put next with
   /// [first], `--first` (S243), and a base with a unit over it taken alone
   /// with [alone], `--alone` (L276). A CLI from before them lands in its
   /// turn, and refuses such a base.
   _ida.Future<String> land(
     String token,
     List<String> units,
-    List<String>? flags,
     String message, {
     bool? first,
     bool? alone,
@@ -5029,7 +5050,6 @@ class EndpointUnits extends _isc.EndpointRef {
     {
       'token': token,
       'units': units,
-      'flags': flags,
       'message': message,
       'first': first,
       'alone': alone,

@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../state/state_block_view.dart' as _ikbrvii4;
 import '../state/state_event_kind.dart' as _ib5jjhai;
+import '../state/state_land.dart' as _ii2h7l49;
 import '../state/state_unit.dart' as _iva2v3qy;
 
 /// A chat's state's stream's one envelope (SPEC §12.1; state.watch): a
@@ -28,6 +29,8 @@ abstract class StateEvent
     this.seenAt,
     this.units,
     this.unit,
+    this.lands,
+    this.closedAt,
   });
 
   factory StateEvent({
@@ -38,6 +41,8 @@ abstract class StateEvent
     DateTime? seenAt,
     List<_iva2v3qy.StateUnit>? units,
     _iva2v3qy.StateUnit? unit,
+    List<_ii2h7l49.StateLand>? lands,
+    DateTime? closedAt,
   }) = _StateEventImpl;
 
   factory StateEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -69,6 +74,14 @@ abstract class StateEvent
           : _i9eg9cwp.Protocol().deserialize<_iva2v3qy.StateUnit>(
               jsonSerialization['unit'],
             ),
+      lands: jsonSerialization['lands'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ii2h7l49.StateLand>>(
+              jsonSerialization['lands'],
+            ),
+      closedAt: jsonSerialization['closedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['closedAt']),
     );
   }
 
@@ -98,6 +111,16 @@ abstract class StateEvent
   /// unit: one of them as it is now, after a step or a move.
   _iva2v3qy.StateUnit? unit;
 
+  /// snapshot and lands: the land queue of the chat's team (S367), a
+  /// coordinator's, in its order: the lands being checked first, then
+  /// those that wait their turn; none for a chat with no team, or no land
+  /// under way or queued.
+  List<_ii2h7l49.StateLand>? lands;
+
+  /// snapshot and closed: when you last closed the chat's State panel
+  /// (state.closed), in UTC; null for never.
+  DateTime? closedAt;
+
   /// Returns a shallow copy of this [StateEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -111,6 +134,9 @@ abstract class StateEvent
     List<_iva2v3qy.StateUnit>? units =
         const _is.$UndefinedList<_iva2v3qy.StateUnit>(),
     _iva2v3qy.StateUnit? unit = const _UndefinedStateEvent$unit(),
+    List<_ii2h7l49.StateLand>? lands =
+        const _is.$UndefinedList<_ii2h7l49.StateLand>(),
+    DateTime? closedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -124,6 +150,8 @@ abstract class StateEvent
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (units != null) 'units': units?.toJson(valueToJson: (v) => v.toJson()),
       if (unit != null) 'unit': unit?.toJson(),
+      if (lands != null) 'lands': lands?.toJson(valueToJson: (v) => v.toJson()),
+      if (closedAt != null) 'closedAt': closedAt?.toJson(),
     };
   }
 
@@ -140,6 +168,9 @@ abstract class StateEvent
       if (units != null)
         'units': units?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (unit != null) 'unit': unit?.toJsonForProtocol(),
+      if (lands != null)
+        'lands': lands?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (closedAt != null) 'closedAt': closedAt?.toJson(),
     };
   }
 
@@ -170,6 +201,8 @@ class _StateEventImpl extends StateEvent {
     DateTime? seenAt,
     List<_iva2v3qy.StateUnit>? units,
     _iva2v3qy.StateUnit? unit,
+    List<_ii2h7l49.StateLand>? lands,
+    DateTime? closedAt,
   }) : super._(
          kind: kind,
          blocks: blocks,
@@ -178,6 +211,8 @@ class _StateEventImpl extends StateEvent {
          seenAt: seenAt,
          units: units,
          unit: unit,
+         lands: lands,
+         closedAt: closedAt,
        );
 
   /// Returns a shallow copy of this [StateEvent]
@@ -194,6 +229,9 @@ class _StateEventImpl extends StateEvent {
     List<_iva2v3qy.StateUnit>? units =
         const _is.$UndefinedList<_iva2v3qy.StateUnit>(),
     _iva2v3qy.StateUnit? unit = const _UndefinedStateEvent$unit(),
+    List<_ii2h7l49.StateLand>? lands =
+        const _is.$UndefinedList<_ii2h7l49.StateLand>(),
+    DateTime? closedAt = const _is.$UndefinedDateTime(),
   }) {
     return StateEvent(
       kind: kind ?? this.kind,
@@ -207,6 +245,10 @@ class _StateEventImpl extends StateEvent {
           ? this.units?.map((e0) => e0.copyWith()).toList()
           : units,
       unit: unit is _is.UndefinedSentinel ? this.unit?.copyWith() : unit,
+      lands: lands is _is.UndefinedSentinel
+          ? this.lands?.map((e0) => e0.copyWith()).toList()
+          : lands,
+      closedAt: closedAt is _is.UndefinedSentinel ? this.closedAt : closedAt,
     );
   }
 }

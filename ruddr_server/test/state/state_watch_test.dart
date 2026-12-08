@@ -25,12 +25,10 @@ void main() {
     'Watching the state',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator with its members server-implementer and server-reviewer, whose s24, naming both, is at v2 and whose headline came after it,',
+        'Given a coordinator working alone, whose s24 is at v2 and whose headline came after it,',
         () {
           late StateWorld world;
           late Teammate coordinator;
-          late Teammate implementer;
-          late Teammate reviewer;
 
           setUpAll(() async {
             world = await StateWorld.start(
@@ -40,21 +38,10 @@ void main() {
             RuddrServices.state = world.state;
             addTearDown(() => RuddrServices.state = null);
             coordinator = await world.coordinatorOf('app');
-            implementer = await world.memberOf(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
-            reviewer = await world.memberOf(
-              coordinator,
-              'reviewer',
-              name: 'server-reviewer',
-            );
             await world.state.set(
               coordinator.token,
               's24',
               title: 'S24 · Pause one agent',
-              who: ['server-implementer', 'server-reviewer'],
               markdown: throughTheGate,
             );
             world.clock = DateTime(2026, 11, 9, 17, 2);
@@ -107,10 +94,7 @@ void main() {
                     [
                       's24',
                       'S24 · Pause one agent',
-                      [
-                        ('server-implementer', implementer.chatId),
-                        ('server-reviewer', reviewer.chatId),
-                      ],
+                      <(String, int)>[],
                       [(2, roundThree, DateTime(2026, 11, 9, 17, 2).toUtc())],
                       DateTime(2026, 11, 9, 17, 2).toUtc(),
                       null,

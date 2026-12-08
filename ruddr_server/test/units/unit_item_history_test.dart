@@ -21,7 +21,7 @@ void main() {
     'An item\'s history, a line when something changed',
     (sessionBuilder, _) {
       group(
-        'Given the coordinator\'s feature grok, "The owner: hold the Cursor work.", with S316 and S317 under it for its server-implementer, which worked on S316, handed it in and took S317, S316 passed by its server-reviewer since, '
+        'Given the coordinator\'s feature grok, "The owner: hold the Cursor work.", written before its team came, with S316 and S317 under it for its server-implementer, which worked on S316, handed it in and took S317, S316 passed by its server-reviewer since, '
         'and grok read by you up to that pass,',
         () {
           late UnitWorld world;
@@ -31,6 +31,13 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.item(
+              coordinator.token,
+              'grok',
+              kind: StateItemKind.feature,
+              title: 'Grok replaces Cursor',
+              markdown: 'The owner: hold the Cursor work.',
+            );
             implementer = await world.member(
               coordinator,
               'implementer',
@@ -47,13 +54,6 @@ void main() {
               brief: briefOf('S101', 'Before them'),
             );
             await world.watchWith(implementer, 'unit S101 is yours');
-            await world.state.item(
-              coordinator.token,
-              'grok',
-              kind: StateItemKind.feature,
-              title: 'Grok replaces Cursor',
-              markdown: 'The owner: hold the Cursor work.',
-            );
             for (final (name, title) in [
               ('S316', 'Grok on the contract'),
               ('S317', 'Grok\'s accounts'),
@@ -465,7 +465,7 @@ void main() {
 
       group(
         'Given the coordinator\'s feature grok, with S316 under it for its server-implementer, which works on S101, '
-        'and its feature sync, in its own words,',
+        'and its feature sync, in its own words, written before its team came,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -473,6 +473,13 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
+            await world.state.item(
+              coordinator.token,
+              'sync',
+              kind: StateItemKind.feature,
+              title: 'Sync',
+              markdown: 'Waiting on CI',
+            );
             final implementer = await world.member(
               coordinator,
               'implementer',
@@ -494,13 +501,6 @@ void main() {
               member: 'server-implementer',
               brief: briefOf('S316', 'Grok replaces Cursor'),
               item: 'grok',
-            );
-            await world.state.item(
-              coordinator.token,
-              'sync',
-              kind: StateItemKind.feature,
-              title: 'Sync',
-              markdown: 'Waiting on CI',
             );
           });
 

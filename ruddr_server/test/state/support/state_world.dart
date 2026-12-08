@@ -21,11 +21,11 @@ import '../../transcripts/support/fixtures.dart' show writeLines;
 /// The chats' state as `run` wires it, on a chat world whose chats join
 /// projects and whose coordinators start members ([teamRoles]), with a data
 /// directory of its own and a clock the test sets: your questions are
-/// typed into the chats' agents. Each flag is a note of its chat's
-/// project too (S150), as `run` wires it, unless [filesFlags] is off, as
-/// on a server from before S150. Your questions' images are kept with
-/// their chat's, in the data directory's `images/` (S192). Stopped after
-/// the test or group that started it.
+/// typed into the chats' agents, and the notes the agents left as flags
+/// are cleared from their projects with them (S367), as `run` wires it.
+/// Your questions' images are kept with their chat's, in the data
+/// directory's `images/` (S192). Stopped after the test or group that
+/// started it.
 final class StateWorld {
   StateWorld._(this.chats, this.projects, this.directory, this._sessionBuilder);
 
@@ -33,8 +33,7 @@ final class StateWorld {
   /// rows through [stateSessions] when given, as a test that stops the
   /// server mid-write does. With [withDecisions], the decisions start
   /// first, as `run` starts them, and the items wait on theirs. Its chats
-  /// read the time from [chatsNow] when given. With [filesFlags] off, the
-  /// state files no flag as a note, as before S150. The server's [home],
+  /// read the time from [chatsNow] when given. The server's [home],
   /// when given, holds the folders of its chats in no project (S353), for
   /// its chats and its projects alike.
   static Future<StateWorld> start(
@@ -43,7 +42,6 @@ final class StateWorld {
     WithSession? stateSessions,
     bool withDecisions = false,
     DateTime Function()? chatsNow,
-    bool filesFlags = true,
     String? home,
   }) async {
     late final StateWorld world;
@@ -63,18 +61,14 @@ final class StateWorld {
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
     world = StateWorld._(chats, projects, directory.path, sessionBuilder)
-      ..clock = clock
-      ..filesFlags = filesFlags;
+      ..clock = clock;
     world.images = ChatImages(
       directory: '${directory.path}/images',
       now: () => world.clock,
     );
-    // As `run` wires them: a flag's note deleted takes the flag out of its
-    // chat's state first, and names its chat as the rail does.
-    projects
-      ..takeOutFlag = ((chatId, block) =>
-          world.state.takeOutFlag(chatId, block))
-      ..chatName = ((chatId) => world._rail?.rowOf(chatId)?.name);
+    // As `run` wires it: a note an agent left names its chat as the rail
+    // does.
+    projects.chatName = ((chatId) => world._rail?.rowOf(chatId)?.name);
     if (withDecisions) {
       final decisions = world.decisions = world._decisionsOn();
       await decisions.start();
@@ -89,17 +83,19 @@ final class StateWorld {
     world.state = await world._stateOn(
       stateSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
+    // A new server's start clears what round 3 retired (S367) before a
+    // test writes, as a server's first start does with no chats yet.
+    await until(
+      File('${directory.path}/state/.retired-cleared').existsSync,
+      what: 'the start clearing what round 3 retired',
+    );
     return world;
   }
 
   final ChatWorld chats;
 
-  /// The projects and their notes, a flag's among them (S150).
+  /// The projects and their notes.
   final ProjectService projects;
-
-  /// Whether the state files each flag as a note (S150): off, as on a
-  /// server from before it.
-  late bool filesFlags;
 
   /// The server's data directory.
   final String directory;
@@ -140,7 +136,7 @@ final class StateWorld {
       decisions: decisions,
       // Its chats' rows, once the rail is up, as `run` reads them.
       rowOf: (chatId) => _rail?.rowOf(chatId),
-      notes: filesFlags ? projects : null,
+      notes: projects,
       images: images,
       now: () => clock,
       log: logLines.add,
@@ -155,17 +151,17 @@ final class StateWorld {
   /// [stateSessions] can hold a write made after that restart. With
   /// [beforeDecisions], the decisions stop too and come back as `run`
   /// starts them: the state first, then [beforeDecisions], as the app
-  /// reconnecting meanwhile, then the decisions. [filesFlags] turns the
-  /// flags' notes on or off from then on, as S150 coming or going.
+  /// reconnecting meanwhile, then the decisions. [whileDown] runs once the
+  /// state stopped, before it starts again.
   Future<void> restart({
     DateTime? at,
     WithSession? stateSessions,
     Future<void> Function()? beforeDecisions,
-    bool? filesFlags,
+    Future<void> Function()? whileDown,
   }) async {
     await state.close();
+    await whileDown?.call();
     if (at != null) clock = at;
-    if (filesFlags != null) this.filesFlags = filesFlags;
     if (beforeDecisions != null) {
       await decisions!.close();
       decisions = _decisionsOn();

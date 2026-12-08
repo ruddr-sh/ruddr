@@ -203,6 +203,12 @@ final class UnitWorld {
     );
     world.roles = roles.path;
     await world._startUnits();
+    // A new server's start clears what round 3 retired (S367) before a
+    // test writes, as a server's first start does with no chats yet.
+    await until(
+      File('${directory.path}/state/.retired-cleared').existsSync,
+      what: 'the start clearing what round 3 retired',
+    );
     return world;
   }
 
@@ -495,10 +501,10 @@ final class UnitWorld {
     orderBy: (t) => t.id,
   );
 
-  /// Adds unit [name] for [implementer], built over unit [over] when
-  /// given, hands its one round in with the patch [patch], and has
-  /// [reviewer] pass it, each resting after, ready for the next (mechanics
-  /// only).
+  /// Adds unit [name] for [implementer], a fix when [fix], built over unit
+  /// [over] when given, hands its one round in with the patch [patch], and
+  /// has [reviewer] pass it, each resting after, ready for the next
+  /// (mechanics only).
   Future<void> passedWith(
     Teammate coordinator,
     Teammate implementer,
@@ -506,12 +512,14 @@ final class UnitWorld {
     String name,
     String patch, {
     String? over,
+    bool fix = false,
   }) async {
     await units.add(
       coordinator.token,
       member: memberNameOf(implementer),
       brief: briefOf(name, 'Reviewed'),
       over: over,
+      fix: fix,
     );
     await watchWith(implementer, 'unit $name is yours');
     await units.done(implementer.token, name, patch, '');

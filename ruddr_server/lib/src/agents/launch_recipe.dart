@@ -299,8 +299,14 @@ final class LaunchRecipe {
   /// 36 your housekeeping in the CLI's skill (S358; agents-cli/p2 A),
   /// `ruddr chat` and `ruddr project` when you ask, which changes neither
   /// kind's latest, as 33's: a running Claude loads the skill's new text
-  /// as it idles, and Codex's taught copy follows its hash.
-  static const version = 36;
+  /// as it idles, and Codex's taught copy follows its hash; 37 round 3
+  /// of the state (S367; state-r3/p1 A, p4 A): the quiet skill's text, a
+  /// team's agent writing its headline alone, which a running Claude loads
+  /// as it idles, and the coordinator role's lines, its headline alone and
+  /// an edge the owner would meet as a unit, which a running Claude takes
+  /// only as the prompt its launch appends, at its relaunch: it changes
+  /// Claude's latest.
+  static const version = 37;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
@@ -309,7 +315,8 @@ final class LaunchRecipe {
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
   /// (S45) with no relaunch, as 27 to 34 do. Antigravity's is 35, its
-  /// rules' folder (S337), its first since 1. Claude's is 29, the kit's
+  /// rules' folder (S337), its first since 1. Claude's is 37, the
+  /// coordinator role's round 3 lines (S367), 29 the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's
   /// first rule (L224), 26 the CLI's skill without its

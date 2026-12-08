@@ -14,14 +14,13 @@ const batchSize =
 /// `ruddr state show` with the items (S75): the headline, then what's in
 /// progress, each feature saying so, with no step (the owner, 2026-11-12,
 /// note state/n1), and the decision it waits on while it waits; then
-/// what's up next, what's done, the flags and the facts, none out of the
-/// panel.
+/// what's up next, what's done and the facts, none out of the panel.
 void main() {
   withServerpod(
     'Showing the state with its items',
     (sessionBuilder, endpoints) {
       group(
-        'Given a coordinator with its member reviewer whose decision sync/p1 waits on you, and whose state holds, in the order first written: its headline; conflict, a feature with the reviewer on it and a detail; batch, a feature waiting on sync/p1; crash, a fix; s24, a block of state set; schema up next; retry done; the flag ci; the fact release; and the flag web, dropped,',
+        'Given a coordinator working alone, whose decision sync/p1 waits on you, and whose state holds, in the order first written: its headline; conflict, a feature with a detail; batch, a feature waiting on sync/p1; crash, a fix; s24, a block of state set; schema up next; retry done; the fact release; and the fact old, dropped,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -33,7 +32,6 @@ void main() {
               withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.memberOf(coordinator, 'reviewer', name: 'reviewer');
             await world.decisions!.open(
               coordinator.token,
               topic: 'sync',
@@ -53,7 +51,6 @@ void main() {
               'conflict',
               kind: StateItemKind.feature,
               title: 'Conflict resolution',
-              who: ['reviewer'],
               markdown:
                   'The reviewer is re-reviewing the two fixes\n'
                   'Both fixes are in.',
@@ -94,31 +91,20 @@ void main() {
               markdown: 'Capped, with its test',
             );
             await state.done(token, 'retry', 'Merged to main');
-            await state.flag(
-              token,
-              'ci',
-              'Windows CI is twice as slow',
-              "Since Monday's runner image; nothing fails",
-            );
             await state.fact(token, 'release', 'Released', '0.9.2 on pub.dev');
-            await state.flag(
-              token,
-              'web',
-              'The web example caches for a day',
-              "Its service worker's default",
-            );
-            await state.drop(token, 'web', null);
+            await state.fact(token, 'old', 'Released', '0.9.1 on pub.dev');
+            await state.drop(token, 'old', null);
           });
 
           test(
             'when it shows its state, '
-            'then it prints the headline, what\'s in progress, up next, done, the flag ci and the fact.',
+            'then it prints the headline, what\'s in progress, up next, done and the fact release.',
             () async {
               expect(
                 await world.state.show(coordinator.token),
                 'now · Conflict resolution is in re-review\n'
-                'conflict · Conflict resolution · feature · reviewer · The '
-                'reviewer is re-reviewing the two fixes\n'
+                'conflict · Conflict resolution · feature · The reviewer is '
+                're-reviewing the two fixes\n'
                 'Both fixes are in.\n'
                 'batch · Batch uploads · feature · waits on sync/p1 · Server '
                 'half built\n'
@@ -128,8 +114,6 @@ void main() {
                 'up next: schema · Schema export · feature · After batch '
                 'uploads\n'
                 'done: retry · Merged to main\n'
-                "flag: ci · Windows CI is twice as slow · Since Monday's "
-                'runner image; nothing fails\n'
                 'fact: release · Released · 0.9.2 on pub.dev',
               );
             },

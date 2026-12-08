@@ -752,7 +752,6 @@ void main() {
             "body": {
               "token": "test-token",
               "units": ["S94", "A84"],
-              "flags": null,
               "message": "feat: Keep a chat's threads\nfix: Show its threads",
               "first": false,
               "alone": false,
@@ -764,41 +763,19 @@ void main() {
   );
 
   test(
-    "Given a commit's message piped in, when unit land names a unit with --flag and two texts after it, then its request carries the unit, both flags and the message.",
+    "Given a commit's message piped in, when unit land names a unit with --flag and a text after it, then the help of unit land is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(
-        [
-          "unit",
-          "land",
-          "S94",
-          "--flag",
-          "A thread of a deleted chat stays",
-          "Its unread mark stays too",
-        ],
-        replies: ["S94 · landing on projects now"],
+        ["unit", "land", "S94", "--flag", "A thread of a deleted chat stays"],
+        replies: [],
         input: "feat: Keep a chat's threads\n",
       );
 
       expect(result, {
-        "code": 0,
-        "out": "S94 · landing on projects now\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/units/land",
-            "body": {
-              "token": "test-token",
-              "units": ["S94"],
-              "flags": [
-                "A thread of a deleted chat stays",
-                "Its unread mark stays too",
-              ],
-              "message": "feat: Keep a chat's threads",
-              "first": false,
-              "alone": false,
-            },
-          },
-        ],
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "land"),
+        "requests": [],
       });
     },
   );
@@ -822,7 +799,6 @@ void main() {
             "body": {
               "token": "test-token",
               "units": ["S95"],
-              "flags": null,
               "message": "fix: Keep the queue going",
               "first": true,
               "alone": false,
@@ -852,7 +828,6 @@ void main() {
             "body": {
               "token": "test-token",
               "units": ["S244"],
-              "flags": null,
               "message": "feat: Tell a lost connection",
               "first": false,
               "alone": true,

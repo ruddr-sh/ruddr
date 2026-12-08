@@ -101,11 +101,16 @@ import '../transcripts/adapter.dart' show typedNote;
 /// context then, which a question to its agent would have had it read
 /// again. [savings] reads the log back for `ruddr savings`.
 ///
-/// A flag is also a note of its chat's project (S150; flags.md): each
-/// flag written files its note ([notes]), each taken out takes its note
-/// out, here or by a delete of its note in Notes ([takeOutFlag]), and the
-/// start files the flags standing that have none, the flags from before
-/// S150 among them.
+/// Since round 3 (S367; state-r3/p1 A, p4 A; state.md, What the agent
+/// writes; flags.md): a team's chat's agent writes its headline alone,
+/// Ruddr writing its items from its units ([unitItem]), and an agent with
+/// no team its list; a chat with no team's item is gone from its list
+/// once it's done and you've read it, its history kept ([_readDone]);
+/// flags are retired, `ruddr state flag`
+/// writing none; a coordinator's state carries its land queue
+/// ([landsOf]), and every chat's when you last closed its panel
+/// ([closed]). The start cleared once what round 3 retired
+/// ([_clearRetired]).
 final class StateService {
   StateService({
     required this.directory,
@@ -143,8 +148,8 @@ final class StateService {
   /// state's opens; without it, an open's context is unknown.
   final ChatListRow? Function(int chatId)? rowOf;
 
-  /// The projects' notes, where each flag is filed as a note of its chat's
-  /// project (S150); without them, a flag stays in its chat's state alone.
+  /// The projects' notes, whose agents' notes, the flags filed as notes
+  /// before round 3 (S150), the start clears once ([_clearRetired]).
   final ProjectService? notes;
 
   /// The chats' images (S72): your questions' images, kept with their
@@ -195,6 +200,13 @@ final class StateService {
 
   /// The seen marks, by chat.
   final _seen = <int, StateSeen>{};
+
+  /// When you last closed each chat's State panel (S367), by chat.
+  final _closed = <int, StateClosed>{};
+
+  /// The land queue each coordinator's state was told last (S367), by
+  /// chat ([landsMoved]).
+  final _toldLands = <int, List<StateLand>>{};
 
   /// Each chat's changes, as [watch] streams them.
   final _changes = StreamController<({int chatId, StateEvent event})>.broadcast(
@@ -247,15 +259,24 @@ final class StateService {
   /// folder goes. Then reads the headlines and the threads, types the
   /// questions owed into each agent once it's ready, and follows the
   /// decisions the items wait on. The log of the opens loses those older
-  /// than a year (S87). Once it's read, marks the versions written before
-  /// S331, in turn with the writes ([_markLines]).
+  /// than a year (S87). Once it's read, clears what round 3 retired
+  /// ([_clearRetired]), then marks the versions written before S331
+  /// ([_markLines]), each in turn with the writes.
   Future<void> start() async {
     try {
       final rows = await withSession(
         (session) => StateBlock.db.find(session, orderBy: (t) => t.id),
       );
       final marks = await withSession((session) => StateSeen.db.find(session));
+      final closes = await withSession(
+        (session) => StateClosed.db.find(session),
+      );
       await _trimOpens();
+      _closed
+        ..clear()
+        ..addEntries([
+          for (final close in closes) MapEntry(close.chatId, close),
+        ]);
       _rows
         ..clear()
         ..addEntries([for (final row in rows) MapEntry(row.id!, row)]);
@@ -281,11 +302,6 @@ final class StateService {
             at: row.changedAt,
           );
         }
-      }
-      try {
-        await _fileFlags();
-      } on Object catch (error) {
-        _log('could not file the flags as notes: $error');
       }
       // What an agent was owed, as one paused, goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
@@ -321,19 +337,27 @@ final class StateService {
       }
       if (!_read.isCompleted) _read.complete();
       _headlines.keys.forEach(_tellHeadline);
-      if (marksLines) {
-        _marking = _markLines().catchError((Object error) {
+      _marking = () async {
+        try {
+          await _clearRetired();
+        } on Object catch (error) {
+          _log('could not clear what round 3 retired: $error');
+        }
+        if (!marksLines) return;
+        try {
+          await _markLines();
+        } on Object catch (error) {
           _log('could not mark the versions from before S331: $error');
-        });
-      }
+        }
+      }();
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
       rethrow;
     }
   }
 
-  /// Ends the state's streams, once the marking under way ([_markLines])
-  /// stops after the item it's at.
+  /// Ends the state's streams, once the start's passes under way
+  /// ([_clearRetired], [_markLines]) stop after the item they're at.
   Future<void> close() async {
     _closing = true;
     await _marking;
@@ -377,6 +401,7 @@ final class StateService {
   }) async {
     final caller = await _callerOf(token);
     _checkId(block);
+    if (block != headline) _ownItems(caller);
     if (block == headline && (title != null || who != null)) {
       throw _invalid('now is the headline: it takes no --title or --who');
     }
@@ -389,7 +414,7 @@ final class StateService {
     }
     final members = _membersOf(caller, who);
     return _write(() async {
-      final row = _rowOf(caller.chat.id!, block);
+      final row = _liveRowOf(caller.chat.id!, block);
       if (row != null) _open(row);
       if (row == null && block != headline && named == null) {
         throw _invalid(
@@ -437,6 +462,7 @@ final class StateService {
     if (block == headline) {
       throw _invalid("now is the headline: state set now <<'MD'");
     }
+    _ownItems(caller);
     if (kind != null && !_isWork(kind)) {
       throw _invalid('an item in progress is a feature or a fix');
     }
@@ -454,7 +480,7 @@ final class StateService {
     }
     final members = _membersOf(caller, who);
     return _write(() async {
-      final row = _rowOf(caller.chat.id!, block);
+      final row = _liveRowOf(caller.chat.id!, block);
       if (row != null && !_isWork(row.kind)) {
         throw _invalid(
           '$block is a ${row.kind.name}: state ${row.kind.name} $block '
@@ -666,6 +692,144 @@ final class StateService {
     }
   }
 
+  /// The file that says what round 3 retired was cleared
+  /// ([_clearRetired]), in the state's folder.
+  String get _retiredCleared => '$directory/state/.retired-cleared';
+
+  /// Clears, once, what round 3 retired (S367; state-r3/p1 A, p4 A;
+  /// state.md, flags.md), each item as Clear all clears it ([_clear]),
+  /// told as gone with no news, in turn with the writes: every chat's
+  /// flags, and their notes in Notes ([ProjectService.retireFlags]); a
+  /// team's chat's blocks its agent wrote, all but its headline, its facts
+  /// and the items its units are under ([_inTeam]); and a chat with no
+  /// team's items done and read gone from its list, as one goes once read
+  /// since ([_readDone]).
+  /// Then the file that says it's done ([_retiredCleared]), so no later
+  /// start clears again. A stop before it, [close] included, or an item
+  /// that can't be cleared, which is logged, has the next start clear
+  /// what's left.
+  Future<void> _clearRetired() async {
+    if (await File(_retiredCleared).exists()) return;
+    final teams = await _teamChats();
+    final underUnits = {
+      for (final unit in await withSession(
+        (session) => TeamUnit.db.find(
+          session,
+          where: (t) => t.coordinatorChatId.inSet(teams),
+        ),
+      ))
+        if (unit.item case final item?) (unit.coordinatorChatId, item),
+    };
+    var cleared = true;
+    for (final id in [..._rows.keys]) {
+      if (_closing) return;
+      await _write(() async {
+        final row = _rows[id];
+        if (row == null || _closing) return;
+        final inTeam = teams.contains(row.chatId);
+        final retired =
+            row.kind == StateItemKind.flag ||
+            (inTeam &&
+                row.block != headline &&
+                row.kind != StateItemKind.fact &&
+                !underUnits.contains((row.chatId, row.block)));
+        try {
+          if (!retired) {
+            // A chat with no team's item done and read is gone from its
+            // list, as a read since does.
+            if (!inTeam) await _readDone(row);
+            return;
+          }
+          await _clear(row);
+        } on Object catch (error) {
+          cleared = false;
+          _log(
+            'chat ${row.chatId}\'s ${row.block}, which round 3 retired, '
+            'stays till the next start: $error',
+          );
+        }
+      });
+    }
+    if (_closing) return;
+    await notes?.retireFlags();
+    if (!cleared) return;
+    await File(_retiredCleared).parent.create(recursive: true);
+    await _writeWhole(_retiredCleared, 'S367\n');
+  }
+
+  /// The chats in a team as their rows say ([_inTeam]): each member, its
+  /// `coordinatorChatId` set, and its coordinator, of the chats not
+  /// deleted. The start's pass reads them from the rows, as the agents'
+  /// directory, which [_inTeam] reads, loads them after the state starts
+  /// (`run`), and may not hold them yet.
+  Future<Set<int>> _teamChats() async => {
+    for (final member in await withSession(
+      (session) => Chat.db.find(
+        session,
+        where: (t) =>
+            t.deletedAt.equals(null) & t.coordinatorChatId.notEquals(null),
+      ),
+    )) ...[member.id!, member.coordinatorChatId!],
+  };
+
+  /// Whether [row] is a feature or a fix done, read up to its done
+  /// version (S367; state.md, One list, for a chat with no team).
+  Future<bool> _doneAndRead(StateBlock row) async =>
+      _isWork(row.kind) &&
+      row.droppedAt != null &&
+      await _readOf(_shownOf(row)) >= row.latestVersion;
+
+  /// The one way a done item goes (S367; state-r3/p1 A; state.md, One
+  /// list, for a chat with no team: a row leaves once it's done and you've
+  /// read it): [row], a feature or a fix done in a chat with no team, read
+  /// up to its done version ([_doneAndRead]), by `state.read`, Mark all
+  /// read or before round 3, is gone from its chat's list for good, told
+  /// as gone once, on this edge alone: its row keeps the time it went,
+  /// `goneAt`, which is all [_gone] reads, its read version at its done
+  /// version. The chat's team is read here alone, never after: a teammate
+  /// starting later brings nothing back. Its row and its history stay,
+  /// as the read may be the tap that opens its history (state.md, Reading
+  /// what's new; [blockOf]). From then on, whatever comes changes its
+  /// history alone, never its list: a reply ([_tellChanged]), a read from
+  /// another device, which marks nothing more, an agent's write naming it,
+  /// refused as no such item ([_liveRowOf]), or an item made anew under
+  /// its id, which continues its row ([_writeVersion]). Returns whether it
+  /// is gone now.
+  Future<bool> _readDone(StateBlock row) async {
+    if (_gone(row) || _inTeam(row.chatId) || !await _doneAndRead(row)) {
+      return false;
+    }
+    final saved = await withSession(
+      (session) => StateBlock.db.updateRow(
+        session,
+        row.copyWith(
+          readVersion: row.latestVersion,
+          goneAt: _toMillisecond(_now()),
+        ),
+        columns: (t) => [t.readVersion, t.goneAt],
+      ),
+    );
+    _rows[saved.id!] = saved;
+    _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
+    return true;
+  }
+
+  /// Whether [row] is gone from its chat's list for good, as its row
+  /// alone says, from the read that took it out ([_readDone]): nothing
+  /// else decides it, the chat's team as it is now included. No view lists
+  /// it ([_listedOf]) and no change of it is told ([_tellChanged]); its
+  /// history still reads ([blockOf]).
+  bool _gone(StateBlock row) => row.goneAt != null;
+
+  /// [chatId]'s row of [block] as its agent's write takes it: none for one
+  /// gone ([_gone]), so a write that needs the item is refused as no such
+  /// item, its history kept, and one that makes it anew continues its row
+  /// ([_writeVersion]).
+  StateBlock? _liveRowOf(int chatId, String block) {
+    final row = _rowOf(chatId, block);
+    return row == null || _gone(row) ? null : row;
+  }
+
   /// The file that holds, while the versions written before S331 wait to
   /// be marked ([_markLines]), each item's newest of them by its row's id,
   /// in the state's folder: those up to it are older than S331, those
@@ -680,11 +844,13 @@ final class StateService {
   /// ([_markLines]): the newest of those, by the item's row's id.
   final _unmarked = <int, int>{};
 
-  /// The marking of the versions written before S331 ([_markLines]) under
-  /// way since the start; null before it.
+  /// The start's passes under way, what round 3 retired cleared
+  /// ([_clearRetired]) then the versions written before S331 marked
+  /// ([_markLines]); null before them.
   Future<void>? _marking;
 
-  /// Whether [close] was called: the marking stops after the item it's at.
+  /// Whether [close] was called: the start's passes stop after the item
+  /// they're at.
   var _closing = false;
 
   /// Reads which items' versions written before S331 wait to be marked
@@ -921,6 +1087,7 @@ final class StateService {
     if (block == headline) {
       throw _invalid('now is the headline: it is never done');
     }
+    _ownItems(caller);
     if (_lineOf(line).isEmpty) {
       throw _invalid(
         "done names the item's last line: state done $block '<line>'",
@@ -928,7 +1095,7 @@ final class StateService {
     }
     return _write(() async {
       final row =
-          _rowOf(caller.chat.id!, block) ??
+          _liveRowOf(caller.chat.id!, block) ??
           (throw _notFound("no item $block in your chat's state"));
       if (!_isWork(row.kind)) {
         throw _invalid(
@@ -971,6 +1138,7 @@ final class StateService {
     if (block == headline) {
       throw _invalid("now is the headline: state set now <<'MD'");
     }
+    _ownItems(caller);
     if (!_isWork(kind)) throw _invalid('an item up next is a feature or a fix');
     final named = _oneLine(title, 'a title');
     if (_lineOf(line).isEmpty) {
@@ -980,7 +1148,7 @@ final class StateService {
       );
     }
     return _write(() async {
-      final row = _rowOf(caller.chat.id!, block);
+      final row = _liveRowOf(caller.chat.id!, block);
       if (row != null) {
         if (!_isWork(row.kind)) {
           throw _invalid(
@@ -1026,83 +1194,52 @@ final class StateService {
     String block,
     String label,
     String value,
-  ) => _setAside(token, block, StateItemKind.fact, label, value);
+  ) => _setFact(token, block, label, value);
 
-  /// Flags [block] of the caller's chat for you, as `ruddr state flag`
-  /// does: a case you'd rarely meet, left as it is, its [title] and its
-  /// [line], filed as a note of its chat's project (S150), none for a chat
-  /// in no project, whose flags stand in its panel alone (S355). One taken
-  /// out is back in the panel. Returns the CLI's line, as `ci · flag`.
+  /// Flags nothing, as `ruddr state flag` does since round 3 (S367;
+  /// state-r3/p4 A; flags.md): flags are retired, an edge the owner would
+  /// meet becoming a unit at its land and any other staying in its unit's
+  /// record.
   ///
-  /// Throws [AgentException]: as [set] for the caller and [block];
-  /// `invalid` for `now`, a blank or multi-line [title], a blank [line],
-  /// or an item that isn't a flag.
-  Future<String> flag(String token, String block, String title, String line) =>
-      _setAside(token, block, StateItemKind.flag, title, line);
-
-  /// Flags [block] of chat [chatId], a coordinator's, with [title] and
-  /// [lines], as its land of a unit flagged them does (S227): each line a
-  /// version of it, as [flag] writes one, the first last, so it's the one
-  /// its row shows and the others its history, in the order given.
-  ///
-  /// Throws [AgentException] as [flag] does, `invalid` for no chat
-  /// [chatId].
-  Future<void> flagFor(
-    int chatId,
-    String block,
-    String title,
-    List<String> lines,
-  ) async {
-    final chat = agents?.chat(chatId);
-    if (chat == null) throw _invalid('chat $chatId is gone');
-    await _read.future;
-    for (final line in lines.reversed) {
-      await _setAsideFor(
-        (chat: chat),
-        block,
-        StateItemKind.flag,
-        title,
-        line,
-      );
-    }
-  }
-
-  /// Writes fact or flag [block], of [kind], with [title] and [line], as
-  /// [fact] and [flag] do.
-  Future<String> _setAside(
+  /// Throws [AgentException]: as [set] for the caller; `invalid`, saying
+  /// so, for any other.
+  Future<String> flag(
     String token,
     String block,
-    StateItemKind kind,
-    String title,
-    String line,
-  ) async => _setAsideFor(await _callerOf(token), block, kind, title, line);
-
-  /// [_setAside]'s work, for [caller].
-  Future<String> _setAsideFor(
-    _Caller caller,
-    String block,
-    StateItemKind kind,
     String title,
     String line,
   ) async {
+    await _callerOf(token);
+    throw _invalid(_flagsRetired);
+  }
+
+  /// What `ruddr state flag` says since round 3 (S367).
+  static const _flagsRetired =
+      'flags are retired: an edge the owner would meet in normal use '
+      "becomes a unit at its land, and any other stays in its unit's record";
+
+  /// Writes fact [block] of the caller's chat with its [label] and
+  /// [value], as [fact] does.
+  Future<String> _setFact(
+    String token,
+    String block,
+    String label,
+    String value,
+  ) async {
+    final caller = await _callerOf(token);
     _checkId(block);
     if (block == headline) {
       throw _invalid("now is the headline: state set now <<'MD'");
     }
-    final named = _oneLine(
-      title,
-      kind == StateItemKind.fact ? 'a label' : 'a title',
-    );
-    if (_lineOf(line).isEmpty) {
+    final named = _oneLine(label, 'a label');
+    if (_lineOf(value).isEmpty) {
       throw _invalid(
-        kind == StateItemKind.fact
-            ? "a fact names its value: state fact $block '<label>' '<value>'"
-            : "a flag names its line: state flag $block '<title>' '<line>'",
+        "a fact names its value: state fact $block '<label>' '<value>'",
       );
     }
     return _write(() async {
-      final row = _rowOf(caller.chat.id!, block);
-      if (row != null && row.kind != kind) {
+      final row = _liveRowOf(caller.chat.id!, block);
+      if (row != null && row.kind != StateItemKind.fact) {
         throw _invalid(
           _isWork(row.kind)
               ? '$block is a ${row.kind.name}: state item $block changes it'
@@ -1114,27 +1251,12 @@ final class StateService {
         caller,
         row,
         block,
-        line,
+        value,
         title: named,
         members: const [],
-        item: (kind: kind, upNext: false, waits: null),
+        item: (kind: StateItemKind.fact, upNext: false, waits: null),
       );
-      // Notes are a project's: a chat in no project's flags stand in its
-      // panel alone (S355; agents.md, Chats with no project).
-      final projectId = caller.chat.projectId;
-      if (kind == StateItemKind.flag && projectId != null) {
-        await notes?.fileFlag(
-          projectId: projectId,
-          chatId: caller.chat.id!,
-          block: block,
-          title: named,
-          text: trimmedMarkdown(line),
-          at: written.changedAt,
-        );
-      }
-      return kind == StateItemKind.fact
-          ? '$block · v${written.latestVersion}'
-          : '$block · flag';
+      return '$block · v${written.latestVersion}';
     });
   }
 
@@ -1153,10 +1275,11 @@ final class StateService {
     if (block == headline) {
       throw _invalid('now is the headline: it is never dropped');
     }
+    _ownItems(caller);
     final last = line == null || _lineOf(line).isEmpty ? null : line;
     return _write(() async {
       final row = _open(
-        _rowOf(caller.chat.id!, block) ??
+        _liveRowOf(caller.chat.id!, block) ??
             (throw _notFound("no block $block in your chat's state")),
       );
       if (last == null && _isWork(row.kind)) {
@@ -1174,83 +1297,8 @@ final class StateService {
         dropped: true,
         item: (kind: row.kind, upNext: false, waits: null),
       );
-      if (row.kind == StateItemKind.flag) {
-        await notes?.unfileFlag(row.chatId, block);
-      }
       return '$block · dropped';
     });
-  }
-
-  /// Takes chat [chatId]'s flag [block] out of its panel, as a delete of
-  /// its note in Notes does (S150; flags.md): as `ruddr state drop` does
-  /// with no line, its history kept, and then its note goes. Nothing for
-  /// one out already, or no such flag.
-  Future<void> takeOutFlag(int chatId, String block) => _write(() async {
-    await _read.future;
-    final row = _rowOf(chatId, block);
-    if (row == null ||
-        row.kind != StateItemKind.flag ||
-        row.droppedAt != null) {
-      return;
-    }
-    final chat = await withSession(
-      (session) => Chat.db.findById(session, chatId),
-    );
-    if (chat == null) return;
-    await _writeVersion(
-      (chat: chat),
-      row,
-      block,
-      '',
-      title: row.title,
-      members: row.members,
-      dropped: true,
-      item: (kind: row.kind, upNext: false, waits: null),
-    );
-    await notes?.unfileFlag(chatId, block);
-  });
-
-  /// Files each flag standing in a chat's panel that has no note standing
-  /// as a note of its chat's project (S150; flags.md): the flags from
-  /// before S150, as they stood, and one whose note a stop lost. A project
-  /// whose fold was never opened counts them as seen, so they come with no
-  /// dot. A note older than its flag's latest version, which a stop kept
-  /// from it, takes that version. Then takes out the note of each flag out
-  /// of its panel, which a stop between the two left. A flag whose chat
-  /// was deleted keeps its note, and one in no project files none.
-  Future<void> _fileFlags() async {
-    final notes = this.notes;
-    if (notes == null) return;
-    final filed = await notes.flagsFiled();
-    final projects = <int>{};
-    for (final row in [..._rows.values]) {
-      if (row.kind != StateItemKind.flag) continue;
-      final noteAt = filed[(row.chatId, row.block)];
-      if (row.droppedAt != null) {
-        if (noteAt != null) await notes.unfileFlag(row.chatId, row.block);
-        continue;
-      }
-      if (noteAt != null && !noteAt.isBefore(row.changedAt)) continue;
-      final chat = await withSession(
-        (session) => Chat.db.findById(session, row.chatId),
-      );
-      final projectId = chat?.projectId;
-      if (projectId == null) continue;
-      await notes.fileFlag(
-        projectId: projectId,
-        chatId: row.chatId,
-        block: row.block,
-        title: row.title ?? row.block,
-        text: trimmedMarkdown(await _markdownOf(row, row.latestVersion)),
-        at: row.changedAt,
-      );
-      if (noteAt == null) projects.add(projectId);
-    }
-    if (projects.isEmpty) return;
-    await notes.flagsSeenWhereNone(projects);
-    _log(
-      'filed the flags standing as notes in projects ${projects.join(', ')}',
-    );
   }
 
   /// Your question [text] on block [block] of chat [chatId], from the app
@@ -1331,11 +1379,14 @@ final class StateService {
             entry.id == question && entry.kind == StateEntryKind.question,
       );
       if (!asked) throw _notFound('$block has no question $question');
+      // An answer to a question on the gone item an item made anew under
+      // its id continues (S367; [_writeVersion]) goes in its history alone.
       final answer = await _addToThread(
         row,
         kind: StateEntryKind.answer,
         text: text,
         question: question,
+        told: _numberOf(question) >= row.questionsFrom,
       );
       return '$block · ${answer.id}';
     });
@@ -1350,16 +1401,17 @@ final class StateService {
   /// as
   /// `waits on sync/p3`; then `up next: <id> · <title> · <kind> · <line>`
   /// for each one up next; `done: <id> · <last line>` for each one done,
-  /// until you clear it; `flag: <id> · <title> · <line>` and
-  /// `fact: <id> · <label> · <value>`, none for one out of the panel. Each
-  /// latest version's detail goes under its line. `no state` for none.
+  /// until you read or clear it; and `fact: <id> · <label> · <value>`, none
+  /// for one out of the panel, nor for a flag of before round 3, which
+  /// went (S367). Each latest version's detail goes under its line. `no
+  /// state` for none.
   ///
   /// Read in its own time, as [stateOf] is (S349).
   ///
   /// Throws [AgentException]: as [set] for the caller.
   Future<String> show(String token) async {
     final caller = await _callerOf(token);
-    final rows = _rowsOf(caller.chat.id!);
+    final rows = _listedOf(caller.chat.id!);
     if (rows.isEmpty) return 'no state';
     final waits = {for (final row in rows) row.id!: _waitOf(row)};
     return _reading(rows, () async {
@@ -1367,7 +1419,6 @@ final class StateService {
       final open = <String>[];
       final next = <String>[];
       final done = <String>[];
-      final flags = <String>[];
       final facts = <String>[];
       for (final row in rows) {
         final markdown = await _markdownOf(row, row.latestVersion);
@@ -1376,9 +1427,11 @@ final class StateService {
         if (row.block == headline) {
           now.addAll(['now · $line', ?detail]);
         } else if (!_isWork(row.kind)) {
-          if (row.droppedAt != null) continue;
-          (row.kind == StateItemKind.fact ? facts : flags).addAll([
-            '${row.kind.name}: ${[row.block, ?row.title, line].join(' · ')}',
+          if (row.droppedAt != null || row.kind != StateItemKind.fact) {
+            continue;
+          }
+          facts.addAll([
+            'fact: ${[row.block, ?row.title, line].join(' · ')}',
             ?detail,
           ]);
         } else if (row.droppedAt != null) {
@@ -1409,7 +1462,6 @@ final class StateService {
         ...open,
         ...next,
         ...done,
-        ...flags,
         ...facts,
       ].join('\n');
     });
@@ -1417,8 +1469,10 @@ final class StateService {
 
   /// Chat [chatId]'s state as the app shows it, as `state.watch` streams
   /// it: a snapshot of its blocks, in the order each was first written,
-  /// and of the seen mark; then each block changed, a new one included,
-  /// each one gone, and the mark each time it moves. Each block as its
+  /// of the seen mark, of when you last closed its panel and of its team's
+  /// units and land queue; then each block changed, a new one included,
+  /// each one gone, the mark and the close each time they move, and each
+  /// unit and the queue as they do. Each block as its
   /// frame carries it ([_viewOf]), as the chat's model does (S193): the
   /// State panel reads one whole with [blockOf]. Its snapshot holds every
   /// block, a flag or a fact dropped too, which a chat's model leaves out
@@ -1435,8 +1489,10 @@ final class StateService {
         try {
           await _read.future;
           if (cancelled) return;
-          final shown = _showing(_rowsOf(chatId));
+          final shown = _showing(_listedOf(chatId));
           final seenAt = _seen[chatId]?.seenAt;
+          final closedAt = _closed[chatId]?.closedAt;
+          final lands = _landsOf(chatId);
           // The changes told from now on, kept till the snapshot goes.
           List<StateEvent>? after = [];
           var ended = false;
@@ -1467,6 +1523,8 @@ final class StateService {
             ),
             seenAt: seenAt,
             units: await _unitsOf(chatId),
+            lands: lands,
+            closedAt: closedAt,
           );
           if (cancelled) return;
           controller.add(snapshot);
@@ -1492,7 +1550,8 @@ final class StateService {
   /// Chat [chatId]'s state as its model holds it (S154): [watch]'s
   /// snapshot, its blocks as their first frame draws them ([_viewOf]),
   /// but a flag or a fact dropped, which no frame draws ([_framedOf]); the
-  /// seen mark; and its team's units whole, with their steps.
+  /// seen mark; when you last closed its panel (S367); and its team's units
+  /// whole, with their steps, and its land queue.
   ///
   /// Read in its own time (S349), never in turn with the writes or another
   /// chat's read: its rows, its mark and their waits are taken in one step
@@ -1506,6 +1565,8 @@ final class StateService {
     final told = _told;
     final shown = _showing(_framedOf(chatId));
     final seenAt = _seen[chatId]?.seenAt;
+    final closedAt = _closed[chatId]?.closedAt;
+    final lands = _landsOf(chatId);
     final units = _unitsOf(chatId)..ignore();
     return (
       state: ChatState(
@@ -1515,6 +1576,8 @@ final class StateService {
         ),
         seenAt: seenAt,
         units: await units,
+        lands: lands,
+        closedAt: closedAt,
       ),
       told: told,
     );
@@ -1575,6 +1638,57 @@ final class StateService {
     );
   });
 
+  /// Keeps chat [chatId]'s State panel closed at [at], as the app says when
+  /// you close it on either device (S367; state.md, Today and Next: the
+  /// dashed line marks it): the latest it's given, for every device, never
+  /// moving back, so a call that comes late moves nothing; [watch] tells
+  /// each move.
+  Future<void> closed(int chatId, DateTime at) => _write(() async {
+    await _read.future;
+    final mark = _toMillisecond(at);
+    final kept = _closed[chatId];
+    if (kept != null && !mark.isAfter(kept.closedAt)) return;
+    _closed[chatId] = await withSession(
+      (session) => kept == null
+          ? StateClosed.db.insertRow(
+              session,
+              StateClosed(chatId: chatId, closedAt: mark),
+            )
+          : StateClosed.db.updateRow(
+              session,
+              kept.copyWith(closedAt: mark),
+              columns: (t) => [t.closedAt],
+            ),
+    );
+    _tell(chatId, StateEvent(kind: StateEventKind.closed, closedAt: mark));
+  });
+
+  /// The land queue of a coordinator's team as its units keep it (S367;
+  /// state.md, Today and Next: the coordinator's lane holds it), in its
+  /// order: the lands being checked first, then those that wait their
+  /// turn; set by the units as they start, none without them.
+  List<StateLand> Function(int chatId)? landsOf;
+
+  /// Chat [chatId]'s land queue now ([landsOf]).
+  List<StateLand> _landsOf(int chatId) =>
+      landsOf?.call(chatId) ?? const <StateLand>[];
+
+  /// Tells chat [chatId]'s state its land queue as it is now (S367), as the
+  /// units say it may have moved: a land queued, taken, ended, split or
+  /// moved. Nothing when it's the one told last; told whole, in its order,
+  /// so a change told twice, or after a read that holds it, moves nothing.
+  void landsMoved(int chatId) {
+    final lands = _landsOf(chatId);
+    if (_sameLands(_toldLands[chatId] ?? const [], lands)) return;
+    _toldLands[chatId] = lands;
+    _tell(chatId, StateEvent(kind: StateEventKind.lands, lands: lands));
+  }
+
+  /// Whether [a] and [b] are the same queue.
+  static bool _sameLands(List<StateLand> a, List<StateLand> b) =>
+      jsonEncode([for (final land in a) land.toJson()]) ==
+      jsonEncode([for (final land in b) land.toJson()]);
+
   /// The units of chat [chatId]'s team, as its coordinator's state draws
   /// them (S102): those open, and those landed or dropped in the last
   /// [_unitsKept], each with its steps, in the order they were added; none
@@ -1628,7 +1742,8 @@ final class StateService {
   /// it; every item's versions up to it count as read. The mark keeps the
   /// latest it's given, for every device, never moving back, so a call that
   /// comes late marks only what was shown; [watch] tells each move, then
-  /// each item it read. A call [opened], as an app from before S102 says
+  /// each item it read, and each gone, done and read in a chat with no team
+  /// (S367). A call [opened], as an app from before S102 says
   /// when the state opens or the chat's first shows in it, is a time you
   /// opened it, logged with the items it read (S87); any other counts the
   /// items it read in the chat's latest open ([opened]).
@@ -1684,7 +1799,7 @@ final class StateService {
     final kept = _seen[chatId];
     if (kept != null && !mark.isAfter(kept.seenAt)) return 0;
     final readBefore = {
-      for (final row in _rowsOf(chatId))
+      for (final row in _listedOf(chatId))
         if (_carriesNews(row)) row.id!: await _readOf(_shownOf(row)),
     };
     final saved = await withSession(
@@ -1718,6 +1833,10 @@ final class StateService {
       for (final (:shown, :view) in read) {
         _tellChanged(shown, view);
       }
+    }
+    // Those done and read leave the list (S367), in a chat with no team.
+    for (final (:shown, view: _) in read) {
+      await _readDone(_rows[shown.row.id] ?? shown.row);
     }
     return read.length;
   }
@@ -1882,7 +2001,9 @@ final class StateService {
   /// the app showed you, as ✓ on its row, a rest on it or a click on it
   /// does. The mark is kept for every device and never moves back, so a
   /// call that comes late marks only what was shown; [watch] tells the item
-  /// as it's read.
+  /// as it's read, or gone, done and read in a chat with no team, as it
+  /// leaves the list, its history kept (S367; [_readDone]): a read from
+  /// another device, or a second of yours, then marks nothing more.
   ///
   /// Throws [AgentException] `notFound` for no such item in the chat's
   /// state, or a [version] it doesn't have.
@@ -1912,7 +2033,10 @@ final class StateService {
     } finally {
       _rows[saved.id!] = saved;
     }
-    if (view != null) {
+    // Done and read, it leaves the list (S367), in a chat with no team.
+    if (await _readDone(saved)) {
+      await _countRead(chatId, 1);
+    } else if (view != null) {
       _tellChanged(shown, view);
       await _countRead(chatId, 1);
     }
@@ -1931,8 +2055,8 @@ final class StateService {
 
   /// Forgets the states of [chatIds], deleted (S101; agents.md, Delete):
   /// their blocks' rows, then their folders, each once the reads of it
-  /// under way are done (S349), their seen marks, and what's kept of them
-  /// here. The times you opened them stay, counts with no text, for
+  /// under way are done (S349), their seen marks and closes, and what's
+  /// kept of them here. The times you opened them stay, counts with no text, for
   /// `ruddr savings`.
   Future<void> forgetChats(Iterable<int> chatIds) {
     final ids = chatIds.toSet();
@@ -1951,7 +2075,12 @@ final class StateService {
           session,
           where: (t) => t.chatId.inSet(ids),
         );
+        await StateClosed.db.deleteWhere(
+          session,
+          where: (t) => t.chatId.inSet(ids),
+        );
       });
+
       for (final row in rows) {
         _rows.remove(row.id);
         _threads.remove(row.id);
@@ -1983,6 +2112,8 @@ final class StateService {
       for (final chatId in ids) {
         _headlines.remove(chatId);
         _seen.remove(chatId);
+        _closed.remove(chatId);
+        _toldLands.remove(chatId);
         _typing.remove(chatId);
         _readyMeanwhile.remove(chatId);
       }
@@ -2009,6 +2140,12 @@ final class StateService {
     required _Item item,
   }) async {
     final line = _lineOf(markdown);
+    // An item made anew under the id of one gone (S367; [_gone]) continues
+    // its row: the gone one's lines and thread stay in its history, its
+    // versions go on from the gone one's last, which a late read of those
+    // names alone, and its questions from the gone one's last.
+    final gone = row == null ? _rowOf(caller.chat.id!, block) : null;
+    final base = row ?? gone;
     // Its own words before S331 told apart from its units' steps first.
     if (row != null) await _markOwed(row);
     final repeats = row != null && _repeats(line, await _ownLineOf(row));
@@ -2017,8 +2154,9 @@ final class StateService {
         _standingOf(row) != (dropped: dropped, upNext: item.upNext);
     final next = await _nextRecord(
       caller,
-      row,
+      base,
       block,
+      questionsFrom: gone == null ? null : _lastQuestionOf(gone) + 1,
       title: title,
       members: members,
       dropped: dropped,
@@ -2030,7 +2168,7 @@ final class StateService {
     );
     await _writeOnce(next.markdown, markdown);
     final saved = await withSession(
-      (session) => row == null
+      (session) => base == null
           ? StateBlock.db.insertRow(session, next.row)
           : StateBlock.db.updateRow(session, next.row),
     );
@@ -2058,6 +2196,7 @@ final class StateService {
     String? unit,
     bool repeats = false,
     _Quiet? quiet,
+    int? questionsFrom,
   }) async {
     final folder =
         row?.folder ?? 'state/${caller.chat.place}/${caller.chat.id}/$block';
@@ -2103,6 +2242,7 @@ final class StateService {
         upNext: item.upNext,
         waits: item.waits,
         readVersion: row?.readVersion ?? 0,
+        questionsFrom: questionsFrom ?? row?.questionsFrom ?? 1,
       ),
       version: version,
       at: at,
@@ -2145,20 +2285,19 @@ final class StateService {
   /// Adds an entry of [kind], [text], answering [question] for an answer,
   /// to [row]'s thread, numbered next and stamped with the time, with
   /// [images] kept with its chat's first (S192): the file written whole,
-  /// through a part file, then the watchers told of the block; none of
-  /// the images stays when the file wasn't written. Returns the entry.
+  /// through a part file, then the watchers told of the block, unless not
+  /// [told]; none of the images stays when the file wasn't written.
+  /// Returns the entry.
   Future<StateEntry> _addToThread(
     StateBlock row, {
     required StateEntryKind kind,
     required String text,
     String? question,
     List<ChatImage> images = const [],
+    bool told = true,
   }) async {
     final thread = _threads[row.id!] ?? const <StateEntry>[];
-    final number = thread.fold(0, (last, entry) {
-      final number = _numberOf(entry.id);
-      return number > last ? number : last;
-    });
+    final number = _lastQuestionOf(row);
     final kept = this.images?.keep(row.chatId, images) ?? const <String>[];
     final entry = StateEntry(
       id: 'q${number + 1}',
@@ -2196,9 +2335,17 @@ final class StateService {
     } finally {
       _threads[row.id!] = [...thread, entry];
     }
-    _tellChanged(shown, view);
+    if (told) _tellChanged(shown, view);
     return entry;
   }
+
+  /// The number of the last entry of [row]'s thread, as 3 for q3; 0 for
+  /// none.
+  int _lastQuestionOf(StateBlock row) =>
+      (_threads[row.id!] ?? const <StateEntry>[]).fold(0, (last, entry) {
+        final number = _numberOf(entry.id);
+        return number > last ? number : last;
+      });
 
   /// [row]'s thread, from its folder, in the order the server took it:
   /// none without one; a line that isn't an entry is skipped.
@@ -2983,11 +3130,18 @@ final class StateService {
       if (row.chatId == chatId) row,
   ];
 
+  /// [chatId]'s rows its list holds ([_rowsOf]): all but those that left
+  /// it, done and read in a chat with no team ([_gone]).
+  List<StateBlock> _listedOf(int chatId) => [
+    for (final row in _rowsOf(chatId))
+      if (!_gone(row)) row,
+  ];
+
   /// [chatId]'s rows a frame of its state draws, in the order each block
   /// was first written: all but a flag or a fact dropped, which leave the
   /// panel (S352; state.md, Flags fold below Done, and the routine's pills).
   List<StateBlock> _framedOf(int chatId) => [
-    for (final row in _rowsOf(chatId))
+    for (final row in _listedOf(chatId))
       if (row.droppedAt == null ||
           (row.kind != StateItemKind.flag && row.kind != StateItemKind.fact))
         row,
@@ -3008,8 +3162,10 @@ final class StateService {
   }
 
   /// Tells [shown]'s row changed, [view] its view, its wait kept as the
-  /// one told.
+  /// one told; nothing for a row gone ([_gone]), whose watchers were told
+  /// it went, and whose changes are its history's alone.
   void _tellChanged(_Shown shown, StateBlockView view) {
+    if (_gone(shown.row)) return;
     _toldWaits[shown.row.id!] = shown.wait;
     _tell(
       shown.row.chatId,
@@ -3036,6 +3192,25 @@ final class StateService {
     await _read.future;
     return (chat: chat);
   }
+
+  /// Refuses [caller]'s write of an item, a team's chat's (S367;
+  /// state-r3/p1 A; state.md, What the agent writes): Ruddr writes a team's
+  /// items from its units, and its agent writes its headline alone.
+  void _ownItems(_Caller caller) {
+    if (_inTeam(caller.chat.id!)) throw _invalid(_teamWrites);
+  }
+
+  /// What a team's agent is told as it writes an item (S367).
+  static const _teamWrites =
+      "Ruddr writes a team's items from its units: write your headline "
+      "alone, state set now <<'MD'";
+
+  /// Whether chat [chatId] is a team's (S367; state-r3/p1 A): a
+  /// coordinator with a member, or a member, whether its team has units or
+  /// not.
+  bool _inTeam(int chatId) =>
+      team.agents.chat(chatId)?.coordinatorChatId != null ||
+      team.membersOf(chatId).isNotEmpty;
 
   static void _checkId(String block) {
     if (!_id.hasMatch(block)) {

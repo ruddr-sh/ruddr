@@ -156,7 +156,6 @@ void main() {
                   sessionBuilder,
                   pair.coordinator.token,
                   ['S80'],
-                  null,
                   'feat: Add S80',
                 ),
               );
@@ -199,7 +198,6 @@ void main() {
                   sessionBuilder,
                   pair.coordinator.token,
                   ['S80'],
-                  null,
                   'feat: Add S80',
                   alone: true,
                 );
@@ -244,44 +242,25 @@ void main() {
           });
 
           group(
-            'when you land S80 through the units endpoint with --alone, flagging "S81 lands later", and its land ends,',
+            'when you land S80 through the units endpoint with --alone, and its land ends,',
             () {
               late List<String> landed;
-              late StateBlockView flag;
 
               setUpAll(() async {
                 await endpoints.units.land(
                   sessionBuilder,
                   pair.coordinator.token,
                   ['S80'],
-                  ['S81 lands later'],
                   'feat: Add S80',
                   alone: true,
                 );
                 await pair.world.units.lands;
                 landed = await pair.landed();
-                flag = await pair.world.viewOf(pair.coordinator, 'f-s80');
               });
 
               test('then main holds S80 alone.', () {
                 expect(landed, ['feat: Add S80']);
               });
-
-              test(
-                'then your Flags hold S80\'s item, its line the flag.',
-                () {
-                  expect(
-                    [
-                      flag.kind,
-                      [for (final line in flag.lines) line.text],
-                    ],
-                    [
-                      StateItemKind.flag,
-                      ['S81 lands later'],
-                    ],
-                  );
-                },
-              );
             },
           );
         },
