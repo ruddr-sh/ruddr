@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.231.1
+<!-- at 9acf10c7 -->
+
+- fix: Every tip is drawn on the ink as the pages draw it, with a control's corner, its plain words as its keys' are, on the desktop and on the phone <!-- 20261207221827-L358.md -->
+
 ## 0.231.0
 <!-- at 11a88a8e -->
 
