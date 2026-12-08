@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.232.2
+<!-- at cadc2f23 -->
+
+- fix: Starts a Codex member fresh before its next unit even when it left a command running, so the unit reaches it in its fresh session without a nudge. <!-- 20261207173232-S368.md -->
+- perf: Makes a review's worktree once, as it's handed, while its reviewer's fresh start waits for a Claude task to end, rather than every second. <!-- 20261207173232-S368.md -->
+
 ## 0.232.1
 <!-- at 8c50e580 -->
 
