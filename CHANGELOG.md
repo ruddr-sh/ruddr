@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.233.1
+<!-- at 8f265763 -->
+
+- fix: Tells an agent once, never twice, that one of Ruddr's skills changed, when its session compacts as Ruddr looks at its skills. <!-- 20261208092843-S392.md -->
+
 ## 0.233.0
 <!-- at bd97cde4 -->
 
