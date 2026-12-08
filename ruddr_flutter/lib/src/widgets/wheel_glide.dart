@@ -508,7 +508,10 @@ class _Glide extends ScrollActivity {
 /// Keeps [child] in sight in the scrolls it is in once [kept] turns on, as
 /// the keys move a list's row there (@'s list, New project's folders that
 /// complete a path): after that frame, the least scroll that shows it
-/// whole, at either end.
+/// whole, at either end, its start when it's taller than the scroll. One
+/// that grows as it turns on, as Archived's rows open under its foot in a
+/// project's Overview, is followed each frame while its size changes, so
+/// that what opens comes into sight as it opens (L362).
 class KeptInSight extends StatefulWidget {
   const KeptInSight({super.key, required this.kept, required this.child});
 
@@ -523,17 +526,27 @@ class _KeptInSightState extends State<KeptInSight> {
   @override
   void didUpdateWidget(KeptInSight oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.kept && !oldWidget.kept) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+    if (widget.kept && !oldWidget.kept) _keepAfterFrame(stood: null);
+  }
+
+  /// After the next frame, while it's still kept and its size isn't the
+  /// one it [stood] at the frame before, the least scroll that shows it;
+  /// then again after the frame after.
+  void _keepAfterFrame({required Size? stood}) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !widget.kept) return;
+        final size = context.size;
+        if (size == stood) return;
         for (final policy in [
           ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
           ScrollPositionAlignmentPolicy.keepVisibleAtStart,
         ]) {
           Scrollable.ensureVisible(context, alignmentPolicy: policy);
         }
-      });
-    }
+        _keepAfterFrame(stood: size);
+      })
+      ..ensureVisualUpdate();
   }
 
   @override

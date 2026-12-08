@@ -6,6 +6,7 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
+import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
@@ -99,6 +100,58 @@ void main() {
       final size = await captureWindow(tester, 'overview-archived-open.light');
 
       expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given design page 17's chats with Ruddr Coordinator's team in herdr too, herdr's Overview open in a window 960 by 500 px, in the light theme, "
+    'when you click its Archived and the window is captured, '
+    'then the capture is the size of the window (L362).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAgentsPage(
+        tester,
+        AgentsPage.backend(
+          chats: [...AgentsPage.chats, ...MachineDetail.chats],
+        ),
+        window: const Size(960, 500),
+      );
+      await showProject(tester, Projects.herdr.id);
+      await tester.tap(overviewArchivedFoot);
+      await settle(tester);
+
+      final size = await captureWindow(
+        tester,
+        'l362/overview-archived-960.light',
+      );
+
+      expect(size, const Size(960, 500));
+    },
+  );
+
+  testWidgets(
+    "Given design page 17's chats with Ruddr Coordinator's team in herdr too, herdr's Overview open in a window 960 by 500 px, in the dark theme, "
+    'when you click its Archived and the window is captured, '
+    'then the capture is the size of the window (L362).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showAgentsPage(
+        tester,
+        AgentsPage.backend(
+          chats: [...AgentsPage.chats, ...MachineDetail.chats],
+        ),
+        window: const Size(960, 500),
+      );
+      await showProject(tester, Projects.herdr.id);
+      await tester.tap(overviewArchivedFoot);
+      await settle(tester);
+
+      final size = await captureWindow(
+        tester,
+        'l362/overview-archived-960.dark',
+      );
+
+      expect(size, const Size(960, 500));
     },
   );
 }

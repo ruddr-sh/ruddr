@@ -989,20 +989,26 @@ class ArchivedChats extends HookConsumerWidget {
 }
 
 /// The archived chats' foot (design page 17's `.lfoot`): the archive's
-/// icon, Archived, and how many at its end, then a chevron down while it is
-/// [open], its words in the second ink then; on the hover's ground under
-/// the pointer.
+/// icon, Archived, and how many at its end, or beside it where
+/// [countBeside], then a chevron down while it is [open], its words in the
+/// second ink then; on the hover's ground under the pointer.
 class ArchivedFoot extends HookWidget {
   const ArchivedFoot({
     super.key,
     required this.count,
     required this.open,
     required this.onTap,
+    this.countBeside = false,
   });
 
   final int count;
   final bool open;
   final VoidCallback onTap;
+
+  /// Whether how many stands beside Archived, its chevron after it, as in
+  /// a project's Overview, as wide as the window (L362), rather than at the
+  /// foot's end, as the list's.
+  final bool countBeside;
 
   @override
   Widget build(BuildContext context) {
@@ -1036,7 +1042,8 @@ class ArchivedFoot extends HookWidget {
                 ),
                 child: Row(
                   children: [
-                    Expanded(
+                    Flexible(
+                      fit: countBeside ? FlexFit.loose : FlexFit.tight,
                       child: StateFade(
                         on: open,
                         builder: (context, t, _) {
@@ -1046,6 +1053,9 @@ class ArchivedFoot extends HookWidget {
                             t,
                           )!;
                           return Row(
+                            mainAxisSize: countBeside
+                                ? MainAxisSize.min
+                                : MainAxisSize.max,
                             children: [
                               Glyph(Glyphs.archive, size: 14, color: ink),
                               const SizedBox(width: 10),
@@ -1056,7 +1066,10 @@ class ArchivedFoot extends HookWidget {
                                   color: ink,
                                 ),
                               ),
-                              const Spacer(),
+                              if (countBeside)
+                                const SizedBox(width: 10)
+                              else
+                                const Spacer(),
                               Text(
                                 '$count',
                                 style: TextStyle(

@@ -154,6 +154,77 @@ void main() {
         },
       );
 
+      testWidgets(
+        "when you click RAM, 5 more and platform-implementer, and the next reading has app-implementer's agent gone, "
+        'then platform-implementer stands in the four with its parts still under it (L362).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openMachinePanel(tester, findGlyph(Glyphs.ram));
+          await tapInMachine(tester, find.text('5 more'));
+          await tapInMachine(tester, find.text('platform-implementer'));
+
+          await tellMachine(
+            tester,
+            backend,
+            withoutAgentOf(MachineDetail.pc, MachineDetail.appImplementer.id),
+          );
+          await settle(tester);
+
+          expect(
+            machineWordsBetween(tester, 'platform-implementer', '4 more'),
+            [
+              'platform-implementer',
+              '614 MB',
+              '4 processes',
+              'Main agent process',
+              '410 MB',
+              'Claude, Opus',
+              'Agent tools',
+              '205 MB',
+              'git and dart',
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when you click RAM and app-implementer, the next reading has its agent gone and the one after has it back, and you click 5 more, "
+        'then app-implementer stands under 5 more, after the others, with its parts still under it (L362).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openMachinePanel(tester, findGlyph(Glyphs.ram));
+          await tapInMachine(tester, find.text('app-implementer'));
+          await tellMachine(
+            tester,
+            backend,
+            withoutAgentOf(MachineDetail.pc, MachineDetail.appImplementer.id),
+          );
+          await settle(tester);
+          await tellMachine(tester, backend, MachineDetail.pc);
+          await settle(tester);
+
+          await tapInMachine(tester, find.text('5 more'));
+
+          expect(machineWordsBetween(tester, 'server-implementer-2', 'RUDDR'), [
+            'server-implementer-2',
+            '307 MB',
+            '2 processes',
+            'app-implementer',
+            '3.9 GB',
+            '23 processes',
+            'Main agent process',
+            '350 MB',
+            'Claude, Opus',
+            'Tests',
+            '3.1 GB',
+            'A131 · flutter test',
+            'Agent tools',
+            '450 MB',
+            'git, dart and 15 more',
+          ]);
+        },
+      );
+
       testWidgets('when you click RAM, '
           "then Server and hc's row has its chevron.", (tester) async {
         await showDesktop(tester, backend);

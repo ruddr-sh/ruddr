@@ -1273,9 +1273,10 @@ class _List extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The rows open, from the list's own down to the one open within the
-    // last: one at each level.
-    final open = useState<List<Object>>(const []);
+    // The rows open, each known by its id rather than by where it stands,
+    // so that one the ranking moves, as an agent between the four and "N
+    // more", stays open wherever it goes until you close it (L362).
+    final open = useState<Set<Object>>(const {});
     Iterable<double?> valuesOf(_Line line) sync* {
       yield line.value;
       for (final under in line.under) {
@@ -1291,32 +1292,49 @@ class _List extends HookWidget {
           0.0,
           (most, value) => value > most ? value : most,
         );
-    bool isOpen(_Line line, int level) =>
-        open.value.length > level && open.value[level] == line.id;
-    VoidCallback? tapOf(_Line line, int level) => switch (line) {
+    bool isOpen(_Line line) => open.value.contains(line.id);
+    // [line] and every row under it, as their ids.
+    Iterable<Object> idsIn(_Line line) sync* {
+      yield line.id;
+      for (final under in line.under) {
+        yield* idsIn(under);
+      }
+    }
+
+    // A click closes [line] with what it opened, or opens it, closing the
+    // rows [beside] it with what they opened: one open at a time there.
+    VoidCallback? tapOf(_Line line, List<_Line> beside) => switch (line) {
       _Line(:final project?) when onOpen != null => () => onOpen!(project),
       _Line(under: [_, ...]) => () {
-        final within = open.value.take(level).toList();
-        open.value = isOpen(line, level) ? within : [...within, line.id];
+        final closed = isOpen(line)
+            ? idsIn(line).toSet()
+            : {
+                for (final other in beside)
+                  if (other.id != line.id) ...idsIn(other),
+              };
+        open.value = {
+          ...open.value.difference(closed),
+          if (!isOpen(line)) line.id,
+        };
       },
       _ => null,
     };
-    // [line]'s row at [level], set in [depth] steps, and what it opens to:
-    // "N more"'s rows stand where it does, its parts a step in.
+    // [line]'s row among those [beside] it, set in [depth] steps, and what
+    // it opens to: "N more"'s rows stand where it does, its parts a step in.
     List<Widget> rowsOf(
       _Line line, {
       required Object key,
-      required int level,
+      required List<_Line> beside,
       required int depth,
     }) {
-      final opened = isOpen(line, level);
+      final opened = isOpen(line);
       return [
         _LineRow(
           key: ValueKey(('line', key)),
           line: line,
           largest: largest,
           open: opened,
-          onTap: tapOf(line, level),
+          onTap: tapOf(line, beside),
           depth: depth,
           subdued: subdued,
         ),
@@ -1331,7 +1349,7 @@ class _List extends HookWidget {
                         ...rowsOf(
                           under,
                           key: under.id,
-                          level: level + 1,
+                          beside: line.under,
                           depth: line.gathers ? depth : depth + 1,
                         ),
                     ],
@@ -1345,6 +1363,7 @@ class _List extends HookWidget {
     // after them, a row that comes opens in place as those below glide
     // down, and one that goes folds away as they glide up (motion.md).
     if (groups.isEmpty) return const SizedBox.shrink();
+    final lines = [for (final group in groups) ...group.lines];
     return GlideColumn(
       children: [
         for (final (index, group) in groups.indexed) ...[
@@ -1355,7 +1374,12 @@ class _List extends HookWidget {
               first: index == 0,
             ),
           for (final line in group.lines)
-            ...rowsOf(line, key: (group.group, line.id), level: 0, depth: 0),
+            ...rowsOf(
+              line,
+              key: (group.group, line.id),
+              beside: lines,
+              depth: 0,
+            ),
         ],
       ],
     );

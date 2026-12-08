@@ -6,6 +6,8 @@ import '../shell/machine_parts_test.dart' show detailBackend;
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/machine.dart';
+import '../support/machine_fixtures.dart';
+import '../support/motion.dart';
 import '../support/system.dart';
 
 // Captures of design page 24's round 2 (design/machine/detail.html), for
@@ -96,7 +98,9 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await showMemory(tester);
+      final backend = detailBackend();
+      await showDesktop(tester, backend);
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
       await tapInMachine(tester, find.text('5 more'));
 
       final size = await captureWindow(tester, 'machine-detail-more.light');
@@ -111,7 +115,9 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await showMemory(tester);
+      final backend = detailBackend();
+      await showDesktop(tester, backend);
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
       await tapInMachine(tester, find.text('5 more'));
 
       final size = await captureWindow(tester, 'machine-detail-more.dark');
@@ -145,6 +151,54 @@ void main() {
       await tapInMachine(tester, find.text('herdr-cloud  cloud'));
 
       final size = await captureWindow(tester, 'machine-detail-wt.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine on Memory, 5 more and platform-implementer opened under it, in the light theme, "
+    "when the next reading has app-implementer's agent gone and the window is captured, "
+    'then the capture is the size of a desktop drawing (L362).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = detailBackend();
+      await showDesktop(tester, backend);
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+      await tapInMachine(tester, find.text('5 more'));
+      await tapInMachine(tester, find.text('platform-implementer'));
+      await tellMachine(
+        tester,
+        backend,
+        withoutAgentOf(MachineDetail.pc, MachineDetail.appImplementer.id),
+      );
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'l362/machine-risen-open.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given This PC's Machine on Memory, 5 more and platform-implementer opened under it, in the dark theme, "
+    "when the next reading has app-implementer's agent gone and the window is captured, "
+    'then the capture is the size of a desktop drawing (L362).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = detailBackend();
+      await showDesktop(tester, backend);
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+      await tapInMachine(tester, find.text('5 more'));
+      await tapInMachine(tester, find.text('platform-implementer'));
+      await tellMachine(
+        tester,
+        backend,
+        withoutAgentOf(MachineDetail.pc, MachineDetail.appImplementer.id),
+      );
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'l362/machine-risen-open.dark');
 
       expect(size, desktopDrawing);
     },

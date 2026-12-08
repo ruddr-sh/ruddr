@@ -1298,3 +1298,19 @@ abstract final class MachineDetail {
     vmFree: MachineDrawn.pcDisk.vmFree,
   );
 }
+
+/// [machine]'s reading, but the agent of chat [left] out, as when it ends.
+Machine withoutAgentOf(Machine machine, ChatId left) => Machine(
+  cpu: machine.cpu,
+  ramTotal: machine.ramTotal,
+  ramUsed: machine.ramUsed,
+  wslHolds: machine.wslHolds,
+  remaining: machine.remaining,
+  host: machine.host,
+  os: machine.os,
+  vm: machine.vm,
+  holders: [
+    for (final holder in machine.holders!)
+      if (holder.chat != left) holder,
+  ],
+);

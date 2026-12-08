@@ -17,6 +17,7 @@ import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
+import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/state_strip.dart' show openedOf;
 import '../support/system.dart';
@@ -1050,6 +1051,83 @@ void main() {
       },
     );
   });
+
+  group(
+    "Given design page 17's chats with Ruddr Coordinator's team in herdr too, herdr's Overview open in a window 960 by 500 px,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = AgentsPage.backend(
+          chats: [...AgentsPage.chats, ...MachineDetail.chats],
+        ),
+      );
+
+      testWidgets(
+        'when it shows, '
+        "then Archived's count stands beside its word, nearer it than the foot's end (L362).",
+        (tester) async {
+          await showAgentsPage(tester, backend, window: const Size(960, 500));
+          await showProject(tester, Projects.herdr.id);
+
+          final foot = tester.getRect(overviewArchivedFoot);
+          final word = tester.getRect(
+            find.descendant(
+              of: overviewArchivedFoot,
+              matching: find.text('Archived'),
+            ),
+          );
+          final count = tester.getRect(
+            find.descendant(of: overviewArchivedFoot, matching: find.text('2')),
+          );
+          expect(count.left, greaterThan(word.right));
+          expect(count.left - word.right, lessThan(foot.right - count.right));
+        },
+      );
+
+      testWidgets(
+        'when you click its Archived, '
+        "then Brief, round 3's row, its last, stands whole in the Overview's view, and Archived still does (L362).",
+        (tester) async {
+          await showAgentsPage(tester, backend, window: const Size(960, 500));
+          await showProject(tester, Projects.herdr.id);
+
+          await tester.tap(overviewArchivedFoot);
+          await settle(tester);
+
+          final view = tester.getRect(find.byType(ProjectOverview));
+          expect(
+            (
+              brief:
+                  tester.getRect(overviewRowOf('Brief, round 3')).bottom <=
+                  view.bottom,
+              archived: tester.getRect(overviewArchivedFoot).top >= view.top,
+            ),
+            (brief: true, archived: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click its Archived, '
+        'then Archived starts gliding up as its rows open, toward where it ends (L362).',
+        (tester) async {
+          await showAgentsPage(tester, backend, window: const Size(960, 500));
+          await showProject(tester, Projects.herdr.id);
+          final stood = tester.getRect(overviewArchivedFoot).top;
+
+          await tester.tap(overviewArchivedFoot);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final gliding = tester.getRect(overviewArchivedFoot).top;
+          await settle(tester);
+          final ended = tester.getRect(overviewArchivedFoot).top;
+
+          expect(gliding, inExclusiveRange(ended, stood));
+        },
+      );
+    },
+  );
 
   testWidgets(
     "Given Brief, round 3 archived with its implementer alone, herdr's Overview open, "

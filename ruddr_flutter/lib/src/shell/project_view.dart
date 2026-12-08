@@ -450,24 +450,43 @@ class ProjectOverview extends HookConsumerWidget {
               ],
               // Its archived chats under the rest (design page 17,
               // parchived), the latest archived first, once their foot
-              // opens them.
+              // opens them, as the list's open under its own
+              // ([ArchivedChats]): how many beside Archived, the room
+              // being the window's, and the rows coming into sight as
+              // they open (L362).
               if (archived.isNotEmpty)
                 Padding(
                   key: const ValueKey('archived'),
                   padding: const EdgeInsets.only(top: 8),
-                  child: ArchivedFoot(
-                    count: archived.length,
-                    open: open,
-                    onTap: () => openIn.value = open ? null : project.id,
+                  child: KeptInSight(
+                    kept: open,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ArchivedFoot(
+                          count: archived.length,
+                          open: open,
+                          countBeside: true,
+                          onTap: () => openIn.value = open ? null : project.id,
+                        ),
+                        Fold(
+                          child: open
+                              ? GlideColumn(
+                                  children: [
+                                    for (final chat in archived)
+                                      _ArchivedRow(
+                                        key: ValueKey(chat.id),
+                                        chat: chat,
+                                        members: membersOf(chat, chats).length,
+                                      ),
+                                  ],
+                                )
+                              : null,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              if (open)
-                for (final chat in archived)
-                  _ArchivedRow(
-                    key: ValueKey(('archived', chat.id)),
-                    chat: chat,
-                    members: membersOf(chat, chats).length,
-                  ),
             ],
           ),
         ),

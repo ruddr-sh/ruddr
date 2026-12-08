@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
@@ -41,25 +40,6 @@ Machine agentsHolding({required int retryFix, required int? search}) => Machine(
       ),
   ],
 );
-
-/// Design page 24's This PC, but the agent of chat [left] out.
-Machine pcWithout(ChatId left) {
-  final pc = MachineDrawn.pc;
-  return Machine(
-    cpu: pc.cpu,
-    ramTotal: pc.ramTotal,
-    ramUsed: pc.ramUsed,
-    wslHolds: pc.wslHolds,
-    remaining: pc.remaining,
-    host: pc.host,
-    os: pc.os,
-    vm: pc.vm,
-    holders: [
-      for (final holder in pc.holders!)
-        if (holder.chat != left) holder,
-    ],
-  );
-}
 
 /// herdr alone on Disk, with a worktree for each of [names], each 4 GB,
 /// and its lands and reviews.
@@ -1028,7 +1008,7 @@ void main() {
     (tester) async {
       final backend = FakeBackend(
         chats: ChatState.atRest,
-        machine: pcWithout(ChatState.triage.id),
+        machine: withoutAgentOf(MachineDrawn.pc, ChatState.triage.id),
       );
       await showDesktop(tester, backend);
       await openMachinePanel(tester, findGlyph(Glyphs.ram));
