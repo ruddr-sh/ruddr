@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
-    show GestureBinding, PointerDeviceKind, PointerScrollEvent;
+    show GestureBinding, PointerDeviceKind, PointerScrollEvent, PointerUpEvent;
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -16,7 +16,11 @@ import '../model/chat.dart';
 import '../model/live_terminal.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/click_beside.dart';
+import '../widgets/primary_key.dart';
 import '../widgets/wheel_glide.dart';
+import 'message_text.dart' show openWebPage;
+import 'terminal_links.dart';
 
 // The agent's live terminal (S142, A124; shell.md, *The agent's live
 // terminal*): hc's attach, streamed as it changes, drawn by a terminal
@@ -561,8 +565,16 @@ xterm.TerminalTheme terminalThemeOf(Palette palette) {
 /// wider than its room it pans across from its left edge, its lines never
 /// wrapping nor shrinking: a drag on a touch screen moves it both ways, and
 /// on the desktop Shift with the wheel, or a trackpad's sideways scroll,
-/// moves it across. It takes no key or tap of its own: [focus], once it has
-/// the focus, fills its cursor; with none, a tap takes no focus.
+/// moves it across. It takes no key of its own: [focus], once it has the
+/// focus, fills its cursor; with none, a tap takes no focus.
+///
+/// A link in it opens as the chat's links do ([openWebPage]; terminal.md,
+/// *Ctrl+click opens a link*): with a click while the platform's primary
+/// key is held, Ctrl, the pointer showing the hand over it meanwhile, and
+/// with a tap on a touch screen; an address written over several lines
+/// read whole, and one its program marked as a link (OSC 8) opening its
+/// target ([terminalLinkAt]). Any other click or tap in it is [onClick]'s.
+/// What you select in it, [controller]'s, is what its screen view copies.
 class TerminalScreen extends HookConsumerWidget {
   const TerminalScreen({
     super.key,
@@ -570,12 +582,21 @@ class TerminalScreen extends HookConsumerWidget {
     required this.fontSize,
     required this.padding,
     this.focus,
+    this.onClick,
+    required this.controller,
   });
 
   final ChatId chat;
   final double fontSize;
   final EdgeInsets padding;
   final FocusNode? focus;
+
+  /// What a click or a tap in it that opens no link does.
+  final VoidCallback? onClick;
+
+  /// What holds what you select in it ([useTerminalController]), which
+  /// its screen's Ctrl+C copies.
+  final xterm.TerminalController controller;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -613,12 +634,55 @@ class TerminalScreen extends HookConsumerWidget {
       changes,
       () => terminal.mouseMode.reportScroll,
     );
-    final pointer = useMemoized(
-      () => xterm.TerminalController(
-        pointerInputs: const xterm.PointerInputs({xterm.PointerInput.tap}),
-      ),
-    );
-    useEffect(() => pointer.dispose, [pointer]);
+    final pointer = controller;
+    // The view, whose cells a click opens a link at.
+    final shown = useMemoized(GlobalKey<xterm.TerminalViewState>.new);
+    // Whether the mouse rests on a link with the primary key held, which
+    // shows the hand, and where in the window it rests.
+    final overLink = useState(false);
+    final resting = useRef<Offset?>(null);
+    void restAt(Offset? position) {
+      resting.value = position;
+      final cell = position == null
+          ? null
+          : _cellUnder(shown.currentState, position);
+      overLink.value =
+          cell != null &&
+          primaryHeld() &&
+          terminalLinkAt(terminal, cell) != null;
+    }
+
+    // Read again as the primary key goes down or up, as the program writes
+    // over what it rests on, and as the view scrolls under it.
+    useEffect(() {
+      bool held(KeyEvent event) {
+        if (isPrimary(event.logicalKey)) restAt(resting.value);
+        return false;
+      }
+
+      void moved() => restAt(resting.value);
+      HardwareKeyboard.instance.addHandler(held);
+      final under = Listenable.merge([changes, down, across])
+        ..addListener(moved);
+      return () {
+        HardwareKeyboard.instance.removeHandler(held);
+        under.removeListener(moved);
+      };
+    }, [terminal, changes, down, across]);
+
+    // A click with the primary key held, or a tap on a touch screen, opens
+    // the link under it; any other is the view's.
+    void clicked(PointerUpEvent up) {
+      final link = up.kind == PointerDeviceKind.mouse && !primaryHeld()
+          ? null
+          : switch (_cellUnder(shown.currentState, up.position)) {
+              final cell? => terminalLinkAt(terminal, cell),
+              null => null,
+            };
+      if (link != null) return openWebPage(ref, link, from: chat);
+      onClick?.call();
+    }
+
     // The view, whose cells a touch's drag turns the wheel over.
     final viewKey = useMemoized(GlobalKey.new);
     // How far a touch's drag went down that turned no wheel yet.
@@ -683,112 +747,120 @@ class TerminalScreen extends HookConsumerWidget {
       behavior: scrolls.copyWith(
         dragDevices: {...scrolls.dragDevices}..remove(PointerDeviceKind.touch),
       ),
-      child: GestureDetector(
-        supportedDevices: const {PointerDeviceKind.touch},
-        // A touch stops a fling where it is, as a scroll's does.
-        onPanDown: (_) {
-          dragged.value = 0;
-          pan(Offset.zero);
-        },
-        onPanUpdate: drag,
-        onPanEnd: (details) => fling(details.velocity),
-        child: LayoutBuilder(
-          builder: (context, room) {
-            // The room's size in cells, which sizes the terminal.
-            final cols = ((room.maxWidth - padding.horizontal) / cell.width)
-                .floor();
-            final rows = ((room.maxHeight - padding.vertical) / cell.height)
-                .floor();
-            if (cols > 0 && rows > 0) live.tellSize(cols, rows);
-            // The rows under the last it draws hang below the room's foot,
-            // cut there; with fewer lines than the room holds, they stand
-            // at its foot.
-            final under = (lines - drawn) * cell.height;
-            final tall = math.min(
-              room.maxHeight + under,
-              lines * cell.height + padding.vertical,
-            );
-            Widget view = xterm.TerminalView(
-              terminal,
-              controller: pointer,
-              theme: theme,
-              textStyle: style,
-              padding: padding,
-              scrollController: down,
-              focusNode: focus ?? none,
-              autoResize: false,
-              readOnly: true,
-              hardwareKeyboardOnly: true,
-              simulateScroll: false,
-              mouseCursor: SystemMouseCursors.basic,
-            );
-            if (wheels) {
-              view = Listener(
-                onPointerSignal: (event) {
-                  // Only a turn up or down is the program's: one sideways,
-                  // or with Shift held, pans the view, as a touch's drag
-                  // across does.
-                  if (event is! PointerScrollEvent ||
-                      event.scrollDelta.dy == 0 ||
-                      HardwareKeyboard.instance.isShiftPressed) {
-                    return;
-                  }
-                  GestureBinding.instance.pointerSignalResolver.register(
-                    event,
-                    (event) => _wheel(
-                      terminal,
-                      event as PointerScrollEvent,
-                      cell,
-                      padding,
-                      tall,
-                    ),
-                  );
-                },
-                // Its own scroll takes no wheel while the program does.
-                child: ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(
-                    context,
-                  ).copyWith(physics: const NeverScrollableScrollPhysics()),
-                  child: view,
+      child: ClickBeside(
+        onClick: clicked,
+        child: GestureDetector(
+          supportedDevices: const {PointerDeviceKind.touch},
+          // A touch stops a fling where it is, as a scroll's does.
+          onPanDown: (_) {
+            dragged.value = 0;
+            pan(Offset.zero);
+          },
+          onPanUpdate: drag,
+          onPanEnd: (details) => fling(details.velocity),
+          child: LayoutBuilder(
+            builder: (context, room) {
+              // The room's size in cells, which sizes the terminal.
+              final cols = ((room.maxWidth - padding.horizontal) / cell.width)
+                  .floor();
+              final rows = ((room.maxHeight - padding.vertical) / cell.height)
+                  .floor();
+              if (cols > 0 && rows > 0) live.tellSize(cols, rows);
+              // The rows under the last it draws hang below the room's foot,
+              // cut there; with fewer lines than the room holds, they stand
+              // at its foot.
+              final under = (lines - drawn) * cell.height;
+              final tall = math.min(
+                room.maxHeight + under,
+                lines * cell.height + padding.vertical,
+              );
+              Widget view = xterm.TerminalView(
+                terminal,
+                key: shown,
+                controller: pointer,
+                theme: theme,
+                textStyle: style,
+                padding: padding,
+                scrollController: down,
+                focusNode: focus ?? none,
+                autoResize: false,
+                readOnly: true,
+                hardwareKeyboardOnly: true,
+                simulateScroll: false,
+                mouseCursor: overLink.value
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.basic,
+                onHover: (event, _) => restAt(event.position),
+                onExit: (_) => restAt(null),
+              );
+              if (wheels) {
+                view = Listener(
+                  onPointerSignal: (event) {
+                    // Only a turn up or down is the program's: one sideways,
+                    // or with Shift held, pans the view, as a touch's drag
+                    // across does.
+                    if (event is! PointerScrollEvent ||
+                        event.scrollDelta.dy == 0 ||
+                        HardwareKeyboard.instance.isShiftPressed) {
+                      return;
+                    }
+                    GestureBinding.instance.pointerSignalResolver.register(
+                      event,
+                      (event) => _wheel(
+                        terminal,
+                        event as PointerScrollEvent,
+                        cell,
+                        padding,
+                        tall,
+                      ),
+                    );
+                  },
+                  // Its own scroll takes no wheel while the program does.
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(physics: const NeverScrollableScrollPhysics()),
+                    child: view,
+                  ),
+                );
+              }
+              return GlideScrollView(
+                scrollbar: true,
+                controller: across,
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: math.max(
+                    room.maxWidth,
+                    (screen.cols * cell.width + padding.horizontal)
+                        .ceilToDouble(),
+                  ),
+                  height: room.maxHeight,
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: -under,
+                        height: tall,
+                        // The view sets the window's padding inside it, which
+                        // the screen's own room already keeps.
+                        child: MediaQuery.removePadding(
+                          key: viewKey,
+                          context: context,
+                          removeLeft: true,
+                          removeTop: true,
+                          removeRight: true,
+                          removeBottom: true,
+                          child: view,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               );
-            }
-            return GlideScrollView(
-              scrollbar: true,
-              controller: across,
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: math.max(
-                  room.maxWidth,
-                  (screen.cols * cell.width + padding.horizontal)
-                      .ceilToDouble(),
-                ),
-                height: room.maxHeight,
-                child: Stack(
-                  clipBehavior: Clip.hardEdge,
-                  children: [
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: -under,
-                      height: tall,
-                      // The view sets the window's padding inside it, which
-                      // the screen's own room already keeps.
-                      child: MediaQuery.removePadding(
-                        key: viewKey,
-                        context: context,
-                        removeLeft: true,
-                        removeTop: true,
-                        removeRight: true,
-                        removeBottom: true,
-                        child: view,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );
@@ -881,6 +953,33 @@ class TerminalScreen extends HookConsumerWidget {
     painter.dispose();
     return cell;
   }
+}
+
+/// A live terminal's controller, for [TerminalScreen.controller]: what you
+/// select in it, its pointer taking taps alone, as xterm 4.0.0's did
+/// (L297).
+xterm.TerminalController useTerminalController() {
+  final controller = useMemoized(
+    () => xterm.TerminalController(
+      pointerInputs: const xterm.PointerInputs({xterm.PointerInput.tap}),
+    ),
+  );
+  useEffect(() => controller.dispose, [controller]);
+  return controller;
+}
+
+/// The cell [view] draws at [position] in the window; none beside its
+/// cells, in the room it leaves around them.
+xterm.CellOffset? _cellUnder(xterm.TerminalViewState? view, Offset position) {
+  if (view == null || !view.mounted) return null;
+  final cells = view.renderTerminal;
+  final local = cells.globalToLocal(position);
+  // Its nearest cell, which the view finds for any place in it.
+  final cell = cells.getCellOffset(local);
+  final corner = cells.getOffset(cell);
+  final across = cells.getOffset(xterm.CellOffset(cell.x + 1, cell.y)).dx;
+  final drawn = corner & Size(across - corner.dx, cells.lineHeight);
+  return drawn.contains(local) ? cell : null;
 }
 
 /// [terminal]'s changes, as each output tells them, as a [Listenable].

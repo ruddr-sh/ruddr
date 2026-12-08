@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -87,18 +88,20 @@ Future<void> pumpThrough(WidgetTester tester) async {
 }
 
 /// Pumps the app on the phone on [backend], its clock at the failed
-/// state's drawing, and pushes Retry fix's chat and then its agent's
-/// screen, from Open screen on its card.
+/// state's drawing, with [overrides], and pushes Retry fix's chat and then
+/// its agent's screen, from Open screen on its card.
 Future<void> pushRetryFixScreen(
   WidgetTester tester,
-  FakeBackend backend,
-) async {
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
   setPhoneDrawingSize(tester);
   final start = clock.now();
   await pumpApp(
     tester,
     backend: backend,
     clock: Clock(() => FailedState.drawnAt.add(clock.now().difference(start))),
+    overrides: overrides,
   );
   await tester.tap(
     find.ancestor(

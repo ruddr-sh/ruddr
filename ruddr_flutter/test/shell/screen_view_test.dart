@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -84,12 +85,13 @@ Future<void> openScreen(WidgetTester tester) async {
 }
 
 /// Pumps the app on [backend], its clock at the failed state's drawing, in
-/// [frame], the desktop app's window, when given, and opens Retry fix's
-/// screen from its card.
+/// [frame], the desktop app's window, when given, with [overrides], and
+/// opens Retry fix's screen from its card.
 Future<void> openRetryFixScreen(
   WidgetTester tester,
   FakeBackend backend, {
   FakeFrame? frame,
+  List<Override> overrides = const [],
 }) async {
   final start = clock.now();
   await pumpApp(
@@ -97,6 +99,7 @@ Future<void> openRetryFixScreen(
     backend: backend,
     frame: frame,
     clock: Clock(() => FailedState.drawnAt.add(clock.now().difference(start))),
+    overrides: overrides,
   );
   await showChat(tester, ChatState.retryFix.id);
   await openScreen(tester);

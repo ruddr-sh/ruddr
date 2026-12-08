@@ -12,10 +12,10 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/click_beside.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/primary_key.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_pixels.dart';
@@ -27,6 +27,7 @@ import 'head_level.dart';
 import 'input_while_shown.dart';
 import 'live_terminal.dart';
 import 'open_chat.dart';
+import 'terminal_links.dart';
 import 'window_bar.dart';
 import 'window_keys.dart';
 
@@ -565,8 +566,12 @@ String? keyOf(
 /// ([TerminalScreen]), whose lines never wrap. A click in it, [onClick],
 /// takes the keys, and then each key goes to the agent but Ctrl+`, which
 /// gives them back, [onGiveBack], and Ctrl+V, Shift+Insert or ⌘V, which
-/// paste the clipboard's text, [onPaste]; a drag only selects. The narrow
-/// line stands at its top right while the terminal is narrow, and the keys
+/// paste the clipboard's text, [onPaste]; a drag only selects. A click
+/// with Ctrl held on a link opens it instead. What you select, Ctrl+C
+/// copies, the keys yours or not, a wrapped address as one line
+/// ([copyTerminalSelection]): it goes to the agent only with nothing selected
+/// (terminal.md, *Ctrl+C copies what you selected*). The narrow line
+/// stands at its top right while the terminal is narrow, and the keys
 /// note while they're yours.
 class _Screen extends HookConsumerWidget {
   const _Screen({
@@ -602,12 +607,45 @@ class _Screen extends HookConsumerWidget {
     final narrow = ref.watch(
       liveTerminalProvider(chat).select((screen) => screen.narrow),
     );
-    return ClickBeside(
-      onClick: onClick,
+    final selection = useTerminalController();
+    // What you select with the keys not yours takes the focus of its own,
+    // which takes Ctrl+C alone, the keys staying where they were.
+    final selected = useFocusNode(
+      debugLabel: 'Terminal selection',
+      skipTraversal: true,
+    );
+    useEffect(() {
+      void moved() {
+        if (selection.selection != null && !focus.hasFocus) {
+          selected.requestFocus();
+        }
+      }
+
+      selection.addListener(moved);
+      return () => selection.removeListener(moved);
+    }, [selection, focus]);
+    // Ctrl+C, ⌘C on the Mac, copies what's selected, if anything is.
+    bool copied(KeyEvent event) {
+      if (event is! KeyDownEvent ||
+          event.logicalKey != LogicalKeyboardKey.keyC ||
+          !heldAsIn(primaryKey(LogicalKeyboardKey.keyC))) {
+        return false;
+      }
+      return copyTerminalSelection(
+        ref.read(liveTerminalProvider(chat)).terminal,
+        selection,
+      );
+    }
+
+    return Focus(
+      focusNode: selected,
+      onKeyEvent: (node, event) =>
+          copied(event) ? KeyEventResult.handled : KeyEventResult.ignored,
       child: Focus(
         focusNode: focus,
         onKeyEvent: (node, event) {
           if (event is KeyUpEvent) return KeyEventResult.ignored;
+          if (copied(event)) return KeyEventResult.handled;
           final keyboard = HardwareKeyboard.instance;
           // Ctrl+` gives the keys back, and never reaches the agent, as in
           // VS Code's own terminal.
@@ -651,6 +689,8 @@ class _Screen extends HookConsumerWidget {
               fontSize: 12.5,
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
               focus: focus,
+              onClick: onClick,
+              controller: selection,
             ),
             Positioned(
               top: 8,

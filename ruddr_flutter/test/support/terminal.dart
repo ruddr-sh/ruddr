@@ -58,6 +58,41 @@ Offset terminalCell(
   );
 }
 
+/// Where in the window the middle of the cell [at] characters into [text]
+/// is, on the first line of [view]'s live terminal that shows [text].
+Offset terminalCellOf(
+  WidgetTester tester,
+  Finder view,
+  String text, {
+  int at = 0,
+}) {
+  final line = terminalLineOf(tester, view, text);
+  final column = _linesOf(tester, view)[line].indexOf(text);
+  return terminalCell(tester, view, line: line, column: column + at);
+}
+
+/// The first line of [view]'s live terminal that shows [text], counted
+/// from its top, as a program moves its cursor there.
+int terminalLineOf(WidgetTester tester, Finder view, String text) {
+  final lines = _linesOf(tester, view);
+  for (var line = 0; line < lines.length; line++) {
+    if (lines[line].contains(text)) return line;
+  }
+  throw StateError('no line of the terminal shows $text');
+}
+
+/// The text of each line of [view]'s live terminal.
+List<String> _linesOf(WidgetTester tester, Finder view) {
+  final lines = tester
+      .widget<TerminalView>(terminalIn(view))
+      .terminal
+      .buffer
+      .lines;
+  return [
+    for (var line = 0; line < lines.length; line++) lines[line].getText(),
+  ];
+}
+
 /// Where in the window [view]'s live terminal shows: the room it pans in,
 /// which may be narrower than the terminal.
 Rect terminalShows(WidgetTester tester, Finder view) => tester.getRect(
@@ -88,6 +123,11 @@ const keyBytes = (
   right: '\x1b[C',
   left: '\x1b[D',
 );
+
+/// What a terminal reports to its program as it takes the focus, once the
+/// program asked for it (mode 1004), as Claude's login screen does: no key
+/// of yours.
+const focusInReport = '\x1b[I';
 
 /// The size of one cell of [view]'s live terminal, as it draws it.
 Size terminalCellSize(WidgetTester tester, Finder view) =>
@@ -126,3 +166,65 @@ const hcPaintKittyPushedOnAlternate =
     '\x1b[?1049l\x1b[?1047l\x1b[?47l\x1b[H\x1b[2J\x1b[?1049h\x1b[3g\x1b[9G'
     '\x1bH\x1b[17G\x1bH\x1b[25G\x1bH\x1b[Hready\x1b[2;1H\x1b[0m'
     '\x1b[=1;1u\x1b[?9001l';
+
+/// The sign-in address on [hcPaintClaudeLogin], whole: a made-up one, as
+/// long as the one the probe's Claude showed.
+const claudeLoginUrl =
+    'https://claude.ai/oauth/authorize?z-ProbeLoginWrapsHere0'
+    'OntoTheNextLineWhole123';
+
+/// hc 0.1.18's paint of Claude Code 2.1.337's login screen, on a terminal 56
+/// by 40, as a viewer attaching brought it from a scratch core (A252's
+/// probe: Claude in a sandbox of no login, reaching neither the owner's
+/// files nor Windows): its sign-in address, [claudeLoginUrl], broken by
+/// Claude over two lines, the first filling its line, and marked as no
+/// link, as hc's paint marks none.
+const hcPaintClaudeLogin =
+    '\x18\x1b[!p\x1b[?2026l\x1b[?9l\x1b[?1000l\x1b[?1001l\x1b[?1002l'
+    '\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l\x1b[?1016l'
+    '\x1b[?2004l\x1b[?1l\x1b[?66l\x1b[?2031l\x1b[?2048l\x1b[=0;1u\x1b[?1049l'
+    '\x1b[?1047l\x1b[?47l\x1b[H\x1b[2J\x1b[?25l\x1b[?1004h\x1b[?2004h'
+    '\x1b[?2031h\x1b[3g\x1b[9G\x1bH\x1b[17G\x1bH\x1b[25G\x1bH\x1b[33G\x1bH'
+    '\x1b[41G\x1bH\x1b[49G\x1bH\x1b[H\x1b[0m\x1b[38;5;174mWelcome to Claude '
+    'Code \x1b[0m\x1b[38;5;246mv2.1.337\x1b[0m\r\n'
+    '........................................................\r\n'
+    '..\r\n'
+    '\r\n'
+    '     *                                       █████▓▓░\r\n'
+    '                                 *         ███▓░     ░░\r\n'
+    '            ░░░░░░                        ███▓░\r\n'
+    '    ░░░   ░░░░░░░░░░                      ███▓░\r\n'
+    '   ░░░░░░░░░░░░░░░░░░░    \x1b[0m\x1b[1m*                \x1b[0m██▓░░'
+    '      ▓\r\n'
+    '                                             ░▓▓███▓▓░\r\n'
+    '\x1b[0m\x1b[38;5;246m *                                 ░░░░\x1b[0m\r\n'
+    '\x1b[0m\x1b[38;5;246m                                 ░░░░░░░░\x1b[0m'
+    '\r\n'
+    '\x1b[0m\x1b[38;5;246m                               ░░░░░░░░░░░░░░░░'
+    '\x1b[0m\r\n'
+    '      \x1b[0m\x1b[38;5;174m █████████\x1b[0m\r\n'
+    '\x1b[0m\x1b[38;5;246m*\x1b[0m\r\n'
+    '      \x1b[0m\x1b[38;5;174m██▄█████▄██                        \x1b[0m'
+    '\x1b[1m*\x1b[0m\r\n'
+    '      \x1b[0m\x1b[38;5;174m █████████      \x1b[0m*\r\n'
+    '.......\x1b[0m\x1b[38;5;174m█ █   █ █\x1b[0m'
+    '........................................\r\n'
+    '..\r\n'
+    '\r\n'
+    ' Browser didn\'t open? Use the URL below to sign in \x1b[0m'
+    '\x1b[38;5;246m(c to\x1b[0m\r\n'
+    ' \x1b[0m\x1b[38;5;246mcopy)\x1b[0m\r\n'
+    '\r\n'
+    '\x1b[0m\x1b[38;5;246mhttps://claude.ai/oauth/authorize?'
+    'z-ProbeLoginWrapsHere0\x1b[0m\r\n'
+    '\x1b[0m\x1b[38;5;246mOntoTheNextLineWhole123\x1b[0m\r\n'
+    '\r\n'
+    ' \x1b[0m\x1b[38;5;246mHold Shift while selecting to use your terminal\'s'
+    ' nativ\x1b[0m\r\n'
+    '\x1b[0m\x1b[38;5;246me copy\x1b[0m\r\n'
+    '\r\n'
+    ' Paste code here if prompted\r\n'
+    ' \x1b[0m\x1b[38;5;246m> \x1b[0m\x1b[7m \x1b[0m\r\n'
+    '\r\n'
+    ' \x1b[0m\x1b[38;5;246mEsc to go back\x1b[0m\x1b[>4;2m\x1b[31;4H\x1b[0m'
+    '\x1b[=5;1u\x1b(B\x1b[?1004h';

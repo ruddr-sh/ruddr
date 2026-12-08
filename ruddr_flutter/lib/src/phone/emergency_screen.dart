@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:xterm2/xterm.dart' as xterm;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -9,10 +10,10 @@ import '../shell/chat_composer.dart';
 import '../shell/composer.dart';
 import '../shell/live_terminal.dart';
 import '../shell/screen_view.dart';
+import '../shell/terminal_links.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
-import '../widgets/click_beside.dart';
 import '../widgets/least_height.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -65,9 +66,18 @@ class EmergencyScreen extends HookConsumerWidget {
     // keeps the input where it is.
     final keysGroup = useMemoized(Object.new);
 
+    // What you select in the terminal, which its Ctrl+C copies.
+    final selection = useTerminalController();
+
     void press(String key) {
       if (key == 'ctrl+c') {
-        asking.value = true;
+        // With something selected, it copies that, as on the desktop.
+        if (!copyTerminalSelection(
+          ref.read(liveTerminalProvider(chat.id)).terminal,
+          selection,
+        )) {
+          asking.value = true;
+        }
       } else {
         live().press(key);
       }
@@ -149,6 +159,7 @@ class EmergencyScreen extends HookConsumerWidget {
                     },
                     child: _Terminal(
                       chat: chat.id,
+                      selection: selection,
                       typing: typing,
                       waiting: asking.value,
                       onKey: press,
@@ -267,16 +278,22 @@ class EmergencyScreen extends HookConsumerWidget {
 /// wrap, so the agent's layout holds. A tap in it brings the keyboard up on
 /// [typing], whose keys go to the agent, [onKey], as you type, the keys
 /// note at its top right meanwhile, under the narrow line while the
-/// terminal is narrow; a drag only scrolls.
+/// terminal is narrow; a tap on a link opens it instead (terminal.md, *On
+/// the phone*), and a drag only scrolls.
 class _Terminal extends HookConsumerWidget {
   const _Terminal({
     required this.chat,
+    required this.selection,
     required this.typing,
     required this.waiting,
     required this.onKey,
   });
 
   final ChatId chat;
+
+  /// What you select in it ([TerminalScreen.controller]).
+  final xterm.TerminalController selection;
+
   final FocusNode typing;
 
   /// Whether the keys wait for Ctrl+C's answer, which the keyboard's then
@@ -292,40 +309,39 @@ class _Terminal extends HookConsumerWidget {
       liveTerminalProvider(chat).select((screen) => screen.narrow),
     );
     final field = useMemoized(GlobalKey<EditableTextState>.new);
-    return ClickBeside(
-      // The keyboard comes up, again when it was put away.
-      onClick: () => field.currentState?.requestKeyboard(),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          TerminalScreen(
-            chat: chat,
-            fontSize: 11,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        TerminalScreen(
+          chat: chat,
+          fontSize: 11,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          controller: selection,
+          // The keyboard comes up, again when it was put away.
+          onClick: () => field.currentState?.requestKeyboard(),
+        ),
+        Positioned(
+          top: 8,
+          right: 8,
+          child: TerminalNotes(
+            narrow: narrow,
+            keys: yours,
+            giveBack: 'Tap the box to give the input back.',
           ),
-          Positioned(
-            top: 8,
-            right: 8,
-            child: TerminalNotes(
-              narrow: narrow,
-              keys: yours,
-              giveBack: 'Tap the box to give the input back.',
-            ),
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          width: 1,
+          height: 1,
+          child: KeyboardKeys(
+            field: field,
+            focus: typing,
+            waiting: waiting,
+            onKey: onKey,
           ),
-          Positioned(
-            left: 0,
-            top: 0,
-            width: 1,
-            height: 1,
-            child: KeyboardKeys(
-              field: field,
-              focus: typing,
-              waiting: waiting,
-              onKey: onKey,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
