@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
@@ -129,20 +130,21 @@ void main() {
         web = siteWeb();
       });
 
-      testWidgets('when it shows, '
-          'then its header has Pages, counting none.', (tester) async {
-        await showSyncPerformance(tester, backend, web);
+      testWidgets(
+        'when it shows, '
+        'then its header has its Pages door, named in its tip, counting none (newchat/p1 A).',
+        (tester) async {
+          await showSyncPerformance(tester, backend, web);
 
-        expect(
-          [
+          expect(doorTipOf(PanelKind.pages, 'Pages'), findsOneWidget);
+          expect([
             for (final text in tester.widgetList<Text>(
               find.descendant(of: pagesButton, matching: find.byType(Text)),
             ))
               text.data,
-          ],
-          ['Pages'],
-        );
-      });
+          ], isEmpty);
+        },
+      );
 
       testWidgets(
         'when Pages is clicked, '

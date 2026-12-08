@@ -142,10 +142,11 @@ List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
 /// the accent, none while none does. Its ground rises under the pointer and
 /// while the side panel shows what it holds, the door you are in, each as
 /// a small change of state does (motion.md). A click goes through it
-/// ([SidePanelNotifier.door]). Where the header is narrow, its name folds
-/// away, its icon and count kept ([NameAndDoors]). In the phone's doors
-/// row ([phone]), it is its name and count where the row has the room,
-/// else its icon with the count at its corner (page 21).
+/// ([SidePanelNotifier.door]). On the desktop it is its icon at every
+/// width, its name in its tip and its count a badge on its icon's corner,
+/// as on the phone (newchat/p1 A; design page 70, section 2). In the
+/// phone's doors row ([phone]), it is its name and count where the row has
+/// the room, else its icon with the count at its corner (page 21).
 class ChatDoor extends HookConsumerWidget {
   const ChatDoor({
     super.key,
@@ -213,8 +214,12 @@ class ChatDoor extends HookConsumerWidget {
   }
 }
 
-/// How far apart a chat's doors stand (page 21's `.doors`).
+/// How far apart a chat's doors stand on the phone (page 21's `.doors`).
 const doorsGap = 2.0;
+
+/// How far apart they stand on the desktop, each its icon, room for its
+/// badge on its corner between them (design page 70's `.ch-row`).
+const _desktopDoorsGap = 10.0;
 
 /// How far apart a door's icon, name and count stand (page 21's `.door`).
 const _inDoor = 7.0;
@@ -224,12 +229,14 @@ const _inDoor = 7.0;
 /// two digits widens its door past it.
 const _widestCount = 9;
 
-/// What a door draws: on the desktop, [kind]'s icon, its name and how many
-/// of what it holds wait on you, [waiting], in the accent, none while none
-/// does; on the [phone], its name and count, or its icon with the count at
-/// its corner where its name doesn't fit whole. Its ground rises by
-/// [ground], and on the desktop its ink deepens by [inside], for the door
-/// you are in. [DoorFace.widest] is the one the head measures its doors by.
+/// What a door draws: on the desktop, [kind]'s icon with how many of what
+/// it holds wait on you, [waiting], on a badge at its corner, none while
+/// none does, the same room either way (newchat/p1 A); on the [phone], its
+/// name and count, or its icon with the count at its corner where its name
+/// doesn't fit whole. Both draw the icon and its badge as one piece
+/// ([_IconDoor]). Its ground rises by [ground], and on the desktop its ink
+/// deepens by [inside], for the door you are in. [DoorFace.widest] is the
+/// one the head measures its doors by.
 class DoorFace extends StatelessWidget {
   const DoorFace({
     super.key,
@@ -281,67 +288,20 @@ class DoorFace extends StatelessWidget {
     }
     final palette = Palette.of(context);
     // The door you are in reads in ink, the others muted.
-    final ink = Color.lerp(palette.ink2, palette.ink, inside)!;
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: palette.hoverRaised.withValues(
-          alpha: palette.hoverRaised.a * ground,
-        ),
-        borderRadius: BorderRadius.circular(Radii.control(28)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Glyph(glyph, size: 14, color: ink),
-          Flexible(
-            child: WholeOrNone(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: _inDoor),
-                child: Text(
-                  kind.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    fontWeight: FontWeight.w500,
-                    height: 1,
-                    color: ink,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (waiting > 0)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: _inDoor),
-              child: CountPill(
-                waiting,
-                across: 16,
-                side: 4,
-                decoration: BoxDecoration(
-                  color: palette.accent,
-                  borderRadius: BorderRadius.circular(Radii.round),
-                ),
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  height: 1,
-                  color: palette.onAccent,
-                ),
-              ),
-            ),
-        ],
-      ),
+    return _IconDoor(
+      look: _IconDoorLook.desktop,
+      glyph: glyph,
+      ink: Color.lerp(palette.ink2, palette.ink, inside)!,
+      ground: ground,
+      waiting: waiting,
     );
   }
 }
 
 /// A door in the phone's doors row (page 21, `.door` and `.ic-d`): with
 /// [named], a pill with its name and how many wait on you, [waiting], in
-/// the accent, else its icon with that count at its corner; none while
-/// none does. Its ground rises by [ground].
+/// the accent, else its icon with that count at its corner ([_IconDoor]);
+/// none while none does. Its ground rises by [ground].
 class _PhoneDoor extends StatelessWidget {
   const _PhoneDoor({
     required this.label,
@@ -360,49 +320,16 @@ class _PhoneDoor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    // How many wait on you, on the accent, [across] high with its [ring],
-    // the page's where it sits on the icon's corner.
-    Widget count(double across, double fontSize, double side, {Color? ring}) =>
-        CountPill(
-          waiting,
-          across: across,
-          side: side,
-          decoration: BoxDecoration(
-            color: palette.accent,
-            borderRadius: BorderRadius.circular(across / 2),
-            border: ring == null ? null : Border.all(color: ring, width: 1.5),
-          ),
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w600,
-            height: 1,
-            color: palette.onAccent,
-          ),
-        );
     final color = palette.hoverRaised.withValues(
       alpha: palette.hoverRaised.a * ground,
     );
     if (!named) {
-      return Container(
-        width: 34,
-        height: 36,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(Radii.control(36)),
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Center(child: Glyph(glyph, size: 18, color: palette.ink2)),
-            if (waiting > 0)
-              // At the icon's top corner, its ring outside it.
-              Positioned(
-                top: 3 - 1.5,
-                right: 1 - 1.5,
-                child: count(15 + 3, 10, 4, ring: palette.page),
-              ),
-          ],
-        ),
+      return _IconDoor(
+        look: _IconDoorLook.phone,
+        glyph: glyph,
+        ink: palette.ink2,
+        ground: ground,
+        waiting: waiting,
       );
     }
     return Container(
@@ -427,7 +354,140 @@ class _PhoneDoor extends StatelessWidget {
               color: palette.ink2,
             ),
           ),
-          if (waiting > 0) count(18, 11.5, 5),
+          if (waiting > 0)
+            CountPill(
+              waiting,
+              across: 18,
+              side: 5,
+              decoration: BoxDecoration(
+                color: palette.accent,
+                borderRadius: BorderRadius.circular(Radii.round),
+              ),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                color: palette.onAccent,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The sizes of a door drawn as its icon ([_IconDoor]), the phone's
+/// (page 21's `.ic-d`) or the desktop's (design page 70's `.hdoor.i`).
+class _IconDoorLook {
+  const _IconDoorLook({
+    required this.width,
+    required this.height,
+    required this.glyph,
+    required this.badge,
+    required this.ring,
+    required this.top,
+    required this.right,
+  });
+
+  static const phone = _IconDoorLook(
+    width: 34,
+    height: 36,
+    glyph: 18,
+    badge: 15,
+    ring: 1.5,
+    top: 3,
+    right: 1,
+  );
+
+  /// The desktop's, as tall as the head's ⋯, its badge `.badge.sm`.
+  static const desktop = _IconDoorLook(
+    width: 28,
+    height: 28,
+    glyph: 14,
+    badge: 16,
+    ring: 2,
+    top: -3,
+    right: -6,
+  );
+
+  final double width;
+  final double height;
+  final double glyph;
+
+  /// How tall its badge stands, inside its ring.
+  final double badge;
+
+  /// How wide the ring in the page's colour around its badge is.
+  final double ring;
+
+  /// Where its badge stands inside the door's top and right edges, its
+  /// ring outside that.
+  final double top;
+  final double right;
+}
+
+/// A door drawn as its [glyph] in [ink], with how many of what it holds
+/// wait on you, [waiting], on a badge in the accent at its top right
+/// corner, ringed in the page's colour, none while none does: the door
+/// takes the same room with or without it, so nothing beside it moves as a
+/// count comes or goes (newchat/p1 A). The phone's and the desktop's alike,
+/// each at its [look]'s sizes. Its ground rises by [ground].
+class _IconDoor extends StatelessWidget {
+  const _IconDoor({
+    required this.look,
+    required this.glyph,
+    required this.ink,
+    required this.ground,
+    required this.waiting,
+  });
+
+  final _IconDoorLook look;
+  final GlyphData glyph;
+  final Color ink;
+  final double ground;
+  final int waiting;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final ring = look.ring;
+    return Container(
+      width: look.width,
+      height: look.height,
+      decoration: BoxDecoration(
+        color: palette.hoverRaised.withValues(
+          alpha: palette.hoverRaised.a * ground,
+        ),
+        borderRadius: BorderRadius.circular(Radii.control(look.height)),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Center(
+            child: Glyph(glyph, size: look.glyph, color: ink),
+          ),
+          if (waiting > 0)
+            // At the icon's top corner, its ring outside it.
+            Positioned(
+              top: look.top - ring,
+              right: look.right - ring,
+              child: CountPill(
+                waiting,
+                across: look.badge + 2 * ring,
+                side: 4,
+                decoration: BoxDecoration(
+                  color: palette.accent,
+                  borderRadius: BorderRadius.circular(Radii.round),
+                  border: Border.all(color: palette.page, width: ring),
+                ),
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  height: 1,
+                  color: palette.onAccent,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -437,9 +497,10 @@ class _PhoneDoor extends StatelessWidget {
 /// A chat's doors in a row of their own, under its head's first row
 /// (phone.md, *A chat's head, in two rows*): its team's faces, [team], at
 /// its start, and its [doors] at its end, [gap] at least after the faces
-/// and [doorsGap] between them, the [phone]'s or the desktop's, their words
-/// turning into icons where the faces leave them too little room, and
-/// gliding there and back ([NameAndDoors]), [sides] in from its ends. The
+/// and [doorsGap] between them, the [phone]'s or the desktop's, the
+/// phone's words turning into icons where the faces leave them too little
+/// room, and gliding there and back ([NameAndDoors]), [sides] in from its
+/// ends. The
 /// phone's head has it below the desktop's width; the desktop's where one
 /// line would cut the chat's name short (L188).
 class DoorsRow extends StatelessWidget {
@@ -463,8 +524,8 @@ class DoorsRow extends StatelessWidget {
   final double gap;
 
   /// Whether its doors glide between their words and icons, as the
-  /// phone's do as its team grows; the desktop's turn at once, as the
-  /// window's width moves them.
+  /// phone's do as its team grows; the desktop's are their icons at every
+  /// width (newchat/p1 A).
   final bool glides;
 
   /// Whether its doors are the phone's.
@@ -489,13 +550,14 @@ class DoorsRow extends StatelessWidget {
 }
 
 /// A header row's [name], and what follows it, then [doors] at its end,
-/// [gap] before the first and [doorsGap] between them (navigation.md, *One
-/// door per kind*): the doors with their names while [name] stands whole
-/// before the doors it keeps room for, each named with a count of two
-/// digits (on the desktop every kind, on the phone those the chat has;
-/// A156), else
-/// with their icons and counts alone, [name] taking the room the doors
-/// leave, cut short if it must be. So a count or a door that comes later
+/// [gap] before the first and [doorsGap] between them on the phone,
+/// [_desktopDoorsGap] on the desktop (navigation.md, *One
+/// door per kind*): the phone's doors with their names while [name] stands
+/// whole before the doors it keeps room for, each named with a count of two
+/// digits (those the chat has; A156), else with their icons and counts
+/// alone; the desktop's, their icons at every width, room kept for every
+/// kind (newchat/p1 A); [name] taking the room the doors leave, cut short
+/// if it must be. So a count or a door that comes later
 /// takes its place in the form the width chose, and the doors themselves
 /// stand at their own widths (A131). The [phone]'s doors or the
 /// desktop's; [onWidest] hears what they take at their narrowest, as
@@ -546,6 +608,7 @@ class _NameAndDoorsState extends State<NameAndDoors>
         : PanelKind.values;
     return _NameAndDoorsRow(
       gap: widget.gap,
+      apart: widget.phone ? doorsGap : _desktopDoorsGap,
       vsync: widget.glides ? this : null,
       duration: Motion.of(context).medium,
       onWidest: widget.onWidest,
@@ -566,6 +629,7 @@ class _NameAndDoorsState extends State<NameAndDoors>
 class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
   const _NameAndDoorsRow({
     required this.gap,
+    required this.apart,
     required this.vsync,
     required this.duration,
     required this.onWidest,
@@ -574,6 +638,10 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
   });
 
   final double gap;
+
+  /// How far apart its doors stand.
+  final double apart;
+
   final TickerProvider? vsync;
   final Duration duration;
   final ValueChanged<double>? onWidest;
@@ -584,6 +652,7 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => RenderNameAndDoors(
     gap,
+    apart: apart,
     vsync: vsync,
     duration: duration,
     onWidest: onWidest,
@@ -596,6 +665,7 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
     RenderNameAndDoors renderObject,
   ) => renderObject
     ..gap = gap
+    ..apart = apart
     ..vsync = vsync
     ..duration = duration
     ..onWidest = onWidest
@@ -617,6 +687,7 @@ class RenderNameAndDoors extends RenderBox
         RenderBoxContainerDefaultsMixin<RenderBox, _DoorSlot> {
   RenderNameAndDoors(
     this._gap, {
+    this._apart = doorsGap,
     TickerProvider? vsync,
     required this.duration,
     this.onWidest,
@@ -644,6 +715,15 @@ class RenderNameAndDoors extends RenderBox
   set gap(double gap) {
     if (gap == _gap) return;
     _gap = gap;
+    markNeedsLayout();
+  }
+
+  /// How far apart its doors stand.
+  double _apart;
+
+  set apart(double apart) {
+    if (apart == _apart) return;
+    _apart = apart;
     markNeedsLayout();
   }
 
@@ -740,8 +820,8 @@ class RenderNameAndDoors extends RenderBox
         boxes.isEmpty
         ? 0
         : boxes.fold<double>(
-            _gap - doorsGap,
-            (sum, box) => sum + doorsGap + width(box),
+            _gap - _apart,
+            (sum, box) => sum + _apart + width(box),
           );
     // A door at its widest, as its face lays out under its Offstage.
     RenderBox faceOf(RenderBox door) => (door as RenderProxyBox).child!;
@@ -789,9 +869,9 @@ class RenderNameAndDoors extends RenderBox
       0,
       (size.height - name.size.height) / 2,
     );
-    var x = size.width - doorsWidth + _gap - doorsGap;
+    var x = size.width - doorsWidth + _gap - _apart;
     for (final door in doors) {
-      x += doorsGap;
+      x += _apart;
       (door.parentData! as _DoorSlot).offset = Offset(
         x,
         (size.height - door.size.height) / 2,

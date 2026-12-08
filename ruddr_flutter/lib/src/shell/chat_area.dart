@@ -633,8 +633,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
       border: PixelBorder.of(context, bottom: BorderSide(color: palette.line)),
     );
     // The doors, then the team, end the row (navigation.md, One door per
-    // kind), the doors' names folding away before the chat's name is cut
-    // short.
+    // kind), each its icon at every width (newchat/p1 A).
     Widget oneLine() => Container(
       height: _ChatView.header,
       padding: const EdgeInsets.symmetric(horizontal: 20),

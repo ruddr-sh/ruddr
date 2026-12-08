@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
@@ -64,14 +65,11 @@ void main() {
 
       testWidgets(
         'when Design pages shows, '
-        'then its header has Pages, counting the decisions page, whose P9 waits on you, and not Where things stand, whose notes wait on its agent.',
+        'then its header has its Pages door, named in its tip, counting the decisions page, whose P9 waits on you, and not Where things stand, whose notes wait on its agent (newchat/p1 A).',
         (tester) async {
           await startWithPage(tester, backend, web);
 
-          expect(
-            find.descendant(of: pagesButton, matching: find.text('Pages')),
-            findsOneWidget,
-          );
+          expect(doorTipOf(PanelKind.pages, 'Pages'), findsOneWidget);
           expect(
             find.descendant(of: pagesButton, matching: find.text('1')),
             findsOneWidget,

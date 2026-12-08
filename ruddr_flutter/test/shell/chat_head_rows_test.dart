@@ -22,9 +22,9 @@ import 'window_bar_test.dart' show headerRowOf, panelHeadOf;
 // head, in two rows*; L188). It goes back to one line once the name fits
 // there with a little room to spare. Conflict resolution v2 has a team of
 // eight and its three doors; on one line, its name needs the room every
-// kind of door leaves at its widest count, the Code door's too, which it
-// hasn't (A131; A156's answer A: 65 more), which a window 1167 wide gives
-// it.
+// kind of door leaves, the Code door's too, which it hasn't (A131; A156's
+// answer A), each its icon at every width (newchat/p1 A), which a window
+// 1066 wide gives it.
 
 /// Starts the desktop app in a window [width] wide on [backend], and opens
 /// Conflict resolution v2.
@@ -168,13 +168,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Conflict resolution v2's head in two rows in a window 1153 wide, just short of one line's room, "
-    'when the window widens to 1169, past the room by less than its margin, '
+    "Given Conflict resolution v2's head in two rows in a window 1052 wide, just short of one line's room, "
+    'when the window widens to 1068, past the room by less than its margin, '
     'then the head keeps its two rows.',
     (tester) async {
-      await openInWindow(tester, teamOfEight(), width: 1153);
+      await openInWindow(tester, teamOfEight(), width: 1052);
 
-      resizeWindow(tester, 1169);
+      resizeWindow(tester, 1068);
       await tester.pump();
       await tester.pump();
 
@@ -183,11 +183,11 @@ void main() {
   );
 
   testWidgets(
-    'Given Conflict resolution v2 with a team of eight and three doors, in a window 1169 wide, '
+    'Given Conflict resolution v2 with a team of eight and three doors, in a window 1068 wide, '
     'when it opens, '
     'then its head keeps one line, and its whole name reads.',
     (tester) async {
-      await openInWindow(tester, teamOfEight(), width: 1169);
+      await openInWindow(tester, teamOfEight(), width: 1068);
 
       expect(
         (
@@ -216,7 +216,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Conflict resolution v2 with a team of eight and three doors, its decision settled, in a window 1060 wide, the decisions read, '
+    'Given Conflict resolution v2 with a team of eight and three doors, its decision settled, in a window 1057 wide, just short of one line\'s room, the decisions read, '
     'when it opens and its decision then comes to wait on you, '
     'then every frame draws its head in two rows, as its width alone says, its Decisions door counting the decision in the end.',
     (tester) async {
@@ -224,7 +224,7 @@ void main() {
         ..decisions = [
           PhoneHead.restart.copyWith(state: DecisionState.settled),
         ];
-      resizeWindow(tester, 1060);
+      resizeWindow(tester, 1057);
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await readDecisions(tester);
 
@@ -255,10 +255,10 @@ void main() {
         ];
 
       testWidgets(
-        'when it opens in a window 1215 wide, where one line leaves it more than its first 26 characters but not all 46, '
+        'when it opens in a window 1150 wide, where one line leaves it more than its first 26 characters but not all 46, '
         'then its head keeps one line, its name cut short.',
         (tester) async {
-          await openInWindow(tester, renamed(), width: 1215);
+          await openInWindow(tester, renamed(), width: 1150);
 
           expect(
             (two: twoRows(), cut: headName(tester, name).didExceedMaxLines),

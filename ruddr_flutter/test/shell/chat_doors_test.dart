@@ -12,6 +12,8 @@ import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart' show desktopWithCodeRoom;
@@ -27,8 +29,9 @@ import '../support/system.dart';
 // one, each counting what waits on you, a door opening its list in the side
 // panel, whose head names what it holds, with no tabs; coming from the
 // other door, back to where you were in it unless that ended; the door you
-// are in, back to its list; and, where the header is narrow, the doors'
-// names folding away.
+// are in, back to its list; and each door its icon at every width, its name
+// in its tip and its count a badge on its corner, as on the phone
+// (newchat/p1 A; design page 70, section 2).
 
 /// [finder]'s widgets in the chat's decisions, in the side panel.
 Finder inDecisions(Finder finder) =>
@@ -38,6 +41,31 @@ Finder inDecisions(Finder finder) =>
 /// folded away.
 Finder drawnInDoor(PanelKind kind, String text) =>
     find.descendant(of: doorTo(kind), matching: find.text(text)).hitTestable();
+
+/// Where the chat's door to [kind] draws its icon, and its count.
+Rect iconOf(WidgetTester tester, PanelKind kind) => tester.getRect(
+  find.descendant(of: doorTo(kind), matching: find.byType(Glyph)),
+);
+Rect countOf(WidgetTester tester, PanelKind kind) => tester.getRect(
+  find.descendant(of: doorTo(kind), matching: find.byType(CountPill)),
+);
+
+/// Brings decision [id] back to wait on you, as [backend]'s Design pages'
+/// decisions were before it settled, and waits out what that moves.
+Future<void> comeBack(
+  WidgetTester tester,
+  FakeBackend backend,
+  DecisionId id,
+) async {
+  backend.decisions = [
+    for (final decision in backend.decisions)
+      decision.id == id
+          ? DecisionsPage.decisions.firstWhere((each) => each.id == id)
+          : decision,
+  ];
+  await deliver(tester);
+  await settle(tester);
+}
 
 /// The door to [kind] as a screen reader finds it.
 SemanticsNode doorRead(WidgetTester tester, PanelKind kind) =>
@@ -93,7 +121,6 @@ void main() {
       ) async {
         await startWithPage(tester, backend, FakePageWeb());
 
-        expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsOneWidget);
         expect(drawnInDoor(PanelKind.decisions, '2'), findsOneWidget);
         expect(
           tester.getRect(doorTo(PanelKind.pages)).right,
@@ -418,7 +445,66 @@ void main() {
               ),
             )
             .map((text) => text.data),
-        ['Decisions'],
+        isEmpty,
+      );
+    },
+  );
+
+  group(
+    'Given Design pages with P8 settled and no page asking anything, its Decisions counting none,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = HerdrPages.backend()
+          ..decisions = [
+            for (final decision in DecisionsPage.decisions)
+              decision.id == DecisionsPage.p8.id
+                  ? decision.copyWith(state: DecisionState.settled)
+                  : decision,
+          ];
+      });
+
+      testWidgets(
+        'when P8 comes back to wait on you, '
+        'then its Decisions takes the room it took without its count (newchat/p1 A).',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          final before = tester.getRect(doorTo(PanelKind.decisions));
+
+          await comeBack(tester, backend, DecisionsPage.p8.id);
+
+          expect(tester.getRect(doorTo(PanelKind.decisions)), before);
+        },
+      );
+
+      testWidgets(
+        'when P8 comes back to wait on you, '
+        'then its Pages, beside its Decisions, stands where it stood (newchat/p1 A).',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          final before = tester.getRect(doorTo(PanelKind.pages));
+
+          await comeBack(tester, backend, DecisionsPage.p8.id);
+
+          expect(tester.getRect(doorTo(PanelKind.pages)), before);
+        },
+      );
+
+      testWidgets(
+        'when P8 comes back to wait on you, '
+        "then its Decisions' count stands over its icon's top right corner, as on the phone (newchat/p1 A).",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+
+          await comeBack(tester, backend, DecisionsPage.p8.id);
+
+          final icon = iconOf(tester, PanelKind.decisions);
+          final count = countOf(tester, PanelKind.decisions);
+          expect(count.contains(icon.topRight), isTrue);
+          expect(count.center.dx, greaterThan(icon.center.dx));
+          expect(count.center.dy, lessThan(icon.center.dy));
+        },
       );
     },
   );
@@ -499,34 +585,54 @@ void main() {
           ];
       });
 
-      testWidgets('when it shows, the panel closed, '
-          'then its doors show their names.', (tester) async {
-        await startWithPage(tester, backend, FakePageWeb());
+      testWidgets(
+        'when it shows 1280 wide, the panel closed, '
+        'then its doors are their icons, named in their tips and not in words (newchat/p1 A).',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
 
-        expect(drawnInDoor(PanelKind.pages, 'Pages'), findsOneWidget);
-        expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsOneWidget);
-      });
+          expect(drawnInDoor(PanelKind.pages, 'Pages'), findsNothing);
+          expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsNothing);
+          expect(doorTipOf(PanelKind.pages, 'Pages'), findsOneWidget);
+          expect(doorTipOf(PanelKind.decisions, 'Decisions'), findsOneWidget);
+        },
+      );
 
       testWidgets(
-        'when P8 opens in the panel beside it, '
-        'then its doors keep their icons and counts, their names folded away.',
+        'when it shows 1600 wide, the panel closed, '
+        'then its doors are their icons, named in their tips and not in words (newchat/p1 A).',
         (tester) async {
           await startWithPage(
             tester,
             backend,
             FakePageWeb(),
-            size: desktopWithCodeRoom,
+            size: const Size(1600, 900),
           );
-
-          openDecision(tester, DecisionsPage.p8.id);
-          await letPageSettle(tester);
 
           expect(drawnInDoor(PanelKind.pages, 'Pages'), findsNothing);
           expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsNothing);
-          expect(drawnInDoor(PanelKind.pages, '1'), findsOneWidget);
-          expect(drawnInDoor(PanelKind.decisions, '2'), findsOneWidget);
+          expect(doorTipOf(PanelKind.pages, 'Pages'), findsOneWidget);
+          expect(doorTipOf(PanelKind.decisions, 'Decisions'), findsOneWidget);
         },
       );
+
+      testWidgets('when P8 opens in the panel beside it, '
+          'then its doors keep their icons and counts.', (tester) async {
+        await startWithPage(
+          tester,
+          backend,
+          FakePageWeb(),
+          size: desktopWithCodeRoom,
+        );
+
+        openDecision(tester, DecisionsPage.p8.id);
+        await letPageSettle(tester);
+
+        expect(drawnInDoor(PanelKind.pages, 'Pages'), findsNothing);
+        expect(drawnInDoor(PanelKind.decisions, 'Decisions'), findsNothing);
+        expect(drawnInDoor(PanelKind.pages, '1'), findsOneWidget);
+        expect(drawnInDoor(PanelKind.decisions, '2'), findsOneWidget);
+      });
     },
   );
 

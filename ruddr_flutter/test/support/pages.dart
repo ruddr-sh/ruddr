@@ -24,6 +24,7 @@ import 'package:ruddr_flutter/src/shell/search_engine.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -969,6 +970,15 @@ Finder get pagesButton => doorTo(PanelKind.pages);
 /// The chat's door to [kind], in its header or the phone's app bar.
 Finder doorTo(PanelKind kind) => find.byWidgetPredicate(
   (widget) => widget is ChatDoor && widget.kind == kind,
+);
+
+/// The tip of the chat's door to [kind], naming it [name], as the desktop's
+/// head names a door it draws as its icon alone (newchat/p1 A).
+Finder doorTipOf(PanelKind kind, String name) => find.descendant(
+  of: doorTo(kind),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Tip && widget.tip == name,
+  ),
 );
 
 /// [name] in the side panel, as its head names what it holds, Pages or
