@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.230.0
+<!-- at 9d41a984 -->
+
+- feat: Reads each Claude and Grok login's status at start and once a day, each subscription's with its own token or login file, so a login that's out opens "Log Claude in" before any agent meets it, and one that runs out within three days opens "Log Claude in before Jan 5" under Not blocking. <!-- 20261207212254-S371.md -->
+- fix: Gives a Claude subscription on its own token a login check of its own, "Log Claude in on Second", in the chat on it, where it shared Main's, and a turn on Main settled it. <!-- 20261207212254-S371.md -->
+- fix: Brings an agent whose login stopped it, while that login still works, back by itself on its session, model and effort, with no check, where it waited at its login prompt until you logged in. <!-- 20261207212254-S371.md -->
+
 ## 0.229.5
 <!-- at ba986bf2 -->
 
