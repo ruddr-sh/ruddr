@@ -33,6 +33,7 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'head_level.dart';
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
@@ -465,6 +466,9 @@ class WindowBody extends HookConsumerWidget {
     final overhang = useValueNotifier(0.0);
     final wholeWidth = useValueNotifier(0.0);
     final dockedWidth = useValueNotifier(0.0);
+    // The chat's head and the panel's end on one line, in two rows too
+    // (A249).
+    final level = useMemoized(HeadLevel.new);
     // Reopen opens in before the window's buttons once another build is
     // installed, as what ends the header rows glides aside.
     final renewed = ref.watch(newBuildProvider);
@@ -484,7 +488,8 @@ class WindowBody extends HookConsumerWidget {
       clipBehavior: panelShows || held || shownPreview != null
           ? Clip.hardEdge
           : Clip.none,
-      child: CustomMultiChildLayout(
+      child: HeadLevelLayout(
+        level: level,
         delegate: _BodyLayout(
           open: open,
           expanded: expanded,
@@ -498,6 +503,7 @@ class WindowBody extends HookConsumerWidget {
           overhang: overhang,
           wholeWidth: wholeWidth,
           dockedWidth: dockedWidth,
+          level: level,
         ),
         children: [
           LayoutId(
@@ -633,7 +639,8 @@ class WindowBody extends HookConsumerWidget {
         ],
       ),
     );
-    if (frame == null) return body;
+    final leveled = HeadLevelScope(level: level, child: body);
+    if (frame == null) return leveled;
     return WindowCorner(
       open: open,
       beside: beside,
@@ -641,7 +648,7 @@ class WindowBody extends HookConsumerWidget {
       overhang: overhang,
       reopen: reopen,
       reopenWidth: reopenWidth,
-      child: body,
+      child: leveled,
     );
   }
 }
@@ -717,6 +724,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     required this.overhang,
     required this.wholeWidth,
     required this.dockedWidth,
+    required this.level,
   }) : super(relayout: Listenable.merge([open, expanded, rail, panel]));
 
   final Animation<double> open;
@@ -744,6 +752,10 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   /// or in the chat's place, as wide as the chat.
   final ValueNotifier<double> dockedWidth;
 
+  /// Where the chat's head and the panel's end, which the panel's takes
+  /// from the chat's as the chat lays out (A249).
+  final HeadLevel level;
+
   @override
   void performLayout(Size size) {
     // Read as the panel lays out, below.
@@ -762,6 +774,12 @@ class _BodyLayout extends MultiChildLayoutDelegate {
         width: math.max(0, chat - taken),
         height: size.height,
       ),
+    );
+    // The panel's head, docked beside the chat, as tall as the chat's head
+    // has just laid out, back to a header's height as it grows over the
+    // whole body.
+    level.levelPanels(
+      docked: beside ? 1 - (heldWhole ? 1 : expanded.value) : 0,
     );
     positionChild(_Part.rail, Offset.zero);
     positionChild(_Part.chat, Offset(rail, 0));
@@ -843,7 +861,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.ratio != ratio ||
       oldDelegate.overhang != overhang ||
       oldDelegate.wholeWidth != wholeWidth ||
-      oldDelegate.dockedWidth != dockedWidth;
+      oldDelegate.dockedWidth != dockedWidth ||
+      oldDelegate.level != level;
 }
 
 /// What warms as the pointer rests on a chat's row (chat/p1, B; A65), over
@@ -987,6 +1006,9 @@ class _WarmPlace extends HookConsumerWidget {
     final wholeWidth = useValueNotifier(0.0);
     final dockedWidth = useValueNotifier(0.0);
     final overhang = useValueNotifier(0.0);
+    // Its chat's head and its panel's end on one line, as the body's do
+    // (A249).
+    final heads = useMemoized(HeadLevel.new);
     if (chat == null) return const SizedBox.shrink();
     final shown = this.shown ?? kAlwaysCompleteAnimation;
     final docked = panel != null && !panel.expanded;
@@ -1009,10 +1031,11 @@ class _WarmPlace extends HookConsumerWidget {
         child: view,
       );
     }
-    return Offstage(
+    final place = Offstage(
       offstage: this.shown == null,
       child: ExcludeSemantics(
-        child: CustomMultiChildLayout(
+        child: HeadLevelLayout(
+          level: heads,
           delegate: _WarmLayout(
             rail: rail,
             panel: this.panel,
@@ -1024,6 +1047,7 @@ class _WarmPlace extends HookConsumerWidget {
             yours: yours,
             wholeWidth: wholeWidth,
             dockedWidth: dockedWidth,
+            level: heads,
           ),
           children: [
             LayoutId(
@@ -1071,6 +1095,7 @@ class _WarmPlace extends HookConsumerWidget {
         ),
       ),
     );
+    return HeadLevelScope(level: heads, child: place);
   }
 }
 
@@ -1096,6 +1121,7 @@ class _WarmLayout extends MultiChildLayoutDelegate {
     required this.yours,
     required this.wholeWidth,
     required this.dockedWidth,
+    required this.level,
   }) : super(relayout: Listenable.merge([rail, panel, shown]));
 
   final Animation<double> rail;
@@ -1108,6 +1134,9 @@ class _WarmLayout extends MultiChildLayoutDelegate {
   final bool yours;
   final ValueNotifier<double> wholeWidth;
   final ValueNotifier<double> dockedWidth;
+
+  /// Where its view's head and its panel's end, as the body's do (A249).
+  final HeadLevel level;
 
   @override
   void performLayout(Size size) {
@@ -1134,6 +1163,8 @@ class _WarmLayout extends MultiChildLayoutDelegate {
         height: size.height,
       ),
     );
+    // Its panel's head, docked beside it, as tall as its head.
+    level.levelPanels(docked: beside && docked ? 1 : 0);
     positionChild(_WarmPart.chat, Offset(rail, 0));
     if (!hasChild(_WarmPart.panel)) return;
     final at = expanded
@@ -1167,7 +1198,8 @@ class _WarmLayout extends MultiChildLayoutDelegate {
       oldDelegate.shown != shown ||
       oldDelegate.yours != yours ||
       oldDelegate.wholeWidth != wholeWidth ||
-      oldDelegate.dockedWidth != dockedWidth;
+      oldDelegate.dockedWidth != dockedWidth ||
+      oldDelegate.level != level;
 }
 
 /// How wide the side panel is at rest, as the window's body lays out,
@@ -2127,147 +2159,165 @@ class _PanelHead extends ConsumerWidget {
       ThreadFocus(panel: true) => null,
       _ => shown.threadsShown,
     };
+    final decoration = BoxDecoration(
+      color: palette.surface,
+      border: PixelBorder.of(context, bottom: BorderSide(color: palette.line)),
+    );
+    // As tall as the chat's head beside it, in two rows too, its row in the
+    // first, level with the chat's name (A249).
     return WindowDrag(
-      child: Container(
-        height: WindowBody.panelHead,
-        decoration: BoxDecoration(
-          color: palette.surface,
-          border: PixelBorder.of(
-            context,
-            bottom: BorderSide(color: palette.line),
-          ),
-        ),
-        child: PanelRowEnd(
-          // The page's or a site's head and the row naming what the panel
-          // holds cross-fade as one gives way to the other, as what they
-          // head does (`_PagesShows`).
-          child: AnimatedSwitcher(
-            duration: motion.medium,
-            switchInCurve: Motion.curve,
-            switchOutCurve: Motion.reverseCurve,
-            layoutBuilder: (current, previous) =>
-                Stack(fit: StackFit.expand, children: [...previous, ?current]),
-            child: Padding(
-              key: ValueKey(live),
-              padding: EdgeInsets.fromLTRB(live ? 6 : 10, 0, 8, 0),
-              child: live
-                  ? LiveHead(
-                      chat: alone
-                          ? shown.newPageOf
-                          : sitesChatOf(
-                              shown,
-                              owner,
-                              pageChat: page == null
-                                  ? null
-                                  : ref.watch(agentPageProvider(page))?.chat,
-                            ),
-                      page: page,
-                      siteShows: shown.webShown != null,
-                      owner: owner,
-                      expanded: shown.expanded,
-                      alone: alone,
-                      // Alone, Expand or Collapse moves the panel with the
-                      // field still open, which a click anywhere else
-                      // closes, giving the panel back.
-                      trailing: alone
-                          ? [
-                              TapRegion(
-                                groupId: newPageGroup,
-                                child: ends.first,
-                              ),
-                              ends.last,
-                            ]
-                          : ends,
-                    )
-                  : CutRow(
-                      spacing: 8,
-                      children: [
-                        AnimatedSwitcher(
-                          duration: motion.medium,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          layoutBuilder: (current, previous) => Stack(
-                            alignment: AlignmentDirectional.centerStart,
-                            children: [...previous, ?current],
-                          ),
-                          child: Text(
-                            kind.label,
-                            key: ValueKey(kind),
-                            maxLines: 1,
-                            softWrap: false,
-                            style: TextStyle(
-                              fontSize: FontSizes.m,
-                              fontWeight: FontWeight.w600,
-                              color: palette.ink,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            from,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: TextStyle(fontSize: 12, color: palette.ink3),
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            // + and the style button, while the chat's pages
-                            // show (design page 15; live.md, *A new page*), and
-                            // + while its threads' list does (navigation.md,
-                            // *Doors, menus and keys*, rule 3), coming and going
-                            // with them, their room opening and closing as they
-                            // do.
-                            GlideSize(
-                              alignment: Alignment.centerRight,
-                              child: AnimatedSwitcher(
-                                duration: motion.medium,
-                                switchInCurve: Motion.curve,
-                                switchOutCurve: Motion.reverseCurve,
-                                layoutBuilder: (current, previous) => Stack(
-                                  alignment: Alignment.centerRight,
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    for (final leaving in previous)
-                                      Positioned(right: 0, child: leaving),
-                                    ?current,
-                                  ],
+      child: PanelHeadBox(
+        owner: owner,
+        child: Container(
+          alignment: AlignmentDirectional.topStart,
+          decoration: decoration,
+          child: SizedBox(
+            width: double.infinity,
+            height: WindowBody.panelHead - decoration.padding.vertical,
+            child: PanelRowEnd(
+              // The page's or a site's head and the row naming what the panel
+              // holds cross-fade as one gives way to the other, as what they
+              // head does (`_PagesShows`).
+              child: AnimatedSwitcher(
+                duration: motion.medium,
+                switchInCurve: Motion.curve,
+                switchOutCurve: Motion.reverseCurve,
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previous, ?current],
+                ),
+                child: Padding(
+                  key: ValueKey(live),
+                  padding: EdgeInsets.fromLTRB(live ? 6 : 10, 0, 8, 0),
+                  child: live
+                      ? LiveHead(
+                          chat: alone
+                              ? shown.newPageOf
+                              : sitesChatOf(
+                                  shown,
+                                  owner,
+                                  pageChat: page == null
+                                      ? null
+                                      : ref
+                                            .watch(agentPageProvider(page))
+                                            ?.chat,
                                 ),
-                                child: switch ((
-                                  shown.pagesShown,
-                                  threadsListed,
-                                )) {
-                                  (final chat?, _) => Padding(
-                                    key: const ValueKey(PanelKind.pages),
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      spacing: 8,
+                          page: page,
+                          siteShows: shown.webShown != null,
+                          owner: owner,
+                          expanded: shown.expanded,
+                          alone: alone,
+                          // Alone, Expand or Collapse moves the panel with the
+                          // field still open, which a click anywhere else
+                          // closes, giving the panel back.
+                          trailing: alone
+                              ? [
+                                  TapRegion(
+                                    groupId: newPageGroup,
+                                    child: ends.first,
+                                  ),
+                                  ends.last,
+                                ]
+                              : ends,
+                        )
+                      : CutRow(
+                          spacing: 8,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: motion.medium,
+                              switchInCurve: Motion.curve,
+                              switchOutCurve: Motion.reverseCurve,
+                              layoutBuilder: (current, previous) => Stack(
+                                alignment: AlignmentDirectional.centerStart,
+                                children: [...previous, ?current],
+                              ),
+                              child: Text(
+                                kind.label,
+                                key: ValueKey(kind),
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(
+                                  fontSize: FontSizes.m,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.ink,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                from,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: palette.ink3,
+                                ),
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // + and the style button, while the chat's pages
+                                // show (design page 15; live.md, *A new page*), and
+                                // + while its threads' list does (navigation.md,
+                                // *Doors, menus and keys*, rule 3), coming and going
+                                // with them, their room opening and closing as they
+                                // do.
+                                GlideSize(
+                                  alignment: Alignment.centerRight,
+                                  child: AnimatedSwitcher(
+                                    duration: motion.medium,
+                                    switchInCurve: Motion.curve,
+                                    switchOutCurve: Motion.reverseCurve,
+                                    layoutBuilder: (current, previous) => Stack(
+                                      alignment: Alignment.centerRight,
+                                      clipBehavior: Clip.none,
                                       children: [
-                                        NewPageButton(chat: chat),
-                                        const PagesStyleButton(),
+                                        for (final leaving in previous)
+                                          Positioned(right: 0, child: leaving),
+                                        ?current,
                                       ],
                                     ),
+                                    child: switch ((
+                                      shown.pagesShown,
+                                      threadsListed,
+                                    )) {
+                                      (final chat?, _) => Padding(
+                                        key: const ValueKey(PanelKind.pages),
+                                        padding: const EdgeInsets.only(
+                                          right: 8,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          spacing: 8,
+                                          children: [
+                                            NewPageButton(chat: chat),
+                                            const PagesStyleButton(),
+                                          ],
+                                        ),
+                                      ),
+                                      (_, final chat?) => Padding(
+                                        key: const ValueKey(PanelKind.threads),
+                                        padding: const EdgeInsets.only(
+                                          right: 8,
+                                        ),
+                                        child: NewThreadButton(chat: chat),
+                                      ),
+                                      _ => const SizedBox.shrink(
+                                        key: ValueKey(false),
+                                      ),
+                                    },
                                   ),
-                                  (_, final chat?) => Padding(
-                                    key: const ValueKey(PanelKind.threads),
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: NewThreadButton(chat: chat),
-                                  ),
-                                  _ => const SizedBox.shrink(
-                                    key: ValueKey(false),
-                                  ),
-                                },
-                              ),
+                                ),
+                                ends.first,
+                              ],
                             ),
-                            ends.first,
+                            ends.last,
                           ],
                         ),
-                        ends.last,
-                      ],
-                    ),
+                ),
+              ),
             ),
           ),
         ),

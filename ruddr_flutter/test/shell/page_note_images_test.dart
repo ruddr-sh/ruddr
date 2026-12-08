@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/margin.dart' show YourNote;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PageNoteShows;
+import 'package:ruddr_flutter/src/shell/page_card.dart' show PageLineView;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageNoteClick;
 
 import '../support/app.dart';
@@ -160,6 +161,52 @@ Future<void> showN4(WidgetTester tester, FakeBackend backend) async {
 
 /// The Edit beside n5's words, [n5Words].
 Finder get n5Edit => actionOf(wordsIn(n5Words), 'Edit');
+
+/// The same screenshot in the dark theme, n1's second image.
+final darkScreen = searchScreen(dark: true);
+
+/// The id the server keeps [darkScreen] by, with Design pages' images.
+const darkScreenId = '20261106T131400.000Z-search-dark.png';
+
+/// Your note on the rule, n1, carrying [screen] and [darkScreen], their
+/// markers after its words.
+final noteWithScreens = PageEntry(
+  kind: PageEntryKind.note,
+  at: PagesPage.note.at,
+  id: 'n1',
+  note: 'n1',
+  words: 'Like these: [image 1] [image 2]',
+  images: const [screenId, darkScreenId],
+  version: 1,
+  path: PagesPage.rulePath,
+  text: PagesPage.ruleText,
+  address: '#d-card',
+);
+
+/// The page's line in Design pages for [entry], yours on the rule.
+PageLine lineOf(PageEntry entry) => PageLine(
+  id: 'page:1:${entry.id}:0',
+  at: entry.at,
+  page: PagesPage.id,
+  entry: entry,
+);
+
+/// The decisions page as you saw v1, its card in Design pages with [line]
+/// after it, the server keeping [screen] and [darkScreen] with Design
+/// pages' images.
+FakeBackend withLine(PageLine line) => PagesPage.backend(
+  row: PagesPage.page.copyWith(seenVersion: 1),
+  view: PagesPage.v1,
+  lines: [line],
+  images: {
+    (PagesPage.chat.id, screenId): screen,
+    (PagesPage.chat.id, darkScreenId): darkScreen,
+  },
+);
+
+/// The chat's line for your words on the page, which [line] says.
+Finder lineSaying(String line) =>
+    find.ancestor(of: find.text(line), matching: find.byType(PageLineView));
 
 void main() {
   group(
@@ -739,6 +786,85 @@ void main() {
           ]);
         },
       );
+    },
+  );
+  group(
+    "Given your note on the rule carrying the screenshot and its dark twin, its line in Design pages after the page's card,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = withLine(lineOf(noteWithScreens)));
+
+      testWidgets('when Design pages opens, '
+          'then its line shows both screenshots, under its words.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await settle(tester);
+
+        final line = lineSaying('Your note on Decisions page');
+        final words = tester
+            .getBottomLeft(find.text('Your note on Decisions page'))
+            .dy;
+        expect(
+          (
+            screen:
+                tester.getTopLeft(imageOf(screen, within: line)).dy >= words,
+            dark:
+                tester.getTopLeft(imageOf(darkScreen, within: line)).dy >=
+                words,
+          ),
+          (screen: true, dark: true),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given your write in n1 carrying the screenshot alone, its line in Design pages after the page's card,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = withLine(
+          lineOf(
+            PageEntry(
+              kind: PageEntryKind.write,
+              at: PagesPage.addIt.at,
+              id: 'n3',
+              note: 'n1',
+              words: '[image 1]',
+              images: const [screenId],
+            ),
+          ),
+        ),
+      );
+
+      testWidgets('when Design pages opens, '
+          'then its line shows the screenshot, under its words.', (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await settle(tester);
+
+        final words = tester
+            .getBottomLeft(find.text('You wrote in a note on Decisions page'))
+            .dy;
+        expect(
+          tester
+                  .getTopLeft(
+                    imageOf(
+                      screen,
+                      within: lineSaying(
+                        'You wrote in a note on Decisions page',
+                      ),
+                    ),
+                  )
+                  .dy >=
+              words,
+          isTrue,
+        );
+      });
     },
   );
 }

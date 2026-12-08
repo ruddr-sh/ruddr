@@ -14,7 +14,8 @@ import '../shell/opens_where_left_test.dart'
         reopenAndWatch,
         repliesOf,
         scrollUpTo,
-        topOf;
+        topOf,
+        turnsOf;
 import '../shell/warm_chat_test.dart' show rowOf;
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -117,6 +118,56 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    'Given Release notes on the phone, twenty of your questions and their replies read ten items to a page, '
+    'and left scrolled up to "Question 3:" for four other chats, while six questions more were answered, its turn moving on past all it held,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [
+            ChatState.search,
+            releaseNotes,
+            ChatState.retryFix,
+            ChatState.designPages,
+            ChatState.observacoes,
+          ],
+          threads: {releaseNotes.id: turnsOf(20)},
+          pageSize: 10,
+        ),
+      );
+
+      testWidgets('when it is tapped again, '
+          'then "Question 3:" stands where it stood.', (tester) async {
+        await startOnHome(tester, backend);
+        await openFromHome(tester, rowOf(releaseNotes.id));
+        await scrollUpTo(tester, releaseNotes, 'Question 3:');
+        final stood = topOf(tester, releaseNotes, 'Question 3:');
+        await backHome(tester);
+        for (final other in [
+          ChatState.search,
+          ChatState.retryFix,
+          ChatState.designPages,
+          ChatState.observacoes,
+        ]) {
+          await openFromHome(tester, rowOf(other.id));
+          await backHome(tester);
+        }
+        backend.write(releaseNotes.id, turnsOf(6, from: 21));
+        backend.turnMoves(releaseNotes.id);
+        await deliver(tester);
+
+        await openFromHome(tester, rowOf(releaseNotes.id));
+
+        expect(
+          (topOf(tester, releaseNotes, 'Question 3:') - stood).abs() < 1,
+          isTrue,
+        );
+      });
     },
   );
 

@@ -750,7 +750,10 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         Fold(
           child: _unfolded
               ? Padding(
-                  padding: const EdgeInsets.only(left: 22, top: 4),
+                  padding: const EdgeInsets.only(
+                    left: InfoLineRow.lead,
+                    top: 4,
+                  ),
                   child: DefaultTextStyle.merge(
                     style: TextStyle(
                       fontSize: FontSizes.s,
@@ -1334,6 +1337,10 @@ class InfoLineRow extends StatelessWidget {
   /// How tall a line is, as a multiple of its font's size.
   static const height = 1.35;
 
+  /// How far in a line's words start past its icon, or its face: the 14 px
+  /// lead and the 8 after it. What a line opens under it starts there.
+  static const lead = 22.0;
+
   final GlyphData? glyph;
 
   /// Who a message came from, 14 px, after the icon if it has one.
@@ -1384,7 +1391,7 @@ class InfoLineRow extends StatelessWidget {
     final glyph = this.glyph;
     final face = this.face;
     // Each 14 px lead and the 8 px after it.
-    final lead = [glyph, face].nonNulls.length * 22.0;
+    final lead = [glyph, face].nonNulls.length * InfoLineRow.lead;
     return DefaultTextStyle.merge(
       style: TextStyle(
         fontSize: FontSizes.s,

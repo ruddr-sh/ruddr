@@ -6,10 +6,19 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import '../shell/page_docked_test.dart' show n4Row;
 import '../shell/page_margin_test.dart' show webWith;
 import '../shell/page_one_margin_test.dart' show marginBackend;
-import '../shell/page_note_images_test.dart' show yourWords;
+import '../shell/page_note_images_test.dart'
+    show
+        darkScreen,
+        lineOf,
+        lineSaying,
+        noteWithScreens,
+        screen,
+        withLine,
+        yourWords;
 import '../shell/page_pane_test.dart' show threadOn;
 import '../support/app.dart';
 import '../support/images.dart';
+import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
@@ -119,6 +128,39 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given your note on the rule carrying the screenshot and its dark twin, its line in Design pages after the page's card, on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = withLine(lineOf(noteWithScreens)));
+
+      testWidgets('when Design pages opens, '
+          'then its line shows both screenshots, under its words.', (
+        tester,
+      ) async {
+        await startPhoneWithPage(tester, backend, FakePageWeb());
+        await showChat(tester, PagesPage.chat.id);
+        await settle(tester);
+
+        final line = lineSaying('Your note on Decisions page');
+        final words = tester
+            .getBottomLeft(find.text('Your note on Decisions page'))
+            .dy;
+        expect(
+          (
+            screen:
+                tester.getTopLeft(imageOf(screen, within: line)).dy >= words,
+            dark:
+                tester.getTopLeft(imageOf(darkScreen, within: line)).dy >=
+                words,
+          ),
+          (screen: true, dark: true),
+        );
+      });
     },
   );
 }

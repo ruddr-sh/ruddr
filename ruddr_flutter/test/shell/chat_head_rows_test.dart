@@ -1,9 +1,11 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell.dart' show Shell;
 import 'package:ruddr_flutter/src/model/decision.dart' show DecisionState;
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
+import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/team.dart';
 
@@ -11,6 +13,7 @@ import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone_head_fixtures.dart';
+import 'window_bar_test.dart' show headerRowOf, panelHeadOf;
 
 // On the desktop, a chat's head takes the phone's two rows where one line
 // would cut its name short of the whole of it, or of its first 26
@@ -76,6 +79,23 @@ Future<List<({bool two, String doors})>> formsIn(
               ))
                 door.kind.label,
             ].join(', '),
+          ),
+        ),
+];
+
+/// Where the chat's head and the side panel's end, in each of the next
+/// [frames] frames.
+Future<List<({double chat, double panel})>> headEndsIn(
+  WidgetTester tester, {
+  required int frames,
+}) async => [
+  for (var frame = 0; frame < frames; frame++)
+    await tester
+        .pump(const Duration(milliseconds: 16))
+        .then(
+          (_) => (
+            chat: headerRowOf(tester).bottom,
+            panel: panelHeadOf(tester).bottom,
           ),
         ),
 ];
@@ -289,6 +309,84 @@ void main() {
 
         expect(find.byType(TeamStrip), findsOneWidget);
       });
+    },
+  );
+  // A249: the side panel's head stands as tall as the chat's beside it, in
+  // two rows too, so that their borders end on one line (L99), in every
+  // frame, whichever of them changes.
+  group(
+    'Given Conflict resolution v2 with a team of eight and three doors, its head on one line in a window 1400 wide,',
+    () {
+      testWidgets(
+        'when its Decisions door is clicked, '
+        "then the panel opens beside it, its head taking two rows, and the panel's head ends level with it.",
+        (tester) async {
+          await openInWindow(tester, teamOfEight(), width: 1400);
+
+          await goThrough(tester, PanelKind.decisions);
+
+          expect(
+            (
+              two: twoRows(),
+              level: panelHeadOf(tester).bottom == headerRowOf(tester).bottom,
+            ),
+            (two: true, level: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Decisions door is clicked, '
+        "then in every frame of the panel's coming, the panel's head ends level with the chat's.",
+        (tester) async {
+          await openInWindow(tester, teamOfEight(), width: 1400);
+
+          await tester.tap(doorTo(PanelKind.decisions));
+          final ends = await headEndsIn(tester, frames: 30);
+
+          expect(ends.where((end) => end.panel != end.chat), isEmpty);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Conflict resolution v2's head in two rows beside its Decisions in the side panel, in a window 1500 wide, "
+    'when it is renamed Sync, '
+    "then in every frame from the rename the panel's head ends level with the chat's, which comes back to one line.",
+    (tester) async {
+      final backend = teamOfEight();
+      await openInWindow(tester, backend, width: 1500);
+      await goThrough(tester, PanelKind.decisions);
+
+      await backend.rename(PhoneHead.alone.id, 'Sync');
+      final ends = await headEndsIn(tester, frames: 10);
+
+      expect(
+        (
+          apart: ends.where((end) => end.panel != end.chat).length,
+          two: twoRows(),
+        ),
+        (apart: 0, two: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Conflict resolution v2's head in two rows beside its Decisions in the side panel, in a window 1400 wide, "
+    "when the panel's Expand is clicked, "
+    "then once the panel has grown over the whole window, its head is a one-line header's height.",
+    (tester) async {
+      await openInWindow(tester, teamOfEight(), width: 1400);
+      await goThrough(tester, PanelKind.decisions);
+
+      await tester.tap(find.bySemanticsLabel('Expand'));
+      await letPageSettle(tester);
+
+      expect(
+        panelHeadOf(tester).height,
+        moreOrLessEquals(ChatArea.header * Shell.zoom),
+      );
     },
   );
 }

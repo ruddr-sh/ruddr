@@ -23,6 +23,7 @@ import 'chat_avatar.dart';
 import 'chat_composer.dart';
 import 'composer.dart';
 import 'copy_button.dart';
+import 'head_level.dart';
 import 'input_while_shown.dart';
 import 'live_terminal.dart';
 import 'open_chat.dart';
@@ -174,67 +175,71 @@ class ScreenView extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           WindowDrag(
-            child: Container(
-              height: 49,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              decoration: BoxDecoration(
-                color: palette.page,
-                border: PixelBorder.of(
-                  context,
-                  bottom: BorderSide(color: palette.line),
+            child: ViewHeadBox(
+              // The chat's panel beside it stands as tall (A249).
+              owner: chat.id,
+              child: Container(
+                height: 49,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  color: palette.page,
+                  border: PixelBorder.of(
+                    context,
+                    bottom: BorderSide(color: palette.line),
+                  ),
                 ),
-              ),
-              child: WindowRow(
-                children: [
-                  Button(
-                    label: 'Chat',
-                    glyph: Glyphs.back,
-                    look: ButtonLook.ghost,
-                    small: true,
-                    onPressed: ref.read(openScreenProvider.notifier).close,
-                  ),
-                  const SizedBox(width: 8),
-                  ChatAvatar(chat: chat, size: 24, ring: palette.page),
-                  const SizedBox(width: 10),
-                  Text(
-                    ref.watch(agentProvider(chat.kind)).name,
-                    style: const TextStyle(
-                      fontSize: FontSizes.l,
-                      fontWeight: FontWeight.w600,
+                child: WindowRow(
+                  children: [
+                    Button(
+                      label: 'Chat',
+                      glyph: Glyphs.back,
+                      look: ButtonLook.ghost,
+                      small: true,
+                      onPressed: ref.read(openScreenProvider.notifier).close,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      [
-                        chat.name,
-                        if (chat.project.isNotEmpty) chat.project,
-                        ?word,
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ),
-                  // For anything more, the agent's terminal in a terminal of
-                  // your own.
-                  // The copy icon with its tip, as every Copy is
-                  // (navigation.md, *Doors, menus and keys*, rule 1).
-                  if (chat.agentId case final agent?) ...[
                     const SizedBox(width: 8),
-                    Tip(
-                      tip: 'Copy hc attach',
-                      child: CopyButton(
-                        text: 'hc attach $agent',
-                        label: 'Copy hc attach',
-                        ghost: true,
+                    ChatAvatar(chat: chat, size: 24, ring: palette.page),
+                    const SizedBox(width: 10),
+                    Text(
+                      ref.watch(agentProvider(chat.kind)).name,
+                      style: const TextStyle(
+                        fontSize: FontSizes.l,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        [
+                          chat.name,
+                          if (chat.project.isNotEmpty) chat.project,
+                          ?word,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ),
+                    // For anything more, the agent's terminal in a terminal of
+                    // your own.
+                    // The copy icon with its tip, as every Copy is
+                    // (navigation.md, *Doors, menus and keys*, rule 1).
+                    if (chat.agentId case final agent?) ...[
+                      const SizedBox(width: 8),
+                      Tip(
+                        tip: 'Copy hc attach',
+                        child: CopyButton(
+                          text: 'hc attach $agent',
+                          label: 'Copy hc attach',
+                          ghost: true,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

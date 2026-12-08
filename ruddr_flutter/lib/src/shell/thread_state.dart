@@ -778,7 +778,12 @@ class ThreadNotifier extends Notifier<Thread> {
   /// [left] it, when you did, with what came since in place below it
   /// (L191), else from its turn, the messages queued now at its foot, and
   /// the history's expiry. Its turn tells where its turns stand as it
-  /// begins, so nothing waits for a page before it.
+  /// begins, so nothing waits for a page before it. Left scrolled up, a
+  /// turn that moved on past all it kept while it was closed, more than a
+  /// page coming, leaves what it kept where you left it, away from its foot
+  /// (A106), and the turn its foot below it, so that it opens where you
+  /// were and reads down what came between (L191; A249). Left at its foot,
+  /// it opens at its foot.
   Thread _opened(Thread first, ChatModel model, ChatLeft? left) {
     final (:page, :queued) = _split(model.turn);
     final from = first.copyWith(
@@ -801,7 +806,7 @@ class ThreadNotifier extends Notifier<Thread> {
       sent: const {},
     );
     final opened = _withNewest(
-      kept,
+      _awayIf(kept, page, scrolledUp: place?.at != null),
       page,
       const {},
       known: kept.items,
@@ -817,11 +822,12 @@ class ThreadNotifier extends Notifier<Thread> {
   /// its model tells it once the turn moved on or after a dropped stream:
   /// as the newest page read again was (L100). A page before what the
   /// thread held, on its way, is dropped: the thread may start again from
-  /// the turn.
+  /// the turn, but where its view stands up the thread, which stays as a
+  /// part away from the foot ([_awayIf]).
   void _takeTurn(ThreadPage page) {
     _dropOlder();
     state = _withNewest(
-      state,
+      _awayIf(state, page, scrolledUp: _standsAt?.at != null),
       page,
       const {},
       known: state.items,
@@ -833,6 +839,26 @@ class ThreadNotifier extends Notifier<Thread> {
     // A member's thread takes the fill for its turn's key, or reads it, its
     // turn having moved on or come whole again (A170).
     state = _withFill(state);
+  }
+
+  /// [held], what the thread holds, as a part of the chat away from its
+  /// foot (A106) when its view stands [scrolledUp] and [turn], the chat's,
+  /// moved on past all of it while the thread couldn't follow, more than a
+  /// page coming, as while the chat was closed or its stream dropped: what
+  /// it holds stays where you were, the turn its foot below it, and you
+  /// read down what came between (L191; A249). Else [held] as it is.
+  Thread _awayIf(Thread held, ThreadPage turn, {required bool scrolledUp}) {
+    if (!scrolledUp || !held.loaded || held.away || turn.before == null) {
+      return held;
+    }
+    final taken = {for (final item in turn.items) _taken(item)};
+    if (held.items.any((item) => taken.contains(_taken(item)))) return held;
+    return held.copyWith(
+      far: {
+        for (final item in held.items)
+          if (_paged(item)) item.id,
+      },
+    );
   }
 
   /// The ids of the newest page the thread last took, where it ends, and
@@ -866,8 +892,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// does when no page says where its turns stand, as the chat's newest
   /// page in [pages], with where its view stands, while it's kept: what
   /// the stream brought after it too, but none of what only the window or
-  /// the live tail holds. One away from the chat's foot, or ended, keeps
-  /// none.
+  /// the live tail holds. One away from the chat's foot keeps what it draws
+  /// there, from where the page its view's top stands in begins, else from
+  /// its first, and none of the foot below it, which the chat's turn brings
+  /// as it opens again (A106; A249). One ended keeps none.
   void _leave(Thread now) {
     final ids = _newestIds;
     final models = ref.read(chatModelsProvider.notifier);
@@ -875,15 +903,19 @@ class ThreadNotifier extends Notifier<Thread> {
         thread != null ||
         !models.state.containsKey(chat) ||
         !now.loaded ||
-        now.away ||
         now.ended != null) {
       return;
     }
-    final newest = now.items.indexWhere((item) => ids.contains(item.id));
+    final end = now.drawnEnd;
+    final newest = now.away
+        ? end
+        : now.items.indexWhere((item) => ids.contains(item.id));
     if (newest < 0) return;
-    // From the top of the view, when that's above the newest page: from
-    // where the page that holds it begins (L191).
-    var (from, before, lead) = (newest, _newestBefore, _newestLead);
+    // From the top of the view, when that's above the newest page, or away
+    // from the foot: from where the page that holds it begins (L191).
+    var (from, before, lead) = now.away
+        ? (0, _before, now.lead)
+        : (newest, _newestBefore, _newestLead);
     final top = switch (_standsAt) {
       final place? => now.items.indexWhere((item) => item.id == place.top),
       null => -1,
@@ -901,7 +933,7 @@ class ThreadNotifier extends Notifier<Thread> {
       ChatLeft(
         ThreadPage(
           items: [
-            for (final item in now.items.skip(from))
+            for (final item in now.items.sublist(from, end))
               if (!_liveOnly(item) &&
                   item is! Asked &&
                   item is! Stopped &&
@@ -2688,8 +2720,10 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// The cursor of the stretch after the newest that the part away from the
   /// foot read, by the chat's [stretches]: as its cursor finds it, else the
-  /// first that began after the newest item read there; none for the
-  /// newest, whose page is the newest.
+  /// first that ends after the newest item read there, the one that holds
+  /// it when what it holds goes on past it, as a page you left partway
+  /// through a stretch does (A249); none for the newest, whose page is the
+  /// newest.
   String? _cursorAfter(List<MapStretch> stretches) {
     final read = _readTo == null
         ? -1
@@ -2705,7 +2739,7 @@ class ThreadNotifier extends Notifier<Thread> {
           ?.at;
       next = newest == null
           ? -1
-          : stretches.indexWhere((each) => each.from.isAfter(newest));
+          : stretches.indexWhere((each) => each.to.isAfter(newest));
     }
     return next >= 0 && next < stretches.length ? stretches[next].cursor : null;
   }

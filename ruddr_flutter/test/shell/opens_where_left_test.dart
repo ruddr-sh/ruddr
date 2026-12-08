@@ -50,9 +50,9 @@ List<ThreadItem> repliesOf(int count) => [
 ];
 
 /// [count] turns: your "Question 1: …" and its agent's "Reply 1: …" the
-/// oldest.
-List<ThreadItem> turnsOf(int count) => [
-  for (var n = 1; n <= count; n++) ...[
+/// oldest, or "Question [from]: …" and its reply.
+List<ThreadItem> turnsOf(int count, {int from = 1}) => [
+  for (var n = from; n < from + count; n++) ...[
     YourMessage(
       id: 'question-$n',
       at: _from.add(Duration(minutes: n)),
@@ -149,6 +149,17 @@ Completer<void> holdNextRead(FakeBackend backend, Chat chat) {
   });
   backend.threadReadsWait[chat.id] = held.future;
   return held;
+}
+
+/// Leaves the chat open for Search, Retry fix, Design pages and
+/// Observações, one more chat than the window keeps the views of, and lets
+/// it settle.
+Future<void> leaveForFourChats(WidgetTester tester) async {
+  await showChat(tester, ChatState.search.id);
+  await showChat(tester, ChatState.retryFix.id);
+  await showChat(tester, ChatState.designPages.id);
+  await showChat(tester, ChatState.observacoes.id);
+  await settle(tester);
 }
 
 /// Clicks [chat]'s row while the server holds its read, lets the read
@@ -302,6 +313,162 @@ void main() {
             (topOf(tester, releaseNotes, 'Reply 8:') - stood).abs() < 1,
             isTrue,
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Release notes, twenty of your questions and their replies read ten items to a page, left scrolled up to "Question 3:" for four other chats, '
+    'and six questions more answered meanwhile, its turn moving on past all it held,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [
+            ChatState.search,
+            releaseNotes,
+            ChatState.retryFix,
+            ChatState.designPages,
+            ChatState.observacoes,
+          ],
+          threads: {releaseNotes.id: turnsOf(20)},
+          pageSize: 10,
+        ),
+      );
+
+      /// Opens it, scrolls up to "Question 3:", leaves it for four other
+      /// chats, and has its agent answer six questions more meanwhile, its
+      /// turn moving on: gives back where "Question 3:" stood.
+      Future<double> leaveAtQuestion3(WidgetTester tester) async {
+        await startOnSearch(tester, backend);
+        await openFromRow(tester, releaseNotes);
+        await scrollUpTo(tester, releaseNotes, 'Question 3:');
+        final stood = topOf(tester, releaseNotes, 'Question 3:');
+        await leaveForFourChats(tester);
+        backend.write(releaseNotes.id, turnsOf(6, from: 21));
+        backend.turnMoves(releaseNotes.id);
+        await deliver(tester);
+        return stood;
+      }
+
+      testWidgets('when its row is clicked again, '
+          'then "Question 3:" stands where it stood.', (tester) async {
+        final stood = await leaveAtQuestion3(tester);
+
+        await openFromRow(tester, releaseNotes);
+
+        expect(
+          (topOf(tester, releaseNotes, 'Question 3:') - stood).abs() < 1,
+          isTrue,
+        );
+      });
+
+      testWidgets(
+        'when its row is clicked again, its thread dragged up a few turns and left again for four other chats, '
+        'and its row is then clicked once more, '
+        'then "Question 5:" stands where it stood.',
+        (tester) async {
+          await leaveAtQuestion3(tester);
+
+          await openFromRow(tester, releaseNotes);
+          await tester.drag(
+            threadInSight(releaseNotes.id),
+            const Offset(0, -240),
+          );
+          await settle(tester);
+          final stood = topOf(tester, releaseNotes, 'Question 5:');
+          await leaveForFourChats(tester);
+          await openFromRow(tester, releaseNotes);
+
+          expect(
+            (topOf(tester, releaseNotes, 'Question 5:') - stood).abs() < 1,
+            isTrue,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Release notes, twenty of your questions and their replies read ten items to a page, '
+    'and left scrolled up to "Question 3:" for Search, its view kept,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [ChatState.search, releaseNotes],
+          threads: {releaseNotes.id: turnsOf(20)},
+          pageSize: 10,
+        ),
+      );
+
+      testWidgets(
+        'when the connection drops, six questions more are answered before its model comes back, '
+        'and its row is clicked again, '
+        'then "Question 3:" stands where it stood.',
+        (tester) async {
+          await startOnSearch(tester, backend);
+          await openFromRow(tester, releaseNotes);
+          await scrollUpTo(tester, releaseNotes, 'Question 3:');
+          final stood = topOf(tester, releaseNotes, 'Question 3:');
+          await openFromRow(tester, ChatState.search);
+
+          backend.modelsHeldBack.add(releaseNotes.id);
+          await backend.dropModels();
+          await deliver(tester);
+          backend.write(releaseNotes.id, turnsOf(6, from: 21));
+          backend.tailFollows(releaseNotes.id);
+          await deliver(tester);
+          await openFromRow(tester, releaseNotes);
+
+          expect(
+            (topOf(tester, releaseNotes, 'Question 3:') - stood).abs() < 1,
+            isTrue,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Release notes, twenty of your questions and their replies read ten items to a page, left at its foot for four other chats, '
+    'and six questions more answered meanwhile, its turn moving on past all it held,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [
+            ChatState.search,
+            releaseNotes,
+            ChatState.retryFix,
+            ChatState.designPages,
+            ChatState.observacoes,
+          ],
+          threads: {releaseNotes.id: turnsOf(20)},
+          pageSize: 10,
+        ),
+      );
+
+      testWidgets(
+        'when its row is clicked again while the server takes its time with its thread, '
+        'then "Question 26:" shows in the first frame.',
+        (tester) async {
+          await startOnSearch(tester, backend);
+          await openFromRow(tester, releaseNotes);
+          await leaveForFourChats(tester);
+          backend.write(releaseNotes.id, turnsOf(6, from: 21));
+          backend.turnMoves(releaseNotes.id);
+          await deliver(tester);
+          holdNextRead(backend, releaseNotes);
+
+          await tester.tap(rowOf(releaseNotes.id));
+          await tester.pump();
+
+          expect(inThreadOf(releaseNotes, 'Question 26:'), findsOneWidget);
         },
       );
     },

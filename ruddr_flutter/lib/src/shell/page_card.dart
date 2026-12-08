@@ -22,6 +22,7 @@ import 'decision_card.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
+import 'message_images.dart';
 import 'message_text.dart';
 import 'page_pane.dart' show questionTextOf;
 import 'pages_state.dart';
@@ -542,18 +543,46 @@ class PageLineView extends ConsumerWidget {
     // (L56), and from your words' lines (A139).
     final yours =
         entry.kind == PageEntryKind.note || entry.kind == PageEntryKind.write;
-    if (resting ||
-        open == null ||
-        (!yours && FormFactor.of(context) == FormFactor.phone)) {
-      return row;
-    }
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: open,
-        child: row,
-      ),
+    final shown =
+        resting ||
+            open == null ||
+            (!yours && FormFactor.of(context) == FormFactor.phone)
+        ? row
+        : MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: open,
+              child: row,
+            ),
+          );
+    if (!yours || entry.images.isEmpty) return shown;
+    // The images your note or write carried under it, as your bubble's are
+    // under your words (S84; AGENTS.md, Code: one core), 6 px under the
+    // line, where its words start: the page's chat keeps them, as the
+    // note's thread reads them.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        shown,
+        Padding(
+          padding: const EdgeInsets.only(left: InfoLineRow.lead, top: 6),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            child: MessageImages(
+              chat: page?.chat,
+              message: YourMessage(
+                id: entry.id ?? line.id,
+                at: entry.at,
+                text: entry.words ?? '',
+                images: entry.images,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

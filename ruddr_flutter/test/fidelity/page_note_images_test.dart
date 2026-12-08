@@ -10,12 +10,15 @@ import '../phone/page_note_images_test.dart' show openN4, sendWithClip;
 import '../shell/page_note_images_test.dart'
     show
         answeredOnV2,
+        lineOf,
         n5Edit,
         n5WaitingWithScreen,
+        noteWithScreens,
         p9NotedWithScreen,
         screen,
         sendWithPasted,
-        showN4;
+        showN4,
+        withLine;
 import '../shell/page_answers_test.dart' show openP9;
 import '../shell/page_margin_test.dart' show webWith;
 import '../shell/page_one_margin_test.dart' show marginBackend;
@@ -69,6 +72,16 @@ Future<void> drawQuestion(WidgetTester tester, Brightness brightness) async {
   await tester.ensureVisible(
     imageOf(screen, within: find.byType(DecisionThread)),
   );
+  await decodeCaptures(tester);
+}
+
+/// Draws Design pages in [brightness], your note on the rule carrying two
+/// screenshots in its line after the page's card, both under its words
+/// (A249).
+Future<void> drawLine(WidgetTester tester, Brightness brightness) async {
+  setSystemBrightness(tester, brightness);
+  await startWithPage(tester, withLine(lineOf(noteWithScreens)), FakePageWeb());
+  await letPageSettle(tester);
   await decodeCaptures(tester);
 }
 
@@ -174,6 +187,28 @@ void main() {
       await drawPhone(tester, Brightness.dark);
 
       expect(await captureWindow(tester, 's191-phone.dark'), phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given your note's line carrying two screenshots, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawLine(tester, Brightness.light);
+
+      expect(await captureWindow(tester, 'a249-line.light'), desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given your note's line carrying two screenshots, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawLine(tester, Brightness.dark);
+
+      expect(await captureWindow(tester, 'a249-line.dark'), desktopDrawing);
     },
   );
 }
