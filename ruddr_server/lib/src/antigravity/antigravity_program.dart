@@ -165,10 +165,10 @@ final class AntigravityProgram extends AgentProgram {
   TranscriptAdapter adapter({bool wholeToolText = false}) =>
       const AntigravityAdapter();
 
-  /// Nothing read yet: its steps name no file a call wrote apart from its
-  /// arguments.
+  /// The files its calls wrote, as its steps' calls name them
+  /// ([antigravityWork]).
   @override
-  LineWork? workOf(String line) => null;
+  LineWork? workOf(String line) => antigravityWork(line);
 
   @override
   LineTokens? tokensOf(String line) => antigravityTokens(line);

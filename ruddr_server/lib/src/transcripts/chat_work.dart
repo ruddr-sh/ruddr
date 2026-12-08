@@ -67,8 +67,9 @@ final class _Told implements TranscriptReading {
   final wrote = <String, DateTime>{};
   final worked = <String, DateTime>{};
 
-  /// The reading's rule: one kept under another is read anew.
-  static const rule = 1;
+  /// The reading's rule: one kept under another is read anew, as one
+  /// kept before S387, which read no work of Grok's and Antigravity's.
+  static const rule = 2;
 
   static _Told? fromJson(Object? json) {
     if (json case {

@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are seventy-three of them.', () {
-      expect(fixtures.length, 73);
+        'then there are seventy-four of them.', () {
+      expect(fixtures.length, 74);
     });
 
     test(
@@ -276,6 +276,7 @@ void main() {
           'turn',
           'sent',
           'model',
+          'context',
           'effort',
           'tokens',
           'calls',

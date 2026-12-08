@@ -3,6 +3,7 @@ import 'package:toml/toml.dart';
 import '../agents/settings_file.dart';
 import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
 import '../transcripts/chat_tokens.dart';
+import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/launch_reads.dart';
 import 'grok_adapter.dart';
@@ -74,6 +75,37 @@ final class GrokSettings implements AgentSettings {
 
   @override
   int? windowOf(String? model) => null;
+}
+
+/// The calls of Grok's that write a file, by their tool as its reader's
+/// line names it (S387's probe on Grok 2.0.9): `editToolCall`, which wrote
+/// a new file and edited it, and `deleteToolCall`, which removed it, each
+/// by its `path`.
+const grokWrites = {'editToolCall', 'deleteToolCall'};
+
+/// What Grok's [line], its reader's (GrokMirror), tells of its work (S130,
+/// S387; workOf): the file each of its calls that writes one names
+/// ([grokWrites]) by its full `path`, and the folder its shell's call ran
+/// in, its `workingDirectory`, each at its call's time, the call as its
+/// adapter reads it ([GrokAdapter.callOf]). Its store writes a call once it
+/// ended, and its line names no result (grok/p2 B), so the call itself
+/// tells the write, as Claude's do. Null for any other line.
+LineWork? grokWork(String line) {
+  if (!line.contains('"toolCall"')) return null;
+  final json = jsonObject(line);
+  if (json == null || json['type'] != 'toolCall') return null;
+  final (:tool, :args, :file) = GrokAdapter.callOf(json);
+  final wrote = [
+    if (grokWrites.contains(tool) && file != null && isFullPath(file)) file,
+  ];
+  final worked = [
+    if (tool == 'shellToolCall')
+      if (args['workingDirectory'] case final String folder
+          when isFullPath(folder))
+        folder,
+  ];
+  if (wrote.isEmpty && worked.isEmpty) return null;
+  return (wrote: wrote, worked: worked, at: entryTime(json['at']));
 }
 
 /// What a line of a Grok chat's transcript, as the server writes it

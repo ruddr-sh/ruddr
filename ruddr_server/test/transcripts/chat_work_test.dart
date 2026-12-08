@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart' show claudePrompt;
 import '../chats/support/link_lines.dart' show claudeToolUse;
+import '../contract/support/kit.dart';
 import 'support/fixtures.dart';
 
 /// A chat's work as its agent's record tells it (S130; review.md, Round
@@ -14,8 +15,12 @@ import 'support/fixtures.dart';
 /// wrote, and each folder it worked in, its starting folder, a folder its
 /// commands ran in. Claude's lines carry the folder each was written in;
 /// Codex's patches name their files in full, and its `exec` gives each
-/// command its `workdir` (0.169's probe). What a record told is kept, so
-/// a reader started again reads on from there. The records are made up.
+/// command its `workdir` (0.169's probe). Grok's and Antigravity's calls
+/// name the files their write tools wrote by their full paths, and Grok's
+/// shell its folder (S387), as their kits' probes recorded them. What a
+/// record told is kept, so a reader started again reads on from there,
+/// and one kept by an earlier rule is read anew. Claude's and Codex's
+/// records are made up.
 void main() {
   DateTime at(int minute) => DateTime.utc(2026, 11, 20, 9, minute);
 
@@ -151,6 +156,206 @@ void main() {
   );
 
   group(
+    'Given Grok\'s recorded turn that wrote notes.txt with its edit call, '
+    'and edited it with another and deleted it with its delete call, '
+    'and never ran its shell,',
+    () {
+      /// The probe's notes.txt, as its recording names it.
+      const notes =
+          '/tmp/claude-1000/-home-someone-code-ruddr-server2/'
+          '9fc9cf90-e942-4f30-bc66-1ca7db8d7eba/scratchpad/s387probe/work/'
+          'notes.txt';
+      late String path;
+
+      setUpAll(() {
+        path = Kit.named('grok').path('transcripts/files.jsonl');
+      });
+
+      group('when its work is read,', () {
+        late ChatWork work;
+
+        setUpAll(() async {
+          work = await ChatWorkReader().read(4, AgentKind.grok, [path]);
+        });
+
+        test('then it wrote notes.txt, at its delete call\'s time.', () {
+          expect(work.wrote, {
+            notes: DateTime.utc(2026, 12, 8, 8, 31, 47, 75),
+          });
+        });
+
+        test('then it worked in no folder a call named.', () {
+          expect(work.worked, isEmpty);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given Grok\'s recorded turn as far as its two edit calls of notes.txt, before its delete call,',
+    () {
+      late String path;
+
+      setUpAll(() async {
+        path = await linesBefore(
+          Kit.named('grok').path('transcripts/files.jsonl'),
+          '"deleteToolCall"',
+        );
+      });
+
+      test(
+        'when its work is read, '
+        'then it wrote notes.txt, at its second edit call\'s time.',
+        () async {
+          final work = await ChatWorkReader().read(10, AgentKind.grok, [path]);
+
+          expect(
+            work.wrote.map((file, at) => MapEntry(file.split('/').last, at)),
+            {
+              'notes.txt': DateTime.utc(2026, 12, 8, 8, 31, 44, 760),
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Grok\'s recorded first turn, whose shell ran `ls` in its folder,',
+    () {
+      late String path;
+
+      setUpAll(() {
+        path = Kit.named('grok').path('transcripts/turn.jsonl');
+      });
+
+      test(
+        'when its work is read, '
+        'then it worked in that folder, at its call\'s time, and wrote nothing.',
+        () async {
+          const folder =
+              '/tmp/claude-1000/s/671188111030/scratchpad/g317/guardtmp/'
+              'tmp-run.Td1hA7/hc.AHGVNG/work';
+
+          final work = await ChatWorkReader().read(5, AgentKind.grok, [path]);
+
+          expect(
+            [work.worked, work.wrote],
+            [
+              {folder: DateTime.utc(2026, 12, 5, 4, 22, 23, 586)},
+              isEmpty,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Grok\'s recorded turn that read an image with its read call alone,',
+    () {
+      late String path;
+
+      setUpAll(() {
+        path = Kit.named('grok').path('transcripts/image.jsonl');
+      });
+
+      test('when its work is read, '
+          'then it wrote nothing.', () async {
+        final work = await ChatWorkReader().read(6, AgentKind.grok, [path]);
+
+        expect(work.wrote, isEmpty);
+      });
+    },
+  );
+
+  group(
+    'Given Antigravity\'s recorded turn that wrote notes.txt with write_file, '
+    'and edited it with edit_file,',
+    () {
+      late String path;
+
+      setUpAll(() {
+        path = Kit.named('antigravity').path('transcripts/files.jsonl');
+      });
+
+      test(
+        'when its work is read, '
+        'then it wrote notes.txt, at its edit\'s step\'s time, and worked in no folder a call named.',
+        () async {
+          const notes =
+              '/tmp/claude-1000/-home-someone-code-command-light/'
+              '1f89bc73-0a86-4ad7-89cb-a9cdf10a0a99/scratchpad/l274probe/'
+              'files-agy/notes.txt';
+
+          final work = await ChatWorkReader().read(7, AgentKind.antigravity, [
+            path,
+          ]);
+
+          expect(
+            [work.wrote, work.worked],
+            [
+              {notes: DateTime.utc(2026, 12, 2, 21, 37, 51)},
+              isEmpty,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Antigravity\'s recorded turn as far as its write_file call of notes.txt, before it edited it,',
+    () {
+      late String path;
+
+      setUpAll(() async {
+        path = await linesBefore(
+          Kit.named('antigravity').path('transcripts/files.jsonl'),
+          '"edit_file"',
+        );
+      });
+
+      test(
+        'when its work is read, '
+        'then it wrote notes.txt, at its write_file step\'s time.',
+        () async {
+          final work = await ChatWorkReader().read(11, AgentKind.antigravity, [
+            path,
+          ]);
+
+          expect(
+            work.wrote.map((file, at) => MapEntry(file.split('/').last, at)),
+            {
+              'notes.txt': DateTime.utc(2026, 12, 2, 21, 37, 46),
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Antigravity\'s recorded turn that read an image with read_file alone,',
+    () {
+      late String path;
+
+      setUpAll(() {
+        path = Kit.named('antigravity').path('transcripts/image.jsonl');
+      });
+
+      test('when its work is read, '
+          'then it wrote nothing.', () async {
+        final work = await ChatWorkReader().read(8, AgentKind.antigravity, [
+          path,
+        ]);
+
+        expect(work.wrote, isEmpty);
+      });
+    },
+  );
+
+  group(
     'Given a Claude record whose agent wrote lib/picker.dart, read by a reader that keeps its readings in a folder,',
     () {
       late String folder;
@@ -191,6 +396,44 @@ void main() {
             '/work/app/lib/picker.dart': at(1),
             '/work/app/lib/sled.dart': at(2),
           });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Grok\'s recorded turn that wrote notes.txt, '
+    'and whose reading a server before S387 kept in a folder, by its rule 1 and read to its end with no work,',
+    () {
+      late String folder;
+      late String path;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        path = Kit.named('grok').path('transcripts/files.jsonl');
+        await File('$folder/9.json').writeAsString(
+          jsonEncode({
+            'transcripts': {
+              path: {
+                'rule': 1,
+                'readTo': await File(path).length(),
+                'wrote': <String, Object?>{},
+                'worked': <String, Object?>{},
+              },
+            },
+          }),
+        );
+      });
+
+      test(
+        'when a reader on that folder reads its work, '
+        'then it reads the record anew: it wrote notes.txt.',
+        () async {
+          final work = await ChatWorkReader(
+            directory: folder,
+          ).read(9, AgentKind.grok, [path]);
+
+          expect(work.wrote.keys, [endsWith('/s387probe/work/notes.txt')]);
         },
       );
     },
@@ -243,3 +486,13 @@ String _codexExec(String script, DateTime at) => jsonEncode({
     'input': script,
   },
 });
+
+/// [path]'s lines before the first that holds [mark], in a scratch file of
+/// their own: a recording cut short (mechanics only).
+Future<String> linesBefore(String path, String mark) async {
+  final lines = await File(path).readAsLines();
+  final cut = lines.takeWhile((line) => !line.contains(mark));
+  final file = File('${(await scratchFolder()).path}/cut.jsonl');
+  await file.writeAsString('${cut.join('\n')}\n');
+  return file.path;
+}

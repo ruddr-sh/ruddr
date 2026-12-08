@@ -148,10 +148,8 @@ final class AntigravityAdapter implements TranscriptAdapter {
     DateTime at,
   ) {
     final calls = [
-      if (json['tool_calls'] case final List calls)
-        for (final (index, call) in calls.indexed)
-          if (call case final Map<dynamic, dynamic> call)
-            _call(call, '$id:call:$index', callIdOf(step + 1 + index), at),
+      for (final (:index, :tool, :args) in callsOf(json))
+        _call(tool, args, '$id:call:$index', callIdOf(step + 1 + index), at),
     ];
     final words = switch (stringOf(json['content'])) {
       final text? when text.trim().isNotEmpty && !isQuietEnd(text) => text,
@@ -184,6 +182,25 @@ final class AntigravityAdapter implements TranscriptAdapter {
       callsInTranscript: true,
     );
   }
+
+  /// The calls a step of its model's, [json], makes, in their order: each
+  /// its place among them, its tool, as agy names it, and its arguments,
+  /// none for none (S290; S387's work reads them too).
+  static List<({int index, String tool, Map<dynamic, dynamic> args})> callsOf(
+    Map<String, Object?> json,
+  ) => [
+    if (json['tool_calls'] case final List calls)
+      for (final (index, call) in calls.indexed)
+        if (call case final Map<dynamic, dynamic> call)
+          (
+            index: index,
+            tool: stringOf(call['name']) ?? 'tool',
+            args: switch (call['args']) {
+              final Map<dynamic, dynamic> args => args,
+              _ => const <dynamic, dynamic>{},
+            },
+          ),
+  ];
 
   /// What a PLANNER_RESPONSE step [json] tells of its request's tokens
   /// (S357): those it sent, those its cache gave included, and those it
@@ -219,20 +236,16 @@ final class AntigravityAdapter implements TranscriptAdapter {
   /// A tool it called: its shell's, `run_command`, by the command it ran,
   /// Ruddr's own calls as their lines; `read_file` as `read`; any other by
   /// its tool, each by the summary agy gives it, else the first text its
-  /// arguments hold, with the files it names ([_filesOf]), which lead its
+  /// arguments hold, with the files it names ([filesOf]), which lead its
   /// line, as Claude's and Codex's do (L272). A tool's call runs until its result, as Claude's
   /// do; Ruddr's own calls are their lines.
   static ChatItem _call(
-    Map<dynamic, dynamic> call,
+    String tool,
+    Map<dynamic, dynamic> args,
     String id,
     String callId,
     DateTime at,
   ) {
-    final tool = stringOf(call['name']) ?? 'tool';
-    final args = switch (call['args']) {
-      final Map<dynamic, dynamic> args => args,
-      _ => const <dynamic, dynamic>{},
-    };
     if (tool == 'run_command') {
       final script = stringOf(args['CommandLine']) ?? '';
       if (teamCallOf(script) case final team?) {
@@ -277,23 +290,26 @@ final class AntigravityAdapter implements TranscriptAdapter {
         final summary? when summary.trim().isNotEmpty => oneLine(summary),
         _ => firstStringOf(args),
       },
-      toolFiles: _filesOf(tool, args),
+      toolFiles: filesOf(tool, args),
       running: true,
     );
   }
 
   /// The files an agy tool call names by their paths (S290; chat.md, *A
-  /// file's line leads with its name*): `read_file`'s, `write_file`'s and
-  /// `edit_file`'s `Path` (L327), the tools of agy's recordings that name
-  /// one. Null for any other.
-  static List<String>? _filesOf(String tool, Map<dynamic, dynamic> args) =>
-      switch ((tool, args['Path'])) {
-        (
-          'read_file' || 'write_file' || 'edit_file',
-          final String path,
-        )
-            when path.trim().isNotEmpty =>
+  /// file's line leads with its name*): `read_file`'s and those of its
+  /// calls that write one ([antigravityWrites]), each its `Path` (L327),
+  /// the tools of agy's recordings that name one. Null for any other.
+  static List<String>? filesOf(String tool, Map<dynamic, dynamic> args) =>
+      switch (args['Path']) {
+        final String path
+            when (tool == 'read_file' || antigravityWrites.contains(tool)) &&
+                path.trim().isNotEmpty =>
           [path],
         _ => null,
       };
 }
+
+/// The calls of agy's that write a file, by their names, each naming it by
+/// its `Path` (L274's probe on agy 1.5.22): `write_file`, which wrote a new
+/// one, and `edit_file`, which edited it. It has none that deletes.
+const antigravityWrites = {'write_file', 'edit_file'};

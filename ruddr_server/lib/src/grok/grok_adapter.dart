@@ -156,17 +156,33 @@ final class GrokAdapter implements TranscriptAdapter {
     };
   }
 
+  /// A call's line, [json]: its tool, as Grok names it, its arguments, and
+  /// the file its `path` names, trimmed, null for none (L277; S387's work
+  /// reads them too).
+  static ({String tool, Map<dynamic, dynamic> args, String? file}) callOf(
+    Map<String, Object?> json,
+  ) {
+    final args = switch (json['args']) {
+      final Map<dynamic, dynamic> args => args,
+      _ => const <dynamic, dynamic>{},
+    };
+    return (
+      tool: stringOf(json['tool']) ?? 'tool',
+      args: args,
+      file: switch (stringOf(args['path'])?.trim()) {
+        final path? when path.isNotEmpty => path,
+        _ => null,
+      },
+    );
+  }
+
   /// A tool it called: its shell's (`shellToolCall`) by the command it
   /// ran, Ruddr's own calls as their lines, as Codex's commands read; any
   /// other by its tool, `readToolCall` as `read`, and the first text its
   /// arguments hold, the file its `path` names leading its line (L277).
   /// Drawn ended: its store writes a call once it ended.
   static ChatItem _call(String id, Map<String, Object?> json, DateTime at) {
-    final tool = stringOf(json['tool']) ?? 'tool';
-    final args = switch (json['args']) {
-      final Map<dynamic, dynamic> args => args,
-      _ => const <dynamic, dynamic>{},
-    };
+    final (:tool, :args, :file) = callOf(json);
     if (tool == 'shellToolCall') {
       final command = stringOf(args['command']) ?? '';
       if (teamCallOf(command) case final team?) {
@@ -200,10 +216,6 @@ final class GrokAdapter implements TranscriptAdapter {
         toolSummary: oneLine(command),
       );
     }
-    final file = switch (stringOf(args['path'])?.trim()) {
-      final path? when path.isNotEmpty => path,
-      _ => null,
-    };
     return chatItem(
       id: id,
       kind: ChatItemKind.toolCall,

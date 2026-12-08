@@ -172,10 +172,10 @@ final class GrokProgram extends AgentProgram {
   @override
   TranscriptMirror get mirror => const GrokMirror();
 
-  /// Nothing read yet: its reader's lines name no file a call wrote apart
-  /// from the call's own line.
+  /// The files its calls wrote and the folders its shell ran in, as its
+  /// reader's lines name them ([grokWork]).
   @override
-  LineWork? workOf(String line) => null;
+  LineWork? workOf(String line) => grokWork(line);
 
   @override
   LineTokens? tokensOf(String line) => grokTokens(line);

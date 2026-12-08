@@ -1,8 +1,9 @@
 import '../agents/effort_slugs.dart';
 import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
 import '../transcripts/chat_tokens.dart';
+import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
-import 'antigravity_adapter.dart' show AntigravityAdapter;
+import 'antigravity_adapter.dart' show AntigravityAdapter, antigravityWrites;
 
 /// The choices an Antigravity conversation's transcript names it ran with
 /// (S259; launchNamedIn): the model its newest step of its model's ran on,
@@ -29,6 +30,31 @@ final class AntigravityChoices implements ChoicesReader {
     effort: _ranOn?.effort,
     permissionMode: null,
   );
+}
+
+/// What a step of Antigravity's model, [line], tells of its work (S130,
+/// S387; workOf): the file each of its calls that writes one names
+/// ([antigravityWrites]) by its full `Path`, at its step's time, each call
+/// and its files as its adapter reads them ([AntigravityAdapter.callsOf],
+/// [AntigravityAdapter.filesOf]). The step that calls it names no result,
+/// so the call itself tells the write, as Claude's do; nor does a call
+/// name a folder of agy's recordings: its conversation's folder is its
+/// chat's. Null for any other line.
+LineWork? antigravityWork(String line) {
+  if (!line.contains('"PLANNER_RESPONSE"') || !line.contains('"Path"')) {
+    return null;
+  }
+  final json = jsonObject(line);
+  if (json == null || json['type'] != 'PLANNER_RESPONSE') return null;
+  final wrote = <String>[
+    for (final (:tool, :args, index: _) in AntigravityAdapter.callsOf(json))
+      if (antigravityWrites.contains(tool))
+        for (final path
+            in AntigravityAdapter.filesOf(tool, args) ?? const <String>[])
+          if (isFullPath(path)) path,
+  ];
+  if (wrote.isEmpty) return null;
+  return (wrote: wrote, worked: const [], at: entryTime(json['created_at']));
 }
 
 /// What a step of Antigravity's model (S259; AntigravityAdapter) tells of
