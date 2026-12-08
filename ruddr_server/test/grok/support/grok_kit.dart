@@ -9,11 +9,13 @@ import '../../contract/support/kit.dart';
 import '../../hc/support/waits.dart' as waits;
 
 /// Grok's own Node, which the reader runs on: the newest runtime's in your
-/// Grok's home, `~/.grok` ([GrokReader.nodeOf]).
+/// Grok's home, `~/.grok` ([GrokReader.nodeOf]), once Cursor's SDK is
+/// installed beside the reader ([installGrokSdk]).
 ///
 /// Throws [StateError] where there's none, so the tests of Grok's reader
 /// fail, never skip, without it.
 String grokNode() {
+  installGrokSdk();
   final node = GrokReader.nodeOf('${Platform.environment['HOME']}/.grok');
   if (node == null) {
     throw StateError(
@@ -23,6 +25,34 @@ String grokNode() {
   }
   return node;
 }
+
+/// Installs Cursor's SDK beside Grok's reader from its lock, as
+/// `tool/grok_sdk.sh` does, once per test file (S397), for every reader a
+/// test starts: [grokNode] calls it, and a test whose reader starts no Node
+/// of Grok's calls it itself, as the reader looks for its SDK before it
+/// starts any. A worktree checked out afresh, as a land's, holds none until
+/// a test installs it, which the server's build for the tests did alone
+/// (`tool/test_server.sh`): a reader started before then fails at once,
+/// which a mirror's follow takes as its end, followed again only at its
+/// terminal's next change. The script installs once, under a lock, however
+/// many test files ask together, and returns at once when the SDK is there.
+///
+/// Throws [StateError] when it can't, with what the script said.
+void installGrokSdk() {
+  if (_grokSdkInstalled) return;
+  final installed = Process.runSync('sh', [
+    '${Directory.current.path}/tool/grok_sdk.sh',
+  ]);
+  if (installed.exitCode != 0) {
+    throw StateError(
+      'Installing Cursor\'s SDK beside Grok\'s reader failed '
+      '(exit ${installed.exitCode}):\n${installed.stderr}',
+    );
+  }
+  _grokSdkInstalled = true;
+}
+
+var _grokSdkInstalled = false;
 
 /// A Grok home holding the model cache Grok's kit recorded, as `grok
 /// models` writes it there (S318), gone after the test or group that made

@@ -615,6 +615,7 @@ void main() {
     'when its following is cancelled as soon as it\'s listened to, and its Node then starts, '
     'then that Node has ended once the cancel ends.',
     () async {
+      installGrokSdk();
       final starting = Completer<Process>();
       final reader = GrokReader(
         node: 'node',

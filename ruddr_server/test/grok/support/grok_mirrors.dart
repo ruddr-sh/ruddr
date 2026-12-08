@@ -23,7 +23,8 @@ final class GrokMirrors {
   GrokMirrors._(this.mirrors, this.home);
 
   /// Follows [gateway], whose first snapshot is in, as the server does once
-  /// it starts; each rest read told [onRead].
+  /// it starts; each rest read told [onRead]. What the server would log of
+  /// them, as a follow that failed, is printed should the test fail (S397).
   static Future<GrokMirrors> follow(
     HcGateway gateway, {
     void Function(String session, MirrorRest rest)? onRead,
@@ -38,6 +39,7 @@ final class GrokMirrors {
       folder: '${scratch.path}/transcripts',
       homes: {AgentKind.grok: home},
       onRead: onRead,
+      log: printOnFailure,
     )..start();
     addTearDown(mirrors.close);
     return GrokMirrors._(mirrors, home);
@@ -54,6 +56,7 @@ final class GrokMirrors {
       gateway: gateway,
       folder: mirrors.folder,
       homes: mirrors.homes,
+      log: printOnFailure,
     )..start();
     addTearDown(again.close);
     return GrokMirrors._(again, home);
