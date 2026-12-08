@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.232.1
+<!-- at 8c50e580 -->
+
+- fix: Selecting to a line's end in the message box paints its text only, never on to the box's edge <!-- 20261208012628-L367.md -->
+
 ## 0.232.0
 <!-- at 5401ab7b -->
 
