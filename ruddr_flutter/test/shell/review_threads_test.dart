@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewCode, ReviewFoldRow;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit, settle;
@@ -19,6 +20,7 @@ import '../support/review_details.dart'
     show flashesOnce, linesFlashAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import 'page_one_margin_test.dart' show groundOf;
 import 'review_notes_test.dart'
     show ctrlClick, line42, line43, line44, newNote, noteBackend, standsBetween;
 
@@ -528,6 +530,65 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given the review given the window, your notes on lines 42 to 43 and on the removed line 12 standing open, neither entered, and your note on line 11 resolved,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            ReviewPage.removedNote,
+            ReviewPage.line11Note,
+            ReviewPage.line11Resolved,
+          ]),
+        ),
+      );
+
+      testWidgets(
+        'when it opens, '
+        'then the removed line 12 and lines 42 and 43 are ringed, and line 11 is not.',
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+
+          expect(ringedLines(tester), [12, 42, 43]);
+        },
+      );
+
+      testWidgets('when it opens, '
+          "then both standing cards are raised in the theme's shadow.", (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+
+        await openReviewExpanded(tester);
+
+        final shadow = Palette.of(tester.element(noteCardOf('n1'))).shadow2;
+        expect(
+          [
+            groundOf(tester, noteCardOf('n4')).boxShadow,
+            groundOf(tester, noteCardOf('n1')).boxShadow,
+          ],
+          [shadow, shadow],
+        );
+      });
+
+      testWidgets('when line 42 is clicked, '
+          'then you are in its thread.', (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(codeLine(line42));
+        await letPageSettle(tester);
+
+        expect(inThreadOf(tester, 'n1'), isTrue);
+      });
     },
   );
 

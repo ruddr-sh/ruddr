@@ -290,7 +290,8 @@ class GitHubThreadFold extends ConsumerWidget {
 /// ([NoteCard]): its lines as they were, its first comment, then its
 /// newest reply and what came after it, those between folded under N more,
 /// whose click is [onMore], its draft, and its box. [focused] while you're in it, a click on it,
-/// [onOpen], putting you in it.
+/// [onOpen], putting you in it; [raised] as it stands, its shadow risen
+/// ([MarginThreadCard]).
 class GitHubThreadCard extends HookConsumerWidget {
   const GitHubThreadCard({
     super.key,
@@ -299,6 +300,7 @@ class GitHubThreadCard extends HookConsumerWidget {
     required this.active,
     this.look = ThreadCardLook.whole,
     this.focused = true,
+    this.raised = false,
     this.onOpen,
     this.onHead,
     this.onMore,
@@ -312,6 +314,7 @@ class GitHubThreadCard extends HookConsumerWidget {
   final ThreadCardLook look;
 
   final bool focused;
+  final bool raised;
   final VoidCallback? onOpen;
   final VoidCallback? onHead;
   final VoidCallback? onMore;
@@ -336,6 +339,7 @@ class GitHubThreadCard extends HookConsumerWidget {
       label: gitHubThreadLabelOf(thread),
       look: look,
       focused: focused,
+      raised: raised,
       onOpen: onOpen ?? () {},
       line: const SizedBox.shrink(),
       body: ThreadCardBody(

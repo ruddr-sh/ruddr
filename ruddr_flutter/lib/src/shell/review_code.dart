@@ -1722,8 +1722,9 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 /// once its diff shows again; with [bright], a lens's, the lines of the
 /// other commits fade further.
 /// The change in front of you, [front], has the accent's bar at its start.
-/// The lines of the thread open and of the one rested on are ringed,
-/// [ringed], and a click on either's opens it, [onRinged] told which;
+/// The lines of the thread open, of the one rested on and of each standing
+/// open are ringed, [ringed], and a click on any's opens it, [onRinged]
+/// told which;
 /// those a new note takes, [taken], are
 /// ringed on the accent's soft ground. A thread stands inline under its
 /// lines (review.md, *Threads inline*; A151), drawn by [threadOf], the

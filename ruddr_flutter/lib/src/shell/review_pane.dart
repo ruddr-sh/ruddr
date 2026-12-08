@@ -1427,6 +1427,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ];
   }
 
+  /// The lines of each of [threads] standing open, not resolved
+  /// (review-threads/p1 A), by its note: ringed at the gutter's edge, on
+  /// the desktop and the phone alike, a click on them opening its thread
+  /// (review.md, *Threads inline*; page 62's `.rg`).
+  List<({String note, CodeLines lines})> _standingLines(
+    List<ReviewThread> threads,
+    Review? review,
+  ) => [
+    for (final thread in threads)
+      if (reviewThreadOpen(thread))
+        if (reviewThreadLinesOf(thread, review) case final lines?)
+          (note: thread.key, lines: lines),
+  ];
+
   /// What a thread inline shows ([ReviewThreadInline]): a note's folded
   /// line, the pointer resting on it ringing its lines, a click opening it;
   /// and, while it stands open, you're in it, or it moves, its card
@@ -1517,6 +1531,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         active: widget.active,
         look: look,
         focused: inIt,
+        raised: stands,
         onOpen: enter,
         onHead: inIt ? fold : null,
         onMore: whole,
@@ -1527,6 +1542,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         look: look,
         active: widget.active,
         focused: inIt,
+        raised: stands,
         onFocus: enter,
         onShowVersion: () {},
         onHead: inIt ? fold : null,
@@ -3510,6 +3526,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final thread? => reviewThreadLinesOf(thread, review),
       null => null,
     };
+    // And those of each thread standing open (page 62's `.rg`).
+    final standingLines = _standingLines(threads, review);
     final focused = _threadOpen;
     final standingOfPage = ref.watch(pageStandingProvider(widget.page));
     final holder = page?.chat;
@@ -3734,8 +3752,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ? null
                 : brightOf(review, shows),
             front: standing.at?.id,
-            // The open thread's lines, and those of the one rested on.
-            ringed: [?linesOf(rested), ?linesOf(focused)],
+            // The lines of the one rested on, of the open thread, and of
+            // each standing open.
+            ringed: [
+              ?linesOf(rested),
+              ?linesOf(focused),
+              for (final each in standingLines) each.lines,
+            ],
             taken: _composing ? _new : null,
             threadOf: (thread) => _threadOf(thread, agent: agent),
             onPile: _togglePile,
@@ -3790,7 +3813,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               wraps: layout.wrap.wraps,
             ),
             onRinged: (lines) {
-              final note = lines == linesOf(rested) ? rested : focused;
+              final note = lines == linesOf(rested)
+                  ? rested
+                  : lines == linesOf(focused)
+                  ? focused
+                  : standingLines
+                        .where((each) => each.lines == lines)
+                        .firstOrNull
+                        ?.note;
               if (note != null && note != focused) {
                 ref
                     .read(sidePanelProvider.notifier)
@@ -4179,12 +4209,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ].join(' · '),
     );
     // Your open threads' lines, ringed, a tap opening their thread.
-    final noted = [
-      for (final thread in reviewThreads)
-        if (reviewThreadOpen(thread))
-          if (reviewThreadLinesOf(thread, review) case final lines?)
-            (note: thread.key, lines: lines),
-    ];
+    final noted = _standingLines(reviewThreads, review);
     final code = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
