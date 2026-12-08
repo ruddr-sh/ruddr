@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.232.3
+<!-- at 77fed772 -->
+
+- fix: A usage limit's line in the thread leads with its agent's own mark, Claude's as the status bar draws it, in place of an asterisk <!-- 20261208014149-L368.md -->
+
 ## 0.232.2
 <!-- at cadc2f23 -->
 
