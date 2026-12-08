@@ -5,6 +5,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart'
     show AgentValue, RunsOnCard;
 import 'package:ruddr_flutter/src/shell/new_team.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart'
+    show OnItsWayFace, WaitFace;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
@@ -568,28 +570,39 @@ void main() {
         backend.rolesFailure = const Refused('hc is unavailable', passes: true);
       }
 
-      testWidgets('when you pick Build team there, '
-          "then From says it couldn't read the roles, and why.", (
-        tester,
-      ) async {
-        await showRoleThenFail(tester);
+      testWidgets(
+        'when you pick Build team there, '
+        "then where its rows will come Ruddr's face stands still over \"Couldn't read the roles\", and why under that, From saying it starts Build team's seven agents.",
+        (tester) async {
+          await showRoleThenFail(tester);
 
-        await pickInRole(tester, 'Build team');
+          await pickInRole(tester, 'Build team');
 
-        expect(
-          (
-            failed: inTeamSheet(
-              find.text("Couldn't read the roles"),
-            ).evaluate().length,
-            why: inTeamSheet(find.text('hc is unavailable')).evaluate().length,
-          ),
-          (failed: 1, why: 1),
-        );
-      });
+          final face = inTeamSheet(find.byType(OnItsWayFace));
+          Finder says(String text) =>
+              find.descendant(of: face, matching: find.text(text));
+          expect(
+            (
+              working: tester
+                  .widget<WaitFace>(
+                    find.descendant(of: face, matching: find.byType(WaitFace)),
+                  )
+                  .working,
+              why:
+                  tester.getTopLeft(says('hc is unavailable')).dy >=
+                  tester.getBottomLeft(says("Couldn't read the roles")).dy,
+              from: inTeamSheet(
+                find.text('7 agents, each in its role · or empty, adding each'),
+              ).evaluate().length,
+            ),
+            (working: false, why: true, from: 1),
+          );
+        },
+      );
 
       testWidgets(
         'when you pick Build team there, the server reads the roles again, and "Couldn\'t read the roles" is clicked, '
-        "then From says it starts herdr's Build team's seven agents.",
+        "then New team's rows are herdr's Build team's seven agents, and no face stands in its sheet.",
         (tester) async {
           await showRoleThenFail(tester);
           await pickInRole(tester, 'Build team');
@@ -599,10 +612,11 @@ void main() {
           await settle(tester);
 
           expect(
-            inTeamSheet(
-              find.text('7 agents, each in its role · or empty, adding each'),
+            (
+              rows: teamRowsOf(tester).length,
+              faces: inTeamSheet(find.byType(OnItsWayFace)).evaluate().length,
             ),
-            findsOneWidget,
+            (rows: 7, faces: 0),
           );
         },
       );

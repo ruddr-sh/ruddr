@@ -34,10 +34,10 @@ import 'review_folders_test.dart' show inWorkLine;
 // A review read in stages (S224; review.md, *Code first*; design page 37,
 // What you see): its list first, each file with its counts and each
 // change's id, so a mark works at once; then the open file's lines, read
-// for it alone, the line of what's on its way standing where they'll come
+// for it alone, the face of what's on its way standing where they'll come
 // until they do; each other file's lines as it's opened.
 
-/// The code's line of what's on its way, reading its code.
+/// What the code's face of what's on its way says, reading its code.
 Finder get readingItsCode => inReviewCode(find.text('Reading its code…'));
 
 /// The sha of the [n]th commit of 40, made up.
@@ -192,7 +192,7 @@ void main() {
 
       testWidgets(
         'when its review opens given the window, the server holding the lines it reads first, and then they come, '
-        "then its code shows lib/a.dart's line where the line reading it stood.",
+        "then its code shows lib/a.dart's line where the face reading it stood.",
         (tester) async {
           final held = Completer<void>();
           addTearDown(() => held.isCompleted ? null : held.complete());
@@ -1225,7 +1225,7 @@ void main() {
 
       testWidgets(
         "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, the code's wheel scrolls it half its view down, and then they come, "
-        "then lib/a.dart's first line stands where its line of what's on its way stood, and lib/b.dart's head shows.",
+        "then lib/a.dart's first line stands where its face of what's on its way stood, and lib/b.dart's head shows.",
         (tester) async {
           setReducedMotion(tester);
           final held = Completer<void>();
@@ -1264,7 +1264,7 @@ void main() {
 
       testWidgets(
         "when its long lines are kept whole, Wrap long lines clicked off, All changes shows, the server holding lib/a.dart's lines, and then they come, "
-        "then lib/b.dart's head, shown before they came, stands where it stood.",
+        "then lib/b.dart's head, shown before they came, rises to stand right under lib/a.dart's three lines, shorter than the face that stood for them.",
         (tester) async {
           final held = Completer<void>();
           addTearDown(() => held.isCompleted ? null : held.complete());
@@ -1277,16 +1277,59 @@ void main() {
           await letPageSettle(tester);
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
-          final before = headsInView(tester)['lib/b.dart'];
+          final before = headsInView(tester)['lib/b.dart']!.dy;
 
           held.complete();
           await letPageSettle(tester);
 
+          final after = headsInView(tester)['lib/b.dart']!.dy;
           expect(
-            [before != null, headsInView(tester)['lib/b.dart']],
-            [true, before],
+            (
+              risen: after < before,
+              under: after >= tester.getBottomLeft(codeLine('a3();')).dy,
+            ),
+            (risen: true, under: true),
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review of the branch "stages", sent in stages, its files lib/a.dart adding "a1();" to "a6();", six lines, and lib/b.dart adding "b();", in one commit, '
+    "when its long lines are kept whole, Wrap long lines clicked off, All changes shows, the server holding lib/a.dart's lines, and then they come, "
+    "then lib/b.dart's head, shown before they came, stands where it stood, their six lines as tall as the room they kept.",
+    (tester) async {
+      final backend = stagedReview(
+        [
+          addedFile('lib/a.dart', 'a1', [
+            for (var n = 1; n <= 6; n++) 'a$n();',
+          ], by: ReviewPage.second),
+          addedFile('lib/b.dart', 'b1', ['b();'], by: ReviewPage.second),
+        ],
+        commits: [
+          stagesCommit(ReviewPage.second, 'feat: Stages', ['a1', 'b1']),
+        ],
+      );
+      final held = Completer<void>();
+      addTearDown(() => held.isCompleted ? null : held.complete());
+      backend.reviewChangesWait.add(held.future);
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await tester.tap(inReview(find.bySemanticsLabel('Wrap long lines')));
+      await letPageSettle(tester);
+      await tester.tap(inReviewList(find.text('Commits')));
+      await letPageSettle(tester);
+      await tester.tap(inReviewList(find.text('All changes')));
+      await letPageSettle(tester);
+      final before = headsInView(tester)['lib/b.dart'];
+
+      held.complete();
+      await letPageSettle(tester);
+
+      expect(
+        [before != null, headsInView(tester)['lib/b.dart']],
+        [true, before],
       );
     },
   );

@@ -13,6 +13,7 @@ import '../model/review.dart'
 import '../theme/motion.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
+import 'on_its_way.dart' show OnItsWayFace;
 import 'review_code.dart';
 
 // The rows of a pane of code as they're laid out (A133; lifted from Files'
@@ -369,33 +370,38 @@ class CodeLayout extends ChangeNotifier {
     final CodeThread thread when _metrics.drawsPeek => thread.heightIn(
       _cards[thread.id],
     ),
-    CodeFileReading(:final lines) => _readingOf(lines),
+    final CodeFileReading reading => _readingOf(reading),
     _ => _metrics.heightOf(row),
   };
 
-  /// How tall a file whose lines are on their way stands ([wrapAt]): as
-  /// many rows of lines and folds as they'll stand as, one at least; while
-  /// lines wrap, the pane's view at least, the room the code's view stops
-  /// at the end of ([stopBelow]).
-  double _readingOf(({int lines, int folds}) lines) {
+  /// How tall [reading], a file whose lines are on their way, stands
+  /// ([wrapAt]): as many rows of lines and folds as they'll stand as, the
+  /// face over what it reads at least ([CodeMetrics.face]), or as tall as
+  /// what stands in their place measured, as a failure's words under its
+  /// face ([measured]), so that all of it takes a tap; while lines wrap,
+  /// the pane's view at least, the room the code's view stops at the end
+  /// of ([stopBelow]).
+  double _readingOf(CodeFileReading reading) {
     final rows = math.max(
-      _metrics.line,
-      lines.lines * _metrics.line + lines.folds * _metrics.fold,
+      math.max(_metrics.face, _cards[reading.id] ?? 0),
+      reading.lines.lines * _metrics.line + reading.lines.folds * _metrics.fold,
     );
     return _wrap.wraps ? math.max(_view, rows) : rows;
   }
 
   /// How tall each thread inline stands open, its card with the room around
-  /// it, by its row's id, as last measured ([measured]); and whether the
-  /// rows stand again for one that changed, once the frame is drawn.
+  /// it, and what stands where a file's lines will come, by its row's id,
+  /// as last measured ([measured]); and whether the rows stand again for
+  /// one that changed, once the frame is drawn.
   final _cards = <Object, double>{};
   bool _measuring = false;
 
   /// The thread inline named [id] stands [whole] tall open, as its card was
-  /// laid out ([CodeThreadBox]): it stands so at once, and, once the frame
-  /// is drawn, the rows under it stand again where it leaves them, told to
-  /// what follows their places, as its card grows, a reply coming in or a
-  /// box growing a line.
+  /// laid out ([CodeThreadBox]), or what stands where a file's lines will
+  /// come does: it stands so at once, and, once the frame is drawn, the
+  /// rows under it stand again where it leaves them, told to what follows
+  /// their places, as its card grows, a reply coming in or a box growing a
+  /// line, or as a reading fails and says why.
   void measured(Object id, double whole) {
     if (_cards[id] == whole) return;
     _cards[id] = whole;
@@ -1060,6 +1066,12 @@ class CodeMetrics {
   /// A file's head on the phone; none on the desktop, whose rows say.
   final double? head;
 
+  /// The room a file whose lines are on their way keeps at the least: the
+  /// face that stands where they'll come, over what it reads, as tall as
+  /// on the device (loading.md, *Inside a view that already shows
+  /// something*; design page 57's `.hg-slot`).
+  double get face => OnItsWayFace.heightOn(phone: head != null);
+
   /// Whether a definition's card stands in its code: on the desktop, not
   /// the phone.
   bool get drawsPeek => head == null;
@@ -1331,11 +1343,13 @@ class RenderCodeRowBox extends RenderProxyBox {
   }
 }
 
-/// A thread inline in a pane of code, named [id] in [layout] ([CodeThread]):
-/// its [child], what it shows folded or open, laid out at the row's width
-/// as tall as it takes, up to [room], and measured there ([CodeLayout.measured]);
-/// itself as tall as the row has grown, its child cut at its foot. Laid out
-/// again for each tick of the layout's motions, as its row's are.
+/// A thread inline in a pane of code, named [id] in [layout] ([CodeThread]),
+/// or what stands where a file's lines will come ([CodeFileReading]): its
+/// [child], what it shows folded or open, or the face over what it reads
+/// or why it couldn't, laid out at the row's width as tall as it takes, up
+/// to [room], and measured there ([CodeLayout.measured]); itself as tall as
+/// the row has grown, its child cut at its foot. Laid out again for each
+/// tick of the layout's motions, as its row's are.
 class CodeThreadBox extends SingleChildRenderObjectWidget {
   const CodeThreadBox({
     super.key,

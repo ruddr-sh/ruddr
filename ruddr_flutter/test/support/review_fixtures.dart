@@ -1632,16 +1632,19 @@ ReviewFile addedFile(
 /// The review of the branch "stages" of [files], written by [commits], the
 /// commits [since] your review by their keys, on a server that sends it
 /// in stages (S224), History reading each commit's own diff as
-/// [commitDiffs] say, by their keys, its page's notes [view]'s.
+/// [commitDiffs] say, by their keys, its page's notes [view]'s, and
+/// [lines] in Design pages' chat after its card.
 FakeBackend stagedReview(
   List<ReviewFile> files, {
   required List<ReviewCommit> commits,
   List<String> since = const [],
   List<ReviewCommitDiff> commitDiffs = const [],
   AgentPageView? view,
+  List<ThreadItem> lines = const [],
 }) => ReviewPage.backend(
   commitDiffs: commitDiffs,
   view: view,
+  lines: lines,
   review: reviewInFolders(
     page: ReviewPage.id,
     folders: const [

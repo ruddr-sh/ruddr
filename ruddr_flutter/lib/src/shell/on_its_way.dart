@@ -23,10 +23,11 @@ import 'out_of_reach.dart';
 import 'time.dart';
 
 // What every view shows while what it reads is on its way, and while it
-// can't come (loading.md; design page 26, loading/p1 B): one piece, in two
-// forms, an empty view's face in its middle and the line inside a view
-// that shows something, and in three states, working, waiting for the
-// server and failed.
+// can't come (loading.md; design page 26, loading/p1 B): one face, in its
+// middle in an empty view, and inside a view that shows something where
+// the rest will come, at the same size, leaving as it comes (design page
+// 57); a fold reading its lines keeps its line. In three states, working,
+// waiting for the server and failed.
 
 /// How long a wait holds before the place where what's on its way will
 /// stand says so: what comes sooner, as most does, opens no face or line in
@@ -212,8 +213,8 @@ String underWay(String words) {
 }
 
 /// An empty view while what it reads isn't in (design page 26's `.wait`):
-/// the face in its middle, a little above it, 40 points on the desktop and
-/// 48 on the phone, and under it what it reads, working. While the server
+/// the face in its middle, a little above it, [sizeOn] the device, and
+/// under it what it reads, working. While the server
 /// can't be reached the face stands still over "Waiting for the server".
 /// Once the reading failed, still too, what failed and why, the words the
 /// button that reads again, with its tip, unless trying again can't change
@@ -232,6 +233,28 @@ class OnItsWayFace extends HookConsumerWidget {
   final Chat? chat;
   final bool lifted;
 
+  /// How big the face stands: 40 points on the desktop and 48 on the
+  /// phone.
+  static double sizeOn({required bool phone}) => phone ? 48 : 40;
+
+  /// How tall it stands not [lifted], its words on one line, as the type
+  /// lays a line out, in whole points: the room a place where what a view
+  /// reads will come keeps for it at the least (design page 57's
+  /// `.hg-slot`, 76 on the desktop).
+  static double heightOn({required bool phone}) =>
+      Avatar.reach +
+      sizeOn(phone: phone) +
+      _faceFoot +
+      _wordsGap +
+      (_wordsSizeOn(phone: phone) * Fonts.height).ceilToDouble();
+
+  /// The room under the face, and between it and its words.
+  static const _faceFoot = 8.0;
+  static const _wordsGap = 6.0;
+
+  static double _wordsSizeOn({required bool phone}) =>
+      phone ? FontSizes.l : FontSizes.m;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -249,7 +272,7 @@ class OnItsWayFace extends HookConsumerWidget {
       ),
     };
     final wordsStyle = TextStyle(
-      fontSize: phone ? FontSizes.l : FontSizes.m,
+      fontSize: _wordsSizeOn(phone: phone),
       color: again == null ? palette.ink2 : palette.ink,
       decoration: again == null ? null : TextDecoration.underline,
       decorationColor: palette.line2,
@@ -270,15 +293,19 @@ class OnItsWayFace extends HookConsumerWidget {
     );
     final face = Column(
       mainAxisSize: MainAxisSize.min,
-      spacing: 6,
+      spacing: _wordsGap,
       children: [
         // The face keeps the room its working avatar draws past it in
         // (Avatar.reach), so that a view's edge right over it, as a
         // list's that it stands in the place of, never cuts its head
         // (L247).
         Padding(
-          padding: const EdgeInsets.only(top: Avatar.reach, bottom: 8),
-          child: WaitFace(chat: chat, size: phone ? 48 : 40, working: working),
+          padding: const EdgeInsets.only(top: Avatar.reach, bottom: _faceFoot),
+          child: WaitFace(
+            chat: chat,
+            size: sizeOn(phone: phone),
+            working: working,
+          ),
         ),
         switch (again) {
           final again? => _Again(onTap: again, child: said),
@@ -451,17 +478,21 @@ class OnItsWayLine extends HookConsumerWidget {
 
 /// A view that reads what it shows ([builder]'s), once it's in, [wait]
 /// null: until then nothing for [onItsWayAfter], then [OnItsWayFace] in its
-/// middle, [chat]'s face or Ruddr's, and once what it reads comes, it fades
-/// in as the face fades out (motion.md, *Another view fades in*). One that
-/// comes sooner shows at once, and a failed reading says so at once; a face
-/// that showed stays while a wait holds, as when its failed reading is read
-/// again (A182). Both fill the room they're given, unless not [expand]ed;
-/// the face stands in its [frame], when it has one, such as what the view
-/// keeps over it while it waits.
+/// middle, [chat]'s face or Ruddr's, fading in, and once what it reads
+/// comes, it rises in under the face as the face goes (loading.md, *What it
+/// read rises in as the face goes*): the face rises half the room ahead of
+/// it and leaves at the top as it fades ([FaceLeaves]), and the view rises
+/// [historyRise] as it fades in ([RisesIn]), over [Motion.long] on the one
+/// curve. One that comes sooner shows at once, and a failed reading says so
+/// at once; a face that showed stays while a wait holds, as when its failed
+/// reading is read again (A182). Both fill the room they're given, unless
+/// not [expand]ed; the face stands in its [frame], when it has one, such as
+/// what the view keeps over it while it waits.
 ///
 /// A view that [keeps] stays built while it waits, out of sight under the
 /// face, as the rail's lists do, whose scroll measures what it lays out: it
-/// takes the room it's given, as though alone, and the face stands over it.
+/// takes the room it's given, as though alone, the face stands over it, and
+/// it rises in under the face alike.
 ///
 /// A view whose history [rises] in under its face, as a chat's thread
 /// (design page 57; L323), stays built and in sight while it waits, so that
@@ -513,6 +544,7 @@ class WaitsFor extends HookWidget {
         view: Builder(builder: builder),
       );
     }
+    final goes = Motion.of(context).long;
     if (keeps) {
       return _KeepsView(
         waits: wait != null,
@@ -520,6 +552,8 @@ class WaitsFor extends HookWidget {
         view: Builder(builder: builder),
         face: ViewSwap(
           rise: 0,
+          duration: goes,
+          moves: _faceGoes,
           child: face ?? const SizedBox.shrink(key: ValueKey(#none)),
         ),
       );
@@ -527,6 +561,8 @@ class WaitsFor extends HookWidget {
     return ViewSwap(
       rise: 0,
       expand: expand,
+      duration: goes,
+      moves: _faceGoes,
       child:
           face ??
           // Blank, as it was, until the face shows; what comes sooner takes
@@ -539,10 +575,30 @@ class WaitsFor extends HookWidget {
   }
 }
 
+/// How a [WaitsFor]'s face and the view it stood for move as one takes the
+/// other's place ([ViewSwap.moves]): the face that goes rises half the
+/// room it stands in, from its middle to the top, as it fades
+/// ([FaceLeaves]), and the view that comes in its place rises in under it
+/// ([RisesIn]), only ever after a face, as the blank it stood in until
+/// then is the view's own place; the face fades in as it comes.
+Widget? _faceGoes(
+  Widget view,
+  Animation<double> animation, {
+  required bool coming,
+}) => switch ((view.key, coming)) {
+  (ValueKey(value: #face), false) => FaceLeaves(
+    leave: ReverseAnimation(animation),
+    by: (height) => height / 2,
+    face: view,
+  ),
+  (ValueKey(value: #view), true) => RisesIn(rise: animation, child: view),
+  _ => null,
+};
+
 /// [WaitsFor]'s [view] that it keeps built while it [waits], out of sight,
-/// and its [face] over it: once the wait ends it fades in as the face
-/// fades out, when it [hadFace], else shows at once, as what comes sooner
-/// does.
+/// and its [face] over it: once the wait ends it rises in under the face as
+/// the face goes, over [Motion.long], when it [hadFace], else shows at
+/// once, as what comes sooner does.
 class _KeepsView extends HookWidget {
   const _KeepsView({
     required this.waits,
@@ -558,12 +614,12 @@ class _KeepsView extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final medium = Motion.of(context).medium;
+    final long = Motion.of(context).long;
     final shows = useAnimationController(
-      duration: medium,
+      duration: long,
       initialValue: waits ? 0 : 1,
     );
-    shows.duration = medium;
+    shows.duration = long;
     final fading = useMemoized(() => Motion.curved(shows), [shows]);
     useEffect(() => fading.dispose, [fading]);
     useEffect(() {
@@ -579,7 +635,7 @@ class _KeepsView extends HookWidget {
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        FadeTransition(opacity: fading, child: view),
+        RisesIn(rise: fading, child: view),
         Positioned.fill(child: face),
       ],
     );
@@ -712,6 +768,292 @@ class _RisesView extends HookWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The faces standing where what a view reads will come, inside a view
+/// that shows something (loading.md, *Inside a view that already shows
+/// something*; design page 57, 3), each by its id; and those leaving from
+/// where they stood as what they read came in under them, rising their own
+/// height as they fade, over the duration [leave] is given on the one
+/// curve ([FaceLeaves]), drawn [over] what holds them: a chat's older
+/// history's, a file's in the code, and each [WaitsInPlace]'s alike.
+///
+/// A face that showed and went out of the view before what it read came,
+/// as a list builds only what shows, leaves nothing to draw.
+class LeavingFaces extends ChangeNotifier {
+  LeavingFaces(this._vsync);
+
+  final TickerProvider _vsync;
+
+  /// The face standing for each id, as it was last built.
+  final _standing = <Object, _StandingFaceState>{};
+
+  /// What the faces leave over, where they're drawn as they go.
+  _LeavingOverState? _over;
+
+  /// Each face leaving, by its id: where it stood in [over], and what it
+  /// said.
+  final _leaving = <Object, ({Rect at, ViewWait wait, Chat? chat})>{};
+
+  /// Each id's motion as its face leaves, made as its face first leaves and
+  /// kept for the next, so that a hook's one ticker serves a place's one
+  /// face ([useLeavingFaces]).
+  final _motions = <Object, (AnimationController, CurvedAnimation)>{};
+
+  /// The face standing for [id] where what it reads will come: [chat]'s
+  /// agent's, or Ruddr's own, at the size a view's face stands in its
+  /// middle, over what [wait] says, at the top of its room
+  /// ([OnItsWayFace], not lifted).
+  Widget standing(Object id, {required ViewWait wait, Chat? chat}) =>
+      _StandingFace(faces: this, id: id, wait: wait, chat: chat);
+
+  /// What the faces leave over, filling what holds them, as in a [Stack]'s
+  /// [Positioned.fill]; one such for each.
+  Widget get over => _LeavingOver(faces: this);
+
+  /// The face standing for [id], what it read come, leaves from where it
+  /// stood over [duration]: at once under reduced motion, none of it drawn.
+  void leave(Object id, Duration duration) {
+    final stood = _standing.remove(id);
+    final over = _over?.context.findRenderObject();
+    final face = stood?.context.findRenderObject();
+    if (stood == null ||
+        face is! RenderBox ||
+        !face.attached ||
+        !face.hasSize ||
+        over is! RenderBox ||
+        !over.attached) {
+      return;
+    }
+    final (motion, _) = _motions[id] ??= _motionOf(id);
+    _leaving[id] = (
+      at: over.globalToLocal(face.localToGlobal(Offset.zero)) & face.size,
+      wait: stood.widget.wait,
+      chat: stood.widget.chat,
+    );
+    motion.duration = duration;
+    motion.forward(from: 0);
+    notifyListeners();
+  }
+
+  /// Where the foot of [id]'s face stands now as it leaves, rising, in
+  /// what holds the faces: how far down that must reach for it to leave
+  /// whole through the top; none while it isn't leaving.
+  double? footOf(Object id) {
+    final leaving = _leaving[id];
+    final motion = _motions[id];
+    if (leaving == null || motion == null) return null;
+    final (_, rising) = motion;
+    return leaving.at.bottom - leaving.at.height * rising.value;
+  }
+
+  (AnimationController, CurvedAnimation) _motionOf(Object id) {
+    final motion = AnimationController(vsync: _vsync);
+    motion.addStatusListener((status) {
+      if (status.isCompleted && _leaving.remove(id) != null) {
+        notifyListeners();
+      }
+    });
+    return (motion, Motion.curved(motion));
+  }
+
+  @override
+  void dispose() {
+    for (final (motion, curved) in _motions.values) {
+      curved.dispose();
+      motion.dispose();
+    }
+    super.dispose();
+  }
+}
+
+/// [LeavingFaces] for a hook widget's place, as long as it stands.
+LeavingFaces useLeavingFaces() {
+  final vsync = useSingleTickerProvider();
+  final faces = useMemoized(() => LeavingFaces(vsync), [vsync]);
+  useEffect(() => faces.dispose, [faces]);
+  return faces;
+}
+
+/// A face standing where what it reads will come, known to its [faces] by
+/// [id] as it's built, so that it leaves from where it stands.
+class _StandingFace extends StatefulWidget {
+  const _StandingFace({
+    required this.faces,
+    required this.id,
+    required this.wait,
+    required this.chat,
+  });
+
+  final LeavingFaces faces;
+  final Object id;
+  final ViewWait wait;
+  final Chat? chat;
+
+  @override
+  State<_StandingFace> createState() => _StandingFaceState();
+}
+
+class _StandingFaceState extends State<_StandingFace> {
+  @override
+  void didUpdateWidget(_StandingFace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.faces != widget.faces || oldWidget.id != widget.id) {
+      _forget(oldWidget);
+    }
+  }
+
+  @override
+  void dispose() {
+    _forget(widget);
+    super.dispose();
+  }
+
+  void _forget(_StandingFace face) {
+    if (face.faces._standing[face.id] == this) {
+      face.faces._standing.remove(face.id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    widget.faces._standing[widget.id] = this;
+    return OnItsWayFace(wait: widget.wait, chat: widget.chat, lifted: false);
+  }
+}
+
+/// What [faces] leave over: each leaving face where it stood, rising its
+/// own height as it fades, cut at its edges, taking no touch.
+class _LeavingOver extends StatefulWidget {
+  const _LeavingOver({required this.faces});
+
+  final LeavingFaces faces;
+
+  @override
+  State<_LeavingOver> createState() => _LeavingOverState();
+}
+
+class _LeavingOverState extends State<_LeavingOver> {
+  @override
+  void didUpdateWidget(_LeavingOver oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.faces != widget.faces) _forget(oldWidget.faces);
+  }
+
+  @override
+  void dispose() {
+    _forget(widget.faces);
+    super.dispose();
+  }
+
+  void _forget(LeavingFaces faces) {
+    if (faces._over == this) faces._over = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final faces = widget.faces.._over = this;
+    return IgnorePointer(
+      child: ClipRect(
+        child: ListenableBuilder(
+          listenable: faces,
+          builder: (context, _) => Stack(
+            children: [
+              for (final MapEntry(key: id, value: (:at, :wait, :chat))
+                  in faces._leaving.entries)
+                Positioned.fromRect(
+                  rect: at,
+                  child: FaceLeaves(
+                    leave: faces._motions[id]!.$2,
+                    by: (height) => height,
+                    face: OnItsWayFace(wait: wait, chat: chat, lifted: false),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What a view that shows something reads, [builder]'s, where it will come
+/// (loading.md, *Inside a view that already shows something*; design page
+/// 57, 3): while it's on its way, [wait], nothing for [onItsWayAfter], then
+/// the face at its size, at the top of its room, across its middle,
+/// [chat]'s agent's or Ruddr's own, over what the wait says; a failed
+/// reading's, still, at once, over what failed and why, the words reading
+/// it again; a face that showed stays while a wait holds, as when its
+/// failed reading is read again (A182). Once it comes, the face rises its
+/// own height and leaves at the top as it fades, as what it read rises in
+/// under it from [historyRise] below, fading in, over [Motion.long] on the
+/// one curve, its room reaching down to the leaving face's foot as it
+/// rises, so that what it read, shorter than the face, never cuts it, and
+/// what stands under it glides up with the face; under reduced motion it
+/// shows at once, the face gone. What comes sooner shows at once. The face
+/// keeps [room] round it, as where it stands asks.
+class WaitsInPlace extends HookWidget {
+  const WaitsInPlace({
+    super.key,
+    required this.wait,
+    this.chat,
+    this.room = EdgeInsets.zero,
+    required this.builder,
+  });
+
+  final ViewWait? wait;
+  final Chat? chat;
+  final EdgeInsets room;
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final wait = this.wait;
+    final long = useOnItsWay(wait) != null;
+    final faced = useRef(false);
+    final standing = switch (wait) {
+      final wait? when long || wait is ViewFailed || faced.value => wait,
+      _ => null,
+    };
+    final hadFace = faced.value;
+    faced.value = standing != null;
+    final duration = Motion.of(context).long;
+    final faces = useLeavingFaces();
+    final rise = useAnimationController(duration: duration, initialValue: 1);
+    rise.duration = duration;
+    final rising = useMemoized(() => Motion.curved(rise), [rise]);
+    useEffect(() => rising.dispose, [rising]);
+    if (wait == null && hadFace) {
+      faces.leave(#face, duration);
+      rise.forward(from: 0);
+    }
+    return ListenableBuilder(
+      listenable: Listenable.merge([faces, rising]),
+      // As tall as the leaving face's foot, while it rises.
+      builder: (context, stack) => ConstrainedBox(
+        constraints: BoxConstraints(minHeight: faces.footOf(#face) ?? 0),
+        child: stack,
+      ),
+      child: Stack(
+        fit: StackFit.passthrough,
+        alignment: Alignment.topCenter,
+        children: [
+          switch ((standing, wait)) {
+            (final standing?, _) => Padding(
+              padding: room,
+              child: faces.standing(#face, wait: standing, chat: chat),
+            ),
+            (null, null) => RisesIn(
+              rise: rising,
+              child: Builder(builder: builder),
+            ),
+            _ => const SizedBox.shrink(),
+          },
+          Positioned.fill(child: faces.over),
+        ],
+      ),
     );
   }
 }

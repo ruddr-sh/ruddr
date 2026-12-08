@@ -261,37 +261,43 @@ void main() {
     },
   );
 
-  testWidgets('Given the review docked beside Design pages, '
-      "when Design pages' agent writes three lines 600 ms apart, "
-      'then neither the review nor its wait builds for any of them.', (
-    tester,
-  ) async {
-    final backend = ReviewPage.backend();
-    await startWithReview(tester, backend);
-    await openReviewDocked(tester);
+  testWidgets(
+    'Given the review docked beside Design pages, '
+    "when Design pages' agent writes three lines 600 ms apart, "
+    "then neither the review nor its waits, its own and its code's, build for any of them.",
+    (tester) async {
+      final backend = ReviewPage.backend();
+      await startWithReview(tester, backend);
+      await openReviewDocked(tester);
 
-    late List<WaitsFor> waits;
-    final review = await buildsOf<ReviewPane>(() async {
-      waits = await builtOf<WaitsFor>(
-        () => writeLines(
-          tester,
-          backend,
-          ReviewPage.chat.id,
-          lines: const ['Reading.', 'Testing.', 'Done.'],
-          apart: const Duration(milliseconds: 600),
-        ),
+      late List<WaitsFor> waits;
+      final review = await buildsOf<ReviewPane>(() async {
+        waits = await builtOf<WaitsFor>(
+          () => writeLines(
+            tester,
+            backend,
+            ReviewPage.chat.id,
+            lines: const ['Reading.', 'Testing.', 'Done.'],
+            apart: const Duration(milliseconds: 600),
+          ),
+        );
+      });
+      final itsWaits = tester.widgetList<WaitsFor>(
+        inReview(find.byType(WaitsFor)),
       );
-    });
-    final itsWait = tester.widget<WaitsFor>(inReview(find.byType(WaitsFor)));
 
-    expect(
-      (
-        review: review,
-        wait: waits.where((each) => identical(each, itsWait)).length,
-      ),
-      (review: 0, wait: 0),
-    );
-  });
+      expect(
+        (
+          review: review,
+          waits: itsWaits.length,
+          built: waits
+              .where((each) => itsWaits.any((its) => identical(each, its)))
+              .length,
+        ),
+        (review: 0, waits: 2, built: 0),
+      );
+    },
+  );
 }
 
 /// How many of the code's lines its view holds, with the room Flutter's

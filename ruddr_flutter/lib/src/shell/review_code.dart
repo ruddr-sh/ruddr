@@ -44,7 +44,16 @@ import 'code_wrap.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'list_groups.dart' show ListButton;
 import 'message_text.dart';
-import 'on_its_way.dart' show OnItsWayLine, ViewFailed, useOnItsWay;
+import 'on_its_way.dart'
+    show
+        LeavingFaces,
+        OnItsWayFace,
+        OnItsWayLine,
+        RisesIn,
+        ViewFailed,
+        ViewReading,
+        ViewWait,
+        useOnItsWay;
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
@@ -352,11 +361,21 @@ final class CodeFoldedFile extends CodeRow {
 /// What names folded [file]'s divider among what the code opened.
 String foldedKeyOf(ReviewFile file) => 'folded:${file.path}';
 
+/// Whether [row] is one of what a file's lines come as: a line, a fold
+/// between them, a reviewed change's folded lines or lines folding
+/// together, which rise in under its face as they come
+/// ([ReviewCode.riseOf]); not its head, nor what stands around them.
+bool comesWithLines(CodeRow row) => switch (row) {
+  CodeLine() || CodeFold() || CodeReviewed() || CodeFolding() => true,
+  _ => false,
+};
+
 /// A file whose changes' lines are on their way (S224; review.md, *Code
 /// first*), read for it alone as it shows: as tall as [changes]' lines
-/// will stand once they come, the pane's view at least while lines wrap
-/// ([CodeLayout.stopBelow]), with the line of what's on its way at its top
-/// (loading.md, *Inside a view that already shows something*).
+/// will stand once they come, the face over what it reads at least, and
+/// the pane's view at least while lines wrap ([CodeLayout.stopBelow]),
+/// with the face at its top (loading.md, *Inside a view that already shows
+/// something*).
 final class CodeFileReading extends CodeRow {
   const CodeFileReading(super.file, this.changes, {required this.lines});
 
@@ -369,7 +388,7 @@ final class CodeFileReading extends CodeRow {
 
   @override
   double get height => math.max(
-    codeLineHeight,
+    CodeMetrics.desktop.face,
     lines.lines * codeLineHeight + lines.folds * codeFoldHeight,
   );
 
@@ -1778,7 +1797,7 @@ class ReviewCode extends StatefulWidget {
     this.hoverOf,
     this.peekOf,
     this.readingOf,
-    this.fadeOf,
+    this.riseOf,
     this.onLine,
     this.wraps = true,
     this.pulse,
@@ -1866,14 +1885,15 @@ class ReviewCode extends StatefulWidget {
   final Widget Function(CodePeek peek)? peekOf;
 
   /// What stands where a file's lines will come while they're on their way
-  /// (S224): its line of what's on its way, with its agent's face, or why
-  /// they couldn't be read ([ReviewFileReading]).
+  /// (S224): its agent's face over what it reads, or why they couldn't be
+  /// read ([ReviewFileReading]).
   final Widget Function(CodeFileReading row)? readingOf;
 
-  /// How the rows of the file at a path fade in where its line of what's on
-  /// its way stood, as its lines came after it showed (S224; loading.md);
-  /// null for rows that stand.
-  final Animation<double>? Function(String path)? fadeOf;
+  /// How the rows that came with the lines of the file at a path rise in
+  /// where its face stood ([comesWithLines]), as they came after it showed
+  /// (S224; loading.md, *What it read rises in as the face goes*); null
+  /// for rows that stand. Its head, which stood already, stands.
+  final Animation<double>? Function(String path)? riseOf;
 
   /// The change the code went to last, whose lines flash as [CodePulse]
   /// goes; none for none.
@@ -3141,14 +3161,25 @@ class _ReviewCodeState extends State<ReviewCode>
             ),
           ),
         ),
+        // As tall as its face stands, measured as it's laid out, a failure's
+        // words under it too, the room its lines will take at the least.
+        final CodeFileReading reading => CodeThreadBox(
+          layout: widget.layout,
+          id: row.id,
+          room: double.infinity,
+          child: _drawnRow(reading, taken, palette),
+        ),
         // As tall as the layout has it, as it moves too.
         _ => CodeRowBox(
           layout: widget.layout,
           id: row.id,
           rest: widget.layout.restOf(row),
-          child: switch (widget.fadeOf?.call(row.file.path)) {
-            final fade? => FadeTransition(
-              opacity: fade,
+          // Its lines rise in where its face stood; its head stands.
+          child: switch (comesWithLines(row)
+              ? widget.riseOf?.call(row.file.path)
+              : null) {
+            final rise? => RisesIn(
+              rise: rise,
               child: _drawnRow(row, taken, palette),
             ),
             null => _drawnRow(row, taken, palette),
@@ -3493,137 +3524,132 @@ class _ReviewCodeState extends State<ReviewCode>
 
   /// [row] as the code draws it, [taken] the lines a new note takes; a
   /// thread inline its box draws ([_builtRow]).
-  Widget _drawnRow(
-    CodeRow row,
-    CodeLines? taken,
-    Palette palette,
-  ) => switch (row) {
-    CodeThread() => const SizedBox.shrink(),
-    // At a thread's indent, as tall as a folded thread's line.
-    final CodePile pile => Padding(
-      padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
-      child: ReviewPileRow(
-        pile: pile,
-        onTap: () => widget.onPile?.call(pile.file.path),
-      ),
-    ),
-    // A change's removed lines too thin to read as they fold, past
-    // those the view can show, drawn as their ground (A163).
-    final CodeFolding folding => CodeRealSize(
-      child: ReviewFoldingGround(
-        row: folding,
-        stands: (widget.layout.restOf(folding) / widget.layout.metrics.line)
-            .round(),
-        light: lookOf(
-          folding.first,
-          marked: widget.marked.contains(folding.change.id),
-          lightOf: widget.lightOf,
-          diffOf: widget.diffOf,
-        ).light,
-        faded: fadedIn(widget.bright, folding.first),
-        front: widget.front == folding.change.id,
-      ),
-    ),
-    // Growing from under its line, cut at its foot, as tall as it
-    // stands as it settles shorter into what it read, and as tall as
-    // what it read as it settles taller; a click outside it closes it,
-    // as a popover's does.
-    final CodePeek peek => TapRegion(
-      groupId: widget.popups,
-      onTapOutside: (_) => widget.popups.close(),
-      child: ListenableBuilder(
-        listenable: peek.settle,
-        builder: (context, child) => ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topCenter,
-            minHeight: 0,
-            maxHeight: widget.layout.cardOf(peek),
-            child: child,
+  Widget _drawnRow(CodeRow row, CodeLines? taken, Palette palette) =>
+      switch (row) {
+        CodeThread() => const SizedBox.shrink(),
+        // At a thread's indent, as tall as a folded thread's line.
+        final CodePile pile => Padding(
+          padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+          child: ReviewPileRow(
+            pile: pile,
+            onTap: () => widget.onPile?.call(pile.file.path),
           ),
         ),
-        child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
-      ),
-    ),
-    final CodeHead head => CodeRealSize(
-      child: ReviewHeadRow(
-        head,
-        symbol: widget.language.symbolOf(head.file, head.first),
-      ),
-    ),
-    final CodeFold fold => CodeRealSize(
-      child: ReviewFoldRow(
-        fold,
-        symbol: widget.language.symbolOf(fold.file, fold.next),
-        onOpen: () => widget.onOpen(fold),
-      ),
-    ),
-    final CodeReviewed reviewed => CodeRealSize(
-      child: ReviewRemovedRow(
-        reviewed,
-        onMark: (marks) => widget.onMark(reviewed.change, marks),
-        onDiff: () => widget.onOpen(reviewed),
-      ),
-    ),
-    final CodeFoldedFile folded => CodeRealSize(
-      child: ReviewFoldRow(
-        folded,
-        box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
-        onOpen: () => widget.onOpen(folded),
-      ),
-    ),
-    // Its line at the top of the room its lines will take.
-    final CodeFileReading reading => Align(
-      alignment: Alignment.topLeft,
-      child: CodeRealSize(
-        child: SizedBox(
-          height: codeLinePixels,
-          child: widget.readingOf?.call(reading) ?? const ReviewFileReading(),
-        ),
-      ),
-    ),
-    // A line stands in one way, folding, opening or not, so that what
-    // it draws keeps its own fades as it folds away or into its divider
-    // and stays built as a fold opens: cut to its height, the divider
-    // fading in over the line it folds into.
-    final CodeLine row => Stack(
-      clipBehavior: Clip.hardEdge,
-      children: [
-        if (row.opens == null)
-          OverflowBox(
-            alignment: Alignment.topCenter,
-            minHeight: 0,
-            maxHeight: widget.layout.restOf(row),
-            child: _lineOf(row, taken, palette),
-          )
-        else
-          CodeOpened(
-            builder: () => OverflowBox(
-              alignment: Alignment.topCenter,
-              minHeight: 0,
-              maxHeight: widget.layout.restOf(row),
-              child: _lineOf(row, taken, palette),
-            ),
+        // A change's removed lines too thin to read as they fold, past
+        // those the view can show, drawn as their ground (A163).
+        final CodeFolding folding => CodeRealSize(
+          child: ReviewFoldingGround(
+            row: folding,
+            stands: (widget.layout.restOf(folding) / widget.layout.metrics.line)
+                .round(),
+            light: lookOf(
+              folding.first,
+              marked: widget.marked.contains(folding.change.id),
+              lightOf: widget.lightOf,
+              diffOf: widget.diffOf,
+            ).light,
+            faded: fadedIn(widget.bright, folding.first),
+            front: widget.front == folding.change.id,
           ),
-        if (row case CodeLine(divider: true, :final folding?, :final change?))
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: codeFoldHeight,
-            child: _DividerOver(
-              folding: folding,
-              child: CodeRealSize(
-                child: ReviewRemovedRow(
-                  CodeReviewed(row.file, change, same: row.same),
-                  onMark: (_) {},
-                  onDiff: () {},
-                ),
+        ),
+        // Growing from under its line, cut at its foot, as tall as it
+        // stands as it settles shorter into what it read, and as tall as
+        // what it read as it settles taller; a click outside it closes it,
+        // as a popover's does.
+        final CodePeek peek => TapRegion(
+          groupId: widget.popups,
+          onTapOutside: (_) => widget.popups.close(),
+          child: ListenableBuilder(
+            listenable: peek.settle,
+            builder: (context, child) => ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: 0,
+                maxHeight: widget.layout.cardOf(peek),
+                child: child,
               ),
             ),
+            child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
           ),
-      ],
-    ),
-  };
+        ),
+        final CodeHead head => CodeRealSize(
+          child: ReviewHeadRow(
+            head,
+            symbol: widget.language.symbolOf(head.file, head.first),
+          ),
+        ),
+        final CodeFold fold => CodeRealSize(
+          child: ReviewFoldRow(
+            fold,
+            symbol: widget.language.symbolOf(fold.file, fold.next),
+            onOpen: () => widget.onOpen(fold),
+          ),
+        ),
+        final CodeReviewed reviewed => CodeRealSize(
+          child: ReviewRemovedRow(
+            reviewed,
+            onMark: (marks) => widget.onMark(reviewed.change, marks),
+            onDiff: () => widget.onOpen(reviewed),
+          ),
+        ),
+        final CodeFoldedFile folded => CodeRealSize(
+          child: ReviewFoldRow(
+            folded,
+            box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
+            onOpen: () => widget.onOpen(folded),
+          ),
+        ),
+        // Its face at the top of the room its lines will take, at the
+        // window's size, as every face on its way stands.
+        final CodeFileReading reading =>
+          widget.readingOf?.call(reading) ?? const ReviewFileReading(),
+        // A line stands in one way, folding, opening or not, so that what
+        // it draws keeps its own fades as it folds away or into its divider
+        // and stays built as a fold opens: cut to its height, the divider
+        // fading in over the line it folds into.
+        final CodeLine row => Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            if (row.opens == null)
+              OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: 0,
+                maxHeight: widget.layout.restOf(row),
+                child: _lineOf(row, taken, palette),
+              )
+            else
+              CodeOpened(
+                builder: () => OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: widget.layout.restOf(row),
+                  child: _lineOf(row, taken, palette),
+                ),
+              ),
+            if (row case CodeLine(
+              divider: true,
+              :final folding?,
+              :final change?,
+            ))
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: codeFoldHeight,
+                child: _DividerOver(
+                  folding: folding,
+                  child: CodeRealSize(
+                    child: ReviewRemovedRow(
+                      CodeReviewed(row.file, change, same: row.same),
+                      onMark: (_) {},
+                      onDiff: () {},
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      };
 }
 
 /// A file's head in a lens (`.sec-h`): its name, bold in the code's font,
@@ -4002,32 +4028,52 @@ class _FoldReading extends HookWidget {
 
 /// Where a file's lines will come while they're on their way (S224;
 /// review.md, *Code first*; loading.md, *Inside a view that already shows
-/// something*), on a line of its own at the top of the room they will
-/// take: nothing until the wait has held [onItsWayAfter], then the line of
-/// what's on its way, reading its code, with its agent's face, [chat]'s;
-/// once their reading [failed], at once, what failed and why, the line
-/// reading them again.
+/// something*), at the top of the room they will take, across the code's
+/// middle: nothing until the wait has held [onItsWayAfter], then the face
+/// at its size, its agent's, [chat]'s, over "Reading its code"; once their
+/// reading [failed], at once, the face still over what failed and why, the
+/// words reading them again. A face that showed stays as they're read
+/// again (A182). It stands among [faces] by [id], when it's given them,
+/// from where it leaves as the lines come in under it (design page 57, 3).
 class ReviewFileReading extends HookWidget {
-  const ReviewFileReading({super.key, this.failed, this.chat});
+  const ReviewFileReading({
+    super.key,
+    this.failed,
+    this.chat,
+    this.faces,
+    this.id,
+  }) : assert((faces == null) == (id == null));
 
   final ViewFailed? failed;
   final Chat? chat;
+  final LeavingFaces? faces;
+  final Object? id;
 
   @override
   Widget build(BuildContext context) {
     final failed = this.failed;
-    final held = useOnItsWay(failed == null ? true : null) != null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(_foldIndent, 0, 16, 0),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: switch (failed) {
-          final failed? => OnItsWayLine.failed(failed, chat: chat),
-          null when held => OnItsWayLine(what: readingItsCode, chat: chat),
-          null => const SizedBox.shrink(),
-        },
+    final held = useOnItsWay(true) != null;
+    final faced = useRef(false);
+    final ViewWait? wait = switch (failed) {
+      final failed? => failed,
+      null when held || faced.value => const ViewReading(readingItsCode),
+      null => null,
+    };
+    faced.value = wait != null;
+    // As tall as it stands, which the code measures ([CodeThreadBox]).
+    return switch ((wait, faces, id)) {
+      (final wait?, final faces?, final id?) => faces.standing(
+        id,
+        wait: wait,
+        chat: chat,
       ),
-    );
+      (final wait?, _, _) => OnItsWayFace(
+        wait: wait,
+        chat: chat,
+        lifted: false,
+      ),
+      (null, _, _) => const SizedBox.shrink(),
+    };
   }
 }
 
@@ -5458,8 +5504,10 @@ String usesLabel(CodeUses kind, int? count) {
   };
 }
 
-/// Why a peek's reading failed, where its lines will come, the line
-/// reading it again (loading.md).
+/// Why a peek's reading failed, where its lines will come: Ruddr's face,
+/// still, at its size, over what failed and why, the words reading it
+/// again (loading.md, *A reading that fails says why*). Its bars were the
+/// popup's while it read, never its failure.
 class _PeekFailed extends StatelessWidget {
   const _PeekFailed(this.failed);
 
@@ -5467,8 +5515,12 @@ class _PeekFailed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-    child: OnItsWayLine.failed(failed),
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+    child: Align(
+      alignment: Alignment.topCenter,
+      heightFactor: 1,
+      child: OnItsWayFace(wait: failed, lifted: false),
+    ),
   );
 }
 
@@ -5880,8 +5932,9 @@ class _NameTapsState extends State<_NameTaps> {
 /// name, scrolling what's longer. While [text] is on its way, still bars
 /// stand where its words will be, which a screen reader reads as reading
 /// [name] (A133; loading.md, *Motion*), and the words fade in as they come,
-/// as the bars go; once its reading failed, what failed and
-/// why stands in it, the line reading it again.
+/// as the bars go; once its reading failed, Ruddr's face, still, over what
+/// failed and why, the words reading it again (loading.md, *A reading that
+/// fails says why*).
 class ReviewHover extends StatelessWidget {
   const ReviewHover(this.text, {super.key, required this.name, this.failed});
 
@@ -5930,9 +5983,11 @@ class ReviewHover extends StatelessWidget {
                   key: const ValueKey('said'),
                   child: _said(palette, text),
                 ),
+                // Ruddr's face, still, over what failed and why
+                // (loading.md, *A reading that fails says why*).
                 (null, final failed?) => KeyedSubtree(
                   key: const ValueKey('failed'),
-                  child: OnItsWayLine.failed(failed),
+                  child: OnItsWayFace(wait: failed, lifted: false),
                 ),
                 // Still bars where its words will be (loading.md, *Motion*).
                 (null, null) => Semantics(
@@ -6254,16 +6309,16 @@ class ReviewPhoneCode extends StatefulWidget {
     this.pulse,
     this.textOf,
     this.readingOf,
-    this.fadeOf,
+    this.riseOf,
   });
 
   /// What stands where a file's lines will come while they're on their
   /// way, as the desktop's ([ReviewCode.readingOf]).
   final Widget Function(CodeFileReading row)? readingOf;
 
-  /// How a file's rows fade in as its lines came, as the desktop's
-  /// ([ReviewCode.fadeOf]).
-  final Animation<double>? Function(String path)? fadeOf;
+  /// How a file's rows rise in as its lines came, as the desktop's
+  /// ([ReviewCode.riseOf]).
+  final Animation<double>? Function(String path)? riseOf;
 
   /// The change the code went to last, whose lines flash, as the
   /// desktop's ([ReviewCode.pulse]).
@@ -6575,19 +6630,32 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   widget.onShown?.call(row.file.path);
                   return KeyedSubtree(
                     key: ValueKey<Object>(row.id),
-                    // As tall as the layout has it, as it moves too.
-                    child: CodeRowBox(
-                      layout: layout,
-                      id: row.id,
-                      rest: layout.restOf(row),
-                      child: switch (widget.fadeOf?.call(row.file.path)) {
-                        final fade? => FadeTransition(
-                          opacity: fade,
-                          child: _drawnRow(row, column, palette),
-                        ),
-                        null => _drawnRow(row, column, palette),
-                      },
-                    ),
+                    child: row is CodeFileReading
+                        // As tall as its face stands, measured, as the
+                        // desktop's.
+                        ? CodeThreadBox(
+                            layout: layout,
+                            id: row.id,
+                            room: double.infinity,
+                            child: _drawnRow(row, column, palette),
+                          )
+                        // As tall as the layout has it, as it moves too.
+                        : CodeRowBox(
+                            layout: layout,
+                            id: row.id,
+                            rest: layout.restOf(row),
+                            // Its lines rise in where its face stood; its head
+                            // stands.
+                            child: switch (comesWithLines(row)
+                                ? widget.riseOf?.call(row.file.path)
+                                : null) {
+                              final rise? => RisesIn(
+                                rise: rise,
+                                child: _drawnRow(row, column, palette),
+                              ),
+                              null => _drawnRow(row, column, palette),
+                            },
+                          ),
                   );
                 },
               ),
@@ -6649,15 +6717,9 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
         onOpen: () => widget.onOpen(folded),
       ),
-      // Its line at the top of the room its lines will take, a line of
-      // the phone's tall.
-      final CodeFileReading reading => Align(
-        alignment: Alignment.topLeft,
-        child: SizedBox(
-          height: widget.layout.metrics.line,
-          child: widget.readingOf?.call(reading) ?? const ReviewFileReading(),
-        ),
-      ),
+      // Its face at the top of the room its lines will take.
+      final CodeFileReading reading =>
+        widget.readingOf?.call(reading) ?? const ReviewFileReading(),
       // A line stands in one way, folding, opening or not, as the
       // desktop's: cut to its height, built once given room as a fold
       // opens, and its change's divider fading in over it as its change

@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/shell/out_of_reach.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageHeadTitle;
 import 'package:ruddr_flutter/src/shell/project_work.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
@@ -136,34 +137,51 @@ void main() {
         },
       );
 
-      testWidgets('when Code is clicked, its face comes in and the work comes, '
-          "then Optimizer's row fades in as the face fades out.", (
-        tester,
-      ) async {
-        final backend = CodeWork.backend();
-        final held = holdWork(backend);
-        await startOnHerdr(tester, backend);
-        await clickCode(tester, const Duration(milliseconds: 600));
-        await tester.pump(motionLimit);
+      testWidgets(
+        'when Code is clicked, its face comes in, the work comes and half the rise passes, '
+        "then its face has risen from its middle, fading, as Optimizer's row rises in under it, part shown, less than its rise below its place.",
+        (tester) async {
+          final backend = CodeWork.backend();
+          final held = holdWork(backend);
+          await startOnHerdr(tester, backend);
+          await clickCode(tester, const Duration(milliseconds: 600));
+          await tester.pump(motionLimit);
+          final stood = tester.getCenter(ruddrFace);
 
-        held.complete();
-        await deliver(tester);
-        await tester.pump(const Duration(milliseconds: 50));
+          held.complete();
+          await deliver(tester);
+          await tester.pump(Motion.full.long ~/ 2);
+          final row = find.descendant(
+            of: find.byType(ProjectWork),
+            matching: find.text('Optimizer'),
+          );
+          final face = (
+            shows: opacityOf(tester, ruddrFace),
+            at: tester.getCenter(ruddrFace),
+          );
+          final coming = (
+            shows: opacityOf(tester, row),
+            top: tester.getTopLeft(row).dy,
+          );
+          await tester.pump(Motion.full.long);
+          final rests = tester.getTopLeft(row).dy;
 
-        final row = find.descendant(
-          of: find.byType(ProjectWork),
-          matching: find.text('Optimizer'),
-        );
-        final rowShows = opacityOf(tester, row);
-        final faceShows = opacityOf(tester, ruddrFace);
-        expect(
-          (
-            rowFading: rowShows > 0 && rowShows < 1,
-            faceFading: faceShows > 0 && faceShows < 1,
-          ),
-          (rowFading: true, faceFading: true),
-        );
-      });
+          expect(
+            (
+              faceRisen: face.at.dy < stood.dy,
+              faceFading: face.shows > 0 && face.shows < 1,
+              rowFading: coming.shows > 0 && coming.shows < 1,
+              rowBelow: coming.top > rests && coming.top - rests < historyRise,
+            ),
+            (
+              faceRisen: true,
+              faceFading: true,
+              rowFading: true,
+              rowBelow: true,
+            ),
+          );
+        },
+      );
     },
   );
 

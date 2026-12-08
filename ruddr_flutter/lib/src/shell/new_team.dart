@@ -574,24 +574,13 @@ class NewTeamSheet extends ConsumerWidget {
                   ),
                 ),
                 Expanded(
-                  child: _FromSays(
-                    reading: team.templates == null,
-                    failed: switch (team.failure) {
-                      final error? => ViewFailed.of(
-                        "Couldn't read the roles",
-                        error,
-                        again: notifier.readAgain,
-                      ),
-                      null => null,
-                    },
-                    child: Text(
-                      from == null
-                          ? 'its coordinator, adding each member'
-                          : '$count agents, each in its role · or empty, '
-                                'adding each',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  child: Text(
+                    from == null
+                        ? 'its coordinator, adding each member'
+                        : '$count agents, each in its role · or empty, '
+                              'adding each',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -604,6 +593,19 @@ class NewTeamSheet extends ConsumerWidget {
             child: GlideScrollView(
               bars: BarsAt.both,
               child: TeamRows(
+                // Until its roles come, the face where its rows will come,
+                // or why they couldn't be read (loading.md).
+                wait: switch (team) {
+                  NewTeam(failure: final error?) => ViewFailed.of(
+                    "Couldn't read the roles",
+                    error,
+                    again: notifier.readAgain,
+                  ),
+                  NewTeam(templates: null) => const ViewReading(
+                    'Reading the roles',
+                  ),
+                  _ => null,
+                },
                 rows: team.rows,
                 roles: roles,
                 colors: AvatarPalettes.of(
@@ -721,10 +723,12 @@ class _TemplateMenu extends ConsumerWidget {
 /// which picks a role, and with [onBringIn], a session of yours brought in
 /// as one. A row that comes opens in at its place, and one left out folds
 /// away (motion.md, *Lists*). New team's, and a team template's in Roles
-/// and teams.
+/// and teams. While its rows are on their way, [wait], the face stands
+/// where they'll come, over Add a member ([WaitsInPlace]).
 class TeamRows extends StatelessWidget {
   const TeamRows({
     super.key,
+    this.wait,
     required this.rows,
     required this.roles,
     required this.colors,
@@ -737,6 +741,10 @@ class TeamRows extends StatelessWidget {
     required this.onAdd,
     this.onBringIn,
   });
+
+  /// What its rows wait for, while they're on their way; none once they
+  /// came, or for rows that never wait.
+  final ViewWait? wait;
 
   final List<TeamRow> rows;
 
@@ -767,24 +775,29 @@ class TeamRows extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        GlideColumn(
-          gap: 2,
-          children: [
-            for (final (index, row) in rows.indexed)
-              TeamRowView(
-                key: ValueKey(row.key),
-                row: row,
-                lead: index == 0,
-                roles: roles,
-                colors: colors,
-                onRename: (name) => onRename(row.key, name),
-                onRole: (role) => onRole(row.key, role),
-                onKind: (kind) => onKind(row.key, kind),
-                onModel: (model, effort) => onModel(row.key, model, effort),
-                onEffort: (effort) => onEffort(row.key, effort),
-                onLeaveOut: () => onLeaveOut(row.key),
-              ),
-          ],
+        // Its rows where they'll come, the face over what it reads while
+        // they're on their way (loading.md).
+        WaitsInPlace(
+          wait: wait,
+          builder: (_) => GlideColumn(
+            gap: 2,
+            children: [
+              for (final (index, row) in rows.indexed)
+                TeamRowView(
+                  key: ValueKey(row.key),
+                  row: row,
+                  lead: index == 0,
+                  roles: roles,
+                  colors: colors,
+                  onRename: (name) => onRename(row.key, name),
+                  onRole: (role) => onRole(row.key, role),
+                  onKind: (kind) => onKind(row.key, kind),
+                  onModel: (model, effort) => onModel(row.key, model, effort),
+                  onEffort: (effort) => onEffort(row.key, effort),
+                  onLeaveOut: () => onLeaveOut(row.key),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         // Add a member (`.tm-add`), and a session of yours as one.
@@ -1110,30 +1123,5 @@ class TeamRowView extends HookConsumerWidget {
         ),
       ),
     );
-  }
-}
-
-/// What From says it starts, [child], until the templates it starts from
-/// have been on their way a while, [reading]: the piece's line, "Reading
-/// the roles", in its place until they come (loading.md); or, once they
-/// couldn't be read, [failed], what failed and why. Its rows take members
-/// meanwhile, as while the server can't be reached.
-class _FromSays extends HookWidget {
-  const _FromSays({
-    required this.reading,
-    required this.failed,
-    required this.child,
-  });
-
-  final bool reading;
-  final ViewFailed? failed;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final failed = this.failed;
-    final long = useOnItsWay(reading ? true : null) != null;
-    if (failed != null) return OnItsWayLine.failed(failed);
-    return long ? const OnItsWayLine(what: 'Reading the roles') : child;
   }
 }

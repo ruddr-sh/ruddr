@@ -11,6 +11,8 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart'
+    show OnItsWayFace, OnItsWayLine, WaitFace, WaitsFor, onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/project_work.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -1155,6 +1157,74 @@ void main() {
         (
           pickers: 0,
           rows: 'design / docs / ruddr_client / ruddr_flutter / ruddr_server',
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files on the desktop, the server holding its read of gateway.dart, "
+    'when gateway.dart opens and its read has held a while, '
+    "then Ruddr's face stands at its size across the middle of where its code will come, over \"Reading gateway.dart…\", and no line of what's on its way stands.",
+    (tester) async {
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: CodeFiles.files,
+      );
+      final held = Completer<void>();
+      addTearDown(() => held.isCompleted ? null : held.complete());
+      backend.filesHeld[(CodeFiles.herdr, CodeFiles.gateway)] = held.future;
+      await showHerdrFiles(tester, backend);
+
+      containerOf(tester)
+          .read(
+            filesPlaceProvider((
+              project: Projects.herdr.id,
+              chat: null,
+            )).notifier,
+          )
+          .openFile(CodeFiles.gateway);
+      await tester.pump();
+      await tester.pump(onItsWayAfter);
+
+      final face = inFilesCode(find.byType(OnItsWayFace));
+      final place = tester.getRect(
+        find.ancestor(of: face, matching: find.byType(WaitsFor)).first,
+      );
+      expect(
+        (
+          size: tester
+              .widget<WaitFace>(
+                find.descendant(of: face, matching: find.byType(WaitFace)),
+              )
+              .size,
+          across:
+              (tester
+                          .getCenter(
+                            find.descendant(
+                              of: face,
+                              matching: find.byType(WaitFace),
+                            ),
+                          )
+                          .dx -
+                      place.center.dx)
+                  .abs() <
+              1,
+          says: find
+              .descendant(
+                of: face,
+                matching: find.text('Reading gateway.dart…'),
+              )
+              .evaluate()
+              .length,
+          lines: inFilesCode(find.byType(OnItsWayLine)).evaluate().length,
+        ),
+        (
+          size: OnItsWayFace.sizeOn(phone: false),
+          across: true,
+          says: 1,
+          lines: 0,
         ),
       );
     },

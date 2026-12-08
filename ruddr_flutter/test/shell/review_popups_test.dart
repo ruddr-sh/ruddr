@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
     show CodeSide, ReviewPosition;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart'
+    show OnItsWayFace, WaitFace;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
@@ -515,6 +517,100 @@ void main() {
               why: inHover("The server didn't answer in 20 s"),
             ),
             (failed: 1, why: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when model on line 42 is clicked with Ctrl held while its definition is on its way, and the server doesn't answer in 20 s, "
+        "then in its card Ruddr's face stands still at its size, over the words saying it couldn't read model's definition.",
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[modelAt] = held.future;
+          await openPicker(tester, backend);
+          await ctrlClickOnly(tester, line42, 'model');
+          await tester.pump(motionLimit);
+
+          held.completeError(
+            TimeoutException('Not answered', const Duration(seconds: 20)),
+          );
+          await letPageSettle(tester);
+
+          final face = find.descendant(
+            of: theDefinition,
+            matching: find.byType(WaitFace),
+          );
+          expect(
+            (
+              chat: tester.widget<WaitFace>(face).chat,
+              working: tester.widget<WaitFace>(face).working,
+              size: tester.widget<WaitFace>(face).size,
+              over:
+                  tester.getBottomLeft(face).dy <=
+                  tester
+                      .getTopLeft(
+                        find.descendant(
+                          of: theDefinition,
+                          matching: find.text(
+                            "Couldn't read model's definition",
+                          ),
+                        ),
+                      )
+                      .dy,
+            ),
+            (
+              chat: null,
+              working: false,
+              size: OnItsWayFace.sizeOn(phone: false),
+              over: true,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on watch on line 12 for the hover delay, and the server doesn't answer in 20 s what its language says, "
+        "then in its tip Ruddr's face stands still at its size, over the words saying it couldn't read watch.",
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[watchAt] = held.future;
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line12, 'watch');
+          addTearDown(mouse.removePointer);
+          await tester.pump(Motion.hoverDelay);
+          await tester.pump(motionLimit);
+
+          held.completeError(
+            TimeoutException('Not answered', const Duration(seconds: 20)),
+          );
+          await letPageSettle(tester);
+
+          final face = find.descendant(
+            of: theHover,
+            matching: find.byType(WaitFace),
+          );
+          expect(
+            (
+              chat: tester.widget<WaitFace>(face).chat,
+              working: tester.widget<WaitFace>(face).working,
+              size: tester.widget<WaitFace>(face).size,
+              over:
+                  tester.getBottomLeft(face).dy <=
+                  tester
+                      .getTopLeft(
+                        find.descendant(
+                          of: theHover,
+                          matching: find.text("Couldn't read watch"),
+                        ),
+                      )
+                      .dy,
+            ),
+            (
+              chat: null,
+              working: false,
+              size: OnItsWayFace.sizeOn(phone: false),
+              over: true,
+            ),
           );
         },
       );

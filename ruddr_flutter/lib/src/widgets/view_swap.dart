@@ -16,38 +16,57 @@ import 'glide_size.dart';
 /// goes is cut to it as it fades; each is laid out in the room it's given,
 /// so that a view whose list scrolls in what's left of it, as Machine's
 /// does, scrolls there as it goes too (L211).
+///
+/// A view that [moves] gives its own way of coming or going, in place of
+/// the fade and [rise], as a view's face leaves ahead of what it read
+/// (loading.md), over [duration] when given, else Motion's medium.
 class ViewSwap extends StatelessWidget {
   const ViewSwap({
     super.key,
     required this.rise,
     this.expand = true,
+    this.moves,
+    this.duration,
     required this.child,
   });
 
   final double rise;
   final bool expand;
+
+  /// How [view] moves as it comes, [coming], or goes, as [animation] runs
+  /// from 0 to 1 as it comes and back as it goes; null for the fade.
+  final Widget? Function(
+    Widget view,
+    Animation<double> animation, {
+    required bool coming,
+  })?
+  moves;
+
+  final Duration? duration;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final swap = AnimatedSwitcher(
-      duration: Motion.of(context).medium,
+      duration: duration ?? Motion.of(context).medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) => expand
           ? Stack(fit: StackFit.expand, children: [...previous, ?current])
           : _Swapping(children: [...previous, ?current]),
       // The view that comes moves too; the one that goes only fades.
-      transitionBuilder: (view, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween(
-            begin: Offset(0, view.key == child.key ? rise : 0),
-            end: Offset.zero,
-          ).animate(animation),
-          child: view,
-        ),
-      ),
+      transitionBuilder: (view, animation) =>
+          moves?.call(view, animation, coming: view.key == child.key) ??
+          FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(
+                begin: Offset(0, view.key == child.key ? rise : 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: view,
+            ),
+          ),
       child: child,
     );
     return expand

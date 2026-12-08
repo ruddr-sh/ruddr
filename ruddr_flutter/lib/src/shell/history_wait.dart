@@ -151,43 +151,16 @@ HistoryFace useHistoryFace({
     heldAsFaced.value = null;
     rise.forward(from: 0);
   }
-  // Where the face at its top stood over what scrolls, as the last frame
-  // laid it out, from which it rises as what it read comes in under it
-  // (design page 57, 3).
-  final topKey = useMemoized(GlobalKey.new);
-  final overKey = useMemoized(GlobalKey.new);
-  final topAt = useRef<(Rect, ViewWait)?>(null);
-  final leave = useAnimationController(duration: long, initialValue: 1);
-  leave.duration = long;
-  final leaving = useMemoized(() => Motion.curved(leave), [leave]);
-  useEffect(() => leaving.dispose, [leaving]);
-  final leftAt = useRef<(Rect, ViewWait)?>(null);
+  // The face at its top leaves from where it stands as what it read comes
+  // in under it, rising its own height (design page 57, 3).
+  final faces = useLeavingFaces();
   final hadTop = useRef(false);
-  if (top != null) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final face = topKey.currentContext?.findRenderObject();
-      final over = overKey.currentContext?.findRenderObject();
-      if (face is RenderBox &&
-          face.attached &&
-          face.hasSize &&
-          over is RenderBox &&
-          over.attached) {
-        topAt.value = (
-          over.globalToLocal(face.localToGlobal(Offset.zero)) & face.size,
-          top,
-        );
-      }
-    });
-  } else if (hadTop.value && topAt.value != null) {
-    leftAt.value = topAt.value;
-    topAt.value = null;
-    leave.forward(from: 0);
-  }
+  if (top == null && hadTop.value) faces.leave(#top, long);
   hadTop.value = top != null;
   return HistoryFace._(
     middle: middle ? said : null,
     top: switch (top) {
-      final top? => HistoryTopFace(key: topKey, chat: chat, wait: top),
+      final top? => faces.standing(#top, wait: top, chat: chat),
       null => null,
     },
     risesBy: (key) => !risers.value.contains(key)
@@ -195,44 +168,6 @@ HistoryFace useHistoryFace({
         : faced
         ? kAlwaysDismissedAnimation
         : rising,
-    leaving: IgnorePointer(
-      key: overKey,
-      child: ClipRect(
-        child: switch (leftAt.value) {
-          (final at, final wait) => AnimatedBuilder(
-            animation: leave,
-            builder: (context, _) => leave.isCompleted
-                ? const SizedBox.shrink()
-                : Stack(
-                    children: [
-                      Positioned.fromRect(
-                        rect: at,
-                        child: FaceLeaves(
-                          leave: leaving,
-                          by: (height) => height,
-                          face: HistoryTopFace(chat: chat, wait: wait),
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-          null => const SizedBox.shrink(),
-        },
-      ),
-    ),
+    leaving: faces.over,
   );
-}
-
-/// The face where a thread's older history will come, at its top, while
-/// it's on its way (design page 57, 3): [chat]'s agent's, at the size a
-/// view's face stands in its middle, over what [wait] says.
-class HistoryTopFace extends StatelessWidget {
-  const HistoryTopFace({super.key, required this.chat, required this.wait});
-
-  final Chat? chat;
-  final ViewWait wait;
-
-  @override
-  Widget build(BuildContext context) =>
-      OnItsWayFace(wait: wait, chat: chat, lifted: false);
 }

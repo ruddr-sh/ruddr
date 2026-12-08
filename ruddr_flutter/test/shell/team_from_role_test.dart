@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/role.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart'
+    show FaceLeaves, OnItsWayFace, WaitFace, historyRise, onItsWayAfter;
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/agents_page_fixtures.dart';
@@ -403,6 +406,103 @@ void main() {
           await pickTeam(tester, 'Small team');
 
           expect(teamRowsOf(tester), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when Small team is picked and the roles have been on their way a while, '
+        "then Ruddr's face stands at its size where New team's rows will come, over \"Reading the roles…\", above Add a member, as From says it starts Small team's three agents.",
+        (tester) async {
+          final backend = TemplatesPage.backend();
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openNewChatsRoles(tester);
+          final roles = Completer<void>();
+          backend.rolesWait.add(roles.future);
+
+          await pickTeam(tester, 'Small team');
+          await tester.pump(onItsWayAfter);
+
+          final face = inTeamSheet(find.byType(OnItsWayFace));
+          final avatar = tester.widget<WaitFace>(
+            find.descendant(of: face, matching: find.byType(WaitFace)),
+          );
+          expect(
+            (
+              chat: avatar.chat,
+              size: avatar.size,
+              says: find
+                  .descendant(
+                    of: face,
+                    matching: find.text('Reading the roles…'),
+                  )
+                  .evaluate()
+                  .length,
+              aboveAdd:
+                  tester.getBottomLeft(face).dy <=
+                  tester.getTopLeft(inTeamSheet(find.text('Add a member'))).dy,
+              from: inTeamSheet(
+                find.text('3 agents, each in its role · or empty, adding each'),
+              ).evaluate().length,
+            ),
+            (
+              chat: null,
+              size: OnItsWayFace.sizeOn(phone: false),
+              says: 1,
+              aboveAdd: true,
+              from: 1,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Small team is picked, the roles have been on their way a while, and then they come and half the rise passes, '
+        "then Ruddr's face has risen from where it stood, fading, as the coordinator's row rises in under it, part shown, less than its rise below its place.",
+        (tester) async {
+          final backend = TemplatesPage.backend();
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openNewChatsRoles(tester);
+          final roles = Completer<void>();
+          backend.rolesWait.add(roles.future);
+          await pickTeam(tester, 'Small team');
+          await tester.pump(onItsWayAfter);
+          final stood = tester.getCenter(
+            inTeamSheet(find.byType(OnItsWayFace)),
+          );
+
+          roles.complete();
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(Motion.full.long ~/ 2);
+
+          final leaving = inTeamSheet(
+            find.descendant(
+              of: find.byType(FaceLeaves),
+              matching: find.byType(OnItsWayFace),
+            ),
+          );
+          final face = (
+            shows: opacityOf(tester, leaving),
+            at: tester.getCenter(leaving),
+          );
+          final coordinator = (
+            shows: opacityOf(tester, teamRowOf('coordinator')),
+            top: tester.getTopLeft(teamRowOf('coordinator')).dy,
+          );
+          await tester.pump(Motion.full.long);
+          final rests = tester.getTopLeft(teamRowOf('coordinator')).dy;
+
+          expect(
+            (
+              risen: face.at.dy < stood.dy,
+              fading: face.shows > 0 && face.shows < 1,
+              coordinator: coordinator.shows > 0 && coordinator.shows < 1,
+              below:
+                  coordinator.top > rests &&
+                  coordinator.top - rests < historyRise,
+            ),
+            (risen: true, fading: true, coordinator: true, below: true),
+          );
         },
       );
 

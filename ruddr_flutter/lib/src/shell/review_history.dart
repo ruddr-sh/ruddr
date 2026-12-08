@@ -22,7 +22,13 @@ import 'code_wrap.dart' show codeWrapsProvider;
 import 'files_state.dart' show FilesTree;
 import 'list_groups.dart';
 import 'on_its_way.dart'
-    show OnItsWayLine, ViewFailed, ViewReading, useOnItsWay, waitOf;
+    show
+        OnItsWayLine,
+        ViewFailed,
+        ViewReading,
+        WaitsInPlace,
+        useOnItsWay,
+        waitOf;
 import 'path_tree.dart';
 import 'review_code.dart'
     show CodeLines, addedGround, changesLabel, removedGround;
@@ -2022,9 +2028,10 @@ class _CommitFiles extends HookWidget {
 /// and removed as the code colours them; then Go to it in this review,
 /// where the review holds a change of the commit in the file, taking its
 /// code to the lines the commit wrote there ([onGoTo]). A folded file's
-/// lines are read as it opens: the line of what's on its way once it has
-/// been a while, or, once their reading failed, what failed and why, the
-/// line reading them again (loading.md). Long lines wrap as the code's do
+/// lines are read as it opens: the face where they'll come once they've
+/// been on their way a while, or, once their reading failed, the face
+/// still over what failed and why, the words reading them again; they rise
+/// in under it as it leaves (loading.md). Long lines wrap as the code's do
 /// while its Wrap is on; else they stand whole, the lines scrolling
 /// sideways.
 class HistoryDiff extends HookConsumerWidget {
@@ -2065,7 +2072,6 @@ class HistoryDiff extends HookConsumerWidget {
             failed: "Couldn't read ${file.path}",
             again: () => ref.invalidate(reviewCommitDiffProvider(key)),
           );
-    final long = useOnItsWay(wait is ViewReading ? true : null) != null;
     final changes = read?.changes ?? const <ReviewChange>[];
     final lines = goToLinesOf(review, commit, file.path);
     final wraps = ref.watch(codeWrapsProvider);
@@ -2148,29 +2154,33 @@ class HistoryDiff extends HookConsumerWidget {
                 ],
               ),
             ),
-            if (wait case final ViewFailed failed)
-              _DiffWait(child: OnItsWayLine.failed(failed))
-            else if (long)
-              _DiffWait(child: OnItsWayLine(what: 'Reading ${file.path}'))
-            else if (wraps)
-              ...body
-            else
-              // Each line whole, as wide as the longest, the panel's width
-              // at the least, scrolling sideways together.
-              LayoutBuilder(
-                builder: (context, room) => SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minWidth: room.maxWidth),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: body,
+            // Its lines where they'll come, the face over what it reads
+            // while they're on their way (loading.md).
+            WaitsInPlace(
+              wait: wait,
+              room: const EdgeInsets.symmetric(vertical: 12),
+              builder: (_) => wraps
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: body,
+                    )
+                  // Each line whole, as wide as the longest, the panel's
+                  // width at the least, scrolling sideways together.
+                  : LayoutBuilder(
+                      builder: (context, room) => SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minWidth: room.maxWidth),
+                          child: IntrinsicWidth(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: body,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
+            ),
             if (lines != null)
               GestureDetector(
                 onTap: () => onGoTo(commit, file.path),
@@ -2254,24 +2264,6 @@ CodeLines? goToLinesOf(Review review, ReviewCommit commit, String path) {
     first: change.newStart,
     last: math.max(change.newStart, change.newEnd - 1),
     side: CodeSide.head,
-  );
-}
-
-/// Where a commit's diff tells what's on its way, or what failed, in its
-/// lines' place.
-class _DiffWait extends StatelessWidget {
-  const _DiffWait({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(
-      border: Border(top: BorderSide(color: Palette.of(context).line)),
-    ),
-    alignment: Alignment.centerLeft,
-    child: child,
   );
 }
 
