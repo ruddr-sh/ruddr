@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.230.4
+<!-- at a5ebe023 -->
+
+- fix: An agent you opened in Machine stays open as the list moves it between the four and N more, and a project's Overview shows Archived's count beside it and brings its rows into view as they open <!-- 20261207220107-L362.md -->
+
 ## 0.230.3
 <!-- at a7d422ea -->
 
