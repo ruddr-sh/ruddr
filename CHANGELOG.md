@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.230.3
+<!-- at a7d422ea -->
+
+- fix: A page's note outline follows what a scroll brings under the pointer, a picked option's ring is the accent's, an answer waiting for Send notes asks for a note or another pick, and a panel's head at its least folds + and its sites into ⋯, its ✕ whole <!-- 20261207204709-L361.md -->
+
 ## 0.230.2
 <!-- at d9687cf1 -->
 
