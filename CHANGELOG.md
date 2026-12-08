@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.229.3
+<!-- at 0e23ccee -->
+
+- fix: Zooms Today and Next's day on the phone as two fingers pinch it, rather than moving it with one and selecting its words with the other. <!-- 20261207185022-A253.md -->
+
 ## 0.229.2
 <!-- at 92a9778d -->
 
