@@ -1,16 +1,22 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart'
+    show YourReviewCard;
+import 'package:ruddr_flutter/src/shell/review_history.dart'
+    show HistoryMark, HistoryMarkKind;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
+import '../support/keys.dart' show pressKey;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
@@ -28,6 +34,24 @@ import 'review_threads_test.dart' show line13, tall;
 // at its foot; Post review stands on its head, faded while nothing waits,
 // and opens its sheet, which lists what leaves in order and as whom, and
 // sends it once on your click.
+
+/// [finder] in your review's card at Conversation's foot.
+Finder yourReviewCard(Finder finder) =>
+    find.descendant(of: find.byType(YourReviewCard), matching: finder);
+
+/// Your review's box, while its pencil edits its summary in place.
+Finder get yourReviewBox => yourReviewCard(find.byType(EditableText));
+
+/// Clicks the pencil on your review's head, writes [words] in its box in
+/// place of the summary's, sends them, and waits out what each moves.
+Future<void> editSummaryTo(WidgetTester tester, String words) async {
+  await tester.tap(yourReviewCard(find.bySemanticsLabel('Edit')));
+  await letPageSettle(tester);
+  await tester.enterText(yourReviewBox, words);
+  await tester.pump();
+  await tester.tap(yourReviewCard(find.bySemanticsLabel('Send')));
+  await letPageSettle(tester);
+}
 
 void main() {
   group("Given PR #212's review, its Conversation as GitHub keeps it,", () {
@@ -70,11 +94,38 @@ void main() {
           inConversation(
             find.textContaining('Answered on the lines', findRichText: true),
           ),
-          inConversation(find.text('fxschwartz force-pushed to c2c2c2c')),
+          inConversation(find.text('fxschwartz force-pushed')),
         ]);
         expect(tops, orderedEquals(List.of(tops)..sort()));
       },
     );
+
+    testWidgets('when Conversation is clicked in its list, '
+        "then fxschwartz's force push leads with History's dashed ring.", (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await openConversation(tester);
+
+      expect(
+        tester
+            .widget<HistoryMark>(
+              find.descendant(
+                of: find
+                    .ancestor(
+                      of: inConversation(find.text('fxschwartz force-pushed')),
+                      matching: find.byType(Row),
+                    )
+                    .first,
+                matching: find.byType(HistoryMark),
+              ),
+            )
+            .kind,
+        HistoryMarkKind.push,
+      );
+    });
 
     testWidgets(
       'when Conversation is clicked in its list, '
@@ -256,15 +307,8 @@ void main() {
       await openConversation(tester);
 
       expect(
-        (
-          first: inConversation(
-            find.text('fxschwartz force-pushed to c2c2c2c'),
-          ).evaluate().length,
-          second: inConversation(
-            find.text('fxschwartz force-pushed to a1a1a1a'),
-          ).evaluate().length,
-        ),
-        (first: 1, second: 1),
+        inConversation(find.text('fxschwartz force-pushed')),
+        findsNWidgets(2),
       );
     },
   );
@@ -304,6 +348,126 @@ void main() {
         ),
       );
     });
+
+    testWidgets(
+      'when Conversation is clicked in its list, '
+      'then your review carries its pencil on its head and no Draft comment on its foot.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openConversation(tester);
+
+        expect(
+          (
+            pencil: yourReviewCard(
+              find.bySemanticsLabel('Edit'),
+            ).evaluate().length,
+            draftComment: yourReviewCard(
+              find.text('Draft comment'),
+            ).evaluate().length,
+          ),
+          (pencil: 1, draftComment: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Conversation is clicked in its list, and the pencil on your review's head, "
+      'then your review holds a box in place of its words, the summary its agent drafted in it.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+
+        await tester.tap(yourReviewCard(find.bySemanticsLabel('Edit')));
+        await letPageSettle(tester);
+
+        expect(
+          tester.widget<EditableText>(yourReviewBox).controller.text,
+          PullReview.summaryDrafted.words,
+        );
+      },
+    );
+
+    testWidgets(
+      "when Conversation is clicked in its list, the pencil on your review's head, and its words sent changed, "
+      'then the server keeps them as your edit of the summary.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+
+        await editSummaryTo(tester, 'The pick reads well.');
+
+        expect(
+          [
+            for (final (_, entry) in backend.reviewDrafts)
+              (entry.note, entry.words, entry.byYou),
+          ],
+          [('n8', 'The pick reads well.', true)],
+        );
+      },
+    );
+
+    testWidgets(
+      "when Conversation is clicked in its list, the pencil on your review's head, and its words sent changed, "
+      "then your review reads them as you edited them, no longer drafted by its agent.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+
+        await editSummaryTo(tester, 'The pick reads well.');
+
+        expect(
+          (
+            words: yourReviewCard(
+              find.textContaining('The pick reads well.', findRichText: true),
+            ).evaluate().length,
+            edited: yourReviewCard(
+              find.text('as you edited it'),
+            ).evaluate().length,
+            drafted: yourReviewCard(
+              find.textContaining('drafted by'),
+            ).evaluate().length,
+            box: yourReviewBox.evaluate().length,
+          ),
+          (words: 1, edited: 1, drafted: 0, box: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Conversation is clicked in its list, the pencil on your review's head, other words written in its box and Escape pressed, "
+      'then your review holds the summary its agent drafted again, its box gone and nothing sent.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+        await tester.tap(yourReviewCard(find.bySemanticsLabel('Edit')));
+        await letPageSettle(tester);
+        await tester.enterText(yourReviewBox, 'Not this.');
+        await tester.pump();
+
+        await pressKey(tester, LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            words: yourReviewCard(
+              find.textContaining(
+                'The pick reads well; one early return',
+                findRichText: true,
+              ),
+            ).evaluate().length,
+            box: yourReviewBox.evaluate().length,
+            sent: backend.reviewDrafts.length,
+          ),
+          (words: 1, box: 0, sent: 0),
+        );
+      },
+    );
 
     testWidgets('when Conversation is clicked in its list, '
         'then your review at its foot holds the summary its agent drafted.', (

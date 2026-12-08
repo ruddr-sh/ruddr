@@ -41,8 +41,9 @@ import 'time.dart';
 // in each of its folders (round 3, *A chat's review holds every folder*); a
 // team's, Units first, a row per unit (round 3, *A team's work*).
 
-/// How wide the list stands beside the code, given the window (`.rv2`).
-const reviewListWidth = 252.0;
+/// How wide the list stands beside the code, given the window (round 4's
+/// `.rv-list`).
+const reviewListWidth = 272.0;
 
 /// The type of a row on the phone, and of a file's name there (round 2's
 /// `.phone .ct-r` and `.lrow .ln.mono`).

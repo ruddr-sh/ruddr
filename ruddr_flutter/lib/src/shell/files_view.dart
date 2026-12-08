@@ -59,7 +59,6 @@ import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
 import 'time.dart' show clockProvider;
-import 'review_list.dart' show reviewListWidth;
 import 'side_panel.dart' show sideWidthsProvider;
 import 'side_widths.dart';
 
@@ -528,7 +527,7 @@ class ProjectFiles extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: reviewListWidth,
+            width: filesTreeWidth,
             child: DecoratedBox(
               // On the code's ground, as the review's list (round 4, n42).
               decoration: BoxDecoration(
@@ -577,6 +576,10 @@ String useSettled(String text, {Duration pause = filesFindPause}) {
   }, [text]);
   return settled.value;
 }
+
+/// How wide Files' tree stands beside the code (round 4's `.fv-tree`),
+/// narrower than a review's list (`.rv-list`).
+const filesTreeWidth = 252.0;
 
 /// How long Find waits after your last key before it looks (A118's answer
 /// 4).

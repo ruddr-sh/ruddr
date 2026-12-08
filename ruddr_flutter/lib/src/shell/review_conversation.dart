@@ -16,7 +16,9 @@ import '../widgets/glyph.dart';
 import '../widgets/wheel_glide.dart';
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
+import 'page_pane.dart' show DraftInPlace, noteBoxOf, threadBoxesProvider;
 import 'pages_state.dart' show agentPageProvider, pageViewProvider;
+import 'review_history.dart' show HistoryMark, HistoryMarkKind;
 import 'review_post.dart';
 import 'review_state.dart';
 import 'time.dart';
@@ -213,8 +215,10 @@ class ReviewTalkItem extends HookConsumerWidget {
       case ReviewTalkKind.push || ReviewTalkKind.forcePush:
         final force = item.kind == ReviewTalkKind.forcePush;
         final commits = item.commits;
+        // A force push, the dashed hollow ring History draws where one
+        // replaced commits (round 4's `.tdot.fp`; review.md, *Commits*).
         final did = force
-            ? 'force-pushed to'
+            ? 'force-pushed'
             : 'pushed ${commits.length} ${commits.length == 1 ? 'commit' : 'commits'}';
         return Row(
           spacing: 12,
@@ -222,14 +226,16 @@ class ReviewTalkItem extends HookConsumerWidget {
             SizedBox(
               width: 24,
               child: Center(
-                child: ColoredBox(
-                  color: palette.page,
-                  child: Glyph(
-                    force ? Glyphs.fresh : Glyphs.commit,
-                    size: 14,
-                    color: palette.ink3,
-                  ),
-                ),
+                child: force
+                    ? const HistoryMark(kind: HistoryMarkKind.push)
+                    : ColoredBox(
+                        color: palette.page,
+                        child: Glyph(
+                          Glyphs.commit,
+                          size: 14,
+                          color: palette.ink3,
+                        ),
+                      ),
               ),
             ),
             Expanded(
@@ -237,10 +243,11 @@ class ReviewTalkItem extends HookConsumerWidget {
                 TextSpan(
                   children: [
                     TextSpan(text: [?who, did].join(' ')),
-                    for (final sha in commits) ...[
-                      const TextSpan(text: ' '),
-                      TextSpan(text: shortSha(sha), style: mono),
-                    ],
+                    if (!force)
+                      for (final sha in commits) ...[
+                        const TextSpan(text: ' '),
+                        TextSpan(text: shortSha(sha), style: mono),
+                      ],
                   ],
                 ),
                 maxLines: 1,
@@ -435,9 +442,11 @@ class ThreadLink extends StatelessWidget {
 /// coordinator, until Post review"): Draft while a summary is drafted or a
 /// review begun on GitHub stands, Your review, and whose words it holds;
 /// its summary as drafted, else your words begun on GitHub; then how many
-/// comments on lines and replies go with it, Draft comment, which asks the
-/// page's agent for its summary ([Backend.askReviewSummary]), and Post
-/// review.
+/// comments on lines and replies go with it, Draft comment while nothing is
+/// drafted, which asks the page's agent for its summary
+/// ([Backend.askReviewSummary]), and Post review. Drafted, its head's
+/// pencil edits the draft in place, its words becoming the box that holds
+/// it ([DraftInPlace]; round 4's `.th-dh`).
 class YourReviewCard extends ConsumerWidget {
   const YourReviewCard({super.key, required this.review});
 
@@ -448,8 +457,8 @@ class YourReviewCard extends ConsumerWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final page = review.page;
-    final thread =
-        ref.watch(pageViewProvider(page)).value?.thread ?? const <PageEntry>[];
+    final view = ref.watch(pageViewProvider(page)).value;
+    final thread = view?.thread ?? const <PageEntry>[];
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     final toPost = ReviewToPost.of(review, thread);
@@ -465,6 +474,20 @@ class YourReviewCard extends ConsumerWidget {
     final drafted = summaryNote == null
         ? null
         : reviewDraftsOf(thread)[summaryNote];
+    // Its pencil puts the draft's words in a box in their place, to edit
+    // there (round 4's `.th-dh`; [DraftInPlace]).
+    final note = view?.notes
+        .where((note) => note.id == summaryNote)
+        .firstOrNull;
+    final editing = ref.watch(
+      threadBoxesProvider.select(
+        (all) =>
+            note != null &&
+            drafted != null &&
+            all[noteBoxOf(page, note)]?.edits == drafted.id,
+      ),
+    );
+
     final pending = review.github?.pending;
     final words = switch ((drafted?.words, pending?.body)) {
       (final drafted?, _) when drafted.trim().isNotEmpty => drafted.trim(),
@@ -514,8 +537,9 @@ class YourReviewCard extends ConsumerWidget {
                     color: palette.ink,
                   ),
                 ),
+                // Whose it is takes the room up to the pencil, at the end.
                 if (whose != null)
-                  Flexible(
+                  Expanded(
                     child: Text(
                       whose,
                       maxLines: 1,
@@ -524,9 +548,22 @@ class YourReviewCard extends ConsumerWidget {
                       style: small,
                     ),
                   ),
+                if ((note, drafted) case (final note?, final drafted?)) ...[
+                  if (whose == null) const Spacer(),
+                  IconButtonGhost(
+                    glyph: Glyphs.edit,
+                    label: 'Edit',
+                    small: true,
+                    onPressed: () => ref
+                        .read(threadBoxesProvider.notifier)
+                        .edit(noteBoxOf(page, note), drafted),
+                  ),
+                ],
               ],
             ),
-            if (words != null)
+            if ((note, drafted) case (final note?, final drafted?) when editing)
+              DraftInPlace(page: page, note: note, draft: drafted)
+            else if (words != null)
               DefaultTextStyle.merge(
                 style: TextStyle(
                   fontSize: FontSizes.m,
@@ -543,12 +580,15 @@ class YourReviewCard extends ConsumerWidget {
               children: [
                 if (goes.isNotEmpty)
                   Text('With ${namesLabel(goes)} on its lines', style: small),
-                Button(
-                  label: 'Draft comment',
-                  glyph: Glyphs.review,
-                  small: true,
-                  onPressed: () => unawaited(_askSummary(ref, page)),
-                ),
+                // Its agent drafts it on your ask while nothing is drafted;
+                // the head's pencil edits what is.
+                if (drafted == null)
+                  Button(
+                    label: 'Draft comment',
+                    glyph: Glyphs.review,
+                    small: true,
+                    onPressed: () => unawaited(_askSummary(ref, page)),
+                  ),
                 PostReviewButton(page: page, small: true),
               ],
             ),

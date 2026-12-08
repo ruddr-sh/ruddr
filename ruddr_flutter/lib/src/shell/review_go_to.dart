@@ -474,9 +474,11 @@ class ReviewGoTo extends HookConsumerWidget {
         ),
       ),
     );
+    // On the page's ground, as round 4's `.pk` draws it.
     return SheetPanel(
       width: width,
       padding: EdgeInsets.zero,
+      onPage: true,
       child: Semantics(
         container: true,
         label: 'Go to',

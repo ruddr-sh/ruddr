@@ -646,6 +646,50 @@ class _HereOnly extends StatelessWidget {
   );
 }
 
+/// A draft for GitHub, [draft] of [note]'s thread, edited in place where
+/// it stands outside its thread, as Your review's summary is on its card
+/// (round 4's `.cnv-rv`; L360): its thread's own box ([_NoteField]), the
+/// draft's words in it once its pencil asked ([ThreadBoxes.edit]), whose
+/// Send keeps them as your edit, the one path a thread's Draft takes.
+/// Escape, as emptying it does, leaves the draft as it was.
+class DraftInPlace extends ConsumerWidget {
+  const DraftInPlace({
+    super.key,
+    required this.page,
+    required this.note,
+    required this.draft,
+  });
+
+  final PageId page;
+  final PageNote note;
+  final PageEntry draft;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final box = noteBoxOf(page, note);
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (event is! KeyDownEvent ||
+            event.logicalKey != LogicalKeyboardKey.escape) {
+          return KeyEventResult.ignored;
+        }
+        ref.read(threadBoxesProvider.notifier).doneEditing(box);
+        ref.read(composerDraftsProvider.notifier).write(box, '');
+        return KeyEventResult.handled;
+      },
+      child: _NoteField(
+        page: page,
+        box: box,
+        note: note.id,
+        open: true,
+        draft: draft.id,
+      ),
+    );
+  }
+}
+
 /// The draft for GitHub standing in [note]'s thread (round 4's
 /// `.th-draft`; review.md, *A GitHub thread*: "which stands in the thread,
 /// Draft, yours to edit or discard"): Draft, then whose it is, your reply

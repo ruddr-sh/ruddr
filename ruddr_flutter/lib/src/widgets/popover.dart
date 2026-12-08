@@ -2016,18 +2016,24 @@ class PopPanel extends StatelessWidget {
 /// and what it holds at the phone's sizes (L128): [phoneSides] from its
 /// sides, [SheetSizes.underGrab] under its grab and [SheetSizes.overBar]
 /// over the system's bar, its ground under that bar at the screen's foot.
-/// What's new is one, and so is Pause all's.
+/// What's new is one, and so is Pause all's. [onPage], it stands on the
+/// page's ground on the desktop, as round 4's Go to (`.pk`) does.
 class SheetPanel extends StatelessWidget {
   const SheetPanel({
     super.key,
     required this.width,
     required this.padding,
     this.phoneSides = SheetSizes.side,
+    this.onPage = false,
     required this.child,
   });
 
   final double width;
   final EdgeInsets padding;
+
+  /// Whether it stands on the page's ground on the desktop, else the
+  /// surface's.
+  final bool onPage;
 
   /// The room at its sides in the phone's sheet: [SheetSizes.side], or
   /// less for what stands its own words further in, as What's new's
@@ -2068,7 +2074,7 @@ class SheetPanel extends StatelessWidget {
               )
             : padding,
         decoration: BoxDecoration(
-          color: palette.surface,
+          color: onPage && !phone ? palette.page : palette.surface,
           borderRadius: phone
               ? const BorderRadius.vertical(top: Radius.circular(Radii.sheet))
               : BorderRadius.circular(Radii.float),

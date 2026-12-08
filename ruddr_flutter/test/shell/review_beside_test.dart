@@ -80,6 +80,16 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when it opens, '
+        "then the list's column stands at a review's list's width, round 4's.",
+        (tester) async {
+          await openWide(tester);
+
+          expect(tester.getSize(listColumn).width, reviewListWidth);
+        },
+      );
+
       testWidgets("when the list's button is clicked, "
           "then the list folds, the picker's code taking the panel.", (
         tester,

@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show EditableText, Offset, Size;
+import 'package:flutter/widgets.dart'
+    show BoxDecoration, Container, EditableText, Offset, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 
 import '../support/code_cursor.dart' show caretIn, clickWord;
 import '../support/files_fixtures.dart' show CodeFiles;
@@ -84,6 +86,29 @@ void main() {
           ]);
         },
       );
+
+      testWidgets('when Ctrl K is pressed, '
+          "then Go to stands on the page's ground.", (tester) async {
+        await openInCode(tester, backend);
+
+        await pressCtrlK(tester);
+
+        expect(
+          (tester
+                      .widget<Container>(
+                        find
+                            .descendant(
+                              of: goTo,
+                              matching: find.byType(Container),
+                            )
+                            .first,
+                      )
+                      .decoration!
+                  as BoxDecoration)
+              .color,
+          Palette.of(tester.element(goTo)).page,
+        );
+      });
 
       testWidgets(
         'when Ctrl K is pressed, pick typed and Enter pressed, '
