@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.232.4
+<!-- at 8fc3dae9 -->
+
+- fix: Opens what a hover shows, a chat row's card, a review's blame, a name's definition, Reopen's list and the rest, only once the pointer rests on it for half a second, so a passing mouse opens nothing. <!-- 20261208010012-A259.md -->
+
 ## 0.232.3
 <!-- at 77fed772 -->
 
