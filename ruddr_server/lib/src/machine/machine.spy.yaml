@@ -80,3 +80,11 @@ fields:
   ### while it runs or starts again, off Windows, and from a server before
   ### S270.
   windowsStopped: String?
+  ### The port of the server's proxy for a phone's localhost links (S375;
+  ### SPEC §14), on 127.0.0.1, where Tailscale forwards it on the tailnet
+  ### as raw TCP once you set it: the phone's web view sends its requests
+  ### for localhost there, at the server's tailnet name, and the app sees
+  ### that it answers before it loads one. Null with none: a development
+  ### run's without the setting, one whose port was taken, and from a
+  ### server before S375.
+  proxyPort: int?

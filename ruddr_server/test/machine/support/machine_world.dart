@@ -80,7 +80,9 @@ final class MachineWorld {
   /// What the server knows its processes and agents run for is [known],
   /// none when not given. With [watchedBeforeStart], the app watches the
   /// machine before it starts, as an app reconnecting to a starting server
-  /// does: [startWatch] holds what that watch got (S301).
+  /// does: [startWatch] holds what that watch got (S301). [beforeStart]
+  /// does with the machine what the server's start does before it starts
+  /// it, as taking its proxy's port (S375).
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     WindowsLoop? loop,
@@ -119,6 +121,7 @@ final class MachineWorld {
     LaunchPaths readPaths = const LaunchPaths(),
     bool hcDown = false,
     bool watchedBeforeStart = false,
+    void Function(MachineService machine)? beforeStart,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -246,6 +249,7 @@ final class MachineWorld {
         ? TimerGate(restartAfter)
         : null;
     if (watchedBeforeStart) world.startWatch = world.watching();
+    beforeStart?.call(world.machine);
     Future<void> start() =>
         turns?.run(world.machine.start) ?? world.machine.start();
     await (restarts?.run(start) ?? start());

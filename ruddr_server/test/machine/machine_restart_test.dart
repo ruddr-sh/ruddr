@@ -3,6 +3,8 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import 'support/machine_world.dart';
+import 'support/processes.dart';
+import 'support/subscriptions.dart';
 
 /// The machine across a server restart (S301; startup.md, *A server
 /// restart is invisible unless it fails*): its watch's first event is its
@@ -12,6 +14,57 @@ import 'support/machine_world.dart';
 /// reading holds Windows' figures; and as the server stops, each watch
 /// hears it's restarting.
 void main() {
+  group(
+    'Given a starting server whose proxy for localhost links bound port 8743 before its machine starts, '
+    'and Main\'s plan, Pro, read from its login only once any reading begun before it is told, as a slow login is, '
+    'and the app watching the machine before it starts, '
+    'when it starts,',
+    () {
+      late Machine first;
+
+      setUpAll(() async {
+        late Future<MachineEvent> firstTold;
+        var reading = false;
+        await MachineWorld.start(
+          vm: null,
+          subscriptions: mainAlone(),
+          system: ScriptedReader((_) {
+            reading = true;
+            return null;
+          }),
+          loginPlan: () async {
+            if (reading) await firstTold;
+            return SubscriptionPlan.pro;
+          },
+          beforeStart: (machine) {
+            firstTold = machine.watch().first;
+            machine.proxyAt(8743);
+          },
+        );
+        first = (await untilDone(firstTold, 'the first reading')).machine!;
+      });
+
+      test(
+        'then the app\'s first reading names Main\'s plan, Pro, and the proxy\'s port, 8743.',
+        () {
+          expect(
+            [
+              first.providers!
+                  .singleWhere(
+                    (provider) => provider.vendor == AgentKind.claude,
+                  )
+                  .subscriptions!
+                  .single
+                  .plan,
+              first.proxyPort,
+            ],
+            [SubscriptionPlan.pro, 8743],
+          );
+        },
+      );
+    },
+  );
+
   group(
     'Given a starting server whose gateway hasn\'t connected to hc yet, 60 GiB of RAM read from its meminfo, '
     'and the app watching the machine before its first reading,',

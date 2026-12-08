@@ -47,6 +47,7 @@ abstract class Machine
     this.coreAnswers,
     this.wslDistro,
     this.windowsStopped,
+    this.proxyPort,
   });
 
   factory Machine({
@@ -72,6 +73,7 @@ abstract class Machine
     bool? coreAnswers,
     String? wslDistro,
     String? windowsStopped,
+    int? proxyPort,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -118,6 +120,7 @@ abstract class Machine
           : _is.BoolJsonExtension.fromJson(jsonSerialization['coreAnswers']),
       wslDistro: jsonSerialization['wslDistro'] as String?,
       windowsStopped: jsonSerialization['windowsStopped'] as String?,
+      proxyPort: jsonSerialization['proxyPort'] as int?,
     );
   }
 
@@ -218,6 +221,15 @@ abstract class Machine
   /// S270.
   String? windowsStopped;
 
+  /// The port of the server's proxy for a phone's localhost links (S375;
+  /// SPEC §14), on 127.0.0.1, where Tailscale forwards it on the tailnet
+  /// as raw TCP once you set it: the phone's web view sends its requests
+  /// for localhost there, at the server's tailnet name, and the app sees
+  /// that it answers before it loads one. Null with none: a development
+  /// run's without the setting, one whose port was taken, and from a
+  /// server before S375.
+  int? proxyPort;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -248,6 +260,7 @@ abstract class Machine
     bool? coreAnswers,
     String? wslDistro,
     String? windowsStopped,
+    int? proxyPort,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -279,6 +292,7 @@ abstract class Machine
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
       if (wslDistro != null) 'wslDistro': wslDistro,
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
+      if (proxyPort != null) 'proxyPort': proxyPort,
     };
   }
 
@@ -316,6 +330,7 @@ abstract class Machine
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
       if (wslDistro != null) 'wslDistro': wslDistro,
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
+      if (proxyPort != null) 'proxyPort': proxyPort,
     };
   }
 
@@ -351,6 +366,7 @@ class _MachineImpl extends Machine {
     bool? coreAnswers,
     String? wslDistro,
     String? windowsStopped,
+    int? proxyPort,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -374,6 +390,7 @@ class _MachineImpl extends Machine {
          coreAnswers: coreAnswers,
          wslDistro: wslDistro,
          windowsStopped: windowsStopped,
+         proxyPort: proxyPort,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -407,6 +424,7 @@ class _MachineImpl extends Machine {
     Object? coreAnswers = _Undefined,
     Object? wslDistro = _Undefined,
     Object? windowsStopped = _Undefined,
+    Object? proxyPort = _Undefined,
   }) {
     return Machine(
       at: at is _is.UndefinedSentinel ? this.at : at,
@@ -443,6 +461,7 @@ class _MachineImpl extends Machine {
       windowsStopped: windowsStopped is String?
           ? windowsStopped
           : this.windowsStopped,
+      proxyPort: proxyPort is int? ? proxyPort : this.proxyPort,
     );
   }
 }

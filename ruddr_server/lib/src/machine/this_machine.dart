@@ -157,6 +157,11 @@ final class MachineException implements Exception {
 ///   else the settings', else the first free of [serverPorts], the one its
 ///   port's file names first, where it served last, so a restart keeps the
 ///   address each agent's launch was given (S267).
+/// - **The proxy's port** (S375; SPEC §14): `RUDDR_PROXY_PORT`'s, else the
+///   settings' `proxyPort`, else [installedProxyPort] for an installed
+///   server. A development run's has none unless one of those names it,
+///   as the installed server's holds that port. Port 0 binds a free one,
+///   as a test's does.
 /// - **The login shell:** `RUDDR_SHELL`, else the settings', else the
 ///   user's own as the system has it (`getent` on Linux, `dscl` on macOS),
 ///   else `SHELL`. Every launch goes through it ([loginShell]).
@@ -189,6 +194,7 @@ final class ThisMachine {
     required this.home,
     required this.dataFolder,
     required this.port,
+    this.proxyPort,
     required this.shell,
     required this.tools,
     required this.missing,
@@ -218,6 +224,10 @@ final class ThisMachine {
   /// which Serverpod reads itself, or for the installer's check, which
   /// serves nothing and asks for none (S139).
   final int? port;
+
+  /// The port of the proxy a phone's localhost links go through (S375;
+  /// LocalProxy), on 127.0.0.1; 0 for a free one; null for none.
+  final int? proxyPort;
 
   /// The login shell, a full path; null for none known.
   final String? shell;
@@ -308,6 +318,14 @@ final class ThisMachine {
   /// The variable Serverpod reads the API's port from.
   static const portVariable = 'SERVERPOD_API_SERVER_PORT';
 
+  /// The variable that names the proxy's port over everything else (S375).
+  static const proxyPortVariable = 'RUDDR_PROXY_PORT';
+
+  /// The proxy's port on an installed server (S375; SPEC §14): the one
+  /// after the API's three, which Tailscale forwards on the tailnet as raw
+  /// TCP once you set it.
+  static const installedProxyPort = 8743;
+
   /// The line the login shell prints its PATH on, after anything its
   /// profile prints.
   static const _pathMark = 'ruddr-path:';
@@ -372,6 +390,11 @@ final class ThisMachine {
             'one as `port:` in $dataFolder/$settingsName',
           ));
     }
+
+    final proxyPort =
+        _portOf(environment[proxyPortVariable]) ??
+        settings.proxyPort ??
+        (installed ? installedProxyPort : null);
 
     final shell =
         _set(environment[shellVariable]) ??
@@ -472,6 +495,7 @@ final class ThisMachine {
       home: home,
       dataFolder: dataFolder,
       port: port,
+      proxyPort: proxyPort,
       shell: shell,
       cli: cli,
       tools: tools,
@@ -910,12 +934,20 @@ final class ThisMachine {
   /// [value], or null when it's unset or empty.
   static String? _set(String? value) =>
       value == null || value.isEmpty ? null : value;
+
+  /// The port [value] names, 0 for a free one; null for none, or what
+  /// isn't a port.
+  static int? _portOf(String? value) => switch (int.tryParse(value ?? '')) {
+    final port? when port >= 0 && port < 65536 => port,
+    _ => null,
+  };
 }
 
 /// What the settings file names; nothing when there's none.
 final class _Settings {
   const _Settings({
     this.port,
+    this.proxyPort,
     this.shell,
     this.cli,
     this.tools = const {},
@@ -923,6 +955,7 @@ final class _Settings {
   });
 
   final int? port;
+  final int? proxyPort;
   final String? shell;
   final String? cli;
   final Map<Tool, String> tools;
@@ -967,6 +1000,7 @@ final class _Settings {
       _ => null,
     };
     int? port;
+    int? proxyPort;
     String? shell;
     String? cli;
     final tools = <Tool, String>{};
@@ -975,6 +1009,8 @@ final class _Settings {
       switch ((key, value)) {
         case ('port', final int number) when number > 0 && number < 65536:
           port = number;
+        case ('proxyPort', final int number) when number >= 0 && number < 65536:
+          proxyPort = number;
         case ('shell', _) when pathOf(value) != null:
           shell = pathOf(value);
         case ('cli', _) when pathOf(value) != null:
@@ -1008,6 +1044,7 @@ final class _Settings {
     }
     return _Settings(
       port: port,
+      proxyPort: proxyPort,
       shell: shell,
       cli: cli,
       tools: tools,

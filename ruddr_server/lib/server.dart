@@ -61,6 +61,7 @@ import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/projects/ruddr_folder.dart';
+import 'src/local_proxy.dart';
 import 'src/loopback.dart';
 import 'src/machine/app_restart.dart';
 import 'src/machine/carried_server.dart';
@@ -1204,6 +1205,22 @@ Future<Serverpod> run(List<String> args) async {
   );
   await onLoopbackOnly(pod.start);
   await _writePort(thisMachine.dataFolder, pod.server.port);
+  // A localhost link opens on the phone through Ruddr (S375; SPEC §14):
+  // the proxy its web view sends localhost requests to, on 127.0.0.1,
+  // which Tailscale forwards as raw TCP once you set it. Only a paired
+  // app's token gets through, as for a call in your voice.
+  if (thisMachine.proxyPort case final port?) {
+    final proxy = LocalProxy(
+      isPaired: (token) async =>
+          await withSession(
+            (session) => pairing.authenticate(session, token),
+          ) !=
+          null,
+      log: (message) => stderr.writeln('proxy: $message'),
+    );
+    machine.proxyAt(await proxy.start(port));
+    pod.experimental.shutdownTasks.addTask('Proxy', proxy.close);
+  }
   // Serverpod's own log tells each call of 100 ms or more, with where its
   // time went (S155; timeCalls).
   await pod.updateRuntimeSettings(_slowFrom100ms(pod.runtimeSettings));

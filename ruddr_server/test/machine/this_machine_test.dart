@@ -274,6 +274,98 @@ void main() {
   );
 
   group(
+    'Given an installed server on Linux, with a scratch home and no settings,',
+    () {
+      late String home;
+
+      setUp(() async {
+        home = await machineScratch();
+      });
+
+      test(
+        'when the machine is found, '
+        'then its proxy for localhost links is on 8743 (S375).',
+        () async {
+          final machine = await _find(
+            home,
+            environment: {'HOME': home, 'PATH': '$home/server-bin'},
+            os: MachineOs.linux,
+            installed: true,
+          );
+
+          expect(machine.proxyPort, 8743);
+        },
+      );
+    },
+  );
+
+  group('Given a development run from a scratch folder, with no settings,', () {
+    late String folder;
+
+    setUp(() async {
+      folder = await machineScratch();
+    });
+
+    test(
+      'when the machine is found, '
+      'then it has no proxy for localhost links, as the installed server holds 8743 (S375).',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+        );
+
+        expect(machine.proxyPort, isNull);
+      },
+    );
+  });
+
+  group(
+    'Given a development run whose settings.yaml names proxyPort 9343,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await machineScratch();
+        await File('$folder/settings.yaml').writeAsString('proxyPort: 9343\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its proxy for localhost links is on 9343.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+          );
+
+          expect(machine.proxyPort, 9343);
+        },
+      );
+
+      test(
+        'when the machine is found with RUDDR_PROXY_PORT naming 9344, '
+        'then its proxy for localhost links is on 9344, as the variable wins.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_PROXY_PORT': '9344',
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine.proxyPort, 9344);
+        },
+      );
+    },
+  );
+
+  group(
     'Given gh only in Homebrew\'s folder on macOS, a login shell whose PATH holds neither it nor the server\'s,',
     () {
       late String folder;

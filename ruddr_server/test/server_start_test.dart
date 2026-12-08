@@ -266,8 +266,21 @@ class StartedServer {
   final Directory _directory;
   final StringBuffer _output;
 
-  /// The API's port, for a server that serves the API only.
-  int get port => ports.single;
+  /// The API's port, for a server that serves the API only, its proxy for
+  /// localhost links aside (S375).
+  int get port => ports.where((each) => each != proxyPort).single;
+
+  /// The port its proxy for localhost links said it listens on (S375;
+  /// LocalProxy); null before it said, and for a server that runs none, as
+  /// a development run without `RUDDR_PROXY_PORT`.
+  int? get proxyPort => switch (_proxySaid.firstMatch(output)?.group(1)) {
+    final port? => int.parse(port),
+    null => null,
+  };
+
+  static final _proxySaid = RegExp(
+    r'proxy: localhost links reach this machine through 127\.0\.0\.1:(\d+)',
+  );
 
   /// The scratch folder it runs from, its data folder as a development run.
   String get folder => _directory.path;

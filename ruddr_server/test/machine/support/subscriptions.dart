@@ -50,6 +50,18 @@ Future<Subscriptions> keptSubscriptions(
   return subscriptions;
 }
 
+/// Claude's subscriptions with none besides Main, as a server whose
+/// database holds none has them, read from no database (mechanics only).
+/// Closed after the test or group that made them.
+Subscriptions mainAlone() {
+  final subscriptions = Subscriptions(
+    withSession: <T>(Future<T> Function(Session session) action) =>
+        throw StateError('no database: Main alone'),
+  );
+  addTearDown(subscriptions.close);
+  return subscriptions;
+}
+
 /// The store what ran out of each subscription is kept in (S219), on
 /// [builder]'s database, emptied before and after the test or group that
 /// made it.

@@ -674,6 +674,10 @@ $out.Flush()
   /// answers ([coreAsked]); null before it asked, or where it couldn't.
   bool? _coreAsked;
 
+  /// The port the proxy for a phone's localhost links bound ([proxyAt]);
+  /// null before it bound one, or with none.
+  int? _proxyPort;
+
   /// Whether the gateway has connected since the server started: from
   /// then on, its connection alone says whether the core answers.
   var _connectedOnce = false;
@@ -742,6 +746,7 @@ $out.Flush()
         }
       });
     }
+    _started = true;
     await _tick(turn: true);
     await _startLoop();
   }
@@ -1003,6 +1008,15 @@ $out.Flush()
     unawaited(_tick());
   }
 
+  /// Takes the port the proxy for a phone's localhost links bound (S375;
+  /// LocalProxy), or null when it bound none, which the readings name from
+  /// then on ([Machine.proxyPort]): the first, the start's, when it's taken
+  /// before the machine starts, as the server's start gives it.
+  void proxyAt(int? port) {
+    _proxyPort = port;
+    unawaited(_tick());
+  }
+
   /// Tells each watch that the server is restarting, as it stops (S301;
   /// startup.md, *A planned stop says so*): its streams end next, and the
   /// app keeps what it shows until the server is back. Returns once each
@@ -1144,9 +1158,19 @@ $out.Flush()
   /// machine if it changed, one read at a time. A [turn], each [every]
   /// without the loop, or each of its lines, the [line] read with it even
   /// once a later one came, counts the CPU since the last; any other read
-  /// keeps that turn's.
-  Future<void> _tick({bool turn = false, _Windows? line}) => _ticking = _ticking
-      .then((_) => _read(turn: turn || line != null, line: line));
+  /// keeps that turn's. None before [start] reads: its read is the first,
+  /// once what it reads back is read, which takes what was asked before
+  /// (S301, S375; startup.md, *A server restart is invisible unless it
+  /// fails*).
+  Future<void> _tick({bool turn = false, _Windows? line}) => !_started
+      ? _ticking
+      : _ticking = _ticking.then(
+          (_) => _read(turn: turn || line != null, line: line),
+        );
+
+  /// Whether [start] has read back what ran out and your plan, and reads
+  /// the machine from then on ([_tick]).
+  var _started = false;
 
   Future<void> _ticking = Future.value();
 
@@ -1246,6 +1270,7 @@ $out.Flush()
       coreAnswers: _coreAnswers(),
       wslDistro: wslDistro,
       windowsStopped: _stopped,
+      proxyPort: _proxyPort,
     );
     _tellRoom();
     final encoded = jsonEncode(machine.toJson());

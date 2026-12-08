@@ -82,6 +82,7 @@ the data folder holds overrides alone, `~/` read as your home:
 
 ```yaml
 port: 8741
+proxyPort: 8744
 shell: /usr/bin/zsh
 cli: ~/bin/ruddr
 tools:
@@ -100,9 +101,18 @@ program named alone is found as a tool is. A language of an id of its own
 comes before the usual ones, so it can take one of their extensions.
 
 A variable still wins over it: `SERVERPOD_API_SERVER_PORT` for the port,
-`RUDDR_SHELL` for the shell, `RUDDR_CLI` for the CLI, and `RUDDR_<TOOL>`
+`RUDDR_PROXY_PORT` for the proxy's, `RUDDR_SHELL` for the shell, `RUDDR_CLI` for the CLI, and `RUDDR_<TOOL>`
 for a tool, such as `RUDDR_GH` or `RUDDR_DART`, which the service's unit
 sets, and Chromium's `CHROME_PATH` too.
+
+**A localhost link on the phone** (S375; SPEC §14) goes through the
+server's proxy, which an installed server runs on 127.0.0.1:8743 and a
+development run only where `proxyPort` or `RUDDR_PROXY_PORT` names a port.
+The phone's web view sends its requests for localhost there, so a dev
+server here answers it with the page's own address. Tailscale forwards it
+on the tailnet once you run, on Windows, `tailscale serve --bg --tcp=8743
+tcp://127.0.0.1:8743`. Only a paired app's token gets through, and only to
+this machine's localhost, never 8741 or 8742.
 
 ## Run as a service
 
