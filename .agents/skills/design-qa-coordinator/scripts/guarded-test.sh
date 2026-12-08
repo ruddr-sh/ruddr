@@ -49,6 +49,10 @@
 # next run with those defines one full compile.
 # A failed run prints a digest of its failures after its summary: each test, its message without the stack, and
 # where the expectation failed.
+# A run in whose cgroup the out-of-memory killer stopped anything fails with 137, whatever its command returned (S398):
+# systemd stops such a scope with SIGTERM, and the flutter tool exits 0 on it, with its tests unrun. The guard reads
+# the kills from the scope's own record, its cgroup's memory.events while it lasts and the unit's Result=oom-kill,
+# which outlasts it, and its summary counts them as oom_kills.
 # Never edit this file in place while a run uses it: bash reads it by offset. Replace it with a rename.
 set -uo pipefail
 os=$(uname -s)
@@ -200,6 +204,11 @@ if [[ $os == Darwin ]]; then
     echo "the run holds ${run_mb} MB, past its ${max_memory} cap"
   }
 
+  # The kills of the out-of-memory killer in the run: with no cgroup to record them, none; the run is killed at its cap
+  # by over_cap instead.
+  oom_kills_now() { echo 0; }
+  oom_ended() { return 1; }
+
   # A CPU cap noted, never enforced: none follows the idle CPUs.
   cap_start() { :; }
   cap_follow() { :; }
@@ -306,6 +315,26 @@ else
 
   # The cgroup holds the run to its cap.
   over_cap() { return 1; }
+
+  # The kills of the out-of-memory killer in the run's cgroup so far, from its memory.events; 0 once the cgroup is
+  # gone.
+  oom_kills_now() {
+    local events=/sys/fs/cgroup$cgroup/memory.events
+    [[ -n $cgroup && -r $events ]] || { echo 0; return; }
+    awk '$1 == "oom_kill" {n = $2} END {print n + 0}' "$events"
+  }
+
+  # Whether systemd ended the run's scope on a kill of the out-of-memory killer: its Result, which outlasts the
+  # cgroup. A scope systemd is still stopping has its result once it is down, within its TimeoutStopSec.
+  oom_ended() {
+    local state tries=0
+    while state=$(systemctl --user show "$scope" -p ActiveState --value 2>/dev/null) \
+      && [[ $state == deactivating ]] && (( tries < 100 )); do
+      sleep 0.1
+      tries=$(( tries + 1 ))
+    done
+    [[ $(systemctl --user show "$scope" -p Result --value 2>/dev/null) == oom-kill ]]
+  }
 
   # Starts reading the idle CPUs a cap below the run's own rises by.
   cap_start() { ticks=$(cpu_ticks); }
@@ -539,7 +568,7 @@ tmp_on_disk=1
 in_ram "$run_tmp" && tmp_on_disk=0
 mem_log="${log%.log}.mem.tsv"
 peak_rss=0; low_avail=999999; peak_tmp=0; peak_load=0; peak_run=0; first_cap=$cpu_cap
-peak_disk=0; low_room=999999999; killed=0
+peak_disk=0; low_room=999999999; killed=0; oom_kills=0
 
 cleanup() {
   local status=$?
@@ -558,7 +587,7 @@ cleanup() {
   prune_test_cache
   prune_test_databases
 
-  echo "GUARD SUMMARY: exit=${status} profile=${profile} cap_mb=${cap_mb} expected_mb=${expect_mb} peak_run_mb=${peak_run} cpus=${cpus} cpu_cap=${first_cap}-${cpu_cap} waited_s=${waited} peak_tester_rss_mb=${peak_rss} lowest_available_mb=${low_avail} peak_run_tmp_mb=${peak_tmp} peak_load1=${peak_load} expected_disk_mb=${expect_disk_mb} peak_disk_mb=${peak_disk} lowest_disk_room_mb=${low_room}" | tee -a "$log"
+  echo "GUARD SUMMARY: exit=${status} oom_kills=${oom_kills} profile=${profile} cap_mb=${cap_mb} expected_mb=${expect_mb} peak_run_mb=${peak_run} cpus=${cpus} cpu_cap=${first_cap}-${cpu_cap} waited_s=${waited} peak_tester_rss_mb=${peak_rss} lowest_available_mb=${low_avail} peak_run_tmp_mb=${peak_tmp} peak_load1=${peak_load} expected_disk_mb=${expect_disk_mb} peak_disk_mb=${peak_disk} lowest_disk_room_mb=${low_room}" | tee -a "$log"
   (( status != 0 )) && digest "$log"
   exit "$status"
 }
@@ -595,6 +624,8 @@ next_renewal=$((SECONDS + 15))
 while kill -0 "$pid" 2>/dev/null; do
   avail=$(available_mb)
   sample_run
+  oom_now=$(oom_kills_now)
+  (( oom_now > oom_kills )) && oom_kills=$oom_now
   tmp_mb=$(du -sm "$run_tmp" 2>/dev/null | cut -f1)
   load=$(load_now)
   disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
@@ -640,10 +671,17 @@ while kill -0 "$pid" 2>/dev/null; do
   sleep "$sample"
 done
 wait "$pid"; status=$?
+# The scope's own record says whether the kernel killed anything in the run, whatever its command returned.
+oom_now=$(oom_kills_now)
+(( oom_now > oom_kills )) && oom_kills=$oom_now
+oom_ended && (( oom_kills == 0 )) && oom_kills=1
 builds_now=$(builds_mb)
 disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
 (( disk_mb > peak_disk )) && peak_disk=$disk_mb
-if (( status == 137 && !killed && ${#cap[@]} > 0 )); then
+if (( oom_kills > 0 )); then
+  echo "GUARD: the out-of-memory killer stopped ${oom_kills} process(es) in the run at its ${max_memory} cap, so it fails with 137 whatever its command returned (${status}); rerun with a larger GUARD_PROFILE or MAX_MEMORY" | tee -a "$log" >&2
+  status=137
+elif (( status == 137 && !killed && ${#cap[@]} > 0 )); then
   echo "GUARD: exit 137 usually means the run hit its ${max_memory} cap; rerun with a larger GUARD_PROFILE or MAX_MEMORY" | tee -a "$log" >&2
 fi
 if (( status != 0 )) && awk -v a="$peak_load" -v b="$cores" 'BEGIN {exit !(a > b)}'; then
