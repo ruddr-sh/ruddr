@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.231.0
+<!-- at 11a88a8e -->
+
+- feat: Opens a link in an agent's terminal with Ctrl+click, or a tap on the phone, an address broken over lines read whole. <!-- 20261207202726-A252.md -->
+- feat: Copies what you select in an agent's terminal with Ctrl+C, an address broken over lines as one line, and sends Ctrl+C to the agent only with nothing selected. <!-- 20261207202726-A252.md -->
+
 ## 0.230.4
 <!-- at a5ebe023 -->
 
