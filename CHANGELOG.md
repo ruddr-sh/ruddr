@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.234.0
+<!-- at 0da2ac8a -->
+
+- feat: Has a team's agents write their headline alone, with `ruddr state set now`, as the quiet skill and the coordinator's role now say: Ruddr writes a team's items from its units, and `ruddr state item`, `next`, `done`, `drop` and `set` of another block tell its agent so and write nothing. <!-- 20261207192207-S367.md -->
+- feat: BREAKING. Retires flags: `ruddr state flag` writes nothing and says why, and `ruddr unit land` takes no `--flag`. <!-- 20261207192207-S367.md -->
+- feat: Clears, once, every flag from the State panel and the notes the agents left as flags from Notes, keeping your own notes. <!-- 20261207192207-S367.md -->
+- feat: Clears, once, the blocks a team's agent wrote by hand, keeping its headline, its facts and its units' items. <!-- 20261207192207-S367.md -->
+- feat: Takes a done item out of a chat with no team once you've read it. <!-- 20261207192207-S367.md -->
+- feat: Relaunches each running Claude at its next rest, on its own session, so a coordinator takes its role's round 3 lines. <!-- 20261207192207-S367.md -->
+
 ## 0.233.1
 <!-- at 8f265763 -->
 
