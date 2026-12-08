@@ -1,0 +1,104 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+
+/// Codex's login's status (S384; other-agents.md, Version, log in): `codex
+/// login status`, which starts no session, answering on its error output
+/// as Codex 0.169 did (S384's probe): "Logged in using ChatGPT" and 0, or
+/// "Not logged in" and 1, a warning of its own before it in a folder it
+/// can't write. Its program here is a stand-in that prints those words.
+void main() {
+  /// The server's login reads, Codex's run as [script], each waited for
+  /// [wait] when given, else as the server waits (mechanics only).
+  ProviderAccounts codexAnswering(String script, {Duration? wait}) {
+    final accounts = ProviderAccounts(
+      logins: {
+        AgentKind.codex: ['/bin/sh', '-c', script],
+      },
+      wait: wait,
+    );
+    addTearDown(accounts.close);
+    return accounts;
+  }
+
+  test(
+    'Given Codex\'s login status saying "Logged in using ChatGPT" and ending with 0, '
+    'when the server reads it, '
+    'then it\'s in, with no time it runs out.',
+    () async {
+      final accounts = codexAnswering(
+        'echo "Logged in using ChatGPT" >&2; exit 0',
+      );
+
+      final status = await accounts.loginStatus(AgentKind.codex);
+
+      expect((status?.loggedIn, status?.expiresAt), (true, null));
+    },
+  );
+
+  test(
+    'Given Codex\'s login status warning that it made no PATH aliases, then saying "Not logged in" and ending with 1, '
+    'when the server reads it, '
+    'then it\'s out.',
+    () async {
+      final accounts = codexAnswering(
+        'echo "WARNING: proceeding, even though we could not create PATH '
+        'aliases: made-up" >&2; echo "Not logged in" >&2; exit 1',
+      );
+
+      final status = await accounts.loginStatus(AgentKind.codex);
+
+      expect(status?.loggedIn, isFalse);
+    },
+  );
+
+  test(
+    'Given Codex\'s login status saying "Error checking login status: made-up" and ending with 1, '
+    'when the server reads it, '
+    'then the read fails with those words, telling neither.',
+    () async {
+      final accounts = codexAnswering(
+        'echo "Error checking login status: made-up" >&2; exit 1',
+      );
+      Object? failed;
+
+      try {
+        await accounts.loginStatus(AgentKind.codex);
+      } on AccountException catch (error) {
+        failed = error.message;
+      }
+
+      expect(
+        failed,
+        'Codex\'s login status ended with 1: '
+        'Error checking login status: made-up',
+      );
+    },
+  );
+
+  test(
+    'Given Codex\'s login status that never ends, and the server waiting 1 s for a read, '
+    'when the server reads it, '
+    'then the read fails as Codex didn\'t answer within 1 s.',
+    () async {
+      final accounts = codexAnswering(
+        'exec tail -f /dev/null',
+        wait: const Duration(seconds: 1),
+      );
+      Object? failed;
+
+      try {
+        await untilDone(
+          accounts.loginStatus(AgentKind.codex),
+          'Codex\'s login read to end',
+        );
+      } on AccountException catch (error) {
+        failed = error.message;
+      }
+
+      expect(failed, 'Codex didn\'t answer within 1 s');
+    },
+  );
+}

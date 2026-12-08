@@ -166,6 +166,10 @@ final class ChatList {
   /// shows open (S244; [_readToError]), by the error it waits with.
   final _toTurnEnd = <int, (String, int)>{};
 
+  /// The sign-in each chat's agent was last read held at (S384;
+  /// [_readSignIn]): its terminal, and when hc's block on it began.
+  final _signInRead = <int, (String, DateTime)>{};
+
   /// The lines of its agent's own failures each chat's turn drew since it
   /// began, in order, as its adapter marks them ([ChatItem.failureCause]),
   /// which its program reads at hc's error (S359; [_stopAtError]).
@@ -996,6 +1000,7 @@ final class ChatList {
     final row = _rows[chatId];
     if (row == null) return;
     _readToError(chatId, event.moved.record.liveTerminal);
+    _readSignIn(chatId, event.moved.record.liveTerminal);
     final atWork = agents.atWorkOf(chatId);
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
@@ -1102,6 +1107,36 @@ final class ChatList {
       }
       agents.errorRead(chatId);
     }());
+  }
+
+  /// Reads chat [chatId]'s agent held at its own sign-in on [live], its
+  /// live terminal, as its login's stop (S384; agents.md, Auto resume, the
+  /// login; other-agents.md, Version, log in): hc's own word that it's
+  /// blocked on `auth`, as Antigravity's start logged out has it at once,
+  /// writing no conversation, stops its turn on its login, as of when that
+  /// block began, once for each block, told as its tail tells a failure;
+  /// unless its interruption took that same stop already, as a restart
+  /// reads it again. For every agent whose transcript Ruddr doesn't write:
+  /// Grok's mirror writes that stop into the transcript it keeps of it,
+  /// from the same word of hc's (TranscriptMirrors), and its tail tells it.
+  void _readSignIn(int chatId, m.TerminalRec? live) {
+    final at = live?.blockedAt;
+    final kind = agents.chat(chatId)?.agentKind;
+    if (live == null || at == null || kind == null) return;
+    if (programOf(kind)?.mirror != null) return;
+    final status = agents.gateway.terminals[live.address]?.status;
+    if (status?.state != 'blocked' || status?.kind != 'auth') return;
+    if (_signInRead[chatId] == (live.address, at)) return;
+    _signInRead[chatId] = (live.address, at);
+    final stop = TailTurnFailed(
+      TurnFailure(at: at, cause: InterruptionCause.login),
+    );
+    final held = agents.recordOf(chatId)?.interruption?.lastAt;
+    if (held != null && held.isAtSameMomentAs(at)) {
+      _lastTurn[chatId] = stop;
+    } else {
+      _onTail(chatId, stop);
+    }
   }
 
   /// Why chat [chatId]'s turn stopped at hc's error on [live], its live
@@ -2301,6 +2336,7 @@ final class ChatList {
       _failedAt.remove(chatId);
       _tries.remove(chatId);
       _sinceOf.remove(chatId);
+      _signInRead.remove(chatId);
       _kept.remove(chatId);
       _keeping.remove(chatId)?.cancel();
       _titles.remove(chatId);

@@ -343,6 +343,21 @@ final class ResumeWorld {
   Future<void> readThrough(int chatId, String path) =>
       chats.readThrough(chatId, path);
 
+  /// The command lines hc was asked to run for chat [chatId], in order.
+  List<List<String>> runsFor(int chatId) => [
+    for (final (method, params) in chats.core.calls)
+      if (method == 'terminal.run' &&
+          (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+        (params['argv']! as List).cast<String>(),
+  ];
+
+  /// The terminal hc made for chat [chatId]'s latest run.
+  String latestTerminalOf(int chatId) => chats.terminals.records.entries
+      .lastWhere(
+        (entry) => (entry.value['labels'] as Map)['ruddr.chat'] == '$chatId',
+      )
+      .key;
+
   /// What the server typed into [agentId], in order.
   List<String> typedInto(String agentId) => [
     for (final (method, params) in chats.core.calls)

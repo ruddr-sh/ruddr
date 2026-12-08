@@ -10623,10 +10623,20 @@ final class AgentService {
 
   /// hc's word on each terminal its chat's record has, as last told it:
   /// its status, whether something asks you, whether its turn's
-  /// background shells still run ([shellsRunning]), and whether it's
-  /// blocked on what no Allow? answers ([blockedOnItsOwn]). Only a change
-  /// is told, but each idle or done hc reports, a ready of its own (A5).
-  final _words = <String, (AgentState, bool, bool, bool)>{};
+  /// background shells still run ([shellsRunning]), whether it's blocked
+  /// on what no Allow? answers ([blockedOnItsOwn]), and what it's blocked
+  /// on, hc's block's kind, so a block that turns from its own question to
+  /// its sign-in is told, which its chat's list reads as its login's stop
+  /// (S384). Only a change is told, but each idle or done hc reports, a
+  /// ready of its own (A5).
+  final _words = <String, (AgentState, bool, bool, bool, String?)>{};
+
+  /// What hc says [terminal] is blocked on, its block's kind, as `auth`;
+  /// null while it isn't blocked.
+  static String? _blockOf(HcTerminal terminal) => switch (terminal.status) {
+    HcStatus(state: 'blocked', :final kind) => kind,
+    _ => null,
+  };
 
   /// Whether hc's status message [msg] says a turn's background shells
   /// still run, as Claude's "2 shells still running" beside working: its
@@ -10742,6 +10752,7 @@ final class AgentService {
       view.pendingApprovals.isNotEmpty,
       shellsRunning(terminal.status?.msg),
       blockedOnItsOwn(terminal),
+      _blockOf(terminal),
     );
     if (_words[address] == word && !(status && turnEnded(word.$1))) return;
     _words[address] = word;
@@ -10840,6 +10851,10 @@ final class AgentService {
           terminal.asks,
           terminal.shells,
           terminal.ownBlock,
+          switch (gateway.terminals[terminal.address]) {
+            final live? => _blockOf(live),
+            null => null,
+          },
         );
       }
       // What it holds that its record counts in no open batch, as a server

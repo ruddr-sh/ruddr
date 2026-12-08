@@ -18,11 +18,43 @@ import '../transcripts/adapter.dart' show stringOf;
 /// length reads as none. A logged-out agy answers nothing: it says why on
 /// its error output, "Please sign in to view account usage", and ends with
 /// 1, which fails the read with its words (AccountTalk).
+///
+/// Its login's status is that same read (S384; other-agents.md, Version,
+/// log in): agy has no command of its own that tells it (`agy --help`,
+/// 1.5.26), and its `usage` asks the account, so its answer says the login
+/// works now; it tells no time the login runs out.
 final class AntigravityAccount extends AccountPart {
   const AntigravityAccount();
 
   @override
   List<String> get flags => const ['usage', '--output-format', 'json'];
+
+  @override
+  List<String> get loginFlags => flags;
+
+  /// In for its answer's `SUCCESS`, ending with 0; out for "Please sign in
+  /// to view account usage" as it ends otherwise.
+  ///
+  /// Throws [AccountException] for any other answer or end, with its
+  /// words.
+  @override
+  Future<LoginStatus> loginStatus(AccountTalk talk) async {
+    final answer = await talk.printedObject(anyEnd: true);
+    final (:code, :error) = await talk.ended();
+    if (code == 0 && answer?['status'] == 'SUCCESS') {
+      return const LoginStatus(loggedIn: true);
+    }
+    if (code != 0 && (error?.contains(_signIn) ?? false)) {
+      return const LoginStatus(loggedIn: false);
+    }
+    throw AccountException(
+      'Antigravity\'s usage ended with $code: '
+      '${error ?? stringOf(answer?['error']) ?? 'no words'}',
+    );
+  }
+
+  /// What a logged-out agy says on its error output as its `usage` ends.
+  static const _signIn = 'Please sign in to view account usage';
 
   @override
   AccountRead readOf(DateTime Function() now) => (talk) async {

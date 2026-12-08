@@ -162,8 +162,9 @@ final class AutoResume {
   final Map<AgentKind, String> loginFiles;
 
   /// A vendor's login's status now, where its program reads it with no
-  /// model call (ProviderAccounts.loginStatus), as Grok's `whoami` (S318)
-  /// and Claude's `auth status` (S371): with [file], a subscription's login
+  /// model call (ProviderAccounts.loginStatus), as Grok's `whoami` (S318),
+  /// Claude's `auth status` (S371), Codex's `login status` and
+  /// Antigravity's `usage` (S384): with [file], a subscription's login
   /// file's (S319), with [token] a subscription's token's, as its launches
   /// pass them. Only its word that it works brings a change of its login
   /// file a try and settles the check; one it says still refuses waits for
@@ -1559,9 +1560,10 @@ final class AutoResume {
       ?.ofAgent(login.vendor, login.subscription)
       ?.loginFile;
 
-  /// Whether [kind]'s login's status is read (S371): its program reads it
-  /// with no model call (AccountPart.loginFlags), as Claude's and Grok's
-  /// do, and the server reads it ([loginStatus]).
+  /// Whether [kind]'s login's status is read (S371, S384): its program
+  /// reads it with no model call (AccountPart.loginFlags), as every agent's
+  /// does, Claude's, Codex's, Grok's and Antigravity's, and the server
+  /// reads it ([loginStatus]).
   bool _readsStatus(AgentKind kind) =>
       loginStatus != null && programOf(kind)?.account?.loginFlags != null;
 

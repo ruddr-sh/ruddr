@@ -271,10 +271,14 @@ abstract final class _Rules {
         // limit stopped, whose terminal went with its turns, on its restart
         // or on a launch after hc refused that one's; one from a restart's
         // pause, with the turn the restart or its interruption cut short
-        // (S233).
+        // (S233). One its login stopped before any turn of its own goes on
+        // as any login's stop does, as Antigravity's start logged out
+        // (S384; the coordinator's answer 2: no exception for a start).
         (record.turn == LastTurn.working ||
             record.interruption?.switchingTo != null ||
-            move.from is Paused)) {
+            move.from is Paused ||
+            (record.turn == null &&
+                record.interruption?.cause == InterruptionCause.login))) {
       s.moveRec(move.copyWith(step: MoveStep.typing));
       _Commands.typeIn(
         s,

@@ -9,13 +9,14 @@ import '../support/executables.dart' show writeExecutable;
 /// A live run's account reads of Antigravity (S259, round 2): every agy
 /// the run starts runs in a home whose update it checked just now, as
 /// AGENTS.md (hc) holds a probe's agy to, so none updates its CLI: the
-/// read of a logged-out account too, in its home of no login, and its
-/// models list (L274).
+/// read of a logged-out account too, in its home of no login, its login's
+/// own reads, the same two ways (S384: its `usage`), and its models list
+/// (L274).
 void main() {
   test(
     'Given a stand-in agy that notes whether its home\'s update was checked, and lists one model, and a logged-in home of the run\'s whose update was, '
     'when the live run records Antigravity\'s account reads, '
-    'then its logged-in read, its logged-out read and its models list each run in a home whose update was checked.',
+    'then its usage read and its login read, each logged in and logged out, and its models list each run in a home whose update was checked.',
     () async {
       final scratch = await Directory.systemTemp.createTemp('live-accounts.');
       addTearDown(() => scratch.delete(recursive: true));
@@ -46,6 +47,8 @@ void main() {
       );
 
       expect(await File(noted).readAsLines(), [
+        'checked',
+        'checked',
         'checked',
         'checked',
         'checked',

@@ -308,6 +308,33 @@ final class CodexAccount extends AccountPart {
   @override
   List<String> get flags => readFlags;
 
+  /// Its login's status (S384; other-agents.md, Version, log in): `codex
+  /// login status`, which starts no session and asks no service, as
+  /// Codex 0.169 answers on its error output: "Logged in using ChatGPT",
+  /// or an API key's line, and ends with 0; "Not logged in", and ends with
+  /// 1 (S384's probe). It reads the login Codex keeps, never whether its
+  /// service still takes it, and tells no time it runs out: a stop on a
+  /// login it reads in relaunches its chat once (AutoResume).
+  @override
+  List<String> get loginFlags => const ['login', 'status'];
+
+  /// Its exit code and its last words tell it: 0 is in, whatever its
+  /// words, which an API key's name in part and are never kept or logged;
+  /// 1 with "Not logged in" is out.
+  ///
+  /// Throws [AccountException] for any other end, with its words.
+  @override
+  Future<LoginStatus> loginStatus(AccountTalk talk) async {
+    final (:code, :error) = await talk.ended();
+    if (code == 0) return const LoginStatus(loggedIn: true);
+    if (code == 1 && error == 'Not logged in') {
+      return const LoginStatus(loggedIn: false);
+    }
+    throw AccountException(
+      'Codex\'s login status ended with $code: ${error ?? 'no words'}',
+    );
+  }
+
   /// Its windows and resets, as of when its app server answered.
   @override
   AccountRead readOf(DateTime Function() now) => (talk) async {

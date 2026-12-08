@@ -108,8 +108,9 @@ abstract base class AccountPart {
 
   /// The flags after its program for a read of its login's status now,
   /// which starts no session and spends no tokens, as Grok's `whoami`
-  /// (S318) and Claude's `auth status --json` (S371); null for an agent
-  /// whose login only its turns tell.
+  /// (S318), Claude's `auth status --json` (S371), Codex's `login status`
+  /// and Antigravity's `usage` (S384); null for an agent whose login only
+  /// its turns tell.
   List<String>? get loginFlags => null;
 
   /// Its login's status now, as its program answers [loginFlags]' read:
@@ -600,6 +601,9 @@ final class AccountTalk {
                 if (!_whole.isCompleted && _exit == 0) {
                   _whole.complete(List.of(_all));
                 }
+                if (!_end.isCompleted) {
+                  _end.complete((code: _exit!, error: _lastError));
+                }
                 fail(_ended());
               }),
             );
@@ -638,6 +642,9 @@ final class AccountTalk {
   /// Every line it printed, once it ended with 0 ([printedWhole]).
   final _whole = Completer<List<String>>();
 
+  /// How it ended, once its output and its error output did ([ended]).
+  final _end = Completer<({int code, String? error})>();
+
   AccountException _ended() => AccountException(switch (_lastError) {
     final words? =>
       '$_vendor ended${_exit == null ? '' : ' with $_exit'}: '
@@ -655,6 +662,10 @@ final class AccountTalk {
         // Its error is a waiter's, when there is one.
         unawaited(printed.future.then<void>((_) {}, onError: (Object _) {}));
       }
+    }
+    if (!_end.isCompleted) {
+      _end.completeError(error);
+      unawaited(_end.future.then<void>((_) {}, onError: (Object _) {}));
     }
     for (final waiting in [
       ..._waiting.values,
@@ -768,6 +779,16 @@ final class AccountTalk {
   Future<List<String>> printedWhole() {
     unawaited(_process.stdin.close().catchError((Object _) {}));
     return _whole.future;
+  }
+
+  /// How it ended, once its output, its error output and it did: its exit
+  /// code, and the last line it wrote on its error output, blank ones left
+  /// out, null for none; as a program that answers by them does, as
+  /// Codex's `login status` (S384): it's told nothing, so its input closes
+  /// now. It fails as every wait does ([fail]), as at the read's deadline.
+  Future<({int code, String? error})> ended() {
+    unawaited(_process.stdin.close().catchError((Object _) {}));
+    return _end.future;
   }
 
   /// The one JSON object it printed over its lines, once it ended with 0
