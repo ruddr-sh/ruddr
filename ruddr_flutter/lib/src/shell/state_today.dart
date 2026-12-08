@@ -45,27 +45,98 @@ class _TouchpadScroll extends PanGestureRecognizer {
   }
 }
 
-/// One finger's sideways drag across Today's day, which gives way as a
-/// second finger comes, to the pinch.
-class _Swipe extends HorizontalDragGestureRecognizer {
-  _Swipe();
+/// A swipe of one finger across Today's day or a pinch of two, as one
+/// gesture (A253). One finger's is taken as it moves sideways past a
+/// touch's slop, before the state's selection, whose sideways drag waits
+/// as long (L144), can take it, and never as it moves up or down, which the
+/// panel's scroll takes; a second finger makes it a pinch as it comes down,
+/// both fingers its own. As a finger comes or goes, the gesture goes on
+/// from the fingers' middle as they stood then, where the scale measures
+/// from.
+class _SwipeOrPinch extends ScaleGestureRecognizer {
+  _SwipeOrPinch() : super(dragStartBehavior: DragStartBehavior.start) {
+    onStart = (details) {
+      onBegin?.call(_changed ?? details.localFocalPoint);
+      _changed = null;
+    };
+  }
 
-  /// Whether a finger is on it.
-  bool _held = false;
+  /// Told the fingers' middle, in its own place, as the gesture starts, and
+  /// as it goes on once a finger came or went.
+  ValueChanged<Offset>? onBegin;
+
+  /// Where each finger it holds came down, in the window.
+  final _downs = <int, Offset>{};
+
+  /// Where each finger it holds is, in its own place.
+  final _at = <int, Offset>{};
+
+  /// Whether the gesture is its own.
+  var _holds = false;
+
+  /// The fingers' middle as one came or went while the gesture was its own,
+  /// until the gesture goes on from there.
+  Offset? _changed;
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
-    if (_held) {
-      resolve(GestureDisposition.rejected);
-      return;
-    }
-    _held = true;
     super.addAllowedPointer(event);
+    _downs[event.pointer] = event.position;
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    final ends = event is PointerUpEvent || event is PointerCancelEvent;
+    if (ends) {
+      _at.remove(event.pointer);
+    } else if (event is PointerDownEvent || event is PointerMoveEvent) {
+      _at[event.pointer] = event.localPosition;
+    }
+    if ((ends || event is PointerDownEvent) && _holds && _at.isNotEmpty) {
+      _changed =
+          _at.values.reduce((sum, each) => sum + each) / _at.length.toDouble();
+    }
+    super.handleEvent(event);
+    final down = _downs[event.pointer];
+    final pinches = event is PointerDownEvent && _downs.length > 1;
+    final swipes =
+        event is PointerMoveEvent &&
+        down != null &&
+        (event.position.dx - down.dx).abs() >
+            computeHitSlop(event.kind, gestureSettings);
+    if (pinches || swipes) super.resolve(GestureDisposition.accepted);
+    if (ends) _downs.remove(event.pointer);
+  }
+
+  /// Its own rules alone take the fingers ([handleEvent]): a scale takes one
+  /// finger's move in any direction past its slop, which would take a flick
+  /// up or down from the panel's scroll. Once the gesture is its own, it
+  /// takes what comes to it, as a scale does.
+  @override
+  void resolve(GestureDisposition disposition) {
+    if (disposition == GestureDisposition.accepted && !_holds) return;
+    super.resolve(disposition);
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    _holds = true;
+    super.acceptGesture(pointer);
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    _downs.remove(pointer);
+    _at.remove(pointer);
+    super.rejectGesture(pointer);
   }
 
   @override
   void didStopTrackingLastPointer(int pointer) {
-    _held = false;
+    _holds = false;
+    _changed = null;
+    _downs.clear();
+    _at.clear();
     super.didStopTrackingLastPointer(pointer);
   }
 }
@@ -501,33 +572,31 @@ class TodayAndNext extends HookConsumerWidget {
                 builder: (context, readMs, _) => day(readMs),
               );
         if (phone) {
+          // Where the day stands as the fingers start, read as they do:
+          // what they moved it to may not be built yet.
           void begin(double x) => pinched.value = (
-            window: clamped(aim, daily.value ? _spanTiny : _spanLeast),
+            window: clamped(
+              daily.value ? _Window(today, 0) : target.value,
+              daily.value ? _spanTiny : _spanLeast,
+            ),
             x: x,
           );
           days = RawGestureDetector(
-            // One finger's swipe is the pinch's pan at its scale, taken as a
-            // sideways drag of its own: the state's words are selectable
-            // (L144), and its selection takes a sideways drag at a touch's
-            // slop, half the way a pinch's pan waits for, but this one
-            // first.
+            // The whole day takes it, the axis's band between its words
+            // too.
+            behavior: HitTestBehavior.opaque,
             gestures: {
-              _Swipe: GestureRecognizerFactoryWithHandlers<_Swipe>(_Swipe.new, (
-                swipe,
-              ) {
-                swipe.onStart = (details) => begin(details.localPosition.dx);
-                swipe.onUpdate = (details) => pinch(
-                  ScaleUpdateDetails(localFocalPoint: details.localPosition),
-                );
-                swipe.onEnd = (_) => pinched.value = null;
-              }),
+              _SwipeOrPinch:
+                  GestureRecognizerFactoryWithHandlers<_SwipeOrPinch>(
+                    _SwipeOrPinch.new,
+                    (gesture) {
+                      gesture.onBegin = (middle) => begin(middle.dx);
+                      gesture.onUpdate = pinch;
+                      gesture.onEnd = (_) => pinched.value = null;
+                    },
+                  ),
             },
-            child: GestureDetector(
-              onScaleStart: (details) => begin(details.localFocalPoint.dx),
-              onScaleUpdate: pinch,
-              onScaleEnd: (_) => pinched.value = null,
-              child: days,
-            ),
+            child: days,
           );
         }
 

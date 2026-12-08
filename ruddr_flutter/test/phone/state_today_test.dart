@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart'
+    show Scrollable, ScrollableState, ScrollPosition;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
@@ -84,6 +86,69 @@ Offset onTheDay(WidgetTester tester) => Offset(
   readLineX(tester),
   tester.getCenter(laneFaceOf(StatePage.implementer.id)).dy,
 );
+
+/// Two fingers come down [from] apart either side of [at], and spread
+/// until they stand [to] apart; then they lift and what they set ends.
+Future<void> pinchOpen(
+  WidgetTester tester,
+  Offset at, {
+  required double from,
+  required double to,
+}) async {
+  final left = await tester.startGesture(at - Offset(from / 2, 0));
+  final right = await tester.startGesture(at + Offset(from / 2, 0));
+  await spreadAndLift(tester, left, right, by: to - from);
+}
+
+/// Moves [left] and [right] apart until they stand [by] further apart, a
+/// frame at each of a few steps, as fingers do; then lifts both and lets
+/// what they set end.
+Future<void> spreadAndLift(
+  WidgetTester tester,
+  TestGesture left,
+  TestGesture right, {
+  required double by,
+}) async {
+  const steps = 4;
+  final step = Offset(by / 2 / steps, 0);
+  for (var each = 0; each < steps; each++) {
+    await left.moveBy(-step);
+    await right.moveBy(step);
+    await tester.pump();
+  }
+  await left.up();
+  await right.up();
+  await letMotionEnd(tester);
+}
+
+/// A phone as wide as the drawing's, too short for the state's whole, which
+/// scrolls.
+const shortPhone = Size(412, 440);
+
+/// Where the panel Today and Next stands in is scrolled.
+ScrollPosition panelScrollOf(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find
+          .ancestor(
+            of: find.byType(TodayAndNext),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    )
+    .position;
+
+/// A finger comes down at [at] and flicks up, each step past a scale's pan
+/// slop at once, as a flick's first move is, a frame each; then it lifts,
+/// and what it moved ends.
+Future<void> flickUp(WidgetTester tester, Offset at) async {
+  final finger = await tester.startGesture(at);
+  for (var step = 0; step < 2; step++) {
+    await finger.moveBy(const Offset(0, -42));
+    await tester.pump();
+  }
+  await finger.up();
+  await letMotionEnd(tester);
+}
 
 /// Presses Android's Back, and lets what it starts end.
 Future<void> pressBack(WidgetTester tester) async {
@@ -265,32 +330,147 @@ void main() {
         expect(readLineX(tester), greaterThan(before));
       });
 
-      testWidgets('when you pinch the day open over the dashed line, '
-          "then Crash on an empty table's build after it draws wider.", (
-        tester,
-      ) async {
-        await openTodayOnPhone(tester, backend);
-        final build = barOf('Crash on an empty table', TodayWork.build);
-        final before = tester.getSize(build).width;
-        // On the coordinator's lane, which holds only marks.
-        final at = Offset(
-          readLineX(tester),
-          tester.getCenter(laneFaceOf(StatePage.syncV2.id)).dy,
-        );
+      testWidgets(
+        'when you pinch the day open over the dashed line, '
+        "then Crash on an empty table's build after it draws as many times wider as your fingers spread.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          final build = barOf('Crash on an empty table', TodayWork.build);
+          final before = tester.getSize(build).width;
+          // On the coordinator's lane, which holds only marks.
+          final at = Offset(
+            readLineX(tester),
+            tester.getCenter(laneFaceOf(StatePage.syncV2.id)).dy,
+          );
 
-        final one = await tester.startGesture(at - const Offset(6, 0));
-        final two = await tester.startGesture(at + const Offset(6, 0));
-        for (var step = 0; step < 6; step++) {
-          await one.moveBy(const Offset(-10, 0));
-          await two.moveBy(const Offset(10, 0));
-          await tester.pump();
-        }
-        await one.up();
-        await two.up();
-        await letMotionEnd(tester);
+          await pinchOpen(tester, at, from: 40, to: 80);
 
-        expect(tester.getSize(build).width, greaterThan(before));
-      });
+          expect(tester.getSize(build).width, closeTo(before * 80 / 40, 0.01));
+        },
+      );
+
+      testWidgets(
+        "when you pinch the day open over the implementer's bars, "
+        "then Crash on an empty table's build after it draws as many times wider as your fingers spread.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          final build = barOf('Crash on an empty table', TodayWork.build);
+          final before = tester.getSize(build).width;
+
+          await pinchOpen(tester, onTheDay(tester), from: 40, to: 80);
+
+          expect(tester.getSize(build).width, closeTo(before * 80 / 40, 0.01));
+        },
+      );
+
+      testWidgets(
+        "when you pinch the day open with a finger on each of the axis's read 16:30 and 18:00, "
+        "then Crash on an empty table's build after it draws as many times wider as your fingers spread.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          final build = barOf('Crash on an empty table', TodayWork.build);
+          final before = tester.getSize(build).width;
+          final read = tester.getCenter(inToday(find.text('read 16:30')));
+          final hour = tester.getCenter(inToday(find.text('18:00')));
+          final apart = hour.dx - read.dx;
+
+          await pinchOpen(
+            tester,
+            (read + hour) / 2,
+            from: apart,
+            to: apart * 2,
+          );
+
+          expect(tester.getSize(build).width, closeTo(before * 2, 0.01));
+        },
+      );
+
+      testWidgets(
+        "when you pinch the day open over the axis between its read 16:30 and 18:00, "
+        "then Crash on an empty table's build after it draws as many times wider as your fingers spread.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          final build = barOf('Crash on an empty table', TodayWork.build);
+          final before = tester.getSize(build).width;
+          final read = tester.getCenter(inToday(find.text('read 16:30')));
+          final hour = tester.getCenter(inToday(find.text('18:00')));
+
+          await pinchOpen(tester, (read + hour) / 2, from: 20, to: 40);
+
+          expect(tester.getSize(build).width, closeTo(before * 40 / 20, 0.01));
+        },
+      );
+
+      testWidgets(
+        'when you swipe the day back and a second finger comes down beside the first and spreads from it, '
+        "then Crash on an empty table's build after it draws as many times wider as your fingers spread.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          final build = barOf('Crash on an empty table', TodayWork.build);
+          final before = tester.getSize(build).width;
+
+          final at = onTheDay(tester);
+          final one = await tester.startGesture(at);
+          // Past a touch's slop, then on, a frame each.
+          for (var step = 0; step < 2; step++) {
+            await one.moveBy(const Offset(20, 0));
+            await tester.pump();
+          }
+          // 40 right of the first, which moved 40 from where it began.
+          final two = await tester.startGesture(at + const Offset(80, 0));
+          await spreadAndLift(tester, one, two, by: 40);
+
+          expect(tester.getSize(build).width, closeTo(before * 80 / 40, 0.01));
+        },
+      );
+
+      testWidgets(
+        'when you swipe the day back and a second finger comes down as far past the dashed line as the first stands before it, and both spread from it, '
+        'then the dashed line stays under their middle.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          // On the coordinator's lane, which holds only marks.
+          final y = tester.getCenter(laneFaceOf(StatePage.syncV2.id)).dy;
+          final start = Offset(readLineX(tester) - 40, y);
+          final one = await tester.startGesture(start);
+          // Past a touch's slop, then on, a frame each.
+          for (var step = 0; step < 2; step++) {
+            await one.moveBy(const Offset(20, 0));
+            await tester.pump();
+          }
+          final line = readLineX(tester);
+          final first = start.dx + 40;
+          final two = await tester.startGesture(Offset(2 * line - first, y));
+          await spreadAndLift(tester, one, two, by: 40);
+
+          expect(readLineX(tester), closeTo(line, 0.01));
+        },
+      );
+
+      testWidgets(
+        "when you swipe the day back and, before a frame draws the swipe's last move, a second finger comes down as far past where it took the dashed line as the first stands before it, and both spread from it, "
+        'then the dashed line stays under their middle.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          // On the coordinator's lane, which holds only marks.
+          final y = tester.getCenter(laneFaceOf(StatePage.syncV2.id)).dy;
+          final start = Offset(readLineX(tester) - 40, y);
+          final one = await tester.startGesture(start);
+          // Past a touch's slop, then on, a frame each.
+          for (var step = 0; step < 2; step++) {
+            await one.moveBy(const Offset(20, 0));
+            await tester.pump();
+          }
+          // The swipe takes the dashed line along under the finger.
+          final line = readLineX(tester) + 10;
+          await one.moveBy(const Offset(10, 0));
+          final first = start.dx + 50;
+          final two = await tester.startGesture(Offset(2 * line - first, y));
+          await spreadAndLift(tester, one, two, by: 40);
+
+          expect(readLineX(tester), closeTo(line, 0.01));
+        },
+      );
 
       testWidgets(
         'when you choose Next, '
@@ -354,6 +534,52 @@ void main() {
           (coordinator: 1, wait: 1),
         );
       });
+    },
+  );
+
+  group(
+    "Given Sync v2 coming back with its team's units, upright on a phone too short for its state, its state open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets(
+        "when you flick up from between the axis's read 16:30 and 18:00, "
+        'then the panel scrolls.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: shortPhone);
+          final read = tester.getRect(inToday(find.text('read 16:30')));
+          final hour = tester.getRect(inToday(find.text('18:00')));
+          final before = panelScrollOf(tester).pixels;
+
+          await flickUp(
+            tester,
+            Offset((read.right + hour.left) / 2, read.center.dy),
+          );
+
+          expect(panelScrollOf(tester).pixels, greaterThan(before));
+        },
+      );
+
+      testWidgets(
+        "when you flick up from the reviewer's lane at the dashed line, "
+        'then the panel scrolls.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: shortPhone);
+          final before = panelScrollOf(tester).pixels;
+
+          await flickUp(
+            tester,
+            Offset(
+              readLineX(tester),
+              tester.getCenter(laneFaceOf(StatePage.reviewer.id)).dy,
+            ),
+          );
+
+          expect(panelScrollOf(tester).pixels, greaterThan(before));
+        },
+      );
     },
   );
 
