@@ -469,6 +469,67 @@ void main() {
     expect(keysNote, findsNothing);
   });
 
+  testWidgets("Given Retry fix's screen open, its terminal holding your keys, "
+      'when you press Ctrl+`, '
+      'then its terminal stays in place of its thread (L366).', (tester) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.blocked),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await openRetryFixScreen(tester, backend);
+    await clickIntoScreen(tester);
+
+    await pressCtrlBackquote(tester);
+    await settle(tester);
+
+    expect(find.byType(ScreenView), findsOneWidget);
+    expect(find.byType(ThreadView), findsNothing);
+  });
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal having given your keys back on Ctrl+`, "
+    'when you press Ctrl+` again, '
+    'then its thread shows in place of its terminal (L366).',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await openRetryFixScreen(tester, backend);
+      await clickIntoScreen(tester);
+      await pressCtrlBackquote(tester);
+      await settle(tester);
+
+      await pressCtrlBackquote(tester);
+      await settle(tester);
+
+      expect(find.byType(ThreadView), findsOneWidget);
+      expect(find.byType(ScreenView), findsNothing);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its box slid up with the cursor in it, "
+    'when you press Ctrl+`, '
+    'then its thread shows in place of its terminal (L366).',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await openRetryFixScreen(tester, backend);
+      await clickSliver(tester);
+      await tester.tap(boxField);
+      await tester.pump();
+
+      await pressCtrlBackquote(tester);
+      await settle(tester);
+
+      expect(find.byType(ThreadView), findsOneWidget);
+      expect(find.byType(ScreenView), findsNothing);
+    },
+  );
+
   testWidgets('Given Retry fix\'s screen open, '
       'when you click into its terminal, click its sliver and press the down arrow, '
       'then nothing goes to the agent.', (tester) async {

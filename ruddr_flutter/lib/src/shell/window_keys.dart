@@ -20,6 +20,7 @@ import 'find_field.dart';
 import 'live_pages.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
+import 'open_chat.dart' show openScreenProvider;
 import 'page_pane.dart' show sendNotesOn;
 import 'page_web.dart';
 import 'pages_state.dart' show pageNotesToSendProvider;
@@ -111,8 +112,9 @@ abstract final class Keys {
   static const wrap = SingleActivator(LogicalKeyboardKey.keyZ, alt: true);
 
   /// The agent's live terminal, from the chat (A124), as Terminal in its
-  /// menu opens it: Ctrl+` on every desktop, ⌘` being macOS's own for the
-  /// app's next window.
+  /// menu opens it, and back to the chat from it, its keys given back
+  /// first while the terminal holds them (L366): Ctrl+` on every desktop,
+  /// ⌘` being macOS's own for the app's next window.
   static const terminal = SingleActivator(
     LogicalKeyboardKey.backquote,
     control: true,
@@ -218,11 +220,18 @@ bool _boxHasCursor() =>
         ?.findAncestorWidgetOfExactType<EditableText>() !=
     null;
 
-/// Opens the live terminal of the chat the window shows, as Terminal in its
-/// menu does (A124); nothing while it shows none, or its agent has no
-/// terminal.
-void openTerminalHere(WidgetRef ref) {
+/// Does what Ctrl+` does in the window ([Keys.terminal]): from the chat it
+/// shows, opens its agent's live terminal, as Terminal in its menu does
+/// (A124); from that terminal's view, with the keys anywhere but in the
+/// terminal, which gives them back itself, goes back to the chat, as
+/// ‹ Chat does (L366). Nothing while the window shows no chat, or its
+/// agent has no terminal.
+void terminalKeyHere(WidgetRef ref) {
   if (ref.read(panelOwnerProvider) case final ChatId id) {
+    if (ref.read(openScreenProvider) == id) {
+      ref.read(openScreenProvider.notifier).close();
+      return;
+    }
     final chat = ref
         .read(chatsProvider)
         .value
@@ -277,7 +286,7 @@ class WindowKeys extends ConsumerWidget {
         Keys.threads: () => windowKey(ref, SiteKey.threads),
         Keys.code: () => windowKey(ref, SiteKey.codeDoor),
         Keys.newPage: () => windowKey(ref, SiteKey.newPage),
-        Keys.terminal: () => openTerminalHere(ref),
+        Keys.terminal: () => terminalKeyHere(ref),
         Keys.sendNotes: () => sendNotesHere(ref),
         if (live != null) ...liveBindings(ref, live),
       },
