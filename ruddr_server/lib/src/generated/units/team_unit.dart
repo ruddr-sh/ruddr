@@ -48,6 +48,7 @@ abstract class TeamUnit
     this.handedAt,
     required this.steppedAt,
     this.stalledAt,
+    this.wokeAt,
   }) : kind = kind ?? _id0ql02t.StateItemKind.feature;
 
   factory TeamUnit({
@@ -76,6 +77,7 @@ abstract class TeamUnit
     DateTime? handedAt,
     required DateTime steppedAt,
     DateTime? stalledAt,
+    DateTime? wokeAt,
   }) = _TeamUnitImpl;
 
   factory TeamUnit.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -129,6 +131,9 @@ abstract class TeamUnit
       stalledAt: jsonSerialization['stalledAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['stalledAt']),
+      wokeAt: jsonSerialization['wokeAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wokeAt']),
     );
   }
 
@@ -213,6 +218,12 @@ abstract class TeamUnit
   /// for it (S360); cleared by its next step, or its hand.
   DateTime? stalledAt;
 
+  /// When it asked its holder, paused while it waited for it, to wake
+  /// (S344): once a wait, whatever came of it, a restart's look too
+  /// (S370); cleared by its next step, or its hand. The epoch for one a
+  /// server before S370 may have asked, till the start settles it.
+  DateTime? wokeAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -245,6 +256,7 @@ abstract class TeamUnit
     DateTime? handedAt = const _is.$UndefinedDateTime(),
     DateTime? steppedAt,
     DateTime? stalledAt = const _is.$UndefinedDateTime(),
+    DateTime? wokeAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -275,6 +287,7 @@ abstract class TeamUnit
       if (handedAt != null) 'handedAt': handedAt?.toJson(),
       'steppedAt': steppedAt.toJson(),
       if (stalledAt != null) 'stalledAt': stalledAt?.toJson(),
+      if (wokeAt != null) 'wokeAt': wokeAt?.toJson(),
     };
   }
 
@@ -366,6 +379,7 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? handedAt,
     required DateTime steppedAt,
     DateTime? stalledAt,
+    DateTime? wokeAt,
   }) : super._(
          id: id,
          coordinatorChatId: coordinatorChatId,
@@ -392,6 +406,7 @@ class _TeamUnitImpl extends TeamUnit {
          handedAt: handedAt,
          steppedAt: steppedAt,
          stalledAt: stalledAt,
+         wokeAt: wokeAt,
        );
 
   /// Returns a shallow copy of this [TeamUnit]
@@ -424,6 +439,7 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? handedAt = const _is.$UndefinedDateTime(),
     DateTime? steppedAt,
     DateTime? stalledAt = const _is.$UndefinedDateTime(),
+    DateTime? wokeAt = const _is.$UndefinedDateTime(),
   }) {
     return TeamUnit(
       id: id is int? ? id : this.id,
@@ -455,6 +471,7 @@ class _TeamUnitImpl extends TeamUnit {
       stalledAt: stalledAt is _is.UndefinedSentinel
           ? this.stalledAt
           : stalledAt,
+      wokeAt: wokeAt is _is.UndefinedSentinel ? this.wokeAt : wokeAt,
     );
   }
 }
@@ -595,6 +612,12 @@ class TeamUnitUpdateTable extends _is.UpdateTable<TeamUnitTable> {
         table.stalledAt,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> wokeAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.wokeAt,
+        value,
+      );
 }
 
 class TeamUnitTable extends _is.Table<int?> {
@@ -700,6 +723,10 @@ class TeamUnitTable extends _is.Table<int?> {
       'stalledAt',
       this,
     );
+    wokeAt = _is.ColumnDateTime(
+      'wokeAt',
+      this,
+    );
   }
 
   late final TeamUnitUpdateTable updateTable;
@@ -778,6 +805,12 @@ class TeamUnitTable extends _is.Table<int?> {
   /// for it (S360); cleared by its next step, or its hand.
   late final _is.ColumnDateTime stalledAt;
 
+  /// When it asked its holder, paused while it waited for it, to wake
+  /// (S344): once a wait, whatever came of it, a restart's look too
+  /// (S370); cleared by its next step, or its hand. The epoch for one a
+  /// server before S370 may have asked, till the start settles it.
+  late final _is.ColumnDateTime wokeAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -805,6 +838,7 @@ class TeamUnitTable extends _is.Table<int?> {
     handedAt,
     steppedAt,
     stalledAt,
+    wokeAt,
   ];
 }
 

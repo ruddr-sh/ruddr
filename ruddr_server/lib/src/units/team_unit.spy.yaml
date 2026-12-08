@@ -56,6 +56,11 @@ fields:
   ### When its stall woke the coordinator, in its holder's hand or waiting
   ### for it (S360); cleared by its next step, or its hand.
   stalledAt: DateTime?
+  ### When it asked its holder, paused while it waited for it, to wake
+  ### (S344): once a wait, whatever came of it, a restart's look too
+  ### (S370); cleared by its next step, or its hand. The epoch for one a
+  ### server before S370 may have asked, till the start settles it.
+  wokeAt: DateTime?, scope=serverOnly
 indexes:
   team_unit_name_idx:
     fields: coordinatorChatId, name
