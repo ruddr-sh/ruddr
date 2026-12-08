@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.229.4
+<!-- at 5dd86315 -->
+
+- fix: Keeps the blank lines of a message you send Claude with an image, where Claude dropped every one as it attached the image. <!-- 20261207231014-S369.md -->
+- fix: Names where a file Codex moved went, as "Moved a.txt to b.txt", where its line named only the file it left. <!-- 20261207231014-S369.md -->
+
 ## 0.229.3
 <!-- at 0e23ccee -->
 
