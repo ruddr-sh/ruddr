@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
-import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -62,7 +62,7 @@ Future<void> openBriefsReviewFromItsCard(
   TestGesture mouse,
 ) async {
   await mouse.moveTo(tester.getCenter(chatRowOf('Brief')));
-  await tester.pump(ChatRow.cardRest);
+  await tester.pump(Motion.hoverDelay);
   await tester.pump(motionLimit);
   await tester.tap(inRowsCard(find.text('Asks you to check its work')));
   await letPageSettle(tester);

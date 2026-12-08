@@ -11,6 +11,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/glyph.dart';
+import '../widgets/hover_rest.dart';
 import 'live_pages.dart';
 import 'web_page_pane.dart' show LiveSiteView, SiteIcon;
 
@@ -62,9 +63,15 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
   late final _widens = AnimationController(vsync: this);
   late final _wide = Motion.curved(_widens);
 
-  /// How far its bar has opened from its edge.
+  /// How far its bar has opened from its edge, which it does once the
+  /// pointer rests on it, by the one rule of what a hover opens, and folds
+  /// back as it leaves ([HoverRest]; A259).
   late final _rests = AnimationController(vsync: this);
   late final _rested = Motion.curved(_rests);
+  late final _barRest = HoverRest<Object>(
+    onRest: (_) => unawaited(_rests.forward()),
+    onLeave: () => unawaited(_rests.reverse()),
+  );
 
   /// The Glance it shows, kept as it leaves.
   LiveGlance? _glance;
@@ -169,6 +176,7 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
     _grows.dispose();
     _wide.dispose();
     _widens.dispose();
+    _barRest.dispose();
     _rested.dispose();
     _rests.dispose();
     super.dispose();
@@ -284,11 +292,7 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
                                           glance: glance,
                                           height: bar,
                                           rested: _rested.value,
-                                          onRest: (rests) => unawaited(
-                                            rests
-                                                ? _rests.forward()
-                                                : _rests.reverse(),
-                                          ),
+                                          rest: _barRest,
                                           onTab: _live.glanceAsTab,
                                           onClose: _live.closeGlance,
                                         ),
@@ -315,14 +319,14 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
 
 /// A Glance's bar (page 50's `.gl .edge` and `.glh`): a thin edge with its
 /// grip, its base following the box's corners, until the pointer rests on
-/// it ([onRest]); then, as far as it [rested], the page's icon, its title,
+/// it ([rest]); then, as far as it [rested], the page's icon, its title,
 /// its site, Open as a tab and ✕, on the surface, a line under it.
 class _GlanceBar extends StatelessWidget {
   const _GlanceBar({
     required this.glance,
     required this.height,
     required this.rested,
-    required this.onRest,
+    required this.rest,
     required this.onTab,
     required this.onClose,
   });
@@ -330,7 +334,7 @@ class _GlanceBar extends StatelessWidget {
   final LiveGlance glance;
   final double height;
   final double rested;
-  final void Function(bool rests) onRest;
+  final HoverRest<Object> rest;
   final VoidCallback onTab;
   final VoidCallback onClose;
 
@@ -338,9 +342,10 @@ class _GlanceBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final site = siteOf(glance.url);
-    return MouseRegion(
-      onEnter: (_) => onRest(true),
-      onExit: (_) => onRest(false),
+    return RestsOn(
+      rest: rest,
+      // By its id, which holds as its title, its page or its icon change.
+      on: glance.id,
       child: SizedBox(
         height: height,
         child: Stack(

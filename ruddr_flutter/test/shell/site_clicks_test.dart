@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_life.dart' show SiteLife;
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveSiteView;
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -106,6 +107,7 @@ Future<void> restOnGlanceEdge(WidgetTester tester) async {
   await mouse.addPointer(
     location: tester.getTopLeft(glanceBox) + const Offset(200, 3),
   );
+  await tester.pump(Motion.hoverDelay);
   await letPageSettle(tester);
 }
 
@@ -314,6 +316,63 @@ void main() {
           },
           {'title': 1, 'site': 1, 'as a tab': 1, '✕': 1},
         );
+      },
+    );
+
+    testWidgets('when the pointer rests on its edge, '
+        "then its bar shows ✕ only once a hover's wait has passed.", (
+      tester,
+    ) async {
+      final web = await openDriftBeforeTesting(tester);
+      await glanceAtTransactions(tester, web);
+      final close = glanceButton(LiveGlanceOver.closeLabel);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(
+        location: tester.getTopLeft(glanceBox) + const Offset(200, 3),
+      );
+      // Halfway, in two frames, so that what would open at once has moved.
+      final quarter = Motion.hoverDelay ~/ 4;
+      await tester.pump(quarter);
+      await tester.pump(quarter);
+      final halfway = close.evaluate().length;
+      await tester.pump(Motion.hoverDelay - quarter * 2);
+      await letPageSettle(tester);
+
+      expect(
+        (halfway: halfway, rested: close.evaluate().length),
+        (halfway: 0, rested: 1),
+      );
+    });
+
+    testWidgets(
+      "when the pointer rests on its edge for half a hover's wait, its page's title comes, "
+      'and the pointer moves 1 px and rests there for the other half, '
+      'then its bar shows ✕ as the wait ends.',
+      (tester) async {
+        final web = await openDriftBeforeTesting(tester);
+        await glanceAtTransactions(tester, web);
+        final edge = tester.getTopLeft(glanceBox) + const Offset(200, 3);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: edge);
+        await tester.pump(Motion.hoverDelay ~/ 2);
+        surfaceAt(
+          web,
+          transactions,
+        ).go(transactions, title: 'Transactions loaded');
+        // The frames its title takes to reach its bar.
+        await tester.pump();
+        await tester.pump();
+        await mouse.moveTo(edge.translate(1, 0));
+        await tester.pump(Motion.hoverDelay - Motion.hoverDelay ~/ 2);
+        // The frame its bar starts opening in, then its opening.
+        await tester.pump();
+        await tester.pump(Motion.full.short);
+
+        expect(glanceButton(LiveGlanceOver.closeLabel), findsOneWidget);
       },
     );
 

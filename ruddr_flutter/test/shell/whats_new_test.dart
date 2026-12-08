@@ -10,12 +10,14 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/changes_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/state_strip.dart' show restMouseReading;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
@@ -733,6 +735,7 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
     await mouse.moveTo(tester.getCenter(find.byType(ReopenButton)));
+    await tester.pump(Motion.hoverDelay);
     await settle(tester);
 
     expect(linesTaken(tester, PageChanges.bold.text), 1);
@@ -847,12 +850,28 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.byType(ReopenButton)));
+      await tester.pump(Motion.hoverDelay);
       await settle(tester);
 
       expect(find.text('Reopen brings'), findsOneWidget);
       expect(find.text('1 change'), findsOneWidget);
       expect(lineOf(lighter), findsOneWidget);
       expect(lineOf(PageChanges.moves.text), findsNothing);
+    });
+
+    testWidgets('when the pointer rests on Reopen, '
+        "then Reopen brings shows only once a hover's wait has passed.", (
+      tester,
+    ) async {
+      await start(tester);
+
+      final shown = await restMouseReading(
+        tester,
+        find.byType(ReopenButton),
+        () => find.text('Reopen brings').evaluate().length,
+      );
+
+      expect(shown, (halfway: 0, rested: 1));
     });
 
     testWidgets('when the pointer rests on Reopen, then leaves it, '
@@ -863,6 +882,7 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.byType(ReopenButton)));
+      await tester.pump(Motion.hoverDelay);
       await settle(tester);
       await mouse.moveTo(const Offset(640, 600));
       await tester.pump(const Duration(milliseconds: 200));

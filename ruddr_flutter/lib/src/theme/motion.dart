@@ -78,15 +78,17 @@ class Motion {
   /// 120 px), as the way to a thread's latest does too.
   static const landingGlide = 120.0;
 
-  /// How long the pointer rests on a review's name before what its
-  /// language says of it shows (A102): a wait, not a motion, so under
-  /// reduced motion too, long enough that crossing the code shows none;
-  /// 300 ms since the server answers a tip's ask in well under 100 ms
-  /// (S172; review-speed/p1, S161's item 6).
-  static const hoverDelay = Duration(milliseconds: 300);
+  /// How long the pointer rests on what a hover opens before it shows,
+  /// everywhere (`HoverRest`; A259; the owner, 2026-12-07: "Hover is
+  /// showing too fast, everywhere"): a chat row's card, a review's blame
+  /// and a name's definition, Reopen's list and the rest. A wait, not a
+  /// motion, so under reduced motion too, long enough that passing over
+  /// shows none.
+  static const hoverDelay = Duration(milliseconds: 500);
 
   /// How long the pointer rests on a margin's card before it opens whole
-  /// (threads.md, *Answered is its line*; threads/p9 B): a wait, not a
+  /// (threads.md, *Answered is its line*; threads/p9 B), by the one rule of
+  /// what a hover opens with a wait of its own (`HoverRest`): a wait, not a
   /// motion, so under reduced motion too, so that passing over cards opens
   /// none.
   static const cardRest = Duration(milliseconds: 150);

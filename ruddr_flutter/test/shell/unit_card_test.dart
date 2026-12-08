@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/motion.dart';
 import '../support/state_page_fixtures.dart';
@@ -139,7 +140,7 @@ void main() {
         );
       });
 
-      testWidgets('when the mouse comes onto its block, '
+      testWidgets('when the mouse rests on its block for a hover\'s wait, '
           'then its card grows up from its foot, by the block.', (
         tester,
       ) async {
@@ -149,6 +150,7 @@ void main() {
         await mouse.addPointer(location: Offset.zero);
 
         await mouse.moveTo(tester.getCenter(nextBlockOf(cardsAround.title)));
+        await tester.pump(Motion.hoverDelay);
         await tester.pump();
         await tester.pump(midMotion);
         final midway = tester.getRect(find.byType(UnitCard));

@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 import 'package:ruddr_flutter/src/widgets/section_label.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import 'app.dart';
 import 'decision_fixtures.dart';
@@ -129,7 +130,7 @@ Future<void> letRowsGlide(WidgetTester tester) async {
 Future<void> restOnRow(WidgetTester tester, String name) async {
   final mouse = await mouseIn(tester);
   await mouse.moveTo(tester.getCenter(chatRowOf(name)));
-  await tester.pump(ChatRow.cardRest);
+  await tester.pump(Motion.hoverDelay);
   await tester.pump(motionLimit);
 }
 

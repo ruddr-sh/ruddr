@@ -2656,24 +2656,29 @@ class _ReviewCodeState extends State<ReviewCode>
         : _rowAt(event.localPosition.dy);
     final row = at == null ? null : widget.layout.rows[at];
     final name = row is CodeLine ? _nameAt(row, event.localPosition) : null;
-    _restOn(row is CodeLine && name != null ? (row, name) : null);
+    _restOn(
+      row is CodeLine && name != null ? (row, name) : null,
+      at: event.position,
+    );
     _linkAt(_pointer);
   }
 
-  /// The pointer comes to rest on [on], a name of a line, or off every
-  /// name ([CodePopups.restOn]).
-  void _restOn((CodeLine, CodeToken)? on) => widget.popups.restOn(
-    on == null ? null : (row: on.$1.id, name: on.$2),
-    owner: this,
-    row: on?.$1,
-    read: widget.hoverOf,
-    shown: (row) => _shownLine(row) != null,
-  );
+  /// The pointer moves, at [at] in the window, onto [on], a name of a line,
+  /// or off every name ([CodePopups.restOn]).
+  void _restOn((CodeLine, CodeToken)? on, {required Offset at}) =>
+      widget.popups.restOn(
+        on == null ? null : (row: on.$1.id, name: on.$2),
+        at: at,
+        owner: this,
+        row: on?.$1,
+        read: widget.hoverOf,
+        shown: (row) => _shownLine(row) != null,
+      );
 
   /// The pointer left the code: no name rests under it, and none is a link.
   void _left(PointerExitEvent event) {
     _pointer = null;
-    _restOn(null);
+    _restOn(null, at: event.position);
     _linkAt(null);
   }
 

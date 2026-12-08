@@ -9,6 +9,8 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/hover_rest.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -57,7 +59,7 @@ Future<TestGesture> restOn(WidgetTester tester, String line) async {
   addTearDown(mouse.removePointer);
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(tester.getCenter(needOf(line)));
-  await tester.pump(ChatRow.cardRest);
+  await tester.pump(Motion.hoverDelay);
   return mouse;
 }
 
@@ -203,9 +205,9 @@ void main() {
         await mouse.addPointer(location: Offset.zero);
 
         await mouse.moveTo(tester.getCenter(needOf(designPagesRow)));
-        await tester.pump(ChatRow.cardRest ~/ 2);
+        await tester.pump(Motion.hoverDelay ~/ 2);
         await mouse.moveTo(Offset.zero);
-        await tester.pump(ChatRow.cardRest);
+        await tester.pump(Motion.hoverDelay);
         await settle(tester);
 
         expect(find.byType(NeedCard), findsNothing);
@@ -220,7 +222,7 @@ void main() {
           await settle(tester);
 
           await mouse.moveTo(Offset.zero);
-          await tester.pump(ChatRow.cardLeave);
+          await tester.pump(HoverRest.leaveAfter);
           await tester.pump();
           await tester.pump(midMotion);
 
@@ -240,7 +242,7 @@ void main() {
           await settle(tester);
 
           await mouse.moveTo(Offset.zero);
-          await tester.pump(ChatRow.cardLeave);
+          await tester.pump(HoverRest.leaveAfter);
           await tester.pump();
           await tester.pump(motionLimit);
 
@@ -258,7 +260,7 @@ void main() {
           await tester.pump();
 
           await mouse.moveTo(Offset.zero);
-          await tester.pump(ChatRow.cardLeave);
+          await tester.pump(HoverRest.leaveAfter);
           await tester.pump();
 
           expect(find.byType(NeedCard), findsNothing);
@@ -274,7 +276,7 @@ void main() {
           await settle(tester);
 
           await mouse.moveTo(tester.getCenter(find.byType(NeedCard)));
-          await tester.pump(ChatRow.cardLeave * 2);
+          await tester.pump(HoverRest.leaveAfter * 2);
           await settle(tester);
 
           expect(find.byType(NeedCard), findsOneWidget);

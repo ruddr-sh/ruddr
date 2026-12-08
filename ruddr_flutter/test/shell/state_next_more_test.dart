@@ -61,6 +61,24 @@ void main() {
         },
       );
 
+      testWidgets("when the mouse rests on the implementer's +3, "
+          "then it lists them only once a hover's wait has passed.", (
+        tester,
+      ) async {
+        await openToday(tester, backend);
+
+        final listing = await restMouseReading(
+          tester,
+          implementerMore,
+          () => moreListed(tester).join(' · '),
+        );
+
+        expect(listing, (
+          halfway: '',
+          rested: 'Schema export · Offline banner wraps · Export to CSV',
+        ));
+      });
+
       testWidgets(
         "when the mouse rests on the implementer's +3 and you click Export to CSV there, "
         "then its item's row opens under Today and Next.",

@@ -13,6 +13,7 @@ import '../model/review.dart'
     show CodeSide, CodeUse, CodeUses, ReviewDefinition, placeInRepository;
 import '../theme/highlight.dart' show CodeLinkShown;
 import '../theme/motion.dart';
+import '../widgets/hover_rest.dart';
 import 'code_layout.dart';
 import 'on_its_way.dart' show ViewFailed;
 import 'review_code.dart';
@@ -231,7 +232,7 @@ class CodePopups<A> extends ChangeNotifier {
     _showsAnew?.call();
     final ask = _reads.begin(_Popup.peek);
     bool asked() => !_gone && ask.lands;
-    _resting?.cancel();
+    _rests.cancel();
     _dropTip();
     final under = row.id;
     final spelled = name;
@@ -606,15 +607,22 @@ class CodePopups<A> extends ChangeNotifier {
 
   // ---- The tip.
 
-  /// The name the pointer rests on, by its row's id, which holds as rows
-  /// come and go; the tip, once the app's hover delay has passed on it;
-  /// what waits that delay; and what puts the tip away once the pointer has
-  /// left both the name and it (A102).
+  /// The name the pointer is on, by its row's id, which holds as rows come
+  /// and go; the tip, once the pointer has rested on it, by the one rule of
+  /// what a hover opens ([HoverRest]), which puts it away too once the
+  /// pointer has left both the name and it (A102; A259); and what the last
+  /// move over the code asks of a tip that opens.
   CodeName? _restingOn;
   CodeTip? get tip => _tip;
   CodeTip? _tip;
-  Timer? _resting;
-  Timer? _leaving;
+  late final _rests = HoverRest<CodeName>(onRest: _rested, onLeave: putTipAway);
+  ({
+    Object owner,
+    CodeLine row,
+    Future<String?> Function(CodeLine row, CodeToken name) read,
+    bool Function(Object row) shown,
+  })?
+  _asked;
 
   /// The code that rested on the tip's name, which shows it, as two stand
   /// while one pick cross-fades into the next; and how far it has grown.
@@ -623,42 +631,68 @@ class CodePopups<A> extends ChangeNotifier {
   final AnimationController tipGrowth;
   late final CurvedAnimation tipGrowing;
 
-  /// The pointer comes to rest on [on], a name of [row]'s line, or off
-  /// every name: once the app's hover delay has passed on it, but while no
-  /// definition stands, the tip opens under it, with what [read] says of it
-  /// once that comes, and a tip on another name goes; off it, the tip goes
-  /// once the pointer hasn't crossed into it. A name its language says
-  /// nothing of, or one [shown] no longer shows, folds it back; a reading
-  /// that fails says so in it, and why, its line reading it again
-  /// (loading.md). What a read says is for the tip it was read for alone,
-  /// not one opened again on the same name since.
+  /// The pointer moves over the code, at [at] in the window, on [on], a
+  /// name of [row]'s line, or off every name: once it has rested on the
+  /// name ([HoverRest]), but while no definition stands, the tip opens
+  /// under it, with what [read] says of it once that comes, and a tip on
+  /// another name goes; off it, the tip goes once the pointer hasn't
+  /// crossed into it. A name its language says nothing of, or one [shown]
+  /// no longer shows, folds it back; a reading that fails says so in it,
+  /// and why, its line reading it again (loading.md). What a read says is
+  /// for the tip it was read for alone, not one opened again on the same
+  /// name since.
   void restOn(
     CodeName? on, {
+    required Offset at,
     required Object owner,
     CodeLine? row,
     Future<String?> Function(CodeLine row, CodeToken name)? read,
     required bool Function(Object row) shown,
   }) {
-    if (on == _restingOn) return;
-    _restingOn = on;
-    _resting?.cancel();
     restName = on == null || row == null ? null : (row: row, name: on.name);
-    if (on == null) return _leaveTip();
-    if (_tip case final tip?) {
-      // Back on the name the tip is on: it stays, as it was.
-      if (tip.row == on.row && tip.name == on.name) return keepTip();
-      putTipAway();
+    if (on == null) {
+      _restingOn = null;
+      return _rests.leave();
+    }
+    final tip = _tip;
+    final onTip = tip != null && tip.row == on.row && tip.name == on.name;
+    if (on != _restingOn) {
+      _restingOn = on;
+      // Back on the name the tip is on, it stays, as it was; another's goes.
+      if (onTip) {
+        keepTip();
+      } else if (tip != null) {
+        putTipAway();
+      }
     }
     if (read == null || row == null) return;
-    _resting = Timer(Motion.hoverDelay, () {
-      if (_gone || _restingOn != on || _held != null || !shown(on.row)) return;
-      _leaving?.cancel();
-      _tipOwner = owner;
-      unawaited(tipGrowth.forward(from: 0));
-      unawaited(
-        _readTip(on, spelledIn(row, on.name), () => read(row, on.name), shown),
-      );
-    });
+    _asked = (owner: owner, row: row, read: read, shown: shown);
+    // The tip on it stands, with no wait.
+    if (onTip) return _rests.stay();
+    _rests.move(at, on);
+  }
+
+  /// The pointer rested on [on]: its tip opens, while it's still the name
+  /// under the pointer, no definition stands and its line still shows.
+  void _rested(CodeName on) {
+    final asked = _asked;
+    if (_gone ||
+        asked == null ||
+        _restingOn != on ||
+        _held != null ||
+        !asked.shown(on.row)) {
+      return;
+    }
+    _tipOwner = asked.owner;
+    unawaited(tipGrowth.forward(from: 0));
+    unawaited(
+      _readTip(
+        on,
+        spelledIn(asked.row, on.name),
+        () => asked.read(asked.row, on.name),
+        asked.shown,
+      ),
+    );
   }
 
   /// Opens the tip on [on], spelled [spelled], on its way, and fills it
@@ -718,31 +752,20 @@ class CodePopups<A> extends ChangeNotifier {
   /// The pointer came back to the tip or to its name before it went: it
   /// stays, growing back whole if it was folding away.
   void keepTip() {
-    _leaving?.cancel();
+    _rests.stay();
     if (_tip == null) return;
     if (tipGrowth.status == AnimationStatus.reverse) {
       unawaited(tipGrowth.forward());
     }
   }
 
-  /// The pointer left the name: the tip goes after a moment, unless the
-  /// pointer crossed into it, as a tip's does.
-  void _leaveTip() {
-    _leaving?.cancel();
-    if (_tip == null) return;
-    _leaving = Timer(_leaveAfter, putTipAway);
-  }
-
-  /// The pointer left the tip, for its name or elsewhere.
-  void leftTip() => _leaveTip();
-
-  /// How long the tip waits once the pointer leaves it or its name, as a
-  /// tip does ([Popover]'s), so that it can cross between them.
-  static const _leaveAfter = Duration(milliseconds: 100);
+  /// The pointer left the tip, for its name or elsewhere: the tip goes
+  /// after a moment, unless the pointer comes back ([HoverRest.leaveAfter]).
+  void leftTip() => _rests.leave();
 
   /// Takes the tip away at once, as a definition takes its place.
   void _dropTip() {
-    _leaving?.cancel();
+    _rests.closed();
     if (_tip == null) return;
     tipGrowth.value = 0;
     _tip = null;
@@ -750,9 +773,10 @@ class CodePopups<A> extends ChangeNotifier {
   }
 
   /// Folds the tip back into its name, as what floats does (motion.md),
-  /// then takes it away, unless it came again meanwhile.
+  /// then takes it away, unless it came again meanwhile. A wait on another
+  /// name goes on.
   void putTipAway() {
-    _leaving?.cancel();
+    _rests.closed();
     if (_tip == null || tipGrowth.status == AnimationStatus.reverse) return;
     tipGrowth.reverse().whenCompleteOrCancel(() {
       if (_gone || tipGrowth.status != AnimationStatus.dismissed) return;
@@ -766,8 +790,8 @@ class CodePopups<A> extends ChangeNotifier {
   void moved() {
     if (_restingOn == null && _tip == null) return;
     _restingOn = null;
-    _resting?.cancel();
     restName = null;
+    _rests.cancel();
     putTipAway();
   }
 
@@ -844,8 +868,7 @@ class CodePopups<A> extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
-    _resting?.cancel();
-    _leaving?.cancel();
+    _rests.dispose();
     _growing.dispose();
     _settling.dispose();
     growth.dispose();

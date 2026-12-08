@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -161,7 +162,7 @@ Future<void> drawList(WidgetTester tester, Brightness brightness) async {
       ),
     ),
   );
-  await tester.pump(ChatRow.cardRest);
+  await tester.pump(Motion.hoverDelay);
   await settle(tester);
 }
 

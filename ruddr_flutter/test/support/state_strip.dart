@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -357,16 +358,41 @@ String timesOf(
 double readLineX(WidgetTester tester) =>
     tester.getCenter(find.byType(ReadLine)).dx;
 
-/// Moves the mouse onto what [finder] finds, and lets what that opens
-/// end; it stays there until the test ends.
+/// Moves the mouse onto what [finder] finds, rests it there for a hover's
+/// wait, and lets what that opens end; it stays there until the test ends.
 Future<void> restMouseOn(WidgetTester tester, Finder finder) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   addTearDown(mouse.removePointer);
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(tester.getCenter(finder));
+  await tester.pump(Motion.hoverDelay);
   // The frame what it opens starts in, then its end.
   await tester.pump();
   await letMotionEnd(tester);
+}
+
+/// Moves the mouse onto what [finder] finds and rests it there, reading
+/// [read] halfway through a hover's wait, and again once the wait has
+/// passed and what it opens has ended; it stays there until the test ends.
+Future<({T halfway, T rested})> restMouseReading<T>(
+  WidgetTester tester,
+  Finder finder,
+  T Function() read,
+) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(finder));
+  // Halfway, in two frames, so that what would open at once has moved.
+  final quarter = Motion.hoverDelay ~/ 4;
+  await tester.pump(quarter);
+  await tester.pump(quarter);
+  final halfway = read();
+  await tester.pump(Motion.hoverDelay - quarter * 2);
+  // The frame what it opens starts in, then its end.
+  await tester.pump();
+  await letMotionEnd(tester);
+  return (halfway: halfway, rested: read());
 }
 
 /// The dot of the unit titled [title] in its member's row of the team's

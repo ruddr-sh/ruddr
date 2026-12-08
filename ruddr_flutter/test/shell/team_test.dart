@@ -23,6 +23,7 @@ import 'new_chat_test.dart' as fresh;
 import 'projects_rail_test.dart' show viewLink;
 import 'queue_test.dart' as queue;
 import 'package:flutter/material.dart' show Tooltip;
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import '../support/keys.dart';
 import '../support/threads.dart' show restOn;
 
@@ -377,7 +378,7 @@ void main() {
       );
       final mouse = await mouseIn(tester);
       await mouse.moveTo(tester.getCenter(chatRowOf('Search')));
-      await tester.pump(ChatRow.cardRest);
+      await tester.pump(Motion.hoverDelay);
       await tester.pump(motionLimit);
 
       await tester.tap(

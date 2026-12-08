@@ -15,12 +15,14 @@ import 'package:ruddr_flutter/src/widgets/jump_button.dart';
 import 'package:ruddr_flutter/src/shell/staged_tab.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
+import '../support/state_strip.dart' show restMouseReading;
 import '../support/system.dart';
 import 'composer_test.dart' show written;
 import 'copy_test.dart' show aMouse, click;
@@ -200,6 +202,7 @@ Future<void> restOnSend(WidgetTester tester) async {
 Future<void> restOnTheTab(WidgetTester tester) async {
   final mouse = await aMouse(tester);
   await mouse.moveTo(tester.getCenter(stack));
+  await tester.pump(Motion.hoverDelay);
   await settle(tester);
 }
 
@@ -254,6 +257,7 @@ List<String> serverStages(FakeBackend backend) => [
 Future<TestGesture> restOnTheFirstRow(WidgetTester tester) async {
   final mouse = await aMouse(tester);
   await mouse.moveTo(tester.getCenter(stack));
+  await tester.pump(Motion.hoverDelay);
   await settle(tester);
   await mouse.moveTo(tester.getCenter(rowOf(efforts)));
   await settle(tester);
@@ -636,9 +640,25 @@ void main() {
 
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(stack));
+        await tester.pump(Motion.hoverDelay);
         await settle(tester);
 
         expect(listed(tester), [efforts, codex]);
+      });
+
+      testWidgets('when you rest the pointer on the tab, '
+          "then it lists them only once a hover's wait has passed.", (
+        tester,
+      ) async {
+        await openSearch(tester, searchStaging([efforts, codex]));
+
+        final listing = await restMouseReading(
+          tester,
+          stack,
+          () => listed(tester).join(' · '),
+        );
+
+        expect(listing, (halfway: '', rested: '$efforts · $codex'));
       });
 
       testWidgets('when you rest the pointer on the second row, '
@@ -648,6 +668,7 @@ void main() {
         await openSearch(tester, searchStaging([efforts, codex]));
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(stack));
+        await tester.pump(Motion.hoverDelay);
         await settle(tester);
 
         await mouse.moveTo(tester.getCenter(rowOf(codex)));
@@ -666,6 +687,7 @@ void main() {
           await openSearch(tester, searchStaging([efforts, codex]));
           final mouse = await aMouse(tester);
           await mouse.moveTo(tester.getCenter(stack));
+          await tester.pump(Motion.hoverDelay);
           await settle(tester);
           await mouse.moveTo(tester.getCenter(rowOf(efforts)));
           await tester.pump();
@@ -688,6 +710,7 @@ void main() {
           await openSearch(tester, searchStaging([efforts, codex]));
           final mouse = await aMouse(tester);
           await mouse.moveTo(tester.getCenter(stack));
+          await tester.pump(Motion.hoverDelay);
           await settle(tester);
           await mouse.moveTo(tester.getCenter(rowOf(codex)));
           await tester.pump();
@@ -710,6 +733,7 @@ void main() {
         await openSearch(tester, searchStaging([efforts, codex]));
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(stack));
+        await tester.pump(Motion.hoverDelay);
         await settle(tester);
 
         await mouse.moveTo(tester.getCenter(rowOf(codex)));
@@ -729,6 +753,7 @@ void main() {
         final id = stagedId(backend, codex);
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(stack));
+        await tester.pump(Motion.hoverDelay);
         await settle(tester);
 
         await click(tester, mouse, rowOf(codex));
@@ -748,6 +773,7 @@ void main() {
         await openSearch(tester, backend);
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(stack));
+        await tester.pump(Motion.hoverDelay);
         await settle(tester);
         await mouse.moveTo(tester.getCenter(rowOf(codex)));
         await tester.pump();
@@ -766,6 +792,7 @@ void main() {
         await openSearch(tester, searchStaging([efforts, codex]));
         final mouse = await aMouse(tester);
         await mouse.moveTo(tester.getCenter(stack));
+        await tester.pump(Motion.hoverDelay);
         await settle(tester);
         await mouse.moveTo(tester.getCenter(rowOf(efforts)));
         await tester.pump();
@@ -980,6 +1007,7 @@ void main() {
       await openSearch(tester, backend);
       final mouse = await aMouse(tester);
       await mouse.moveTo(tester.getCenter(stack));
+      await tester.pump(Motion.hoverDelay);
       await settle(tester);
       await mouse.moveTo(tester.getCenter(rowOf('Discard this')));
       await tester.pump();
@@ -1006,6 +1034,7 @@ void main() {
       await openSearch(tester, backend);
       final mouse = await aMouse(tester);
       await mouse.moveTo(tester.getCenter(stack));
+      await tester.pump(Motion.hoverDelay);
       await settle(tester);
       await mouse.moveTo(tester.getCenter(rowOf('Discard this')));
       await tester.pump();
@@ -1033,6 +1062,7 @@ void main() {
           await openSearch(tester, backend);
           final mouse = await aMouse(tester);
           await mouse.moveTo(tester.getCenter(stack));
+          await tester.pump(Motion.hoverDelay);
           await settle(tester);
           await mouse.moveTo(tester.getCenter(rowOf('Keep this staged')));
           await tester.pump();
@@ -1066,6 +1096,7 @@ void main() {
           await openSearch(tester, backend);
           final mouse = await aMouse(tester);
           await mouse.moveTo(tester.getCenter(stack));
+          await tester.pump(Motion.hoverDelay);
           await settle(tester);
           await mouse.moveTo(tester.getCenter(rowOf('Keep this staged')));
           await tester.pump();

@@ -22,6 +22,7 @@ import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/hover_rest.dart';
 
 import '../support/builds.dart';
 import '../support/code_cursor.dart' show pathBarIn;
@@ -764,7 +765,7 @@ void main() {
           await letPageSettle(tester);
 
           await mouse.moveTo(Offset.zero);
-          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(HoverRest.leaveAfter);
           await letPageSettle(tester);
           await mouse.removePointer();
 
@@ -1090,7 +1091,7 @@ void main() {
           await letPageSettle(tester);
 
           await mouse.moveTo(Offset.zero);
-          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(HoverRest.leaveAfter);
           await tester.pump();
           await tester.pump(midMotion);
           final midway = hoverOpacityOf(tester);
@@ -1133,7 +1134,7 @@ void main() {
           await letPageSettle(tester);
 
           await mouse.moveTo(Offset.zero);
-          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(HoverRest.leaveAfter);
           await tester.pump();
           await tester.pump(midMotion);
           await mouse.moveTo(tester.getCenter(theHover));
@@ -1201,7 +1202,7 @@ void main() {
           await letPageSettle(tester);
 
           await mouse.moveTo(Offset.zero);
-          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(HoverRest.leaveAfter);
           await tester.pump();
           await tester.pump(motionLimit);
           final shown = theHover.evaluate().length;

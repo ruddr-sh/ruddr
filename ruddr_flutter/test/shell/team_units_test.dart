@@ -193,6 +193,21 @@ void main() {
       },
     );
 
+    testWidgets("when the mouse rests on Crash on an empty table's dot, "
+        "then its card shows only once a hover's wait has passed.", (
+      tester,
+    ) async {
+      await openTeam(tester, backend);
+
+      final shown = await restMouseReading(
+        tester,
+        unitDotOf('Crash on an empty table'),
+        () => onCard(find.text('Crash on an empty table')).evaluate().length,
+      );
+
+      expect(shown, (halfway: 0, rested: 1));
+    });
+
     testWidgets(
       "when the mouse rests on Crash on an empty table's dot, "
       "then its card shows it, a fix in review, first in the reviewer's order.",

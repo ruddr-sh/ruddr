@@ -21,6 +21,7 @@ import '../widgets/count_pill.dart';
 import '../widgets/floating.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/hover_rest.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart' show RightClickMenu;
@@ -862,9 +863,10 @@ enum RowReads { news, needs, notBlocking }
 /// Tapping it opens its chat alone, its side panel as you left it, whatever
 /// waits ([openRowsChat]; needs-you/p4 A); on the phone, on its thread, the
 /// chat's doors under its head saying what waits. On the desktop, resting
-/// on a row with counts for [cardRest], Ctrl not held, shows what waits
-/// beside it ([NeedCard]; L77), which stays while the pointer crosses to
-/// it.
+/// on a row with counts, Ctrl not held, shows what waits beside it
+/// ([NeedCard]; L77), by the one rule of what a hover opens ([HoverRest]):
+/// passing over it on the way to another shows none, and it stays while
+/// the pointer crosses to it.
 ///
 /// On the desktop, resting the pointer on it for [warmRest], or pressing
 /// it, with Ctrl held, warms its chat out of sight, and leaving it lets the
@@ -903,13 +905,6 @@ class ChatRow extends HookConsumerWidget {
   /// holds the rest among them (shell.md, *A row shows up to nine working
   /// members' faces*).
   static const mostFaces = 9;
-
-  /// How long the pointer rests on a row with counts before its card shows.
-  static const cardRest = Duration(milliseconds: 300);
-
-  /// How long its card stays once the pointer leaves the row or the card,
-  /// for it to cross the gap between them.
-  static const cardLeave = Duration(milliseconds: 120);
 
   /// From the row's right edge to its card: the rail's room beside its
   /// rows, its line and the gap past it (round2.html's `.hq`).
@@ -1062,48 +1057,32 @@ class ChatRow extends HookConsumerWidget {
       if (growth.isDismissed) portal.hide();
     }
 
-    final cardRests = useRef<Timer?>(null);
-    final leaving = useRef<Timer?>(null);
-    useEffect(
-      () => () {
-        cardRests.value?.cancel();
-        leaving.value?.cancel();
-      },
-      const [],
+    // Its card shows once the pointer rests on it, while what waits is to
+    // be shown, and goes once the pointer has left it and the card.
+    final cardedNow = useRef(carded)..value = carded;
+    final rests = useMemoized(
+      () => HoverRest<Object>(
+        onRest: (_) {
+          if (!context.mounted || !cardedNow.value) return;
+          portal.show();
+          unawaited(growth.forward());
+        },
+        onLeave: () {
+          if (context.mounted) hideCard();
+        },
+      ),
     );
+    useEffect(() => rests.dispose, const []);
     // Ctrl pressed, or what waits gone, takes it back.
     useEffect(() {
       if (!carded) {
-        cardRests.value?.cancel();
+        rests.cancel();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (context.mounted) hideCard();
         });
       }
       return null;
     }, [carded]);
-    void stay() => leaving.value?.cancel();
-    void go() {
-      leaving.value?.cancel();
-      leaving.value = Timer(cardLeave, () {
-        if (context.mounted) hideCard();
-      });
-    }
-
-    void restForCard() {
-      stay();
-      cardRests.value?.cancel();
-      if (!carded) return;
-      cardRests.value = Timer(cardRest, () {
-        if (!context.mounted || !carded) return;
-        portal.show();
-        unawaited(growth.forward());
-      });
-    }
-
-    void leaveCard() {
-      cardRests.value?.cancel();
-      if (portal.isShowing) go();
-    }
 
     final grounded = hovered.value || menuShows.value || carding;
     final ring = rowRing(context, ground: grounded || selected);
@@ -1137,17 +1116,18 @@ class ChatRow extends HookConsumerWidget {
       active: opens,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) {
+        onEnter: (event) {
           hovered.value = true;
           if (warms) resting.value ??= Timer(warmRest, rest);
-          restForCard();
+          rests.move(event.position, chat.id);
         },
+        onHover: (event) => rests.move(event.position, chat.id),
         onExit: (_) {
           hovered.value = false;
           resting.value?.cancel();
           resting.value = null;
           if (warms) warming.leave(chat.id);
-          leaveCard();
+          rests.leave();
         },
         // The press warms it at once, before the list's scroll lets the tap
         // have it.
@@ -1395,9 +1375,8 @@ class ChatRow extends HookConsumerWidget {
       controller: portal,
       place: (_) => const FloatBeside(gap: cardGap),
       growth: growing,
-      floating: (context) => MouseRegion(
-        onEnter: (_) => stay(),
-        onExit: (_) => go(),
+      floating: (context) => KeepsOpen(
+        rest: rests,
         child: NeedCard(chat: chat, waits: waits, onOpen: hideCard),
       ),
       child: menu,

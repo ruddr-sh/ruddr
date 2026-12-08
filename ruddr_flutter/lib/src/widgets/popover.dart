@@ -14,6 +14,7 @@ import '../theme/tokens.dart';
 import 'escape_order.dart';
 import 'floating.dart';
 import 'glyph.dart';
+import 'hover_rest.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
 import 'tip.dart';
@@ -99,8 +100,9 @@ class Popover extends StatefulWidget {
   final bool openAtStart;
 
   /// Whether it opens as the pointer rests on the control, and closes once
-  /// it has left both the control and what floats, as a tip does (design
-  /// page 13: resting on a golden Reopen lists what it brings).
+  /// it has left both the control and what floats, by the one rule of what
+  /// a hover opens ([HoverRest]; design page 13: resting on a golden Reopen
+  /// lists what it brings).
   final bool hover;
 
   /// Whether it floats under the control on the phone too, rather than
@@ -240,13 +242,15 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// Whether it last told [Popover.onOpen] it is open.
   var _toldOpen = false;
 
-  /// Closes a popover that [Popover.hover] opens, once the pointer has left
-  /// the control and what floats.
-  Timer? _leaving;
-
-  /// How long a tip waits once the pointer leaves it, as Flutter's tooltip
-  /// does, so that it can cross from the control to what floats.
-  static const _leaveAfter = Duration(milliseconds: 100);
+  /// Opens a popover that [Popover.hover] opens once the pointer rests on
+  /// the control, and closes it once the pointer has left the control and
+  /// what floats.
+  late final _rests = HoverRest<Object>(
+    onRest: (_) {
+      if (!_open) _show();
+    },
+    onLeave: _close,
+  );
 
   @override
   void didChangeDependencies() {
@@ -459,7 +463,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   void dispose() {
     widget.asks?.removeListener(_asked);
     _leaveEscapeOrder();
-    _leaving?.cancel();
+    _rests.dispose();
     _sheet?.leave();
     _sink();
     _tickerMode?.removeListener(_muteTicker);
@@ -496,7 +500,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   void _close() {
     if (!_open) return;
-    _leaving?.cancel();
+    _rests.cancel();
     _tell(false);
     _leaveEscapeOrder();
     final back = _returnTo;
@@ -524,28 +528,15 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     if (mounted) _tell(false);
   }
 
-  /// The pointer came to the control or what floats: a tip opens, or stays.
-  void _rest() {
-    _leaving?.cancel();
-    if (!_open) _show();
-  }
+  /// [child], the control, opening the popover once the pointer rests on
+  /// it, when it opens so ([Popover.hover]).
+  Widget _resting(Widget child) =>
+      widget.hover ? RestsOn(rest: _rests, on: this, child: child) : child;
 
-  /// The pointer left the control or what floats: a tip closes unless it
-  /// comes back to either.
-  void _leave() {
-    _leaving?.cancel();
-    _leaving = Timer(_leaveAfter, _close);
-  }
-
-  /// [child], the control or what floats, opening the popover as the
-  /// pointer rests on it, when it opens so ([Popover.hover]).
-  Widget _resting(Widget child) => widget.hover
-      ? MouseRegion(
-          onEnter: (_) => _rest(),
-          onExit: (_) => _leave(),
-          child: child,
-        )
-      : child;
+  /// [child], what floats, which stays while the pointer is in it, when the
+  /// popover opens on a rest ([Popover.hover]).
+  Widget _keptOpen(Widget child) =>
+      widget.hover ? KeepsOpen(rest: _rests, child: child) : child;
 
   /// [panel] as what it floats, and as what each popover it stands in
   /// floats too ([_within]): a tap on it is in each of them, so that none
@@ -659,7 +650,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         // it out spans the window.
         child: PointerGate.around(
           this.context,
-          _resting(_owned(_outOfSheet(widget.panel(context, _close)))),
+          _keptOpen(_owned(_outOfSheet(widget.panel(context, _close)))),
         ),
       ),
       child: anchor,
@@ -680,7 +671,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // it is drawn, since what lays it out spans the window.
     final panel = PointerGate.around(
       context,
-      _resting(_owned(widget.panel(context, _close))),
+      _keptOpen(_owned(widget.panel(context, _close))),
     );
     return TapRegion(
       groupId: this,

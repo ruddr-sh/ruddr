@@ -18,6 +18,7 @@ import '../widgets/chips.dart' show Tabs;
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glyph.dart';
+import '../widgets/hover_rest.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
@@ -538,12 +539,14 @@ class _MarginCardsState extends State<MarginCards>
   late final _moving = AnimationController(vsync: this, value: 1);
   Map<String, double> _movedFrom = const {};
 
-  /// The card the pointer moved onto last, and the rest on it on its way;
-  /// the one it rests on, peeking; the one drawn over the others, the last
-  /// to peek, as it folds back too; and the one a click folded, which a
-  /// rest doesn't peek again until the pointer leaves it (L170).
+  /// The card the pointer moved onto last, and the rest on it on its way,
+  /// by the one rule of what a hover opens with the margin's own wait
+  /// ([HoverRest]; A259); the one it rests on, peeking; the one drawn over
+  /// the others, the last to peek, as it folds back too; and the one a
+  /// click folded, which a rest doesn't peek again until the pointer leaves
+  /// it (L170).
   String? _over;
-  Timer? _rest;
+  late final _rests = HoverRest<String>(wait: Motion.cardRest, onRest: _rested);
   String? _resting;
   String? _raised;
   String? _kept;
@@ -643,7 +646,7 @@ class _MarginCardsState extends State<MarginCards>
 
   @override
   void dispose() {
-    _rest?.cancel();
+    _rests.dispose();
     _levelling?.cancel();
     _clicked.dispose();
     _moving.dispose();
@@ -698,9 +701,16 @@ class _MarginCardsState extends State<MarginCards>
   void _moved(PointerEvent event) {
     final at = event.localPosition;
     final over = _cardAt(at);
-    if (over == _over && !_fresh) return;
+    if (over == _over && !_fresh) {
+      // On the card it waits on, a move past the rest's slop begins the
+      // wait again.
+      if (over != null && _rests.waiting == over) {
+        _rests.move(event.position, over);
+      }
+      return;
+    }
     _fresh = false;
-    _rest?.cancel();
+    _rests.cancel();
     if (_kept != null && _kept != over) _kept = null;
     final rects = widget.rects.value;
     // The card it leaves peeking folds toward its edge nearest the pointer,
@@ -748,23 +758,25 @@ class _MarginCardsState extends State<MarginCards>
     if (card == null || !card.rests || over == _kept || over == _resting) {
       return;
     }
-    _rest = Timer(Motion.cardRest, () {
-      // One you write in isn't rested on: it stays as you write.
-      if (!mounted || _over != over || _kept == over || _writesIn(card.key)) {
-        return;
-      }
-      setState(() {
-        _resting = over;
-        _raised = over;
-      });
-      widget.resting?.value = over;
+    _rests.move(event.position, over);
+  }
+
+  /// The pointer rested on [over]'s card: it peeks, while the pointer is
+  /// still on it, no click folded it, and you don't write in it, where it
+  /// stays as you write.
+  void _rested(String over) {
+    if (!mounted || _over != over || _kept == over || _writesIn(over)) return;
+    setState(() {
+      _resting = over;
+      _raised = over;
     });
+    widget.resting?.value = over;
   }
 
   /// The pointer leaves the margin: the card that peeked folds, nothing is
   /// anchored, and every card glides to its place.
   void _left(PointerExitEvent event) {
-    _rest?.cancel();
+    _rests.cancel();
     _over = null;
     _kept = null;
     _anchor = null;
@@ -898,7 +910,7 @@ class _MarginCardsState extends State<MarginCards>
   }
 
   void _letAnchorGo() {
-    _rest?.cancel();
+    _rests.cancel();
     _fresh = true;
     if (_anchor == null) return;
     _anchor = null;
@@ -963,7 +975,7 @@ class _MarginCardsState extends State<MarginCards>
   /// the margin builds.
   bool _foldPeek(String key) {
     if (_over == key) {
-      _rest?.cancel();
+      _rests.cancel();
       _kept = key;
     }
     if (_resting != key) return false;

@@ -3,12 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/shell/calls.dart';
-import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart';
@@ -28,7 +28,7 @@ import 'window_bar_test.dart' show railDotOf;
 Future<void> restOnSearch(WidgetTester tester) async {
   final mouse = await mouseIn(tester);
   await mouse.moveTo(tester.getCenter(chatRowOf(TeamState.search.name)));
-  await tester.pump(ChatRow.cardRest);
+  await tester.pump(Motion.hoverDelay);
   await tester.pump(motionLimit);
 }
 

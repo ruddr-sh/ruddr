@@ -585,6 +585,36 @@ void main() {
       },
     );
 
+    testWidgets("when the mouse rests on Batch retries' block, "
+        "then its card shows only once a hover's wait has passed.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      final shown = await restMouseReading(
+        tester,
+        nextBlockOf('Batch retries'),
+        () => onCard(find.text('Batch retries')).evaluate().length,
+      );
+
+      expect(shown, (halfway: 0, rested: 1));
+    });
+
+    testWidgets("when the mouse rests on Conflict resolution's re-review, "
+        "then its card shows only once a hover's wait has passed.", (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      final shown = await restMouseReading(
+        tester,
+        barOf('Conflict resolution', TodayWork.review).last,
+        () => onCard(find.text('In review · a feature')).evaluate().length,
+      );
+
+      expect(shown, (halfway: 0, rested: 1));
+    });
+
     testWidgets("when the mouse rests on Conflict resolution's re-review, "
         'then its card says it is in review.', (tester) async {
       await openToday(tester, backend);

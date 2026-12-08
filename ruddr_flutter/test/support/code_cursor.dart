@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/code_path.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeAcross;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import 'pages.dart' show letPageSettle;
 import 'reviews.dart' show lineTextReading, wordIn;
@@ -148,7 +149,7 @@ Future<void> restClickedMouseOn(WidgetTester tester, Finder finder) async {
   // The clicks' mouse, there since their first: a hover moves it on.
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   await mouse.moveTo(tester.getCenter(finder));
-  await tester.pump();
+  await tester.pump(Motion.hoverDelay);
   await letPageSettle(tester);
 }
 
