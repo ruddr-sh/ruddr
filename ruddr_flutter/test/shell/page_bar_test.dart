@@ -51,8 +51,9 @@ import 'page_title_test.dart' show markdownBackend, openOnPhone, phoneBarWords;
 // names no chat, and no file of Ruddr's own, its path giving way before its
 // version; a desktop's window in the phone's layout still shows the title's
 // tip. At the panel's least, the page's tools stand as their icons, then
-// its actions fold into ⋯, Note first, then Send notes, then Seen, the
-// version and Expand whole (live.md, the narrow panel). A review's bar
+// its actions fold into ⋯, Note first, then Send notes, then Seen, then
+// Threads, ‹ Pages, the version and Expand whole (live.md, the narrow
+// panel; L370). A review's bar
 // gives its name, then its head and commits given the
 // window, its chat in its title's tip (review.md, *Its head*).
 
@@ -340,6 +341,26 @@ void main() {
       );
 
       testWidgets(
+        'when it opens docked in the panel, '
+        "then ‹ Pages stands whole at the head's start, before the page's title (L370).",
+        (tester) async {
+          await openAtLeast(tester, backend, web, update: true);
+
+          final head = tester.getRect(find.byType(LiveHead));
+          final back = tester.getRect(headButton('Back to Pages'));
+          expect(
+            (
+              inside: back.left >= head.left,
+              before:
+                  back.right <=
+                  tester.getRect(inPageBar(find.byType(PageHeadTitle))).left,
+            ),
+            (inside: true, before: true),
+          );
+        },
+      );
+
+      testWidgets(
         'when it opens docked in the panel and ⋯ is clicked, '
         "then the tools are ⋯ alone inside the head, which holds Seen, the notes' switch, Threads and Note, + keeping its room (L361).",
         (tester) async {
@@ -562,7 +583,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel 10 points wider than its least, '
+    'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel 38 points wider than its least, '
     'when it opens docked in the panel, '
     "then the tools are the notes' switch and Threads, as their icons with their tips, then ⋯, + keeping its room (L361).",
     (tester) async {
@@ -574,7 +595,7 @@ void main() {
         ),
         FakePageWeb(),
         frame: FakeFrame(
-          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 10),
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 38),
         ),
       );
 
@@ -817,7 +838,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the decisions page docked beside Design pages with drift, Flutter's testing page and its widget testing introduction open from its links, its panel at its least, "
+    "Given the decisions page docked beside Design pages with drift, Flutter's testing page and its widget testing introduction open from its links, its panel at its least, in a desktop window with another build installed, "
     "when the page's title is clicked and then ⋯, "
     'then ⋯ holds New page first, then a row for each site, in their order (L361).',
     (tester) async {
@@ -828,6 +849,7 @@ void main() {
         frame: FakeFrame(
           sideWidths: const SideWidths(panel: SideWidths.panelLeast),
         ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
       );
 
       await clickPageTitle(tester);

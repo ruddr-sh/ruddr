@@ -7,10 +7,12 @@ import 'package:ruddr_flutter/src/model/chat_model.dart'
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/bar_panel.dart' show PanelBack;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveHead;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
@@ -34,7 +36,8 @@ import 'up_one_level_test.dart' show pressEscape;
 // counting those waiting on you, the list it opens in the side panel, in
 // Waiting on you, Answered and Settled, with its project's other pages
 // folded after them, a pick and back; and back to the list from a page in
-// the chat's panel however it opened, by its back arrow or Pages (L60),
+// the chat's panel however it opened, by its back arrow or Pages (L60,
+// L370),
 // and from a page in a project view's panel to its own chat's (L62).
 
 /// What the list names: its groups' headings, its rows' first lines and
@@ -232,16 +235,28 @@ void main() {
         );
 
         testWidgets(
-          "then the panel's head holds no back arrow, the chat's Pages door being its way back (web-nav/p1 A).",
+          "then the panel's head starts with the panel's ‹, Back to Pages, before the page's title (L370).",
           (tester) async {
             await pick(tester);
 
-            expect(
-              find.descendant(
-                of: find.byType(SidePanelView),
-                matching: find.bySemanticsLabel('Back to Pages'),
+            final back = find.descendant(
+              of: find.byType(LiveHead),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is PanelBack && widget.label == 'Back to Pages',
               ),
-              findsNothing,
+            );
+            expect(
+              tester.getRect(back).right <=
+                  tester
+                      .getRect(
+                        find.descendant(
+                          of: find.byType(LiveHead),
+                          matching: find.byType(PageHeadTitle),
+                        ),
+                      )
+                      .left,
+              isTrue,
             );
           },
         );
@@ -284,6 +299,32 @@ void main() {
             expect(fading, inExclusiveRange(0, 1));
             expect(opacityOf(tester, pagesList), 1);
           });
+        },
+      );
+
+      testWidgets(
+        "when Where things stand, picked from Pages, and then the head's ‹ Pages is clicked, "
+        "then the chat's pages show again in the page's place (L370).",
+        (tester) async {
+          await startWithPage(tester, backend, web);
+          await openPages(tester);
+          await tester.tap(
+            find.text(
+              'Where things stand · v2 · 2 threads wait on Design pages',
+            ),
+          );
+          await letPageSettle(tester);
+
+          await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              pages: pagesList.evaluate().length,
+              page: find.byType(PagePane).evaluate().length,
+            ),
+            (pages: 1, page: 0),
+          );
         },
       );
 

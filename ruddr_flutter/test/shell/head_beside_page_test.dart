@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:hooks_riverpod/hooks_riverpod.dart' show ProviderScope;
+import 'package:ruddr_flutter/src/shell/bar_panel.dart' show PanelBack;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart' show ChatPagesList;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
@@ -30,11 +31,12 @@ import 'reopen_view_test.dart' show clickReopen;
 // page*; design page 50 v8, web-nav/p1 A and p2 D): the page of Ruddr's
 // keeps its bar, its title whole at the head's left, and its chat's sites
 // stand beside it as tabs, the globe + after the last. What's on screen
-// brings its tools to the head's end, ⤢ and ✕ always. While a site is open,
-// the site's ← starts the head, dimmed with the page on screen, and walks
-// the site's history alone; the page's title carries its own ×, shown while
-// the pointer rests on it, which closes the page and leaves the sites. With
-// no site open, the head is the page's bar: no ← and no line. A new site
+// brings its tools to the head's end, ⤢ and ✕ always. The panel's ‹ starts
+// the head (L370): with the page on screen, ‹ Pages; with a site on screen,
+// the site's, which walks its history alone. While a site is open, the
+// page's title carries its own ×, shown while the pointer rests on it,
+// which closes the page and leaves the sites. With no site open, the head
+// is the page's bar: ‹ Pages, its title, and no line. A new site
 // opens a tab right after the one on screen, its field widening over the
 // sites as they fold to their icons, its ring ink and its caret at its
 // start. In a narrow panel, the sites fold to their icons first.
@@ -112,11 +114,12 @@ Finder get pageTitle => inLiveHead(find.byType(PageHeadTitle));
 Finder siteTab(String title) => inLiveHead(find.bySemanticsLabel(title));
 
 /// What stands in the panel's head, left to right, by what each is: the
-/// site's ←, the page's title, the line, each site's tab by its title, +,
+/// page's ‹ Pages, the site's ←, the page's title, the line, each site's tab by its title, +,
 /// the page's Threads and Note, the site's Reload and ⋯, then Collapse or
 /// Expand and ✕.
 List<String> headParts(WidgetTester tester) {
   final parts = {
+    '‹': headButton('Back to Pages'),
     '←': headButton('Back'),
     'page': pageTitle,
     '|': inLiveHead(find.byType(PageSitesLine)),
@@ -146,6 +149,13 @@ List<String> headParts(WidgetTester tester) {
   ]..sort((a, b) => a.left.compareTo(b.left));
   return [for (final part in standing) part.name];
 }
+
+/// The panel's back arrow ([PanelBack]) in the head that says [label].
+Finder headButtonPiece(String label) => inLiveHead(
+  find.byWidgetPredicate(
+    (widget) => widget is PanelBack && widget.label == label,
+  ),
+);
 
 /// Whether the head's ← has somewhere to go.
 bool backIsOn(WidgetTester tester) =>
@@ -237,11 +247,12 @@ void main() {
   group('Given the decisions page given the window beside Design pages,', () {
     testWidgets(
       'when no site is open, '
-      "then the head is the page's bar: its title, + after it, Threads, Note, Collapse and ✕, with no ← and no line.",
+      "then the head is the page's bar: ‹ Pages, its title, + after it, Threads, Note, Collapse and ✕, with no line (L370).",
       (tester) async {
         await openBeside(tester, const []);
 
         expect(headParts(tester), [
+          '‹',
           'page',
           '+',
           'Threads',
@@ -275,6 +286,16 @@ void main() {
 
     testWidgets(
       "when drift and Flutter's testing docs open from its chat's links, "
+      "then the site's ← is the panel's ‹, the one the page's Back to Pages is (L370).",
+      (tester) async {
+        await openBeside(tester, [drift, testing]);
+
+        expect(headButtonPiece('Back'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when drift and Flutter's testing docs open from its chat's links, "
       "then the testing docs show, the page's title staying at the head's left.",
       (tester) async {
         await openBeside(tester, [drift, testing]);
@@ -292,14 +313,14 @@ void main() {
     () {
       testWidgets(
         "when the page's title is clicked, "
-        "then the head reads the site's ←, the page's title, the line, both sites, +, Threads, Note, Collapse and ✕.",
+        "then the head reads ‹ Pages, the page's title, the line, both sites, +, Threads, Note, Collapse and ✕ (L370).",
         (tester) async {
           await openBeside(tester, [drift, testing]);
 
           await clickPageTitle(tester);
 
           expect(headParts(tester), [
-            '←',
+            '‹',
             'page',
             '|',
             'drift',
@@ -315,15 +336,23 @@ void main() {
 
       testWidgets(
         "when the page's title is clicked, "
-        "then the site's ← is dimmed, and the page shows in the site's place.",
+        "then the head's one ‹ goes back to Pages, the site's ← gone from it, and the page shows in the site's place (L370).",
         (tester) async {
           await openBeside(tester, [drift, testing]);
 
           await clickPageTitle(tester);
 
           expect(
-            (back: backIsOn(tester), site: siteOnScreen(tester)),
-            (back: false, site: null),
+            (
+              toPages:
+                  tester
+                      .widget<PanelBack>(headButtonPiece('Back to Pages'))
+                      .onPressed !=
+                  null,
+              site: headButton('Back').evaluate().length,
+              shown: siteOnScreen(tester),
+            ),
+            (toPages: true, site: 0, shown: null),
           );
         },
       );
@@ -802,7 +831,7 @@ void main() {
           'site': siteOnScreen(tester),
         },
         {
-          'head': ['←', 'page', '|', 'drift', 'testing'],
+          'head': ['‹', 'page', '|', 'drift', 'testing'],
           'site': null,
         },
       );

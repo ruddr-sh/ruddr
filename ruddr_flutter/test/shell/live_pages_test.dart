@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 
@@ -322,7 +323,7 @@ void main() {
   });
 
   testWidgets(
-    'Given Design pages in a desktop window, its panel docked as wide as it opens, '
+    'Given Design pages in a desktop window, its panel docked 4 points narrower than it opens, '
     'when three pages open from it, '
     'then its head shows a tab for each, folded to its icon, none under N more.',
     (tester) async {
@@ -333,7 +334,16 @@ void main() {
           Uri.parse('https://example.com/3'):
               'Retry the chip on the last error',
         });
-      await startWithPage(tester, PagesPage.backend(), web, frame: FakeFrame());
+      // The site's ‹ is the panel's, 4 points narrower than the 28 it was
+      // (L370): the room its tabs had at the panel's drawn width.
+      await startWithPage(
+        tester,
+        PagesPage.backend(),
+        web,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.drawnPanel - 4),
+        ),
+      );
 
       await openEach(tester, [
         'https://example.com/1',

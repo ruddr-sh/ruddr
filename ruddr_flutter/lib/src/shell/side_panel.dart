@@ -2207,6 +2207,21 @@ class _PanelHead extends ConsumerWidget {
                           owner: owner,
                           expanded: shown.expanded,
                           alone: alone,
+                          // ‹ Pages, from any depth of the page (L115, L370),
+                          // once the panel is back to its width (L167).
+                          onPages:
+                              page != null &&
+                                  !alone &&
+                                  pagesBackOf(
+                                        shown,
+                                        owner,
+                                        pageChat: ref
+                                            .watch(agentPageProvider(page))
+                                            ?.chat,
+                                      ) !=
+                                      null
+                              ? () => panel.collapseOr(panel.leave)
+                              : null,
                           // Alone, Expand or Collapse moves the panel with the
                           // field still open, which a click anywhere else
                           // closes, giving the panel back.

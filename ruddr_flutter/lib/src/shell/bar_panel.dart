@@ -229,17 +229,37 @@ class _Head extends StatelessWidget {
   }
 }
 
-/// A panel's ‹, as its head has it for a view in its place, and as
-/// Machine's detail's head has it.
+/// The panel's ‹, the one back arrow wherever a view goes back: as its head
+/// has it for a view in its place, Machine's detail's head, a decision's
+/// header ([BackButtonGhost]), a review's bar, and the head beside a page
+/// of Ruddr's, back to Pages or the site's own ← (L370), its tip saying
+/// where ([label]) and the key that does the same ([keys]); dimmed with
+/// nowhere to go.
 class PanelBack extends StatelessWidget {
-  const PanelBack({super.key, required this.onPressed});
+  const PanelBack({
+    super.key,
+    required this.onPressed,
+    this.label = 'Back',
+    this.keys,
+  });
 
-  final VoidCallback onPressed;
+  /// How wide it stands, as a small icon button does: what a head keeps
+  /// for it.
+  static final side = IconButtonGhost.sideOf(small: true);
+
+  final VoidCallback? onPressed;
+
+  /// Where it goes back to, for screen readers and its tip.
+  final String label;
+
+  /// The key that does what it does, which its tip names.
+  final SingleActivator? keys;
 
   @override
   Widget build(BuildContext context) => IconButtonGhost(
     glyph: Glyphs.back,
-    label: 'Back',
+    label: label,
+    keys: keys,
     color: Palette.of(context).ink2,
     onPressed: onPressed,
   );

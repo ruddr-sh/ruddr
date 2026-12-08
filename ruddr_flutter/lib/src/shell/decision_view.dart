@@ -29,6 +29,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
+import 'bar_panel.dart' show PanelBack;
 import 'copy_button.dart';
 import 'composer.dart' show BoxPlace;
 import 'decision_card.dart';
@@ -1209,7 +1210,8 @@ class CopyIdButton extends StatelessWidget {
 
 /// Back, before a header's code: to the decision from its history, to the
 /// history from one of its versions, and to its chat's decisions from the
-/// decision (A79), its tip saying where.
+/// decision (A79), its tip saying where: the panel's one ‹ ([PanelBack];
+/// L370).
 class BackButtonGhost extends ConsumerWidget {
   const BackButtonGhost({super.key, required this.label, this.onPressed});
 
@@ -1220,8 +1222,7 @@ class BackButtonGhost extends ConsumerWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
-    glyph: Glyphs.back,
+  Widget build(BuildContext context, WidgetRef ref) => PanelBack(
     label: label,
     onPressed: onPressed ?? ref.read(sidePanelProvider.notifier).back,
   );

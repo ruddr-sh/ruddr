@@ -29,6 +29,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'bar_panel.dart' show PanelBack;
 import 'chat_links.dart';
 import 'chat_pages.dart' show ListedRow;
 import 'decisions_state.dart';
@@ -655,8 +656,9 @@ class _LineLink extends StatelessWidget {
 /// The panel's head while Pages holds the page of Ruddr's or its chat's
 /// sites (live.md, *Round 2: the head beside the page*; design page 50's
 /// `.nh`; web-nav/p1 A, p2 D), one row:
-/// - the site's ← first while a site is open, dimmed with the page on
-///   screen, walking the site's own history alone;
+/// - the panel's ‹ first ([PanelBack]; L370): with the page on screen,
+///   back to its chat's Pages ([onPages]); with a site on screen, the
+///   site's own, walking its history alone, dimmed at its first;
 /// - the page's title whole ([PageHeadTitle]), with its own × while a site
 ///   is open, and the line between it and the sites while both stand;
 /// - the sites as tabs, the globe + after the last ([_Sites]), a new site's
@@ -667,8 +669,8 @@ class _LineLink extends StatelessWidget {
 ///   Reload and ⋯, Forward in it;
 /// - and [trailing], the panel's ⤢ and ✕.
 ///
-/// With no site open, it is the page's bar as it was, the + after its
-/// title: no ← and no line. In a narrow panel, the sites fold to their
+/// With no site open, it is the page's bar as it was, ‹ Pages, its title,
+/// then + after it, and no line. In a narrow panel, the sites fold to their
 /// icons first, then + and Reload into ⋯; the page's title keeps its size,
 /// cut only past that, and never past its version and its ×
 /// ([PageHeadTitle.least]). At its least, nothing is drawn cut: + goes
@@ -686,7 +688,13 @@ class LiveHead extends ConsumerWidget {
     this.owner,
     this.expanded = false,
     this.alone = false,
+    this.onPages,
   });
+
+  /// Back to the chat's Pages, the page's ‹ while it is on screen (the
+  /// owner, 2026-12-07; L370); null for a page with no Pages to go back to
+  /// ([pagesBackOf]).
+  final VoidCallback? onPages;
 
   /// The chat whose sites stand in it ([sitesChatOf]).
   final ChatId? chat;
@@ -736,6 +744,8 @@ class LiveHead extends ConsumerWidget {
     // What folds into ⋯ in a narrow panel, as the sites last laid out.
     final folded = HeadFolds();
     final pageShows = page != null && site == null;
+    // The page's ‹, back to Pages, while it is on screen (L370).
+    final toPages = pageShows ? onPages : null;
     Widget head(double titleLeast) => LiveShortcuts(
       page: site,
       child: LayoutBuilder(
@@ -747,6 +757,7 @@ class LiveHead extends ConsumerWidget {
               : _stripFoldsIn(
                   box.maxWidth,
                   count: sites.length,
+                  back: toPages != null || opened,
                   titled: page != null,
                   pageShows: pageShows,
                   tools: pageShows || site != null,
@@ -790,16 +801,19 @@ class LiveHead extends ConsumerWidget {
               titleLeast: titleLeast,
             ),
             children: [
-              // The site's ← (p1 A), dimmed with nowhere to go and with the
-              // page on screen.
-              if (opened)
+              // One ‹ at its start, the panel's (L370): the page's, back to
+              // Pages, while the page is on screen; else the site's (p1 A),
+              // dimmed with nowhere to go.
+              if (toPages != null)
                 LayoutId(
                   id: _HeadPart.back,
-                  child: IconButtonGhost(
-                    glyph: Glyphs.left,
-                    label: 'Back',
+                  child: PanelBack(label: 'Back to Pages', onPressed: toPages),
+                )
+              else if (opened)
+                LayoutId(
+                  id: _HeadPart.back,
+                  child: PanelBack(
                     keys: Keys.back,
-                    small: false,
                     onPressed: site?.canBack ?? false
                         ? () => quietly(surface()?.back(), 'while going back')
                         : null,
@@ -935,8 +949,8 @@ const _headGap = 4.0;
 
 /// What a panel's head [width] wide folds of its [count] sites into ⋯,
 /// and the least its strip of them then takes, so that nothing in it is
-/// drawn cut (L361). With every other part at its least: its ← while
-/// sites are open, the page's title, [titled], at [titleLeast], the line
+/// drawn cut (L361). With every other part at its least: its ‹, [back]
+/// (L370), the page's title, [titled], at [titleLeast], the line
 /// between them, the page's changes cut to nothing while it [pageShows],
 /// its [tools] folded to ⋯ alone, and its [ends], each a small icon
 /// button. Its + goes into ⋯ first, while the page is on screen, ⋯ taking
@@ -946,6 +960,7 @@ const _headGap = 4.0;
 ({bool adds, bool sites, double least}) _stripFoldsIn(
   double width, {
   required int count,
+  required bool back,
   required bool titled,
   required bool pageShows,
   required bool tools,
@@ -956,7 +971,7 @@ const _headGap = 4.0;
   final button = IconButtonGhost.sideOf(small: true);
   var room = width;
   for (final (stands, least) in [
-    (opened, IconButtonGhost.sideOf(small: false)),
+    (back, PanelBack.side),
     (titled, titleLeast),
     (titled && opened, PageSitesLine.width),
     (pageShows, 0.0),
@@ -997,7 +1012,7 @@ List<Widget> siteRowsOf(
     ),
 ];
 
-/// Lays the panel's head out as a row [gap] apart: the site's ←, the
+/// Lays the panel's head out as a row [gap] apart: the ‹, the
 /// page's title and the line at its start, the page's changes, its tools
 /// and the ends at its end, whole; the sites in the room between. The
 /// tools take what the title's least and the sites' least, [stripLeast],
