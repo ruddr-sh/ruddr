@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.230.2
+<!-- at d9687cf1 -->
+
+- fix: Shows the images of your note or write on a page on its line in the chat, as under your messages. <!-- 20261207181027-A249.md -->
+- fix: Keeps the side panel's head as tall as a chat's head in two rows beside it, so their borders meet on one line. <!-- 20261207181027-A249.md -->
+- fix: Opens a chat you left scrolled up where you left it, even when more than a page came while it was closed. <!-- 20261207181027-A249.md -->
+
+## 0.230.1
+<!-- at baa0c385 -->
+
+- fix: A file opening in a review, a review's changes, a diff in History and New team's rows show the same working face as a chat while they're on their way, where they'll come, not a small line at the top, and what comes rises in as the face goes. <!-- 20261207165055-A242.md -->
+- fix: Wherever a view waits with its face in its middle, what it read rises in under the face as the face rises away, not fading in its place. <!-- 20261207165055-A242.md -->
+- fix: A definition or a tip in the code that couldn't be read says why under the still face, not on a small line. <!-- 20261207165055-A242.md -->
+
 ## 0.230.0
 <!-- at 9d41a984 -->
 
