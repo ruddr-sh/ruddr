@@ -1713,7 +1713,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             builder: (context, ref, _) {
               final agent = ref.watch(agentProvider(widget.chat.kind));
               return InfoLineRow(
-                glyph: subscriptionGlyph(item),
+                glyph: subscriptionGlyph(item, agent),
                 what: subscriptionLabel(item, agent.name),
                 // The subscription, as code (page 32).
                 code: subscriptionCode(item),

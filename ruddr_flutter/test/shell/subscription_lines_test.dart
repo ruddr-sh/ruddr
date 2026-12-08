@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart' show FakeAgents;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart' show UsageWindowKind;
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -16,8 +17,8 @@ final _now = DateTime(2026, 11, 27, 11, 12);
 /// [change]'s line as drawn, a chat of Claude's: its icon, its words, the
 /// part drawn as code, and what follows them, at the page's time.
 (GlyphData, String, String?, String?) lineOf(SubscriptionChange change) => (
-  subscriptionGlyph(change),
-  subscriptionLabel(change, 'Claude'),
+  subscriptionGlyph(change, FakeAgents.claude),
+  subscriptionLabel(change, FakeAgents.claude.name),
   subscriptionCode(change),
   subscriptionDetail(change, _now),
 );

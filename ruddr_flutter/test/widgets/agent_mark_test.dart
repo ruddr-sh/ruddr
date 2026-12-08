@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/agents.dart';
@@ -71,4 +73,22 @@ void main() {
 
     expect(mark, same(Glyphs.terminal));
   });
+
+  test(
+    "Given the app's code, "
+    "when the places that draw Claude's mark are read, "
+    "then each draws it through its descriptor's mark, as the status bar does (L368).",
+    () {
+      final ownMarks = [
+        for (final file in Directory('lib').listSync(recursive: true))
+          if (file is File &&
+              file.path.endsWith('.dart') &&
+              file.path != 'lib/src/widgets/glyph.dart')
+            if (file.readAsStringSync().contains(RegExp(r'\bGlyphs\.claude\b')))
+              file.path,
+      ];
+
+      expect(ownMarks, isEmpty);
+    },
+  );
 }

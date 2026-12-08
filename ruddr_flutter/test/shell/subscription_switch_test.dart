@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../widgets/agent_mark_test.dart' show drawingOf;
 import 'formatted_bubble_test.dart' show styleOf;
 import 'live_line_test.dart' show onLineSaying;
 
@@ -126,7 +127,7 @@ void main() {
 
       testWidgets(
         "when its chat is open and the server's line of Second's 5 hours comes, "
-        "then the line leads with the limit's icon, in the muted ink of the run's lines.",
+        "then the line leads with Claude's mark as the status bar draws it, in the muted ink of the run's lines (L368).",
         (tester) async {
           await pumpApp(tester, backend: backend);
           await showChat(tester, ChatState.designPages.id);
@@ -152,11 +153,12 @@ void main() {
             ),
           );
           expect(
-            (glyph.data, glyph.color),
-            (
-              Glyphs.limit,
-              Palette.of(tester.element(find.byType(ThreadView))).ink4,
-            ),
+            drawingOf(glyph.data),
+            drawingOf(agentMarkOf(FakeAgents.claude)),
+          );
+          expect(
+            glyph.color,
+            Palette.of(tester.element(find.byType(ThreadView))).ink4,
           );
         },
       );

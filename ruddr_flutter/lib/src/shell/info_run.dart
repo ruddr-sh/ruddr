@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/wire.dart' show colourOfHex;
+import '../model/agents.dart' show AgentDescriptor;
 import '../model/chat.dart';
 import '../model/machine.dart' show UsageWindowKind;
 import '../model/state.dart';
@@ -297,15 +298,18 @@ String subscriptionLabel(SubscriptionChange change, String agent) =>
 String? subscriptionCode(SubscriptionChange change) =>
     change.waitsFor == LimitWait.room ? null : change.subscription;
 
-/// What [change]'s line is drawn with: a limit's mark for a limit, a pin
-/// for a pin and an unpin, the clock for a wait, else the two arrows of a
-/// move (the limits page's `#desk` and `#pin`).
-GlyphData subscriptionGlyph(SubscriptionChange change) => switch (change) {
-  SubscriptionChange(ranOut: true) => Glyphs.limit,
-  SubscriptionChange(pinned: _?) => Glyphs.pinTo,
-  SubscriptionChange(waitsFor: _?) => Glyphs.clock,
-  _ => Glyphs.swap,
-};
+/// What [change]'s line is drawn with: for a limit, the mark of [agent],
+/// whose limit it names, as the status bar draws it ([agentMarkOf]; the
+/// owner, 2026-12-07, L368); a pin for a pin and an unpin, the clock for a
+/// wait, else the two arrows of a move (the limits page's `#desk` and
+/// `#pin`).
+GlyphData subscriptionGlyph(SubscriptionChange change, AgentDescriptor agent) =>
+    switch (change) {
+      SubscriptionChange(ranOut: true) => agentMarkOf(agent),
+      SubscriptionChange(pinned: _?) => Glyphs.pinTo,
+      SubscriptionChange(waitsFor: _?) => Glyphs.clock,
+      _ => Glyphs.swap,
+    };
 
 /// What follows [change]'s words at [now], after a middle dot: which window
 /// of a limit ran out and when it resets, "· its 5 hours · resets 11:00",
