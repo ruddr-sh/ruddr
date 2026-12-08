@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.232.0
+<!-- at 5401ab7b -->
+
+- feat: Ctrl+` in the agent's terminal goes back to the chat when the terminal doesn't hold your keys, and gives them back first when it does <!-- 20261208003049-L366.md -->
+
 ## 0.231.1
 <!-- at 9acf10c7 -->
 
