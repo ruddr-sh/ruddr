@@ -308,12 +308,12 @@ void main() {
             ].join('\n'),
           );
           await letPageSettle(tester);
-          final asked = web.shown.scrolledDown.length;
+          final asked = web.shown.wheels.length;
 
           await turnWheel(tester, tester.getCenter(n4Head), -120);
           await letPageSettle(tester);
 
-          expect(web.shown.scrolledDown.length - asked, 1);
+          expect(web.shown.wheels.length - asked, 1);
         },
       );
 
@@ -467,7 +467,7 @@ void main() {
         'then its thread stands at its start, and the page is asked to scroll no more.',
         (tester) async {
           await show(tester);
-          final asked = web.shown.scrolledDown.length;
+          final asked = web.shown.wheels.length;
 
           for (var notch = 0; notch < 12; notch++) {
             await turnWheel(tester, tester.getCenter(n4Card), -200);
@@ -478,7 +478,7 @@ void main() {
           expect(
             (
               atStart: thread.pixels == thread.minScrollExtent,
-              pageScrolls: web.shown.scrolledDown.length - asked,
+              pageScrolls: web.shown.wheels.length - asked,
             ),
             (atStart: true, pageScrolls: 0),
           );

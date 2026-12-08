@@ -308,8 +308,8 @@ void main() {
           expect(
             (
               hidden: outOfSight(tester, above: true),
-              asked: web.shown.scrolledDown.length,
-              up: web.shown.scrolledDown.lastOrNull?.by.isNegative,
+              asked: web.shown.wheels.length,
+              up: web.shown.wheels.lastOrNull?.scrollDelta.dy.isNegative,
             ),
             (hidden: hidden, asked: 1, up: true),
           );

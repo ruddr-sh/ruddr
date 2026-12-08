@@ -3,8 +3,8 @@
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
-`Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)` or
-`Ruddr (A209)` where it is.
+`Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
+`Ruddr (L371)` or `Ruddr (A209)` where it is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -164,3 +164,25 @@ send your notes without you.
     told to the view's events, `sendKey`, and the app's page sends its notes
     (`WebViewSendKey`, `send_key.dart`). Otherwise the key is the page's, as
     in 0.6.0.
+
+Then the owner found that "the scroll on the margin panel of a page is still
+different/slower than when scrolling the page" (L371). A probe of a hidden
+window, at Windows' 5 lines a notch, logged the page's `scrollY` at each of
+its frames after a notch turned over the page, through Flutter's own pointer
+events, and after one turned over the margin, as the app scrolled it then,
+and found the twelfth cause.
+
+12. **A wheel beside the page turns the page's own.** The app scrolled the
+    page from its margin through the page's script, a smooth `scrollTo`,
+    which Chromium eases on its curve for a script's scroll, not on its
+    wheel's: a notch went as far, 166 pixels, over as long, 178 ms, but
+    was 40% of its way at 50 ms where the page's own wheel is 16%, and
+    three notches 60 ms apart took 390 ms where the page's own take 250 to
+    270, each `scrollTo` easing from its start again. The app now hands the
+    view the notch itself, on its platform view's channel
+    (`setScrollDeltaAt`), in the wheel's units as the page's own (3), at a
+    place of the view's it names, its edge beside the margin level with
+    the pointer: WebView2 sends it as a wheel there with no move, so
+    nothing in the page takes the hover, and scrolls it as the page's own
+    wheel: 167 pixels in 167 to 183 ms, 16 to 19% at 50 ms, and three
+    notches in 264 to 273 ms (`WebViewWheel`, `wheel.dart`).

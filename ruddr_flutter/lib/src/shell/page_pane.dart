@@ -1592,6 +1592,24 @@ class _PagePaneState extends ConsumerState<PagePane>
                                 'while scrolling a page from its margin',
                               ),
                             ),
+                            // The page's own wheel, at its edge beside the
+                            // margin, level with the pointer (L371).
+                            onWheel: (by, {required y}) => unawaited(
+                              _quietly(
+                                _life.surface.wheel(
+                                  Offset(0, by),
+                                  at: Offset(
+                                    math.max(
+                                      0,
+                                      math.min(marginLeft, pageWidth) - 1,
+                                    ),
+                                    y,
+                                  ),
+                                  ratio: View.of(context).devicePixelRatio,
+                                ),
+                                'while turning a page\'s wheel from its margin',
+                              ),
+                            ),
                             child: ReadSelection(
                               child: PageMargin(
                                 page: widget.page,

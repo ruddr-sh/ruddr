@@ -29,8 +29,8 @@ import 'page_margin_test.dart' show onScreen, twoNotesBackend, webWith;
 // panel."; L95): the line between the page and its margin shares the
 // width between them as the side panel's lines do, the line between the
 // chat and the panel drags with the margin beside the page, the wheel over
-// the margin scrolls the page, and the page's one scrollbar is the app's,
-// at the margin's end.
+// the margin turns the page's own wheel (L371), and the page's one
+// scrollbar is the app's, at the margin's end.
 
 /// Where the line between the page and its margin is, halfway down it.
 Offset marginLineOf(WidgetTester tester) {
@@ -221,17 +221,38 @@ void main() {
       expect(tester.getRect(theMargin).width, moreOrLessEquals(stood));
     });
 
-    testWidgets('when the wheel turns a notch down over the margin, '
-        "then the page glides down as far as the window's pixels the notch "
-        'made.', (tester) async {
-      await showThreads(tester);
+    testWidgets(
+      'when the wheel turns a notch down over the margin, '
+      "then the page's view is handed that notch at the page's edge beside the margin, level with the pointer, as its own wheel turns (L371).",
+      (tester) async {
+        await showThreads(tester);
+        final pointer = marginFootOf(tester);
 
-      await turnWheel(tester, marginFootOf(tester), 40);
+        await turnWheel(tester, pointer, 40);
 
-      expect(web.shown.scrolledDown, [
-        (by: 40 * tester.view.devicePixelRatio, glides: true),
-      ]);
-    });
+        final page = tester.getRect(thePage);
+        final turned = web.shown.wheels.single;
+        // Where it was handed, in the window: the view's points from the
+        // page's top left, drawn at the app's zoom.
+        final at = page.topLeft + turned.at * Shell.zoom;
+        expect(
+          (
+            notch: turned.scrollDelta,
+            ratio: turned.ratio,
+            onThePage: at.dx < page.right && at.dx >= page.right - Shell.zoom,
+            level: (at.dy - pointer.dy).abs() < 1e-3,
+            glided: web.shown.scrolledDown.length,
+          ),
+          (
+            notch: const Offset(0, 40),
+            ratio: tester.view.devicePixelRatio,
+            onThePage: true,
+            level: true,
+            glided: 0,
+          ),
+        );
+      },
+    );
 
     testWidgets("when a touchpad's fingers move 30 px up over the margin, "
         'then the page follows them at once, as far down.', (tester) async {
@@ -558,7 +579,7 @@ void main() {
       await letPageSettle(tester);
 
       expect(p9Scroll(tester).pixels, greaterThan(0));
-      expect(web.shown.scrolledDown, isEmpty);
+      expect(web.shown.wheels, isEmpty);
     });
   });
 

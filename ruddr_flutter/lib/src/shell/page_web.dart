@@ -11,7 +11,11 @@ import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart'
     show MacOSInAppWebViewController, MacOSInAppWebViewPlatform;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
-    show WebViewFrames, WebViewSendKey, WindowsInAppWebViewPlatform;
+    show
+        WebViewFrames,
+        WebViewSendKey,
+        WebViewWheel,
+        WindowsInAppWebViewPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/content_types.dart';
 import 'package:ruddr_client/page_kit.dart';
@@ -518,6 +522,19 @@ abstract class PageSurface implements WebSurface {
   /// pointer: easing it in as Edge eases a wheel's notch when it [glides],
   /// or at once, as fingers on a touchpad move it (L95).
   Future<void> scrollDown(double by, {required bool glides});
+
+  /// Turns the page's wheel by [scrollDelta], as Flutter's embedder made it
+  /// of a notch in a window at [ratio] pixels a point, from over the app's
+  /// margin beside the page: its view is handed the turn at [at], the
+  /// page's own place nearest the pointer, in the view's points, and
+  /// scrolls and eases it as it does the page's own wheel, as far and over
+  /// the same time (L371). A view with no host for it, away from Windows,
+  /// eases it in as [scrollDown] does.
+  Future<void> wheel(
+    Offset scrollDelta, {
+    required Offset at,
+    required double ratio,
+  });
 
   /// Shows the page's own scrollbar, or hides it while the app draws one
   /// beside its margin (L95).
@@ -1420,6 +1437,24 @@ class _WebSurface implements PageSurface {
       _call('scrollDown(by, glides)', {'by': by, 'glides': glides});
 
   @override
+  Future<void> wheel(
+    Offset scrollDelta, {
+    required Offset at,
+    required double ratio,
+  }) async {
+    if (wheelHost case final turn?) {
+      await turn(
+        (await _controller).getViewId(),
+        scrollDelta,
+        at: at,
+        ratio: ratio,
+      );
+    } else {
+      await scrollDown(scrollDelta.dy * ratio, glides: true);
+    }
+  }
+
+  @override
   Future<void> ownBar(bool shows) => _call('bar(shows)', {'shows': shows});
 
   @override
@@ -1461,6 +1496,21 @@ get sendKeyHost => switch (InAppWebViewPlatform.instance) {
     take: WebViewSendKey.take,
   ),
   MacOSInAppWebViewPlatform() => (of: MacSendKey.of, take: MacSendKey.take),
+  _ => null,
+};
+
+/// What hands a view a wheel's turn from beside it, at a place of the
+/// view's where the pointer isn't, as WebView2 scrolls and eases its own
+/// wheel (L371): the app's fork of the Windows plugin; nothing elsewhere,
+/// where the page's script eases a turn in ([PageSurface.wheel]).
+Future<bool> Function(
+  Object? view,
+  Offset scrollDelta, {
+  required Offset at,
+  required double ratio,
+})?
+get wheelHost => switch (InAppWebViewPlatform.instance) {
+  WindowsInAppWebViewPlatform() => WebViewWheel.turn,
   _ => null,
 };
 

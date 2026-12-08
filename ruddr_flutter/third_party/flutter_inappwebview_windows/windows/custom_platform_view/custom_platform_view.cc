@@ -25,6 +25,8 @@ namespace flutter_inappwebview_plugin
   constexpr auto kMethodSetCanvasSize = "setCanvasSize";
   // Ruddr (L355).
   constexpr auto kMethodSetTakesSendKey = "setTakesSendKey";
+  // Ruddr (L371).
+  constexpr auto kMethodSetScrollDeltaAt = "setScrollDeltaAt";
 
   constexpr auto kEventType = "type";
   constexpr auto kEventValue = "value";
@@ -299,6 +301,24 @@ namespace flutter_inappwebview_plugin
       if (delta && view) {
         view->setScrollDelta(delta->first, delta->second);
         return result->Success();
+      }
+      return result->Error(kErrorInvalidArgs);
+    }
+
+    // Ruddr (L371). setScrollDeltaAt: [double dx, double dy, double x,
+    // double y], a wheel's turn in its units at a place of the view's.
+    if (method_name.compare(kMethodSetScrollDeltaAt) == 0) {
+      const auto list =
+        std::get_if<flutter::EncodableList>(method_call.arguments());
+      if (list && list->size() == 4 && view) {
+        const auto dx = std::get_if<double>(&(*list)[0]);
+        const auto dy = std::get_if<double>(&(*list)[1]);
+        const auto x = std::get_if<double>(&(*list)[2]);
+        const auto y = std::get_if<double>(&(*list)[3]);
+        if (dx && dy && x && y) {
+          view->setScrollDeltaAt(*dx, *dy, *x, *y);
+          return result->Success();
+        }
       }
       return result->Error(kErrorInvalidArgs);
     }

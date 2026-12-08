@@ -1847,7 +1847,7 @@ namespace flutter_inappwebview_plugin
       lastCursorPos_);
   }
 
-  void InAppWebView::sendScroll(double delta, bool horizontal)
+  void InAppWebView::sendScroll(double delta, bool horizontal, POINT at)
   {
     if (!webViewCompositionController) {
       return;
@@ -1863,12 +1863,12 @@ namespace flutter_inappwebview_plugin
     if (horizontal) {
       webViewCompositionController->SendMouseInput(
         COREWEBVIEW2_MOUSE_EVENT_KIND_HORIZONTAL_WHEEL, virtualKeys_.state(),
-        offset, lastCursorPos_);
+        offset, at);
     }
     else {
       webViewCompositionController->SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND_WHEEL,
         virtualKeys_.state(), offset,
-        lastCursorPos_);
+        at);
     }
   }
 
@@ -1879,10 +1879,30 @@ namespace flutter_inappwebview_plugin
     }
 
     if (delta_x != 0.0) {
-      sendScroll(delta_x, true);
+      sendScroll(delta_x, true, lastCursorPos_);
     }
     if (delta_y != 0.0) {
-      sendScroll(delta_y, false);
+      sendScroll(delta_y, false, lastCursorPos_);
+    }
+  }
+
+  // Ruddr (L371): the wheel at [x], [y], which the pointer's place keeps
+  // out of: no move is sent, so nothing in the page takes the hover.
+  void InAppWebView::setScrollDeltaAt(double delta_x, double delta_y,
+    double x, double y)
+  {
+    if (!webViewCompositionController) {
+      return;
+    }
+
+    POINT at;
+    at.x = static_cast<LONG>(x * scaleFactor_);
+    at.y = static_cast<LONG>(y * scaleFactor_);
+    if (delta_x != 0.0) {
+      sendScroll(delta_x, true, at);
+    }
+    if (delta_y != 0.0) {
+      sendScroll(delta_y, false, at);
     }
   }
 

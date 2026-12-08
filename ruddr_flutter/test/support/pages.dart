@@ -129,6 +129,9 @@ class FakePageSurface implements PageSurface {
   final anchors = <String?>[];
   final scrolledTo = <double>[];
   final scrolledDown = <({double by, bool glides})>[];
+
+  /// Each wheel's turn its view was handed from beside it (L371).
+  final wheels = <({Offset scrollDelta, Offset at, double ratio})>[];
   final ownBars = <bool>[];
 
   /// Whether the window had its view take Ctrl+Enter from the page, or
@@ -347,6 +350,13 @@ class FakePageSurface implements PageSurface {
   @override
   Future<void> scrollDown(double by, {required bool glides}) async =>
       scrolledDown.add((by: by, glides: glides));
+
+  @override
+  Future<void> wheel(
+    Offset scrollDelta, {
+    required Offset at,
+    required double ratio,
+  }) async => wheels.add((scrollDelta: scrollDelta, at: at, ratio: ratio));
 
   @override
   Future<void> ownBar(bool shows) async => ownBars.add(shows);

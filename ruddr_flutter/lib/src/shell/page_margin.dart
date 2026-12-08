@@ -395,10 +395,10 @@ class _Left {
 /// (L95): the app's own, as the chat's thread draws it, as long as the
 /// page is tall and as far down as [scroll] tells, which a drag on its
 /// thumb scrolls the page to ([onScrollTo]), in the page's pixels, the
-/// page laid out [pageWidth] wide in the window's points. The wheel, or a
-/// touchpad, over the margin scrolls the page itself ([onScrollDown]) once
-/// what is under the pointer can't scroll that way, as a card's thread or
-/// a question's.
+/// page laid out [pageWidth] wide in the window's points. The wheel over
+/// the margin turns the page's own ([onWheel]; L371), and a touchpad's
+/// fingers scroll the page itself ([onScrollDown]), once what is under the
+/// pointer can't scroll that way, as a card's thread or a question's.
 ///
 /// With [atPage], as a question whole in the margin has its own scrollbar
 /// at the margin's end, the page's stands at the page's own edge instead,
@@ -412,6 +412,7 @@ class _PageScroll extends StatefulWidget {
     required this.atPage,
     required this.onScrollTo,
     required this.onScrollDown,
+    required this.onWheel,
     required this.child,
   });
 
@@ -425,6 +426,11 @@ class _PageScroll extends StatefulWidget {
   final bool atPage;
   final ValueChanged<double> onScrollTo;
   final void Function(double by, {required bool glides}) onScrollDown;
+
+  /// A wheel's turn [by] the window's points down, as Flutter's embedder
+  /// made it of a notch, [y] points down from its top, level with the
+  /// page's own (L371).
+  final void Function(double by, {required double y}) onWheel;
   final Widget child;
 
   @override
@@ -437,6 +443,10 @@ class _PageScrollState extends State<_PageScroll> {
   /// Whether the bar is being brought to where the page told it is, which
   /// scrolls the page nowhere.
   bool _following = false;
+
+  /// How far down from its top the wheel turned last, as it heard it
+  /// before what's under the pointer took it or left it (L371).
+  double _wheelY = 0;
 
   /// The touchpad's gestures a card's thread took, by their pointers, which
   /// scroll that thread alone, never the page (patches/c6, rule 8).
@@ -504,16 +514,14 @@ class _PageScrollState extends State<_PageScroll> {
   }
 
   /// A wheel's turn [by] the window's points down, as Flutter's embedder
-  /// makes it of a notch: Windows' lines a notch times a hundred thirds of
-  /// a pixel, then the window's pixels a point. Over the page, WebView2
-  /// scrolls a notch as many of the page's pixels as Edge does, which is
-  /// as many as those pixels of the window (the Windows fork's FORK.md, 3),
-  /// so that the margin's notch goes as far as the page's.
-  void _wheel(double by) =>
-      widget.onScrollDown(by * View.of(context).devicePixelRatio, glides: true);
+  /// makes it of a notch, over the margin or its scrollbar: the page's own
+  /// wheel turns, level with the pointer, so that the page moves as far
+  /// and over the same time as under its own wheel (L371).
+  void _wheel(double by) => widget.onWheel(by, y: _wheelY);
 
   void _signal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
+    _wheelY = event.localPosition.dy;
     // After what is under the pointer, which hears it first, and takes it
     // while it can scroll that way.
     GestureBinding.instance.pointerSignalResolver.register(

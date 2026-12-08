@@ -1179,8 +1179,8 @@ void main() {
         expect(
           (
             card: tester.getTopLeft(cardNumbered(14)).dy,
-            asked: web.shown.scrolledDown.length,
-            up: web.shown.scrolledDown.lastOrNull?.by.isNegative,
+            asked: web.shown.wheels.length,
+            up: web.shown.wheels.lastOrNull?.scrollDelta.dy.isNegative,
           ),
           (card: before, asked: 1, up: true),
         );

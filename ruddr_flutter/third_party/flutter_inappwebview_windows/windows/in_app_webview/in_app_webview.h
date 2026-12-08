@@ -132,9 +132,13 @@ namespace flutter_inappwebview_plugin
       double x, double y, double size, double pressure);
     void setPointerButtonState(InAppWebViewPointerButton button, bool isDown);
     // Ruddr (L45): [offset] is in the wheel's own units (120 a notch), as
-    // the view worked them out.
-    void sendScroll(double offset, bool horizontal);
+    // the view worked them out. Ruddr (L371): at [at], in WebView2's pixels.
+    void sendScroll(double offset, bool horizontal, POINT at);
     void setScrollDelta(double delta_x, double delta_y);
+    // Ruddr (L371): a wheel's turn at [x], [y] of the view's points, from
+    // beside the view, where the pointer isn't: WebView2 scrolls and eases
+    // it as it does the page's own, and no pointer moves in the page.
+    void setScrollDeltaAt(double delta_x, double delta_y, double x, double y);
     void onSurfaceSizeChanged(SurfaceSizeChangedCallback callback)
     {
       surfaceSizeChangedCallback_ = std::move(callback);
