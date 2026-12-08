@@ -29,11 +29,30 @@ abstract base class ShortcutPart {
 
   /// Its lists, as it answers [talk], its program run in the folder they're
   /// for; the built-in commands its program doesn't list taken from
-  /// [version], its CLI's, where its piece names them, as Codex's.
+  /// [version], its CLI's, where its piece names them, as Codex's. A part
+  /// whose lists take more than one of its program's answers runs it
+  /// [again], as Antigravity's (S389).
   ///
   /// Throws [AccountException] when a call fails.
-  Future<AgentLists> read(AccountTalk talk, {String? version});
+  Future<AgentLists> read(
+    AccountTalk talk, {
+    String? version,
+    required TalkAgain again,
+  });
 }
+
+/// Runs a part's program once more for its lists (S389;
+/// [ShortcutPart.read]): with [flags] after it, in the folder they're for,
+/// with the talk's own environment and time to answer, for [body]
+/// ([talkWith]); its program has ended once this returns.
+///
+/// Throws [AccountException] when it doesn't start, and as [body] throws
+/// it.
+typedef TalkAgain =
+    Future<T> Function<T>(
+      List<String> flags,
+      Future<T> Function(AccountTalk talk) body,
+    );
 
 /// Each of [shortcuts] once, by name, the first kept.
 List<AgentShortcut> eachOnce(Iterable<AgentShortcut> shortcuts) {

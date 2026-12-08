@@ -318,7 +318,7 @@ final class AntigravityProgram extends AgentProgram {
 
   // 12. Its skills and commands.
 
-  /// Its `/skills` (AntigravityShortcuts).
+  /// Its `/skills`, and its ACP agent's commands (AntigravityShortcuts).
   @override
   ShortcutPart get shortcuts => const AntigravityShortcuts();
 

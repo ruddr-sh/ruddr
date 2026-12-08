@@ -345,6 +345,218 @@ void main() {
     },
   );
 
+  group(
+    'Given Antigravity\'s recorded lists, asked in a folder holding the probe\'s skills, its ACP opening conversation 87f3b635-ef92-4e30-be31-94f4ab1eb46d for its commands,',
+    () {
+      group('when a box asks for them,', () {
+        late ChatShortcuts listed;
+        late List<String> runs;
+        late List<String> lastFlags;
+
+        setUpAll(() async {
+          final scratch = (await scratchFolder()).path;
+          listed =
+              await listsOf(
+                    AgentKind.antigravity,
+                    runs: '$scratch/runs',
+                    flagsTo: '$scratch/flags',
+                  )
+                  .watch(
+                    AgentKind.antigravity,
+                    (await scratchFolder()).path,
+                    const LeftOut(),
+                  )
+                  .last;
+          runs = File('$scratch/runs').readAsLinesSync();
+          lastFlags = File('$scratch/flags').readAsLinesSync();
+        });
+
+        test(
+          'then its commands are its ACP\'s, less the skills its /skills lists, as probe-pineapple.',
+          () {
+            expect(names(listed.commands), [
+              'goal',
+              'compact',
+              'schedule',
+              'browser',
+              'plan',
+              'grill-me',
+              'learn',
+              'swarm',
+            ]);
+          },
+        );
+
+        test(
+          'then its skills are its /skills\', probe-pineapple among them.',
+          () {
+            expect(names(listed.skills), contains('probe-pineapple'));
+          },
+        );
+
+        test(
+          'then agy ran three times, its last its own clean of the conversation its ACP opened.',
+          () {
+            expect(
+              [runs.length, lastFlags],
+              [
+                3,
+                [
+                  'conversations',
+                  'clean',
+                  '--yes',
+                  '87f3b635-ef92-4e30-be31-94f4ab1eb46d',
+                ],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  /// A stand-in agy in [folder], whose store is [folder]'s `store`
+  /// (mechanics only): its `/skills` lists probe-pineapple; its ACP talks
+  /// as [acp], a shell `case` branch's body, which writes a conversation
+  /// as a file in "$store"; and its `conversations clean --yes <id>`
+  /// removes that one's file.
+  ShortcutLists antigravityWith(String folder, {required String acp}) {
+    Directory('$folder/store').createSync();
+    final agy = File('$folder/agy.sh')
+      ..writeAsStringSync(
+        'store="\$1"; shift\n'
+        'case "\$1" in\n'
+        '  -p) printf \'%s\\n\' \'{"status":"SUCCESS","command":'
+        '{"name":"skills","data":{"skills":[{"name":"probe-pineapple",'
+        '"description":"Reply with PINEAPPLE.","builtin":false}]}}}\' ;;\n'
+        '  acp)\n$acp\n    ;;\n'
+        '  conversations) [ "\$2" = clean ] && [ "\$3" = --yes ] && '
+        'rm "\$store/\$4" ;;\n'
+        'esac\n',
+      );
+    final lists = ShortcutLists(
+      programs: {
+        AgentKind.antigravity: ['/bin/sh', agy.path, '$folder/store'],
+      },
+    );
+    addTearDown(lists.close);
+    return lists;
+  }
+
+  group(
+    'Given an Antigravity whose ACP opens conversation c0ffee00-0000-4000-8000-000000000389, then ends before it lists its commands,',
+    () {
+      late ShortcutLists lists;
+      late String folder;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        lists = antigravityWith(
+          folder,
+          acp:
+              '    read -r line; printf \'%s\\n\' \'{"id":1,"result":{}}\'\n'
+              '    read -r line; touch "\$store/c0ffee00-0000-4000-8000-000000000389"\n'
+              '    printf \'%s\\n\' \'{"id":2,"result":'
+              '{"sessionId":"c0ffee00-0000-4000-8000-000000000389"}}\'',
+        );
+      });
+
+      group('when a box asks for its lists,', () {
+        late ChatShortcuts listed;
+
+        setUp(() async {
+          listed = await lists
+              .watch(AgentKind.antigravity, folder, const LeftOut())
+              .last;
+        });
+
+        test('then its skills come, probe-pineapple, with no command.', () {
+          expect(
+            [names(listed.skills), names(listed.commands)],
+            [
+              ['probe-pineapple'],
+              isEmpty,
+            ],
+          );
+        });
+
+        test('then no conversation is left in its store.', () {
+          expect(Directory('$folder/store').listSync(), isEmpty);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given an Antigravity whose ACP names conversation c0ffee00-0000-4000-8000-000000000390 in its commands\' update, then ends before its reply to the new session,',
+    () {
+      late ShortcutLists lists;
+      late String folder;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        lists = antigravityWith(
+          folder,
+          acp:
+              '    read -r line; printf \'%s\\n\' \'{"id":1,"result":{}}\'\n'
+              '    read -r line; touch "\$store/c0ffee00-0000-4000-8000-000000000390"\n'
+              '    printf \'%s\\n\' \'{"method":"session/update","params":'
+              '{"sessionId":"c0ffee00-0000-4000-8000-000000000390","update":'
+              '{"sessionUpdate":"available_commands_update",'
+              '"availableCommands":[{"name":"goal"}]}}}\'',
+        );
+      });
+
+      test(
+        'when a box asks for its lists, '
+        'then no conversation is left in its store.',
+        () async {
+          await lists
+              .watch(AgentKind.antigravity, folder, const LeftOut())
+              .last;
+
+          expect(Directory('$folder/store').listSync(), isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Antigravity whose ACP refuses its initialization, "ACP is temporarily unavailable",',
+    () {
+      late ShortcutLists lists;
+      late String folder;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        lists = antigravityWith(
+          folder,
+          acp:
+              '    read -r line; printf \'%s\\n\' \'{"id":1,"error":'
+              '{"message":"ACP is temporarily unavailable"}}\'',
+        );
+      });
+
+      test(
+        'when a box asks for its lists, '
+        'then its skills come, probe-pineapple, with no command.',
+        () async {
+          final listed = await lists
+              .watch(AgentKind.antigravity, folder, const LeftOut())
+              .last;
+
+          expect(
+            [names(listed.skills), names(listed.commands)],
+            [
+              ['probe-pineapple'],
+              isEmpty,
+            ],
+          );
+        },
+      );
+    },
+  );
+
   group('Given Antigravity whose skills command ends refused,', () {
     late ShortcutLists lists;
     late String folder;

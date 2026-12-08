@@ -196,20 +196,25 @@ final class ShortcutLists {
     }
     final answered = Completer<AgentLists>();
     final version = _versionOf(program.kind);
+    final environment = part.environmentFor(leftOut);
+    Future<T> again<T>(
+      List<String> flags,
+      Future<T> Function(AccountTalk talk) body,
+    ) => talkWith(
+      [...command, ...flags],
+      program.name,
+      body,
+      folder: folder,
+      wait: wait,
+      environment: environment,
+      log: _log,
+    );
     Future<void> talk() async {
       try {
-        await talkWith(
-          [...command, ...part.flagsFor(leftOut)],
-          program.name,
-          (talk) async {
-            final lists = await part.read(talk, version: version);
-            if (!answered.isCompleted) answered.complete(lists);
-          },
-          folder: folder,
-          wait: wait,
-          environment: part.environmentFor(leftOut),
-          log: _log,
-        );
+        await again(part.flagsFor(leftOut), (talk) async {
+          final lists = await part.read(talk, version: version, again: again);
+          if (!answered.isCompleted) answered.complete(lists);
+        });
       } on Object catch (error) {
         if (!answered.isCompleted) {
           answered.completeError(switch (error) {

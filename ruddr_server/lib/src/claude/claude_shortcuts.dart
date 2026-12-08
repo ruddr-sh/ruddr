@@ -54,7 +54,11 @@ final class ClaudeShortcuts extends ShortcutPart {
   Map<String, String> environmentFor(LeftOut leftOut) => leftOut.env;
 
   @override
-  Future<AgentLists> read(AccountTalk talk, {String? version}) async {
+  Future<AgentLists> read(
+    AccountTalk talk, {
+    String? version,
+    required TalkAgain again,
+  }) async {
     final initialized = await talk.control('initialize', {});
     final menu = await talk.control('get_skills_dialog', {});
     final reloaded = await talk.control('reload_skills', {});

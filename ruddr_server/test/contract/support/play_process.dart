@@ -13,6 +13,9 @@
 // arguments the server ran it with after `--argv`, it plays only for those
 // its recording's {"argv": […]} says the program ran with (S230), ending
 // with 70 otherwise, naming both: what the program answered came of them.
+// A recording of several runs, each from its {"argv": […]}, as a read that
+// runs its program more than once records them (S389), plays the first run
+// made with those arguments; without them, its first run.
 //
 //   dart play_process.dart <recording> [<notes>] [--argv <arguments>…]
 import 'dart:async';
@@ -38,23 +41,48 @@ Future<void> main(List<String> arguments) async {
       );
     notes.renameSync(args[1]);
   }
-  final lines = File(args.first).readAsLinesSync();
+  final all = [
+    for (final line in File(args.first).readAsLinesSync())
+      jsonDecode(line) as Map<String, Object?>,
+  ];
+  // Where each run starts: at each {"argv": […]}, or at the start for a
+  // recording that names none, which plays for any.
+  final starts = [
+    for (var at = 0; at < all.length; at++)
+      if (at == 0 || all[at].containsKey('argv')) at,
+  ];
+  if (starts.isEmpty) {
+    await stdout.flush();
+    return;
+  }
+  List<String>? argvAt(int at) => switch (all[at]) {
+    {'argv': final List<Object?> recorded} => [
+      for (final word in recorded) '$word',
+    ],
+    _ => null,
+  };
+  final start = given == null
+      ? 0
+      : starts.firstWhere(
+          (at) => switch (argvAt(at)) {
+            final ran? => ran.join('\u0000') == given.join('\u0000'),
+            null => true,
+          },
+          orElse: () {
+            stderr.writeln(
+              '${args.first}:${starts.first + 1}: run with '
+              '${jsonEncode(given)}, recorded with '
+              '${[for (final at in starts) jsonEncode(argvAt(at))].join(', ')}',
+            );
+            exit(70);
+          },
+        );
+  final end = starts.firstWhere((at) => at > start, orElse: () => all.length);
   // Whether its program read its input: then its input's close ended it.
-  final reads = lines.any(
-    (line) => (jsonDecode(line) as Map<String, Object?>).containsKey('in'),
-  );
-  for (var at = 0; at < lines.length; at++) {
-    final entry = jsonDecode(lines[at]) as Map<String, Object?>;
+  final reads = all.sublist(start, end).any((entry) => entry.containsKey('in'));
+  for (var at = start; at < end; at++) {
+    final entry = all[at];
     switch (entry) {
-      case {'argv': final List<Object?> recorded} when given != null:
-        final ran = [for (final word in recorded) '$word'];
-        if (ran.join('\u0000') != given.join('\u0000')) {
-          stderr.writeln(
-            '${args.first}:${at + 1}: run with ${jsonEncode(given)}, '
-            'recorded with ${jsonEncode(ran)}',
-          );
-          exit(70);
-        }
       case {'out': final String said}:
         stdout.writeln(said);
       case {'err': final String said}:

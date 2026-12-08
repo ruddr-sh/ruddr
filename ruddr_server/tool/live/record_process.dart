@@ -6,18 +6,27 @@
 // output, passed through there too, as a logged-out `agy usage` says why
 // (L317), and {"exit": code} at its end, after {"argv": […]}, the
 // arguments it ran its program with (S230), first, which a player of it
-// can hold the server's to.
+// can hold the server's to. With `--append`, its lines go after those the
+// log holds, as each run of a read that runs its program more than once
+// does, as Antigravity's lists' (S389): a recording of its runs, each from
+// its {"argv": […]} whole, in the order they ended, as a player finds each
+// by its arguments. A run's lines are kept until it ends, then written at
+// once under the log's lock, so runs that overlap, as Antigravity's
+// `/skills` stays open while its ACP and its clean run, never share a line
+// or a block.
 //
-//   dart record_process.dart <log> <program> [args…]
+//   dart record_process.dart [--append] <log> <program> [args…]
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-Future<void> main(List<String> args) async {
-  final log = File(args.first).openWrite();
+Future<void> main(List<String> arguments) async {
+  final append = arguments.firstOrNull == '--append';
+  final args = append ? arguments.sublist(1) : arguments;
   final process = await Process.start(args[1], args.sublist(2));
+  final lines = StringBuffer();
   void write(String key, Object? value) =>
-      log.writeln(jsonEncode({key: value}));
+      lines.writeln(jsonEncode({key: value}));
   write('argv', args.sublist(2));
   final done = Completer<void>();
   final out = process.stdout
@@ -55,6 +64,16 @@ Future<void> main(List<String> args) async {
   await err.cancel();
   await input.cancel();
   write('exit', code);
+  final log = await File(
+    args.first,
+  ).open(mode: append ? FileMode.append : FileMode.write);
+  await log.lock(FileLock.blockingExclusive);
+  // At the log's end as it stands under the lock: another run may have
+  // written there since it opened.
+  await log.setPosition(await log.length());
+  await log.writeString('$lines');
+  await log.flush();
+  await log.unlock();
   await log.close();
   exit(code);
 }

@@ -419,9 +419,40 @@ Object? answer(
               },
         ],
       },
+      // Antigravity's ACP session, as its lists' reader reads it: its id
+      // alone, which its clean removes (S389); its account's tier and its
+      // models left out.
+      ('session/new', final Map result) => {
+        'sessionId': ?result['sessionId'],
+      },
       _ => <String, Object?>{},
     },
   },
+  // Antigravity's ACP commands (S389), as its lists' reader reads them:
+  // each by its name and its words.
+  {
+    'method': 'session/update',
+    'params':
+        {
+          'update':
+              {'sessionUpdate': 'available_commands_update'} &&
+              final Map update,
+        } &&
+        final Map params,
+  } =>
+    {
+      'method': 'session/update',
+      'params': {
+        'sessionId': ?params['sessionId'],
+        'update': {
+          'sessionUpdate': 'available_commands_update',
+          'availableCommands': _each(update['availableCommands'], const [
+            'name',
+            'description',
+          ]),
+        },
+      },
+    },
   {'method': final String method} => {'method': method},
   // Antigravity's headless command's answer (S259): its status, its
   // error's words, which are agy's own, and its command's data as its

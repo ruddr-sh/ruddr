@@ -632,4 +632,101 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given Antigravity\'s ACP lists\' talk (S389), its session/new answering session s-389 with its account\'s tier "Made-up Tier" and a model, '
+    'and its commands\' update naming goal with its words and a made-up input hint,',
+    () {
+      late String recording;
+
+      setUpAll(() {
+        recording = [
+          jsonEncode({
+            'argv': const ['acp'],
+          }),
+          jsonEncode({
+            'in': jsonEncode({
+              'id': 2,
+              'method': 'session/new',
+              'params': {'cwd': '.', 'mcpServers': <Object?>[]},
+            }),
+          }),
+          jsonEncode({
+            'out': jsonEncode({
+              'jsonrpc': '2.0',
+              'id': 2,
+              'result': {
+                'sessionId': 's-389',
+                '_meta': {
+                  'antigravity': {
+                    'tier': {'name': 'Made-up Tier', 'id': 'made-up'},
+                  },
+                },
+                'models': {'currentModelId': 'made-up-model'},
+              },
+            }),
+          }),
+          jsonEncode({
+            'out': jsonEncode({
+              'jsonrpc': '2.0',
+              'method': 'session/update',
+              'params': {
+                'sessionId': 's-389',
+                'update': {
+                  'sessionUpdate': 'available_commands_update',
+                  'availableCommands': [
+                    {
+                      'name': 'goal',
+                      'description': 'Run until the goal is done.',
+                      'input': {'hint': 'a made-up hint'},
+                    },
+                  ],
+                },
+              },
+            }),
+          }),
+        ].join('\n');
+      });
+
+      group('when it is sanitized,', () {
+        late String sanitized;
+
+        setUpAll(() {
+          sanitized = sanitizer.conversation(recording, const {});
+        });
+
+        test('then its session/new answer keeps its session\'s id alone.', () {
+          expect(answerTo(sanitized, 2), {'sessionId': 's-389'});
+        });
+
+        test(
+          'then its commands\' update keeps its session and each command\'s name and words alone.',
+          () {
+            expect(
+              jsonDecode(
+                (jsonDecode(const LineSplitter().convert(sanitized).last)
+                        as Map)['out']
+                    as String,
+              ),
+              {
+                'method': 'session/update',
+                'params': {
+                  'sessionId': 's-389',
+                  'update': {
+                    'sessionUpdate': 'available_commands_update',
+                    'availableCommands': [
+                      {
+                        'name': 'goal',
+                        'description': 'Run until the goal is done.',
+                      },
+                    ],
+                  },
+                },
+              },
+            );
+          },
+        );
+      });
+    },
+  );
 }

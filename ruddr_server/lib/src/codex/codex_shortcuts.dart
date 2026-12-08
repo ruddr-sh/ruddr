@@ -25,7 +25,11 @@ final class CodexShortcuts extends ShortcutPart {
   ];
 
   @override
-  Future<AgentLists> read(AccountTalk talk, {String? version}) async {
+  Future<AgentLists> read(
+    AccountTalk talk, {
+    String? version,
+    required TalkAgain again,
+  }) async {
     await CodexAccount.initialize(talk);
     // No folder named: its own, where the talk runs.
     final listed = await talk.call('skills/list', {});

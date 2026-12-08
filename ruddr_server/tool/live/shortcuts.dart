@@ -3,7 +3,10 @@
 // server asks it (ShortcutLists), run by the run's CLI through the
 // recorder, in a scratch folder holding the probe's skills and command,
 // for a role that leaves out one of them, with a scratch home of its own,
-// so no skill of the owner's is recorded.
+// so no skill of the owner's is recorded. A read that runs its program
+// more than once, as Antigravity's (S389), records each run in order; and
+// Antigravity's leaves no conversation in its home, which the run checks
+// through agy's own list.
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_programs.dart';
@@ -84,6 +87,10 @@ Future<void> recordShortcuts(
     // Its login there, for an agent that finds it under its home alone.
     await agent.talkHome?.call(home.path, Platform.environment['HOME']!);
     final recorder = '${Directory.current.path}/tool/live/record_process.dart';
+    // Each of its runs in order, as a read that runs its program more than
+    // once records them, as Antigravity's (S389).
+    final recording = File('$out/shortcuts.jsonl');
+    if (await recording.exists()) await recording.delete();
     final lists = ShortcutLists(
       programs: {
         agent.kind: [
@@ -97,7 +104,8 @@ Future<void> recordShortcuts(
             '$key=$value',
           Platform.resolvedExecutable,
           recorder,
-          '$out/shortcuts.jsonl',
+          '--append',
+          recording.path,
           cli,
         ],
       },
@@ -127,7 +135,28 @@ Future<void> recordShortcuts(
     } finally {
       await lists.close();
     }
+    if (agent.kind == AgentKind.antigravity) {
+      await _noConversationLeft(cli, home.path, work.path);
+    }
   } finally {
     await scratch.delete(recursive: true);
+  }
+}
+
+/// Fails unless agy's own list of the conversations in [home] holds none
+/// once its lists were read in [work] (S389): the one its ACP opened for
+/// its commands was removed.
+Future<void> _noConversationLeft(String cli, String home, String work) async {
+  final listed = await Process.run(
+    'env',
+    ['HOME=$home', cli, 'conversations', 'list', '--limit', '0'],
+    workingDirectory: work,
+  );
+  if (listed.exitCode != 0 ||
+      !'${listed.stdout}'.contains('No saved conversations found.')) {
+    throw StateError(
+      'agy kept a conversation of its lists\' read: ${listed.stdout}'
+      '${listed.stderr}',
+    );
   }
 }

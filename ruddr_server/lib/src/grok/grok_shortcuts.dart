@@ -30,7 +30,11 @@ final class GrokShortcuts extends ShortcutPart {
   };
 
   @override
-  Future<AgentLists> read(AccountTalk talk, {String? version}) async {
+  Future<AgentLists> read(
+    AccountTalk talk, {
+    String? version,
+    required TalkAgain again,
+  }) async {
     final answer = await talk.printedObject();
     if (answer == null) {
       throw const AccountException('Grok\'s inspect answered no JSON');
