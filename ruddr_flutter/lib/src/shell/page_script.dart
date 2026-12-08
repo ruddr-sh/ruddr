@@ -17,7 +17,8 @@ import '../widgets/primary_key.dart';
 ///   address with its state's name, and the question whose element holds
 ///   it, if one does. With either, what's under the pointer takes an
 ///   outline once the pointer rests on it, which glides from one element
-///   to the next (A49, A51). Ctrl with another key is a shortcut: the
+///   to the next (A49, A51), what a scroll brings under a still pointer
+///   too. Ctrl with another key is a shortcut: the
 ///   outline goes at once, and clicks are the page's until Ctrl is let go
 ///   (decisions.md, *Ctrl to note*). On the phone, a long press notes what
 ///   it's on, unless the page took its context menu for itself (L56).
@@ -208,6 +209,10 @@ const _script = r'''
       @media (prefers-reduced-motion: reduce) {
         .ring.glide, .ring.fades, .ring.glide.fades { transition: none; }
       }
+      /* a moment's ring, as the settled page draws an option's change: 2 px
+         in the accent, 5 px clear of what it rings (asks/p1 n3; design
+         page 29's .hl) */
+      .ring.moment { border: 2px solid var(--accent); border-radius: 11px; }
       .chg { border: 2px solid var(--accent); }
       .off { display: none; }`;
     root.appendChild(style);
@@ -384,13 +389,16 @@ const _script = r'''
       return;
     }
     if (!ring.box) ring.box = made('box ring off');
+    const moment = layer.ring.moment;
     const r = el.getBoundingClientRect();
     const px = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio;
-    const left = px(r.left - 6);
-    const top = px(r.top - 4);
-    const at = [left, top, px(r.right + 6) - left, px(r.bottom + 4) - top];
+    // A moment's ring stands 5 px clear of its element, its 2 px line
+    // outside that; what you have open's, 6 px aside and 4 px over it.
+    const [dx, dy] = moment === null ? [6, 4] : [7, 7];
+    const left = px(r.left - dx);
+    const top = px(r.top - dy);
+    const at = [left, top, px(r.right + dx) - left, px(r.bottom + dy) - top];
     const glides = ring.el !== null && ring.el !== el;
-    const moment = layer.ring.moment;
     ring.el = el;
     if (!glides && at.join() === ring.at && moment === ring.moment) return;
     ring.at = at.join();
@@ -413,6 +421,7 @@ const _script = r'''
       box.getBoundingClientRect();
     }
     box.classList.toggle('fades', moment !== null);
+    box.classList.toggle('moment', moment !== null);
     box.classList.remove('out');
     box.style.transform = 'translate(' + at[0] + 'px, ' + at[1] + 'px)';
     box.style.width = at[2] + 'px';
@@ -520,14 +529,33 @@ const _script = r'''
     e.preventDefault();
     noteOn(e);
   });
+  // Where a mouse's pointer stands on the page, for what a scroll brings
+  // under it; null off the page, or for a touch, which scrolls the page
+  // under itself.
+  let pointerAt = null;
   addEventListener('pointermove', (e) => {
     // A pointer without Ctrl tells it was let go.
     if (!e[primary.held]) state.spent = false;
+    pointerAt = e.pointerType === 'touch' ? null : [e.clientX, e.clientY];
     state.under = e.target instanceof Element && !inLayer(e.target) ? e.target : null;
     hoverOn(noting(e) ? state.under : null);
   }, true);
   // The pointer gone off the page leaves nothing under it for Ctrl.
-  addEventListener('pointerout', (e) => { if (!e.relatedTarget) state.under = null; }, true);
+  addEventListener('pointerout', (e) => {
+    if (e.relatedTarget) return;
+    state.under = null;
+    pointerAt = null;
+  }, true);
+  // A page that scrolls under a still pointer brings another element under
+  // it, which takes the outline as the pointer's own move there would,
+  // once it rests there (flag 46): the browser tells no move of a pointer
+  // that stood still.
+  addEventListener('scroll', () => {
+    if (!pointerAt) return;
+    const el = document.elementFromPoint(pointerAt[0], pointerAt[1]);
+    state.under = el && !inLayer(el) ? el : null;
+    hoverOn(noting(null) ? state.under : null);
+  }, { capture: true, passive: true });
   addEventListener('keydown', (e) => {
     if (e.key === primary.key) {
       if (!e.repeat) ctrlHeld(true, false);

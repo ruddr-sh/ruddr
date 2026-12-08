@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart'
+    show listEquals, precisionErrorTolerance;
 import 'package:flutter/material.dart'
     show InputDecoration, Material, MaterialType, TextField, Theme;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -670,7 +671,9 @@ class _LineLink extends StatelessWidget {
 /// title: no ← and no line. In a narrow panel, the sites fold to their
 /// icons first, then + and Reload into ⋯; the page's title keeps its size,
 /// cut only past that, and never past its version and its ×
-/// ([PageHeadTitle.least]): the sites are cut at their end first. A new
+/// ([PageHeadTitle.least]). At its least, nothing is drawn cut: + goes
+/// into the page's ⋯, then the tabs under "N more", then the sites into ⋯
+/// too (L361). A new
 /// page asked for alone ([alone]) has its field, with no page or site
 /// under it.
 class LiveHead extends ConsumerWidget {
@@ -732,107 +735,134 @@ class LiveHead extends ConsumerWidget {
     SiteSurface? surface() => site == null ? null : live.surfaceOf(site.id);
     // What folds into ⋯ in a narrow panel, as the sites last laid out.
     final folded = HeadFolds();
-    final strip = site != null && editing == site.id
-        ? LiveAddressField(key: ValueKey(site.id), page: site)
-        : _Sites(
-            sites: sites,
-            current: site?.id,
-            chat: chat,
-            asking: asking,
-            pageShows: page != null && site == null,
-            onReload: site == null
-                ? null
-                : () => quietly(
-                    surface()?.reload(),
-                    'while loading a web page again',
-                  ),
-            folded: folded,
-          );
+    final pageShows = page != null && site == null;
     Widget head(double titleLeast) => LiveShortcuts(
       page: site,
-      child: CustomMultiChildLayout(
-        delegate: _HeadLayout(
-          gap: 4,
-          // The sites' least: the field, else one tab's icon with "N more"
-          // after it, and + while no ⋯ stands to take it, the page on
-          // screen; + alone with no site open.
-          stripLeast: asking
-              ? _Sites.fieldLeast
-              : (opened
-                        ? _Sites.iconWidth +
-                              _Sites.tabGap +
-                              (sites.length > 1 ? _Sites.moreWidth : 0)
-                        : 0) +
-                    (site == null ? _Sites.addWidth : 0),
-          titleLeast: titleLeast,
-        ),
-        children: [
-          // The site's ← (p1 A), dimmed with nowhere to go and with the
-          // page on screen.
-          if (opened)
-            LayoutId(
-              id: _HeadPart.back,
-              child: IconButtonGhost(
-                glyph: Glyphs.left,
-                label: 'Back',
-                keys: Keys.back,
-                small: false,
-                onPressed: site?.canBack ?? false
-                    ? () => quietly(surface()?.back(), 'while going back')
-                    : null,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // What a narrow head folds of its sites into ⋯, so that none is
+          // drawn cut (L361).
+          final narrow = asking
+              ? (adds: false, sites: false, least: _Sites.fieldLeast)
+              : _stripFoldsIn(
+                  box.maxWidth,
+                  count: sites.length,
+                  titled: page != null,
+                  pageShows: pageShows,
+                  tools: pageShows || site != null,
+                  titleLeast: titleLeast,
+                  ends: trailing.length,
+                );
+          List<Widget> foldedItems(VoidCallback close) => [
+            if (narrow.adds)
+              MenuItem(
+                glyph: Glyphs.webPlus,
+                label: 'New page',
+                keys: Keys.newPage,
+                onTap: () {
+                  close();
+                  ref.read(liveNewPageProvider.notifier).open(chat);
+                },
               ),
+            if (narrow.sites) ...siteRowsOf(ref, sites, close: close),
+          ];
+          final strip = site != null && editing == site.id
+              ? LiveAddressField(key: ValueKey(site.id), page: site)
+              : _Sites(
+                  sites: narrow.sites ? const [] : sites,
+                  current: site?.id,
+                  chat: chat,
+                  asking: asking,
+                  pageShows: pageShows,
+                  foldsAdd: narrow.adds,
+                  onReload: site == null
+                      ? null
+                      : () => quietly(
+                          surface()?.reload(),
+                          'while loading a web page again',
+                        ),
+                  folded: folded,
+                );
+          return CustomMultiChildLayout(
+            delegate: _HeadLayout(
+              gap: _headGap,
+              stripLeast: narrow.least,
+              titleLeast: titleLeast,
             ),
-          if (page case final page?)
-            LayoutId(
-              id: _HeadPart.title,
-              child: PageHeadTitle(
-                page: page,
-                owner: owner,
-                expanded: expanded,
-                onShow: site == null ? null : panel.showPage,
-                onClose: opened
-                    ? () {
-                        final shown =
-                            ref.read(livePagesProvider).currentOf(chat) ??
-                            sites.first;
-                        live.show(shown.id);
-                        panel.closePage(site: shown.url, from: chat);
-                      }
-                    : null,
+            children: [
+              // The site's ← (p1 A), dimmed with nowhere to go and with the
+              // page on screen.
+              if (opened)
+                LayoutId(
+                  id: _HeadPart.back,
+                  child: IconButtonGhost(
+                    glyph: Glyphs.left,
+                    label: 'Back',
+                    keys: Keys.back,
+                    small: false,
+                    onPressed: site?.canBack ?? false
+                        ? () => quietly(surface()?.back(), 'while going back')
+                        : null,
+                  ),
+                ),
+              if (page case final page?)
+                LayoutId(
+                  id: _HeadPart.title,
+                  child: PageHeadTitle(
+                    page: page,
+                    owner: owner,
+                    expanded: expanded,
+                    onShow: site == null ? null : panel.showPage,
+                    onClose: opened
+                        ? () {
+                            final shown =
+                                ref.read(livePagesProvider).currentOf(chat) ??
+                                sites.first;
+                            live.show(shown.id);
+                            panel.closePage(site: shown.url, from: chat);
+                          }
+                        : null,
+                  ),
+                ),
+              // One line between the page and its sites, only while a site is
+              // open: they're different things (page 50's rule 21).
+              if (page != null && opened)
+                LayoutId(id: _HeadPart.line, child: const PageSitesLine()),
+              LayoutId(id: _HeadPart.strip, child: strip),
+              if (page case final page? when site == null) ...[
+                LayoutId(
+                  id: _HeadPart.changes,
+                  child: PageHeadChanges(page: page, owner: owner),
+                ),
+                LayoutId(
+                  id: _HeadPart.tools,
+                  child: PageHeadButtons(
+                    page: page,
+                    owner: owner,
+                    expanded: expanded,
+                    headFolds: narrow.adds || narrow.sites ? foldedItems : null,
+                  ),
+                ),
+              ] else if (site != null)
+                LayoutId(
+                  id: _HeadPart.tools,
+                  child: LiveMore(
+                    page: site,
+                    folded: folded,
+                    sites: narrow.sites ? sites : const [],
+                  ),
+                ),
+              LayoutId(
+                id: _HeadPart.ends,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: _headGap,
+                  children: trailing,
+                ),
               ),
-            ),
-          // One line between the page and its sites, only while a site is
-          // open: they're different things (page 50's rule 21).
-          if (page != null && opened)
-            LayoutId(id: _HeadPart.line, child: const PageSitesLine()),
-          LayoutId(id: _HeadPart.strip, child: strip),
-          if (page case final page? when site == null) ...[
-            LayoutId(
-              id: _HeadPart.changes,
-              child: PageHeadChanges(page: page, owner: owner),
-            ),
-            LayoutId(
-              id: _HeadPart.tools,
-              child: PageHeadButtons(
-                page: page,
-                owner: owner,
-                expanded: expanded,
-              ),
-            ),
-          ] else if (site != null)
-            LayoutId(
-              id: _HeadPart.tools,
-              child: LiveMore(page: site, folded: folded),
-            ),
-          LayoutId(
-            id: _HeadPart.ends,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
-              children: trailing,
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
     // The page's title keeps its version whole, as its bar names it once
@@ -876,9 +906,12 @@ class _ChatSites {
 class PageSitesLine extends StatelessWidget {
   const PageSitesLine({super.key});
 
+  /// How wide it stands, with the room before it.
+  static const width = 7.0;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 6),
+    padding: const EdgeInsets.only(left: width - 1),
     child: SizedBox(
       width: 1,
       height: 18,
@@ -897,12 +930,81 @@ class HeadFolds {
 /// The parts of the panel's head, as [_HeadLayout] places them.
 enum _HeadPart { back, title, line, strip, changes, tools, ends }
 
+/// The room between the parts of the panel's head, and between its ends.
+const _headGap = 4.0;
+
+/// What a panel's head [width] wide folds of its [count] sites into ⋯,
+/// and the least its strip of them then takes, so that nothing in it is
+/// drawn cut (L361). With every other part at its least: its ← while
+/// sites are open, the page's title, [titled], at [titleLeast], the line
+/// between them, the page's changes cut to nothing while it [pageShows],
+/// its [tools] folded to ⋯ alone, and its [ends], each a small icon
+/// button. Its + goes into ⋯ first, while the page is on screen, ⋯ taking
+/// it already beside a site; then the tabs go under "N more", down to "N
+/// more" alone, or one tab's icon while it's the only site; then the sites
+/// into ⋯ too, one row each, and the strip stands empty.
+({bool adds, bool sites, double least}) _stripFoldsIn(
+  double width, {
+  required int count,
+  required bool titled,
+  required bool pageShows,
+  required bool tools,
+  required double titleLeast,
+  required int ends,
+}) {
+  final opened = count > 0;
+  final button = IconButtonGhost.sideOf(small: true);
+  var room = width;
+  for (final (stands, least) in [
+    (opened, IconButtonGhost.sideOf(small: false)),
+    (titled, titleLeast),
+    (titled && opened, PageSitesLine.width),
+    (pageShows, 0.0),
+    (tools, button),
+    (true, ends * button + math.max(0, ends - 1) * _headGap),
+  ]) {
+    if (stands) room -= least + _headGap;
+  }
+  const icon = _Sites.iconWidth + _Sites.tabGap;
+  final tabs = !opened ? 0.0 : icon + (count > 1 ? _Sites.moreWidth : 0);
+  final whole = tabs + (pageShows ? _Sites.addWidth : 0);
+  final least = !opened ? 0.0 : (count > 1 ? _Sites.moreWidth : icon);
+  final fits = room + precisionErrorTolerance;
+  if (fits >= whole) return (adds: false, sites: false, least: whole);
+  if (fits >= least) {
+    return (adds: pageShows, sites: false, least: fits >= tabs ? tabs : least);
+  }
+  return (adds: pageShows, sites: opened, least: 0);
+}
+
+/// The rows of [sites] in a menu, "N more" or a ⋯ a narrow head folded
+/// them into (L361), each showing its site, given what closes the menu.
+List<Widget> siteRowsOf(
+  WidgetRef ref,
+  List<LivePage> sites, {
+  required VoidCallback close,
+}) => [
+  for (final page in sites)
+    LivePageRow(
+      key: ValueKey(page.id),
+      page: page,
+      // As its tab would, beside the page of Ruddr's too.
+      onTap: () {
+        close();
+        showSite(ref, page);
+      },
+      onClose: () => ref.read(livePagesProvider.notifier).close(page.id),
+    ),
+];
+
 /// Lays the panel's head out as a row [gap] apart: the site's ←, the
 /// page's title and the line at its start, the page's changes, its tools
 /// and the ends at its end, whole; the sites in the room between. The
-/// title keeps its size while the sites have their least, [stripLeast]:
-/// past that the changes are cut, then the title, to its least; past
-/// that, the tools' words fold to their icons.
+/// tools take what the title's least and the sites' least, [stripLeast],
+/// leave them, their words folding to their icons, then into ⋯, never
+/// past ⋯ alone. The title keeps its size while the sites have their
+/// least: past that the changes are cut, then the title, to its least.
+/// What the sites' least can't hold folds into ⋯ ([_stripFoldsIn]).
 class _HeadLayout extends MultiChildLayoutDelegate {
   _HeadLayout({
     required this.gap,
@@ -931,19 +1033,21 @@ class _HeadLayout extends MultiChildLayoutDelegate {
     for (final part in [back, line, ends]) {
       if (part != null) room -= part.width + gap;
     }
-    // The tools take what the title's least and the gaps between leave
-    // them: past that, Note's and Seen's words fold to their icons, as
-    // Threads stands docked, so that the page's version and the ends stay
-    // whole (page-bar/p1 A).
+    // The tools take what the title's least, the sites' least and the gaps
+    // between leave them: past that, Note's and Seen's words fold to their
+    // icons, as Threads stands docked, then into ⋯, so that the page's
+    // version, the sites' least and the ends stay whole (page-bar/p1 A;
+    // L361); never less than ⋯ alone.
     final tools = hasChild(_HeadPart.tools)
         ? layoutChild(
             _HeadPart.tools,
             loose.copyWith(
               maxWidth: math.max(
-                0,
+                IconButtonGhost.sideOf(small: true),
                 room -
                     gap -
                     (hasChild(_HeadPart.title) ? titleLeast + gap : 0) -
+                    stripLeast -
                     (hasChild(_HeadPart.changes) ? gap : 0),
               ),
             ),
@@ -963,9 +1067,14 @@ class _HeadLayout extends MultiChildLayoutDelegate {
       return size;
     }
 
+    // The changes take their room after the title, nothing of theirs the
+    // title's: none of the head's end past its edge (L361).
     final title = cut(
       _HeadPart.title,
-      math.max(titleLeast, room - gap - stripLeast),
+      math.max(
+        titleLeast,
+        room - gap - (hasChild(_HeadPart.changes) ? gap : 0) - stripLeast,
+      ),
     );
     final changes = cut(_HeadPart.changes, room - gap - stripLeast);
     final strip = layoutChild(
@@ -1038,6 +1147,7 @@ class LiveMore extends ConsumerWidget {
     required this.page,
     this.appBar = false,
     this.folded,
+    this.sites = const [],
   }) : openOn = null,
        onShow = null;
 
@@ -1053,12 +1163,16 @@ class LiveMore extends ConsumerWidget {
     required Object this.openOn,
     required VoidCallback this.onShow,
   }) : appBar = false,
-       folded = null;
+       folded = null,
+       sites = const [];
 
   final LivePage page;
 
   /// What the head folded into it, as its sites last laid out.
   final HeadFolds? folded;
+
+  /// The sites a narrow head folded into it, one row each (L361).
+  final List<LivePage> sites;
 
   /// Whether it is in the phone's app bar, at the bar's buttons' size.
   final bool appBar;
@@ -1085,6 +1199,7 @@ class LiveMore extends ConsumerWidget {
               close: close,
               reloads: folded?.reloads ?? false,
               adds: folded?.adds ?? false,
+              sites: sites,
             ),
           )
         : Popover(
@@ -1113,6 +1228,7 @@ class _MoreMenu extends ConsumerWidget {
     this.onShow,
     this.reloads = false,
     this.adds = false,
+    this.sites = const [],
   });
 
   final int id;
@@ -1123,6 +1239,10 @@ class _MoreMenu extends ConsumerWidget {
   /// panel's head.
   final bool reloads;
   final bool adds;
+
+  /// The sites folded into it from a narrow panel's head, under New page,
+  /// one row each (L361).
+  final List<LivePage> sites;
 
   /// Shows the page before Address… opens its field, from its row; null in
   /// its head, where it shows.
@@ -1187,6 +1307,10 @@ class _MoreMenu extends ConsumerWidget {
               () => ref.read(liveNewPageProvider.notifier).open(page.chat),
             ),
           ),
+        if (sites.isNotEmpty) ...[
+          ...siteRowsOf(ref, sites, close: close),
+          const MenuDivider(),
+        ],
         MenuItem(
           glyph: Glyphs.right,
           label: 'Forward',
@@ -1338,6 +1462,7 @@ class _Sites extends ConsumerStatefulWidget {
     required this.chat,
     required this.asking,
     required this.pageShows,
+    required this.foldsAdd,
     required this.onReload,
     required this.folded,
   });
@@ -1355,6 +1480,9 @@ class _Sites extends ConsumerStatefulWidget {
 
   /// Whether the page of Ruddr's shows beside them.
   final bool pageShows;
+
+  /// Whether a narrow head folded + into the page's ⋯ (L361).
+  final bool foldsAdd;
 
   /// Reloads the site on screen; null for no Reload, with none.
   final VoidCallback? onReload;
@@ -1482,7 +1610,8 @@ class _SitesState extends ConsumerState<_Sites>
   /// [_Sites.tabGap] wider than the tab.
   _StripPlan _plan(double room, int count, {required bool asking}) {
     final reload = widget.onReload == null ? 0.0 : _Sites.reloadWidth;
-    const add = _Sites.addWidth;
+    // + folded into the page's ⋯ takes no room here (L361).
+    final add = widget.foldsAdd ? 0.0 : _Sites.addWidth;
     const icon = _Sites.iconWidth + _Sites.tabGap;
     List<double> each(double width) => List.filled(count, width);
     if (asking) {
@@ -1529,7 +1658,7 @@ class _SitesState extends ConsumerState<_Sites>
         ],
         shown: count,
         field: 0,
-        adds: true,
+        adds: !widget.foldsAdd,
         reloads: true,
       );
     }
@@ -1538,13 +1667,13 @@ class _SitesState extends ConsumerState<_Sites>
         tabs: each(icon),
         shown: count,
         field: 0,
-        adds: true,
+        adds: !widget.foldsAdd,
         reloads: true,
       );
     }
-    // With the page on screen, no ⋯ stands to take +, which stays: the
-    // tabs go under "N more" first.
-    final keepsAdd = widget.pageShows;
+    // With the page on screen, + stays, the tabs going under "N more"
+    // first, until the head folds it into the page's ⋯ (L361).
+    final keepsAdd = widget.pageShows && !widget.foldsAdd;
     if (count * icon + (keepsAdd ? add : 0) <= room) {
       return (
         tabs: each(icon),
@@ -1554,9 +1683,11 @@ class _SitesState extends ConsumerState<_Sites>
         reloads: false,
       );
     }
+    // Down to "N more" alone; one site keeps its icon, which the head
+    // folds into ⋯ before it's cut.
     final shown = ((room - _Sites.moreWidth - (keepsAdd ? add : 0)) / icon)
         .floor()
-        .clamp(math.min(1, count), count)
+        .clamp(count == 1 ? 1 : 0, count)
         .toInt();
     return (
       tabs: each(icon),
@@ -2020,23 +2151,12 @@ class _OpenPagesList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final pages = ref.watch(livePagesProvider);
-    final live = ref.read(livePagesProvider.notifier);
     final listed = [...ids.map(pages.byId).nonNulls];
     final pinned = pages.pinned;
     return MenuPanel(
       width: 330,
       children: [
-        for (final page in listed)
-          LivePageRow(
-            key: ValueKey(page.id),
-            page: page,
-            // As its tab would, beside the page of Ruddr's too.
-            onTap: () {
-              close();
-              showSite(ref, page);
-            },
-            onClose: () => live.close(page.id),
-          ),
+        ...siteRowsOf(ref, listed, close: close),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.search,

@@ -37,6 +37,24 @@ li { position: absolute; overflow: hidden; }
 </ol></body></html>
 ''';
 
+/// A page far taller than its window, with two rules of a design page's,
+/// the same size, one 200 px under the other.
+const twoRulesApart = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Two rules apart</title>
+<style>
+body { margin: 0; height: 3000px; font: 13px/1.45 sans-serif; }
+ol { margin: 0; padding: 0; list-style: none; }
+li { position: absolute; left: 24.3px; width: 300.2px; height: 60.85px; overflow: hidden; }
+#first { top: 40.45px; }
+#next { top: 240.45px; }
+</style></head>
+<body><ol>
+<li id="first">A decision opens from its chat's card.</li>
+<li id="next">A settled decision shrinks to its question and Settled, staying a card.</li>
+</ol></body></html>
+''';
+
 /// The least time the page's timers tell apart.
 const moment = Duration(milliseconds: 1);
 
@@ -475,6 +493,56 @@ void main() {
           expect(after.ends, isEmpty);
         });
       });
+    },
+  );
+
+  group(
+    "Given a page with Note on at the app's zoom, far taller than its window, the pointer resting over its first rule, outlined,",
+    () {
+      late Chromium chromium;
+      late ChromiumPage page;
+
+      setUpAll(
+        () async => chromium = await Chromium.start(pixelRatio: Shell.zoom),
+      );
+
+      tearDownAll(() => chromium.close());
+
+      setUp(() async {
+        page = await chromium.show(twoRulesApart, holdTimers: true);
+        await page.evaluate('__ruddr.noting(true)');
+        await restPointer(
+          page,
+          (await page.rectOf('#first')).center,
+          hoverRest,
+        );
+      });
+
+      tearDown(() => page.close());
+
+      group(
+        'when the page scrolls 200 px down under the still pointer, its next rule coming under it, and the pointer rests there,',
+        () {
+          late Rect first;
+          late Rect next;
+          late Outline after;
+
+          setUp(() async {
+            await page.evaluate('scrollBy(0, 200), true');
+            await page.nextFrame();
+            await page.elapse(hoverRest);
+            await page.nextFrame();
+            await outlineSettles(page);
+            first = await page.rectOf('#first');
+            next = await page.rectOf('#next');
+            after = await outlineOf(page);
+          });
+
+          test('then the outline stands around the next rule.', () {
+            expect(after.rect, standsAround(next, clearOf: first));
+          });
+        },
+      );
     },
   );
 

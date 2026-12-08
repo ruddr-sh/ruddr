@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/material.dart' show Text, Tooltip;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +11,9 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show PageBar, PageHeadButtons, PageHeadTitle;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
-import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveHead;
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart'
+    show LiveHead, LivePageRow;
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/popover.dart'
     show MenuItem, MenuPanel;
 
@@ -25,8 +29,16 @@ import '../support/reviews.dart' show openReviewExpanded, startWithReview;
 import '../support/state_strip.dart' show restMouseOn;
 import 'icon_tips_test.dart' show keyBeside;
 import 'head_beside_page_test.dart'
-    show clickPageTitle, headButton, openBeside, pageClose, pageTitle;
-import 'new_page_test.dart' show drift;
+    show
+        clickPageTitle,
+        headButton,
+        openBeside,
+        pageClose,
+        pageTitle,
+        siteOnScreen,
+        siteTab,
+        widgetTests;
+import 'new_page_test.dart' show drift, testing;
 import 'page_holder_test.dart' show barWords;
 import 'page_title_test.dart' show markdownBackend, openOnPhone, phoneBarWords;
 
@@ -104,6 +116,59 @@ List<String> menuItems(WidgetTester tester) => [
 /// The item of the head's ⋯ menu saying [label].
 Finder inMenu(String label) =>
     find.descendant(of: find.byType(MenuPanel), matching: find.text(label));
+
+/// What the panel's head holds that a click can't reach whole, by what
+/// each says: the page's title, each site's tab of drift's, Flutter's
+/// testing page's and its widget testing introduction's, "N more" and each
+/// icon button, past the head's edges, under another, or where a click at
+/// its middle reaches something else. One inside another, as the title's
+/// ×, is the other's.
+List<String> cutInHead(WidgetTester tester) {
+  final head = tester.getRect(find.byType(LiveHead));
+  Iterable<({String name, Finder finder})> each(String name, Finder finder) => [
+    for (var at = 0; at < finder.evaluate().length; at++)
+      (name: name, finder: finder.at(at)),
+  ];
+  final standing = [
+    ...each('title', pageTitle),
+    ...each('drift', siteTab('drift')),
+    ...each('testing', siteTab('Testing Flutter apps')),
+    ...each('widgets', siteTab('An introduction to widget testing')),
+    ...each('N more', inLiveHead(find.textContaining(RegExp(r'^\d+ more$')))),
+    for (final button in tester.widgetList<IconButtonGhost>(
+      inLiveHead(find.byType(IconButtonGhost)),
+    ))
+      ...each(button.label, inLiveHead(find.byWidget(button))),
+  ];
+  final rects = [for (final part in standing) tester.getRect(part.finder)];
+  bool holds(Rect outer, Rect inner) =>
+      outer != inner &&
+      outer.inflate(0.01).contains(inner.topLeft) &&
+      outer.inflate(0.01).contains(inner.bottomRight);
+  return [
+    for (var at = 0; at < standing.length; at++)
+      if (!rects.any((other) => holds(other, rects[at])))
+        if (!holds(head.inflate(0.02), rects[at]) ||
+            standing[at].finder.hitTestable().evaluate().isEmpty ||
+            [
+              for (var other = 0; other < standing.length; other++)
+                if (other != at && !holds(rects[at], rects[other]))
+                  rects[at].intersect(rects[other]),
+            ].any((both) => both.width > 0.01 && both.height > 0.01))
+          standing[at].name,
+  ];
+}
+
+/// The sites the open ⋯ lists, one row each, by their addresses, in order.
+List<Uri> siteRowsInMenu(WidgetTester tester) => [
+  for (final row in tester.widgetList<LivePageRow>(
+    find.descendant(
+      of: find.byType(MenuPanel),
+      matching: find.byType(LivePageRow),
+    ),
+  ))
+    row.page.url,
+];
 
 /// The notes' switch, by its tip, whichever way your notes go.
 final notesSwitch = find.byWidgetPredicate(
@@ -276,7 +341,7 @@ void main() {
 
       testWidgets(
         'when it opens docked in the panel and ⋯ is clicked, '
-        "then the tools are Threads as its icon, then ⋯ inside the head, which holds Seen, the notes' switch and Note.",
+        "then the tools are ⋯ alone inside the head, which holds Seen, the notes' switch, Threads and Note, + keeping its room (L361).",
         (tester) async {
           await openAtLeast(tester, backend, web, update: true);
 
@@ -291,9 +356,9 @@ void main() {
               menu: menuItems(tester).join(' / '),
             ),
             (
-              tools: 'Threads / More',
+              tools: 'More',
               inside: true,
-              menu: 'Seen / Notes go together / Note',
+              menu: 'Seen / Notes go together / Threads / Note',
             ),
           );
         },
@@ -428,7 +493,7 @@ void main() {
   testWidgets(
     'Given the decisions page at v2, changed since the v1 you saw, no notes of yours waiting to go, docked in Design pages with drift open beside it, its panel 40 points wider than its least, in a desktop window with another build installed, '
     "when the page's title is clicked, "
-    'then the tools are Threads as its icon, then ⋯.',
+    "then the tools are ⋯ alone, drift's tab and + keeping their room (L361).",
     (tester) async {
       await startWithPage(
         tester,
@@ -447,7 +512,7 @@ void main() {
 
       await clickPageTitle(tester);
 
-      expect(toolsShown(tester).join(' / '), 'Threads / More');
+      expect(toolsShown(tester).join(' / '), 'More');
     },
   );
 
@@ -499,7 +564,7 @@ void main() {
   testWidgets(
     'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel 10 points wider than its least, '
     'when it opens docked in the panel, '
-    "then the tools are Seen, the notes' switch, Threads and Note, as their icons with their tips, and no ⋯.",
+    "then the tools are the notes' switch and Threads, as their icons with their tips, then ⋯, + keeping its room (L361).",
     (tester) async {
       await startWithPage(
         tester,
@@ -515,12 +580,7 @@ void main() {
 
       await openPageIn(tester);
 
-      expect(toolsShown(tester), [
-        'Seen',
-        'Notes go at once',
-        'Threads',
-        'Note',
-      ]);
+      expect(toolsShown(tester), ['Notes go at once', 'Threads', 'More']);
     },
   );
 
@@ -681,6 +741,227 @@ void main() {
           expect(find.text('In Design pages'), findsOneWidget);
         },
       );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page in Design pages, no site open, its panel at its least, '
+    'when it opens docked in the panel, '
+    'then + stands whole where a click reaches it, nothing in the head cut (L361).',
+    (tester) async {
+      await startWithPage(
+        tester,
+        PagesPage.backend(),
+        siteWeb(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+
+      await openPageIn(tester);
+
+      expect(
+        [
+          for (final _ in headButton('New page').hitTestable().evaluate()) '+',
+          ...cutInHead(tester),
+        ],
+        ['+'],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages with drift open from its links, its panel at its least, '
+    "when the page's title is clicked, "
+    'then + stands whole where a click reaches it, nothing in the head cut (L361).',
+    (tester) async {
+      await openBeside(
+        tester,
+        [drift],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+
+      await clickPageTitle(tester);
+
+      expect(
+        [
+          for (final _ in headButton('New page').hitTestable().evaluate()) '+',
+          ...cutInHead(tester),
+        ],
+        ['+'],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages with drift, Flutter's testing page and its widget testing introduction open from its links, its panel at its least, "
+    "when the page's title is clicked, "
+    'then nothing in the head is cut (L361).',
+    (tester) async {
+      await openBeside(
+        tester,
+        [drift, testing, widgetTests],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+
+      await clickPageTitle(tester);
+
+      expect(cutInHead(tester), isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages with drift, Flutter's testing page and its widget testing introduction open from its links, its panel at its least, "
+    "when the page's title is clicked and then ⋯, "
+    'then ⋯ holds New page first, then a row for each site, in their order (L361).',
+    (tester) async {
+      await openBeside(
+        tester,
+        [drift, testing, widgetTests],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+      );
+
+      await clickPageTitle(tester);
+      await tester.tap(headButton('More'));
+      await letPageSettle(tester);
+
+      expect(
+        [menuItems(tester).first, ...siteRowsInMenu(tester)],
+        ['New page', drift, testing, widgetTests],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages with drift open from its links, its panel at its least, in a desktop window with another build installed, '
+    "when the page's title is clicked, "
+    'then nothing in the head is cut (L361).',
+    (tester) async {
+      await openBeside(
+        tester,
+        [drift],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      await clickPageTitle(tester);
+
+      expect(cutInHead(tester), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages with drift open from its links, its panel at its least, in a desktop window with another build installed, '
+    "when the page's title is clicked, "
+    "then the title's part stands where a click reaches it, v1 whole in it, its words cut to their least (page-bar/p1 A; L361).",
+    (tester) async {
+      await openBeside(
+        tester,
+        [drift],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      await clickPageTitle(tester);
+
+      final version = find.descendant(of: pageTitle, matching: find.text('v1'));
+      expect(
+        (
+          reached: pageTitle.hitTestable().evaluate().length,
+          inside:
+              tester.getRect(version).right <= tester.getRect(pageTitle).right,
+          cut: tester.renderObject<RenderParagraph>(version).didExceedMaxLines,
+        ),
+        (reached: 1, inside: true, cut: false),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages with drift open from its links, its panel at its least, in a desktop window with another build installed, '
+    "when the page's title is clicked, then ⋯, then drift's row in it, "
+    'then drift is on screen (L361).',
+    (tester) async {
+      await openBeside(
+        tester,
+        [drift],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      await clickPageTitle(tester);
+      await tester.tap(headButton('More'));
+      await letPageSettle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MenuPanel),
+          matching: find.byType(LivePageRow),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(siteOnScreen(tester), drift);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages, its panel at its least, in a desktop window with another build installed, '
+    "when drift opens from the page's links, "
+    'then nothing in the head is cut (L361).',
+    (tester) async {
+      await openBeside(
+        tester,
+        const [],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      await openLink(tester, drift);
+
+      expect(cutInHead(tester), isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given drift open from the decisions page's links beside Design pages and on screen, its panel at its least, in a desktop window with another build installed, "
+    'when ⋯ is clicked, '
+    "then it holds drift's row (L361).",
+    (tester) async {
+      await openBeside(
+        tester,
+        [drift],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      await tester.tap(headButton('More'));
+      await letPageSettle(tester);
+
+      expect(siteRowsInMenu(tester), [drift]);
     },
   );
 }

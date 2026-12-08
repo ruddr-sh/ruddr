@@ -400,6 +400,7 @@ class _PageButtons extends ConsumerWidget {
     required this.noting,
     required this.onNoting,
     this.post,
+    this.headFolds,
   });
 
   final AgentPage? page;
@@ -413,6 +414,9 @@ class _PageButtons extends ConsumerWidget {
   final bool noting;
   final VoidCallback? onNoting;
   final Widget? post;
+
+  /// What its head folded into ⋯ ([PageHeadButtons.headFolds]).
+  final List<Widget> Function(VoidCallback close)? headFolds;
 
   /// Where each tool folds into ⋯, the first to fold first.
   static const _noteFolds = 1;
@@ -430,8 +434,10 @@ class _PageButtons extends ConsumerWidget {
     // Send notes stands while notes wait to go together (S81).
     final sends =
         page != null && page.notes == PageNotes.together && toSend > 0;
+    final headFolds = this.headFolds;
     return FoldingRow(
       folds: folds,
+      moreStands: headFolds != null,
       children: [
         if (canSee)
           Folds(
@@ -510,6 +516,10 @@ class _PageButtons extends ConsumerWidget {
               final folded = folds.folded;
               return MenuPanel(
                 children: [
+                  if (headFolds != null) ...[
+                    ...headFolds(close),
+                    if (folded.isNotEmpty) const MenuDivider(),
+                  ],
                   if (canSee && folded.contains(_seenFolds))
                     MenuItem(
                       glyph: Glyphs.check,
@@ -880,18 +890,25 @@ class PageHeadChanges extends ConsumerWidget {
 /// What the page of Ruddr's on screen brings to the panel's head's end
 /// (live.md, *Round 2: the head beside the page*; page 50's rule 25), its
 /// bar's tools ([_PageButtons]): Seen, the notes' switch, Send notes while
-/// any wait, Threads and Note.
+/// any wait, Threads and Note; and in its ⋯, what the head folded into it
+/// ([headFolds]).
 class PageHeadButtons extends ConsumerWidget {
   const PageHeadButtons({
     super.key,
     required this.page,
     required this.owner,
     required this.expanded,
+    this.headFolds,
   });
 
   final PageId page;
   final Object? owner;
   final bool expanded;
+
+  /// The items of what a narrow head folded into its ⋯, its + and its
+  /// sites (L361), first in it, given what closes it; null while it folded
+  /// none, ⋯ then standing only for what its tools fold.
+  final List<Widget> Function(VoidCallback close)? headFolds;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -932,6 +949,7 @@ class PageHeadButtons extends ConsumerWidget {
                   life.setNoting(!life.noting),
                   'while turning Note',
                 ),
+          headFolds: headFolds,
         );
       },
     );

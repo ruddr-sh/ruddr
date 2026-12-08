@@ -164,6 +164,12 @@ class DecisionFoot extends HookConsumerWidget {
         DecisionKind.one || DecisionKind.several
             when repliedTo(decision, view) == 'answer' =>
           'Answer $agent, or pick again',
+        // Your answer that waits for Send notes, its picks standing until
+        // you pick again (L218), which the line under the field says
+        // waits; a check's Done that waits takes only a note.
+        DecisionKind.one || DecisionKind.several
+            when decision.answerWaits && !field.repicked =>
+          'Add a note to your answer, or pick again',
         DecisionKind.one || DecisionKind.several when field.picked.isNotEmpty =>
           'Add a note to your answer, or send it as it is',
         DecisionKind.one => 'Write a note, or pick an option to answer',

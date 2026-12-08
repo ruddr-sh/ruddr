@@ -433,6 +433,20 @@ void main() {
         expect(p9Of(backend).answerWaits, isTrue);
         expect(footButton('Done'), findsNothing);
       });
+
+      testWidgets(
+        'when P9 opens in the panel, its Done is clicked and it opens again, '
+        "then its field's hint asks for a note alone, as the Done waits with the notes (L361).",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+
+          await clickFoot(tester, 'Done');
+          await openP9(tester);
+
+          expect(inFoot(find.text('Write a note')), findsOneWidget);
+        },
+      );
     },
   );
 
@@ -531,6 +545,30 @@ void main() {
 
           expect(p9Options(tester), [pickedAs(true), pickedAs(false)]);
           expect(inThread(find.text('answered A')), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when P9 is answered with A and opened again, '
+        "then its field's hint asks for a note to your answer, or another pick, not for a pick to answer (L361).",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+
+          await openP9(tester);
+
+          expect(
+            (
+              waiting: inFoot(
+                find.text('Add a note to your answer, or pick again'),
+              ).evaluate().length,
+              unanswered: inFoot(
+                find.text('Write a note, or pick an option to answer'),
+              ).evaluate().length,
+            ),
+            (waiting: 1, unanswered: 0),
+          );
         },
       );
 

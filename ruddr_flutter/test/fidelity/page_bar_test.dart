@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 
-import '../shell/head_beside_page_test.dart' show headButton;
+import '../shell/head_beside_page_test.dart'
+    show clickPageTitle, headButton, openBeside, widgetTests;
+import '../shell/new_page_test.dart' show drift, testing;
 import '../shell/page_title_test.dart' show markdownBackend;
 import '../support/app.dart' show FakeFrame, FakeInstall, runningBuild;
 import '../support/captures.dart';
@@ -18,6 +20,33 @@ import '../support/system.dart';
 // panel at its least, its version whole, Threads as its icon and ⋯ holding
 // Seen, the notes' switch and Note (live.md, the narrow panel), ⋯ shut and
 // open.
+
+/// Opens the decisions page docked in Design pages, its panel at its least,
+/// in [brightness], with [sites] open from its links, with another build
+/// installed while [reopen], then shows the page and opens its head's ⋯,
+/// which holds what the head folded (L361).
+Future<void> showFoldedSites(
+  WidgetTester tester,
+  Brightness brightness, {
+  required List<Uri> sites,
+  required bool reopen,
+}) async {
+  setSystemBrightness(tester, brightness);
+  await openBeside(
+    tester,
+    sites,
+    expanded: false,
+    frame: FakeFrame(
+      sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+    ),
+    overrides: reopen
+        ? runningBuild('b1', install: FakeInstall(build: 'b2'))
+        : const [],
+  );
+  await clickPageTitle(tester);
+  await tester.tap(headButton('More'));
+  await letPageSettle(tester);
+}
 
 /// Opens the Markdown page at [file], headed [heading], given the window,
 /// in a desktop window as big as the design pages draw it, in
@@ -126,6 +155,82 @@ void main() {
 
       expect(
         await captureWindow(tester, 'a229/least-more.1280.light'),
+        desktopDrawing,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages with drift, Flutter's testing page and its widget testing introduction open from its links, its panel at its least, the page on screen, its head's ⋯ open, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the design pages' drawings.",
+    (tester) async {
+      await showFoldedSites(
+        tester,
+        Brightness.light,
+        sites: [drift, testing, widgetTests],
+        reopen: false,
+      );
+
+      expect(
+        await captureWindow(tester, 'l361/least-three-sites.1280.light'),
+        desktopDrawing,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages with drift, Flutter's testing page and its widget testing introduction open from its links, its panel at its least, the page on screen, its head's ⋯ open, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the design pages' drawings.",
+    (tester) async {
+      await showFoldedSites(
+        tester,
+        Brightness.dark,
+        sites: [drift, testing, widgetTests],
+        reopen: false,
+      );
+
+      expect(
+        await captureWindow(tester, 'l361/least-three-sites.1280.dark'),
+        desktopDrawing,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages with drift open from its links, its panel at its least, in a desktop window with another build installed, the page on screen, its head's ⋯ open, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the size of the design pages' drawings.",
+    (tester) async {
+      await showFoldedSites(
+        tester,
+        Brightness.light,
+        sites: [drift],
+        reopen: true,
+      );
+
+      expect(
+        await captureWindow(tester, 'l361/least-reopen-site.1280.light'),
+        desktopDrawing,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages with drift open from its links, its panel at its least, in a desktop window with another build installed, the page on screen, its head's ⋯ open, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the size of the design pages' drawings.",
+    (tester) async {
+      await showFoldedSites(
+        tester,
+        Brightness.dark,
+        sites: [drift],
+        reopen: true,
+      );
+
+      expect(
+        await captureWindow(tester, 'l361/least-reopen-site.1280.dark'),
         desktopDrawing,
       );
     },

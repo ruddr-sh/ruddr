@@ -7,7 +7,13 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/chromium.dart';
 import 'page_hover_test.dart'
-    show liesBetween, onWholeDevicePixels, standsAround, threeRules;
+    show
+        closeToColour,
+        cssColour,
+        liesBetween,
+        onWholeDevicePixels,
+        standsAround,
+        threeRules;
 
 // The layer the app's script puts on an agent's page beside its margin
 // (design page 9; L47), in headless Chromium, which runs the script as
@@ -18,12 +24,15 @@ import 'page_hover_test.dart'
 
 /// The ring on what you have open, as the page has it now: how many the
 /// layer holds, whether it is the one [markRing] marked, where it is in CSS
-/// pixels, when each of its moves under way ends, in milliseconds from its
-/// start, and the page's device pixels a CSS pixel.
+/// pixels, its line's colour and width, when each of its moves under way
+/// ends, in milliseconds from its start, and the page's device pixels a CSS
+/// pixel.
 typedef Ring = ({
   int count,
   bool marked,
   Rect rect,
+  Color colour,
+  double lineWidth,
   List<double> ends,
   double pixelRatio,
 });
@@ -34,10 +43,13 @@ Future<Ring> ringOf(ChromiumPage page) async {
         const rings = Array.from(document.querySelector('ruddr-layer').shadowRoot.querySelectorAll('.ring'));
         const ring = rings[rings.length - 1];
         const r = ring.getBoundingClientRect();
+        const s = getComputedStyle(ring);
         return {
           count: rings.length,
           marked: ring === window.markedRing,
           rect: [r.left, r.top, r.right, r.bottom],
+          colour: s.borderTopColor,
+          lineWidth: parseFloat(s.borderTopWidth),
           ends: ring.getAnimations().filter((a) => a.playState === 'running')
             .map((a) => a.effect.getComputedTiming().endTime),
           pixelRatio: devicePixelRatio,
@@ -52,6 +64,8 @@ Future<Ring> ringOf(ChromiumPage page) async {
     count: read['count']! as int,
     marked: read['marked']! as bool,
     rect: Rect.fromLTRB(left, top, right, bottom),
+    colour: cssColour(read['colour']! as String),
+    lineWidth: (read['lineWidth']! as num).toDouble(),
     ends: [
       for (final end in read['ends']! as List<Object?>)
         (end! as num).toDouble(),
@@ -59,6 +73,20 @@ Future<Ring> ringOf(ChromiumPage page) async {
     pixelRatio: (read['pixelRatio']! as num).toDouble(),
   );
 }
+
+/// The accent the app gives the page's layer, as the layer draws it.
+Future<Color> layerAccent(ChromiumPage page) async => cssColour(
+  await page.evaluate('''(() => {
+        const layer = document.querySelector('ruddr-layer').shadowRoot;
+        const probe = document.createElement('i');
+        probe.style.color = 'var(--accent)';
+        layer.appendChild(probe);
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
+        return accent;
+      })()''')
+      as String,
+);
 
 /// Puts the app's layer on the page with the ring on the element at
 /// [selector], or none, a ring of the app's [moment] when given, and waits
@@ -235,6 +263,33 @@ void main() {
 
       expect(await ringShows(page), isFalse);
     });
+
+    group(
+      "when the app's moment 1 rings the first rule, as a pick takes the page to an option's state, and its fade in ends,",
+      () {
+        late Ring moment;
+        late Color accent;
+
+        setUp(() async {
+          await ringOn(page, '#first', moment: 1);
+          await ringSettles(page);
+          moment = await ringOf(page);
+          accent = await layerAccent(page);
+        });
+
+        test("then the ring's line is the layer's accent (asks/p1 n3).", () {
+          expect(moment.colour, closeToColour(accent));
+        });
+
+        test(
+          "then the ring's line is thicker than the ring on what you have open, still around the first rule (asks/p1 n3).",
+          () {
+            expect(moment.lineWidth, greaterThan(before.lineWidth));
+            expect(moment.rect, standsAround(first, clearOf: next));
+          },
+        );
+      },
+    );
 
     test(
       "when the app's moment 1 rings the first rule, as a pick takes the page to an option's state, "

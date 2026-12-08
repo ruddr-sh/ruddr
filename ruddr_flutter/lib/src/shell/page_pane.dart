@@ -46,6 +46,7 @@ import '../widgets/folding_row.dart';
 import '../widgets/middle_cut.dart' show EndCut;
 import '../widgets/popover.dart'
     show
+        MenuDivider,
         MenuItem,
         MenuPanel,
         Popover,

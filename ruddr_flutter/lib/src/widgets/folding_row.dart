@@ -17,32 +17,38 @@ class RowFolds {
 /// it, where they all fit; else each at its least, its words folded to
 /// leave its icon, as [WholeOrNone] and [WholeOrElse] fold them; else those
 /// that fold ([Folds.at]) go into its more ([Folds.more]), the first to
-/// fold first, until the rest fit beside the more, which stands only then.
-/// Past that, it's cut at its end. What folded isn't drawn, touched or
-/// read, and [folds] says which.
+/// fold first, until the rest fit beside the more, which stands only then,
+/// or while [moreStands], as when the more holds what its head folded into
+/// it too. Past that, it's cut at its end. What folded isn't drawn,
+/// touched or read, and [folds] says which.
 class FoldingRow extends MultiChildRenderObjectWidget {
   const FoldingRow({
     super.key,
     required this.folds,
     this.spacing = 8,
+    this.moreStands = false,
     required super.children,
   });
 
   final RowFolds folds;
   final double spacing;
 
+  /// Whether its more stands whatever folds into it from the row.
+  final bool moreStands;
+
   @override
   MultiChildRenderObjectElement createElement() => _FoldingRowElement(this);
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFoldingRow(folds, spacing);
+      _RenderFoldingRow(folds, spacing, moreStands);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderFoldingRow)
         ..folds = folds
-        ..spacing = spacing;
+        ..spacing = spacing
+        ..moreStands = moreStands;
 }
 
 /// A [FoldingRow]'s element: what folded, and its more while nothing
@@ -110,7 +116,7 @@ class _RenderFoldingRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _RowPlace>,
         RenderBoxContainerDefaultsMixin<RenderBox, _RowPlace> {
-  _RenderFoldingRow(this._folds, this._spacing);
+  _RenderFoldingRow(this._folds, this._spacing, this._moreStands);
 
   RowFolds _folds;
   set folds(RowFolds folds) {
@@ -123,6 +129,13 @@ class _RenderFoldingRow extends RenderBox
   set spacing(double spacing) {
     if (spacing == _spacing) return;
     _spacing = spacing;
+    markNeedsLayout();
+  }
+
+  bool _moreStands;
+  set moreStands(bool stands) {
+    if (stands == _moreStands) return;
+    _moreStands = stands;
     markNeedsLayout();
   }
 
@@ -171,8 +184,9 @@ class _RenderFoldingRow extends RenderBox
   }
 
   /// Whether [place] shows with [folded] in the more.
-  static bool _showsWith(_RowPlace place, Set<int> folded) =>
-      place.more ? folded.isNotEmpty : !folded.contains(place.at);
+  bool _showsWith(_RowPlace place, Set<int> folded) => place.more
+      ? _moreStands || folded.isNotEmpty
+      : !folded.contains(place.at);
 
   @override
   double computeMinIntrinsicWidth(double height) => _rowOf(
@@ -185,7 +199,7 @@ class _RenderFoldingRow extends RenderBox
   @override
   double computeMaxIntrinsicWidth(double height) => _rowOf(
     (child) => child.getMaxIntrinsicWidth(height),
-    (place) => !place.more,
+    (place) => _moreStands || !place.more,
   );
 
   @override
@@ -208,7 +222,7 @@ class _RenderFoldingRow extends RenderBox
     final room = constraints.maxWidth + precisionErrorTolerance;
     double most(RenderBox child) => child.getMaxIntrinsicWidth(height);
     double least(RenderBox child) => child.getMinIntrinsicWidth(height);
-    if (_rowOf(most, (place) => !place.more) <= room) {
+    if (_rowOf(most, (place) => _showsWith(place, const {})) <= room) {
       return (folded: const {}, whole: true);
     }
     final folding = [
