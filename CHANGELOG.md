@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.234.2
+<!-- at 84f9801e -->
+
+- fix: Lists the files Grok and Antigravity write in their chat's work, as Claude's and Codex's are, so their chat's review and Files hold the folders they wrote in, their chats from before too. <!-- 20261208083721-S387.md -->
+
 ## 0.234.1
 <!-- at d7265e56 -->
 
