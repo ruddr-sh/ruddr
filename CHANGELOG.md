@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.236.0
+<!-- at 67c6eae6 -->
+
+- feat: Lists Antigravity's commands in the box's / list, as its skills are, and removes the conversation agy opens to list them, so none is left in its history. <!-- 20261208090319-S389.md -->
+
 ## 0.235.0
 <!-- at 01c9dcc7 -->
 
