@@ -1,3 +1,5 @@
+import 'dart:ui' show BoxWidthStyle;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -707,6 +709,7 @@ class _NoteDialog extends HookConsumerWidget {
         child: TextField(
           controller: titled,
           focusNode: title,
+          selectionWidthStyle: BoxWidthStyle.tight,
           maxLines: 1,
           // Enter takes you to its text, as a note's title does.
           textInputAction: TextInputAction.next,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -1165,6 +1166,7 @@ class AddSubscription extends HookConsumerWidget {
           'Its name',
           TextField(
             controller: name,
+            selectionWidthStyle: BoxWidthStyle.tight,
             autofocus: true,
             maxLines: 1,
             cursorColor: palette.ink,
@@ -1186,6 +1188,7 @@ class AddSubscription extends HookConsumerWidget {
               glyph: Glyphs.key,
               TextField(
                 controller: token,
+                selectionWidthStyle: BoxWidthStyle.tight,
                 obscureText: true,
                 maxLines: 1,
                 onSubmitted: (_) => unawaited(add()),

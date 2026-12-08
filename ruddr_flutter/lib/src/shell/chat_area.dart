@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show BoxWidthStyle, lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -1583,6 +1583,7 @@ class _PathField extends HookWidget {
         child: Material(
           type: MaterialType.transparency,
           child: TextField(
+            selectionWidthStyle: BoxWidthStyle.tight,
             autofocus: true,
             onSubmitted: (path) {
               final folder = path.trim();

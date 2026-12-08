@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
@@ -2029,6 +2030,7 @@ class _TitleField extends StatelessWidget {
       child: TextField(
         controller: controller,
         focusNode: focus,
+        selectionWidthStyle: BoxWidthStyle.tight,
         maxLines: 1,
         onSubmitted: (_) => onSubmitted(),
         onTapOutside: (_) => focus.unfocus(),

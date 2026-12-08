@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -1709,6 +1710,11 @@ class MessageBox extends HookConsumerWidget {
                     : null,
                 cursorColor: palette.ink,
                 cursorWidth: 1.5,
+                // A selection paints the text it holds on each line, its
+                // line's end included, as a bubble's does, never on to the
+                // widest line or the box's edge: Flutter's own on the
+                // desktop paints a line out to the widest (L367).
+                selectionWidthStyle: BoxWidthStyle.tight,
                 cursorHeight: look.cursorHeight,
                 mouseCursor: cursor,
                 // Material's field starts from its own type, so the window's

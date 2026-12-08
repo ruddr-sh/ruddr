@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1353,6 +1354,7 @@ class NoteCard extends HookConsumerWidget {
       child: TextField(
         controller: controller,
         focusNode: focusNode,
+        selectionWidthStyle: BoxWidthStyle.tight,
         maxLines: null,
         // The title takes Enter as its way to the text, which wraps as it
         // does.

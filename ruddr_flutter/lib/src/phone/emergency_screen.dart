@@ -1,3 +1,5 @@
+import 'dart:ui' show BoxWidthStyle;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -428,6 +430,7 @@ class KeyboardKeys extends HookWidget {
             key: field,
             controller: controller,
             focusNode: focus,
+            selectionWidthStyle: BoxWidthStyle.tight,
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
             cursorColor: palette.ink,
             backgroundCursorColor: palette.ink3,

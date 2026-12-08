@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show BoxWidthStyle, lerpDouble;
 
 import 'package:flutter/foundation.dart'
     show listEquals, precisionErrorTolerance;
@@ -2351,6 +2351,7 @@ class LiveAddressField extends HookConsumerWidget {
                     child: TextField(
                       controller: address,
                       focusNode: typing,
+                      selectionWidthStyle: BoxWidthStyle.tight,
                       maxLines: 1,
                       keyboardType: TextInputType.url,
                       textInputAction: TextInputAction.go,
@@ -2454,6 +2455,7 @@ class NewPageField extends HookConsumerWidget {
                   child: TextField(
                     controller: typed,
                     focusNode: typing,
+                    selectionWidthStyle: BoxWidthStyle.tight,
                     groupId: newPageGroup,
                     maxLines: 1,
                     keyboardType: TextInputType.url,

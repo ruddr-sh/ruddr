@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -360,6 +361,7 @@ class FindField extends HookWidget {
       child: TextField(
         controller: controller,
         focusNode: focus,
+        selectionWidthStyle: BoxWidthStyle.tight,
         onChanged: onChanged,
         autofocus: sheet || autofocus,
         maxLines: 1,

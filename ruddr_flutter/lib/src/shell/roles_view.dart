@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -1419,6 +1420,7 @@ class _Instructions extends HookWidget {
         type: MaterialType.transparency,
         child: TextField(
           controller: field,
+          selectionWidthStyle: BoxWidthStyle.tight,
           maxLines: null,
           expands: true,
           textAlignVertical: TextAlignVertical.top,

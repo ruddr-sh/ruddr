@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1015,6 +1016,7 @@ class _PathField extends HookConsumerWidget {
                     child: TextField(
                       controller: field,
                       focusNode: focus,
+                      selectionWidthStyle: BoxWidthStyle.tight,
                       autofocus: true,
                       maxLines: 1,
                       onChanged: notifier.type,
@@ -1187,6 +1189,7 @@ class _NameField extends HookConsumerWidget {
         type: MaterialType.transparency,
         child: TextField(
           controller: field,
+          selectionWidthStyle: BoxWidthStyle.tight,
           maxLines: 1,
           onChanged: ref.read(newProjectProvider.notifier).rename,
           cursorColor: palette.ink,

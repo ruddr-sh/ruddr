@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -250,6 +251,7 @@ class _IssueField extends StatelessWidget {
           child: TextField(
             controller: controller,
             focusNode: focus,
+            selectionWidthStyle: BoxWidthStyle.tight,
             minLines: lines > 1 ? 4 : 1,
             maxLines: lines,
             keyboardType: lines > 1

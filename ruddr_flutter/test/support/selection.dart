@@ -1,5 +1,7 @@
+import 'dart:ui' show Color, Paint, Rect;
+
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderBox, RenderParagraph;
 import 'package:flutter/material.dart'
     show AdaptiveTextSelectionToolbar, RichText;
 import 'package:flutter_test/flutter_test.dart';
@@ -51,4 +53,18 @@ Future<void> rightClick(WidgetTester tester, Finder finder) async {
   );
   await mouse.up();
   await tester.pump();
+}
+
+/// The rectangles [box] paints in [selection], its selection's colour, as
+/// it paints them, in its own place.
+List<Rect> selectionPaintedBy(RenderBox box, Color selection) {
+  final canvas = TestRecordingCanvas();
+  box.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+  return [
+    for (final call in canvas.invocations)
+      if (call.invocation.memberName == #drawRect &&
+          (call.invocation.positionalArguments[1] as Paint).color.toARGB32() ==
+              selection.toARGB32())
+        call.invocation.positionalArguments[0] as Rect,
+  ];
 }

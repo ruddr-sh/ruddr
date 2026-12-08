@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -440,6 +441,7 @@ class AnyColourPanel extends HookWidget {
             type: MaterialType.transparency,
             child: TextField(
               controller: field,
+              selectionWidthStyle: BoxWidthStyle.tight,
               maxLines: 1,
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),

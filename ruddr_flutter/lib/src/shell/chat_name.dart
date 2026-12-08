@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -460,6 +461,7 @@ class NameField extends StatelessWidget {
             child: TextField(
               controller: field,
               focusNode: focus,
+              selectionWidthStyle: BoxWidthStyle.tight,
               autofocus: true,
               maxLines: 1,
               onSubmitted: (_) => onKeep(),
