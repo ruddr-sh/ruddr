@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.234.1
+<!-- at d7265e56 -->
+
+- fix: The wheel over a page's threads scrolls the page as the wheel over the page does, as far and on the same curve <!-- 20261208050756-L371.md -->
+
 ## 0.234.0
 <!-- at 0da2ac8a -->
 
