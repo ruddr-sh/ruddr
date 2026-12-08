@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.233.0
+<!-- at bd97cde4 -->
+
+- feat: On the desktop, a chat's doors are their icons at every width, named in their tips, each count a badge on its icon's corner as on the phone, so nothing moves as a count comes or goes <!-- 20261208021221-L369.md -->
+
 ## 0.232.4
 <!-- at 8fc3dae9 -->
 
