@@ -80,7 +80,9 @@ void main() {
         late wire.WorktreeDisk worktree;
 
         setUpAll(() async {
-          sled = onTheWire(await service.watch().first).projects.single;
+          sled = onTheWire(
+            await firstReadingOf(service.watch()),
+          ).projects.single;
           worktree = sled.worktrees.single;
         });
 
@@ -219,7 +221,9 @@ void main() {
         late wire.ProjectDisk sled;
 
         setUpAll(() async {
-          sled = onTheWire(await service.watch().first).projects.single;
+          sled = onTheWire(
+            await firstReadingOf(service.watch()),
+          ).projects.single;
         });
 
         test(
@@ -282,7 +286,9 @@ void main() {
         late wire.ProjectDisk sled;
 
         setUpAll(() async {
-          sled = onTheWire(await service.watch().first).projects.single;
+          sled = onTheWire(
+            await firstReadingOf(service.watch()),
+          ).projects.single;
         });
 
         test('then wt was last used on 2026-11-12, as its HEAD moved.', () {
@@ -323,7 +329,9 @@ void main() {
         late wire.ProjectDisk sled;
 
         setUpAll(() async {
-          sled = onTheWire(await service.watch().first).projects.single;
+          sled = onTheWire(
+            await firstReadingOf(service.watch()),
+          ).projects.single;
         });
 
         test(
@@ -442,7 +450,7 @@ void main() {
         late int? whole;
 
         setUpAll(() async {
-          reading = (await service.watch().first).disk!;
+          reading = (await firstReadingOf(service.watch())).disk!;
           whole = await Du().sizeOf(main);
         });
 
@@ -497,7 +505,7 @@ void main() {
         late int? whole;
 
         setUpAll(() async {
-          reading = (await service.watch().first).disk!;
+          reading = (await firstReadingOf(service.watch())).disk!;
           whole = await Du().sizeOf(main);
         });
 
@@ -541,7 +549,7 @@ void main() {
           );
           await File('$main/old.txt').delete();
           after = DateTime.now().toUtc();
-          final reading = (await service.watch().first).disk!;
+          final reading = (await firstReadingOf(service.watch())).disk!;
           usedAt = reading.projects.single.folderUsedAt;
         });
 

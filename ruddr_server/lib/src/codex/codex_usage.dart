@@ -49,7 +49,11 @@ abstract final class CodexUsage {
   /// server's `account/rateLimits/read`, `rateLimits.primary` and
   /// `secondary` with their `usedPercent`, `windowDurationMins` and
   /// `resetsAt` in epoch seconds, and `rateLimitResetCredits`'
-  /// `availableCount`. Null for an answer that holds neither.
+  /// `availableCount`, with when the first of them expires (S363;
+  /// machine.md, Codex's resets): the soonest `expiresAt`, in epoch
+  /// seconds, of its `credits` that are `available`; none for credits that
+  /// never expire, or for `credits` null, when the account gave only the
+  /// count. Null for an answer that holds neither windows nor resets.
   static UsageReading? ofAccount(Map<String, Object?> read, DateTime at) {
     final limits = read['rateLimits'];
     final windows = limits is! Map
@@ -70,12 +74,30 @@ abstract final class CodexUsage {
               resets: 'resetsAt',
             ),
           ];
-    final resets = switch (read['rateLimitResetCredits']) {
+    final credits = read['rateLimitResetCredits'];
+    final resets = switch (credits) {
       {'availableCount': final int count} => count,
       _ => null,
     };
     if (windows.isEmpty && resets == null) return null;
-    return UsageReading(at, windows, resetsLeft: resets);
+    final expiries = switch (credits) {
+      {'credits': final List each} => [
+        for (final credit in each)
+          if (credit case {'status': 'available', 'expiresAt': final num at})
+            ?UsageReading.epoch(at),
+      ],
+      _ => const <DateTime>[],
+    };
+    return UsageReading(
+      at,
+      windows,
+      resetsLeft: resets,
+      firstResetExpiresAt: expiries.isEmpty
+          ? null
+          : expiries.reduce((soonest, next) {
+              return next.isBefore(soonest) ? next : soonest;
+            }),
+    );
   }
 
   /// One of Codex's windows in [value], its fields named [used], [minutes]
@@ -344,8 +366,10 @@ final class CodexAccount extends AccountPart {
     DateTime Function() now,
   ) async {
     final at = now().toUtc();
+    // With its resets' details, for when the first expires (S363), which
+    // Codex looks up apart and its own background reads skip.
     final read = await talk.call('account/rateLimits/read', {
-      'excludeResetCreditDetails': true,
+      'excludeResetCreditDetails': false,
     });
     return CodexUsage.ofAccount(read, at);
   }

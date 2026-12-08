@@ -26,6 +26,7 @@ abstract class ProviderReading
     this.vendor,
     this.readAt,
     this.resetsLeft,
+    this.firstResetExpiresAt,
     this.subscriptions,
     this.state,
     this.failure,
@@ -36,6 +37,7 @@ abstract class ProviderReading
     _i36msw6e.AgentKind? vendor,
     DateTime? readAt,
     int? resetsLeft,
+    DateTime? firstResetExpiresAt,
     List<_iueqhv92.ProviderSubscription>? subscriptions,
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
@@ -53,6 +55,11 @@ abstract class ProviderReading
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
       resetsLeft: jsonSerialization['resetsLeft'] as int?,
+      firstResetExpiresAt: jsonSerialization['firstResetExpiresAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['firstResetExpiresAt'],
+            ),
       subscriptions: jsonSerialization['subscriptions'] == null
           ? null
           : _i9eg9cwp.Protocol()
@@ -79,6 +86,13 @@ abstract class ProviderReading
   /// How many resets Codex's account holds, as its last read said; null
   /// for Claude, or before Codex's account was read.
   int? resetsLeft;
+
+  /// When the first of Codex's resets expires, as its last read said
+  /// (S363; machine.md, Codex's resets): the soonest of those it holds.
+  /// Null when none expires, when its account gave only their count, for
+  /// Claude, before Codex's account was read, and from a server before
+  /// S363.
+  DateTime? firstResetExpiresAt;
 
   /// Its subscriptions (S203), Main's first: Claude's, each with its own
   /// windows; null for an agent that takes none, as Codex.
@@ -107,6 +121,7 @@ abstract class ProviderReading
     _i36msw6e.AgentKind? vendor,
     DateTime? readAt = const _is.$UndefinedDateTime(),
     int? resetsLeft,
+    DateTime? firstResetExpiresAt = const _is.$UndefinedDateTime(),
     List<_iueqhv92.ProviderSubscription>? subscriptions =
         const _is.$UndefinedList<_iueqhv92.ProviderSubscription>(),
     _ibsgd9lj.ProviderReadState? state,
@@ -120,6 +135,8 @@ abstract class ProviderReading
       if (vendor != null) 'vendor': vendor?.toJson(),
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (resetsLeft != null) 'resetsLeft': resetsLeft,
+      if (firstResetExpiresAt != null)
+        'firstResetExpiresAt': firstResetExpiresAt?.toJson(),
       if (subscriptions != null)
         'subscriptions': subscriptions?.toJson(valueToJson: (v) => v.toJson()),
       if (state != null) 'state': state?.toJson(),
@@ -135,6 +152,8 @@ abstract class ProviderReading
       if (vendor != null) 'vendor': vendor?.toJson(),
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (resetsLeft != null) 'resetsLeft': resetsLeft,
+      if (firstResetExpiresAt != null)
+        'firstResetExpiresAt': firstResetExpiresAt?.toJson(),
       if (subscriptions != null)
         'subscriptions': subscriptions?.toJson(
           valueToJson: (v) => v.toJsonForProtocol(),
@@ -158,6 +177,7 @@ class _ProviderReadingImpl extends ProviderReading {
     _i36msw6e.AgentKind? vendor,
     DateTime? readAt,
     int? resetsLeft,
+    DateTime? firstResetExpiresAt,
     List<_iueqhv92.ProviderSubscription>? subscriptions,
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
@@ -166,6 +186,7 @@ class _ProviderReadingImpl extends ProviderReading {
          vendor: vendor,
          readAt: readAt,
          resetsLeft: resetsLeft,
+         firstResetExpiresAt: firstResetExpiresAt,
          subscriptions: subscriptions,
          state: state,
          failure: failure,
@@ -180,6 +201,7 @@ class _ProviderReadingImpl extends ProviderReading {
     Object? vendor = _Undefined,
     DateTime? readAt = const _is.$UndefinedDateTime(),
     Object? resetsLeft = _Undefined,
+    DateTime? firstResetExpiresAt = const _is.$UndefinedDateTime(),
     List<_iueqhv92.ProviderSubscription>? subscriptions =
         const _is.$UndefinedList<_iueqhv92.ProviderSubscription>(),
     Object? state = _Undefined,
@@ -190,6 +212,9 @@ class _ProviderReadingImpl extends ProviderReading {
       vendor: vendor is _i36msw6e.AgentKind? ? vendor : this.vendor,
       readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
       resetsLeft: resetsLeft is int? ? resetsLeft : this.resetsLeft,
+      firstResetExpiresAt: firstResetExpiresAt is _is.UndefinedSentinel
+          ? this.firstResetExpiresAt
+          : firstResetExpiresAt,
       subscriptions: subscriptions is _is.UndefinedSentinel
           ? this.subscriptions?.map((e0) => e0.copyWith()).toList()
           : subscriptions,

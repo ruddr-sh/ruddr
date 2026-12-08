@@ -523,4 +523,113 @@ void main() {
       });
     },
   );
+
+  test(
+    'Given Codex\'s account/rateLimits/read answer (S363): its resets\' count, 2, and their credits, one available, expiring on 2027-01-05, with its id, title, words and when it was granted, and one redeemed that never expires, '
+    'when it is sanitized, '
+    'then each credit keeps its status alone, the first\'s expiry made up as a month after the first window\'s made-up reset, the second\'s null.',
+    () {
+      final sanitized = sanitizer.conversation(
+        [
+          jsonEncode({
+            'in': jsonEncode({
+              'id': 2,
+              'method': 'account/rateLimits/read',
+              'params': {'excludeResetCreditDetails': false},
+            }),
+          }),
+          jsonEncode({
+            'out': jsonEncode({
+              'id': 2,
+              'result': {
+                'rateLimitResetCredits': {
+                  'availableCount': 2,
+                  'credits': [
+                    {
+                      'id': 'credit-made-up-1',
+                      'status': 'available',
+                      'resetType': 'codexRateLimits',
+                      'expiresAt':
+                          DateTime.utc(2027, 1, 5).millisecondsSinceEpoch ~/
+                          1000,
+                      'grantedAt':
+                          DateTime.utc(2026, 12, 6).millisecondsSinceEpoch ~/
+                          1000,
+                      'title': 'A made-up reset',
+                      'description': 'Made up for the test.',
+                    },
+                    {
+                      'id': 'credit-made-up-2',
+                      'status': 'redeemed',
+                      'resetType': 'codexRateLimits',
+                      'expiresAt': null,
+                      'grantedAt':
+                          DateTime.utc(2026, 11, 6).millisecondsSinceEpoch ~/
+                          1000,
+                    },
+                  ],
+                },
+              },
+            }),
+          }),
+        ].join('\n'),
+        const {},
+      );
+
+      expect((answerTo(sanitized, 2) as Map)['rateLimitResetCredits'], {
+        'availableCount': 2,
+        'credits': [
+          {
+            'status': 'available',
+            'expiresAt': sanitizer.madeUpResetEpoch + 30 * 86400,
+          },
+          {'status': 'redeemed', 'expiresAt': null},
+        ],
+      });
+    },
+  );
+
+  test(
+    'Given Codex\'s account/rateLimits/read answer (S363) whose one credit\'s status is no word but an object holding the words "Made up for the test.", '
+    'when it is sanitized, '
+    'then that credit keeps no status, and none of its words.',
+    () {
+      final sanitized = sanitizer.conversation(
+        [
+          jsonEncode({
+            'in': jsonEncode({
+              'id': 2,
+              'method': 'account/rateLimits/read',
+              'params': {'excludeResetCreditDetails': false},
+            }),
+          }),
+          jsonEncode({
+            'out': jsonEncode({
+              'id': 2,
+              'result': {
+                'rateLimitResetCredits': {
+                  'availableCount': 1,
+                  'credits': [
+                    {
+                      'status': {'description': 'Made up for the test.'},
+                      'expiresAt': null,
+                    },
+                  ],
+                },
+              },
+            }),
+          }),
+        ].join('\n'),
+        const {},
+      );
+
+      expect(
+        ((answerTo(sanitized, 2) as Map)['rateLimitResetCredits']
+            as Map)['credits'],
+        [
+          {'expiresAt': null},
+        ],
+      );
+    },
+  );
 }

@@ -267,12 +267,13 @@ int? refusedStatus(Iterable<String> lines) {
 
 /// What a usage reading's conversation [lines], as `{"out": …}` lines,
 /// answered: each window of the account's, and the resets it holds, null
-/// when it says none.
-({List<Answered> windows, int? resetsLeft}) usageAnswered(
-  Iterable<String> lines,
-) {
+/// when it says none, with when the first of those it holds available
+/// expires (S363), null when none does.
+({List<Answered> windows, int? resetsLeft, DateTime? firstResetExpiresAt})
+usageAnswered(Iterable<String> lines) {
   final windows = <Answered>[];
   int? resetsLeft;
+  DateTime? firstResetExpiresAt;
   for (final said in _said(lines)) {
     switch (said) {
       // Claude's get_usage answer: its five hours, its week and each
@@ -333,6 +334,26 @@ int? refusedStatus(Iterable<String> lines) {
           'availableCount': final int count,
         }) {
           resetsLeft = count;
+        }
+        // Each credit it holds available, by when it expires.
+        if (result['rateLimitResetCredits'] case {
+          'credits': final List credits,
+        }) {
+          for (final credit in credits) {
+            if (credit case {
+              'status': 'available',
+              'expiresAt': final int at,
+            }) {
+              final expires = DateTime.fromMillisecondsSinceEpoch(
+                at * 1000,
+                isUtc: true,
+              );
+              if (firstResetExpiresAt == null ||
+                  expires.isBefore(firstResetExpiresAt)) {
+                firstResetExpiresAt = expires;
+              }
+            }
+          }
         }
       // Grok's `usage --json` (S318): its month, by the share of it used
       // and its reset, the month before that reset its length.
@@ -397,7 +418,11 @@ int? refusedStatus(Iterable<String> lines) {
         }
     }
   }
-  return (windows: windows, resetsLeft: resetsLeft);
+  return (
+    windows: windows,
+    resetsLeft: resetsLeft,
+    firstResetExpiresAt: firstResetExpiresAt,
+  );
 }
 
 /// The efforts a slug's suffix names, in their order, as a printed models

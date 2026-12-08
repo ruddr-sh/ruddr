@@ -5,7 +5,12 @@ import '../generated/protocol.dart';
 /// line's label or its account (ClaudeUsage), Codex's rollout or its
 /// account (CodexUsage). Each window has its length ([UsageWindow.minutes]).
 final class UsageReading {
-  const UsageReading(this.at, this.windows, {this.resetsLeft});
+  const UsageReading(
+    this.at,
+    this.windows, {
+    this.resetsLeft,
+    this.firstResetExpiresAt,
+  });
 
   final DateTime at;
   final List<UsageWindow> windows;
@@ -13,6 +18,11 @@ final class UsageReading {
   /// How many resets its account holds, as Codex's read says
   /// (AgentCan.resets); null for any other source.
   final int? resetsLeft;
+
+  /// When the first of its account's resets expires, as Codex's read says
+  /// (S363): the soonest of those it holds; null when none expires, when
+  /// its account gave only their count, or for any other source.
+  final DateTime? firstResetExpiresAt;
 
   /// The five hours' length, in minutes.
   static const fiveHours = 300;
@@ -43,13 +53,21 @@ final class UsageReading {
     ]);
   }
 
-  /// [seconds] since the epoch, as a time; null for no number.
-  static DateTime? epoch(Object? seconds) => seconds is num
-      ? DateTime.fromMillisecondsSinceEpoch(
-          (seconds * 1000).round(),
-          isUtc: true,
-        )
-      : null;
+  /// [seconds] since the epoch, as a time; null for no number, and for
+  /// one past what a time holds, 100,000,000 days either side of the
+  /// epoch, as a made-up expiry far off would be (S363).
+  static DateTime? epoch(Object? seconds) {
+    if (seconds is! num) return null;
+    final milliseconds = seconds * 1000;
+    if (!milliseconds.isFinite || milliseconds.abs() > _farthest) return null;
+    return DateTime.fromMillisecondsSinceEpoch(
+      milliseconds.round(),
+      isUtc: true,
+    );
+  }
+
+  /// The farthest a time goes from the epoch, in milliseconds.
+  static const _farthest = 8640000000000000;
 
   /// [value] as a time: a date's text, or seconds since the epoch.
   static DateTime? date(Object? value) => switch (value) {

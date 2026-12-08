@@ -102,14 +102,20 @@ Future<void> touchAll(String folder, DateTime at) async {
 /// [bytes] and what the folders and git's own files around them add.
 Matcher about(int bytes) => inInclusiveRange(bytes, bytes + 256 * kib);
 
-/// [event]'s reading as the app reads it off the wire: encoded as the
-/// server's stream sends it, then decoded by the app's client.
-wire.DiskReading onTheWire(DiskEvent event) =>
-    (wire.Protocol().decodeWithType(
-              Protocol().encodeWithTypeForProtocol(event),
-            )
-            as wire.DiskEvent)
-        .disk!;
+/// The first event [watch] sends with a reading, a walk's or the last
+/// one's: before the first walk's, a disk never measured tells only that a
+/// walk runs (S363).
+Future<DiskEvent> firstReadingOf(Stream<DiskEvent> watch) =>
+    watch.firstWhere((event) => event.disk != null);
+
+/// [event] as the app reads it off the wire: encoded as the server's
+/// stream sends it, then decoded by the app's client.
+wire.DiskEvent eventOnTheWire(DiskEvent event) =>
+    wire.Protocol().decodeWithType(Protocol().encodeWithTypeForProtocol(event))
+        as wire.DiskEvent;
+
+/// [event]'s reading as the app reads it off the wire ([eventOnTheWire]).
+wire.DiskReading onTheWire(DiskEvent event) => eventOnTheWire(event).disk!;
 
 /// A machine with C: and WSL's disk image as the loop reads them, in
 /// bytes; null for a figure it has none of.

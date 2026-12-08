@@ -81,7 +81,9 @@ typedef PartsMeasurer =
 /// file, follows no link, and stays on the folder's own disk. A walk runs
 /// every [every], on a [watch] whose last reading is older than [stale],
 /// and on [measure]; one at a time, a walk asked for while one runs being
-/// that one. The reading is kept with its time, until the server stops.
+/// that one. Each walk is told on [watch] as it starts and as it ends,
+/// whatever started it (S363). The reading is kept with its time, until
+/// the server stops.
 final class DiskService {
   DiskService({
     required this.projects,
@@ -204,22 +206,25 @@ final class DiskService {
 
   /// The last reading, first, then each new one; with a walk at once when
   /// there's none, or the last is older than [stale], as when Disk opens.
+  /// Each event says whether a walk runs (S363): the first, as it stands
+  /// then, sent while a walk runs even before any reading; then each
+  /// walk's start, with the last reading, and its end, with its own, or
+  /// the last when it failed.
   Stream<DiskEvent> watch() {
     StreamSubscription<DiskEvent>? changes;
     late final StreamController<DiskEvent> controller;
     controller = StreamController<DiskEvent>(
       onListen: () {
-        final reading = _reading;
-        if (reading != null) {
-          controller.add(DiskEvent(kind: DiskEventKind.reading, disk: reading));
+        final last = _reading;
+        if (last == null || _now().difference(last.at) > stale) {
+          unawaited(measure());
         }
+        // Its walk's start went to those that watched before it.
+        if (_reading != null || measuring) controller.add(_event());
         changes = _changes.stream.listen(
           controller.add,
           onDone: controller.close,
         );
-        if (reading == null || _now().difference(reading.at) > stale) {
-          unawaited(measure());
-        }
       },
       onCancel: () => changes?.cancel(),
     );
@@ -229,9 +234,36 @@ final class DiskService {
   /// Measures now: the walk under way, when one is.
   Future<void> measure() {
     if (_closed) return Future.value();
-    return _walking ??= _walk().whenComplete(() => _walking = null);
+    return _walking ??= _told();
   }
 
+  /// A walk, told on [watch] as it starts and as it ends (S363).
+  Future<void> _told() async {
+    _tell(measuring: true);
+    try {
+      await _walk();
+    } finally {
+      _walking = null;
+      _tell(measuring: false);
+    }
+  }
+
+  /// Tells each watch the last reading, and whether a walk runs, as
+  /// [measuring] says.
+  void _tell({required bool measuring}) {
+    if (!_changes.isClosed) _changes.add(_event(measuring: measuring));
+  }
+
+  /// The last reading's event, and whether a walk runs: as [measuring]
+  /// says, or as it stands now.
+  DiskEvent _event({bool? measuring}) => DiskEvent(
+    kind: DiskEventKind.reading,
+    disk: _reading,
+    measuring: measuring ?? this.measuring,
+  );
+
+  /// Measures the disk, keeping its reading; a walk that fails keeps the
+  /// last.
   Future<void> _walk() async {
     try {
       final onDisk = [
@@ -271,9 +303,6 @@ final class DiskService {
             : less(total - free, kept),
       );
       _reading = reading;
-      if (!_changes.isClosed) {
-        _changes.add(DiskEvent(kind: DiskEventKind.reading, disk: reading));
-      }
     } catch (error) {
       _log('measuring the disk failed: $error');
     }

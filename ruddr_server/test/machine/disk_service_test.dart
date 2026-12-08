@@ -95,7 +95,7 @@ void main() {
         late wire.ProjectDisk sled;
 
         setUpAll(() async {
-          reading = onTheWire(await service.watch().first);
+          reading = onTheWire(await firstReadingOf(service.watch()));
           sled = reading.projects.single;
         });
 
@@ -289,7 +289,7 @@ void main() {
         late wire.DiskReading reading;
 
         setUpAll(() async {
-          reading = onTheWire(await service.watch().first);
+          reading = onTheWire(await firstReadingOf(service.watch()));
         });
 
         test(
@@ -335,7 +335,7 @@ void main() {
         'when the disk is measured, '
         'then Windows\' other is 349 GiB, and WSL\'s disk holds 98 GiB free.',
         () async {
-          final reading = onTheWire(await service.watch().first);
+          final reading = onTheWire(await firstReadingOf(service.watch()));
 
           expect(
             [reading.windowsOther, reading.wslFree],
@@ -371,7 +371,7 @@ void main() {
           late wire.DiskReading reading;
 
           setUpAll(() async {
-            reading = onTheWire(await service.watch().first);
+            reading = onTheWire(await firstReadingOf(service.watch()));
           });
 
           test('then the rest of its disk is 169 GiB.', () {
@@ -413,7 +413,7 @@ void main() {
         'when the disk is measured, and the app reads it off the wire, '
         'then the rest of its disk is 369 GiB: all its container holds but the project and Ruddr, the System volume\'s with it.',
         () async {
-          final reading = onTheWire(await service.watch().first);
+          final reading = onTheWire(await firstReadingOf(service.watch()));
 
           expect(reading.other, 369 * gib);
         },
@@ -648,7 +648,7 @@ void main() {
   test(
     'Given a disk never measured, with the project sled holding 30 GiB, '
     'when the app watches the disk, '
-    'then its first event is a walk\'s reading of sled.',
+    'then its first reading is a walk\'s, of sled.',
     () async {
       final service = DiskService(
         projects: () async => [(id: 1, folder: '/disk/sled')],
@@ -660,7 +660,7 @@ void main() {
         diskUsed: () async => 100 * gib,
       );
       addTearDown(service.close);
-      final first = await service.watch().first;
+      final first = await firstReadingOf(service.watch());
 
       expect(first.disk!.projects.single.folder, 30 * gib);
     },

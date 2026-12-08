@@ -372,10 +372,16 @@ Object? answer(
     'result': switch ((asked['$id'], result)) {
       ('account/rateLimits/read', final Map result) => {
         'rateLimits': _codexLimits(result['rateLimits']),
-        if (result['rateLimitResetCredits'] case {
-          'availableCount': final int count,
-        })
-          'rateLimitResetCredits': {'availableCount': count},
+        if (result['rateLimitResetCredits']
+            case {
+                  'availableCount': final int count,
+                } &&
+                final Map credits)
+          'rateLimitResetCredits': {
+            'availableCount': count,
+            if (credits.containsKey('credits'))
+              'credits': _codexCredits(credits['credits']),
+          },
       },
       ('model/list', final Map result) => {
         'nextCursor': ?result['nextCursor'],
@@ -594,6 +600,36 @@ Map<String, Object?> _turnWindows(Map windows) {
     for (final key in const ['five_hour', 'seven_day'])
       if (windows.containsKey(key)) key: window(windows[key]),
   };
+}
+
+/// A reset credit's status as Codex's schema words it, as `available`.
+final _statusWord = RegExp(r'^[A-Za-z_]+$');
+
+/// Codex's reset credits as the usage reader reads them (S363): each one's
+/// status, and when it expires made up, each of its own kind, the first a
+/// month after the first window's made-up reset, each after it a day
+/// later, while one that never expires keeps its null. Nothing else of a
+/// credit's: its id, its title and words, when it was granted, nor a
+/// status that isn't a word of its schema's.
+Object? _codexCredits(Object? credits) {
+  if (credits is! List) return _likeIt(credits);
+  var made = 0;
+  return [
+    for (final credit in credits)
+      if (credit is Map)
+        {
+          // A word of its schema's, as `available`; what else it holds, as
+          // words of its own, never goes in.
+          if (credit['status'] case final String status
+              when _statusWord.hasMatch(status))
+            'status': status,
+          if (credit.containsKey('expiresAt'))
+            'expiresAt': _likeIt(
+              credit['expiresAt'],
+              number: madeUpResetEpoch + 30 * 86400 + 86400 * made++,
+            ),
+        },
+  ];
 }
 
 /// Codex's windows, their figures and times made up, each of its own kind,

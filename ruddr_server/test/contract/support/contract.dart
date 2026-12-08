@@ -349,7 +349,12 @@ void contract(Kit kit) {
     'when the server reads its usage,',
     () {
       late UsageReading? reading;
-      late ({List<Answered> windows, int? resetsLeft}) answered;
+      late ({
+        List<Answered> windows,
+        int? resetsLeft,
+        DateTime? firstResetExpiresAt,
+      })
+      answered;
 
       setUpAll(() async {
         final program = player.program('usage/logged_in.jsonl');
@@ -393,6 +398,13 @@ void contract(Kit kit) {
       test('then the resets the account holds read as it answered.', () {
         expect(reading?.resetsLeft, answered.resetsLeft);
       });
+
+      test(
+        'then when the first of its resets expires reads as it answered (S363).',
+        () {
+          expect(reading?.firstResetExpiresAt, answered.firstResetExpiresAt);
+        },
+      );
     },
     skip: kit.skipOf('usage'),
   );

@@ -1,0 +1,8 @@
+{"argv":["app-server","-c","check_for_update_on_startup=false","-c","features.plugins=false","-c","features.remote_plugin=false"]}
+{"in":"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"ruddr\",\"title\":\"Ruddr\",\"version\":\"1\"}}}"}
+{"out":"{\"id\":1,\"result\":{}}"}
+{"out":"{\"method\":\"remoteControl/status/changed\"}"}
+{"in":"{\"method\":\"initialized\"}"}
+{"in":"{\"id\":2,\"method\":\"account/rateLimits/read\",\"params\":{\"excludeResetCreditDetails\":false}}"}
+{"out":"{\"id\":2,\"error\":{\"code\":-32600,\"message\":\"codex account authentication required to read rate limits\"}}"}
+{"exit":0}

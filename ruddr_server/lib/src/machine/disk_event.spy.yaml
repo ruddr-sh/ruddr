@@ -1,6 +1,13 @@
 ### The disk's stream's one envelope (SPEC §12.1; machine.watchDisk): the
-### last reading of where the disk goes, first, then each new one (S144).
+### last reading of where the disk goes, first, then each new one (S144),
+### each saying whether a measure runs (S363).
 class: DiskEvent
 fields:
   kind: DiskEventKind
   disk: DiskReading?
+  ### Whether a measure runs now, whatever started it: ↻, the hour's, or
+  ### Disk opened on an old reading (S363; machine.md, Where it's kept).
+  ### True from its start, told with the last reading, until it ends, its
+  ### event false, with its reading, or the last one when it failed. Null
+  ### from a server before S363.
+  measuring: bool?

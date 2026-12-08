@@ -1583,21 +1583,22 @@ $out.Flush()
 
   /// [program]'s row in Providers, with its [reading]: its subscriptions'
   /// [rows] for the agent that has them, as Claude's, and its account's
-  /// resets for one that has them, as Codex's; and how its usage stands
-  /// (S285): not on this machine when its start didn't find its command,
-  /// else failed, with why and when (S286), while its account's last read
-  /// failed, else read once it has windows or resets. None while it has
-  /// neither windows, subscriptions, resets nor a state: not read yet.
+  /// resets for one that has them, as Codex's, with when the first expires
+  /// (S363); and how its usage stands (S285): not on this machine when its
+  /// start didn't find its command, else failed, with why and when (S286),
+  /// while its account's last read failed, else read once it has windows
+  /// or resets. None while it has neither windows, subscriptions, resets
+  /// nor a state: not read yet.
   ProviderReading? _providerOf(
     AgentProgram program,
     UsageReading? reading,
     List<ProviderSubscription> rows,
   ) {
     final subscribes = program.kind == subscribedAgent && subscriptions != null;
-    final account = _accounts[program.kind];
-    final resets = program.can.contains(AgentCan.resets)
-        ? account?.resetsLeft
+    final account = program.can.contains(AgentCan.resets)
+        ? _accounts[program.kind]
         : null;
+    final resets = account?.resetsLeft;
     final readAt = reading?.at ?? (resets == null ? null : account?.at);
     final command = Tool.of(program).name;
     final failure = _readFailures[program.kind];
@@ -1614,6 +1615,7 @@ $out.Flush()
       readAt: readAt,
       subscriptions: subscribes ? rows : null,
       resetsLeft: resets,
+      firstResetExpiresAt: account?.firstResetExpiresAt,
       state: state,
       failure: state == ProviderReadState.failed ? failure?.why : null,
       failedAt: state == ProviderReadState.failed ? failure?.at : null,

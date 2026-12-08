@@ -10,6 +10,12 @@ fields:
   ### How many resets Codex's account holds, as its last read said; null
   ### for Claude, or before Codex's account was read.
   resetsLeft: int?
+  ### When the first of Codex's resets expires, as its last read said
+  ### (S363; machine.md, Codex's resets): the soonest of those it holds.
+  ### Null when none expires, when its account gave only their count, for
+  ### Claude, before Codex's account was read, and from a server before
+  ### S363.
+  firstResetExpiresAt: DateTime?
   ### Its subscriptions (S203), Main's first: Claude's, each with its own
   ### windows; null for an agent that takes none, as Codex.
   subscriptions: List<ProviderSubscription>?

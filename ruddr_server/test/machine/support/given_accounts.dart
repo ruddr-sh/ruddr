@@ -13,6 +13,7 @@ final class GivenAccounts implements AccountReads {
     this.claude,
     this.codex,
     this.codexResets,
+    this.codexResetExpiresAt,
     this.grok,
     this.at,
   });
@@ -28,6 +29,10 @@ final class GivenAccounts implements AccountReads {
 
   /// How many resets Codex's account holds; null when it doesn't say.
   int? codexResets;
+
+  /// When the first of Codex's resets expires (S363); null when none does,
+  /// or its account gave only their count.
+  DateTime? codexResetExpiresAt;
 
   /// When each account is read; the clock's now unless given.
   final DateTime Function()? at;
@@ -48,10 +53,17 @@ final class GivenAccounts implements AccountReads {
       _ => (null, null),
     };
     if (windows == null && resets == null) return null;
-    return UsageReading(now, [
-      for (final window in windows ?? const <UsageWindow>[])
-        window.copyWith(vendor: vendor, readAt: now),
-    ], resetsLeft: resets);
+    return UsageReading(
+      now,
+      [
+        for (final window in windows ?? const <UsageWindow>[])
+          window.copyWith(vendor: vendor, readAt: now),
+      ],
+      resetsLeft: resets,
+      firstResetExpiresAt: vendor == AgentKind.codex
+          ? codexResetExpiresAt
+          : null,
+    );
   }
 
   /// Each login file's windows (S319), by its path; none for one not

@@ -87,11 +87,11 @@ void main() {
               await until(() => events.isNotEmpty);
               now = DateTime.utc(2026, 11, 20, 10, 5);
               await endpoints.machine.measureDisk(sessionBuilder);
-              await until(() => events.length == 2);
+              await until(() => events.length == 3);
             });
 
             test(
-              'then it gets the reading of 10:00, then the one of 10:05, each with sled\'s 30 GiB.',
+              'then it gets the reading of 10:00, then it again with a measure under way (S363), then the one of 10:05 with none, each with sled\'s 30 GiB.',
               () {
                 expect(
                   [
@@ -100,6 +100,7 @@ void main() {
                         event.kind,
                         event.disk?.at,
                         event.disk?.projects.single.folder,
+                        event.measuring,
                       ],
                   ],
                   [
@@ -107,11 +108,19 @@ void main() {
                       DiskEventKind.reading,
                       DateTime.utc(2026, 11, 20, 10),
                       30 * gib,
+                      false,
+                    ],
+                    [
+                      DiskEventKind.reading,
+                      DateTime.utc(2026, 11, 20, 10),
+                      30 * gib,
+                      true,
                     ],
                     [
                       DiskEventKind.reading,
                       DateTime.utc(2026, 11, 20, 10, 5),
                       30 * gib,
+                      false,
                     ],
                   ],
                 );
