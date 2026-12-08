@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.229.2
+<!-- at 92a9778d -->
+
+- fix: Keeps a paused team paused across a server restart when a unit came for a member as the team paused: the unit waits until you resume that member. <!-- 20261207192323-S370.md -->
+
+## 0.229.1
+<!-- at 9f307b09 -->
+
+- fix: A review's open threads ring their lines in the gutter and stand raised in their shadow, before you enter them. <!-- 20261207175540-L359.md -->
+
 ## 0.229.0
 <!-- at fda3c2f5 -->
 
