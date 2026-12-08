@@ -260,6 +260,14 @@ abstract base class AgentProgram {
   /// transcript at [path] tells (S58; BackgroundReader).
   BackgroundReader backgroundReaderOf(String path);
 
+  /// Whether a command it left running brings it back as it ends, its end
+  /// starting its next turn, as Claude's task notice does: its role's
+  /// fresh start waits for each (S156, S368). Codex's record of one lands
+  /// after its turn and starts none (its kit's cell_left_running.jsonl),
+  /// so it's idle at rest whatever it left running, and those end with the
+  /// session its fresh start leaves; Antigravity and Grok keep none.
+  bool get commandsBringItBack => false;
+
   /// How the server writes its transcript itself, for an agent that writes
   /// none of its own conversation as lines, as Grok's (S317; grok/p2 B):
   /// following what the agent keeps of its session, and at each rest hc

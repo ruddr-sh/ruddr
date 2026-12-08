@@ -7437,7 +7437,9 @@ final class AgentService {
   /// but its coordinator is owed none, and it keeps no session for
   /// [undoFresh], so the earlier one never resumes. Returns whether it
   /// starts fresh now, at rest, once it's back, as before; not when its
-  /// record holds it for its next rest, as when a turn began meanwhile.
+  /// record holds it for its next rest, as when a turn began meanwhile, or
+  /// a Claude task of its runs, whose end brings it back (S368;
+  /// AgentProgram.commandsBringItBack).
   ///
   /// Throws what [startFresh] throws, its new agent's launch's failure
   /// among it.

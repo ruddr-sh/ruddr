@@ -169,6 +169,9 @@ final class ClaudeProgram extends AgentProgram {
   BackgroundReader backgroundReaderOf(String path) => BackgroundTasks(path);
 
   @override
+  bool get commandsBringItBack => true;
+
+  @override
   Future<String?> skillNameOf(String folder) => pluginSkillNameOf(folder);
 
   @override

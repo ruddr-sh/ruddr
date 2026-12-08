@@ -961,7 +961,10 @@ abstract final class _Rules {
   /// At rest, what waits for it: its role's Start fresh, a role, a
   /// relaunch, then a pick; a launch never while a background task runs,
   /// before this server read its tasks (S239), or while a rename holds its
-  /// project.
+  /// project. Its role's Start fresh waits on its tasks only for an agent
+  /// they bring back as they end, Claude's: any other is idle at rest, and
+  /// they end with the session it leaves, as with your Start fresh (S368;
+  /// AgentProgram.commandsBringItBack).
   static void _pending(_Step s) {
     final record = s.record;
     // A pick goes ahead of what's held: what you sent meanwhile goes in on
@@ -975,13 +978,12 @@ abstract final class _Rules {
     }
     final choices = record.choices;
     final live = record.liveTerminal!;
-    final launches =
-        record.hasSession &&
-        !s.world.projectHeld &&
-        live.tasksRead &&
-        live.tasks.isEmpty &&
-        record.held == 0;
-    if (choices.fresh && launches) {
+    final free = record.hasSession && !s.world.projectHeld && record.held == 0;
+    final launches = free && live.tasksRead && live.tasks.isEmpty;
+    final freshes =
+        launches ||
+        (free && !(programOf(record.kind)?.commandsBringItBack ?? true));
+    if (choices.fresh && freshes) {
       s.pass();
       _Commands._open(
         s,

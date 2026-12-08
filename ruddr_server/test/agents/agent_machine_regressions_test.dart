@@ -1292,6 +1292,183 @@ void main() {
   );
 
   group(
+    'Given a Codex agent resting on "t1" that left its command "b1" running past its turn (S368: chat 9\'s fresh start),',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1', kind: AgentKind.codex)
+          ..ask(const BackgroundRead('t1', running: {'b1'}));
+      });
+
+      test(
+        'when its role starts it fresh, '
+        'then it moves to its fresh start at once, its terminal ended.',
+        () {
+          final mark = run.effects.length;
+
+          run.ask(const StartFresh(byRole: true));
+
+          expect(
+            [run.record.stand, run.effects.sublist(mark)],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex agent resting on "t1" that left its command "b1" running past its turn, and a restart that kept "t1" before its commands were read again (S368: chat 9 after 13:25),',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1', kind: AgentKind.codex)
+          ..ask(const BackgroundRead('t1', running: {'b1'}));
+        run.restart([
+          HcTerminal(
+            't1',
+            attempt: 1,
+            createdAt: machineEpoch,
+            status: AgentState.idle,
+          ),
+        ]);
+      });
+
+      test(
+        'when its role starts it fresh, '
+        'then it moves to its fresh start at once, its terminal ended.',
+        () {
+          final mark = run.effects.length;
+
+          run.ask(const StartFresh(byRole: true));
+
+          expect(
+            [run.record.stand, run.effects.sublist(mark)],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex agent working on "t1" after a turn that left its command "b1" running, its role\'s fresh start asked meanwhile, and a restart that kept "t1" before its commands were read again (S368: chat 9 after 13:25),',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1', kind: AgentKind.codex)
+          ..askAll([
+            const BackgroundRead('t1', running: {'b1'}),
+            const Typed('t1'),
+            const LaneAnswered('t1'),
+            const Reported('t1', AgentState.working),
+            const StartFresh(byRole: true),
+          ]);
+        run.restart([
+          HcTerminal(
+            't1',
+            attempt: 1,
+            createdAt: machineEpoch,
+            status: AgentState.working,
+          ),
+        ]);
+      });
+
+      test(
+        'when its turn ends and hc reports it idle, '
+        'then it moves to its fresh start at once, its terminal ended.',
+        () {
+          final mark = run.effects.length;
+
+          run.askAll([
+            const TurnEnded('t1'),
+            const Reported('t1', AgentState.idle),
+          ]);
+
+          expect(
+            [run.record.stand, run.effects.sublist(mark)],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude agent resting on "t1" with its background task "b1" running,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const BackgroundRead('t1', running: {'b1'}));
+      });
+
+      test(
+        'when its role starts it fresh, '
+        'then it rests on "t1", its fresh start owed.',
+        () {
+          final mark = run.effects.length;
+
+          run.ask(const StartFresh(byRole: true));
+
+          expect(
+            [run.phase, run.record.choices.fresh, run.effects.sublist(mark)],
+            [AgentPhase.resting, true, <AgentEffect>[]],
+          );
+        },
+      );
+
+      test(
+        'when its role starts it fresh and the task then ends, '
+        'then it moves to its fresh start at once, its terminal ended.',
+        () {
+          run.ask(const StartFresh(byRole: true));
+          final mark = run.effects.length;
+
+          run.ask(const BackgroundRead('t1', running: {}));
+
+          expect(
+            [run.record.stand, run.effects.sublist(mark)],
+            [
+              const Moving(
+                MoveKind.fresh,
+                from: Running(),
+                step: MoveStep.stopping,
+              ),
+              [const EndTerminal('t1')],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given an agent resting on "t1", launched by attempt 1, that has compacted since,',
     () {
       late AgentRun run;

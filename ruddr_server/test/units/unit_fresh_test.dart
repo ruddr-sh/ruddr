@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show HeldGit;
 import '../roles/support/held_role_read.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show fixtureLines;
@@ -209,18 +210,24 @@ void main() {
       );
 
       group(
-        'Given a reviewer role on Codex that starts its agents fresh between units, its server-reviewer resting after a turn whose first cell ran `sleep 20; echo finished` to its end, its summary naming that command\'s ended session again, '
-        'and whose second cell left `sleep 30; echo finished > done.txt` running (the Codex kit\'s cell_completed.jsonl and cell_left_running.jsonl), '
-        'and S79\'s done come from its server-implementer while that ran, its review waiting for the reviewer\'s fresh start (S360: chat 9\'s hold),',
+        'Given a reviewer role that starts its agents fresh between units, a git that notes each call it runs, its server-reviewer resting after a turn that left a background task running, and S79\'s done come from its server-implementer while that task ran, its review waiting for the reviewer\'s fresh start (S368: chat 9\'s hold),',
         () {
           late UnitWorld world;
+          late HeldGit git;
+          late HeldRoleRead read;
           late Teammate reviewer;
 
           setUpAll(() async {
-            world = await UnitWorld.start(
-              sessionBuilder,
-              team: quietTeam,
-              codex: {'reviewer'},
+            git = await HeldGit.make();
+            read = HeldRoleRead();
+            addTearDown(read.release);
+            world = await read.run(
+              () => UnitWorld.start(
+                sessionBuilder,
+                team: quietTeam,
+                reviewGit: git.git,
+                reviewGitEnvironment: git.environment,
+              ),
             );
             await _startsFreshIn(world, 'reviewer', 'between-units');
             final coordinator = await world.coordinator();
@@ -234,14 +241,12 @@ void main() {
               'reviewer',
               name: 'server-reviewer',
             );
-            final completed = fixtureLines('codex/cell_completed.jsonl');
-            final leftRunning = fixtureLines('codex/cell_left_running.jsonl');
-            await world.recordedLines(reviewer, [
-              for (final line in [18, 20, 26, 28, 32, 34, 38, 40, 41])
-                completed[line - 1],
-              for (final line in [16, 18, 24, 26]) leftRunning[line - 1],
-            ]);
             await world.endTurn(reviewer);
+            await world.taskStarts(
+              reviewer,
+              'review-test',
+              command: 'dart test',
+            );
             await until(
               () =>
                   world.chats.agents
@@ -250,7 +255,7 @@ void main() {
                       ?.tasks
                       .isNotEmpty ??
                   false,
-              what: 'the reviewer\'s record to hold its command',
+              what: 'the reviewer\'s record to hold its task',
             );
             await world.units.add(
               coordinator.token,
@@ -275,15 +280,229 @@ void main() {
           });
 
           group(
-            'when that command\'s record lands while the server is down, and the server starts again,',
+            'when hc reports the reviewer idle twice more while that task runs, each a look at S79\'s hand, and then the task ends,',
+            () {
+              late int madeWhileHeld;
+              late int askedWhileHeld;
+              late Teammate fresh;
+              late int made;
+
+              setUpAll(() async {
+                // The second look's read of its role holds: the first look
+                // is done by then, as the units look at one member at a
+                // time.
+                read.arm(
+                  '${world.chats.agents.roles!.directory}/reviewer.md',
+                  passing: 1,
+                );
+                world.chats.terminals
+                  ..status(reviewer.agent.id, 'idle')
+                  ..status(reviewer.agent.id, 'idle');
+                await until(
+                  () => read.reached,
+                  what: 'the second look to read the reviewer\'s role',
+                );
+                madeWhileHeld = _reviewTreesMade(await git.calls());
+                askedWhileHeld = world.logLines
+                    .where(
+                      (line) =>
+                          line ==
+                          'chat ${reviewer.chatId} didn\'t rest to start '
+                              'fresh: its unit waits for its next rest',
+                    )
+                    .length;
+                read.release();
+                await world.taskEnds(reviewer, 'review-test');
+                fresh = await _freshOf(world, reviewer);
+                await world.watchWith(fresh, 'unit S79 to review');
+                made = _reviewTreesMade(await git.calls());
+              });
+
+              test(
+                'then S79\'s review worktree wasn\'t made while the fresh start waited.',
+                () {
+                  expect(madeWhileHeld, 0);
+                },
+              );
+
+              test(
+                'then the reviewer\'s fresh start was asked once while it waited.',
+                () {
+                  expect(askedWhileHeld, 1);
+                },
+              );
+
+              test('then S79\'s line goes into the fresh session alone.', () {
+                expect(world.typedInto(fresh), [
+                  '<ruddr-watch>\n'
+                      'unit S79 to review, round 1, from server-implementer · '
+                      'ruddr unit next\n'
+                      '</ruddr-watch>',
+                ]);
+              });
+
+              test('then S79\'s review worktree was made once.', () {
+                expect(made, 1);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a reviewer role on Codex that starts its agents fresh between units, its server-reviewer resting after a turn whose cell left `sleep 30; echo finished > done.txt` running (the Codex kit\'s cell_left_running.jsonl), its record holding that command, '
+        'and S79 worked on by its server-implementer (S368: chat 9\'s hold),',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late Teammate reviewer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              codex: {'reviewer'},
+            );
+            await _startsFreshIn(world, 'reviewer', 'between-units');
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            final leftRunning = fixtureLines('codex/cell_left_running.jsonl');
+            await world.recordedLines(reviewer, [
+              for (final line in [16, 18, 24, 26]) leftRunning[line - 1],
+            ]);
+            await world.endTurn(reviewer);
+            await until(
+              () =>
+                  world.chats.agents
+                      .recordOf(reviewer.chatId)
+                      ?.liveTerminal
+                      ?.tasks
+                      .isNotEmpty ??
+                  false,
+              what: 'the reviewer\'s record to hold its command',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+            await world.watchWith(implementer, 'unit S79 is yours');
+            _comesUpIdle(world);
+          });
+
+          group('when S79\'s done comes,', () {
+            late Teammate fresh;
+
+            setUpAll(() async {
+              await world.units.done(
+                implementer.token,
+                'S79',
+                await world.patchAdding(coordinator, 'from S79'),
+                '',
+              );
+              fresh = await _freshOf(world, reviewer);
+              await world.watchWith(fresh, 'unit S79 to review');
+            });
+
+            test('then S79\'s line goes into the fresh session alone.', () {
+              expect(world.typedInto(fresh), [
+                '<ruddr-watch>\n'
+                    'unit S79 to review, round 1, from server-implementer · '
+                    'ruddr unit next\n'
+                    '</ruddr-watch>',
+              ]);
+            });
+
+            test(
+              'then the reviewer\'s earlier session is typed nothing more.',
+              () {
+                expect(
+                  world.typedInto(reviewer).skip(1).toList(),
+                  <String>[],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a reviewer role on Codex that starts its agents fresh between units, its server-reviewer after a turn whose cell left `sleep 30; echo finished > done.txt` running (the Codex kit\'s cell_left_running.jsonl), its record holding that command, '
+        'and S79\'s done come from its server-implementer while the reviewer worked in a later turn, its review waiting for the reviewer\'s rest (S360\'s restart, S368),',
+        () {
+          late UnitWorld world;
+          late Teammate reviewer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              codex: {'reviewer'},
+            );
+            await _startsFreshIn(world, 'reviewer', 'between-units');
+            final coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            final leftRunning = fixtureLines('codex/cell_left_running.jsonl');
+            await world.recordedLines(reviewer, [
+              for (final line in [16, 18, 24, 26]) leftRunning[line - 1],
+            ]);
+            await world.endTurn(reviewer);
+            await until(
+              () =>
+                  world.chats.agents
+                      .recordOf(reviewer.chatId)
+                      ?.liveTerminal
+                      ?.tasks
+                      .isNotEmpty ??
+                  false,
+              what: 'the reviewer\'s record to hold its command',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+            await world.watchWith(implementer, 'unit S79 is yours');
+            _comesUpIdle(world);
+            await world.status(reviewer, 'working');
+            await world.units.done(
+              implementer.token,
+              'S79',
+              await world.patchAdding(coordinator, 'from S79'),
+              '',
+            );
+          });
+
+          group(
+            'when that turn\'s end lands while the server is down, and the server starts again,',
             () {
               late Teammate fresh;
 
               setUpAll(() async {
                 await world.restartServer(
-                  whileDown: () => world.recordedLines(reviewer, [
-                    fixtureLines('codex/cell_left_running.jsonl')[32],
-                  ]),
+                  whileDown: () async {
+                    await world.turnEnds(reviewer);
+                    world.chats.terminals.status(reviewer.agent.id, 'idle');
+                  },
                 );
                 fresh = await _freshOf(world, reviewer);
                 await world.watchWith(fresh, 'unit S79 to review');
@@ -649,7 +868,7 @@ void main() {
           late UnitWorld world;
           late Teammate reviewer;
 
-          setUpAll(() async {
+          setUp(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             await _startsFreshIn(world, 'reviewer', 'between-units');
             final coordinator = await world.coordinator();
@@ -669,6 +888,7 @@ void main() {
               brief: briefOf('S79', 'The first'),
             );
             await world.watchWith(implementer, 'unit S79 is yours');
+            _comesUpIdle(world);
             await world.status(reviewer, 'working');
             await world.units.done(
               implementer.token,
@@ -687,6 +907,43 @@ void main() {
                 'unit S79 is your next, in a fresh session, as your role '
                 'says: end your turn, and it comes there as a line',
               );
+            },
+          );
+
+          test(
+            'when the reviewer asks for its next within that turn, and then ends it, '
+            'then S79\'s line goes into a fresh session alone.',
+            () async {
+              await world.units.next(reviewer.token);
+              await world.endTurn(reviewer);
+              await world.status(reviewer, 'idle');
+              final fresh = await _freshOf(world, reviewer);
+              await world.watchWith(fresh, 'unit S79 to review');
+
+              expect(world.typedInto(fresh), [
+                '<ruddr-watch>\n'
+                    'unit S79 to review, round 1, from server-implementer · '
+                    'ruddr unit next\n'
+                    '</ruddr-watch>',
+              ]);
+            },
+          );
+
+          test(
+            'when its turn ends, '
+            'then S79\'s line goes into a fresh session alone.',
+            () async {
+              await world.endTurn(reviewer);
+              await world.status(reviewer, 'idle');
+              final fresh = await _freshOf(world, reviewer);
+              await world.watchWith(fresh, 'unit S79 to review');
+
+              expect(world.typedInto(fresh), [
+                '<ruddr-watch>\n'
+                    'unit S79 to review, round 1, from server-implementer · '
+                    'ruddr unit next\n'
+                    '</ruddr-watch>',
+              ]);
             },
           );
         },
@@ -836,3 +1093,13 @@ Future<Teammate> _freshOf(UnitWorld world, Teammate teammate) async {
     token: tokenOf(world.chats.core, teammate.chatId),
   );
 }
+
+/// How many times [calls], a git's, each in order, made or reset a
+/// review's worktree, as ReviewWorktrees.prepare does: its `worktree add`,
+/// then a `reset --hard` in it each time again (mechanics only).
+int _reviewTreesMade(List<String> calls) => [
+  for (final call in calls)
+    if (call.contains('/review-') &&
+        (call.contains(' worktree add ') || call.contains(' reset -q --hard ')))
+      call,
+].length;

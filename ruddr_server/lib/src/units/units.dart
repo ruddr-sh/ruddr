@@ -5408,17 +5408,19 @@ final class Units implements OwedLines, TeamUnits {
     return null;
   }
 
-  /// Hands [unit] to member chat [chatId]: for a review, its worktree made
-  /// and its patches applied, then its fresh start if its role says so
-  /// (S125), else its compaction if the settings say so, then, with [line],
-  /// its line, written with it. Without [line], as `ruddr unit next` asks
-  /// within the member's turn, a unit it starts fresh or compacts before
-  /// isn't handed. A patch that no longer applies goes back to its member.
-  /// Returns the unit handed, or null when it went back, waits for a fresh
-  /// start or a compaction, or changed meanwhile: another status, round or
-  /// holder. None starts once the units close, and one under way ends
-  /// before they do ([close]; L335), its wait for a fresh start or a
-  /// compaction cut short.
+  /// Hands [unit] to member chat [chatId]: its fresh start first if its
+  /// role says so (S125), which its record may hold for its next rest, as
+  /// while a task of its runs, when the unit waits for it with nothing made
+  /// (S368); then, for a review, its worktree made and its patches applied;
+  /// else, unless it started fresh, its compaction if the settings say so,
+  /// then, with [line], its line, written with it. Without [line], as
+  /// `ruddr unit next` asks within the member's turn, a unit it starts
+  /// fresh or compacts before isn't handed. A patch that no longer applies
+  /// goes back to its member. Returns the unit handed, or null when it
+  /// went back, waits for a fresh start or a compaction, or changed
+  /// meanwhile: another status, round or holder. None starts once the
+  /// units close, and one under way ends before they do ([close]; L335),
+  /// its wait for a fresh start or a compaction cut short.
   Future<TeamUnit?> _hand(
     int chatId,
     TeamUnit unit, {
@@ -5447,6 +5449,9 @@ final class Units implements OwedLines, TeamUnits {
     final fresh = await _freshFirst(chatId, unit);
     final compacts = !fresh && _compactsFirst(chatId, unit);
     if ((fresh || compacts) && !line) return null;
+    // The fresh session, which has had no turn, is handed it at its first
+    // rest, whenever its record starts it (S368).
+    if (fresh && !await _startFresh(chatId)) return null;
     final review = unit.status == UnitStatus.review;
     final teamId = unit.coordinatorChatId;
     if (review) {
@@ -5472,7 +5477,6 @@ final class Units implements OwedLines, TeamUnits {
         return null;
       }
     }
-    if (fresh && !await _startFresh(chatId)) return null;
     if (compacts && !await _compact(chatId, unit)) return null;
     return _locked(() async {
       final current = _units[unit.id];
@@ -5561,11 +5565,15 @@ final class Units implements OwedLines, TeamUnits {
   /// record's fresh start goes ([AgentService.startFreshByRole]), as
   /// [_compact] goes in at it: then waits until the fresh agent rests, as
   /// [_compact] waits for a compaction's end. Returns whether its unit goes
-  /// on now: not when its agent no longer rests, as when your message
-  /// began a turn while its role was read or its worktree made, which
-  /// waits for its next rest. One that fails to start is logged, and its
-  /// unit is handed on the session as it stands.
+  /// on now: not when its record holds it for its next rest, as when your
+  /// message began a turn while its role was read, or a task of its runs
+  /// (S156), which it's asked once (S368): its record starts it then, and
+  /// the fresh session is handed its unit at its first rest. One that
+  /// fails to start is logged, and its unit is handed on the session as it
+  /// stands.
   Future<bool> _startFresh(int chatId) async {
+    // Asked already: its record holds it (S368).
+    if (agents.recordOf(chatId)?.choices.fresh ?? false) return false;
     try {
       if (!await _unlessClosed(agents.startFreshByRole(chatId))) {
         _log(

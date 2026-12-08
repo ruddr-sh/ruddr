@@ -259,7 +259,9 @@ void main() {
                     "The owner's notes:",
                     '- n1 on B: B costs a deploy.',
                     '- n2, with their answer A: Its checks are enough.',
-                    '',
+                    // The blank line as typed into Claude, with its
+                    // zero-width space (S369's flag 58; state-r3/p4 A).
+                    '\u200B',
                     'So round 5 checks nothing again.',
                     'The findings, round 3:',
                     'blocker: check the code again after the cloud took it. meets: the '
