@@ -537,18 +537,20 @@ void main() {
       });
 
       group('when old.txt is deleted, and the disk measured,', () {
-        late DateTime before;
-        late DateTime after;
+        late DateTime went;
         late DateTime? usedAt;
 
         setUpAll(() async {
-          // In whole seconds, as du tells a time.
-          before = DateTime.fromMillisecondsSinceEpoch(
-            DateTime.now().millisecondsSinceEpoch ~/ 1000 * 1000,
+          await File('$main/old.txt').delete();
+          // When it went, as the file system stamped its folder: by its own
+          // clock, which runs up to a tick behind DateTime.now(), so a
+          // second read from DateTime.now() can begin after it. In whole
+          // seconds, as du tells a time.
+          final changed = (await Directory(main).stat()).modified;
+          went = DateTime.fromMillisecondsSinceEpoch(
+            changed.millisecondsSinceEpoch ~/ 1000 * 1000,
             isUtc: true,
           );
-          await File('$main/old.txt').delete();
-          after = DateTime.now().toUtc();
           final reading = (await firstReadingOf(service.watch())).disk!;
           usedAt = reading.projects.single.folderUsedAt;
         });
@@ -556,10 +558,7 @@ void main() {
         test(
           'then its main checkout was last used as old.txt went, its folder changed by it.',
           () {
-            expect(
-              [usedAt!.isBefore(before), usedAt!.isAfter(after)],
-              [false, false],
-            );
+            expect(usedAt, went);
           },
         );
       });

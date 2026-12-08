@@ -1795,8 +1795,16 @@ void main() {
             last: 'Planned.',
             state: 'working',
           );
+          // Its rail's tail switching to the second, by its session: its
+          // switch to the first may come after the row read "Planned.",
+          // which the chat's transcripts tell it apart from its tail.
           final switched = world.list.tailEvents.firstWhere(
-            (told) => told.chatId == agent.chatId && told.event is TailSwitched,
+            (told) =>
+                told.chatId == agent.chatId &&
+                switch (told.event) {
+                  TailSwitched(key: 'cleared') => true,
+                  _ => false,
+                },
           );
           cleared = await world.recordFor(agent, [
             claudeReply(

@@ -68,33 +68,47 @@ final class SkillLines implements OwedLines {
   var _ids = 0;
 
   /// Owes chat [chatId] a line for each of Ruddr's skills its session
-  /// holds whose file's text is another now, once for each copy held. A
-  /// read that fails is logged, and owes nothing.
+  /// holds whose file's text is another now, once for each copy held. The
+  /// files are read before what it holds is taken (S392): a turn it ran
+  /// while they were read is in what the look compares with them, so a
+  /// copy a compaction replaced meanwhile owes no line, and the copy it
+  /// put back owes the one line, never both. A read that fails is logged,
+  /// and owes nothing.
   Future<void> look(int chatId) async {
     final read = held;
     if (read == null) return;
-    final SkillsHeld skills;
-    try {
-      skills = await read(chatId);
-    } on Object catch (error) {
-      _log('chat $chatId\'s skills weren\'t read: $error');
-      return;
-    }
-    if (skills.held.isEmpty) return;
+    final began = await _heldIn(read, chatId);
+    if (began == null || began.held.isEmpty) return;
     final hooks = await _realPath(hooksDirectory);
     if (hooks == null) return;
-    // The copy it holds of each of Ruddr's skills, by the skill's real
-    // folder: the newest it came to hold, through whichever folder it
-    // loaded it, as the former service's and the hooks' own are one.
+    // The real folder of each of Ruddr's skills it came to hold, by the
+    // folder it loaded it through, as the former service's and the hooks'
+    // own are one; and each one's file as it is now.
+    final reals = <String, String>{};
+    for (final folder in began.held.keys) {
+      final real = await _realPath(folder);
+      if (real != null && real.startsWith('$hooks/')) reals[folder] = real;
+    }
+    final files = <String, ({String name, String hash})>{};
+    for (final real in reals.values.toSet()) {
+      if (await _skillAt(chatId, real) case final skill?) files[real] = skill;
+    }
+    if (files.isEmpty) return;
+    final skills = await _heldIn(read, chatId);
+    if (skills == null) return;
+    // The copy it holds now of each, by the skill's real folder: the
+    // newest it came to hold, through whichever folder it loaded it. One
+    // it came to hold only after the files were read waits for its next
+    // look.
     final copies = <String, ({String hash, int at})>{};
     for (final MapEntry(key: folder, value: copy) in skills.held.entries) {
-      final real = await _realPath(folder);
-      if (real == null || !real.startsWith('$hooks/')) continue;
+      final real = reals[folder];
+      if (real == null) continue;
       if ((copies[real]?.at ?? -1) < copy.at) copies[real] = copy;
     }
     var owes = false;
     for (final MapEntry(key: folder, value: (:hash, :at)) in copies.entries) {
-      final now = await _skillAt(chatId, folder);
+      final now = files[folder];
       if (now == null || now.hash == hash) continue;
       // Told since this copy was last put in its context, as its
       // transcript has it: by a server before this one too.
@@ -112,6 +126,20 @@ final class SkillLines implements OwedLines {
       owes = true;
     }
     if (owes && !_owed.isClosed) _owed.add(chatId);
+  }
+
+  /// The skills chat [chatId]'s session holds, as [read] tells them now;
+  /// null for a read that fails, which is logged.
+  Future<SkillsHeld?> _heldIn(
+    Future<SkillsHeld> Function(int chatId) read,
+    int chatId,
+  ) async {
+    try {
+      return await read(chatId);
+    } on Object catch (error) {
+      _log('chat $chatId\'s skills weren\'t read: $error');
+      return null;
+    }
   }
 
   /// [path] with its links followed; null for one that isn't there.

@@ -1,7 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/chats/skill_lines.dart';
+import 'package:ruddr_server/src/claude/claude_reads.dart'
+    show pluginSkillNameOf;
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/launch_reads.dart'
+    show BackgroundReader;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -1085,6 +1090,91 @@ void main() {
       );
     },
     rollbackDatabase: RollbackDatabase.disabled,
+  );
+
+  group(
+    'Given Ruddr\'s skill lines over hooks whose ruddr skill reads "Work through Ruddr, as now.", '
+    'and a Claude session whose transcript loaded the ruddr skill as it reads now,',
+    () {
+      late SkillLines lines;
+      late BackgroundReader reader;
+      late String ruddr;
+      late String transcript;
+
+      setUp(() async {
+        final hooks = await _scratch('hooks.');
+        ruddr = await _skillIn(
+          hooks,
+          plugin: 'ruddr',
+          skill: 'ruddr',
+          body: 'Work through Ruddr, as now.',
+        );
+        transcript = '${await _scratch('transcript.')}/s392-look.jsonl';
+        await writeLines(transcript, [
+          claudeSkillLoad(
+            'load-ruddr',
+            DateTime.now(),
+            folder: ruddr,
+            body: 'Work through Ruddr, as now.',
+          ),
+          claudeTurnEnd('end-load', DateTime.now()),
+        ]);
+        reader = BackgroundReader.of(AgentKind.claude, transcript)!;
+        lines = SkillLines(hooksDirectory: hooks)
+          ..nameOf = ((_, folder) => pluginSkillNameOf(folder));
+        addTearDown(lines.close);
+      });
+
+      test(
+        'when a look at it reads what the session holds, '
+        'and before the look reads the skill\'s file, a turn of the session compacts it, the compaction putting back the ruddr skill as it read "Work through Ruddr, as now.", '
+        'and the ruddr skill changes to "Work through Ruddr, as next.", '
+        'and another look at it follows, '
+        'then the session is owed the ruddr skill\'s line once (S392).',
+        () async {
+          var first = true;
+          lines.held = (_) async {
+            final held = await reader.skillsHeld();
+            if (first) {
+              first = false;
+              await appendLines(transcript, [
+                claudeCompaction(
+                  'compact-s392',
+                  DateTime.now(),
+                  trigger: 'auto',
+                  before: 160000,
+                  after: 20000,
+                ),
+                claudeSkillsPutBack('put-back-s392', DateTime.now(), [
+                  (
+                    name: 'ruddr:ruddr',
+                    folder: ruddr,
+                    body: 'Work through Ruddr, as now.',
+                  ),
+                ]),
+                claudeTurnEnd('end-s392', DateTime.now()),
+              ]);
+              await File(
+                '$ruddr/SKILL.md',
+              ).writeAsString(
+                _skillFile('ruddr', 'Work through Ruddr, as next.'),
+              );
+            }
+            return held;
+          };
+          await lines.look(9);
+          await lines.look(9);
+
+          expect(
+            [for (final owed in lines.owedTo(9)) owed.line],
+            [
+              'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
+                  'load it again with the Skill tool.',
+            ],
+          );
+        },
+      );
+    },
   );
 }
 
