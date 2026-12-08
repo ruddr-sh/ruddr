@@ -26,6 +26,7 @@
 #      GUARD_CPU_WEIGHT (default 20) - the run's cgroup CPU weight among the other guarded runs; a land's check takes 100
 #        (team.yaml's guard), so under load the members' and reviewers' runs yield to it and its tests' waits hold
 #        (2026-11-23: three test/chats waits ran out at a load of 15 to 25 in two land checks, each passing alone).
+#        A run waiting for room also holds its place by it: no run of a lower weight starts while it waits (S400).
 #      GUARD_STATE (default /tmp/guarded-test-<uid>) - the ledger of the guarded runs going on the machine and the
 #        history of their memory and disk peaks, shared by every guarded run of this user.
 #      GUARD_DRIVE (default ~/.config/guarded-test/drive) - a file whose one line, `<min free bytes> <path>`, names a
@@ -38,6 +39,10 @@
 #   CPUs - it starts when at least half its CPUs are idle on the machine, over two seconds, less the CPUs of the runs
 #     started in the last 30 seconds, which may not show yet. Its CPU cap starts at what is free, up to its own, and
 #     rises as CPUs free up.
+#   order - while a run of a higher GUARD_CPU_WEIGHT waits for room, as a land's check does, no run of a lower one
+#     starts, so the many members' runs can't take the CPUs that free up before the land can. A waiting run keeps its
+#     place in $GUARD_STATE/waiting, renewed as it polls and dropped once it starts or ends; a place not renewed for
+#     20 s, a guard killed outright, holds no one. Runs of the same weight start as their room comes, in no order.
 #   disk - its disk is its TMPDIR, when not in RAM, and what the build and .dart_tool folders of its working directory
 #     grew. It expects the highest its profile and command took in their last five runs, and a quarter more, or its
 #     profile's default while it has no history: 4G for small and server, 16G for suite. It starts when the room on the
@@ -79,11 +84,13 @@ min_disk_mb=${MIN_DISK_MB:-10240}
 sample=${SAMPLE_SECONDS:-5}
 quiet_limit=${MAX_QUIET_SECONDS:-900}
 cache_days=${GUARD_CACHE_DAYS:-3}
+weight=${GUARD_CPU_WEIGHT:-20}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.ruddr/scratch}}
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
 drive_config=${GUARD_DRIVE:-$HOME/.config/guarded-test/drive}
 lease_seconds=60
+wait_seconds=20
 ramp_seconds=30
 cpu_cap=$cpus
 
@@ -102,6 +109,10 @@ if ! [[ $cpus =~ ^[1-9][0-9]*$ ]] || (( cpus > cores )); then
 fi
 if ! [[ $quiet_limit =~ ^[0-9]+$ ]]; then
   echo "GUARD: MAX_QUIET_SECONDS must be a whole number, 0 for never, got '${quiet_limit}'" >&2
+  exit 2
+fi
+if ! [[ $weight =~ ^[1-9][0-9]*$ ]] || (( weight > 10000 )); then
+  echo "GUARD: GUARD_CPU_WEIGHT must be a whole number from 1 to 10000, got '${weight}'" >&2
   exit 2
 fi
 if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
@@ -129,6 +140,7 @@ drive_cap() {
 
 mkdir -p "$tmp_root" "$state/disk"
 ledger_file=$state/ledger
+waiting_file=$state/waiting
 history_file=$state/history
 id="$(date +%s%N).$$"
 label=${log##*/}
@@ -286,7 +298,7 @@ else
   contain() {
     cap=()
     if systemd-run --user --scope --quiet true 2>/dev/null; then
-      cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${GUARD_CPU_WEIGHT:-20}")
+      cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${weight}")
       echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
     else
       echo "GUARD: systemd user scopes unavailable; refusing to start an uncontained run" | tee -a "$log" >&2
@@ -482,12 +494,29 @@ digest() {
 # as a full suite that runs alone, and wrote no `started`. Each run also keeps `expected_disk_mb disk_mb` in
 # $state/disk/<id>. `reserve <idle hundredths>` adds this run when the machine has room for it and prints its starting
 # CPU cap, `renew` refreshes its lease and `release` removes it.
+# The runs waiting for room keep `id weight expiry label` in $waiting_file: `reserve` refuses a run while one of a
+# higher weight waits, and keeps a refused run's own line there for wait_seconds; a run that reserves or releases
+# drops it.
 ledger() {
   (
     lock_8
-    touch "$ledger_file"
+    touch "$ledger_file" "$waiting_file"
     now=$(date +%s)
     others=$(awk -v now="$now" -v id="$id" '$3 >= now && $1 != id' "$ledger_file")
+    waiters=$(awk -v now="$now" -v id="$id" '$3 >= now && $1 != id' "$waiting_file")
+    # Keeps the waiting runs' places, with this run's own when it waits, and leaves with the status given.
+    wait_here() {
+      {
+        [[ -n $waiters ]] && printf '%s\n' "$waiters"
+        (( $1 )) && echo "$id $weight $((now + wait_seconds)) $label"
+      } > "$waiting_file.tmp"
+      mv "$waiting_file.tmp" "$waiting_file"
+    }
+    if [[ $1 == reserve ]] && awk -v w="$weight" '$2 > w {found = 1} END {exit !found}' <<< "$waiters"; then
+      echo "a land waits for room first"
+      wait_here 1
+      exit 1
+    fi
     if [[ $1 == reserve ]]; then
       growth=0
       writing=0
@@ -513,6 +542,7 @@ ledger() {
       if (( avail < expect_mb + growth + min_mb || free < min_cpus * 100 \
         || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over ]]; then
         echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; needs ${min_cpus} of ${cpus} CPUs with $(( $2 / 100 )) idle, ${ramping} starting; needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}"
+        wait_here 1
         exit 1
       fi
       start_cpus=$(( free / 100 ))
@@ -526,6 +556,7 @@ ledger() {
       [[ $1 != release ]] && echo "$id $expect_mb $((now + lease_seconds)) $cpu_cap 0 $label ${started:-$now}"
     } > "$ledger_file.tmp"
     mv "$ledger_file.tmp" "$ledger_file"
+    wait_here 0
     if [[ $1 == release ]]; then
       rm -f -- "$disk_file"
     fi
@@ -549,6 +580,8 @@ remember() {
 
 : > "$log"
 next_note=0
+# A guard that ends while it waits gives up its place at once.
+trap 'ledger release' EXIT
 while :; do
   idle=$(idle_now)
   note=$(ledger reserve "$idle") && break
