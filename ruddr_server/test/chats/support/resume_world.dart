@@ -10,6 +10,8 @@ import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show LoginStatus;
 import 'package:ruddr_server/src/machine/subscription_room.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -64,7 +66,9 @@ final class ResumeWorld {
   /// and the world comes without waiting for its tails (S346). Each
   /// agent's home is in [homes], none without (ChatWorld.start). Whether a
   /// vendor's login works is [loggedIn]'s answer, where it reads one
-  /// (S318), a subscription's under its login file (S319).
+  /// (S318), a subscription's under its login file (S319); its whole
+  /// status, with when it runs out, is [loginStatus]'s, a subscription's
+  /// under its login file or its token (S371).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -89,6 +93,12 @@ final class ResumeWorld {
     Future<void>? Function(int chatId)? tailPace,
     Map<AgentKind, String> homes = const {},
     Future<bool?> Function(AgentKind vendor, {String? file})? loggedIn,
+    Future<LoginStatus?> Function(
+      AgentKind vendor, {
+      String? file,
+      String? token,
+    })?
+    loginStatus,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -122,7 +132,17 @@ final class ResumeWorld {
           ),
           decisions: decisions,
           loginFiles: loginFiles,
-          loggedIn: loggedIn,
+          loginStatus:
+              loginStatus ??
+              switch (loggedIn) {
+                final loggedIn? =>
+                  (vendor, {file, token}) async =>
+                      switch (await loggedIn(vendor, file: file)) {
+                        final works? => LoginStatus(loggedIn: works),
+                        null => null,
+                      },
+                null => null,
+              },
           resetOf: resetOf,
           giveUpAfter: giveUpAfter,
           rooms: rooms,
@@ -148,6 +168,8 @@ final class ResumeWorld {
     if (checks) {
       decisions = await DecisionWorld.start(
         sessionBuilder,
+        core: core,
+        terminals: terminals,
         typesNotes: true,
         decisionSessions: decisionSessions,
         chatsNow: clock.now,

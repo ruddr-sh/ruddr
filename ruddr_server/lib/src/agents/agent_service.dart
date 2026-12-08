@@ -1217,6 +1217,33 @@ final class AgentService {
     };
   }
 
+  /// The subscription whose token chat [chatId]'s process signs in with
+  /// (S203): the one it runs on ([subscriptionRunning]), for an agent whose
+  /// subscriptions are tokens, as Claude's: its id and name, and its token,
+  /// which its read of its login's status passes as its launch does
+  /// (S371). Null on Main, for one removed, and for an agent whose
+  /// subscriptions are login files ([loginFileOf]). The token is a secret:
+  /// never logged or sent.
+  ({int id, String name, String token})? loginTokenOf(int chatId) {
+    final chat = _chats[chatId];
+    final program = chat == null ? null : programOf(chat.agentKind);
+    if (chat == null ||
+        program == null ||
+        program.credentialIsFile ||
+        program.credentialVariable == null) {
+      return null;
+    }
+    return switch (subscriptions?.ofAgent(
+      chat.agentKind,
+      subscriptionRunning(chatId),
+    )) {
+      AgentSubscription(:final id?, :final name, :final token)
+          when token.isNotEmpty =>
+        (id: id, name: name, token: token),
+      _ => null,
+    };
+  }
+
   /// Whether chat [chatId]'s process runs on a subscription with no room
   /// now (S219).
   bool _subscriptionOut(int chatId) {
@@ -2479,9 +2506,12 @@ final class AgentService {
   /// Asks chat [chatId]'s interruption's try now (S146; AutoResume): its
   /// record types "Continue where you stopped." into its live session once
   /// its turn has ended and nothing waits, else relaunches it on its
-  /// session; one that waits for you is your Resume's. Returns whether its
+  /// session; one that waits for you is your Resume's. With [newProcess],
+  /// or as [triesOnNewProcess] says, it comes back on a new process, as
+  /// a login's try does for an agent whose login's status Ruddr reads
+  /// (S371): that process reads the stored login again. Returns whether its
   /// record took it.
-  Future<bool> tryAgain(int chatId) async {
+  Future<bool> tryAgain(int chatId, {bool newProcess = false}) async {
     final record = _moves.recordOf(chatId);
     final waits = switch (record?.stand) {
       m.Stopped(why: m.StopWhy.gaveUp) => true,
@@ -2489,7 +2519,7 @@ final class AgentService {
     };
     final m.AgentMove move = waits
         ? const m.Resume()
-        : m.NextTry(restart: triesOnNewProcess(chatId));
+        : m.NextTry(restart: newProcess || triesOnNewProcess(chatId));
     final took = await _moves.ask(chatId, move) is m.Moved;
     // Its note's typing, once hc answered it, as the try waited before:
     // one hc refused didn't go in.

@@ -71,6 +71,20 @@ void main() {
       return accounts.loggedIn;
     }
 
+    /// Whether Grok's login works, as the server reads it through Grok's
+    /// whoami answering as its kit recorded it logged out while [login]
+    /// isn't there, and logged in once it is, as one launched logged out
+    /// answers before and after you log it in (mechanics only).
+    Future<bool?> Function(AgentKind vendor, {String? file}) whoamiOnceIn(
+      String login,
+    ) {
+      final loggedIn = whoamiAs('login/logged_in.jsonl');
+      final loggedOut = whoamiAs('login/logged_out.jsonl');
+      return (vendor, {file}) => File(login).existsSync()
+          ? loggedIn(vendor, file: file)
+          : loggedOut(vendor, file: file);
+    }
+
     /// [agent] of [world], a Grok chat's, blocked on its sign-in as hc
     /// reports it, its transcript then stopping on its login as Grok's kit
     /// recorded it (mechanics only).
@@ -129,7 +143,7 @@ void main() {
     }
 
     group(
-      'Given a Grok agent of a project launched logged out, blocked on its sign-in as hc says, its recorded transcript stopping on its login, its session never made, as Grok\'s home holds none of it, its login\'s file not there, and Grok\'s whoami answering as its kit recorded it logged in,',
+      'Given a Grok agent of a project launched logged out, blocked on its sign-in as hc says, its recorded transcript stopping on its login, its session never made, as Grok\'s home holds none of it, its login\'s file not there, and Grok\'s whoami answering as its kit recorded it logged out while that file isn\'t there, and logged in once it is,',
       () {
         late ResumeWorld world;
         late ({String agentId, int chatId, String path}) agent;
@@ -144,7 +158,7 @@ void main() {
             checks: true,
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
-            loggedIn: whoamiAs('login/logged_in.jsonl'),
+            loggedIn: whoamiOnceIn(login),
           );
           agent = await world.idleAgent('grok-login', kind: AgentKind.grok);
           projectId = world.chats.agents.chat(agent.chatId)!.projectId!;
@@ -348,15 +362,20 @@ void main() {
           'when its login\'s file is written at 04:30, and the clock comes to 04:30:30,',
           () {
             setUpAll(() async {
+              // Its stop read it too, and failed the same way: the file's
+              // read is the one after those.
+              const failed =
+                  'grok\'s login couldn\'t be read: Grok ended with 1: '
+                  'Error: login service unavailable';
+              int failedReads() =>
+                  world.logLines.where((line) => line == failed).length;
+              final before = failedReads();
               world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
               await File(login).writeAsString('{}');
               world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
               await until(
-                () => world.logLines.contains(
-                  'grok\'s login couldn\'t be read: Grok ended with 1: '
-                  'Error: login service unavailable',
-                ),
-                what: 'its login\'s failed read',
+                () => failedReads() > before,
+                what: 'its login file\'s failed read',
               );
             });
 
@@ -424,7 +443,7 @@ void main() {
     );
 
     group(
-      'Given a Grok agent of a project launched logged out, blocked on its sign-in as hc says, its recorded transcript stopping on its login, its session never made, its login\'s file not there, and Grok\'s whoami held, its answer that it\'s logged in to come once you let it,',
+      'Given a Grok agent of a project launched logged out, blocked on its sign-in as hc says, its recorded transcript stopping on its login, its session never made, its login\'s file not there, and Grok\'s whoami answering logged out while that file isn\'t there, and held once it is, its answer that it\'s logged in to come once you let it,',
       () {
         late ResumeWorld world;
         late ({String agentId, int chatId, String path}) agent;
@@ -444,6 +463,7 @@ void main() {
             loginFiles: {AgentKind.grok: login},
             homes: {AgentKind.grok: (await scratchFolder()).path},
             loggedIn: (_, {file}) {
+              if (!File(login).existsSync()) return Future.value(false);
               if (!asked.isCompleted) asked.complete();
               return answer.future;
             },

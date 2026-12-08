@@ -173,6 +173,9 @@ void main() {
             'when Second\'s login file is written at 04:30, and the clock comes to 04:30:30,',
             () {
               setUp(() async {
+                // The reads each stop made of its own login (S371) are
+                // before it.
+                asked.clear();
                 world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
                 await File(second).create(recursive: true);
                 await File(second).writeAsString('{}');
@@ -199,7 +202,7 @@ void main() {
               );
 
               test(
-                'then whoami was asked under Second\'s login file alone, and Main\'s chat waits, untried.',
+                'then whoami was asked again under Second\'s login file alone, and Main\'s chat waits, untried.',
                 () {
                   expect(
                     [

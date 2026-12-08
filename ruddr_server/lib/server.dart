@@ -652,6 +652,25 @@ Future<Serverpod> run(List<String> args) async {
       for (final program in agentPrograms)
         program.kind: ?accountOf(program, program.account?.loginFlags),
     },
+    // A subscription's token's, read as its launch runs (S371): the
+    // token's file read into its variable once your profile ran.
+    tokenLogins: {
+      for (final program in agentPrograms)
+        if ((
+              thisMachine.commandOf(program),
+              program.account?.loginFlags,
+              program.credentialVariable,
+            )
+            case (final command?, final flags?, final variable?)
+            when !program.credentialIsFile)
+          program.kind: (file) => [
+            ...loginShell.credential(variable),
+            file,
+            command,
+            ...flags,
+          ],
+    },
+    credentials: CredentialFiles('${thisMachine.dataFolder}/credentials'),
     log: (message) => stderr.writeln('machine: $message'),
   );
   // Where each login file Ruddr signs in is kept (S351): a folder of its
@@ -1062,8 +1081,9 @@ Future<Serverpod> run(List<String> args) async {
           program.kind: ?program.loginFileIn(home),
     },
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
-    // Whether a login works, where its program reads it (S318).
-    loggedIn: accounts.loggedIn,
+    // Each login's status, where its program reads it (S318, S371): at a
+    // login's stop, ahead of any, and as its file changes.
+    loginStatus: accounts.loginStatus,
     // A chat a usage limit stops goes on with another of its agent's
     // subscriptions that has room (S204, S319).
     rooms: machine,

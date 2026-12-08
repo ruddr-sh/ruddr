@@ -180,6 +180,40 @@ final class ClaudeAccount extends AccountPart {
   @override
   List<String> get windowsFlags => windowsReadFlags;
 
+  /// Its login's status (S371): `claude auth status --json`, which makes
+  /// no model call. It prints one JSON object, logged in or out, and ends
+  /// with 1 logged out.
+  @override
+  List<String> get loginFlags => const ['auth', 'status', '--json'];
+
+  /// Its `loggedIn` and its `loginExpiresAt`, an ISO 8601 time in UTC,
+  /// `2027-01-05T19:49:13.255Z`, or null: those two fields alone are
+  /// read. The rest names your account, its organization, its plan and
+  /// its folders, and is never read, kept or logged. A time in another
+  /// form is none.
+  @override
+  Future<LoginStatus> loginStatus(AccountTalk talk) async {
+    final answer = await talk.printedObject(anyEnd: true);
+    if (answer case {'loggedIn': final bool loggedIn}) {
+      return LoginStatus(
+        loggedIn: loggedIn,
+        expiresAt: switch (answer['loginExpiresAt']) {
+          final String at when _utc.hasMatch(at) => DateTime.parse(at),
+          _ => null,
+        },
+      );
+    }
+    throw const AccountException(
+      'Claude\'s auth status answered in a form Ruddr doesn\'t read',
+    );
+  }
+
+  /// An ISO 8601 time in UTC as `auth status` writes it: to the second or
+  /// to its fraction, and a Z.
+  static final _utc = RegExp(
+    r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$',
+  );
+
   /// Its windows, as of when the read was asked for: `initialize`, then
   /// `get_usage`.
   @override

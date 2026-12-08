@@ -527,6 +527,12 @@ abstract base class AgentProgram {
   /// it; [loginHow] for an agent whose subscriptions aren't login files.
   String loginHowWith(String file) => loginHow;
 
+  /// What you do to log in its subscription [name] whose credential is a
+  /// token (S371; [credentialVariable]), as that subscription's login
+  /// check says it; [loginHow] for an agent whose subscriptions aren't
+  /// tokens.
+  String loginHowWithToken(String name) => loginHow;
+
   /// Whether its terminal, its login refused, stays at its own sign-in
   /// once its login works again, as Grok's does (S318's probe): its try
   /// relaunches it on its session, as a switch of subscriptions does

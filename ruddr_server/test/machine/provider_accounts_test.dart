@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/credential_files.dart';
 import 'package:ruddr_server/src/antigravity/antigravity_usage.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
 
@@ -330,6 +332,68 @@ void main() {
           expect(Directory('/proc/$pid').existsSync(), isFalse);
         });
       });
+    },
+  );
+
+  group(
+    'Given Second\'s token, and a login profile that exports CLAUDE_CODE_OAUTH_TOKEN as another token,',
+    () {
+      const token = 'sk-ant-oat01-s371-second-made-up';
+      late String home;
+
+      setUpAll(() async {
+        final folder = await Directory.systemTemp.createTemp('profile.');
+        addTearDown(() => folder.delete(recursive: true));
+        home = folder.path;
+        await File('$home/.bash_profile').writeAsString(
+          "export CLAUDE_CODE_OAUTH_TOKEN='sk-ant-oat01-s371-profile-made-up'\n",
+        );
+      });
+
+      group(
+        'when Claude\'s login status is read under Second\'s token, through bash as a launch runs it, its program logged in under Second\'s token alone,',
+        () {
+          late LoginStatus? status;
+          late List<FileSystemEntity> left;
+
+          setUpAll(() async {
+            final files = '$home/token-files';
+            final reads = ProviderAccounts(
+              tokenLogins: {
+                AgentKind.claude: (file) => [
+                  'env',
+                  'HOME=$home',
+                  ...LoginShell.bash.credential('CLAUDE_CODE_OAUTH_TOKEN'),
+                  file,
+                  '/bin/sh',
+                  '-c',
+                  r'if [ "$CLAUDE_CODE_OAUTH_TOKEN" = "$0" ]; then '
+                      r'echo "{\"loggedIn\": true, \"loginExpiresAt\": null}"; '
+                      r'else '
+                      r'echo "{\"loggedIn\": false, \"loginExpiresAt\": null}"; '
+                      r'exit 1; fi',
+                  token,
+                ],
+              },
+              credentials: CredentialFiles(files),
+            );
+            status = await reads.loginStatus(AgentKind.claude, token: token);
+            await reads.close();
+            left = Directory(files).listSync();
+          });
+
+          test(
+            'then it reads Second\'s login in, its token set after the profile ran.',
+            () {
+              expect(status?.loggedIn, isTrue);
+            },
+          );
+
+          test('then no token\'s file is left.', () {
+            expect(left, isEmpty);
+          });
+        },
+      );
     },
   );
 }

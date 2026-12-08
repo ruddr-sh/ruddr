@@ -359,6 +359,13 @@ final class ClaudeProgram extends AgentProgram {
   @override
   String get loginHow => 'Run `claude` in a terminal and type `/login`';
 
+  /// A token from `claude setup-token` can't be logged in again: a new one
+  /// takes its place (subscriptions.md, Add a subscription).
+  @override
+  String loginHowWithToken(String name) =>
+      'Make $name a new token with `claude setup-token`, signed in as its '
+      'account, and add it again in Providers';
+
   // 11. Its subscriptions.
 
   /// The variable Claude takes a subscription's token from (S203): it

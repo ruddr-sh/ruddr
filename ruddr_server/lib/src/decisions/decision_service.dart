@@ -672,9 +672,11 @@ final class DecisionService {
   /// Opens the server's own check in chat [chatId] (S146; AutoResume), in
   /// [topic] of its project, [markdown] its v1: one that waits for you in
   /// Needs you, answered Done, as `ruddr decision open --check --waits`
-  /// opens one for its agent. Your answer settles it ([serverChecksAnswered]),
-  /// typed into no agent, and your notes on it are typed into the chat's
-  /// coordinator ([_heardIn]). Returns its row's id.
+  /// opens one for its agent; with [waits] false, one under Not blocking
+  /// (S371), as a login's that runs out within days. Your answer settles
+  /// it ([serverChecksAnswered]), typed into no agent, and your notes on it
+  /// are typed into the chat's coordinator ([_heardIn]). Returns its row's
+  /// id.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `invalid` for Markdown decisionBlocks refuses.
@@ -682,14 +684,41 @@ final class DecisionService {
     int chatId, {
     required String topic,
     required String markdown,
-  }) => openServerDecision(chatId, topic: topic, markdown: markdown);
+    bool waits = true,
+  }) => openServerDecision(
+    chatId,
+    topic: topic,
+    markdown: markdown,
+    waits: waits,
+  );
+
+  /// The server's own checks of [topic] still open, waiting or under Not
+  /// blocking (S371): each its row's id, the chat it's in and its
+  /// question, its v1's `#` line, which tells one login's check from
+  /// another's, as AutoResume names them.
+  Future<List<({int id, int chatId, String question})>> openServerChecks(
+    String topic,
+  ) async {
+    await _read.future;
+    return [
+      for (final row in _rows.values)
+        if (_serverChecks.contains(row.id) &&
+            row.kind == DecisionKind.check &&
+            row.topic == topic &&
+            (row.state == DecisionState.waiting ||
+                row.state == DecisionState.notBlocking))
+          if (row.question case final question?)
+            (id: row.id!, chatId: row.chatId, question: question),
+    ];
+  }
 
   /// Opens the server's own decision of [kind] in chat [chatId] (S222;
   /// PlanQuestions), as [openServerCheck] opens its check: [markdown] its
   /// v1, with its options, one marked `{rec}` where the server has a pick.
-  /// It waits for you in Needs you; your answer settles it on the options
-  /// you picked ([serverAnswers]), and your notes and answer on it are
-  /// typed into the chat's coordinator ([_heardIn]). Returns its row's id.
+  /// It waits for you in Needs you, or with [waits] false sits under Not
+  /// blocking; your answer settles it on the options you picked
+  /// ([serverAnswers]), and your notes and answer on it are typed into the
+  /// chat's coordinator ([_heardIn]). Returns its row's id.
   ///
   /// Throws [AgentException] as [openServerCheck] does.
   Future<int> openServerDecision(
@@ -697,6 +726,7 @@ final class DecisionService {
     required String topic,
     required String markdown,
     DecisionKind kind = DecisionKind.check,
+    bool waits = true,
   }) async {
     final chat = agents?.chat(chatId);
     if (chat == null) throw _notFound('no chat $chatId');
@@ -710,7 +740,7 @@ final class DecisionService {
           topic: topic,
           code: '',
           chatId: chatId,
-          state: DecisionState.waiting,
+          state: waits ? DecisionState.waiting : DecisionState.notBlocking,
           kind: kind,
           checkAnswer: check ? CheckAnswer.done : null,
           latestVersion: 1,

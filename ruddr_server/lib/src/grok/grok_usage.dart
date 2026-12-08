@@ -17,10 +17,10 @@ import '../transcripts/adapter.dart' show stringOf;
 /// the read with its words (AccountTalk); so does an answer of another
 /// status or period.
 ///
-/// Whether its login works, `grok whoami --format json`, which starts no
+/// Its login's status, `grok whoami --format json`, which starts no
 /// session either: one JSON object over its lines, its `isAuthenticated`
-/// true or false, ending with 0 either way (S318 round 1's probe); the
-/// account it names besides is never read.
+/// true or false, ending with 0 either way (S318 round 1's probe), and no
+/// time its login runs out; the account it names besides is never read.
 final class GrokAccount extends AccountPart {
   const GrokAccount();
 
@@ -31,13 +31,13 @@ final class GrokAccount extends AccountPart {
   List<String> get loginFlags => const ['whoami', '--format', 'json'];
 
   @override
-  Future<bool> loggedIn(AccountTalk talk) async {
+  Future<LoginStatus> loginStatus(AccountTalk talk) async {
     final answer = await talk.printedObject();
     if (answer == null) {
       throw const AccountException('Grok\'s whoami answered no JSON');
     }
     if (answer case {'isAuthenticated': final bool authenticated}) {
-      return authenticated;
+      return LoginStatus(loggedIn: authenticated);
     }
     throw const AccountException(
       'Grok\'s whoami answered in a form Ruddr doesn\'t read',

@@ -111,11 +111,15 @@ final class Subscriptions {
   /// Reads the subscriptions the database keeps, Main's record among
   /// them.
   Future<void> start() async {
-    final (rows, main) = await withSession(
+    final (rows, removed, main) = await withSession(
       (session) async => (
         await AgentSubscription.db.find(
           session,
           where: (t) => t.removedAt.equals(null),
+        ),
+        await AgentSubscription.db.find(
+          session,
+          where: (t) => t.removedAt.notEquals(null),
         ),
         await MainReading.db.findFirstRow(session, orderBy: (t) => t.id),
       ),
@@ -123,9 +127,22 @@ final class Subscriptions {
     _rows
       ..clear()
       ..addAll({for (final row in rows) row.id!: row});
+    _removedNames
+      ..clear()
+      ..addAll({for (final row in removed) row.id!: row.name});
     _main = main;
     _read = true;
   }
+
+  /// Each removed subscription's name, by its id: a process launched on one
+  /// still runs on it until it changes (S371), and its login's check names
+  /// it.
+  final _removedNames = <int, String>{};
+
+  /// The name of subscription [id], one removed included (S371): null for
+  /// Main's null, and an id never kept.
+  String? nameOf(int? id) =>
+      id == null ? null : _rows[id]?.name ?? _removedNames[id];
 
   /// Subscription [id]'s windows as kept (S315), Main's for null, and when
   /// they were read; null for none kept, or a subscription not kept.
@@ -313,6 +330,7 @@ final class Subscriptions {
       ),
     );
     _rows.remove(id);
+    _removedNames[id] = row.name;
     _log('subscription ${row.name} removed');
     _changed();
   });

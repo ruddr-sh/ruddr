@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../agents/agent_programs.dart';
+import '../agents/credential_files.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
 import 'usage_reading.dart';
@@ -29,6 +30,20 @@ final class TokenCheck {
   /// The status Claude's login refused the token with, as 401; null when
   /// it took it, or the check couldn't tell.
   final int? refused;
+}
+
+/// A login's status as its program reads it, with no model call (S371;
+/// agents.md, Auto resume, the login, ahead of time): whether it's logged
+/// in, and when its login runs out, where its program says, as Claude's
+/// `claude auth status` does.
+final class LoginStatus {
+  const LoginStatus({required this.loggedIn, this.expiresAt});
+
+  /// Whether it's logged in.
+  final bool loggedIn;
+
+  /// When its login runs out, in UTC; null where its program doesn't say.
+  final DateTime? expiresAt;
 }
 
 /// A read of an account that failed, and why, in words.
@@ -91,16 +106,17 @@ abstract base class AccountPart {
   /// never refused for an agent without subscriptions.
   Future<TokenCheck> check(AccountTalk talk) async => const TokenCheck();
 
-  /// The flags after its program for a read of whether its login works
-  /// now, which starts no session and spends no tokens, as Grok's `whoami`
-  /// (S318); null for an agent whose login only its turns tell.
+  /// The flags after its program for a read of its login's status now,
+  /// which starts no session and spends no tokens, as Grok's `whoami`
+  /// (S318) and Claude's `auth status --json` (S371); null for an agent
+  /// whose login only its turns tell.
   List<String>? get loginFlags => null;
 
-  /// Whether its login works now, as its program answers [loginFlags]'
-  /// read.
+  /// Its login's status now, as its program answers [loginFlags]' read:
+  /// whether it works, and when it runs out where it says.
   ///
   /// Throws [AccountException] when its answer tells neither.
-  Future<bool> loggedIn(AccountTalk talk) =>
+  Future<LoginStatus> loginStatus(AccountTalk talk) =>
       throw const AccountException('its login is told by its turns alone');
 
   /// Whether [window], all used, holds the whole subscription it was read
@@ -161,7 +177,9 @@ final class ProviderAccounts implements AccountReads {
   /// program then its part's flags (AccountPart.flags), checks its
   /// subscriptions' tokens through the one in [checks]
   /// (AccountPart.checkFlags), and whether its login works through the one
-  /// in [logins] (AccountPart.loginFlags).
+  /// in [logins] (AccountPart.loginFlags), a subscription's token's through
+  /// the one [tokenLogins] makes, its token's file written in
+  /// [credentials].
   ///
   /// [claude], [claudeCheck] and [codex] are Claude's and Codex's, by
   /// name, as before S180: S179's contract suite and the tests build it
@@ -170,6 +188,8 @@ final class ProviderAccounts implements AccountReads {
     Map<AgentKind, List<String>> reads = const {},
     Map<AgentKind, List<String>> checks = const {},
     this.logins = const {},
+    this.tokenLogins = const {},
+    this.credentials,
     List<String>? claude,
     List<String>? claudeCheck,
     List<String>? codex,
@@ -199,6 +219,17 @@ final class ProviderAccounts implements AccountReads {
   /// The command line that reads whether each agent's login works (S318),
   /// by its kind; none reads none.
   final Map<AgentKind, List<String>> logins;
+
+  /// What makes the command line that reads whether a subscription's token
+  /// works (S371), by its agent's kind, as its launch runs it: through your
+  /// login shell, given the file its token is in, which the shell reads
+  /// into the program's variable after your profile ran, and removes
+  /// (LoginShell.credential); none reads none.
+  final Map<AgentKind, List<String> Function(String file)> tokenLogins;
+
+  /// Where a token's file is written for [tokenLogins]' reads; none reads
+  /// no token.
+  final CredentialFiles? credentials;
 
   /// How long a read may take before it fails.
   final Duration wait;
@@ -294,30 +325,74 @@ final class ProviderAccounts implements AccountReads {
     }
   }
 
-  /// Whether [vendor]'s login works now, as its program says it
-  /// (AccountPart.loggedIn), as Grok's `whoami` does (S318); with [file],
-  /// its subscription's whose login file that is (S319), named in its
-  /// program's variable in the read's own environment
-  /// (AgentProgram.credentialVariable), as Grok's `GROK_AUTH_PATH`. Null
-  /// when there's no command that reads it, and for a [file] of an agent
-  /// whose subscriptions aren't login files.
+  /// Whether [vendor]'s login works now, as its [loginStatus] says.
+  ///
+  /// Throws [AccountException] as [loginStatus] does.
+  Future<bool?> loggedIn(AgentKind vendor, {String? file}) async =>
+      (await loginStatus(vendor, file: file))?.loggedIn;
+
+  /// [vendor]'s login's status now, as its program says it
+  /// (AccountPart.loginStatus), as Grok's `whoami` (S318) and Claude's
+  /// `auth status` (S371) do, run as its launches run, through your login
+  /// shell. A subscription's is read with its own credential, as its
+  /// launches pass it: [file], its login file, in its program's variable
+  /// in the read's own environment (AgentProgram.credentialVariable), as
+  /// Grok's `GROK_AUTH_PATH` (S319); [token], its token, in a file of
+  /// [credentials] that the read's login shell reads into that variable
+  /// once your profile ran, and removes ([tokenLogins]), as Claude's
+  /// `CLAUDE_CODE_OAUTH_TOKEN`, never in its command line, its environment
+  /// or a log; the file goes as the read ends, should its shell not have
+  /// read it. Null when there's no command that reads it, and for a
+  /// credential its agent's subscriptions don't take.
   ///
   /// Throws [AccountException] when the read fails, logged, as one that
   /// ends with 1 while its login service is out of reach: only its answer
-  /// tells.
-  Future<bool?> loggedIn(AgentKind vendor, {String? file}) async {
-    final command = logins[vendor];
+  /// tells; and when its token's file couldn't be written.
+  Future<LoginStatus?> loginStatus(
+    AgentKind vendor, {
+    String? file,
+    String? token,
+  }) async {
     final program = programOf(vendor);
     final part = program?.account;
-    if (command == null || program == null || part == null) return null;
-    if (file == null) return _talk(command, program.name, part.loggedIn);
+    if (program == null || part == null) return null;
+    if (token != null) {
+      final command = tokenLogins[vendor];
+      final files = credentials;
+      if (command == null || files == null || program.credentialIsFile) {
+        return null;
+      }
+      final String written;
+      try {
+        written = await files.write('login-${vendor.name}', token);
+      } on Object catch (error) {
+        throw AccountException(
+          '${program.name}\'s token couldn\'t be written for its read: $error',
+        );
+      }
+      try {
+        return await _talk(command(written), program.name, part.loginStatus);
+      } finally {
+        try {
+          await files.drop(written);
+        } on FileSystemException catch (error) {
+          _log(
+            '${program.name}\'s token file couldn\'t be removed: '
+            '${error.message}',
+          );
+        }
+      }
+    }
+    final command = logins[vendor];
+    if (command == null) return null;
+    if (file == null) return _talk(command, program.name, part.loginStatus);
     final variable = program.credentialVariable;
     if (variable == null || !program.credentialIsFile) return null;
     return _talk(
       command,
       program.name,
       environment: {variable: file},
-      part.loggedIn,
+      part.loginStatus,
     );
   }
 
@@ -698,9 +773,11 @@ final class AccountTalk {
   /// The one JSON object it printed over its lines, once it ended with 0
   /// ([printedWhole]), as Grok prints its answers (S318): from its first
   /// line that opens one, `{`, to its last, what its login shell printed
-  /// before left out; null for none.
-  Future<Map<String, Object?>?> printedObject() async {
-    final lines = await printedWhole();
+  /// before left out; null for none. With [anyEnd], once it ended however
+  /// it ended ([printed]), as Claude's `auth status` ends with 1 logged
+  /// out, its answer printed all the same (S371).
+  Future<Map<String, Object?>?> printedObject({bool anyEnd = false}) async {
+    final lines = await (anyEnd ? printed() : printedWhole());
     final at = lines.indexWhere((line) => line.startsWith('{'));
     if (at < 0) return null;
     try {
