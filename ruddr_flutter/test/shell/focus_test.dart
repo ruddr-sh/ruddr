@@ -962,4 +962,86 @@ void main() {
       expect(builds, 0);
     },
   );
+
+  group(
+    'Given Triage and Design pages at work, as their machines tell it, each with nothing new for you,',
+    () {
+      late Chat triage;
+      late Chat designPages;
+      late FakeBackend backend;
+
+      setUp(() {
+        triage = ChatState.triage.copyWith(machineAtWork: true);
+        designPages = ChatState.designPages.copyWith(machineAtWork: true);
+        backend = FakeBackend(
+          chats: [triage, designPages],
+          projects: Projects.all,
+        );
+      });
+
+      testWidgets('when the desktop lists Focus, '
+          'then Working and new lists them both.', (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+
+        await lookThrough(tester, 'Focus');
+
+        expect(focusLines(tester), [
+          'Working and new',
+          'Design pages',
+          'Triage',
+        ]);
+      });
+
+      testWidgets('when the desktop lists Focus, '
+          "and Design pages' row then says pausing, its turn going on, "
+          'then Working and new lists Triage alone.', (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+        await lookThrough(tester, 'Focus');
+
+        backend.chats = [triage, designPages.copyWith(pausing: true)];
+        await deliver(tester);
+        await letRowsGlide(tester);
+
+        expect(focusLines(tester), ['Working and new', 'Triage']);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Search's coordinator and its prototyper at work, its implementer and reviewer at rest, and Triage at work, each with nothing new for you, "
+    "when the desktop lists Focus, and Search's row and its prototyper's then say pausing, their turns going on, as Search's pause marks them, "
+    'then Working and new lists Triage alone.',
+    (tester) async {
+      final triage = ChatState.triage.copyWith(machineAtWork: true);
+      final search = TeamState.search.copyWith(machineAtWork: true);
+      final prototyper = TeamState.prototyper.copyWith(machineAtWork: true);
+      final backend = FakeBackend(
+        chats: [
+          triage,
+          search,
+          prototyper,
+          TeamState.implementer,
+          TeamState.reviewer,
+        ],
+        projects: Projects.all,
+      );
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend);
+      await lookThrough(tester, 'Focus');
+
+      backend.chats = [
+        triage,
+        search.copyWith(pausing: true),
+        prototyper.copyWith(pausing: true),
+        TeamState.implementer,
+        TeamState.reviewer,
+      ];
+      await deliver(tester);
+      await letRowsGlide(tester);
+
+      expect(focusLines(tester), ['Working and new', 'Triage']);
+    },
+  );
 }

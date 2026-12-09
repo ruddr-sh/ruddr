@@ -3674,6 +3674,11 @@ final class AgentService {
   /// knows it ([m.AgentRecord.atWork]; S211); false with no record.
   bool atWorkOf(int chatId) => _moves.recordOf(chatId)?.atWork ?? false;
 
+  /// Whether chat [chatId]'s agent's turn is open, as its machine knows it
+  /// ([m.AgentRecord.turnOpen]; S379): at work, or pausing while its pause
+  /// waits for that turn's end; false with no record.
+  bool turnOpenOf(int chatId) => _moves.recordOf(chatId)?.turnOpen ?? false;
+
   /// Moves chat [chatId]'s own newsAt to [at] (S89; ChatListRow.newsAt),
   /// with no event for you, and its wroteAt (S292; ChatListRow.wroteAt):
   /// you sent it a message, typed, queued or held, which the server took

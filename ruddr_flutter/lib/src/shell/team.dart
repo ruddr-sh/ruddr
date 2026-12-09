@@ -1319,12 +1319,11 @@ class StatusWord extends StatelessWidget {
       Chat(approvals: [_, ...]) => WordLook.asking,
       _ when ended => WordLook.resting,
       Chat(paused: true) => WordLook.resting,
-      // One pausing works its turn out first.
-      Chat(pausing: true, atWork: true) => WordLook.working,
-      Chat(pausing: true) => WordLook.resting,
       // Working or running, from its machine, never hc's: the word and the
-      // avatar read one status (team-words/p1 A).
-      Chat(atWork: true) => WordLook.working,
+      // avatar read one status (team-words/p1 A); one pausing works out
+      // the turn its pause waits to end ([Chat.turnOpen]; S379).
+      Chat(turnOpen: true) => WordLook.working,
+      Chat(pausing: true) => WordLook.resting,
       Chat(runsInBackground: true) => WordLook.running,
       _ when busy != null => WordLook.resting,
       Chat(word: 'done') => WordLook.done,

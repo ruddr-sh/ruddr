@@ -2110,12 +2110,13 @@ class ThreadNotifier extends Notifier<Thread> {
     final id = 'sending:${_sent++}';
     final sendId = newSendId();
     // Behind the turn its agent is at, as its machine tells it (chat-list/
-    // p2 A; A162): a command left in the background keeps none.
+    // p2 A; A162), or the one its pause waits to end ([Chat.turnOpen];
+    // S379): a command left in the background keeps none.
     final working =
         ref
             .read(chatsProvider)
             .value
-            ?.any((each) => each.id == chat && each.atWork) ??
+            ?.any((each) => each.id == chat && each.turnOpen) ??
         false;
     final kind = ref
         .read(chatsProvider)

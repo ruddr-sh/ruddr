@@ -133,9 +133,10 @@ class LiveLine extends HookConsumerWidget {
     // A command it left running once its turn ended (A162).
     final left = underway == null ? this.left : null;
     // Within its turn, its words name the step, as the agent says it does:
-    // only while it works on a turn now ([Chat.atWork]; A185), never at
-    // rest, nor while it waits on an Allow?, whose card says what it asks.
-    final stepping = this.stepping ?? chat.atWork;
+    // only while its turn is open now ([Chat.turnOpen]; A185, S379), never
+    // at rest, nor while it waits on an Allow?, whose card says what it
+    // asks.
+    final stepping = this.stepping ?? chat.turnOpen;
     final says = underway == null && left == null && stepping
         ? this.words
         : null;
@@ -165,11 +166,11 @@ class LiveLine extends HookConsumerWidget {
           ? interruptionWordsChange(interruption, now)
           : elapsedLabelChanges(since, now),
     );
-    // Its Stop, while the agent is at work ([Chat.atWork]; A162): not while
-    // a pause or a compaction is underway, nor for a command left in the
-    // background once the turn ended, whatever hc says.
+    // Its Stop, while the agent's turn is open ([Chat.turnOpen]; A162,
+    // S379): not while a pause or a compaction is underway, nor for a
+    // command left in the background once the turn ended, whatever hc says.
     final stop = onStop;
-    final stops = stop != null && underway == null && chat.atWork;
+    final stops = stop != null && underway == null && chat.turnOpen;
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink2);
     // Its words end in one … while its face moves, as what's under way
     // does; a call's line, drawn as its run draws it, takes none

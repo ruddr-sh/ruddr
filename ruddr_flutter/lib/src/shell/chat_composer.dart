@@ -123,11 +123,12 @@ class ChatComposer extends ConsumerWidget {
       onEdited: draft == null
           ? null
           : () => ref.read(newChatProvider.notifier).edited(draft.key),
-      // Ctrl+Enter's stop key goes only to an agent at work, as its Stop
-      // does ([Chat.atWork]; A162), and never cuts the turn end a pause
-      // waits on.
+      // Ctrl+Enter's stop key goes only to an agent whose turn is open, as
+      // its Stop does ([Chat.turnOpen]; A162), and never cuts the turn end
+      // a pause waits on.
       interrupt: switch (chat) {
-        Chat(atWork: true, pausing: false, paused: false) when draft == null =>
+        Chat(turnOpen: true, pausing: false, paused: false)
+            when draft == null =>
           () => pressStopKey(ref, chat.id),
         _ => null,
       },

@@ -551,16 +551,23 @@ final class Pauses {
     final m.Asked asked;
     if (coordinator) {
       // Its row says pausing from the request on, as before, while its
-      // starts close, before its record takes the pause.
-      list.pauseAsked(chatId, on: true);
+      // starts close, before its record takes the pause; and so does each
+      // running member's, whose pause its own asks for, the members' first,
+      // so that the team stands at rest from that request on, in Focus and
+      // the phone's count, each one's turn going on as it does (S379).
+      final marked = <int>[];
+      void mark(int id) {
+        if (marked.contains(id)) return;
+        marked.add(id);
+        list.pauseAsked(id, on: true);
+      }
+
+      _runningMembersOf(chatId).forEach(mark);
+      mark(chatId);
       try {
         // No new member, those it started ended or in, then each of them.
         await team.closeStarts(chatId);
-        final members = [
-          for (final member in agents.chats.values)
-            if (member.coordinatorChatId == chatId && _runs(member.id!))
-              member.id!,
-        ];
+        final members = _runningMembersOf(chatId)..forEach(mark);
         final forTeam = switch (cause) {
           m.PauseCause.you => m.PauseCause.team,
           _ => cause,
@@ -571,7 +578,11 @@ final class Pauses {
         ]);
         asked = await agents.ask(chatId, move);
       } finally {
-        list.pauseAsked(chatId, on: false);
+        // Each row as its record says from here: pausing once it took the
+        // pause.
+        for (final id in marked) {
+          list.pauseAsked(id, on: false);
+        }
       }
       _openStartsOnceStill(chatId);
     } else {
@@ -644,6 +655,12 @@ final class Pauses {
 
   /// Whether [chatId]'s record runs a terminal of its own now.
   bool _runs(int chatId) => agents.recordOf(chatId)?.liveTerminal != null;
+
+  /// Coordinator [chatId]'s members whose agents run now.
+  List<int> _runningMembersOf(int chatId) => [
+    for (final member in agents.chats.values)
+      if (member.coordinatorChatId == chatId && _runs(member.id!)) member.id!,
+  ];
 
   /// Throws [AgentException] `blocked` while the running agent of one of
   /// [chatIds] is blocked, as [blockOf] names it: what [pauseEach] refuses

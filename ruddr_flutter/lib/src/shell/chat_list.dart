@@ -334,7 +334,8 @@ enum FocusPart {
 /// Needs you listed them: a stop first, then an Allow?, then a decision,
 /// each the oldest first ([ChatWaits.first]); then those with only what goes
 /// on without you, the newest of it first; then those whose team works, its
-/// avatars moving, or that are [fresh], with a message you haven't seen, by
+/// avatars moving, an agent pausing counted out of work from its first
+/// pausing row (S379), or that are [fresh], with a message you haven't seen, by
 /// when their teams last had something for you, the newest first, as their
 /// times read, whether they work or rest, and after them those you wrote in
 /// within [Chat.recentFor], or in one of their team's members, by when you
@@ -349,9 +350,14 @@ class FocusParts {
     required bool Function(Chat chat) fresh,
   }) {
     final byId = {for (final chat in chats) chat.id: chat};
+    // An agent pausing is out of work here from its first pausing row,
+    // its turn going on as its row says it (S379; the owner, 2026-12-07:
+    // "Paused chats should leave the 'working' on the focused tab
+    // immediately"), a team's members too, which its pause marks pausing.
+    bool worksOn(Chat? chat) => chat != null && chat.works && !chat.pausing;
     bool works(Chat chat) =>
-        chat.works ||
-        chat.members.any((member) => byId[member.chat]?.works ?? false);
+        worksOn(chat) ||
+        chat.members.any((member) => worksOn(byId[member.chat]));
     ChatWaits waitsOf(Chat chat) => waits[chat.id] ?? ChatWaits.none;
     final news = teamNewsOf(chats);
     final wrote = teamWroteOf(chats);

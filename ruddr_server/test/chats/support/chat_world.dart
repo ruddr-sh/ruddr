@@ -593,11 +593,11 @@ const scratchGit = {
   'GIT_CONFIG_NOSYSTEM': '1',
 };
 
-/// The rows [world]'s list tells of chat [chatId] from now on, in the
-/// order it tells them, until the test ends.
-List<ChatListRow> rowsTold(ChatWorld world, int chatId) {
+/// The rows [list] tells of chat [chatId] from now on, in the order it
+/// tells them, until the test ends: a [ChatWorld]'s or a pause world's.
+List<ChatListRow> rowsTold(ChatList list, int chatId) {
   final rows = <ChatListRow>[];
-  final told = world.list.changes.listen((event) {
+  final told = list.changes.listen((event) {
     if (event.row case final row? when row.chatId == chatId) rows.add(row);
   });
   addTearDown(told.cancel);

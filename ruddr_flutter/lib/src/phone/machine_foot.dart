@@ -406,7 +406,9 @@ class _MachineHold extends ConsumerWidget {
       for (final chat in ref.watch(chatsProvider).value ?? const <Chat>[])
         if (pausable(chat)) chat,
     ];
-    final working = live.where((chat) => chat.atWork).length;
+    // One pausing counts out of work from its first pausing row, its turn
+    // going on (S379).
+    final working = live.where((chat) => chat.atWork && !chat.pausing).length;
     return switch (all.step) {
       PauseAllStep.none => HoldButton(
         label: 'Hold to pause all',

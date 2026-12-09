@@ -1939,6 +1939,31 @@ void main() {
       expect(onLine('Ending its turn, then pausing…'), findsOneWidget);
     });
 
+    testWidgets(
+      'when its row says pausing, its turn open as its machine tells it, at rest though, and hc reports it idle before its transcript ends that turn, '
+      'then its time alone ends the line, with no Stop (S379).',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(
+          drawing.copyWith(
+            state: AgentState.idle,
+            pausing: true,
+            machineAtWork: false,
+            machineTurnOpen: true,
+          ),
+        );
+        await deliver(tester);
+
+        expect(lineStop, findsNothing);
+        expect(
+          tester.getRect(onLine('6 s')).right,
+          moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+        );
+      },
+    );
+
     testWidgets('when its row says pausing, its turn still running, '
         'then its time alone ends the line, with no Stop.', (tester) async {
       await pumpApp(tester, backend: backend);
@@ -2093,19 +2118,26 @@ void main() {
       );
     });
 
-    testWidgets('when its turn ends with its row saying pausing, '
-        'then the line stays whole, saying Pausing.', (tester) async {
-      await pumpApp(tester, backend: backend);
-      await showChat(tester, ChatState.designPages.id);
+    testWidgets(
+      'when its turn ends with its row saying pausing, its turn closed as its machine tells it, '
+      'then the line stays whole, saying Pausing.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
 
-      backend.chats = chatsWith(
-        drawing.copyWith(state: AgentState.idle, pausing: true),
-      );
-      await deliver(tester);
-      await tester.pump(motionLimit);
+        backend.chats = chatsWith(
+          drawing.copyWith(
+            state: AgentState.idle,
+            pausing: true,
+            machineTurnOpen: false,
+          ),
+        );
+        await deliver(tester);
+        await tester.pump(motionLimit);
 
-      expect((openOf(tester), onLine('Pausing').evaluate().length), (1.0, 1));
-    });
+        expect((openOf(tester), onLine('Pausing').evaluate().length), (1.0, 1));
+      },
+    );
   });
 
   testWidgets('Given Design pages open, its agent at rest as it pauses, its '

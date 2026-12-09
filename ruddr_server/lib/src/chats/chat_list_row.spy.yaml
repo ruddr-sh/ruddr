@@ -244,6 +244,13 @@ fields:
   ### rest, a block on you, an interruption, a stop and a pause aren't.
   ### Null from a server before it.
   atWork: bool?
+  ### Whether its agent's turn is open, as its machine knows it (S379; the
+  ### coordinator's ruling): at work, and pausing while its pause waits
+  ### for that turn's end (PauseStep.turnEnd), as its transcript reads it,
+  ### whatever hc says; nothing else sets it. Where a message sent then
+  ### goes, the live line and its Stop, the composer and the team strip's
+  ### word read it. Null from a server before it.
+  turnOpen: bool?
   ### The subscription its agent's process runs on, by its name (S221;
   ### subscriptions.md, Pin a subscription): its card's Subscription row.
   ### Null for an agent that takes no subscription, and from a server

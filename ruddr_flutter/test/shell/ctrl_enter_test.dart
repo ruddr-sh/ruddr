@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -139,6 +140,38 @@ void main() {
 
     expect(backend.interrupted, isEmpty);
   });
+
+  testWidgets(
+    'Given Design pages open while it pauses, its turn open as its machine tells it, at rest though, and hc reporting it idle before its transcript ends that turn, '
+    'when a message of yours is queued and you press Ctrl+Enter with nothing written, '
+    'then its stop key stays unpressed (S379).',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [
+          for (final chat in pausing)
+            chat.id == ChatState.designPages.id
+                ? chat.copyWith(
+                    state: AgentState.idle,
+                    machineAtWork: false,
+                    machineTurnOpen: true,
+                  )
+                : chat,
+        ],
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      backend.write(ChatState.designPages.id, [
+        yours('q', 'And the same in dark theme.'),
+      ]);
+      await deliver(tester);
+      await tester.showKeyboard(composerField);
+      await ctrlEnter(tester);
+      await tester.pump();
+
+      expect(backend.interrupted, isEmpty);
+    },
+  );
 
   testWidgets('Given Design pages open on the phone while its agent works, '
       'when a message of yours is queued, '

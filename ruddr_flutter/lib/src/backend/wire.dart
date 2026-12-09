@@ -199,6 +199,10 @@ Chat chatOf(
     newsAt: row.newsAt,
     forYouAt: row.forYouAt,
     machineAtWork: row.atWork,
+    // Whether its turn is open, as its machine tells it, a pause's too
+    // (S379): null from a server before it, where at work or pausing
+    // stands for it.
+    machineTurnOpen: row.turnOpen,
     // When your last message in it went in, which keeps it in Focus for a
     // while (S292; A217): null from a server before it.
     wroteAt: row.wroteAt,

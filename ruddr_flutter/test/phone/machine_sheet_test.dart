@@ -121,6 +121,36 @@ void main() {
       },
     );
 
+    testWidgets(
+      "when the machine's sheet opens, Retry fix's agent starts working, and its row then says pausing, its turn going on, "
+      'then Hold to pause all says none of its 16 agents is working.',
+      (tester) async {
+        final backend = await showPhonePauseAll(tester, PauseAllPage.atRest);
+        await openMachineSheet(tester);
+
+        backend.chats = [
+          for (final chat in PauseAllPage.atRest)
+            chat.id == ChatState.retryFix.id
+                ? chat.copyWith(state: AgentState.working, word: 'working')
+                : chat,
+        ];
+        await deliver(tester);
+        backend.chats = [
+          for (final chat in PauseAllPage.atRest)
+            chat.id == ChatState.retryFix.id
+                ? chat.copyWith(
+                    state: AgentState.working,
+                    word: 'working',
+                    pausing: true,
+                  )
+                : chat,
+        ];
+        await deliver(tester);
+
+        expect(detailOf(tester, sheetHold('Hold to pause all')), '· 16 agents');
+      },
+    );
+
     testWidgets("when the machine's sheet opens, "
         'then it is titled Machine, with no Close.', (tester) async {
       await showPhonePauseAll(tester, PauseAllPage.atRest);

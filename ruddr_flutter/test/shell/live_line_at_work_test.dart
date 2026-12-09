@@ -370,4 +370,89 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Given Design pages on a turn as its machine tells it, drawing the Projects view since 14:30:54, its row saying pausing, its pause waiting for that turn to end, '
+    'when its chat opens and you send a message, still on its way to the server, '
+    'then it stands under the line of that turn, with what waits.',
+    (tester) async {
+      final held = HeldSends(
+        chats: chatsWith(
+          ChatState.designPages.copyWith(
+            agentId: 't3',
+            state: AgentState.working,
+            status: 'Drawing the Projects view',
+            since: DateTime(2026, 11, 6, 14, 30, 54),
+            machineAtWork: true,
+            pausing: true,
+          ),
+        ),
+        threads: {
+          ChatState.designPages.id: [
+            YourMessage(
+              id: 'ask',
+              at: DateTime(2026, 11, 6, 14, 30),
+              text: 'Draw the Projects view.',
+            ),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: held);
+      await showChat(tester, ChatState.designPages.id);
+
+      await sendFromComposer(tester, 'And the same in dark theme.');
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        bubbleRect(tester, 'And the same in dark theme.').top,
+        greaterThanOrEqualTo(
+          tester.getRect(onLine('Ending its turn, then pausing…')).bottom,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages pausing while the turn it drew the Projects view on since 14:30:54 is open, as its machine tells it, at rest though, and hc reporting it idle before its transcript ends that turn, '
+    'when its chat opens and you send a message, still on its way to the server, '
+    'then it stands under the line of that turn, with what waits (S379).',
+    (tester) async {
+      final held = HeldSends(
+        chats: chatsWith(
+          ChatState.designPages.copyWith(
+            agentId: 't3',
+            state: AgentState.idle,
+            status: 'Drawing the Projects view',
+            since: DateTime(2026, 11, 6, 14, 30, 54),
+            machineAtWork: false,
+            machineTurnOpen: true,
+            pausing: true,
+          ),
+        ),
+        threads: {
+          ChatState.designPages.id: [
+            YourMessage(
+              id: 'ask',
+              at: DateTime(2026, 11, 6, 14, 30),
+              text: 'Draw the Projects view.',
+            ),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: held);
+      await showChat(tester, ChatState.designPages.id);
+
+      await sendFromComposer(tester, 'And the same in dark theme.');
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        bubbleRect(tester, 'And the same in dark theme.').top,
+        greaterThanOrEqualTo(
+          tester.getRect(onLine('Ending its turn, then pausing…')).bottom,
+        ),
+      );
+    },
+  );
 }

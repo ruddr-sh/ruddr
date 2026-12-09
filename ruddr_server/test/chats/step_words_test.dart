@@ -90,7 +90,7 @@ void main() {
               late List<ChatListRow> rows;
 
               setUp(() async {
-                rows = rowsTold(world, agent.chatId);
+                rows = rowsTold(world.list, agent.chatId);
                 await appendLines(
                   path,
                   linesThrough(
@@ -131,7 +131,7 @@ void main() {
 
               setUp(() async {
                 // The row as it stands, then each told as the turn is read.
-                rows = rowsTold(world, agent.chatId)
+                rows = rowsTold(world.list, agent.chatId)
                   ..add(world.list.rowOf(agent.chatId)!);
                 var notes = 0;
                 final turn = [
@@ -523,7 +523,7 @@ void main() {
               late List<ChatListRow> rows;
 
               setUp(() async {
-                rows = rowsTold(world, agent.chatId);
+                rows = rowsTold(world.list, agent.chatId);
                 await appendLines(
                   path,
                   fixtureLines(

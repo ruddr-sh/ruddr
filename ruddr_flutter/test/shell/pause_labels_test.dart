@@ -224,13 +224,22 @@ void main() {
     ));
   });
 
-  test('Given a member pausing, its last word done, '
-      "when hc's word for it is read, "
-      'then it is pausing, in the look of one at rest.', () {
-    final pausing = TeamState.reviewer.copyWith(pausing: true);
+  test(
+    'Given a member pausing, its last word done, its turn closed as its machine tells it, '
+    "when hc's word for it is read, "
+    'then it is pausing, in the look of one at rest.',
+    () {
+      final pausing = TeamState.reviewer.copyWith(
+        pausing: true,
+        machineTurnOpen: false,
+      );
 
-    expect(StatusWord.of(pausing, ended: false), ('pausing', WordLook.resting));
-  });
+      expect(StatusWord.of(pausing, ended: false), (
+        'pausing',
+        WordLook.resting,
+      ));
+    },
+  );
 
   test('Given a member pausing while it works its turn out, '
       "when hc's word for it is read, "
@@ -239,6 +248,55 @@ void main() {
 
     expect(StatusWord.of(pausing, ended: false), ('pausing', WordLook.working));
   });
+
+  test(
+    'Given a member pausing, its turn open as its machine tells it, at rest though, and hc reporting it idle before its transcript ends that turn, '
+    "when hc's word for it is read, "
+    'then it is pausing, in the look of one at work (S379).',
+    () {
+      final pausing = TeamState.prototyper.copyWith(
+        state: AgentState.idle,
+        pausing: true,
+        machineAtWork: false,
+        machineTurnOpen: true,
+      );
+
+      expect(StatusWord.of(pausing, ended: false), (
+        'pausing',
+        WordLook.working,
+      ));
+    },
+  );
+
+  test(
+    'Given a member pausing, its turn open as its machine tells it, at rest though, and hc reporting it idle before its transcript ends that turn, '
+    'when whether its avatar moves is read, '
+    'then it does, as its word looks at work (S379).',
+    () {
+      final pausing = TeamState.prototyper.copyWith(
+        state: AgentState.idle,
+        pausing: true,
+        machineAtWork: false,
+        machineTurnOpen: true,
+      );
+
+      expect(pausing.works, isTrue);
+    },
+  );
+
+  test(
+    'Given a member pausing, its last word done, from a server before the open turn, which tells none, '
+    "when hc's word for it is read, "
+    'then it is pausing, in the look of one at work, its turn read as open (S379).',
+    () {
+      final pausing = TeamState.reviewer.copyWith(pausing: true);
+
+      expect(StatusWord.of(pausing, ended: false), (
+        'pausing',
+        WordLook.working,
+      ));
+    },
+  );
 
   test('Given a paused member resuming, '
       "when hc's word for it is read, "

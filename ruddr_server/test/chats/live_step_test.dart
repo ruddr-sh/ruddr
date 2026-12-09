@@ -136,7 +136,7 @@ void main() {
             'when its poll of session 9292 comes (bc 45), '
             'then the first row told whose step names the poll names `sleep 10; echo waited` as its command too, case J.',
             () async {
-              final rows = rowsTold(world, agent.chatId);
+              final rows = rowsTold(world.list, agent.chatId);
 
               await appendLines(path, [bc(45)]);
               await rowRead(
@@ -219,7 +219,7 @@ void main() {
             'when the call of `sleep 10; echo waited` starts (bc 39), '
             'then the first row told without the note\'s words names that call in its step, running, case I.',
             () async {
-              final rows = rowsTold(world, agent.chatId);
+              final rows = rowsTold(world.list, agent.chatId);
 
               await appendLines(path, [bc(39)]);
               await rowRead(

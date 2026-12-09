@@ -1288,6 +1288,18 @@ final class AgentRecord {
     _ => false,
   };
 
+  /// Whether its turn is open, as its machine alone tells it (S379, the
+  /// coordinator's ruling): at work ([atWork]), and pausing while its pause
+  /// waits for its turn's end ([PauseStep.turnEnd]) as long as that turn
+  /// is open, as its transcript reads it, whatever hc says: a pause counts
+  /// at rest, but the turn it waits on runs till its end is read. Not
+  /// while that step waits on its team, its own turn ended, nor at its
+  /// compaction or its mark.
+  bool get turnOpen => switch (stand) {
+    Pausing(step: PauseStep.turnEnd) => _turnOpen,
+    _ => atWork,
+  };
+
   /// Whether its live terminal's turn is open, as its transcript reads it
   /// ([atWork], rule 1), and not blocked on you.
   bool get _turnOpen => liveTerminal?.turnOpen ?? false;

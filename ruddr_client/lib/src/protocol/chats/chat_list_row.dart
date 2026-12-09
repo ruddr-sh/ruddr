@@ -90,6 +90,7 @@ abstract class ChatListRow
     this.moveFailure,
     this.forYouAt,
     this.atWork,
+    this.turnOpen,
     this.subscription,
     this.subscriptionPick,
     this.pinnedAt,
@@ -155,6 +156,7 @@ abstract class ChatListRow
     String? moveFailure,
     DateTime? forYouAt,
     bool? atWork,
+    bool? turnOpen,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
@@ -346,6 +348,9 @@ abstract class ChatListRow
       atWork: jsonSerialization['atWork'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['atWork']),
+      turnOpen: jsonSerialization['turnOpen'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['turnOpen']),
       subscription: jsonSerialization['subscription'] as String?,
       subscriptionPick: jsonSerialization['subscriptionPick'] as String?,
       pinnedAt: jsonSerialization['pinnedAt'] == null
@@ -659,6 +664,14 @@ abstract class ChatListRow
   /// Null from a server before it.
   bool? atWork;
 
+  /// Whether its agent's turn is open, as its machine knows it (S379; the
+  /// coordinator's ruling): at work, and pausing while its pause waits
+  /// for that turn's end (PauseStep.turnEnd), as its transcript reads it,
+  /// whatever hc says; nothing else sets it. Where a message sent then
+  /// goes, the live line and its Stop, the composer and the team strip's
+  /// word read it. Null from a server before it.
+  bool? turnOpen;
+
   /// The subscription its agent's process runs on, by its name (S221;
   /// subscriptions.md, Pin a subscription): its card's Subscription row.
   /// Null for an agent that takes no subscription, and from a server
@@ -747,6 +760,7 @@ abstract class ChatListRow
     String? moveFailure,
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     bool? atWork,
+    bool? turnOpen,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
@@ -820,6 +834,7 @@ abstract class ChatListRow
       if (moveFailure != null) 'moveFailure': moveFailure,
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
+      if (turnOpen != null) 'turnOpen': turnOpen,
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
@@ -896,6 +911,7 @@ abstract class ChatListRow
       if (moveFailure != null) 'moveFailure': moveFailure,
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
+      if (turnOpen != null) 'turnOpen': turnOpen,
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
@@ -1006,6 +1022,7 @@ class _ChatListRowImpl extends ChatListRow {
     String? moveFailure,
     DateTime? forYouAt,
     bool? atWork,
+    bool? turnOpen,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
@@ -1069,6 +1086,7 @@ class _ChatListRowImpl extends ChatListRow {
          moveFailure: moveFailure,
          forYouAt: forYouAt,
          atWork: atWork,
+         turnOpen: turnOpen,
          subscription: subscription,
          subscriptionPick: subscriptionPick,
          pinnedAt: pinnedAt,
@@ -1141,6 +1159,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? moveFailure = _Undefined,
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     Object? atWork = _Undefined,
+    Object? turnOpen = _Undefined,
     Object? subscription = _Undefined,
     Object? subscriptionPick = _Undefined,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
@@ -1251,6 +1270,7 @@ class _ChatListRowImpl extends ChatListRow {
       moveFailure: moveFailure is String? ? moveFailure : this.moveFailure,
       forYouAt: forYouAt is _isc.UndefinedSentinel ? this.forYouAt : forYouAt,
       atWork: atWork is bool? ? atWork : this.atWork,
+      turnOpen: turnOpen is bool? ? turnOpen : this.turnOpen,
       subscription: subscription is String? ? subscription : this.subscription,
       subscriptionPick: subscriptionPick is String?
           ? subscriptionPick

@@ -795,6 +795,7 @@ final class ChatList {
         moveFailure: agents.recordOf(chatId)?.moveFailure,
         forYouAt: agents.forYouAtOf(chatId),
         atWork: agents.atWorkOf(chatId),
+        turnOpen: agents.turnOpenOf(chatId),
       ),
     );
     _update(
@@ -1113,7 +1114,8 @@ final class ChatList {
   }
 
   /// Puts on chat [event]'s row where its record stands now, as it moved
-  /// (S211): whether its agent is at work, as its own turn moves it, its
+  /// (S211): whether its agent is at work, as its own turn moves it, and
+  /// whether its turn is open, a pause's too (S379), its
   /// newest event for you with the news it moves, in one change
   /// ([AgentService.forYou]), and why it stopped (S213).
   void _onMoved(AgentMovedEvent event) {
@@ -1123,6 +1125,7 @@ final class ChatList {
     _readToError(chatId, event.moved.record.liveTerminal);
     _readSignIn(chatId, event.moved.record.liveTerminal);
     final atWork = agents.atWorkOf(chatId);
+    final turnOpen = agents.turnOpenOf(chatId);
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
     final stopped = _stopOf(chatId, hasAgent: row.agentId != null);
@@ -1131,6 +1134,7 @@ final class ChatList {
     final subscription = agents.subscriptionNameOf(chatId);
     final subscriptionPick = agents.subscriptionPickOf(chatId);
     if (row.atWork == atWork &&
+        row.turnOpen == turnOpen &&
         row.forYouAt == forYouAt &&
         row.newsAt == newsAt &&
         row.stopped == stopped &&
@@ -1142,6 +1146,7 @@ final class ChatList {
       chatId,
       row.copyWith(
         atWork: atWork,
+        turnOpen: turnOpen,
         forYouAt: forYouAt,
         newsAt: newsAt,
         stopped: stopped,
@@ -2447,6 +2452,7 @@ final class ChatList {
         moveFailure: agents.recordOf(chat.id!)?.moveFailure,
         forYouAt: agents.forYouAtOf(chat.id!),
         atWork: agents.atWorkOf(chat.id!),
+        turnOpen: agents.turnOpenOf(chat.id!),
       ),
     );
   }
@@ -2518,10 +2524,12 @@ final class ChatList {
       agents.recordOf(chat.id!)?.stand is m.Pausing ||
       (_pausesAsked.contains(chat.id) && _stateOf(chat.id!).pausedAt == null);
 
-  /// Marks coordinator [chatId]'s pause asked (§21, The calls answer at
-  /// once), as before: its row says pausing from the request on while its
-  /// team's starts close, which its record can't take before its members,
-  /// until [on] is false, once its record took the pause or refused it.
+  /// Marks chat [chatId]'s pause asked (§21, The calls answer at once): a
+  /// coordinator's, as before, and each of its running members', whose
+  /// pauses its own asks for (S379). Its row says pausing from the request
+  /// on while the team's starts close, which no record can take before
+  /// they do, until [on] is false, once its record took the pause or
+  /// refused it.
   void pauseAsked(int chatId, {required bool on}) {
     if (!(on ? _pausesAsked.add(chatId) : _pausesAsked.remove(chatId))) {
       return;

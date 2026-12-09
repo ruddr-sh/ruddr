@@ -763,6 +763,7 @@ class Chat {
     this.forYouAt,
     this.wroteAt,
     this.machineAtWork,
+    this.machineTurnOpen,
     this.role,
     this.runsOn,
     this.pick,
@@ -976,7 +977,7 @@ class Chat {
     Chat(paused: true) => null,
     Chat(switchingTo: _?) => null,
     Chat(pausing: true, compactingSince: _?) => Underway.pauseCompacting,
-    Chat(pausing: true, state: AgentState.working) => Underway.turnEnding,
+    Chat(pausing: true, turnOpen: true) => Underway.turnEnding,
     Chat(pausing: true) => Underway.pausing,
     Chat(compactingSince: _?) => Underway.compacting,
     _ => null,
@@ -1042,6 +1043,12 @@ class Chat {
   /// compaction at rest, nor a command left running in the background.
   /// Null from a server before it, where hc's word stands ([atWork]).
   final bool? machineAtWork;
+
+  /// Whether its agent's turn is open, as its machine tells it (S379;
+  /// ChatListRow.turnOpen): at work, and pausing while its pause waits for
+  /// that turn's end, as its transcript reads it, whatever hc says. Null
+  /// from a server before it ([turnOpen]).
+  final bool? machineTurnOpen;
 
   /// The role its agent started in, as `coordinator`; null for none, and
   /// where the server doesn't say.
@@ -1265,11 +1272,25 @@ class Chat {
   /// avatar moves for more ([works]).
   bool get atWork => machineAtWork ?? state == AgentState.working;
 
+  /// Whether its agent's turn is open, as its machine alone tells it
+  /// ([machineTurnOpen]; S379, the coordinator's ruling): at work on it,
+  /// or pausing while its pause waits for that turn's end, which its
+  /// machine counts at rest (shell.md, *At work is the agent's own turn*);
+  /// from a server before it, at work or pausing. Its turn's readers read
+  /// it: its pause's step ([underway]), where a message you send goes,
+  /// behind the turn; the live line's step and its Stop; the composer's
+  /// stop key; the team strip's word, and its avatar ([works]). Its row's
+  /// place reads [atWork]; Focus's Working and the phone's working count
+  /// leave a pausing chat out, as its pause ends its work there.
+  bool get turnOpen => machineTurnOpen ?? (atWork || pausing);
+
   /// Whether its agent works, for which its avatar moves (shell.md, *An
   /// avatar moves while its agent works*; team-words/p1 A): its own turn
-  /// runs ([atWork]), never while it's paused, or a command it left running
-  /// does ([runsInBackground]), as a test run it waits on.
-  bool get works => (atWork && !paused) || runsInBackground;
+  /// runs ([turnOpen]), a pause's too till that turn ends, so its avatar and
+  /// its team word read one status (S379), never while it's paused, or a
+  /// command it left running does ([runsInBackground]), as a test run it
+  /// waits on.
+  bool get works => (turnOpen && !paused) || runsInBackground;
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
@@ -1320,6 +1341,7 @@ class Chat {
     DateTime? forYouAt,
     DateTime? wroteAt,
     bool? machineAtWork,
+    bool? machineTurnOpen,
     RunsOn? runsOn,
     Object? role = _same,
     Object? pick = _same,
@@ -1394,6 +1416,7 @@ class Chat {
     forYouAt: forYouAt ?? this.forYouAt,
     wroteAt: wroteAt ?? this.wroteAt,
     machineAtWork: machineAtWork ?? this.machineAtWork,
+    machineTurnOpen: machineTurnOpen ?? this.machineTurnOpen,
     role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
