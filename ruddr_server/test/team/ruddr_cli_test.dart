@@ -14,6 +14,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
 import '../support/executables.dart' show writeExecutable;
+import '../units/support/unit_world.dart' show quietTeam;
 import 'support/team_support.dart' show gitRepository;
 
 /// Where the live app's window goes: options A, the recommendation, and B.
@@ -2326,6 +2327,41 @@ void main() {
                 reason: '${given.stderr}',
               );
             },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given S1 ready for its first review through the CLI,',
+    () {
+      late ({String coordinator, String implementer, String reviewer}) team;
+
+      setUp(() async {
+        team = await unitTeam(quietTeam);
+        await inReviewByCli(team, 'S1', round: 1);
+      });
+
+      test(
+        'when the reviewer runs `unit pass S1` with a Leaves: line for the phone half and no follow-up unit, '
+        'then the CLI refuses the pass and names what was left without a unit.',
+        () async {
+          final pass = await ruddr(
+            ['unit', 'pass', 'S1'],
+            token: team.reviewer,
+            input: 'Leaves: the phone half\n',
+          );
+
+          expect(
+            (pass.exitCode, pass.stdout),
+            (
+              1,
+              'refused: S1 leaves "the phone half" to no unit of the team '
+                  'still to land: name the unit that takes it, one of the '
+                  "team's not landed or dropped; Leaves: none when nothing "
+                  'is left\n',
+            ),
           );
         },
       );

@@ -13,8 +13,9 @@ import 'unit_world.dart';
 /// A team whose project app lands on main (mechanics only): its settings
 /// the lanes of [quietTeam] and the `projects:` that [projects] gives once
 /// the gates' folder, its argument, is made; its implementer
-/// server-implementer and its reviewer server-reviewer; and each of
-/// [passed], by its name, passed, writing the files it names. Its lands
+/// server-implementer and its reviewer server-reviewer; main holding
+/// [start]'s `committed` files first, when given; and each of [passed], by
+/// its name, passed, writing the files it names. Its lands
 /// reach a checker's host with [start]'s `landSsh`, and its units' timers
 /// are [start]'s `timers`, held till the test fires them, when given
 /// (S281).
@@ -43,6 +44,7 @@ final class LandPool {
     TestSessionBuilder sessionBuilder, {
     required String Function(String scripts) projects,
     required Map<String, Map<String, String>> passed,
+    Map<String, String> committed = const {},
     String landSsh = 'ssh',
     HeldTimers? timers,
   }) async {
@@ -58,6 +60,23 @@ final class LandPool {
       world.teamYaml,
     ).writeAsString('$quietTeam\n${projects(scripts)}');
     final repository = world.repositoryOf(coordinator);
+    if (committed.isNotEmpty) {
+      for (final MapEntry(key: path, value: text) in committed.entries) {
+        await File('$repository/$path').create(recursive: true);
+        await File('$repository/$path').writeAsString(text);
+        await world.git(repository, ['add', path]);
+      }
+      await world.git(repository, [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '-q',
+        '-m',
+        'Committed',
+      ]);
+    }
     final before = await world.git(repository, ['rev-parse', 'main']);
     final implementer = await _passed(world, coordinator, passed);
     return LandPool._(

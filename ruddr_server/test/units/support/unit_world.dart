@@ -364,8 +364,11 @@ final class UnitWorld {
       environment: {...scratchGit, ..._gitEnvironment},
       languages: _languages,
     );
-    // A parked unit's release reads its ruling from them (L205).
-    units.rulingOf = decisions.ruling;
+    // A parked unit's release reads its ruling from them (L205), and a land
+    // a page's settled decisions (S373).
+    units
+      ..rulingOf = decisions.ruling
+      ..pageOf = decisions.pages.settledOf;
     // `ruddr team report` reads each member's requests (S357).
     units.tokensOf = chats.transcripts.tokens;
     // The rows, which a brief names and a land marks, after the decisions
@@ -529,9 +532,10 @@ final class UnitWorld {
   );
 
   /// Adds unit [name] for [implementer], a fix when [fix], built over unit
-  /// [over] when given, its brief's body [body] when given, hands its one
-  /// round in with the patch [patch], and has [reviewer] pass it, each
-  /// resting after, ready for the next (mechanics only).
+  /// [over] when given, its brief [brief] when given, else one with the
+  /// body [body], hands its one round in with the patch [patch], and has
+  /// [reviewer] pass it, each resting after, ready for the next (mechanics
+  /// only).
   Future<void> passedWith(
     Teammate coordinator,
     Teammate implementer,
@@ -540,12 +544,13 @@ final class UnitWorld {
     String patch, {
     String? over,
     String body = 'Build it.',
+    String? brief,
     bool fix = false,
   }) async {
     await units.add(
       coordinator.token,
       member: memberNameOf(implementer),
-      brief: briefOf(name, 'Reviewed', body: body),
+      brief: brief ?? briefOf(name, 'Reviewed', body: body),
       over: over,
       fix: fix,
     );
@@ -1026,6 +1031,21 @@ final class UnitWorld {
             t.coordinatorChatId.equals(coordinator.chatId) &
             t.name.equals(name),
       ))!;
+
+  /// Rewrites the note of [coordinator]'s unit [name]'s last done as
+  /// [note], as a server from before S373 kept a done whose `Leaves:` and
+  /// `Changes:` lines it never read (mechanics only).
+  Future<void> doneNoted(Teammate coordinator, String name, String note) async {
+    final unit = await unitOf(coordinator, name);
+    final session = _sessionBuilder.build();
+    final done = (await UnitStep.db.find(
+      session,
+      where: (t) =>
+          t.unitId.equals(unit.id!) & t.kind.equals(UnitStepKind.done),
+      orderBy: (t) => t.id,
+    )).last;
+    await UnitStep.db.updateRow(session, done.copyWith(text: note));
+  }
 
   /// [coordinator]'s unit [name]'s steps, oldest first, as (kind, by).
   Future<List<(UnitStepKind, String)>> stepsOf(

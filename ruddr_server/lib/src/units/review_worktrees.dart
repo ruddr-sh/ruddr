@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
@@ -73,13 +74,14 @@ final class ReviewWorktrees {
   /// scratch index: nothing in [cwd] changes. It's counted as [what]: a
   /// unit's done, its review's, or a land's. Once they apply, [onApplied]
   /// is handed that index's path before it goes, to read what they change
-  /// there (S243).
+  /// there (S243), and the tree each patch left, in their order, written
+  /// to the repository's objects, to read what each changes (S373).
   Future<String?> check(
     String cwd,
     List<String> patches, {
     String at = 'HEAD',
     required FolderWorkView what,
-    Future<void> Function(String index)? onApplied,
+    Future<void> Function(String index, List<String> trees)? onApplied,
   }) => _locked(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
@@ -92,6 +94,7 @@ final class ReviewWorktrees {
         },
       );
       if (read.exitCode != 0) return _words(read);
+      final trees = <String>[];
       for (final patch in patches) {
         try {
           await applyPatch(
@@ -104,8 +107,11 @@ final class ReviewWorktrees {
         } on PatchConflict catch (error) {
           return error.message;
         }
+        if (onApplied != null) {
+          trees.add(await _treeOf(cwd, index: scratchIndex));
+        }
       }
-      await onApplied?.call(scratchIndex);
+      await onApplied?.call(scratchIndex, trees);
       return null;
     } finally {
       await scratch.delete(recursive: true);
@@ -126,7 +132,7 @@ final class ReviewWorktrees {
     final (:home, :head) =
         await homeWithHead(cwd) ??
         (throw ReviewWorktreeException('$cwd is in no git repository'));
-    final (:path, threeWay: _) = await _prepare(
+    final (:path, threeWay: _, trees: _) = await _prepare(
       cwd,
       'review-${unit.toLowerCase()}',
       head,
@@ -156,13 +162,14 @@ final class ReviewWorktrees {
   /// The worktree land [key] of [units] checks and commits in (S80), at
   /// [landPathOf], made or reset detached at [at], with [patches] applied
   /// in order to its files and its index, so a commit there takes them
-  /// alone. Returns its path, and those of [patches] that applied
-  /// three-way, not as they stood (S298, [applyPatch]), in their order.
-  /// [home], [cwd]'s repository as [landPathOf] found it, spares finding
-  /// it again.
+  /// alone. Returns its path, those of [patches] that applied three-way,
+  /// not as they stood (S298, [applyPatch]), in their order, and the tree
+  /// each patch left, in theirs, to read what each lands (S373). [home],
+  /// [cwd]'s repository as [landPathOf] found it, spares finding it again.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
-  Future<({String path, List<String> threeWay})> prepareLand(
+  Future<({String path, List<String> threeWay, List<String> trees})>
+  prepareLand(
     String cwd,
     String key,
     List<String> units,
@@ -322,10 +329,11 @@ final class ReviewWorktrees {
   /// [at], with [patches] applied in order ([applyPatch]), to its index too
   /// with [index]; without, its index is put back at [at] once they
   /// applied, by git, so their changes read unstaged, new files untracked,
-  /// as `git apply` alone left them before S298. Returns its path, and those
-  /// of [patches] that applied three-way, in their order. [home] is
-  /// [cwd]'s repository when its caller found it already.
-  Future<({String path, List<String> threeWay})> _prepare(
+  /// as `git apply` alone left them before S298. Returns its path, those
+  /// of [patches] that applied three-way, in their order, and the tree
+  /// each left, in theirs, written to the repository's objects (S373).
+  /// [home] is [cwd]'s repository when its caller found it already.
+  Future<({String path, List<String> threeWay, List<String> trees})> _prepare(
     String cwd,
     String name,
     String at,
@@ -359,7 +367,10 @@ final class ReviewWorktrees {
       if (added.exitCode != 0) throw ReviewWorktreeException(_words(added));
     }
     final threeWay = <String>[];
-    if (patches.isEmpty) return (path: path, threeWay: threeWay);
+    final trees = <String>[];
+    if (patches.isEmpty) {
+      return (path: path, threeWay: threeWay, trees: trees);
+    }
     final indexFile =
         indexFileOf(path, environment: environment) ??
         (throw ReviewWorktreeException('$path is in no git repository'));
@@ -375,6 +386,7 @@ final class ReviewWorktrees {
       } on PatchConflict catch (error) {
         throw ReviewWorktreeException(error.message, patch: patch);
       }
+      trees.add(await _treeOf(path, index: indexFile));
     }
     // A review's index back at [at] by git, never a copy of its file,
     // which would bring back its stat data, its assume-unchanged bits, a
@@ -385,7 +397,67 @@ final class ReviewWorktrees {
         throw ReviewWorktreeException(_words(unstaged));
       }
     }
-    return (path: path, threeWay: threeWay);
+    return (path: path, threeWay: threeWay, trees: trees);
+  }
+
+  /// The tree the index file [index] holds, written to [cwd]'s
+  /// repository's objects (S373).
+  ///
+  /// Throws [ReviewWorktreeException] with git's words when it can't be
+  /// written.
+  Future<String> _treeOf(String cwd, {required String index}) async {
+    final tree = await _git(cwd, ['write-tree'], {'GIT_INDEX_FILE': index});
+    if (tree.exitCode != 0) throw ReviewWorktreeException(_words(tree));
+    return '${tree.stdout}'.trim();
+  }
+
+  /// The patch of what the tree or commit [to] changes from [from] in its
+  /// Dart test files, `*_test.dart`, in [cwd]'s repository, as git writes
+  /// one, whatever its config: each file's `a/` and `b/` paths from the
+  /// repository's top, renames found, its `index` lines whole (S373). It's
+  /// what a unit's patch changes as it applied on its land's branch, read
+  /// for the tests it changes (pinnedChangesOf).
+  ///
+  /// Throws [ReviewWorktreeException] with git's words.
+  Future<String> testsChanged(String cwd, String from, String to) async {
+    final diff = await Process.run(
+      git,
+      [
+        '-C',
+        cwd,
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-relative',
+        '--full-index',
+        '--find-renames',
+        '--src-prefix=a/',
+        '--dst-prefix=b/',
+        from,
+        to,
+        '--',
+        '*_test.dart',
+      ],
+      environment: environment,
+      stdoutEncoding: const Utf8Codec(allowMalformed: true),
+    );
+    if (diff.exitCode != 0) throw ReviewWorktreeException(_words(diff));
+    return diff.stdout as String;
+  }
+
+  /// The text of the blob [object] in [cwd]'s repository: its id, whole
+  /// or abbreviated, as a patch's `index` line names a file before it, or
+  /// `HEAD:<path>`, for a file whose patch names none (S373); null for one
+  /// it hasn't.
+  Future<String?> blobOf(String cwd, String object) async {
+    final read = await Process.run(
+      git,
+      ['-C', cwd, 'cat-file', 'blob', object],
+      environment: environment,
+      stdoutEncoding: const Utf8Codec(allowMalformed: true),
+    );
+    return read.exitCode == 0 ? read.stdout as String : null;
   }
 
   /// The main repository of [cwd], also when [cwd] is in another of its

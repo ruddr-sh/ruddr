@@ -46,6 +46,32 @@ bool saysHowItHolds(String item) => _holds
       (label) => _said.hasMatch(item.substring(label.end).split('\n').first),
     );
 
+/// The words after [label] and its colon on each of [text]'s lines that it
+/// labels, in order (S373; checks.md, checks 2 and 5): a line whose first
+/// word is the label, after spaces and a list's mark (`-`, `*`, `+` or
+/// `1.`) or bold's `**`, as a finding's kind's line is. A label later in a
+/// line's prose labels nothing: a note's lines are read where they're
+/// labelled, never guessed from what it says.
+List<String> labelledIn(String text, String label) {
+  final labelled = RegExp(
+    r'^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*)?' +
+        RegExp.escape(label) +
+        r'(?:\*\*)?:(?:\*\*)?(.*)$',
+    caseSensitive: false,
+  );
+  return [
+    for (final line in text.split('\n'))
+      if (labelled.firstMatch(line) case final match?) match[1]!.trim(),
+  ];
+}
+
+/// Whether [words], a labelled line's ([labelledIn]), say there's nothing:
+/// `none` or `nothing` alone, as `Leaves: none` and `Changes: none` do
+/// (S373; L358, L362).
+bool saysNothing(String words) => _nothing.hasMatch(words);
+
+final _nothing = RegExp(r'^(?:none|nothing)\.?$', caseSensitive: false);
+
 final _item = RegExp(
   r'^\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*)?(blocker|fix|nit|flag)(?:\*\*)?:',
   caseSensitive: false,

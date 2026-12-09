@@ -102,4 +102,37 @@ void main() {
       );
     },
   );
+
+  test(
+    "Given a done's note with Leaves: on a list's line, another in bold, and leaves: later in a line's words, "
+    'when its Leaves: lines are read (S373), '
+    "then they are the two labelled lines' words, in order.",
+    () {
+      final words = labelledIn(
+        'done: S80 ready\n'
+            "- Leaves: the phone's half, S81\n"
+            '**Leaves:** the edge on a slow disk, S82\n'
+            'What it leaves: nothing else.',
+        'Leaves',
+      );
+
+      expect(words, ["the phone's half, S81", 'the edge on a slow disk, S82']);
+    },
+  );
+
+  test(
+    'Given the words none., Nothing and none of S80 after a label, '
+    'when each is read for nothing left (S373), '
+    'then none. and Nothing say nothing, and none of S80 says something.',
+    () {
+      expect(
+        [
+          saysNothing('none.'),
+          saysNothing('Nothing'),
+          saysNothing('none of S80'),
+        ],
+        [true, true, false],
+      );
+    },
+  );
 }

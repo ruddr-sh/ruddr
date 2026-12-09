@@ -91,7 +91,7 @@ const diffArguments = [
 /// order: one per record, or two for a type change (`T`), a removal and an
 /// addition.
 List<DiffFile> parseDiff(String raw, String patch) =>
-    parseDiffBlocks(raw, _blocksOf(patch));
+    parseDiffBlocks(raw, patchBlocksOf(patch));
 
 /// The files of a diff, as [parseDiff] reads them, from [raw] and the lines
 /// of each of its patch's [blocks], in order; a block null for one cut
@@ -132,7 +132,7 @@ List<DiffFile> _filesOf(
 }
 
 /// A block's lines, from its text: split at newlines alone, as
-/// [_blocksOf] splits a patch, its last line's newline ending it.
+/// [patchBlocksOf] splits a patch, its last line's newline ending it.
 List<String> blockLinesOf(String text) =>
     (text.endsWith('\n') ? text.substring(0, text.length - 1) : text).split(
       '\n',
@@ -323,8 +323,9 @@ List<_RawRecord> _rawRecordsOf(String raw) => _rawRecordsAt(raw).records;
 }
 
 /// [patch]'s blocks, a file's each, from its `diff --git` line: split at
-/// newlines alone, so a line's own carriage return stays its text's.
-List<List<String>> _blocksOf(String patch) {
+/// newlines alone, so a line's own carriage return stays its text's. A
+/// land's check of the tests a patch changes reads them too (S373).
+List<List<String>> patchBlocksOf(String patch) {
   final blocks = <List<String>>[];
   for (final line in patch.split('\n')) {
     if (line.startsWith('diff --git ')) {

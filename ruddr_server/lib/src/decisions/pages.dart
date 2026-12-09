@@ -2058,6 +2058,31 @@ final class PageService {
       DecisionService.isOnPage(question) &&
       _pageOf(question.projectId, question.topic)?.notes == PageNotes.together;
 
+  /// The page of [topic] in place [place] ([ChatPlace.place]), as a land
+  /// reads it (S373; checks.md, check 4): its file, and the ids of its
+  /// questions, pinned to it ([DecisionService.isOnPage]), settled or
+  /// built, as `misses/p1`, none of a decision of its topic alone; null
+  /// for no page there, a review, or one its agent dropped (S83).
+  ({String file, Set<String> settled})? settledOf(int place, String topic) {
+    final row = _pageOf(place, topic);
+    if (row == null || row.droppedAt != null || row.kind != PageKind.file) {
+      return null;
+    }
+    return (
+      file: row.file,
+      settled: {
+        for (final question in _decisions._rows.values)
+          if (question.projectId == place &&
+              question.topic == topic &&
+              DecisionService.isOnPage(question) &&
+              question.kind != DecisionKind.check &&
+              (question.state == DecisionState.settled ||
+                  question.state == DecisionState.built))
+            '${question.topic}/${question.code}',
+      },
+    );
+  }
+
   /// The page of [topic] in project [projectId]; null for none.
   Page? _pageOf(int projectId, String topic) => _rows.values
       .where((row) => row.projectId == projectId && row.topic == topic)

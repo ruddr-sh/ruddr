@@ -1182,8 +1182,11 @@ Future<Serverpod> run(List<String> args) async {
   team.picks = picks;
   // A unit's member rests, compacts and has its context by the compactor's
   // reading, and its item is the coordinator's state's (S79); a parked
-  // one's release reads its ruling from the decisions (L205).
+  // one's release reads its ruling from the decisions (L205), and a land
+  // reads a page's settled decisions to tell once its units have all
+  // landed (S373).
   units
+    ..pageOf = decisions.pages.settledOf
     ..compactor = compactor
     ..state = state
     ..rulingOf = decisions.ruling;

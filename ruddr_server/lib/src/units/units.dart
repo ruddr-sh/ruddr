@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random, max, min;
 
@@ -8,6 +9,7 @@ import 'package:serverpod/serverpod.dart'
 
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../chats/chat_place.dart';
 import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
@@ -18,6 +20,7 @@ import '../team/team_service.dart';
 import '../transcripts/chat_tokens.dart' show RequestTokens;
 import 'finding_kinds.dart';
 import 'landing.dart';
+import 'pinned_tests.dart';
 import 'remote_checks.dart';
 import 'review_worktrees.dart';
 import 'team_check.dart';
@@ -175,6 +178,15 @@ final class Units implements OwedLines, TeamUnits {
   /// after the decisions. Without them, a brief's `Builds:` line is read
   /// for none.
   RuleRows? rows;
+
+  /// A page's file and the ids of its settled decisions, as `misses/p1`,
+  /// by its place ([ChatPlace.place]) and its topic, null for no page
+  /// there (S373; PageService.settledOf), which a land reads to tell the
+  /// coordinator once a page's units have all landed ([_auditsAfter]);
+  /// set by `run`, as the decisions are made after the units. Without it,
+  /// no land tells.
+  ({String file, Set<String> settled})? Function(int place, String topic)?
+  pageOf;
 
   /// A chat's requests, each one's tokens and when, by its id (S357;
   /// TranscriptService.tokens), which `ruddr team report` gives each
@@ -398,6 +410,12 @@ final class Units implements OwedLines, TeamUnits {
 
   /// A unit's name, as its brief's first line gives it: `S79`, `A71`.
   static final _name = RegExp(r'^[A-Za-z]+[0-9]+[a-z]?$');
+
+  /// A word that may be a unit's name, in a `Leaves:` line (S373): never
+  /// a part of a decision's id, as `r3` or `p1` in `state-r3/p1`.
+  static final _unitWord = RegExp(
+    r'(?<![\w/-])[A-Za-z]+[0-9]+[a-z]?(?![\w/-])',
+  );
 
   /// A brief's first line: `- **S79. Its title**`, `# S79. Its title` or
   /// `S79. Its title`.
@@ -1655,6 +1673,24 @@ final class Units implements OwedLines, TeamUnits {
         '${chain.isEmpty ? '' : ' over ${_namesOf(chain)}'}: $words',
       );
     }
+    // What it leaves and the tests it changes, refused here so no review
+    // round goes on them (S373; checks.md, checks 2 and 5).
+    final left = _leftToNone(named, [note]);
+    if (left.isNotEmpty) {
+      throw _invalid(
+        '${_leavesWords(named.name, left)}: name the unit that takes it, or '
+        'ask for one with ruddr unit ask ${named.name}; Leaves: none when '
+        'nothing is left',
+      );
+    }
+    final unnamed = await _unnamedChanges(place.folder, patch, note);
+    if (unnamed.isNotEmpty) {
+      throw _invalid(
+        '${_changesWords(named.name, unnamed)}\nname the decision that '
+        'changed their rule on a line of your note, as Changes: '
+        '<topic>/p<n> <option>',
+      );
+    }
     return _locked(() async {
       final current = _units[named.id]!;
       if (current.status != named.status) {
@@ -1894,6 +1930,7 @@ final class Units implements OwedLines, TeamUnits {
       );
     }
     final kept = note.trim();
+    await _passable(_reviewedBy(caller, unit), kept);
     return _locked(() async {
       final reviewed = _reviewedBy(caller, unit);
       final by = _nameOf(caller);
@@ -1925,6 +1962,201 @@ final class Units implements OwedLines, TeamUnits {
       return '${saved.name} · passed, round ${saved.round}';
     });
   }
+
+  /// Refuses the pass of [unit] with [note] (S373; checks.md, checks 2
+  /// and 5): a `Leaves:` line of [note] that names no unit to land
+  /// ([_leftToNone]), or a test pinned to a decision that its patch
+  /// changes or drops, which its done's `Changes:` doesn't name
+  /// ([_unnamedChanges]).
+  ///
+  /// Throws [AgentException] `invalid` for either, or for tests that
+  /// can't be read before its patch.
+  Future<void> _passable(TeamUnit unit, String note) async {
+    final left = _leftToNone(unit, [note]);
+    if (left.isNotEmpty) {
+      throw _invalid(
+        '${_leavesWords(unit.name, left)}: name the unit that takes it, one '
+        'of the team\'s not landed or dropped; Leaves: none when nothing is '
+        'left',
+      );
+    }
+    final coordinator = agents.chat(unit.coordinatorChatId)!;
+    final unnamed = await _unnamedChanges(
+      (await _placeOf(coordinator, checked: false)).folder,
+      files.patchOf(unit.coordinatorChatId, unit.name, unit.round),
+      (await _lastStep(unit, UnitStepKind.done))?.text,
+    );
+    if (unnamed.isNotEmpty) {
+      throw _invalid(
+        '${_changesWords(unit.name, unnamed)}\n${_backFor(unit.name)}',
+      );
+    }
+  }
+
+  /// The words of each `Leaves:` line of [notes], [unit]'s done's or
+  /// pass's, that names no other unit of its team still to land, one not
+  /// landed or dropped (S373; checks.md, check 2), as the line has them:
+  /// `Leaves: none` or `Leaves: nothing` alone leaves nothing (L358).
+  List<String> _leftToNone(TeamUnit unit, Iterable<String?> notes) => [
+    for (final note in notes)
+      for (final words in labelledIn(note ?? '', 'Leaves'))
+        if (!saysNothing(words) && !_namesUnitToLand(unit, words)) words,
+  ];
+
+  /// Whether [words] name a unit of [unit]'s team but [unit] that's still
+  /// to land: neither landed nor dropped.
+  bool _namesUnitToLand(TeamUnit unit, String words) =>
+      _unitWord.allMatches(words).any((match) {
+        final named = _named(unit.coordinatorChatId, match[0]!);
+        return named != null &&
+            named.id != unit.id &&
+            named.status != UnitStatus.landed &&
+            named.status != UnitStatus.dropped;
+      });
+
+  /// Unit [unit]'s [left], its `Leaves:` lines that name no unit to land,
+  /// as a refusal says them.
+  static String _leavesWords(String unit, List<String> left) =>
+      '$unit leaves ${wordList([for (final words in left) '"$words"'])} to '
+      'no unit of the team still to land';
+
+  /// The tests pinned to a decision that the patch at [patch] changes or
+  /// drops, read in [cwd]'s repository ([pinnedChangesOf]), when no
+  /// `Changes:` line of [note], its done's, names a decision, the one that
+  /// changed their rule (S373; checks.md, check 5); none when one does, or
+  /// it changes none. Which decision changed each rule is its reviewer's
+  /// to check.
+  ///
+  /// Throws [AgentException] `invalid` when the patch can't be read, or a
+  /// test file's before isn't in the repository.
+  Future<List<PinnedChange>> _unnamedChanges(
+    String cwd,
+    String patch,
+    String? note,
+  ) async {
+    if (_namesChange(note)) return const [];
+    try {
+      return await pinnedChangesOf(
+        utf8.decode(await File(patch).readAsBytes(), allowMalformed: true),
+        (blob) => worktrees.blobOf(cwd, blob),
+      );
+    } on PinnedTestsException catch (error) {
+      throw _invalid('the tests its patch changes can\'t be read: $error');
+    } on FileSystemException {
+      throw _invalid('no patch at $patch');
+    }
+  }
+
+  /// The tests pinned to a decision that the tree or commit [to] changes
+  /// or drops from [from], in [cwd]'s repository, as a unit's patch
+  /// applied on its land's branch, after those before it, changes them
+  /// ([pinnedChangesOf]), when no `Changes:` line of [note], its done's,
+  /// names a decision (S373; checks.md, check 5); none when one does.
+  /// What a land reads, so a pin that landed since its patch was made
+  /// counts.
+  ///
+  /// Throws [AgentException] `invalid` when they can't be read.
+  Future<List<PinnedChange>> _unnamedOn(
+    String cwd,
+    String from,
+    String to,
+    String? note,
+  ) async {
+    if (_namesChange(note)) return const [];
+    try {
+      return await pinnedChangesOf(
+        await worktrees.testsChanged(cwd, from, to),
+        (blob) => worktrees.blobOf(cwd, blob),
+        at: from,
+      );
+    } on PinnedTestsException catch (error) {
+      throw _invalid('the tests its patch changes can\'t be read: $error');
+    } on ReviewWorktreeException catch (error) {
+      throw _invalid('the tests its patch changes can\'t be read: $error');
+    }
+  }
+
+  /// Whether a `Changes:` line of [note], a done's, names a decision, the
+  /// one that changed the rule of the pinned tests it changes (S373).
+  static bool _namesChange(String? note) => labelledIn(
+    note ?? '',
+    'Changes',
+  ).any((words) => decisionsNamed(words).isNotEmpty);
+
+  /// Refuses [land] where one of its units changes or drops a test pinned
+  /// to a decision as its patch applied in [worktree] on [tip], its
+  /// branch's, after the patches before it, [trees] the tree each of its
+  /// patches left there, in their order, when no `Changes:` line of its
+  /// done names a decision (S373; checks.md, check 5): what it lands, so a
+  /// pin that landed since its pass, or lands before it in the same land,
+  /// counts. Your own commit has no done, and isn't read.
+  ///
+  /// Throws [_CheckFails] for the first, its patch named, so it goes back
+  /// to its member as a check that fails does; [LandException] when its
+  /// tests can't be read.
+  Future<void> _refusePinned(
+    UnitLand land,
+    String worktree,
+    String tip,
+    List<String> trees,
+  ) async {
+    final entries = _entriesOf(land);
+    for (final (at, patch) in land.patches.indexed) {
+      if (at >= trees.length) break;
+      final entry = entries.where((each) => each.patch == patch).firstOrNull;
+      final unit = switch (entry?.unit) {
+        final id? => _units[id],
+        null => null,
+      };
+      if (unit == null) continue;
+      final done = await _lastStep(unit, UnitStepKind.done);
+      final List<PinnedChange> unnamed;
+      try {
+        unnamed = await _unnamedOn(
+          worktree,
+          at == 0 ? tip : trees[at - 1],
+          trees[at],
+          done?.text,
+        );
+      } on AgentException catch (error) {
+        throw LandException(error.message);
+      }
+      if (unnamed.isEmpty) continue;
+      throw _CheckFails(
+        _changesWhy(unit.name),
+        tail: _changesLines(unnamed),
+        lines: _changesLines(unnamed),
+        patch: patch,
+        itsOwn: true,
+      );
+    }
+  }
+
+  /// Unit [unit]'s [unnamed] tests, as a refusal says them: a line each,
+  /// its file, its description, what the patch did to it and the
+  /// decisions it pins.
+  static String _changesWords(String unit, List<PinnedChange> unnamed) =>
+      '${_changesWhy(unit)}:\n${_changesLines(unnamed)}';
+
+  /// Why unit [unit] is refused for the tests pinned to decisions it
+  /// changes, which its done's `Changes:` doesn't name (S373).
+  static String _changesWhy(String unit) =>
+      '$unit changes tests pinned to decisions, and its done\'s Changes: '
+      'names no decision that changed their rule';
+
+  /// [unnamed], a line each: its file, what the patch did to it, its
+  /// description and the decisions it pins (S373).
+  static String _changesLines(List<PinnedChange> unnamed) => [
+    for (final change in unnamed)
+      '${change.path} ${change.dropped ? 'drops' : 'changes'} '
+          '"${change.test}", pinned to ${wordList(change.decisions)}',
+  ].join('\n');
+
+  /// How unit [unit] goes back for a done that names what it must, from
+  /// its pass or its land.
+  static String _backFor(String unit) =>
+      "give it back for a done that names it: ruddr unit findings $unit "
+      "<<'MD'";
 
   // The land's (S80; the land queue, S227).
 
@@ -2032,6 +2264,18 @@ final class Units implements OwedLines, TeamUnits {
           '${unit.name}\'s patch changed since its pass: $patch',
         );
       }
+      // What it leaves (S373; checks.md, check 2): its done's and its
+      // pass's lines, as they are now.
+      final done = await _lastStep(unit, UnitStepKind.done);
+      final passed = await _lastStep(unit, UnitStepKind.passed);
+      final left = _leftToNone(unit, [done?.text, passed?.text]);
+      if (left.isNotEmpty) {
+        throw _invalid(
+          '${_leavesWords(unit.name, left)}: add the unit that takes it, '
+          'then give ${unit.name} back for a done that names it: ruddr unit '
+          "findings ${unit.name} <<'MD'",
+        );
+      }
       entries.add(
         LandEntry(
           unit: unit.id,
@@ -2048,17 +2292,31 @@ final class Units implements OwedLines, TeamUnits {
     // a call of its own would; what they change together is the queue's
     // check to find, which splits it and gives back the unit that doesn't
     // apply after the others. What they touch says whether it goes next.
+    // The tests each changes (S373; checks.md, check 5) as it applies on
+    // the branch now, after those it's built over: a pin that landed since
+    // its pass counts.
     final touched = <String>{};
     for (final unit in units) {
+      final done = await _lastStep(unit, UnitStepKind.done);
+      var unnamed = const <PinnedChange>[];
       final words = await _tried(
         cwd,
         _patchesOf([..._overChain(unit), unit]),
         tip,
         ReviewWorktrees.landOf([unit.name]),
         touched,
+        onTrees: (trees) async {
+          final before = trees.length > 1 ? trees[trees.length - 2] : tip;
+          unnamed = await _unnamedOn(cwd, before, trees.last, done?.text);
+        },
       );
       if (words != null) {
         throw _invalid('${unit.name} doesn\'t apply on ${land.branch}: $words');
+      }
+      if (unnamed.isNotEmpty) {
+        throw _invalid(
+          '${_changesWords(unit.name, unnamed)}\n${_backFor(unit.name)}',
+        );
       }
     }
     final parts = _partsTouched([
@@ -2190,7 +2448,8 @@ final class Units implements OwedLines, TeamUnits {
   /// tried as [what] on a scratch index ([ReviewWorktrees.check]), else
   /// git's words; once they apply, the files they change there are added
   /// to [touched], as a land's check reads them ([Landing.stagedFrom],
-  /// S243).
+  /// S243), and [onTrees] is handed the tree each patch left, in their
+  /// order (S373).
   ///
   /// Throws [AgentException] `invalid` when what they change can't be
   /// read.
@@ -2199,18 +2458,23 @@ final class Units implements OwedLines, TeamUnits {
     List<String> patches,
     String tip,
     FolderWorkView what,
-    Set<String> touched,
-  ) async {
+    Set<String> touched, {
+    Future<void> Function(List<String> trees)? onTrees,
+  }) async {
     try {
       return await worktrees.check(
         cwd,
         patches,
         at: tip,
         what: what,
-        onApplied: (index) async =>
-            touched.addAll(await landing.stagedFrom(cwd, tip, index: index)),
+        onApplied: (index, trees) async {
+          touched.addAll(await landing.stagedFrom(cwd, tip, index: index));
+          await onTrees?.call(trees);
+        },
       );
     } on LandException catch (error) {
+      throw _invalid('what the patches change can\'t be read: $error');
+    } on ReviewWorktreeException catch (error) {
       throw _invalid('what the patches change can\'t be read: $error');
     }
   }
@@ -3462,14 +3726,15 @@ final class Units implements OwedLines, TeamUnits {
     final entries = _entriesOf(land);
     final short = land.tip?.substring(0, 7);
     final where = _whereOf(land, failure);
-    // The unit whose patch doesn't apply, of several.
+    // The unit whose patch doesn't apply, of several, or that its own
+    // words name (S373).
     final faulty = switch (failure.patch) {
       final patch? when entries.length > 1 =>
         entries.where((entry) => entry.patch == patch).firstOrNull,
       _ => null,
     };
     // Its unit's words, and the land's.
-    final (why, landWhy) = faulty == null
+    final (why, landWhy) = faulty == null || failure.itsOwn
         ? (failure.words, failure.words)
         : (
             'its patch doesn\'t apply',
@@ -3974,6 +4239,7 @@ final class Units implements OwedLines, TeamUnits {
         land.copyWith(tip: tip, worktree: placed.path, checker: checker.name),
       );
       final String worktree;
+      final List<String> trees;
       try {
         final prepared = await worktrees.prepareLand(
           place.folder,
@@ -3984,6 +4250,7 @@ final class Units implements OwedLines, TeamUnits {
           home: placed.home,
         );
         worktree = prepared.path;
+        trees = prepared.trees;
         land = _appliedThreeWay(land, prepared.threeWay);
       } on ReviewWorktreeException catch (error) {
         throw _CheckFails(
@@ -3995,6 +4262,8 @@ final class Units implements OwedLines, TeamUnits {
           patch: error.patch,
         );
       }
+      // The tests each changes as it lands (S373; checks.md, check 5).
+      await _refusePinned(land, worktree, tip, trees);
       final staged = await landing.stagedFrom(worktree, tip);
       // Before S227, its checks as it was called; once checked, those it
       // checks again (S280).
@@ -4217,8 +4486,9 @@ final class Units implements OwedLines, TeamUnits {
       );
       return null;
     }
+    final ({String path, List<String> threeWay, List<String> trees}) prepared;
     try {
-      await worktrees.prepareLand(
+      prepared = await worktrees.prepareLand(
         place.folder,
         land.key,
         names,
@@ -4235,6 +4505,14 @@ final class Units implements OwedLines, TeamUnits {
         lines: error.message,
         patch: error.patch,
       );
+    }
+    // The tests each changes as it lands on the new tip, where a pin may
+    // have landed since its check (S373; checks.md, check 5).
+    try {
+      await _refusePinned(land, prepared.path, now, prepared.trees);
+    } on _CheckFails {
+      await _saveLand(land.copyWith(tip: now));
+      rethrow;
     }
     return _saveLand(land.copyWith(tip: now));
   }
@@ -4309,6 +4587,20 @@ final class Units implements OwedLines, TeamUnits {
             throw LandException(
               '${current.name} is ${_statusOf(current)} now, so nothing was '
               'committed',
+            );
+          }
+          // What it leaves, as its check began, may have lost its unit
+          // since, dropped while it ran (S373; checks.md, check 2).
+          final left = _leftToNone(current, [
+            (await _lastStep(current, UnitStepKind.done))?.text,
+            (await _lastStep(current, UnitStepKind.passed))?.text,
+          ]);
+          if (left.isNotEmpty) {
+            throw LandException(
+              '${_leavesWords(current.name, left)} now, so nothing was '
+              'committed: add the unit that takes it, then give '
+              '${current.name} back for a done that names it: ruddr unit '
+              "findings ${current.name} <<'MD'",
             );
           }
         }
@@ -5059,6 +5351,7 @@ final class Units implements OwedLines, TeamUnits {
       if (unit.status == UnitStatus.landed) continue;
       marked.add(unit);
       if (commit != null) _landedAs[unit.id!] = commit;
+      final audits = await _auditsAfter(unit);
       final saved = await _write(
         unit.copyWith(
           status: UnitStatus.landed,
@@ -5068,6 +5361,7 @@ final class Units implements OwedLines, TeamUnits {
           landFailed: null,
         ),
         steps: [_stepOf(UnitStepKind.landed, 'ruddr', text: commit)],
+        lines: audits,
         // Its asks to be woken, which say what `unit show` says.
         landEnds: (
           units: [unit.id!],
@@ -5117,6 +5411,61 @@ final class Units implements OwedLines, TeamUnits {
       ],
       (units) => _landedWords([for (final unit in units) commits[unit.id]]),
     );
+  }
+
+  /// The coordinator's wakes for the pages whose units have all landed
+  /// once [unit] lands (S373; checks.md, check 4): each page of its
+  /// coordinator's place ([pageOf]) one of whose settled decisions
+  /// [unit]'s brief names by its code ([decisionCode]), once no other unit
+  /// of its team that's neither landed nor dropped names one: its
+  /// drawings wait for their audit. Written with [unit]'s landed row, one
+  /// comes once each time a page's units have all landed.
+  Future<List<_Line>> _auditsAfter(TeamUnit unit) async {
+    final pageOf = this.pageOf;
+    final teamId = unit.coordinatorChatId;
+    final coordinator = agents.chat(teamId);
+    if (pageOf == null || coordinator == null) return const [];
+    final named = decisionsCoded(
+      await files.readBrief(teamId, unit.name) ?? '',
+    );
+    final briefs = <int, List<String>>{};
+    Future<List<String>> codedIn(TeamUnit other) async =>
+        briefs[other.id!] ??= decisionsCoded(
+          await files.readBrief(teamId, other.name) ?? '',
+        );
+    final lines = <_Line>[];
+    for (final topic in {for (final id in named) id.split('/').first}) {
+      final page = pageOf(coordinator.place, topic);
+      if (page == null) continue;
+      final built = [
+        for (final id in named)
+          if (page.settled.contains(id)) id,
+      ];
+      if (built.isEmpty) continue;
+      var waits = false;
+      for (final other in _units.values.toList()) {
+        if (other.coordinatorChatId != teamId ||
+            other.id == unit.id ||
+            other.status == UnitStatus.landed ||
+            other.status == UnitStatus.dropped) {
+          continue;
+        }
+        if ((await codedIn(other)).any(page.settled.contains)) {
+          waits = true;
+          break;
+        }
+      }
+      if (waits) continue;
+      lines.add(
+        _wakeOf(
+          unit,
+          'page $topic\'s units have all landed, ${unit.name} the last, '
+          'building ${wordList(built)}: its drawings wait for their audit, '
+          'each chosen state against its capture · ${page.file}',
+        ),
+      );
+    }
+    return lines;
   }
 
   /// The line that tells [unit]'s team's navigator, its newest live member
@@ -7179,13 +7528,21 @@ final class _CheckFails implements Exception {
     this.lines = '',
     this.log,
     this.patch,
+    this.itsOwn = false,
   });
 
   final String words;
   final String tail;
   final String lines;
   final String? log;
+
+  /// The patch whose unit it is, when it's one's: one that doesn't apply,
+  /// unless [itsOwn].
   final String? patch;
+
+  /// Whether [words] are [patch]'s unit's own, as a pinned test it changes
+  /// with no `Changes:` (S373), else that its patch doesn't apply.
+  final bool itsOwn;
 }
 
 /// What a member takes up next ([Units._aheadOf], L254).
