@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.238.1
+<!-- at 9158d6fa -->
+
+- fix: The status bar's right end, New note to Pause all, always stands whole, and the agents that don't fit beside it fold into Providers' button, which counts them <!-- 20261207224327-L365.md -->
+- fix: Moves a removed subscription's chats onto the one you add again under its name, so those its refused login stopped go on once the new login works, and its check settles with them. <!-- 20261208091327-S391.md -->
+
 ## 0.238.0
 <!-- at 1f8231d3 -->
 
