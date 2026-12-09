@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -454,38 +455,18 @@ class Tabs<T> extends StatelessWidget {
               },
             )
           // Short of room, their sides narrow so that they stay whole on
-          // one row (look.md, *Tabs*).
-          : LayoutBuilder(
-              builder: (context, room) {
-                final sides = _sidesIn(context, room.maxWidth);
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: _gap,
-                  children: [
-                    for (final value in values)
-                      _tab(context, value, raised: true, sides: sides),
-                  ],
-                );
-              },
+          // one row (look.md, *Tabs*), as their labels' own layout measures
+          // them: once, whatever is chosen (A244).
+          : _SidesRow(
+              gap: _gap,
+              sides: _sides,
+              narrowest: _narrowest,
+              children: [
+                for (final value in values)
+                  _tab(context, value, raised: true, sides: 0),
+              ],
             ),
     );
-  }
-
-  /// The room at its tabs' labels' sides in a row [width] wide: [_sides],
-  /// or, where the row can't hold them whole with that, as little less as
-  /// it takes, down to [_narrowest] (look.md, *Tabs*: a picker short of
-  /// room narrows its tabs' sides).
-  double _sidesIn(BuildContext context, double width) {
-    if (!width.isFinite) return _sides;
-    var words = 0.0;
-    for (final value in values) {
-      words += _wordsWidthOf(context, value);
-    }
-    final room = width - _gap * (values.length - 1) - words;
-    final fits = room / (2 * values.length);
-    if (fits >= _sides) return _sides;
-    // A tenth under, so that the words' widths, measured apart, still fit.
-    return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
   }
 
   /// [value]'s tile, [child], chosen by a click or a tap anywhere on it.
@@ -543,7 +524,7 @@ class Tabs<T> extends StatelessWidget {
   double get _sides => height > 24 ? 6 : 10;
 
   /// The least room at a tab's label's sides, as far as a row short of
-  /// room narrows them ([_sidesIn]; look.md, *Tabs*): a team review's four
+  /// room narrows them ([_SidesRow]; look.md, *Tabs*): a team review's four
   /// keys hold "Threads 123" whole in its list.
   static const _narrowest = 4.0;
 
@@ -565,6 +546,22 @@ class Tabs<T> extends StatelessWidget {
     final palette = Palette.of(context);
     final brightness = Theme.of(context).brightness;
     final takes = this.takes?.call(value) ?? true;
+    Widget label(Color ink) => Text.rich(
+      TextSpan(
+        text: labelOf(value),
+        children: [
+          if (_countOf(value) case final count?)
+            TextSpan(
+              text: ' $count',
+              style: TextStyle(color: palette.accent),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: _labelStyle().copyWith(color: ink),
+    );
     final tab = TouchTarget(
       child: Semantics(
         button: true,
@@ -604,26 +601,13 @@ class Tabs<T> extends StatelessWidget {
                           ],
                         )
                       : null,
-                  child: Text.rich(
-                    TextSpan(
-                      text: labelOf(value),
-                      children: [
-                        if (_countOf(value) case final count?)
-                          TextSpan(
-                            text: ' $count',
-                            style: TextStyle(color: palette.accent),
-                          ),
-                      ],
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: _labelStyle().copyWith(
-                      color: takes
-                          ? Color.lerp(palette.ink2, palette.ink, t)
-                          : palette.ink4,
-                    ),
-                  ),
+                  child: takes
+                      ? _Inks(
+                          t: t,
+                          off: label(palette.ink2),
+                          on: label(palette.ink),
+                        )
+                      : label(palette.ink4),
                 ),
               ),
             ),
@@ -636,6 +620,181 @@ class Tabs<T> extends StatelessWidget {
       null => tab,
     };
   }
+}
+
+/// Tabs side by side, [gap] apart, each its label's width with [sides] of
+/// room at the label's sides, or, where the row can't hold them whole with
+/// that, as little less as it takes, down to [narrowest] (look.md, *Tabs*:
+/// a picker short of room narrows its tabs' sides). Each tab comes with no
+/// room at its sides, and its label's own layout says how wide it is: its
+/// words are measured once, never as another is chosen (A244).
+class _SidesRow extends MultiChildRenderObjectWidget {
+  const _SidesRow({
+    required this.gap,
+    required this.sides,
+    required this.narrowest,
+    required super.children,
+  });
+
+  final double gap;
+  final double sides;
+  final double narrowest;
+
+  @override
+  _RenderSidesRow createRenderObject(BuildContext context) =>
+      _RenderSidesRow(gap: gap, sides: sides, narrowest: narrowest);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSidesRow renderObject) =>
+      renderObject
+        ..gap = gap
+        ..sides = sides
+        ..narrowest = narrowest;
+}
+
+class _SidesRowData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderSidesRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SidesRowData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SidesRowData> {
+  _RenderSidesRow({
+    required this._gap,
+    required this._sides,
+    required this._narrowest,
+  });
+
+  double _gap;
+  set gap(double value) {
+    if (value == _gap) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  double _sides;
+  set sides(double value) {
+    if (value == _sides) return;
+    _sides = value;
+    markNeedsLayout();
+  }
+
+  double _narrowest;
+  set narrowest(double value) {
+    if (value == _narrowest) return;
+    _narrowest = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SidesRowData) child.parentData = _SidesRowData();
+  }
+
+  /// How wide [child]'s label is, which it takes with no room at its
+  /// sides, as its own layout measures it.
+  double _wordsOf(RenderBox child) =>
+      child.getMaxIntrinsicWidth(double.infinity);
+
+  /// The room at the labels' sides in a row [width] wide.
+  double _sidesIn(double width) {
+    if (!width.isFinite || childCount == 0) return _sides;
+    var words = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      words += _wordsOf(child);
+    }
+    final room = width - _gap * (childCount - 1) - words;
+    final fits = room / (2 * childCount);
+    if (fits >= _sides) return _sides;
+    // A tenth under, so that the words' widths, measured apart, still fit.
+    return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
+  }
+
+  double _widthWith(double sides) {
+    var width = _gap * math.max(0, childCount - 1);
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      width += _wordsOf(child) + 2 * sides;
+    }
+    return width;
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => _widthWith(_sides);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _widthWith(_sides);
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    var height = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      height = math.max(height, child.getMinIntrinsicHeight(double.infinity));
+    }
+    return height;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    var height = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      height = math.max(height, child.getMaxIntrinsicHeight(double.infinity));
+    }
+    return height;
+  }
+
+  BoxConstraints _tabIn(
+    BoxConstraints constraints,
+    RenderBox child,
+    double sides,
+  ) {
+    final width = _wordsOf(child) + 2 * sides;
+    return BoxConstraints(
+      minWidth: width,
+      maxWidth: width,
+      maxHeight: constraints.maxHeight,
+    );
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final sides = _sidesIn(constraints.maxWidth);
+    var width = _gap * math.max(0, childCount - 1);
+    var height = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final size = child.getDryLayout(_tabIn(constraints, child, sides));
+      width += size.width;
+      height = math.max(height, size.height);
+    }
+    return constraints.constrain(Size(width, height));
+  }
+
+  @override
+  void performLayout() {
+    final sides = _sidesIn(constraints.maxWidth);
+    var height = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      child.layout(_tabIn(constraints, child, sides), parentUsesSize: true);
+      height = math.max(height, child.size.height);
+    }
+    var x = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      (child.parentData! as _SidesRowData).offset = Offset(
+        x,
+        (height - child.size.height) / 2,
+      );
+      x += child.size.width + _gap;
+    }
+    size = constraints.constrain(
+      Size(math.max(0, x - (childCount == 0 ? 0 : _gap)), height),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 /// The raised ground under a filling row's chosen tab ([Tabs.fill]), which
@@ -660,5 +819,159 @@ class TabMark extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// A tab's words in the ink it takes unchosen, [off], and in the one it
+/// takes chosen, [on], over them, chosen by [t] from 0 to 1 as a small
+/// change of state fades it (A244). Each is set out once, as its words are,
+/// and the fade only paints them, each as much as [t] shows it: a [Text]
+/// whose colour changed would set its words out again as it painted them,
+/// at each frame of the fade. Finders, taps and screen readers find the
+/// words in the ink that shows most.
+class _Inks extends MultiChildRenderObjectWidget {
+  _Inks({required this.t, required Widget off, required Widget on})
+    : super(children: [off, on]);
+
+  final double t;
+
+  @override
+  MultiChildRenderObjectElement createElement() => _InksElement(this);
+
+  @override
+  _RenderInks createRenderObject(BuildContext context) => _RenderInks(t);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderInks renderObject) =>
+      renderObject.t = t;
+}
+
+class _InksElement extends MultiChildRenderObjectElement {
+  _InksElement(_Inks super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) {
+    final shows = (widget as _Inks).t < .5 ? children.first : children.last;
+    visitor(shows);
+  }
+}
+
+class _InksData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderInks extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _InksData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _InksData> {
+  _RenderInks(this._t);
+
+  double _t;
+  set t(double value) {
+    if (value == _t) return;
+    final (composited, shown) = (_fading, _shows);
+    _t = value;
+    if (_fading != composited) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+    if (_shows != shown) markNeedsSemanticsUpdate();
+  }
+
+  /// How much of each ink shows, from none, 0, to whole, 255.
+  int get _offAlpha => Color.getAlphaFromOpacity(1 - _t);
+  int get _onAlpha => Color.getAlphaFromOpacity(_t);
+
+  /// Whether both inks show, each faded.
+  bool get _fading => _onAlpha > 0 && _onAlpha < 255;
+
+  /// The words in the ink that shows most.
+  RenderBox? get _shows => _t < .5 ? firstChild : lastChild;
+
+  final _offLayer = LayerHandle<OpacityLayer>();
+  final _onLayer = LayerHandle<OpacityLayer>();
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _InksData) child.parentData = _InksData();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _fading;
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      firstChild?.getMinIntrinsicWidth(height) ?? 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      firstChild?.getMaxIntrinsicWidth(height) ?? 0;
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      firstChild?.getMinIntrinsicHeight(width) ?? 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      firstChild?.getMaxIntrinsicHeight(width) ?? 0;
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      firstChild?.getDistanceToActualBaseline(baseline);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      firstChild?.getDryLayout(constraints) ?? constraints.smallest;
+
+  @override
+  void performLayout() {
+    var child = firstChild;
+    while (child != null) {
+      child.layout(constraints, parentUsesSize: true);
+      child = childAfter(child);
+    }
+    size = firstChild?.size ?? constraints.smallest;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    void ink(RenderBox? child, int alpha, LayerHandle<OpacityLayer> layer) {
+      if (child == null || alpha == 0) {
+        layer.layer = null;
+      } else if (alpha == 255) {
+        layer.layer = null;
+        context.paintChild(child, offset);
+      } else {
+        layer.layer = context.pushOpacity(
+          offset,
+          alpha,
+          (context, offset) => context.paintChild(child, offset),
+          oldLayer: layer.layer,
+        );
+      }
+    }
+
+    ink(firstChild, _offAlpha, _offLayer);
+    ink(lastChild, _onAlpha, _onLayer);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      switch (_shows) {
+        final shows? => result.addWithPaintOffset(
+          offset: Offset.zero,
+          position: position,
+          hitTest: (result, position) =>
+              shows.hitTest(result, position: position),
+        ),
+        null => false,
+      };
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_shows case final shows?) visitor(shows);
+  }
+
+  @override
+  void dispose() {
+    _offLayer.layer = null;
+    _onLayer.layer = null;
+    super.dispose();
   }
 }

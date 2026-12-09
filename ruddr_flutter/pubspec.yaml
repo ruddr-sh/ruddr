@@ -100,6 +100,9 @@ dev_dependencies:
   # The running test's name, for a capture's record (L302); flutter_test
   # pins its version.
   test_api: any
+  # What the leak tracker finds left undisposed (A244); flutter_test pins
+  # its version.
+  leak_tracker: any
 
 flutter:
   uses-material-design: true

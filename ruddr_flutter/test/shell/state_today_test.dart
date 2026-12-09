@@ -10,8 +10,12 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/apart.dart';
 
 import '../support/app.dart';
+import '../support/builds.dart';
+import '../support/leaks.dart';
 import '../support/motion.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
@@ -867,7 +871,338 @@ void main() {
 
       expect(tester.getRect(review).left, moreOrLessEquals(at1, epsilon: 1));
     });
+
+    testWidgets(
+      'when Batch retries starts, '
+      "then of the bars, blocks and marks only Batch retries' new bar builds, and Schema export's block, which takes its place in Next.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final built = await builtOf<Widget>(() async {
+          backend.tellState(
+            StatePage.syncV2.id,
+            StatePage.today.copyWith(
+              units: [
+                for (final unit in StatePage.today.units)
+                  unit.name == batchRetriesStarted.name
+                      ? batchRetriesStarted
+                      : unit,
+              ],
+            ),
+          );
+          await deliver(tester);
+          await letMotionEnd(tester);
+        });
+
+        expect(
+          {
+            for (final widget in built)
+              ?switch (widget) {
+                TodayBar(:final span) => 'bar ${span.unit.title}',
+                NextBlock(:final unit) => 'block ${unit.title}',
+                TodayMarkView(:final mark) =>
+                  'mark ${mark.unit?.title ?? mark.label}',
+                _ => null,
+              },
+          },
+          {'bar Batch retries', 'block Schema export'},
+        );
+      },
+    );
+
+    testWidgets(
+      'when the wheel glides the day back, '
+      'then the leak tracker finds nothing made on the way left undisposed.',
+      (tester) async {
+        await openToday(tester, backend);
+
+        final leaks = await leaksOf(tester, () async {
+          await turnWheel(
+            tester,
+            tester.getCenter(barOf('Conflict resolution', TodayWork.build)),
+            -100,
+          );
+          await letMotionEnd(tester);
+        });
+
+        expect(leaks.notDisposed, isEmpty);
+      },
+    );
+
+    testWidgets("when the wheel over the reviewer's head pans the day back, "
+        'then none of the words it showed is measured again on the way.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+      final shown = {
+        for (final words in tester.widgetList<RichText>(
+          inToday(find.byType(RichText)),
+        ))
+          words.text.toPlainText(),
+      };
+      // Over a lane's head, where a rest opens no card to measure.
+      final reviewer = tester.getCenter(inToday(find.text('reviewer')));
+
+      final measured = await wordsMeasured(() async {
+        await turnWheel(tester, reviewer, -100);
+        await settle(tester);
+      });
+
+      expect(measured.where(shown.contains), isEmpty);
+    });
+
+    testWidgets('when the Flaky test chat is renamed, '
+        'then Today and Next is neither laid out nor painted again.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      final work = await workUnder(find.byType(TodayAndNext), () async {
+        backend.chats = [
+          for (final chat in backend.chats)
+            chat.id == StatePage.flaky.id
+                ? chat.copyWith(name: 'Flaky test, renamed')
+                : chat,
+        ];
+        // The frames it takes to come, and no more: a working avatar
+        // steps on its own as time goes, whatever changes.
+        await deliver(tester);
+      });
+
+      expect(
+        (laidOut: work.laidOut, painted: work.painted),
+        (laidOut: 0, painted: 0),
+      );
+    });
+
+    testWidgets(
+      'when its coordinator writes another line, '
+      'then nothing of Today and Next but its face is laid out or painted again.',
+      (tester) async {
+        await openToday(tester, backend);
+
+        final work = await workUnder(
+          find.byType(TodayAndNext),
+          apart: find.ancestor(
+            of: laneFaceOf(StatePage.syncV2.id),
+            matching: find.byType(Apart),
+          ),
+          () async {
+            backend.chats = [
+              for (final chat in backend.chats)
+                chat.id == StatePage.syncV2.id
+                    ? chat.copyWith(
+                        latest: 'I am reading the results.',
+                        latestAt: StatePage.drawnAt,
+                      )
+                    : chat,
+            ];
+            // The frames it takes to come, and no more, as for another
+            // chat's.
+            await deliver(tester);
+          },
+        );
+
+        expect(
+          (laidOut: work.laidOut, painted: work.painted),
+          (laidOut: 0, painted: 0),
+        );
+      },
+    );
   });
+
+  group("Given Sync v2 with its reviewer at work, its state open,", () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = StatePage.backend(
+        state: StatePage.today,
+        chats: [
+          StatePage.syncV2,
+          StatePage.reviewer.copyWith(state: AgentState.working),
+          StatePage.implementer,
+          StatePage.flaky,
+        ],
+      ),
+    );
+
+    testWidgets(
+      'when a second passes, '
+      "then nothing of Today and Next but the reviewer's face is laid out or painted again.",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final work = await workUnder(
+          find.byType(TodayAndNext),
+          apart: find.ancestor(
+            of: laneFaceOf(StatePage.reviewer.id),
+            matching: find.byType(Apart),
+          ),
+          // Its face steps as its agent works, every loop's step.
+          () async {
+            for (
+              var passed = Duration.zero;
+              passed < const Duration(seconds: 1);
+              passed += Motion.loopStep
+            ) {
+              await tester.pump(Motion.loopStep);
+            }
+          },
+        );
+
+        expect(
+          (laidOut: work.laidOut, painted: work.painted),
+          (laidOut: 0, painted: 0),
+        );
+      },
+    );
+  });
+
+  group(
+    "Given Sync v2 with Offline banner wraps done at 18:45 and waiting in the reviewer's Next, its state open,",
+    () {
+      late StateView waiting;
+      late FakeBackend backend;
+
+      setUp(() {
+        final view = StatePage.today;
+        waiting = view.copyWith(
+          units: [
+            for (final unit in view.units)
+              if (unit.name == StatePage.offlineBannerUnit.name)
+                StatePage.unit(
+                  unit.name,
+                  unit.title,
+                  kind: unit.kind,
+                  status: UnitStatus.review,
+                  place: unit.place,
+                  item: unit.item,
+                  steps: [
+                    ...unit.steps,
+                    StatePage.step(UnitStepKind.started, 18, 40, 'implementer'),
+                    StatePage.step(UnitStepKind.done, 18, 45, 'implementer'),
+                  ],
+                )
+              else
+                unit,
+          ],
+        );
+        backend = StatePage.backend(state: waiting);
+      });
+
+      testWidgets('when Batch retries starts, '
+          "then nothing of the reviewer's Next builds again.", (tester) async {
+        await openToday(tester, backend);
+
+        final work = await workUnder(
+          find.byKey(TodayAndNext.nextOf('reviewer')),
+          () async {
+            backend.tellState(
+              StatePage.syncV2.id,
+              waiting.copyWith(
+                units: [
+                  for (final unit in waiting.units)
+                    unit.name == batchRetriesStarted.name
+                        ? batchRetriesStarted
+                        : unit,
+                ],
+              ),
+            );
+            await deliver(tester);
+            await letMotionEnd(tester);
+          },
+        );
+
+        expect(work.built, 0);
+      });
+
+      testWidgets('when Batch retries starts, '
+          "then nothing of the reviewer's lane in the day builds again.", (
+        tester,
+      ) async {
+        await openToday(tester, backend);
+
+        final work = await workUnder(
+          find.byKey(TodayAndNext.dayOf('reviewer')),
+          () async {
+            backend.tellState(
+              StatePage.syncV2.id,
+              waiting.copyWith(
+                units: [
+                  for (final unit in waiting.units)
+                    unit.name == batchRetriesStarted.name
+                        ? batchRetriesStarted
+                        : unit,
+                ],
+              ),
+            );
+            await deliver(tester);
+            await letMotionEnd(tester);
+          },
+        );
+
+        expect(work.built, 0);
+      });
+    },
+  );
+
+  group(
+    'Given Sync v2 with a unit dropped two days back, its state open on Today,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final older = StatePage.drawnAt.subtract(const Duration(days: 2));
+        backend = StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              ...StatePage.today.units,
+              StatePage.unit(
+                'A99',
+                'Earlier unit',
+                status: UnitStatus.dropped,
+                place: 99,
+                steps: [
+                  UnitStep(
+                    at: older,
+                    kind: UnitStepKind.added,
+                    by: 'coordinator',
+                  ),
+                  UnitStep(
+                    at: older,
+                    kind: UnitStepKind.dropped,
+                    by: 'coordinator',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      });
+
+      testWidgets("when the wheel over the reviewer's head pans the day back, "
+          'then none of the words it showed is measured again on the way.', (
+        tester,
+      ) async {
+        await openToday(tester, backend);
+        await tapAndLetEnd(tester, zoomTab('Today'));
+        final shown = {
+          for (final words in tester.widgetList<RichText>(
+            inToday(find.byType(RichText)),
+          ))
+            words.text.toPlainText(),
+        };
+        final reviewer = tester.getCenter(inToday(find.text('reviewer')));
+
+        final measured = await wordsMeasured(() async {
+          await turnWheel(tester, reviewer, -100);
+          await settle(tester);
+        });
+
+        expect(measured.where(shown.contains), isEmpty);
+      });
+    },
+  );
 
   group(
     "Given reduced motion and Sync v2 coming back with its team's units, its state open,",

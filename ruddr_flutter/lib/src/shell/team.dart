@@ -587,10 +587,9 @@ class TeamStrip extends HookConsumerWidget {
     // Its units' column stands from the strip's first frame, while the
     // state is still to come too, so that the first unit to come opens in
     // at its place, as each after it does.
-    final team = useMemoized(
-      () => TodayTeam.of(state ?? const StateView(), now),
-      [state, now],
-    );
+    final team = useMemoized(() => TodayTeam.of(state ?? const StateView()), [
+      state,
+    ]);
     StateBlock? itemOf(StateUnit unit) => switch (unit.item) {
       final id? => state?.blockOf(id),
       null => null,

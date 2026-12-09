@@ -79,6 +79,36 @@ Widget _boxes({
   ),
 );
 
+/// The box [workUnder] leaves apart, under the one it watches.
+const _apart = Key('apart');
+
+/// The box kept under [_kept], and in it the box under [_apart], a
+/// [_Named] of [extent] in a square of its own.
+Widget _apartIn({required double extent}) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Center(
+    child: SizedBox.square(
+      key: _kept,
+      dimension: 40,
+      child: Center(
+        child: SizedBox.square(
+          key: _apart,
+          dimension: 20,
+          child: _Named(extent: extent),
+        ),
+      ),
+    ),
+  ),
+);
+
+/// A word in [colour], as a label whose ink fades is at each frame.
+Widget _word(Color colour) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Center(
+    child: Text('Today', style: TextStyle(color: colour)),
+  ),
+);
+
 void main() {
   group(
     'Given a box kept under the widget watched, and a box of the same type and name beside it,',
@@ -200,4 +230,36 @@ void main() {
       );
     },
   );
+
+  // A244: a part that builds, lays out and paints on its own, such as a
+  // lane's avatar, is left apart from what the widget watched counts.
+  testWidgets('Given a box apart under the widget watched, '
+      'when it lays out again on its own, its extent changed, '
+      'then the work under the widget watched counts no layout.', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_apartIn(extent: 10));
+
+    final work = await workUnder(
+      find.byKey(_kept),
+      apart: find.byKey(_apart),
+      () => tester.pumpWidget(_apartIn(extent: 20)),
+    );
+
+    expect(work.laidOut, 0);
+  });
+
+  // A244: a paragraph whose colour changes sets its words out again as it
+  // paints them, laying out nothing, and that counts as measured too.
+  testWidgets('Given a word on the screen, '
+      'when its colour changes, '
+      'then the words measured are that word, once.', (tester) async {
+    await tester.pumpWidget(_word(const Color(0xFF494B54)));
+
+    final measured = await wordsMeasured(
+      () => tester.pumpWidget(_word(const Color(0xFF191A1E))),
+    );
+
+    expect(measured, ['Today']);
+  });
 }

@@ -250,6 +250,33 @@ class StatePanel extends HookConsumerWidget {
       _ => null,
     };
     final done = state.done.where(listed).toList();
+    // Opens a unit's item, as this build would.
+    final openUnit = useRef<ValueChanged<StateUnit>>((_) {});
+    openUnit.value = (unit) {
+      final block = switch (unit.item) {
+        final id? => state.blockOf(id),
+        null => null,
+      };
+      if (block == null) return;
+      // On the phone its sheet shows it, and the tap reads it.
+      if (!phone) {
+        opened.value = opened.value == block.id ? null : block.id;
+      }
+      reader.read(block);
+    };
+    // Today and Next as it stands until its chat, its team or its state
+    // changes: each line the coordinator writes builds this panel again,
+    // and leaves Today and Next as it is (A244).
+    final todayAndNext = useMemoized(
+      () => TodayAndNext(
+        key: const ValueKey(TodayAndNext),
+        chat: chat.id,
+        members: chat.members,
+        state: state,
+        onOpen: (unit) => openUnit.value(unit),
+      ),
+      [chat.id, state, ...chat.members],
+    );
     final flags = state.flags;
     final facts = state.facts;
     // A finished item is another row under Done than the one it was, so
@@ -295,24 +322,7 @@ class StatePanel extends HookConsumerWidget {
                   onFull: () =>
                       ref.read(fullStateProvider.notifier).toggle(chat.id),
                 ),
-              if (today)
-                TodayAndNext(
-                  key: const ValueKey(TodayAndNext),
-                  chat: chat,
-                  state: state,
-                  onOpen: (unit) {
-                    final block = switch (unit.item) {
-                      final id? => state.blockOf(id),
-                      null => null,
-                    };
-                    if (block == null) return;
-                    // On the phone its sheet shows it, and the tap reads it.
-                    if (!phone) {
-                      opened.value = opened.value == block.id ? null : block.id;
-                    }
-                    reader.read(block);
-                  },
-                ),
+              if (today) todayAndNext,
               ?switch (openedUnit) {
                 final block? => item(block),
                 null => null,

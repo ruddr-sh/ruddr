@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 
@@ -65,24 +68,34 @@ Future<int> buildsUnder<T extends Widget>(
 /// kept there. What [finder] finds after counts as well, so that one made
 /// anew in its place counts all it holds as made; one that finds nothing
 /// after fails. A layout counts by the object laid out, never by its name
-/// alone, which another object can share (L346).
+/// alone, which another object can share (L346). What [apart] finds under
+/// it, and all it holds, counts none of its work, as a part that builds,
+/// lays out and paints on its own does it apart from the rest (A244).
 typedef Work = ({int built, int made, int laidOut, int painted});
 
-Future<Work> workUnder(Finder finder, Future<void> Function() during) async {
+Future<Work> workUnder(
+  Finder finder,
+  Future<void> Function() during, {
+  Finder? apart,
+}) async {
   final root = finder.evaluate().single;
+  final aside = {...?apart?.evaluate()};
   bool under(Element element) {
     if (element == root) return true;
+    if (aside.contains(element)) return false;
     var found = false;
     element.visitAncestorElements((ancestor) {
+      if (aside.contains(ancestor)) return false;
       found = ancestor == root;
       return !found;
     });
     return found;
   }
 
-  Set<Element> elements(Element root) {
+  Set<Element> elements(Element root, Set<Element> aside) {
     final all = <Element>{};
     void visit(Element element) {
+      if (aside.contains(element)) return;
       all.add(element);
       element.visitChildren(visit);
     }
@@ -91,7 +104,7 @@ Future<Work> workUnder(Finder finder, Future<void> Function() during) async {
     return all;
   }
 
-  final before = elements(root);
+  final before = elements(root, aside);
   final objects = {
     for (final element in before)
       if (element is RenderObjectElement) element.renderObject,
@@ -157,7 +170,9 @@ Future<Work> workUnder(Finder finder, Future<void> Function() during) async {
   if (after.isEmpty) {
     throw TestFailure('$finder finds nothing after the action.');
   }
-  final made = elements(after.single).difference(before).length;
+  final made = elements(after.single, {
+    ...?apart?.evaluate(),
+  }).difference(before).length;
   return (built: built, made: made, laidOut: laidOut, painted: painted);
 }
 
@@ -207,4 +222,115 @@ Future<int> paintsOf<T extends RenderObject>(
     debugProfilePaintsEnabled = profiling;
   }
   return paints;
+}
+
+/// The words measured while [during] ran, once for each time they were
+/// (A244): those a painter was made for, and those a paragraph laid out,
+/// as Flutter's debug hooks for each tell them, and those a paragraph set
+/// out again as it painted them, as one whose colour changed does, which
+/// no hook tells: what each paragraph draws after each frame does.
+Future<List<String>> wordsMeasured(Future<void> Function() during) async {
+  final measured = <String>[];
+  // Each paragraph laid out since the last frame's end, counted already.
+  final laidOut = <RenderParagraph>{};
+  // The paragraph a layout names, as [workUnder] finds the object laid
+  // out: the layout under way when it lays out on its own, else one of
+  // that layout's children. Its name alone could be another's.
+  String wordsOf(String name, {required bool onItsOwn}) {
+    final active = RenderObject.debugActiveLayout;
+    final laid = <RenderObject>[?active];
+    if (!onItsOwn) {
+      laid.clear();
+      active?.visitChildren(laid.add);
+    }
+    for (final object in laid) {
+      if (object is RenderParagraph && describeIdentity(object) == name) {
+        laidOut.add(object);
+        return object.text.toPlainText();
+      }
+    }
+    return name;
+  }
+
+  // The words each paragraph draws, set out, as a recording canvas
+  // shows them: another set of them where its words were set out again.
+  final drawn = Expando<ui.Paragraph>();
+  ui.Paragraph? drawnBy(RenderParagraph paragraph) {
+    final canvas = TestRecordingCanvas();
+    final context = TestRecordingPaintingContext(canvas);
+    paragraph.paint(context, Offset.zero);
+    context.dispose();
+    for (final call in canvas.invocations) {
+      if (call.invocation.memberName == #drawParagraph) {
+        return call.invocation.positionalArguments.first as ui.Paragraph;
+      }
+    }
+    return null;
+  }
+
+  void look() {
+    void visit(RenderObject object) {
+      if (object is RenderParagraph &&
+          object.hasSize &&
+          !object.debugNeedsLayout) {
+        final was = drawn[object];
+        final now = drawnBy(object);
+        if (was != null &&
+            now != null &&
+            !identical(was, now) &&
+            !laidOut.contains(object)) {
+          measured.add(object.text.toPlainText());
+        }
+        drawn[object] = now;
+      }
+      object.visitChildren(visit);
+    }
+
+    for (final view in RendererBinding.instance.renderViews) {
+      visit(view);
+    }
+    laidOut.clear();
+  }
+
+  var watching = true;
+  void afterFrame(Duration _) {
+    if (!watching) return;
+    look();
+    SchedulerBinding.instance.addPostFrameCallback(afterFrame);
+  }
+
+  void made(ObjectEvent event) {
+    if (event case ObjectCreated(object: final TextPainter painter)) {
+      measured.add(painter.text?.toPlainText() ?? '');
+    }
+  }
+
+  final laying = RegExp(
+    r'^Laying out \(([^)]*)\) (RenderParagraph#[0-9a-f]{5})',
+  );
+  final wasPrint = debugPrint;
+  final wasLayouts = debugPrintLayouts;
+  FlutterMemoryAllocations.instance.addListener(made);
+  debugPrintLayouts = true;
+  debugPrint = (message, {wrapWidth}) {
+    if (laying.firstMatch(message ?? '') case final match?) {
+      measured.add(
+        wordsOf(match.group(2)!, onItsOwn: match.group(1) == 'without resize'),
+      );
+      return;
+    }
+    if ((message ?? '').startsWith('Laying out')) return;
+    wasPrint(message, wrapWidth: wrapWidth);
+  };
+  look();
+  SchedulerBinding.instance.addPostFrameCallback(afterFrame);
+  try {
+    await during();
+  } finally {
+    watching = false;
+    FlutterMemoryAllocations.instance.removeListener(made);
+    debugPrint = wasPrint;
+    debugPrintLayouts = wasLayouts;
+  }
+  return measured;
 }

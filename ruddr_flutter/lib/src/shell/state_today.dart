@@ -3,8 +3,10 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -15,6 +17,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/apart.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
@@ -185,12 +188,17 @@ class TodayAndNext extends HookConsumerWidget {
   const TodayAndNext({
     super.key,
     required this.chat,
+    required this.members,
     required this.state,
     required this.onOpen,
   });
 
   /// The coordinator's chat.
-  final Chat chat;
+  final ChatId chat;
+
+  /// Its team's members, a lane each after the coordinator's, in its
+  /// order.
+  final List<Member> members;
   final StateView state;
 
   /// Opens a unit as the state's item, or on the phone reads it as its
@@ -203,6 +211,12 @@ class TodayAndNext extends HookConsumerWidget {
 
   /// A lane's height, and the scrollbar's under the lanes.
   static const lane = 44.0;
+
+  /// The key of the lane of [name], the member's or the coordinator's, in
+  /// the day, and of its Next, each built again only as what it shows
+  /// changes.
+  static Key dayOf(String name) => ValueKey((#day, name));
+  static Key nextOf(String name) => ValueKey((#next, name));
   static const _bar = 12.0;
 
   /// The least and the most the day shows, in minutes, and how far back the
@@ -228,23 +242,38 @@ class TodayAndNext extends HookConsumerWidget {
       true => _Look.sideways,
       false => _Look.upright,
     };
-    // The day's right edge is now, which moves on each minute.
-    final now = useTime(
+    // The day's right edge is now, which moves on each minute and as the
+    // team's state changes, and stays where it is in between, while the
+    // day glides, a chat changes or the panel builds again (A244).
+    final ticked = useTime(
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day, now.hour, now.minute + 1),
     );
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final team = useMemoized(() => TodayTeam.of(state, now), [state, now]);
-    final extent = now.difference(team.earliest).inSeconds / 60;
+    final now = useMemoized(() => ticked, [
+      state,
+      DateTime(
+        ticked.year,
+        ticked.month,
+        ticked.day,
+        ticked.hour,
+        ticked.minute,
+      ),
+    ]);
+    // What the state's units make of the team, read once a state, and the
+    // pieces each lane shows, once a minute (A244).
+    final team = useMemoized(() => TodayTeam.of(state), [state]);
+    final pieces = useMemoized(
+      () => {
+        for (final MapEntry(key: lane, value: spans) in team.byLane.entries)
+          lane: piecesOf(spans, now),
+      },
+      [team, now],
+    );
+    final extent = now.difference(team.earliestAt(now)).inSeconds / 60;
     // The spans the wheel and 1 h and 4 h set are an hour at the least;
     // Today's [least] is none.
-    _Window clamped(_Window window, [double least = _spanLeast]) {
-      final span = window.span.clamp(least, _spanMost);
-      return _Window(
-        span,
-        window.back.clamp(0, math.max(0, extent - span)).toDouble(),
-      );
-    }
+    _Window clamped(_Window window, [double least = _spanLeast]) =>
+        window.clampedTo(least, extent);
 
     // Today reaches back to midnight as time goes on, however little of it
     // has gone, until another span is chosen.
@@ -259,13 +288,15 @@ class TodayAndNext extends HookConsumerWidget {
     final alone = useState(false);
     final aim = daily.value ? _Window(today, 0) : target.value;
     final from = useRef(_opens);
+    // The day glides as its frames are laid out, never built: nothing here
+    // builds again as it moves (A244).
     final glide = useAnimationController(initialValue: 1);
-    useAnimation(glide);
     // What it glides between may be shorter than an hour: Today's, after
     // midnight.
-    final shown = clamped(
+    final least = math.min(_spanLeast, math.min(from.value.span, aim.span));
+    _Window shown() => clamped(
       from.value.lerp(aim, Motion.curve.transform(glide.value)),
-      math.min(_spanLeast, math.min(from.value.span, aim.span)),
+      least,
     );
     void moveTo(_Window next, Duration duration, {bool isToday = false}) {
       final to = clamped(next, isToday ? _spanTiny : _spanLeast);
@@ -273,10 +304,43 @@ class TodayAndNext extends HookConsumerWidget {
       daily.value = isToday;
       target.value = to;
       if (to == at) return;
-      from.value = shown;
+      from.value = shown();
       glide.duration = duration;
       glide.forward(from: 0);
     }
+
+    // Mark all read glides the dashed line to the time it reads up to, as
+    // the day's frames are laid out too; one that comes or goes is there,
+    // or gone, at once.
+    final seen = state.seenAt;
+    final readGlide = useAnimationController(initialValue: 1);
+    final reads = useRef<({double? from, double? to})>((
+      from: seen?.millisecondsSinceEpoch.toDouble(),
+      to: seen?.millisecondsSinceEpoch.toDouble(),
+    ));
+    useValueChanged<DateTime?, void>(seen, (_, _) {
+      final to = seen?.millisecondsSinceEpoch.toDouble();
+      final at = _DayFrame.readOf(reads.value, readGlide);
+      reads.value = (from: at == null || to == null ? to : at, to: to);
+      readGlide.duration = motion.medium;
+      readGlide.forward(from: 0);
+    });
+    final frame = _DayFrame(
+      now: now,
+      extent: extent,
+      from: from.value,
+      aim: aim,
+      least: least,
+      glide: glide,
+      reads: reads.value,
+      readGlide: readGlide,
+    );
+    // The day its strips read as they're laid out and painted: a build that
+    // moves it, as a step that moves now does, lays them out again, and
+    // builds none of them (A244).
+    final theDay = useMemoized(() => _Day(frame));
+    useEffect(() => theDay.dispose, [theDay]);
+    theDay.frame = frame;
 
     // Where a swipe or a pinch on the phone started: the day as it stood,
     // and its fingers' middle across it.
@@ -292,13 +356,11 @@ class TodayAndNext extends HookConsumerWidget {
       _Window(:final span) when span == 240 => _Zoom.four,
       _ => _Zoom.other,
     };
+    // Each lane's head reads its agent's chat itself, so that another
+    // chat's change builds none of Today and Next (A244).
     final lanes = [
       (name: _coordinator, chat: chat),
-      for (final member in chat.members)
-        (
-          name: member.name,
-          chat: chats.where((each) => each.id == member.chat).firstOrNull,
-        ),
+      for (final member in members) (name: member.name, chat: member.chat),
     ];
     // On the phone, a unit's card is its sheet, its item's history under
     // its words.
@@ -310,7 +372,7 @@ class TodayAndNext extends HookConsumerWidget {
           ? null
           : switch (unit.item) {
               final id? => switch (state.blockOf(id)) {
-                final block? => (chat: chat.id, block: block),
+                final block? => (chat: chat, block: block),
                 null => null,
               },
               null => null,
@@ -318,35 +380,122 @@ class TodayAndNext extends HookConsumerWidget {
       onReview: reviewsUnit(unit)
           ? () => ref
                 .read(chatActionsProvider)
-                .reviewUnit(chat.id, unit.name, phone: phone)
+                .reviewUnit(chat, unit.name, phone: phone)
           : null,
+    );
+    void choose(_Zoom zoom) {
+      alone.value = zoom == _Zoom.next;
+      if (zoom == _Zoom.next) return;
+      moveTo(
+        switch (zoom) {
+          _Zoom.hour => _Window(60, aim.back),
+          _Zoom.four => _Window(240, aim.back),
+          _ => _Window(today, 0),
+        },
+        motion.medium,
+        isToday: zoom == _Zoom.today,
+      );
+    }
+
+    // A bar, a mark, a block or the selector kept from an earlier build
+    // shows the card, opens the unit and moves the day as this build
+    // would: it reaches them through these, which stay the same (A244).
+    final latest = useRef((card: card, open: onOpen, choose: choose));
+    latest.value = (card: card, open: onOpen, choose: choose);
+    final cardOf = useCallback(
+      (StateUnit unit) => latest.value.card(unit),
+      const [],
+    );
+    final openOf = useCallback(
+      (StateUnit unit) => latest.value.open(unit),
+      const [],
+    );
+    final chooseOf = useCallback(
+      (_Zoom zoom) => latest.value.choose(zoom),
+      const [],
     );
     // The selector takes a row of its own over the axis: with Next among
     // them, its choices no longer fit the lanes' heads' column, the
     // desktop's 112 px as the phone's 30 (design page 8's round 2, side).
-    // It's the rail's tabs, as tall as they stand (look.md, *Tabs*).
-    final selector = Align(
-      alignment: Alignment.centerLeft,
-      child: Tabs<_Zoom>(
-        height: Tabs.heightOn(context),
-        values: const [_Zoom.hour, _Zoom.four, _Zoom.today, _Zoom.next],
-        chosen: chosen,
-        labelOf: (zoom) => zoom.label,
-        onChosen: (zoom) {
-          alone.value = zoom == _Zoom.next;
-          if (zoom == _Zoom.next) return;
-          moveTo(
-            switch (zoom) {
-              _Zoom.hour => _Window(60, aim.back),
-              _Zoom.four => _Window(240, aim.back),
-              _ => _Window(today, 0),
-            },
-            motion.medium,
-            isToday: zoom == _Zoom.today,
-          );
-        },
+    // It's the rail's tabs, as tall as they stand (look.md, *Tabs*), built
+    // again only as its choice changes: the wheel's pan leaves it as it is.
+    final selector = _Keeps(
+      value: chosen,
+      builder: (context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Tabs<_Zoom>(
+          height: Tabs.heightOn(context),
+          values: const [_Zoom.hour, _Zoom.four, _Zoom.today, _Zoom.next],
+          chosen: chosen,
+          labelOf: (zoom) => zoom.label,
+          onChosen: chooseOf,
+        ),
       ),
     );
+
+    // What the day can show until Today and Next builds again: the
+    // window it glides from, the one it glides to, and every one
+    // between (A244). What it holds is built, what shows of it is laid
+    // out as each frame comes.
+    final ends = [
+      for (final window in [from.value, aim]) window.clampedTo(least, extent),
+    ];
+    final reachEnd = now.subtract(
+      _minutes(ends.map((window) => window.back).reduce(math.min)),
+    );
+    final reachStart = now.subtract(
+      _minutes(
+        ends.map((window) => window.back + window.span).reduce(math.max),
+      ),
+    );
+    // What each lane shows of it: its pieces in their units' colours,
+    // whether each goes on at now, and the coordinator's marks. A lane
+    // builds again only as what it shows changes, so that a unit's step,
+    // or a build for anything else, leaves the others as they are (A244).
+    final onLanes = useMemoized(() {
+      bool reached(DateTime from, DateTime to) =>
+          to.isAfter(reachStart) && from.isBefore(reachEnd);
+      return {
+        for (final lane in {...pieces.keys, _coordinator})
+          lane: _Listed<_OnLane>([
+            for (final piece in pieces[lane] ?? const <TodayPiece>[])
+              if (reached(piece.from, piece.to))
+                (
+                  span: piece.span,
+                  from: piece.from,
+                  // One that goes on at now ends where the day's now is.
+                  to: piece.span.to == null && !piece.to.isBefore(now)
+                      ? null
+                      : piece.to,
+                  last: piece.last,
+                  colour: team.colourOf(piece.span.unit, palette),
+                ),
+            if (lane == _coordinator)
+              for (final (index, mark) in team.marks.indexed)
+                if (!mark.at.isBefore(reachStart) && !mark.at.isAfter(reachEnd))
+                  (mark: mark, order: index),
+          ]),
+      };
+    }, [pieces, team, palette, reachStart, reachEnd, now]);
+    // What a lane shows, as the day lays it out.
+    List<Widget> viewsOf(_Listed<_OnLane> shown) => [
+      for (final each in shown.items)
+        ...switch (each) {
+          final _Shown shown => _pieceViews(
+            shown,
+            allWords: look.allWords,
+            card: cardOf,
+            onOpen: openOf,
+          ),
+          (mark: final TodayMark mark, order: final int order) => _markViews(
+            mark,
+            order: order,
+            card: cardOf,
+            onOpen: openOf,
+          ),
+          _ => const <Widget>[],
+        },
+    ];
 
     return LayoutBuilder(
       builder: (context, room) {
@@ -356,11 +505,6 @@ class TodayAndNext extends HookConsumerWidget {
           null => (rest - look.nextLeast).clamp(look.dayLeast, _dayMost),
         };
         final nextWidth = math.max(0.0, rest - dayWidth);
-        final end = now.subtract(_minutes(shown.back));
-        final start = end.subtract(_minutes(shown.span));
-        double xOf(DateTime at) =>
-            at.difference(start).inMilliseconds / 60000 / shown.span * dayWidth;
-        final ticks = _ticks(start, end, shown.span, dayWidth);
 
         // Where a scroll [by], as the wheel's delta, takes the day from
         // [from], the pointer [x] across the day: back or on, or zoomed at
@@ -439,141 +583,118 @@ class TodayAndNext extends HookConsumerWidget {
           );
         }
 
-        // The pieces of each lane's spans that show, those begun later
-        // covering those before.
-        final pieces = {
-          for (final lane in lanes)
-            lane.name: [
-              for (final piece in piecesOf([
-                for (final span in team.spans)
-                  if (span.lane == lane.name) span,
-              ], now))
-                if (piece.to.isAfter(start) && piece.from.isBefore(end)) piece,
-            ],
-        };
-        final marks = [
-          for (final mark in team.marks)
-            if (!mark.at.isBefore(start) && !mark.at.isAfter(end)) mark,
-        ];
-        // Where each mark in sight says its words, by its place in [marks]:
-        // the latest first, each where its words fit whole in the day and
-        // clear of a later one's, else none, its card telling them (A186);
-        // upright, only the latest's, for the room.
-        final latestFirst = [...marks.indexed]
-          ..sort(
-            (a, b) => switch (b.$2.at.compareTo(a.$2.at)) {
-              0 => b.$1.compareTo(a.$1),
-              final by => by,
-            },
-          );
-        final wordsLeft = <int, double>{};
-        final worded = <({double left, double right})>[];
-        for (final (index, mark)
-            in look.allWords ? latestFirst : latestFirst.take(1)) {
-          final (:left, :width) = _markWordsOf(
-            context,
-            mark,
-            x: xOf(mark.at),
-            width: dayWidth,
-          );
-          final right = left + width;
-          final fits =
-              left >= 0 &&
-              right <= dayWidth + .5 &&
-              worded.every(
-                (other) => right <= other.left || left >= other.right,
-              );
-          if (!fits) continue;
-          wordsLeft[index] = left;
-          worded.add((left: left, right: right));
-        }
-        final seen = state.seenAt;
+        final reachedTicks = _ticksReached(reachStart, reachEnd, [
+          for (final window in ends) _stepOf(window.span, dayWidth),
+        ]);
+        final axisStyle = TextStyle(
+          fontSize: look.type,
+          color: palette.ink3,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
 
-        Widget day(double? readMs) {
-          final readX = readMs == null
-              ? null
-              : xOf(DateTime.fromMillisecondsSinceEpoch(readMs.round()));
-          final readShows = readX != null && readX >= 0 && readX <= dayWidth;
-          return Stack(
-            children: [
-              Column(
-                children: [
-                  SizedBox(
+        final day = Stack(
+          children: [
+            Column(
+              children: [
+                // The axis, built again as its hours, the time read or now's
+                // minute change, never for a unit's step (A244).
+                _Keeps(
+                  value: (
+                    _Listed([
+                      for (final tick in reachedTicks)
+                        (tick, _tickLabel(tick, now)),
+                    ]),
+                    seen == null ? null : lineTimeLabel(seen, now),
+                    axisStyle,
+                    palette,
+                    look,
+                  ),
+                  builder: (_) => SizedBox(
                     height: look.axis,
-                    child: _Axis(
-                      ticks: [
-                        for (final tick in ticks)
-                          (x: xOf(tick), label: _tickLabel(tick, now)),
-                      ],
-                      read: readShows && seen != null
-                          ? (
-                              x: readX,
-                              label: 'read ${lineTimeLabel(seen, now)}',
-                            )
-                          : null,
-                      width: dayWidth,
-                      look: look,
-                    ),
-                  ),
-                  for (final (index, lane) in lanes.indexed)
-                    _LaneDay(
-                      last: index == lanes.length - 1,
-                      gridlines: [for (final tick in ticks) xOf(tick)],
+                    child: _OnDay(
+                      day: theDay,
                       children: [
-                        for (final piece in pieces[lane.name]!)
-                          ..._pieceViews(
-                            context,
-                            piece,
-                            now: now,
-                            xOf: xOf,
-                            width: dayWidth,
-                            colour: team.colourOf(piece.span.unit, palette),
-                            allWords: look.allWords,
-                            card: card,
-                            onOpen: onOpen,
-                          ),
-                        if (lane.name == _coordinator)
-                          for (final (index, mark) in marks.indexed)
-                            ..._markViews(
-                              context,
-                              mark,
-                              x: xOf(mark.at),
-                              wordsLeft: wordsLeft[index],
-                              card: card,
-                              onOpen: onOpen,
+                        for (final tick in reachedTicks)
+                          _At(
+                            key: ValueKey(tick),
+                            role: _Role.tick,
+                            from: tick,
+                            top: look.axisTop,
+                            child: _Keeps(
+                              value: (_tickLabel(tick, now), axisStyle),
+                              builder: (_) => Text(
+                                _tickLabel(tick, now),
+                                maxLines: 1,
+                                softWrap: false,
+                                style: axisStyle,
+                              ),
                             ),
+                          ),
+                        if (seen != null)
+                          _At(
+                            key: const ValueKey(_Role.readLabel),
+                            role: _Role.readLabel,
+                            top: look.axisTop,
+                            child: Text(
+                              'read ${lineTimeLabel(seen, now)}',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: axisStyle.copyWith(
+                                color: palette.ink2,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
-                  SizedBox(
-                    height: _bar,
-                    child: _Scrollbar(
-                      extent: extent,
-                      span: shown.span,
-                      back: shown.back,
+                  ),
+                ),
+                for (final (index, lane) in lanes.indexed)
+                  _Keeps(
+                    key: ValueKey(lane.name),
+                    value: (
+                      onLanes[lane.name],
+                      index == lanes.length - 1,
+                      look.allWords,
+                    ),
+                    builder: (_) => _LaneDay(
+                      key: TodayAndNext.dayOf(lane.name),
+                      last: index == lanes.length - 1,
+                      day: theDay,
+                      allWords: look.allWords,
+                      children: switch (onLanes[lane.name]) {
+                        final shown? => viewsOf(shown),
+                        null => const [],
+                      },
                     ),
                   ),
-                ],
-              ),
-              if (readShows)
-                Positioned(
-                  left: readX - .5,
-                  top: look.axis,
-                  height: lane * lanes.length,
-                  child: const IgnorePointer(child: ReadLine()),
+                SizedBox(
+                  height: _bar,
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: _Thumb(theDay, palette.ink4),
+                  ),
                 ),
-            ],
-          );
-        }
-
-        Widget days = seen == null
-            ? day(null)
-            : TweenAnimationBuilder<double>(
-                // Mark all read glides it to the time it reads up to.
-                tween: Tween(end: seen.millisecondsSinceEpoch.toDouble()),
-                duration: motion.medium,
-                curve: Motion.curve,
-                builder: (context, readMs, _) => day(readMs),
-              );
+              ],
+            ),
+            if (seen != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: look.axis,
+                height: lane * lanes.length,
+                child: IgnorePointer(
+                  child: _OnDay(
+                    day: theDay,
+                    children: const [
+                      _At(role: _Role.readLine, top: 0, child: ReadLine()),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+        Widget days = day;
         if (phone) {
           // Where the day stands as the fingers start, read as they do:
           // what they moved it to may not be built yet.
@@ -613,30 +734,54 @@ class TodayAndNext extends HookConsumerWidget {
                 children: [
                   SizedBox(height: look.axis),
                   for (final (index, lane) in lanes.indexed)
-                    _LaneHead(
-                      name: lane.name,
-                      chat: lane.chat,
-                      named: look.named,
-                      last: index == lanes.length - 1,
+                    _Keeps(
+                      key: ValueKey(lane.name),
+                      value: (lane.chat, look.named, index == lanes.length - 1),
+                      builder: (_) => _LaneHead(
+                        name: lane.name,
+                        chat: lane.chat,
+                        named: look.named,
+                        last: index == lanes.length - 1,
+                      ),
                     ),
                 ],
               ),
             ),
-            SizedBox(width: dayWidth, child: days),
+            // As the day glides, it alone is painted again, the lanes'
+            // heads and Next as they were.
+            SizedBox(
+              width: dayWidth,
+              child: RepaintBoundary(child: days),
+            ),
             SizedBox(
               width: nextWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _NextHead(now: now, look: look),
+                  _Keeps(
+                    value: (stampLabel(now, now), look),
+                    builder: (_) => _NextHead(now: now, look: look),
+                  ),
+                  // Each built again only as its queue, its room or its
+                  // place changes: a step of another's leaves it (A244).
                   for (final (index, lane) in lanes.indexed)
-                    _NextLane(
-                      units: team.next[lane.name] ?? const [],
-                      width: nextWidth,
-                      last: index == lanes.length - 1,
-                      look: look.beside,
-                      card: card,
-                      onOpen: onOpen,
+                    _Keeps(
+                      key: ValueKey(lane.name),
+                      value: (
+                        _Listed(team.next[lane.name] ?? const <StateUnit>[]),
+                        nextWidth,
+                        index == lanes.length - 1,
+                        look.beside,
+                      ),
+                      builder: (_) => _NextLane(
+                        key: TodayAndNext.nextOf(lane.name),
+                        units: team.next[lane.name] ?? const [],
+                        width: nextWidth,
+                        last: index == lanes.length - 1,
+                        look: look.beside,
+                        card: cardOf,
+                        onOpen: openOf,
+                      ),
                     ),
                 ],
               ),
@@ -701,10 +846,13 @@ class TodayAndNext extends HookConsumerWidget {
                   children: [
                     SizedBox(
                       width: look.heads,
-                      child: _LaneFace(
-                        name: lane.name,
-                        chat: lane.chat,
-                        named: look.named,
+                      child: _Keeps(
+                        value: (lane.chat, look.named),
+                        builder: (_) => _LaneFace(
+                          name: lane.name,
+                          chat: lane.chat,
+                          named: look.named,
+                        ),
                       ),
                     ),
                     _NextLane(
@@ -712,8 +860,8 @@ class TodayAndNext extends HookConsumerWidget {
                       width: rest,
                       last: index == queued.length - 1,
                       look: look.alone,
-                      card: card,
-                      onOpen: onOpen,
+                      card: cardOf,
+                      onOpen: openOf,
                     ),
                   ],
                 ),
@@ -930,18 +1078,6 @@ double _lineOf(BuildContext context, TextStyle style) {
 Duration _minutes(double minutes) =>
     Duration(microseconds: (minutes * 60e6).round());
 
-/// How wide [words] are drawn in [style] under [context], on one line.
-double _widthOf(BuildContext context, String words, TextStyle style) =>
-    (TextPainter(
-      text: TextSpan(
-        text: words,
-        style: DefaultTextStyle.of(context).style.merge(style),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout()).width;
-
 /// What the day shows: [span] minutes, up to [back] minutes before now.
 @immutable
 class _Window {
@@ -952,6 +1088,14 @@ class _Window {
 
   _Window lerp(_Window to, double t) =>
       _Window(lerpDouble(span, to.span, t)!, lerpDouble(back, to.back, t)!);
+
+  /// This window held to what the day can show: [least] minutes at the
+  /// least and a day at the most, within the [extent] minutes the wheel
+  /// goes back.
+  _Window clampedTo(double least, double extent) {
+    final span = this.span.clamp(least, TodayAndNext._spanMost);
+    return _Window(span, back.clamp(0, math.max(0, extent - span)).toDouble());
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -978,12 +1122,43 @@ enum _Zoom {
 /// The hours the axis names between [start] and [end], [span] minutes over
 /// [width]: the fewest apart that stand at least 100 px apart, from
 /// midnight.
-List<DateTime> _ticks(DateTime start, DateTime end, double span, double width) {
-  const steps = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
-  final step = steps.firstWhere(
-    (step) => step * width / span >= 100,
-    orElse: () => steps.last,
-  );
+List<DateTime> _ticks(
+  DateTime start,
+  DateTime end,
+  double span,
+  double width,
+) => _ticksAt(start, end, _stepOf(span, width));
+
+/// How many minutes apart the axis names its hours, [span] minutes over
+/// [width]: the fewest that stand at least 100 px apart.
+int _stepOf(double span, double width) => _steps.firstWhere(
+  (step) => step * width / span >= 100,
+  orElse: () => _steps.last,
+);
+
+const _steps = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+
+/// Every hour the axis could name between [start] and [end] while the day
+/// glides between windows whose hours are [ends] minutes apart (A244): at
+/// each step between them, from the midnight of each day it reaches, as
+/// [_ticks] counts them from its start's.
+Set<DateTime> _ticksReached(DateTime start, DateTime end, List<int> ends) {
+  final ticks = <DateTime>{};
+  for (final step in _steps) {
+    if (step < ends.reduce(math.min) || step > ends.reduce(math.max)) continue;
+    final local = start.toLocal();
+    var day = DateTime(local.year, local.month, local.day);
+    while (!day.isAfter(end)) {
+      ticks.addAll(_ticksAt(day.isBefore(start) ? start : day, end, step));
+      day = DateTime(day.year, day.month, day.day + 1);
+    }
+  }
+  return ticks;
+}
+
+/// The hours [step] minutes apart from the midnight of [start]'s day after
+/// [start], up to [end].
+List<DateTime> _ticksAt(DateTime start, DateTime end, int step) {
   final local = start.toLocal();
   final midnight = DateTime(local.year, local.month, local.day);
   final past = local.difference(midnight).inMinutes;
@@ -1087,6 +1262,22 @@ class TodaySpan {
     round: round,
     outcome: outcome,
   );
+
+  // A span is what it holds, so that a lane whose spans a new state leaves
+  // as they were stays as it is (A244).
+  @override
+  bool operator ==(Object other) =>
+      other is TodaySpan &&
+      other.unit == unit &&
+      other.lane == lane &&
+      other.work == work &&
+      other.from == from &&
+      other.to == to &&
+      other.round == round &&
+      other.outcome == outcome;
+
+  @override
+  int get hashCode => Object.hash(unit, lane, work, from, to, round, outcome);
 }
 
 /// The part of a [span] that shows on its lane, from [from] to [to]; [last]
@@ -1099,6 +1290,11 @@ typedef TodayPiece = ({TodaySpan span, DateTime from, DateTime to, bool last});
 /// both ways: another unit's bar covers it whenever either began, as its
 /// builder goes on with its next while it waits, and it covers its own
 /// unit's bars alone.
+///
+/// A span not a wait is covered only by those begun at its start or after
+/// it, so only those begun before it ends are read for it (A244): what each
+/// lane draws is read in the time its spans take, once each, not once for
+/// each pair of them.
 List<TodayPiece> piecesOf(List<TodaySpan> spans, DateTime now) {
   final sorted = [for (final (at, span) in spans.indexed) (at: at, span: span)]
     ..sort(
@@ -1117,14 +1313,23 @@ List<TodayPiece> piecesOf(List<TodaySpan> spans, DateTime now) {
     return place > at;
   }
 
+  // Whether [other] cuts anything: one with no length, as a park's fix,
+  // cuts nothing.
+  bool cuts(TodaySpan other) => (other.to ?? now).isAfter(other.from);
   final pieces = <TodayPiece>[];
   for (final (index, (at: _, :span)) in sorted.indexed) {
-    var parts = [(span.from, span.to ?? now)];
-    for (final (place, (at: _, span: other)) in sorted.indexed) {
+    final end = span.to ?? now;
+    var parts = [(span.from, end)];
+    final waits = span.work == TodayWork.wait;
+    for (var place = waits ? 0 : index + 1; place < sorted.length; place++) {
+      final other = sorted[place].span;
+      // Begun once it has ended, nothing after it cuts it.
+      if (!waits && !other.from.isBefore(end)) break;
       if (place == index || !covers(other, place, span, index)) continue;
       final (cutFrom, cutTo) = (other.from, other.to ?? now);
-      // One with no length, as a park's fix, cuts nothing.
-      if (!cutTo.isAfter(cutFrom)) continue;
+      if (!cuts(other)) continue;
+      // One that misses it leaves it as it is.
+      if (!cutFrom.isBefore(end) || !cutTo.isAfter(span.from)) continue;
       parts = [
         for (final (from, to) in parts) ...[
           if (cutFrom.isAfter(from))
@@ -1132,6 +1337,18 @@ List<TodayPiece> piecesOf(List<TodaySpan> spans, DateTime now) {
           if (cutTo.isBefore(to)) (cutTo.isAfter(from) ? cutTo : from, to),
         ],
       ].where((part) => part.$2.isAfter(part.$1)).toList();
+    }
+    // A span with no length goes wherever anything could cover it, as it
+    // went once every span that could was read for it.
+    if (!end.isAfter(span.from) &&
+        parts.isNotEmpty &&
+        sorted.indexed.any(
+          (each) =>
+              each.$1 != index &&
+              covers(each.$2.span, each.$1, span, index) &&
+              cuts(each.$2.span),
+        )) {
+      parts = const [];
     }
     for (final (at, (from, to)) in parts.indexed) {
       pieces.add((
@@ -1151,18 +1368,19 @@ List<TodayPiece> piecesOf(List<TodaySpan> spans, DateTime now) {
 @immutable
 class TodayTeam {
   const TodayTeam._({
-    required this.spans,
     required this.next,
     required this.inHand,
     required this.waitOnYou,
     required this._places,
     required this.marks,
-    required this.coloured,
-    required this.earliest,
+    required this._colours,
+    required this.byLane,
+    required this._first,
   });
 
-  /// [state]'s team at [now].
-  factory TodayTeam.of(StateView state, DateTime now) {
+  /// [state]'s team: what its units' steps make of it, whatever the time,
+  /// so that it's read once a state (A244).
+  factory TodayTeam.of(StateView state) {
     final spans = <TodaySpan>[];
     final reviews = <TodaySpan>[];
     final heldFrom = <String, UnitStatus?>{};
@@ -1177,7 +1395,9 @@ class TodayTeam {
         (queues ? reviews : spans).add(span);
       }
     }
-    // When each unit came to its reviewer: its latest done by [at].
+    // When each unit came to its reviewer: its latest done by [at], read
+    // once a review, as the order they're taken in compares them again and
+    // again.
     DateTime doneBy(StateUnit unit, DateTime at) => unit.steps
         .lastWhere(
           (step) => step.kind == UnitStepKind.done && !step.at.isAfter(at),
@@ -1190,8 +1410,10 @@ class TodayTeam {
     // to come. One stopped before its turn, as a hold stops it, was never
     // reviewed, and one still waiting waits in its reviewer's Next.
     final byReviewer = <String, List<TodaySpan>>{};
+    final came = Map<TodaySpan, DateTime>.identity();
     for (final review in reviews) {
       (byReviewer[review.lane] ??= []).add(review);
+      came[review] = doneBy(review.unit, review.from);
     }
     for (final MapEntry(key: reviewer, value: theirs) in byReviewer.entries) {
       bool takes(TodaySpan review, DateTime at) =>
@@ -1217,11 +1439,7 @@ class TodayTeam {
                   .reduce((a, b) => a.isBefore(b) ? a : b);
         final taken = left
             .where((review) => takes(review, at))
-            .reduce(
-              (a, b) => doneBy(b.unit, b.from).isBefore(doneBy(a.unit, a.from))
-                  ? b
-                  : a,
-            );
+            .reduce((a, b) => came[b]!.isBefore(came[a]!) ? b : a);
         left.remove(taken);
         spans.add(taken.from.isBefore(at) ? taken._startingAt(at) : taken);
         // Under review still: the rest wait.
@@ -1231,7 +1449,7 @@ class TodayTeam {
       for (final review in left) {
         if (review.to == null) {
           (waiting[reviewer] ??= []).add((
-            at: doneBy(review.unit, review.from),
+            at: came[review]!,
             unit: review.unit,
           ));
         }
@@ -1347,9 +1565,10 @@ class TodayTeam {
             ),
     ];
     final begun = {for (final span in spans) span.unit.name};
+    // A unit with a bar has a step: its first gives its colour's turn.
     final firsts = {
       for (final unit in state.units)
-        unit.name: unit.steps.firstOrNull?.at ?? now,
+        if (begun.contains(unit.name)) unit.name: unit.steps.first.at,
     };
     final coloured =
         [
@@ -1362,29 +1581,35 @@ class TodayTeam {
                 final by => by,
               },
         );
-    final week = now.subtract(TodayAndNext._kept);
-    var earliest = now;
+    DateTime? first;
     for (final at in [
       for (final unit in state.units)
         for (final step in unit.steps) step.at,
       for (final mark in marks) mark.at,
     ]) {
-      if (at.isBefore(earliest)) earliest = at;
+      if (first == null || at.isBefore(first)) first = at;
+    }
+    final byLane = <String, List<TodaySpan>>{};
+    for (final span in spans) {
+      (byLane[span.lane] ??= []).add(span);
     }
     return TodayTeam._(
-      spans: spans,
       next: next,
       inHand: inHand,
       waitOnYou: waitOnYou,
       places: places,
       marks: marks,
-      coloured: [for (final (at: _, :unit) in coloured) unit],
-      earliest: earliest.isBefore(week) ? week : earliest,
+      colours: {
+        for (final (at, (at: _, :unit)) in coloured.indexed) unit.name: at,
+      },
+      byLane: byLane,
+      first: first,
     );
   }
 
-  /// The spans begun, a review's from when its reviewer took it.
-  final List<TodaySpan> spans;
+  /// The spans begun, a review's from when its reviewer took it, by the
+  /// name of the lane each is on, in their order.
+  final Map<String, List<TodaySpan>> byLane;
 
   /// Each member's Next by its name: the units it builds that wait, in its
   /// order, then the reviews that wait for it, held ones too, in the order
@@ -1410,19 +1635,27 @@ class TodayTeam {
   /// The coordinator's marks: landings, releases and hand-overs.
   final List<TodayMark> marks;
 
-  /// The units with a bar, in the order each first appeared, which gives
-  /// each its colour.
-  final List<StateUnit> coloured;
+  /// Each unit with a bar's place in the order they first appeared, which
+  /// gives each its colour, by its name.
+  final Map<String, int> _colours;
 
-  /// How far back the wheel goes: the units' earliest step, a week back at
-  /// the most.
-  final DateTime earliest;
+  /// The units' earliest step or mark; null for none.
+  final DateTime? _first;
+
+  /// How far back the wheel goes at [now]: the units' earliest step, a week
+  /// back at the most, and now for none.
+  DateTime earliestAt(DateTime now) {
+    final week = now.subtract(TodayAndNext._kept);
+    final first = _first;
+    if (first == null || first.isAfter(now)) return now;
+    return first.isBefore(week) ? week : first;
+  }
 
   /// [unit]'s colour: the drawing's hues, in the order the units first
   /// appeared, again from the first after the fourth.
   Color colourOf(StateUnit unit, Palette palette) {
-    final at = coloured.indexWhere((each) => each.name == unit.name);
-    final (hue, share) = switch (at < 0 ? 0 : at % 4) {
+    final at = _colours[unit.name] ?? 0;
+    final (hue, share) = switch (at % 4) {
       0 => (palette.kind1, .32),
       1 => (palette.kind2, .32),
       2 => (palette.kind3, .30),
@@ -1644,6 +1877,18 @@ class TodayMark {
   /// Whether it marks a landing, in the positive's colour.
   final bool landed;
   final String label;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TodayMark &&
+      other.at == at &&
+      other.unit == unit &&
+      other.glyph == glyph &&
+      other.landed == landed &&
+      other.label == label;
+
+  @override
+  int get hashCode => Object.hash(at, unit, glyph, landed, label);
 }
 
 /// Where [unit] stands, as its marker draws it.
@@ -1949,28 +2194,22 @@ Widget _ofUnit({
   panel: (context, close) => _CardCloses(close: close, child: card(unit)),
 );
 
-/// The bar and its words under it for [piece], in a lane [width] wide: a
-/// bar that ended says its words only with [allWords], for the room.
+/// The bar and its words under it for [piece], as the day lays them out
+/// ([_OnDay]): a bar that ended says its words only with [allWords], for
+/// the room. The bar is built again only as what it draws changes, or as
+/// the day's edge cuts it otherwise (A244), and its card and its click
+/// reach [card] and [onOpen] as they stand.
 List<Widget> _pieceViews(
-  BuildContext context,
-  TodayPiece piece, {
-  required DateTime now,
-  required double Function(DateTime at) xOf,
-  required double width,
-  required Color colour,
+  _Shown piece, {
   required bool allWords,
   required Widget Function(StateUnit unit) card,
   required ValueChanged<StateUnit> onOpen,
 }) {
   final span = piece.span;
-  final left = xOf(piece.from);
-  final right = xOf(piece.to);
-  final shownLeft = math.max(0.0, left);
-  final shownRight = math.min(width, right);
-  if (shownRight - shownLeft < 1) return const [];
-  final palette = Palette.of(context);
+  final colour = piece.colour;
   // It goes on at now: its span hasn't ended, and nothing covers it since.
-  final open = span.to == null && !piece.to.isBefore(now);
+  final open = piece.to == null;
+  final live = open && span.work != TodayWork.wait;
   final under = !piece.last
       ? null
       : switch (span.work) {
@@ -1980,44 +2219,61 @@ List<Widget> _pieceViews(
           TodayWork.review when span.askedFixes && allWords => 'asked fixes',
           _ => null,
         };
-  final style = TextStyle(
-    fontSize: _small,
-    color: span.work == TodayWork.wait ? palette.ink : palette.ink3,
-    fontWeight: span.work == TodayWork.wait ? FontWeight.w500 : FontWeight.w400,
-  );
+  final which = (span.unit.name, span.work, span.round, piece.from);
   return [
-    Positioned(
-      left: shownLeft,
+    _At(
+      key: ValueKey((_Role.bar, which)),
+      role: _Role.bar,
+      from: piece.from,
+      to: piece.to,
       top: 6,
-      width: shownRight - shownLeft,
-      height: TodayBar.height,
-      child: _ofUnit(
-        unit: span.unit,
-        card: card,
-        onOpen: onOpen,
-        child: TodayBar(
-          span: span,
-          colour: colour,
-          live: open && span.work != TodayWork.wait,
-          cutStart: left < 0,
-          cutEnd: right > width,
-          width: shownRight - shownLeft,
+      // What a rest or a click on it does stays as the day's edge cuts it:
+      // only the bar is built again.
+      child: _Keeps(
+        value: (span.unit, span.work, span.outcome, colour, live),
+        builder: (_) => _ofUnit(
+          unit: span.unit,
+          card: card,
+          onOpen: onOpen,
+          child: _CutBar(
+            value: (span.unit, span.work, span.outcome, colour, live),
+            builder: (context, look) => TodayBar(
+              span: span,
+              colour: colour,
+              live: live,
+              cutStart: look.start,
+              cutEnd: look.end,
+            ),
+          ),
         ),
       ),
     ),
     if (under != null)
-      if (open)
-        Positioned(
-          right: math.max(3.0, width - shownRight + 3),
-          top: 28,
-          child: Text(under, maxLines: 1, softWrap: false, style: style),
-        )
-      else
-        Positioned(
-          left: shownLeft,
-          top: 28,
-          child: Text(under, maxLines: 1, softWrap: false, style: style),
+      _At(
+        key: ValueKey((_Role.barWords, which)),
+        role: _Role.barWords,
+        from: piece.from,
+        to: piece.to,
+        top: 28,
+        atEnd: open,
+        child: _Keeps(
+          value: (under, span.work == TodayWork.wait),
+          builder: (context) {
+            final palette = Palette.of(context);
+            final waits = span.work == TodayWork.wait;
+            return Text(
+              under,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: _small,
+                color: waits ? palette.ink : palette.ink3,
+                fontWeight: waits ? FontWeight.w500 : FontWeight.w400,
+              ),
+            );
+          },
         ),
+      ),
   ];
 }
 
@@ -2033,7 +2289,6 @@ class TodayBar extends StatelessWidget {
     required this.live,
     required this.cutStart,
     required this.cutEnd,
-    required this.width,
   });
 
   final TodaySpan span;
@@ -2045,14 +2300,16 @@ class TodayBar extends StatelessWidget {
   /// Whether the day's edges cut it at its start, or at its end.
   final bool cutStart;
   final bool cutEnd;
-  final double width;
 
   /// The width a bar shows its title in at the least, ending in … when it
   /// has less room; narrower, only words that fit whole show.
-  static const _titleLeast = 44.0;
+  static const titleLeast = 44.0;
 
   /// How tall it stands on its lane.
   static const height = 20.0;
+
+  /// The room at its title's sides.
+  static const _sides = 5.0;
 
   @override
   Widget build(BuildContext context) {
@@ -2085,12 +2342,8 @@ class TodayBar extends StatelessWidget {
       height: 20 / _type,
       color: palette.ink,
     );
-    final room = width - 10;
-    final shows =
-        words.isNotEmpty &&
-        (width >= _titleLeast || _widthOf(context, words, style) <= room);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
+      padding: const EdgeInsets.symmetric(horizontal: _sides),
       decoration: BoxDecoration(color: colour, borderRadius: radius),
       foregroundDecoration: live
           ? BoxDecoration(
@@ -2099,15 +2352,13 @@ class TodayBar extends StatelessWidget {
             )
           : null,
       alignment: Alignment.centerLeft,
-      child: shows
-          ? Text(
-              words,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            )
-          : null,
+      child: switch (words) {
+        '' => null,
+        _ => _Title(
+          ellipsisFrom: titleLeast - 2 * _sides,
+          child: Text(words, maxLines: 1, softWrap: false, style: style),
+        ),
+      },
     );
   }
 }
@@ -2166,78 +2417,69 @@ class _Hatch extends CustomPainter {
       old.gap != gap;
 }
 
-/// A mark's words under it (the page's `.ml`), in the faint ink.
-TextStyle _markWordsStyle(BuildContext context) =>
-    TextStyle(fontSize: _small, color: Palette.of(context).ink3);
-
-/// Where [mark]'s words would stand under it, at [x] in a lane [width]
-/// wide, and how wide they are with the page's room around them: in the
-/// middle under it, or at its right end near the day's where they'd run
-/// past it.
-({double left, double width}) _markWordsOf(
-  BuildContext context,
-  TodayMark mark, {
-  required double x,
-  required double width,
-}) {
-  final words = _widthOf(context, mark.label, _markWordsStyle(context)) + 6;
-  final centred = x - words / 2;
-  return (
-    left: centred + words > width
-        ? math.min(width, x + 19) - words
-        : math.max(0.0, centred),
-    width: words,
-  );
-}
-
-/// A mark on the coordinator's lane (the page's `.mark`), at [x]: a ring on
-/// the page, its glyph in it, and its words under it from [wordsLeft] where
-/// they show ([_markWordsOf]). A rest on a unit's ring shows its card, and
-/// on a release's, its words in a tip, which a tap shows on the phone.
+/// A mark on the coordinator's lane (the page's `.mark`), the [order]th of
+/// them: a ring on the page, its glyph in it, and its words under it,
+/// where the day finds them room ([_OnDay]). A rest on a unit's ring shows
+/// its card, and on a release's, its words in a tip, which a tap shows on
+/// the phone. Each is built again only as what it shows changes (A244).
 List<Widget> _markViews(
-  BuildContext context,
   TodayMark mark, {
-  required double x,
-  required double? wordsLeft,
+  required int order,
   required Widget Function(StateUnit unit) card,
   required ValueChanged<StateUnit> onOpen,
 }) {
-  final palette = Palette.of(context);
-  final ring = TodayMarkView(mark: mark);
+  final which = (mark.unit?.name, mark.at, mark.label);
   return [
-    Positioned(
-      left: x - TodayMarkView.size / 2,
+    _At(
+      key: ValueKey((_Role.mark, which)),
+      role: _Role.mark,
+      from: mark.at,
       top: 5,
-      child: switch (mark.unit) {
-        final unit? => _ofUnit(
-          unit: unit,
-          card: card,
-          onOpen: onOpen,
-          child: ring,
-        ),
-        // A release has no card: a rest on it says its words, whether they
-        // show under it or gave way to a later mark's, and on the phone a
-        // tap does (A186).
-        null => Tip(tip: mark.label, onPhoneTap: true, child: ring),
-      },
-    ),
-    if (wordsLeft != null)
-      Positioned(
-        left: wordsLeft,
-        top: 25,
-        child: IgnorePointer(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            color: palette.page,
-            child: Text(
-              mark.label,
-              maxLines: 1,
-              softWrap: false,
-              style: _markWordsStyle(context),
-            ),
+      child: _Keeps(
+        value: (mark.unit, mark.glyph, mark.landed),
+        builder: (_) => switch (mark.unit) {
+          final unit? => _ofUnit(
+            unit: unit,
+            card: card,
+            onOpen: onOpen,
+            child: TodayMarkView(mark: mark),
           ),
-        ),
+          // A release has no card: a rest on it says its words, whether
+          // they show under it or gave way to a later mark's, and on the
+          // phone a tap does (A186).
+          null => Tip(
+            tip: mark.label,
+            onPhoneTap: true,
+            child: TodayMarkView(mark: mark),
+          ),
+        },
       ),
+    ),
+    _At(
+      key: ValueKey((_Role.markWords, which)),
+      role: _Role.markWords,
+      from: mark.at,
+      top: 25,
+      order: order,
+      child: _Keeps(
+        value: mark.label,
+        builder: (context) {
+          final palette = Palette.of(context);
+          return IgnorePointer(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              color: palette.page,
+              child: Text(
+                mark.label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(fontSize: _small, color: palette.ink3),
+              ),
+            ),
+          );
+        },
+      ),
+    ),
   ];
 }
 
@@ -2306,60 +2548,6 @@ class _Dashes extends CustomPainter {
   bool shouldRepaint(_Dashes old) => old.colour != colour;
 }
 
-/// The axis over the day (the page's `.ax`): each hour's time at its
-/// gridline, and where you last read it, in ink; an hour's too near those
-/// words, or the day's edges, goes unsaid.
-class _Axis extends StatelessWidget {
-  const _Axis({
-    required this.ticks,
-    required this.read,
-    required this.width,
-    required this.look,
-  });
-
-  final List<({double x, String label})> ticks;
-  final ({double x, String label})? read;
-  final double width;
-
-  /// Its type and where its words stand, as Today and Next lays it out.
-  final _Look look;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final style = TextStyle(
-      fontSize: look.type,
-      color: palette.ink3,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    Widget at(double x, String label, TextStyle style) => Positioned(
-      left: x,
-      top: look.axisTop,
-      child: FractionalTranslation(
-        translation: const Offset(-.5, 0),
-        child: Text(label, maxLines: 1, softWrap: false, style: style),
-      ),
-    );
-    final read = this.read;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        for (final tick in ticks)
-          if (tick.x >= 14 &&
-              tick.x <= width - 14 &&
-              (read == null || (tick.x - read.x).abs() >= 52))
-            at(tick.x, tick.label, style),
-        if (read != null)
-          at(
-            read.x,
-            read.label,
-            style.copyWith(color: palette.ink2, fontWeight: FontWeight.w500),
-          ),
-      ],
-    );
-  }
-}
-
 /// A lane's head (the page's `.lh`): its [_LaneFace], between its lines.
 class _LaneHead extends StatelessWidget {
   const _LaneHead({
@@ -2370,7 +2558,7 @@ class _LaneHead extends StatelessWidget {
   });
 
   final String name;
-  final Chat? chat;
+  final ChatId chat;
   final bool named;
   final bool last;
 
@@ -2385,7 +2573,7 @@ class _LaneHead extends StatelessWidget {
 /// Whose a lane is: its agent's avatar, and its name beside it where the
 /// lanes are [named], cut in its middle where it doesn't fit; upright on
 /// the phone, its face alone (design page 8's round 2, `.tgp .lh`).
-class _LaneFace extends StatelessWidget {
+class _LaneFace extends ConsumerWidget {
   const _LaneFace({
     required this.name,
     required this.chat,
@@ -2394,19 +2582,31 @@ class _LaneFace extends StatelessWidget {
 
   final String name;
 
-  /// Its agent's chat; null for one the window doesn't have.
-  final Chat? chat;
+  /// Its agent's chat; it shows no avatar while the window doesn't have
+  /// it.
+  final ChatId chat;
   final bool named;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final chat = this.chat;
+    // Whether the window has its chat: what the chat says shows in its
+    // avatar alone, which reads it itself (A244).
+    final has = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.any((each) => each.id == chat) ?? false,
+      ),
+    );
     return Row(
       spacing: 7,
       children: [
-        if (chat != null)
-          ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+        // Apart from the lane: it steps while its agent works and builds
+        // again as its chat changes, Today and Next standing as it was.
+        if (has)
+          Apart(
+            size: const Size.square(_LaneAvatar.size),
+            child: _LaneAvatar(chat: chat),
+          ),
         // Cut in its middle where it doesn't fit, so that names that
         // differ at their end read apart (A186).
         if (named)
@@ -2425,6 +2625,34 @@ class _LaneFace extends StatelessWidget {
   }
 }
 
+/// A lane's agent's avatar, built again as its [chat] changes, the rest of
+/// its lane's head as it was.
+class _LaneAvatar extends ConsumerWidget {
+  const _LaneAvatar({required this.chat});
+
+  final ChatId chat;
+
+  /// How large it is.
+  static const size = 24.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == this.chat).firstOrNull,
+      ),
+    );
+    if (chat == null) return const SizedBox.shrink();
+    return ChatAvatar(
+      chat: chat,
+      size: size,
+      dot: false,
+      ring: Palette.of(context).page,
+    );
+  }
+}
+
 /// A lane's lines: one over it, and one under the last.
 BoxDecoration _laneEdges(Palette palette, {required bool last, Color? left}) =>
     BoxDecoration(
@@ -2438,16 +2666,19 @@ BoxDecoration _laneEdges(Palette palette, {required bool last, Color? left}) =>
     );
 
 /// A lane's day (the page's `.lb`): its gridlines at the axis's hours, and
-/// what's on it, cut at its edges.
+/// what's on it, cut at its edges, laid out where [frame] shows them.
 class _LaneDay extends StatelessWidget {
   const _LaneDay({
+    super.key,
     required this.last,
-    required this.gridlines,
+    required this.day,
+    required this.allWords,
     required this.children,
   });
 
   final bool last;
-  final List<double> gridlines;
+  final _Day day;
+  final bool allWords;
   final List<Widget> children;
 
   @override
@@ -2457,86 +2688,65 @@ class _LaneDay extends StatelessWidget {
       height: TodayAndNext.lane,
       decoration: _laneEdges(palette, last: last),
       child: ClipRect(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: CustomPaint(painter: _Gridlines(gridlines, palette.line)),
-            ),
-            ...children,
-          ],
+        child: CustomPaint(
+          painter: _Gridlines(day, palette.line),
+          child: _OnDay(day: day, allWords: allWords, children: children),
         ),
       ),
     );
   }
 }
 
+/// A lane's gridlines at the axis's hours, painted again at each frame of
+/// the day's glide.
 class _Gridlines extends CustomPainter {
-  const _Gridlines(this.xs, this.colour);
+  _Gridlines(this.day, this.colour) : super(repaint: day);
 
-  final List<double> xs;
+  final _Day day;
   final Color colour;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = colour;
-    for (final x in xs) {
+    final (:start, :end, :span) = day.frame.edges;
+    for (final tick in _ticks(start, end, span, size.width)) {
+      final x = _DayFrame.xIn(tick, start, span, size.width);
       canvas.drawRect(Rect.fromLTWH(x, 0, 1, size.height), paint);
     }
   }
 
   @override
-  bool shouldRepaint(_Gridlines old) =>
-      old.colour != colour || !_same(old.xs, xs);
-
-  static bool _same(List<double> a, List<double> b) {
-    if (a.length != b.length) return false;
-    for (var at = 0; at < a.length; at++) {
-      if (a[at] != b[at]) return false;
-    }
-    return true;
-  }
+  bool shouldRepaint(_Gridlines old) => old.day != day || old.colour != colour;
 }
 
 /// Where the day sits in the days the wheel goes back through (the page's
-/// `.sb`): a thumb as long as it is of them, none while it shows them all.
-class _Scrollbar extends StatelessWidget {
-  const _Scrollbar({
-    required this.extent,
-    required this.span,
-    required this.back,
-  });
+/// `.sb`): a thumb as long as it is of them, none while it shows them all,
+/// painted again at each frame of the day's glide.
+class _Thumb extends CustomPainter {
+  _Thumb(this.day, this.colour) : super(repaint: day);
 
-  final double extent;
-  final double span;
-  final double back;
+  final _Day day;
+  final Color colour;
 
   @override
-  Widget build(BuildContext context) {
-    if (extent <= span) return const SizedBox.shrink();
-    return LayoutBuilder(
-      builder: (context, room) {
-        final track = room.maxWidth - 1;
-        final thumb = math.max(16.0, track * span / extent);
-        final left = (extent - back - span) / (extent - span) * (track - thumb);
-        return Stack(
-          children: [
-            Positioned(
-              left: left,
-              top: 4,
-              width: thumb,
-              height: 4,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Palette.of(context).ink4,
-                  borderRadius: BorderRadius.circular(Radii.round),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+  void paint(Canvas canvas, Size size) {
+    final frame = day.frame;
+    final extent = frame.extent;
+    final _Window(:span, :back) = frame.shown;
+    if (extent <= span) return;
+    final track = size.width - 1;
+    final thumb = math.max(16.0, track * span / extent);
+    final left = (extent - back - span) / (extent - span) * (track - thumb);
+    canvas.drawRRect(
+      BorderRadius.circular(
+        Radii.round,
+      ).toRRect(Rect.fromLTWH(left, 4, thumb, 4)),
+      Paint()..color = colour,
     );
   }
+
+  @override
+  bool shouldRepaint(_Thumb old) => old.day != day || old.colour != colour;
 }
 
 /// Next's head (the page's `.nx`): now's time, in the accent, on the line
@@ -2596,6 +2806,7 @@ class _NextHead extends StatelessWidget {
 /// and one that goes folds away as the rest glide to theirs.
 class _NextLane extends StatelessWidget {
   const _NextLane({
+    super.key,
     required this.units,
     required this.width,
     required this.last,
@@ -2648,15 +2859,19 @@ class _NextLane extends StatelessWidget {
               columns: places,
               across: _gap,
               down: _gap,
-              child: _ofUnit(
-                unit: unit,
-                card: card,
-                onOpen: onOpen,
-                child: NextBlock(
+              // Built again only as its unit changes (A244).
+              child: _Keeps(
+                value: (unit, look),
+                builder: (_) => _ofUnit(
                   unit: unit,
-                  width: look.block,
-                  height: look.blockHeight,
-                  fontSize: look.blockType,
+                  card: card,
+                  onOpen: onOpen,
+                  child: NextBlock(
+                    unit: unit,
+                    width: look.block,
+                    height: look.blockHeight,
+                    fontSize: look.blockType,
+                  ),
                 ),
               ),
             ),
@@ -3036,5 +3251,813 @@ class UnitDot extends HookWidget {
         ),
       ),
     );
+  }
+}
+
+/// The day as Today and Next shows it at each frame (A244): its window
+/// gliding [from] one [aim]'s to another's, held to [least] minutes at the
+/// least and the [extent] the wheel goes back, its right edge [now], and
+/// where you last read it, gliding as Mark all read moves it. What the day
+/// draws is laid out and painted by it as each frame comes, and built only
+/// as Today and Next builds.
+@immutable
+class _DayFrame implements Listenable {
+  _DayFrame({
+    required this.now,
+    required this.extent,
+    required this.from,
+    required this.aim,
+    required this.least,
+    required this.glide,
+    required this.reads,
+    required this.readGlide,
+  }) : _moves = Listenable.merge([glide, readGlide]);
+
+  final DateTime now;
+  final double extent;
+  final _Window from;
+  final _Window aim;
+  final double least;
+  final Animation<double> glide;
+
+  /// Where you last read it glides from and to, in milliseconds since the
+  /// epoch, as [readGlide] goes; null for never.
+  final ({double? from, double? to}) reads;
+  final Animation<double> readGlide;
+
+  final Listenable _moves;
+
+  @override
+  void addListener(VoidCallback listener) => _moves.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _moves.removeListener(listener);
+
+  /// The window shown at this frame.
+  _Window get shown => from
+      .lerp(aim, Motion.curve.transform(glide.value))
+      .clampedTo(least, extent);
+
+  /// The moments at the day's left and right edges at this frame, and the
+  /// minutes between.
+  ({DateTime start, DateTime end, double span}) get edges {
+    final _Window(:span, :back) = shown;
+    final end = now.subtract(_minutes(back));
+    return (start: end.subtract(_minutes(span)), end: end, span: span);
+  }
+
+  /// Where you last read it at this frame, in milliseconds since the
+  /// epoch; null for never.
+  double? get readMs => readOf(reads, readGlide);
+
+  /// Where [reads] stands as [glide] goes.
+  static double? readOf(
+    ({double? from, double? to}) reads,
+    Animation<double> glide,
+  ) => switch (reads) {
+    (from: final from?, to: final to?) => lerpDouble(
+      from,
+      to,
+      Motion.curve.transform(glide.value),
+    ),
+    (from: _, :final to) => to,
+  };
+
+  /// Where [at] stands across a day [width] wide from [start], [span]
+  /// minutes long.
+  static double xIn(DateTime at, DateTime start, double span, double width) =>
+      at.difference(start).inMilliseconds / 60000 / span * width;
+
+  /// The same day: at the same now, from and to the same windows, read to
+  /// the same place, as the same glides go. A build that changes none of
+  /// them, as another chat's change does, lays out and paints none of the
+  /// day again.
+  @override
+  bool operator ==(Object other) =>
+      other is _DayFrame &&
+      other.now == now &&
+      other.extent == extent &&
+      other.from == from &&
+      other.aim == aim &&
+      other.least == least &&
+      other.glide == glide &&
+      other.reads == reads &&
+      other.readGlide == readGlide;
+
+  @override
+  int get hashCode =>
+      Object.hash(now, extent, from, aim, least, glide, reads, readGlide);
+}
+
+/// The day Today and Next shows, one for as long as it stands (A244): the
+/// [frame] its latest build made, which tells its listeners as it changes,
+/// and as either of the frame's glides moves it. Its strips read it as
+/// they're laid out and painted, so that a build that moves the day, as a
+/// step that moves now does, lays them out again and builds none of them.
+class _Day extends ChangeNotifier {
+  _Day(this._frame) {
+    _frame.addListener(notifyListeners);
+  }
+
+  _DayFrame _frame;
+  _DayFrame get frame => _frame;
+  set frame(_DayFrame value) {
+    if (value == _frame) return;
+    _frame.removeListener(notifyListeners);
+    _frame = value;
+    value.addListener(notifyListeners);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _frame.removeListener(notifyListeners);
+    super.dispose();
+  }
+}
+
+/// What a piece of the day is, which says where the day lays it out.
+enum _Role {
+  /// A unit's bar, from its start to its end, cut at the day's edges.
+  bar,
+
+  /// The words under a bar, at its start, or at its end while it goes on.
+  barWords,
+
+  /// A mark's ring, at its moment.
+  mark,
+
+  /// A mark's words under it, where they fit whole, clear of a later
+  /// mark's.
+  markWords,
+
+  /// An hour on the axis, away from the day's edges and the words where
+  /// you last read it.
+  tick,
+
+  /// The words where you last read it, on the axis.
+  readLabel,
+
+  /// The dashed line where you last read it, down the lanes.
+  readLine,
+}
+
+/// Where a piece of the day stands: its [role], its moments, its top, and,
+/// as the day last laid it out, whether it [shows] and its cut.
+class _OnDayData extends ContainerBoxParentData<RenderBox> {
+  _Role role = _Role.bar;
+  DateTime? from;
+  DateTime? to;
+  double top = 0;
+
+  /// For a bar's words: whether they stand at its end.
+  bool atEnd = false;
+
+  /// For a mark's words: their mark's place among the marks, which a later
+  /// one's words at the same moment go before.
+  int order = 0;
+
+  /// Whether it shows at this frame.
+  bool shows = false;
+}
+
+/// A piece of the day [_OnDay] lays out: what [role] it has, from [from]
+/// to [to] (at [from] for one with no length), [top] down its lane.
+class _At extends ParentDataWidget<_OnDayData> {
+  const _At({
+    super.key,
+    required this.role,
+    this.from,
+    this.to,
+    required this.top,
+    this.atEnd = false,
+    this.order = 0,
+    required super.child,
+  });
+
+  final _Role role;
+  final DateTime? from;
+  final DateTime? to;
+  final double top;
+  final bool atEnd;
+  final int order;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final data = renderObject.parentData! as _OnDayData;
+    if (data.role == role &&
+        data.from == from &&
+        data.to == to &&
+        data.top == top &&
+        data.atEnd == atEnd &&
+        data.order == order) {
+      return;
+    }
+    data
+      ..role = role
+      ..from = from
+      ..to = to
+      ..top = top
+      ..atEnd = atEnd
+      ..order = order;
+    renderObject.parent?.markNeedsLayout();
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => _OnDay;
+}
+
+/// A strip of the day, the axis's, a lane's or the one the dashed line
+/// stands in: it lays out each piece where [frame] shows it, again at each
+/// frame of a glide, and draws those that show (A244). A bar is laid out
+/// as wide as it shows, cut where the day's edges cut it ([_Cut]); a
+/// mark's words where they fit whole and clear of a later mark's, the
+/// latest first, or only the latest's without [allWords], for the room.
+class _OnDay extends MultiChildRenderObjectWidget {
+  const _OnDay({
+    required this.day,
+    this.allWords = true,
+    required super.children,
+  });
+
+  final _Day day;
+  final bool allWords;
+
+  @override
+  MultiChildRenderObjectElement createElement() => _OnDayElement(this);
+
+  @override
+  _RenderOnDay createRenderObject(BuildContext context) =>
+      _RenderOnDay(day: day, allWords: allWords);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderOnDay renderObject) =>
+      renderObject
+        ..day = day
+        ..allWords = allWords;
+}
+
+/// What the day leaves out at its frame is off the screen: a finder passes
+/// it by, as it does what an Offstage holds.
+class _OnDayElement extends MultiChildRenderObjectElement {
+  _OnDayElement(super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) {
+    for (final child in children) {
+      if (child.renderObject?.parentData case _OnDayData(shows: true)) {
+        visitor(child);
+      }
+    }
+  }
+}
+
+class _RenderOnDay extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _OnDayData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _OnDayData> {
+  _RenderOnDay({required this._day, required this._allWords});
+
+  _Day _day;
+  set day(_Day value) {
+    if (value == _day) return;
+    if (attached) {
+      _day.removeListener(markNeedsLayout);
+      value.addListener(markNeedsLayout);
+    }
+    _day = value;
+    markNeedsLayout();
+  }
+
+  bool _allWords;
+  set allWords(bool value) {
+    if (value == _allWords) return;
+    _allWords = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _OnDayData) child.parentData = _OnDayData();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _day.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    _day.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    final width = size.width;
+    final frame = _day.frame;
+    final (:start, :end, :span) = frame.edges;
+    double xOf(DateTime at) => _DayFrame.xIn(at, start, span, width);
+    bool inDay(DateTime at) => !at.isBefore(start) && !at.isAfter(end);
+    final readMs = frame.readMs;
+    final readX = readMs == null
+        ? null
+        : xOf(DateTime.fromMillisecondsSinceEpoch(readMs.round()));
+    final read = readX != null && readX >= 0 && readX <= width ? readX : null;
+    final ticks = _ticks(start, end, span, width).toSet();
+    final words = <(RenderBox, _OnDayData)>[];
+    // Each lays out with the room the day gives it, as a Stack's piece
+    // placed by its corner does: anything it likes, or a bar's cut. One
+    // that doesn't show at this frame is laid out all the same, where it
+    // would stand, for what reads its size, as a selection does.
+    const free = BoxConstraints();
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final data = child.parentData! as _OnDayData;
+      data.shows = false;
+      switch (data.role) {
+        case _Role.bar || _Role.barWords:
+          // A bar's length from its own times, so that it stays the same
+          // to the last bit as the day pans and nothing in it is laid out
+          // again.
+          final left = xOf(data.from!);
+          // One that goes on ends at now, wherever the day has it.
+          final length = _DayFrame.xIn(
+            data.to ?? frame.now,
+            data.from!,
+            span,
+            width,
+          );
+          final right = left + length;
+          final shownLeft = math.max(0.0, left);
+          final shownRight = math.min(width, right);
+          final shows = shownRight - shownLeft >= 1;
+          if (data.role == _Role.bar) {
+            if (shows) {
+              child.layout(
+                _Cut(
+                  // Whole, its own length, to the last bit, as the day
+                  // pans.
+                  width: left >= 0 && right <= width
+                      ? length
+                      : shownRight - shownLeft,
+                  height: TodayBar.height,
+                  start: left < 0,
+                  end: right > width,
+                ),
+              );
+            } else if (!child.hasSize) {
+              child.layout(
+                _Cut(
+                  width: math.max(0, right - left),
+                  height: TodayBar.height,
+                  start: false,
+                  end: false,
+                ),
+              );
+            } else {
+              child.layout(child.constraints);
+            }
+            data.offset = Offset(shows ? shownLeft : left, data.top);
+          } else {
+            child.layout(free, parentUsesSize: true);
+            data.offset = Offset(
+              data.atEnd
+                  ? math.min(width - 3, shownRight - 3) - child.size.width
+                  : shownLeft,
+              data.top,
+            );
+          }
+          data.shows = shows;
+        case _Role.mark:
+          child.layout(free);
+          data
+            ..offset = Offset(
+              xOf(data.from!) - TodayMarkView.size / 2,
+              data.top,
+            )
+            ..shows = inDay(data.from!);
+        case _Role.markWords:
+          child.layout(free, parentUsesSize: true);
+          data.offset = Offset(
+            xOf(data.from!) - child.size.width / 2,
+            data.top,
+          );
+          if (inDay(data.from!)) words.add((child, data));
+        case _Role.tick:
+          child.layout(free, parentUsesSize: true);
+          final x = xOf(data.from!);
+          data
+            ..offset = Offset(x - child.size.width / 2, data.top)
+            ..shows =
+                ticks.contains(data.from) &&
+                x >= 14 &&
+                x <= width - 14 &&
+                (read == null || (x - read).abs() >= 52);
+        case _Role.readLabel:
+          child.layout(free, parentUsesSize: true);
+          data
+            ..offset = Offset((read ?? 0) - child.size.width / 2, data.top)
+            ..shows = read != null;
+        case _Role.readLine:
+          child.layout(BoxConstraints.tightFor(height: size.height));
+          data
+            ..offset = Offset((read ?? 0) - .5, data.top)
+            ..shows = read != null;
+      }
+    }
+    // Each mark's words, the latest first, where they fit whole in the day
+    // clear of a later one's, else none, its card telling them (A186):
+    // under it in the middle, or at its right end near the day's where
+    // they'd run past it.
+    words.sort(
+      (a, b) => switch (b.$2.from!.compareTo(a.$2.from!)) {
+        0 => b.$2.order.compareTo(a.$2.order),
+        final by => by,
+      },
+    );
+    final worded = <({double left, double right})>[];
+    for (final (child, data) in _allWords ? words : words.take(1)) {
+      final x = xOf(data.from!);
+      final wide = child.size.width;
+      final centred = x - wide / 2;
+      final left = centred + wide > width
+          ? math.min(width, x + 19) - wide
+          : math.max(0.0, centred);
+      final right = left + wide;
+      final fits =
+          left >= 0 &&
+          right <= width + .5 &&
+          worded.every((other) => right <= other.left || left >= other.right);
+      if (!fits) continue;
+      data
+        ..offset = Offset(left, data.top)
+        ..shows = true;
+      worded.add((left: left, right: right));
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final data = child.parentData! as _OnDayData;
+      if (data.shows) context.paintChild(child, data.offset + offset);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      final data = child.parentData! as _OnDayData;
+      if (!data.shows) continue;
+      final hit = child;
+      if (result.addWithPaintOffset(
+        offset: data.offset,
+        position: position,
+        hitTest: (result, transformed) =>
+            hit.hitTest(result, position: transformed),
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if ((child.parentData! as _OnDayData).shows) visitor(child);
+    }
+  }
+}
+
+/// A bar's room on its lane: as wide as it shows, and whether the day's
+/// edge cuts it at its [start] or its [end].
+@immutable
+class _Cut extends BoxConstraints {
+  const _Cut({
+    required double width,
+    required double height,
+    required this.start,
+    required this.end,
+  }) : super(
+         minWidth: width,
+         maxWidth: width,
+         minHeight: height,
+         maxHeight: height,
+       );
+
+  final bool start;
+  final bool end;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Cut &&
+      super == other &&
+      other.start == start &&
+      other.end == end;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, start, end);
+}
+
+/// What a bar's look takes from its room on its lane ([_Cut]): whether the
+/// day's edges cut it at its [start] or its [end].
+typedef _BarLook = ({bool start, bool end});
+
+/// A bar, built from its look as the day lays it out ([_BarLook]): again
+/// only as its look changes, or as [value], what it draws, does (A244). A
+/// bar that grows with now, or shrinks as another covers it, is laid out
+/// again at its new width, never built again for it.
+class _CutBar extends AbstractLayoutBuilder<_BarLook> {
+  const _CutBar({required this.value, required this.builder});
+
+  final Object? value;
+
+  @override
+  final Widget Function(BuildContext context, _BarLook look) builder;
+
+  @override
+  bool updateShouldRebuild(_CutBar oldWidget) => oldWidget.value != value;
+
+  @override
+  _RenderCutBar createRenderObject(BuildContext context) => _RenderCutBar();
+}
+
+/// A [_CutBar]'s bar, as wide as its [_Cut], which builds it from its
+/// look, as a [LayoutBuilder]'s render object builds from its constraints.
+class _RenderCutBar extends RenderBox
+    with
+        RenderObjectWithChildMixin<RenderBox>,
+        RenderObjectWithLayoutCallbackMixin,
+        RenderAbstractLayoutBuilderMixin<_BarLook, RenderBox> {
+  @override
+  _BarLook get layoutInfo => switch (constraints) {
+    final _Cut cut => (start: cut.start, end: cut.end),
+    _ => (start: false, end: false),
+  };
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    runLayoutCallback();
+    child?.layout(constraints);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child case final child?) context.paintChild(child, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      child?.hitTest(result, position: position) ?? false;
+}
+
+/// What [builder] builds, built again only as [value] changes, or what it
+/// reads above it does (A244): a piece of Today and Next that another's
+/// change leaves as it is.
+/// What a lane shows of the day: a piece of a span ([_Shown]), or one of
+/// the coordinator's marks, at its place in their order.
+typedef _OnLane = Object;
+
+/// A piece of [span] as its lane shows it, from [from] to [to], or on to
+/// the day's now while [to] is null, which moves with the day and builds
+/// nothing again; [last] for the latest of its span's pieces, which its
+/// words under it go with; in its unit's [colour].
+typedef _Shown = ({
+  TodaySpan span,
+  DateTime from,
+  DateTime? to,
+  bool last,
+  Color colour,
+});
+
+/// [items] as a value: equal to another holding equal items in the same
+/// order, as a list is not, so that what they build is kept while a new
+/// list of the same comes (A244).
+@immutable
+class _Listed<T> {
+  const _Listed(this.items);
+
+  final List<T> items;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Listed<T> && listEquals(other.items, items);
+
+  @override
+  int get hashCode => Object.hashAll(items);
+}
+
+class _Keeps extends StatefulWidget {
+  const _Keeps({super.key, required this.value, required this.builder});
+
+  final Object? value;
+  final WidgetBuilder builder;
+
+  @override
+  State<_Keeps> createState() => _KeepsState();
+}
+
+class _KeepsState extends State<_Keeps> {
+  Widget? _built;
+
+  @override
+  void didUpdateWidget(_Keeps oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) _built = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _built = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => _built ??= widget.builder(context);
+}
+
+/// A bar's words, [child], on one line, laid out once at their own width
+/// (A244): whole where they fit their room; where they don't, ending in …
+/// where the room is [ellipsisFrom] wide or wider, as a [Text] cut by
+/// [TextOverflow.ellipsis] ends; else not at all. As the day's edge cuts
+/// their bar, they're only painted again, never measured.
+class _Title extends SingleChildRenderObjectWidget {
+  const _Title({required this.ellipsisFrom, required super.child});
+
+  final double ellipsisFrom;
+
+  @override
+  SingleChildRenderObjectElement createElement() => _TitleElement(this);
+
+  @override
+  _RenderTitle createRenderObject(BuildContext context) =>
+      _RenderTitle(ellipsisFrom: ellipsisFrom);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTitle renderObject) =>
+      renderObject.ellipsisFrom = ellipsisFrom;
+}
+
+/// Words that don't show are off the screen: a finder passes them by.
+class _TitleElement extends SingleChildRenderObjectElement {
+  _TitleElement(super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) {
+    if ((renderObject as _RenderTitle).shows) {
+      super.debugVisitOnstageChildren(visitor);
+    }
+  }
+}
+
+class _RenderTitle extends RenderProxyBox {
+  _RenderTitle({required this._ellipsisFrom});
+
+  double _ellipsisFrom;
+  set ellipsisFrom(double value) {
+    if (value == _ellipsisFrom) return;
+    _ellipsisFrom = value;
+    markNeedsLayout();
+  }
+
+  /// Whether its words show as it was last laid out.
+  bool get shows => _shows;
+  bool _shows = false;
+
+  /// Where its words are cut for the … after them, as it was last laid
+  /// out; null where they show whole.
+  double? _cut;
+
+  /// The … its words end in where they're cut, in their style, made the
+  /// first time they are.
+  TextPainter? _ellipsis;
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  /// The paragraph its words are laid out in.
+  RenderParagraph? get _paragraph {
+    RenderObject? object = child;
+    while (object is RenderObjectWithChildMixin<RenderObject> &&
+        object is! RenderParagraph) {
+      object = object.child;
+    }
+    return object is RenderParagraph ? object : null;
+  }
+
+  BoxConstraints _free(BoxConstraints constraints) =>
+      BoxConstraints(maxHeight: constraints.maxHeight);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => switch (child) {
+    final child? => constraints.constrain(
+      child.getDryLayout(_free(constraints)),
+    ),
+    null => constraints.smallest,
+  };
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    _cut = null;
+    if (child == null) {
+      _shows = false;
+      size = constraints.smallest;
+      return;
+    }
+    // At their own width, the same at every frame: laid out once.
+    child.layout(_free(constraints), parentUsesSize: true);
+    size = constraints.constrain(child.size);
+    final room = constraints.maxWidth;
+    _shows = child.size.width <= room;
+    if (_shows || room < _ellipsisFrom) return;
+    final paragraph = _paragraph;
+    if (paragraph == null) return;
+    final ellipsis = _ellipsisIn(paragraph);
+    // The last place between its letters where they and the … fit.
+    final limit = room - ellipsis.width;
+    var fit = 0.0;
+    var low = 0;
+    var high = paragraph.text.toPlainText().length;
+    while (low <= high) {
+      final at = (low + high) ~/ 2;
+      final x = paragraph
+          .getOffsetForCaret(TextPosition(offset: at), Rect.zero)
+          .dx;
+      if (x <= limit) {
+        fit = math.max(fit, x);
+        low = at + 1;
+      } else {
+        high = at - 1;
+      }
+    }
+    _cut = fit;
+    _shows = true;
+  }
+
+  /// The … in [paragraph]'s style, laid out once in it.
+  TextPainter _ellipsisIn(RenderParagraph paragraph) {
+    final text = TextSpan(text: '…', style: paragraph.text.style);
+    final ellipsis = _ellipsis ??= TextPainter(
+      text: text,
+      textDirection: paragraph.textDirection,
+      textScaler: paragraph.textScaler,
+      strutStyle: paragraph.strutStyle,
+      textHeightBehavior: paragraph.textHeightBehavior,
+      locale: paragraph.locale,
+      maxLines: 1,
+    );
+    if (ellipsis.text != text) ellipsis.text = text;
+    return ellipsis..layout();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    final cut = _cut;
+    if (child == null || !_shows || cut == null) {
+      _clip.layer = null;
+      if (child != null && _shows) context.paintChild(child, offset);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Rect.fromLTWH(0, 0, cut, size.height),
+      (context, offset) => context.paintChild(child, offset),
+      oldLayer: _clip.layer,
+    );
+    if (_paragraph case final paragraph?) {
+      _ellipsisIn(paragraph).paint(context.canvas, offset + Offset(cut, 0));
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      _shows && super.hitTestChildren(result, position: position);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_shows) super.visitChildrenForSemantics(visitor);
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    _ellipsis?.dispose();
+    super.dispose();
   }
 }

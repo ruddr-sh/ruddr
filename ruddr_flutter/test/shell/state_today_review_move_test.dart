@@ -31,13 +31,12 @@ void main() {
         ];
       });
 
-      group('when Today and Next shows it at 10:20, still fixing,', () {
+      group('when Today and Next reads it, still fixing,', () {
         late TodayTeam today;
 
         setUpAll(() {
           today = TodayTeam.of(
             StateView(units: [_unitOf(wire.UnitStatus.fixing, fixing)]),
-            StatePage.at(10, 20),
           );
         });
 
@@ -46,7 +45,7 @@ void main() {
           () {
             expect(
               [
-                for (final span in today.spans)
+                for (final span in today.byLane.values.expand((spans) => spans))
                   if (span.work == TodayWork.fix)
                     (span.lane, span.from, span.to),
               ],
@@ -68,7 +67,7 @@ void main() {
       });
 
       group(
-        'when Today and Next shows it at 11:00, handed in at 10:10 and passed at 10:30 by reviewer-2,',
+        'when Today and Next reads it, handed in at 10:10 and passed at 10:30 by reviewer-2,',
         () {
           late TodayTeam today;
 
@@ -95,7 +94,6 @@ void main() {
                   ]),
                 ],
               ),
-              StatePage.at(11, 0),
             );
           });
 
@@ -104,7 +102,9 @@ void main() {
             () {
               expect(
                 [
-                  for (final span in today.spans)
+                  for (final span in today.byLane.values.expand(
+                    (spans) => spans,
+                  ))
                     if (span.work == TodayWork.review) (span.round, span.lane),
                 ],
                 [(1, 'reviewer'), (2, 'reviewer-2')],
@@ -115,7 +115,7 @@ void main() {
           test('then its fix runs from its findings to its next hand-in.', () {
             expect(
               [
-                for (final span in today.spans)
+                for (final span in today.byLane.values.expand((spans) => spans))
                   if (span.work == TodayWork.fix) (span.from, span.to),
               ],
               [(StatePage.at(9, 50), StatePage.at(10, 10))],
@@ -128,7 +128,7 @@ void main() {
 
   test(
     'Given S79, as the server sends it, handed in at 09:30 and its review moved from reviewer to reviewer-2 at 10:00 as it waited, never taken by reviewer, '
-    'when Today and Next shows it at 11:00, '
+    'when Today and Next reads it, '
     'then its review is on reviewer-2\'s lane alone, from the move, open.',
     () {
       final today = TodayTeam.of(
@@ -147,12 +147,11 @@ void main() {
             ]),
           ],
         ),
-        StatePage.at(11, 0),
       );
 
       expect(
         [
-          for (final span in today.spans)
+          for (final span in today.byLane.values.expand((spans) => spans))
             if (span.work == TodayWork.review) (span.lane, span.from, span.to),
         ],
         [('reviewer-2', StatePage.at(10, 0), null)],
