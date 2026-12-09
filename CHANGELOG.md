@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.239.0
+<!-- at 5f56073a -->
+
+- feat: Lists your Grok sessions and Antigravity conversations started outside Ruddr in Bring in, under their repository and by their own titles, else their first message, each one still open elsewhere coming in once you close it there and its agent here has it open. <!-- 20261208084445-S388.md -->
+- feat: Counts what Grok and Antigravity keep for a project's folders in its disk, a session Grok archived too. <!-- 20261208084445-S388.md -->
+- fix: Brings in a session started before its project's rename from the renamed folder, and counts a renamed project's Codex, Grok and Antigravity sessions in its disk under its new name, though they still name its old folder. <!-- 20261208084445-S388.md -->
+
 ## 0.238.2
 <!-- at 2492e386 -->
 
