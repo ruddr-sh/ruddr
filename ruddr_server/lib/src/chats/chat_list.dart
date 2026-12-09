@@ -591,6 +591,15 @@ final class ChatList {
   /// [chatId]'s row now, or null.
   ChatListRow? rowOf(int chatId) => _rows[chatId];
 
+  /// The name chat [chatId] shows on the list now, as the app names its
+  /// row (chatNameOf): a member by its name in its team, never its
+  /// transcript's title (L232); else yours for it, else its agent's title;
+  /// null for none, or no such row.
+  String? shownNameOf(int chatId) => switch (_rows[chatId]) {
+    final row? => row.memberName ?? row.name,
+    null => null,
+  };
+
   /// When chat [chatId]'s newest turn ended, and how, as its transcripts
   /// told it since the server started, live or read back (S346): its end,
   /// unfailed or failed, a failure's line, or an interrupt; null for none.

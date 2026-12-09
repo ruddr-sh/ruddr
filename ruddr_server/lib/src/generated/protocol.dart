@@ -1381,6 +1381,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iiw4xunc.MessageChip>?>,
           _is.getType<List<int>>,
           _is.getType<List<int>?>,
+          _is.getType<Map<int, String?>>,
+          _is.getType<Map<int, String?>?>,
           _is.getType<List<_ir1itzfs.ServerChange>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>>,
           _is.getType<List<_iwdp4nuo.HeldDequeue>?>,
@@ -9196,6 +9198,30 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<List<int>?>()) {
       return (data != null
               ? (data as List).map((e) => deserialize<int>(e)).toList()
+              : null)
+          as T;
+    }
+    if (t == Map<int, String?>) {
+      return Map.fromEntries(
+            (data as List).map(
+              (e) => MapEntry(
+                deserialize<int>(e['k']),
+                deserialize<String?>(e['v']),
+              ),
+            ),
+          )
+          as T;
+    }
+    if (t == _is.getType<Map<int, String?>?>()) {
+      return (data != null
+              ? Map.fromEntries(
+                  (data as List).map(
+                    (e) => MapEntry(
+                      deserialize<int>(e['k']),
+                      deserialize<String?>(e['v']),
+                    ),
+                  ),
+                )
               : null)
           as T;
     }

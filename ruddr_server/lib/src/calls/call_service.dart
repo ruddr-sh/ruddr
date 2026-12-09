@@ -928,6 +928,7 @@ final class CallService {
       final id? => _decisions[id],
       null => null,
     };
+    final title = _titleOf(row, listed, decision);
     return CallView(
       id: row.id!,
       type: row.type,
@@ -940,33 +941,59 @@ final class CallService {
       avatarSeed: listed?.avatarSeed ?? chat?.avatarSeed ?? 'chat',
       projectName: await _projectNameOf(listed?.projectId ?? chat?.projectId),
       decisionKind: decision?.kind,
-      title: _lineOf(switch (row.type) {
-        CallType.decision || CallType.reply => decision?.question,
-        CallType.approval => switch (listed?.pendingApprovals
-            .where((approval) => approval.id == row.approvalId)
-            .firstOrNull) {
-          final approval? when approval.summary.isNotEmpty => approval.summary,
-          final approval? => approval.tool,
-          null => null,
-        },
-        CallType.stopped => listed?.status?.message,
-        // The newer of its last message and its headline, as the rail
-        // shows it.
-        CallType.finished => switch (listed) {
-          ChatListRow(
-            :final headline?,
-            :final headlineAt?,
-            :final latestMessageAt,
-          )
-              when latestMessageAt == null ||
-                  headlineAt.isAfter(latestMessageAt) =>
-            headline,
-          _ => listed?.latestMessage,
-        },
-        _ => null,
-      }),
+      title: title,
+      titleChats: _chatsNumberedIn(title),
     );
   }
+
+  /// [row]'s title, as its view says it ([CallView.title]): its first
+  /// line, from [listed], its chat's row, or [decision].
+  static String? _titleOf(
+    Call row,
+    ChatListRow? listed,
+    Decision? decision,
+  ) => _lineOf(switch (row.type) {
+    CallType.decision || CallType.reply => decision?.question,
+    CallType.approval => switch (listed?.pendingApprovals
+        .where((approval) => approval.id == row.approvalId)
+        .firstOrNull) {
+      final approval? when approval.summary.isNotEmpty => approval.summary,
+      final approval? => approval.tool,
+      null => null,
+    },
+    CallType.stopped => listed?.status?.message,
+    // The newer of its last message and its headline, as the rail
+    // shows it.
+    CallType.finished => switch (listed) {
+      ChatListRow(
+        :final headline?,
+        :final headlineAt?,
+        :final latestMessageAt,
+      )
+          when latestMessageAt == null || headlineAt.isAfter(latestMessageAt) =>
+        headline,
+      _ => listed?.latestMessage,
+    },
+    _ => null,
+  });
+
+  /// The names of the chats [title] numbers (S376; [CallView.titleChats]):
+  /// each number in it that's a listed chat's, by that number, as the rail
+  /// names it ([ChatList.shownNameOf]), a member by its name in its team,
+  /// null for one with no name yet, which the app names as its rail does
+  /// (chatNameOf); null for none.
+  Map<int, String?>? _chatsNumberedIn(String? title) {
+    final named = <int, String?>{
+      for (final match in _number.allMatches(title ?? ''))
+        if (int.parse(match[0]!) case final number
+            when list.rowOf(number) != null)
+          number: list.shownNameOf(number),
+    };
+    return named.isEmpty ? null : named;
+  }
+
+  /// A number of a title, as long as an int keeps.
+  static final _number = RegExp('[0-9]{1,15}');
 
   Future<String?> _projectNameOf(int? projectId) async {
     final projects = this.projects;

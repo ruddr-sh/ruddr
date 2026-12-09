@@ -351,8 +351,7 @@ final class Housekeeping {
   Future<String?> _shownOf(Chat caller, int chatId) async {
     if (chatId == caller.id) return null;
     await list.ready;
-    final row = list.rowOf(chatId);
-    return row?.memberName ?? row?.name;
+    return list.shownNameOf(chatId);
   }
 
   /// The chat [named] reaches for [caller]: its own for none, its own name

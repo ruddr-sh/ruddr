@@ -3120,6 +3120,7 @@ Call? callOf(wire.CallView view) {
       _ => null,
     },
     title: view.title,
+    titleChats: view.titleChats ?? const {},
   );
 }
 

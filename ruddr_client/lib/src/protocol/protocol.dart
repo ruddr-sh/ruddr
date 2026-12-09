@@ -1234,6 +1234,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i1ptz1t8.ChatImage>?>,
           _isc.getType<List<_iiw4xunc.MessageChip>>,
           _isc.getType<List<_iiw4xunc.MessageChip>?>,
+          _isc.getType<Map<int, String?>>,
+          _isc.getType<Map<int, String?>?>,
           _isc.getType<List<_ir1itzfs.ServerChange>>,
           _isc.getType<List<_iqgrgmcy.StagedMessage>>,
           _isc.getType<List<_iqgrgmcy.StagedMessage>?>,
@@ -3639,6 +3641,30 @@ class Protocol extends _isc.SerializationManager
               ? (data as List)
                     .map((e) => deserialize<_iiw4xunc.MessageChip>(e))
                     .toList()
+              : null)
+          as T;
+    }
+    if (t == Map<int, String?>) {
+      return Map.fromEntries(
+            (data as List).map(
+              (e) => MapEntry(
+                deserialize<int>(e['k']),
+                deserialize<String?>(e['v']),
+              ),
+            ),
+          )
+          as T;
+    }
+    if (t == _isc.getType<Map<int, String?>?>()) {
+      return (data != null
+              ? Map.fromEntries(
+                  (data as List).map(
+                    (e) => MapEntry(
+                      deserialize<int>(e['k']),
+                      deserialize<String?>(e['v']),
+                    ),
+                  ),
+                )
               : null)
           as T;
     }

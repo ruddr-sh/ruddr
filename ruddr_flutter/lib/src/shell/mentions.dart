@@ -179,6 +179,14 @@ final class ChatNames {
   factory ChatNames.of(List<Chat> chats) =>
       ChatNames._({for (final chat in chats) chat.id: chat.name});
 
+  /// Each chat of [names] by its number, as a call names those its title
+  /// numbers (S376; [Call.titleChats]), one with no name yet as the rail
+  /// names it ([chatNameOf]), New chat.
+  factory ChatNames.byNumber(Map<int, String?> names) => ChatNames._({
+    for (final MapEntry(key: number, value: name) in names.entries)
+      ChatId(number): chatNameOf(title: name),
+  });
+
   static const none = ChatNames._({});
 
   final Map<ChatId, String> _names;

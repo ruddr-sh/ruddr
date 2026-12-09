@@ -22,3 +22,11 @@ fields:
   ### Its item's title: the decision's question, the Allow?'s summary, the
   ### stop, or the reply's or the turn's first line.
   title: String?
+  ### The names of the chats its title numbers, as `chat 26` (S376), as the
+  ### list names them, read as it's sent: each number in [title] that's a
+  ### listed chat's, by that number, its row's name, a member by its name
+  ### in its team, null for one with none yet, which the app names as its
+  ### rail does (chatNameOf); so a device with no list of chats, as the
+  ### phone's push behind the app, names them as its list would. Which
+  ### numbers name a chat is the app's to read. Null for none.
+  titleChats: Map<int, String?>?

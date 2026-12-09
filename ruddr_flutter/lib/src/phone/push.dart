@@ -14,6 +14,7 @@ import '../backend/server_api.dart';
 import '../backend/server_backend.dart';
 import '../backend/token_keep.dart';
 import '../model/call.dart';
+import '../shell/mentions.dart' show ChatNames;
 import '../shell/system_notifications.dart' show notifiedTitle;
 
 /// The phone's push (calls.md, *A42's answers*), behind one interface so
@@ -71,10 +72,14 @@ Future<Call?> readCallWithin(Backend backend, CallItem item) async {
 }
 
 /// What the phone's notification of [item] says: with its [call] read, its
-/// chat and kind over its title, as Windows' does; without, its kind alone.
+/// chat and kind over its title, as Windows' does, each chat its title
+/// numbers by the name the call gives it (S376); without, its kind alone.
 ({String title, String? body}) pushedWords(CallItem item, Call? call) =>
     switch (call) {
-      final call? => (title: call.heading, body: notifiedTitle(call)),
+      final call? => (
+        title: call.heading,
+        body: notifiedTitle(call, chats: ChatNames.byNumber(call.titleChats)),
+      ),
       null => (title: item.kind, body: null),
     };
 

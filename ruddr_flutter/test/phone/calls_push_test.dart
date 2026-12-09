@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:serverpod_client/serverpod_client.dart'
+    show SerializationManager;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -307,6 +311,80 @@ void main() {
 
     expect(words, (title: 'Search · Decision', body: 'Search: empty state'));
   });
+
+  test(
+    "Given the server's call of Search's decision, its question naming chat 26, which it names Sync, come over the wire as its JSON, "
+    "when the phone reads it behind the app and writes its notification, "
+    'then its body names chat 26 as @Sync.',
+    () async {
+      final sent = wire.CallView(
+        id: 42,
+        type: wire.CallType.decision,
+        chatId: ChatState.search.id.value,
+        decisionId: DecisionsPage.search.id.value,
+        at: CallsPage.at,
+        chatName: 'Search',
+        avatarSeed: 'search',
+        title: 'Ask chat 26 for its empty state?',
+        titleChats: {26: 'Sync'},
+      );
+      final api = FakeApi()
+        ..callReads[(
+          ChatState.search.id.value,
+          wire.CallType.decision,
+          DecisionsPage.search.id.value,
+          null,
+        )] = wire.Protocol().deserialize<wire.CallView>(
+          jsonDecode(SerializationManager.encode(sent)),
+        );
+
+      final call = await readCallBehind(
+        CallsPage.searchDecision.item,
+        api: api,
+        keep: MemoryTokens('stored-token'),
+      );
+      final words = pushedWords(CallsPage.searchDecision.item, call);
+
+      expect(words.body, 'Ask @Sync for its empty state?');
+    },
+  );
+
+  test(
+    "Given the server's call of Search's decision, its question naming chat 26, which it lists with no name yet, come over the wire as its JSON, "
+    "when the phone reads it behind the app and writes its notification, "
+    'then its body names chat 26 as @New chat, as the rail does.',
+    () async {
+      final sent = wire.CallView(
+        id: 42,
+        type: wire.CallType.decision,
+        chatId: ChatState.search.id.value,
+        decisionId: DecisionsPage.search.id.value,
+        at: CallsPage.at,
+        chatName: 'Search',
+        avatarSeed: 'search',
+        title: 'Ask chat 26 for its empty state?',
+        titleChats: {26: null},
+      );
+      final api = FakeApi()
+        ..callReads[(
+          ChatState.search.id.value,
+          wire.CallType.decision,
+          DecisionsPage.search.id.value,
+          null,
+        )] = wire.Protocol().deserialize<wire.CallView>(
+          jsonDecode(SerializationManager.encode(sent)),
+        );
+
+      final call = await readCallBehind(
+        CallsPage.searchDecision.item,
+        api: api,
+        keep: MemoryTokens('stored-token'),
+      );
+      final words = pushedWords(CallsPage.searchDecision.item, call);
+
+      expect(words.body, 'Ask @New chat for its empty state?');
+    },
+  );
 
   test("Given Search's decision's call not read in time, "
       'when its notification is written, '

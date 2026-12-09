@@ -120,6 +120,7 @@ class Call {
     this.project,
     this.decisionKind,
     this.title,
+    this.titleChats = const {},
   });
 
   /// Its call's row: one per item.
@@ -146,6 +147,12 @@ class Call {
   /// Its item's title: the decision's question, the Allow?'s summary, the
   /// stop, or the reply's or the turn's first line.
   final String? title;
+
+  /// The names of the chats its [title] numbers, as `chat 26`, by their
+  /// numbers, as the server read them when it sent it (S376), null for one
+  /// with no name yet: what a device with no list of chats, as the phone's
+  /// push behind the app, names them by, as its rail does (chatNameOf).
+  final Map<int, String?> titleChats;
 
   ChatId get chat => item.chat;
 

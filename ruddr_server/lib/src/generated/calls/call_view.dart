@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../calls/call_show.dart' as _ikcosy4h;
 import '../calls/call_type.dart' as _i4n6rnb7;
@@ -32,6 +33,7 @@ abstract class CallView
     this.projectName,
     this.decisionKind,
     this.title,
+    this.titleChats,
   });
 
   factory CallView({
@@ -47,6 +49,7 @@ abstract class CallView
     String? projectName,
     _ie8t60ou.DecisionKind? decisionKind,
     String? title,
+    Map<int, String?>? titleChats,
   }) = _CallViewImpl;
 
   factory CallView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -71,6 +74,11 @@ abstract class CallView
               (jsonSerialization['decisionKind'] as String),
             ),
       title: jsonSerialization['title'] as String?,
+      titleChats: jsonSerialization['titleChats'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<Map<int, String?>>(
+              jsonSerialization['titleChats'],
+            ),
     );
   }
 
@@ -106,6 +114,15 @@ abstract class CallView
   /// stop, or the reply's or the turn's first line.
   String? title;
 
+  /// The names of the chats its title numbers, as `chat 26` (S376), as the
+  /// list names them, read as it's sent: each number in [title] that's a
+  /// listed chat's, by that number, its row's name, a member by its name
+  /// in its team, null for one with none yet, which the app names as its
+  /// rail does (chatNameOf); so a device with no list of chats, as the
+  /// phone's push behind the app, names them as its list would. Which
+  /// numbers name a chat is the app's to read. Null for none.
+  Map<int, String?>? titleChats;
+
   /// Returns a shallow copy of this [CallView]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -122,6 +139,7 @@ abstract class CallView
     String? projectName,
     _ie8t60ou.DecisionKind? decisionKind,
     String? title,
+    Map<int, String?>? titleChats = const _is.$UndefinedMap<int, String?>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -139,6 +157,7 @@ abstract class CallView
       if (projectName != null) 'projectName': projectName,
       if (decisionKind != null) 'decisionKind': decisionKind?.toJson(),
       if (title != null) 'title': title,
+      if (titleChats != null) 'titleChats': titleChats?.toJson(),
     };
   }
 
@@ -158,6 +177,7 @@ abstract class CallView
       if (projectName != null) 'projectName': projectName,
       if (decisionKind != null) 'decisionKind': decisionKind?.toJson(),
       if (title != null) 'title': title,
+      if (titleChats != null) 'titleChats': titleChats?.toJson(),
     };
   }
 
@@ -183,6 +203,7 @@ class _CallViewImpl extends CallView {
     String? projectName,
     _ie8t60ou.DecisionKind? decisionKind,
     String? title,
+    Map<int, String?>? titleChats,
   }) : super._(
          id: id,
          type: type,
@@ -196,6 +217,7 @@ class _CallViewImpl extends CallView {
          projectName: projectName,
          decisionKind: decisionKind,
          title: title,
+         titleChats: titleChats,
        );
 
   /// Returns a shallow copy of this [CallView]
@@ -215,6 +237,7 @@ class _CallViewImpl extends CallView {
     Object? projectName = _Undefined,
     Object? decisionKind = _Undefined,
     Object? title = _Undefined,
+    Map<int, String?>? titleChats = const _is.$UndefinedMap<int, String?>(),
   }) {
     return CallView(
       id: id ?? this.id,
@@ -231,6 +254,17 @@ class _CallViewImpl extends CallView {
           ? decisionKind
           : this.decisionKind,
       title: title is String? ? title : this.title,
+      titleChats: titleChats is _is.UndefinedSentinel
+          ? this.titleChats?.map(
+              (
+                key0,
+                value0,
+              ) => MapEntry(
+                key0,
+                value0,
+              ),
+            )
+          : titleChats,
     );
   }
 }
