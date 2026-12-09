@@ -1201,11 +1201,8 @@ class CopyIdButton extends StatelessWidget {
   final Decision decision;
 
   @override
-  Widget build(BuildContext context) => Tip(
-    tip: 'Copy its id',
-    onPhone: true,
-    child: CopyButton(text: decision.path, label: 'Copy its id'),
-  );
+  Widget build(BuildContext context) =>
+      CopyButton(text: decision.path, label: 'Copy its id');
 }
 
 /// Back, before a header's code: to the decision from its history, to the

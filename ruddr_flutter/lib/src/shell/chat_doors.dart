@@ -167,16 +167,18 @@ class ChatDoor extends HookConsumerWidget {
     final within = ref.watch(
       sidePanelProvider.select((panel) => panel.open && panel.shows == kind),
     );
-    return Tip(
-      tip: kind.label,
-      keys: switch (kind) {
-        PanelKind.pages => Keys.pages,
-        PanelKind.decisions => Keys.decisions,
-        PanelKind.threads => Keys.threads,
-        PanelKind.code => Keys.code,
-      },
-      excludeFromSemantics: true,
-      child: TouchTarget(
+    return TouchTarget(
+      child: Tip(
+        tip: kind.label,
+        keys: switch (kind) {
+          PanelKind.pages => Keys.pages,
+          PanelKind.decisions => Keys.decisions,
+          PanelKind.threads => Keys.threads,
+          PanelKind.code => Keys.code,
+        },
+        // On the phone too, where its name gives way to its icon (L270).
+        onPhone: true,
+        excludeFromSemantics: true,
         child: Semantics(
           button: true,
           selected: within,

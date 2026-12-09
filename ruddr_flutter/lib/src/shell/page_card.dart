@@ -8,7 +8,6 @@ import '../model/decision.dart' show Decision, DecisionBlock;
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/thread.dart';
-import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
@@ -398,7 +397,6 @@ class PageCardQuestion extends StatelessWidget {
 /// agent's, as `Review measure tokens closed`. On the desktop
 /// it opens the page there: at the note, or at the version; on the phone,
 /// your words' lines open it full screen. A line of its run, as a
-/// decision's is.
 class PageLineView extends ConsumerWidget {
   const PageLineView({
     super.key,
@@ -538,24 +536,14 @@ class PageLineView extends ConsumerWidget {
       PageEntryKind.posted => null,
     };
     if (row == null) return const SizedBox.shrink();
-    // Resting, the line opens its run, but from your words' link. On the
-    // phone, a page opens from its card, its questions and the chat's Pages
-    // (L56), and from your words' lines (A139).
+    // Resting, the line opens its run, but from your words' link. Else it
+    // opens its page, on the phone as on the desktop: its agent's version,
+    // drop, move or commit too (A250).
     final yours =
         entry.kind == PageEntryKind.note || entry.kind == PageEntryKind.write;
-    final shown =
-        resting ||
-            open == null ||
-            (!yours && FormFactor.of(context) == FormFactor.phone)
+    final shown = resting || open == null
         ? row
-        : MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: open,
-              child: row,
-            ),
-          );
+        : InfoLineOpens(onOpen: open, child: row);
     if (!yours || entry.images.isEmpty) return shown;
     // The images your note or write carried under it, as your bubble's are
     // under your words (S84; AGENTS.md, Code: one core), 6 px under the

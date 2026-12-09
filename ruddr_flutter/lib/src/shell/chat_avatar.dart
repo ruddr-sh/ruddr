@@ -9,6 +9,7 @@ import '../widgets/beam.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'news.dart';
 import 'team.dart';
@@ -174,7 +175,9 @@ class PickRing extends StatelessWidget {
 }
 
 /// An avatar, [child], as a button: a click or a tap does [onTap], screen
-/// readers name it [label], and while the pointer rests on it [over] shows
+/// readers name it [label], which is its tip, a long press showing it on
+/// the phone, as every icon's (navigation.md, rule 1; A250), and while the
+/// pointer rests on it [over] shows
 /// over it, [outset] past its edge, from none to whole by `t` as a small
 /// change of state does (motion.md). Its agent's, the door to its card,
 /// wears a ring of the line (`.agw.open`); a new chat's, before its first
@@ -206,34 +209,41 @@ class _AvatarButtonState extends State<AvatarButton> {
   @override
   Widget build(BuildContext context) {
     final outset = widget.outset;
+    // Its tip inside its touch room, which a touch beside it reaches, as
+    // its press is.
     return TouchTarget(
-      child: Semantics(
-        button: true,
-        label: widget.label,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                widget.child,
-                Positioned(
-                  left: -outset,
-                  top: -outset,
-                  right: -outset,
-                  bottom: -outset,
-                  child: IgnorePointer(
-                    child: StateFade(
-                      on: _hovered,
-                      builder: (context, t, _) => widget.over(context, t),
+      child: Tip(
+        tip: widget.label,
+        onPhone: true,
+        excludeFromSemantics: true,
+        child: Semantics(
+          button: true,
+          label: widget.label,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onTap,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  widget.child,
+                  Positioned(
+                    left: -outset,
+                    top: -outset,
+                    right: -outset,
+                    bottom: -outset,
+                    child: IgnorePointer(
+                      child: StateFade(
+                        on: _hovered,
+                        builder: (context, t, _) => widget.over(context, t),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

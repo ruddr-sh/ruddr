@@ -73,7 +73,6 @@ class _NewChatFaceState extends ConsumerState<NewChatFace> {
           onExit: (_) => setState(() => _onFace = false),
           child: CardDoor(
             label: tip,
-            tipped: (child) => phone ? child : Tip(tip: tip, child: child),
             openOn: ref.watch(
               agentCardAsksProvider.select((asks) => asks[NewChat.id]),
             ),
@@ -101,10 +100,11 @@ class _NewChatFaceState extends ConsumerState<NewChatFace> {
                 cursor: SystemMouseCursors.click,
                 onEnter: (_) => setState(() => _onCorner = true),
                 onExit: (_) => setState(() => _onCorner = false),
-                child: Tip(
-                  tip: NewChatFace.tip,
-                  excludeFromSemantics: true,
-                  child: TouchTarget(
+                child: TouchTarget(
+                  child: Tip(
+                    tip: NewChatFace.tip,
+                    onPhone: true,
+                    excludeFromSemantics: true,
                     child: Semantics(
                       button: true,
                       label: NewChatFace.tip,

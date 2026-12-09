@@ -956,6 +956,16 @@ void main() {
       expect(inState(find.text('4 new since 16:30')), findsOneWidget);
     });
 
+    testWidgets("when Batch uploads' ✓ is pressed long just above it, "
+        'then its tip says Read.', (tester) async {
+      await openOnPhone(tester);
+
+      await tester.longPressAt(justAbove(tester, ackOf('Batch uploads')));
+      await tester.pump();
+
+      expect(tipSays(ackOf('Batch uploads'), 'Read'), findsOneWidget);
+    });
+
     testWidgets('when you tap Batch uploads, '
         'then its history opens, and it is read.', (tester) async {
       await openOnPhone(tester);

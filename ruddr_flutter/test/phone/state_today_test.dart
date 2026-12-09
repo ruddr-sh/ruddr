@@ -12,6 +12,8 @@ import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
+import '../shell/state_today_test.dart'
+    show markOf, releasedThenExportPath, wordsShown;
 import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -920,6 +922,28 @@ void main() {
       await tester.pump();
 
       expect(stateTop(tester), docked);
+    },
+  );
+
+  group(
+    'Given Sync v2 on a day when 0.9.2 was released at 15:40 and Export path landed at 16:00, sideways on the phone, its state open,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: releasedThenExportPath));
+
+      testWidgets(
+        "when the release's mark is tapped, "
+        "then a tip says 0.9.2 released, its words under it having given way to Export path's.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tester.tap(markOf('0.9.2 released'));
+          await tester.pump();
+
+          expect(wordsShown(tester, '0.9.2 released'), (under: 0, tip: 1));
+        },
+      );
     },
   );
 }

@@ -17,7 +17,6 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/primary_key.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/tip.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_composer.dart';
@@ -230,13 +229,10 @@ class ScreenView extends HookConsumerWidget {
                     // (navigation.md, *Doors, menus and keys*, rule 1).
                     if (chat.agentId case final agent?) ...[
                       const SizedBox(width: 8),
-                      Tip(
-                        tip: 'Copy hc attach',
-                        child: CopyButton(
-                          text: 'hc attach $agent',
-                          label: 'Copy hc attach',
-                          ghost: true,
-                        ),
+                      CopyButton(
+                        text: 'hc attach $agent',
+                        label: 'Copy hc attach',
+                        ghost: true,
                       ),
                     ],
                   ],

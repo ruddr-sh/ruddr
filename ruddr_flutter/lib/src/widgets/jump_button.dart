@@ -50,70 +50,73 @@ class JumpButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final size = sizeOf(context);
+    // Its tip inside its touch room, which a touch beside it reaches, as
+    // its press is; its icon alone says it, so the phone shows its tip too
+    // (L270).
     final button = TouchTarget(
-      child: Semantics(
-        button: true,
-        label: label,
-        child: _Hover(
-          builder: (hovered) => GestureDetector(
-            onTap: onPressed,
-            child: SizedBox.square(
-              dimension: size,
-              // Its corner holds the dot, whose ring goes over its edge.
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: palette.page,
-                        shape: BoxShape.circle,
-                        boxShadow: palette.shadow2,
+      child: Tip(
+        tip: label,
+        onPhone: true,
+        excludeFromSemantics: true,
+        child: Semantics(
+          button: true,
+          label: label,
+          child: _Hover(
+            builder: (hovered) => GestureDetector(
+              onTap: onPressed,
+              child: SizedBox.square(
+                dimension: size,
+                // Its corner holds the dot, whose ring goes over its edge.
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: palette.page,
+                          shape: BoxShape.circle,
+                          boxShadow: palette.shadow2,
+                        ),
                       ),
                     ),
-                  ),
-                  StateFade(
-                    on: hovered,
-                    builder: (context, t, _) => Glyph(
-                      glyph,
-                      size: 14,
-                      color: Color.lerp(palette.ink2, palette.ink, t),
+                    StateFade(
+                      on: hovered,
+                      builder: (context, t, _) => Glyph(
+                        glyph,
+                        size: 14,
+                        color: Color.lerp(palette.ink2, palette.ink, t),
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: ShownFade(
-                      shown: dot,
-                      child: Container(
-                        width: _dot,
-                        height: _dot,
-                        decoration: BoxDecoration(
-                          color: palette.accent,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: palette.page,
-                            width: _ring,
-                            strokeAlign: BorderSide.strokeAlignOutside,
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: ShownFade(
+                        shown: dot,
+                        child: Container(
+                          width: _dot,
+                          height: _dot,
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: palette.page,
+                              width: _ring,
+                              strokeAlign: BorderSide.strokeAlignOutside,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-    return ShownFade(
-      shown: shown,
-      child: FormFactor.of(context) == FormFactor.phone
-          ? button
-          : Tip(tip: label, child: button),
-    );
+    return ShownFade(shown: shown, child: button);
   }
 }
 

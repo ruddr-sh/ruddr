@@ -523,7 +523,8 @@ class _CardOption extends StatelessWidget {
 /// answer, with what you picked; or a patch, with the version it made and
 /// its block. Never a copy of the talk, which the decision's thread holds.
 /// Its decision's code opens the decision on a click or a tap, as its
-/// card's Open decision does, but a patch's while it rests for its run.
+/// card's Open decision does, and on the phone a tap anywhere on it, but a
+/// patch's while it rests for its run.
 /// It is a line of its run, as the agent's words after it are (the owner,
 /// 2026-11-10: "a thread should not interrupt the folding of new events
 /// until my next message on the chat itself").
@@ -566,11 +567,12 @@ class DecisionLineView extends ConsumerWidget {
         decision == null || (resting && entry.kind == DecisionEntryKind.patch)
         ? null
         : () => openDecisionFromChat(context, ref, id);
+    final InfoLineRow row;
     switch (entry.kind) {
       case DecisionEntryKind.note:
         final pin = entry.pin ?? 'q';
         final words = (entry.text ?? '').trim();
-        return InfoLineRow(
+        row = InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.message,
           what: 'Your note on $code${pin == 'q' ? '' : ' · ${pinLabel(pin)}'}',
           link: code,
@@ -578,7 +580,7 @@ class DecisionLineView extends ConsumerWidget {
           detail: words.isEmpty ? null : InfoDetail.quote(words),
         );
       case DecisionEntryKind.answer:
-        return InfoLineRow(
+        row = InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.check,
           what: 'You answered $code',
           link: code,
@@ -586,7 +588,7 @@ class DecisionLineView extends ConsumerWidget {
           detail: InfoDetail.plain(picked(decision, entry.options, held?.view)),
         );
       case DecisionEntryKind.patch:
-        return InfoLineRow(
+        row = InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.history,
           what: 'Patched $code',
           link: code,
@@ -606,6 +608,13 @@ class DecisionLineView extends ConsumerWidget {
           DecisionEntryKind.edit:
         return const SizedBox.shrink();
     }
+    // On the phone its whole row opens the decision, as a thumb takes a
+    // row, where its code's word alone is too small; resting, it opens its
+    // run (A250).
+    if (resting || open == null || FormFactor.of(context) != FormFactor.phone) {
+      return row;
+    }
+    return InfoLineOpens(onOpen: open, child: row);
   }
 
   /// What an answer of [options] picked, as its line says it: one option

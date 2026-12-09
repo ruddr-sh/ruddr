@@ -2082,7 +2082,7 @@ TextStyle _markWordsStyle(BuildContext context) =>
 /// A mark on the coordinator's lane (the page's `.mark`), at [x]: a ring on
 /// the page, its glyph in it, and its words under it from [wordsLeft] where
 /// they show ([_markWordsOf]). A rest on a unit's ring shows its card, and
-/// on a release's, its words in a tip.
+/// on a release's, its words in a tip, which a tap shows on the phone.
 List<Widget> _markViews(
   BuildContext context,
   TodayMark mark, {
@@ -2105,8 +2105,9 @@ List<Widget> _markViews(
           child: ring,
         ),
         // A release has no card: a rest on it says its words, whether they
-        // show under it or gave way to a later mark's.
-        null => Tip(tip: mark.label, child: ring),
+        // show under it or gave way to a later mark's, and on the phone a
+        // tap does (A186).
+        null => Tip(tip: mark.label, onPhoneTap: true, child: ring),
       },
     ),
     if (wordsLeft != null)

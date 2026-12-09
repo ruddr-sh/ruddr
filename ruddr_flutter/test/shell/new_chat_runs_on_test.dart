@@ -43,7 +43,7 @@ Finder inNewCard(String text) =>
 String? tipOf(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(
-      of: find.ancestor(of: newChatDoor, matching: find.byType(Tooltip)),
+      of: find.descendant(of: newChatDoor, matching: find.byType(Tooltip)),
       matching: find.byType(Text),
     ),
   ))

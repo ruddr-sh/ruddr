@@ -938,13 +938,16 @@ class _Ack extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    return Tip(
-      tip: 'Read',
-      excludeFromSemantics: true,
-      child: Semantics(
-        button: true,
-        label: 'Read',
-        child: TouchTarget(
+    // Its tip inside its touch room, which a touch beside it reaches, as
+    // its press is.
+    return Semantics(
+      button: true,
+      label: 'Read',
+      child: TouchTarget(
+        child: Tip(
+          tip: 'Read',
+          onPhone: true,
+          excludeFromSemantics: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             onEnter: (_) => hovered.value = true,

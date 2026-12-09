@@ -55,7 +55,6 @@ import 'team.dart';
 import 'time.dart';
 import 'window_bar.dart';
 import 'on_its_way.dart';
-import '../widgets/tip.dart';
 
 // A project's views in the chat area (the shell page, project and notes;
 // the decisions page, view): its Overview, the tree of its chats, its
@@ -1396,23 +1395,17 @@ class NoteCard extends HookConsumerWidget {
     final desktop = FormFactor.of(context) != FormFactor.phone;
     // A flag's actions on the phone stand at its foot, at the phone's size.
     final atFoot = !desktop && note.isFlag;
-    // Copy isn't an icon button, which tips by itself.
-    Widget tipped(String tip, Widget button) =>
-        desktop ? Tip(tip: tip, child: button) : button;
     final titleLine =
         MediaQuery.textScalerOf(context).scale(FontSizes.m) * Fonts.height;
     final buttons = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: _actionsGap,
       children: [
-        tipped(
-          'Copy',
-          CopyButton(
-            text: noteWordsOf(note),
-            label: 'Copy',
-            ghost: true,
-            large: atFoot,
-          ),
+        CopyButton(
+          text: noteWordsOf(note),
+          label: 'Copy',
+          ghost: true,
+          large: atFoot,
         ),
         Popover(
           sheetWidth: SendNoteSheet.width,

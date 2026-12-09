@@ -504,10 +504,12 @@ class _TeamButtonState extends State<TeamButton> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Tip(
-      tip: 'Team',
-      excludeFromSemantics: true,
-      child: TouchTarget(
+    return TouchTarget(
+      child: Tip(
+        tip: 'Team',
+        // Its faces alone say it, so the phone shows it too (L270).
+        onPhone: true,
+        excludeFromSemantics: true,
         child: Semantics(
           button: true,
           label: 'Team',

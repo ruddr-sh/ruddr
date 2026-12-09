@@ -270,13 +270,8 @@ class AgentAvatar extends ConsumerWidget {
     // its avatar shows, so that its card opens with them whole (L215).
     ref.watch(rolesToTakeProvider(chat.projectId));
     _listsOf(ref, chat.kind);
-    final tip = agentTip(chat, ref.watch(agentProvider(chat.kind)));
-    Widget tipped(Widget child) => FormFactor.of(context) == FormFactor.phone
-        ? child
-        : Tip(tip: tip, child: child);
     return CardDoor(
-      label: tip,
-      tipped: tipped,
+      label: agentTip(chat, ref.watch(agentProvider(chat.kind))),
       openOn: ref.watch(agentCardAsksProvider.select((asks) => asks[chat.id])),
       card: (context) => AgentCard(chat: chat.id),
       child: avatar,
@@ -293,17 +288,13 @@ class CardDoor extends StatelessWidget {
   const CardDoor({
     super.key,
     required this.label,
-    required this.tipped,
     required this.card,
     required this.child,
     this.openOn,
   });
 
-  /// What a screen reader names it.
+  /// What a screen reader names it, and its tip ([AvatarButton]).
   final String label;
-
-  /// Wraps it in its tip, as its place has it.
-  final Widget Function(Widget child) tipped;
 
   final WidgetBuilder card;
   final Widget child;
@@ -317,25 +308,23 @@ class CardDoor extends StatelessWidget {
     gap: 10,
     outdent: 6,
     openOn: openOn,
-    anchor: (context, toggle) => tipped(
-      AvatarButton(
-        label: label,
-        onTap: toggle,
-        outset: 4,
-        over: (context, t) {
-          final line = Palette.of(context).line2;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: line.withValues(alpha: line.a * t),
-                width: 1.5,
-              ),
+    anchor: (context, toggle) => AvatarButton(
+      label: label,
+      onTap: toggle,
+      outset: 4,
+      over: (context, t) {
+        final line = Palette.of(context).line2;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: line.withValues(alpha: line.a * t),
+              width: 1.5,
             ),
-          );
-        },
-        child: child,
-      ),
+          ),
+        );
+      },
+      child: child,
     ),
     panel: (context, close) => card(context),
   );

@@ -8,7 +8,6 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
-import '../widgets/tip.dart';
 import 'copy_button.dart';
 
 /// What a message in the thread draws past the edges of its piece, whose fold
@@ -175,45 +174,33 @@ class MessageFrameState extends State<MessageFrame>
                   spacing: phone ? 6 : 2,
                   children: [
                     for (final action in widget.actions)
-                      Tip(
-                        tip: action.label,
-                        excludeFromSemantics: true,
-                        child: CopyButton.action(
-                          glyph: action.glyph,
-                          label: action.label,
-                          onPressed: action.onPressed,
-                          shown: copying,
-                          chip: phone,
-                          group: this,
-                          onHover: (over) => setState(() => _overCopy = over),
-                        ),
-                      ),
-                    Tip(
-                      tip: 'Copy',
-                      excludeFromSemantics: true,
-                      child: CopyButton(
-                        text: widget.text,
-                        label: 'Copy',
+                      CopyButton.action(
+                        glyph: action.glyph,
+                        label: action.label,
+                        onPressed: action.onPressed,
                         shown: copying,
                         chip: phone,
                         group: this,
-                        ground: widget.copyGround,
                         onHover: (over) => setState(() => _overCopy = over),
                       ),
+                    CopyButton(
+                      text: widget.text,
+                      label: 'Copy',
+                      shown: copying,
+                      chip: phone,
+                      group: this,
+                      ground: widget.copyGround,
+                      onHover: (over) => setState(() => _overCopy = over),
                     ),
                     if (widget.onReply case final reply?)
-                      Tip(
-                        tip: 'Reply in thread',
-                        excludeFromSemantics: true,
-                        child: CopyButton.action(
-                          glyph: Glyphs.thread,
-                          label: 'Reply in thread',
-                          onPressed: reply,
-                          shown: copying,
-                          chip: phone,
-                          group: this,
-                          onHover: (over) => setState(() => _overCopy = over),
-                        ),
+                      CopyButton.action(
+                        glyph: Glyphs.thread,
+                        label: 'Reply in thread',
+                        onPressed: reply,
+                        shown: copying,
+                        chip: phone,
+                        group: this,
+                        onHover: (over) => setState(() => _overCopy = over),
                       ),
                   ],
                 ),

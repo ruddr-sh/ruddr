@@ -1488,6 +1488,27 @@ class InfoLineRow extends StatelessWidget {
   }
 }
 
+/// A line of a run, [child], that opens what it names, [onOpen], on a
+/// click or a tap anywhere on it, its whole row the pointer's hand, as your
+/// note's line on a page opens the page: on the phone, a row's room is what
+/// a thumb can take, where a link's word alone isn't (A250).
+class InfoLineOpens extends StatelessWidget {
+  const InfoLineOpens({super.key, required this.onOpen, required this.child});
+
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: SystemMouseCursors.click,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onOpen,
+      child: child,
+    ),
+  );
+}
+
 /// What happened on an information line, [text], its [link] opening what
 /// it names on a click or a tap ([InfoLineRow.link]).
 class _What extends StatefulWidget {

@@ -56,9 +56,11 @@ String keyName(SingleActivator key) {
 /// names no key, and a long press there is a row's menu (navigation.md,
 /// *Doors, menus and keys*); but an icon button's, [onPhone], which a long
 /// press on it shows there, as every icon has a tip (navigation.md, rule 1;
-/// L270). The phone is the platform ([onPhoneProvider]), not the layout: a
-/// desktop window made short or narrow takes the phone's layout, and its
-/// mouse still rests on what it points at (A186).
+/// L270), or one that does nothing else, [onPhoneTap], which a tap shows
+/// there, as a release's mark says its words (A186). The phone is the
+/// platform ([onPhoneProvider]), not the layout: a desktop window made
+/// short or narrow takes the phone's layout, and its mouse still rests on
+/// what it points at (A186).
 class Tip extends ConsumerWidget {
   const Tip({
     super.key,
@@ -67,6 +69,7 @@ class Tip extends ConsumerWidget {
     this.excludeFromSemantics = false,
     this.above = false,
     this.onPhone = false,
+    this.onPhoneTap = false,
     required this.child,
   }) : rich = null,
        widest = null,
@@ -86,7 +89,8 @@ class Tip extends ConsumerWidget {
     required this.child,
   }) : tip = null,
        keys = null,
-       onPhone = false;
+       onPhone = false,
+       onPhoneTap = false;
 
   /// Its words; null for a [rich] one.
   final String? tip;
@@ -95,6 +99,10 @@ class Tip extends ConsumerWidget {
 
   /// Whether a long press shows it on the phone too, as an icon button's.
   final bool onPhone;
+
+  /// Whether a tap shows it on the phone, as on what has nothing else to
+  /// do on a tap, such as a release's mark.
+  final bool onPhoneTap;
 
   /// Whether screen readers leave it out, as where the control says it.
   final bool excludeFromSemantics;
@@ -119,7 +127,7 @@ class Tip extends ConsumerWidget {
     final tip = this.tip;
     final palette = Palette.of(context);
     final phone = ref.watch(onPhoneProvider);
-    if (phone && (!onPhone || tip == null)) return child;
+    if (phone && (!(onPhone || onPhoneTap) || tip == null)) return child;
     final keys = phone ? null : this.keys;
     return Tooltip(
       message: keys == null && rich == null ? tip : null,
@@ -147,7 +155,11 @@ class Tip extends ConsumerWidget {
       // Flutter tip stands taller.
       constraints: BoxConstraints(maxWidth: widest ?? double.infinity),
       decoration: tipGround(palette),
-      triggerMode: phone ? TooltipTriggerMode.longPress : null,
+      triggerMode: !phone
+          ? null
+          : onPhoneTap
+          ? TooltipTriggerMode.tap
+          : TooltipTriggerMode.longPress,
       excludeFromSemantics: excludeFromSemantics,
       preferBelow: above ? false : null,
       child: child,

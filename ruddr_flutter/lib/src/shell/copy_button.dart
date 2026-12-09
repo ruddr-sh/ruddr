@@ -9,6 +9,7 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 
@@ -72,8 +73,10 @@ class CopyButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final String word;
 
-  /// What it does, which screen readers say of it (the page's `aria-label`).
-  /// The page gives it no tooltip, and its check says what it did.
+  /// What it does, which screen readers say of it (the page's `aria-label`),
+  /// and its tip, as every icon's (navigation.md, *Doors, menus and keys*,
+  /// rule 1), a long press showing it on the phone too but on the chip,
+  /// whose word says it (L270; A250). Its check says what it did.
   final String label;
 
   final bool shown;
@@ -256,15 +259,22 @@ class _CopyButtonState extends State<CopyButton>
     }
     return TouchTarget(
       active: widget.shown,
-      child: Semantics(
-        container: true,
-        button: true,
-        label: widget.label,
-        onTap: _copy,
-        // Its words are no part of what you select around it.
-        child: ExcludeSemantics(
-          child: Unselected(
-            child: ShownFade(shown: widget.shown, child: button),
+      // Its tip inside its touch room, which a touch beside it reaches, as
+      // its press is.
+      child: Tip(
+        tip: widget.label,
+        onPhone: !widget.chip,
+        excludeFromSemantics: true,
+        child: Semantics(
+          container: true,
+          button: true,
+          label: widget.label,
+          onTap: _copy,
+          // Its words are no part of what you select around it.
+          child: ExcludeSemantics(
+            child: Unselected(
+              child: ShownFade(shown: widget.shown, child: button),
+            ),
           ),
         ),
       ),

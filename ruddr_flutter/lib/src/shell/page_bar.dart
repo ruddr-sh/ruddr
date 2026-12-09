@@ -1282,82 +1282,83 @@ class _BarButtonState extends State<_BarButton> {
         style: wordsStyle,
       ),
     );
-    final button = TouchTarget(
-      child: Semantics(
-        button: true,
-        toggled: widget.toggled ?? widget.on,
-        label: named ? null : widget.label,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            onTap: widget.onPressed,
-            child: StateFade(
-              on: _hovered,
-              builder: (context, t, row) => Container(
-                height: widget.height,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: Color.lerp(ground, hover, t),
-                  borderRadius: BorderRadius.circular(
-                    Radii.control(widget.height),
+    final face = Semantics(
+      button: true,
+      toggled: widget.toggled ?? widget.on,
+      label: named ? null : widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onPressed,
+          child: StateFade(
+            on: _hovered,
+            builder: (context, t, row) => Container(
+              height: widget.height,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: Color.lerp(ground, hover, t),
+                borderRadius: BorderRadius.circular(
+                  Radii.control(widget.height),
+                ),
+              ),
+              child: row,
+            ),
+            // Given less than its icon, as while the panel widens or
+            // narrows past it, it's cut at its end.
+            child: CutRow(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedSwitcher(
+                  duration: Motion.of(context).short,
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.reverseCurve,
+                  child: Glyph(
+                    key: ValueKey(widget.glyph),
+                    widget.glyph,
+                    size: widget.glyphSize,
+                    color: ink,
                   ),
                 ),
-                child: row,
-              ),
-              // Given less than its icon, as while the panel widens or
-              // narrows past it, it's cut at its end.
-              child: CutRow(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSwitcher(
-                    duration: Motion.of(context).short,
-                    switchInCurve: Motion.curve,
-                    switchOutCurve: Motion.reverseCurve,
-                    child: Glyph(
-                      key: ValueKey(widget.glyph),
-                      widget.glyph,
-                      size: widget.glyphSize,
-                      color: ink,
-                    ),
+                if (widget.shows && widget.folds)
+                  Flexible(
+                    child: WholeOrNone(onShows: _wordsShow, child: words),
+                  )
+                else if (widget.shows)
+                  words,
+                if (count != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: _gap),
+                    // On gold, as its words are (design page 51's
+                    // `.sendgold b`).
+                    child: widget.gold
+                        ? Text('$count', style: wordsStyle)
+                        : _BarCount(count, you: widget.you, on: widget.on),
                   ),
-                  if (widget.shows && widget.folds)
-                    Flexible(
-                      child: WholeOrNone(onShows: _wordsShow, child: words),
-                    )
-                  else if (widget.shows)
-                    words,
-                  if (count != null)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(start: _gap),
-                      // On gold, as its words are (design page 51's
-                      // `.sendgold b`).
-                      child: widget.gold
-                          ? Text('$count', style: wordsStyle)
-                          : _BarCount(count, you: widget.you, on: widget.on),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
         ),
       ),
     );
-    if (widget.keys case final keys?) {
-      // Its key named in its tip on the desktop, its words shown or not; on
-      // the phone, which names no key, as any other's.
-      return Tip(
-        tip: widget.label,
-        keys: keys,
-        onPhone: !named,
-        excludeFromSemantics: named,
-        child: button,
-      );
-    }
-    return named
-        ? button
-        : Tip(tip: widget.label, onPhone: true, child: button);
+    // Its tip inside its touch room, which a touch beside it reaches, as
+    // its press is (A250).
+    return TouchTarget(
+      child: switch (widget.keys) {
+        // Its key named in its tip on the desktop, its words shown or not;
+        // on the phone, which names no key, as any other's.
+        final keys? => Tip(
+          tip: widget.label,
+          keys: keys,
+          onPhone: !named,
+          excludeFromSemantics: named,
+          child: face,
+        ),
+        null when named => face,
+        null => Tip(tip: widget.label, onPhone: true, child: face),
+      },
+    );
   }
 }
 

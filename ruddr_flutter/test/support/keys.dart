@@ -33,6 +33,16 @@ Future<void> pressKey(
   }
 }
 
+/// A point a little above [control]'s face, out of what it draws but in
+/// the touch room it takes on the phone ([TouchTarget]), as a thumb lands.
+Offset justAbove(WidgetTester tester, Finder control) =>
+    tester.getRect(control).topCenter.translate(0, -3);
+
+/// A point a little under [control]'s face, out of what it draws but in
+/// the touch room it takes on the phone, as a thumb lands.
+Offset justUnder(WidgetTester tester, Finder control) =>
+    tester.getRect(control).bottomCenter.translate(0, 3);
+
 /// [control]'s tip, its own, as an icon button holds it (L270), or the
 /// nearest over it, showing as it reads: its words [tip], then the [keys]
 /// it names, for none its words alone. What the room between them is drawn
