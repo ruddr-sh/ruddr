@@ -368,7 +368,7 @@ class _PageSheetState extends State<PageSheet>
                   clipper: _AboveFoot(keyboard),
                   child: SlideTransition(
                     position: _slide,
-                    child: _LaidOut(
+                    child: LaidOut(
                       onLaidOut: (_) => _laidOut.value++,
                       child: ListenableBuilder(
                         listenable: _rests.pulled,
@@ -571,34 +571,6 @@ class _AboveFoot extends CustomClipper<Rect> {
 /// The sheet's grab (page 9's `.grab`), in its room: 2 px above it, and the
 /// rest of [_grabRoom] under it.
 const _grab = SheetGrab(margin: EdgeInsets.only(top: 2, bottom: _grabRoom - 6));
-
-/// [child], telling [onLaidOut] its size each time it is laid out.
-class _LaidOut extends SingleChildRenderObjectWidget {
-  const _LaidOut({required this.onLaidOut, super.child});
-
-  final ValueChanged<Size> onLaidOut;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderLaidOut(onLaidOut);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderLaidOut renderObject) {
-    renderObject.onLaidOut = onLaidOut;
-  }
-}
-
-class _RenderLaidOut extends RenderProxyBox {
-  _RenderLaidOut(this.onLaidOut);
-
-  ValueChanged<Size> onLaidOut;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    onLaidOut(size);
-  }
-}
 
 /// A note's thread in the sheet, on the phone (design page 9, *A thread*): its
 /// head, then the thread on the sheet itself, as its card in the margin

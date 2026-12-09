@@ -872,23 +872,24 @@ void main() {
     );
   });
 
-  testWidgets("Given the page's machine in a desktop window 600 px wide, "
-      'when the window opens, '
-      "then the status bar's end is cut off, with nothing overflowing.", (
-    tester,
-  ) async {
-    setWindowSize(tester, const Size(600, 800));
-    await pumpApp(
-      tester,
-      backend: FakeBackend(machine: MachinePage.drawn),
-      clock: drawingClock(MachinePage.readAt),
-    );
-    await deliver(tester);
+  testWidgets(
+    "Given the page's machine in a desktop window 600 px wide, "
+    'when the window opens, '
+    "then the status bar's right end stands whole inside it, to Pause all, with nothing overflowing (L365).",
+    (tester) async {
+      setWindowSize(tester, const Size(600, 800));
+      await pumpApp(
+        tester,
+        backend: FakeBackend(machine: MachinePage.drawn),
+        clock: drawingClock(MachinePage.readAt),
+      );
+      await deliver(tester);
 
-    expect(tester.takeException(), isNull);
-    expect(
-      tester.getRect(onBar(find.byType(MiniBar)).last).right,
-      greaterThan(tester.getRect(statusBar).right),
-    );
-  });
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(onBar(find.text('Pause all'))).right,
+        lessThanOrEqualTo(tester.getRect(statusBar).right),
+      );
+    },
+  );
 }

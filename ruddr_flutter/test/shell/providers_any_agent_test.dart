@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/semantics.dart' show SemanticsAction;
+import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
@@ -161,7 +162,8 @@ void main() {
         "when you rest on Codex's Week in Providers and click its eye, "
         "then the status bar's Codex reads its 5 h alone, its time to its reset and its name after its share.",
         (tester) async {
-          await showDesktop(tester, backend);
+          // Wide enough for Antigravity beside it (L365).
+          await showDesktop(tester, backend, window: const Size(1920, 1080));
           await openProvidersPanel(tester, claudeMark);
 
           await clickEye(tester, windowName('Week', last: true));

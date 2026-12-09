@@ -10,7 +10,6 @@ import 'package:flutter/gestures.dart'
         PointerSignalEvent,
         kLongPressTimeout,
         kTouchSlop;
-import 'package:flutter/rendering.dart' show RenderBox, RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -104,6 +103,7 @@ import 'warm_chat.dart';
 import 'window_keys.dart' show Keys, sendNotesOf, windowKey, windowKeysWork;
 import 'window_bar.dart';
 import 'window_frame.dart';
+import '../widgets/laid_out.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
 import '../widgets/primary_key.dart';

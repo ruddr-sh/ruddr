@@ -23,6 +23,7 @@ import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/laid_out.dart';
 import 'agent_card.dart';
 import 'bring_in.dart';
 import 'bring_in_view.dart';
@@ -604,13 +605,13 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     // or the panel never meets it (L68: the owner, 2026-11-12). An archived
     // chat has none: Reopen is at its foot (design page 17, archived).
     final pause = paused
-        ? _Measure(
-            onLaidOut: (box) => _pause = box.size.width,
+        ? LaidOut(
+            onLaidOut: (size) => _pause = size.width,
             child: PauseButton(chat: chat, coordinator: coordinator, gap: 10),
           )
         : null;
-    Widget team() => _Measure(
-      onLaidOut: (box) => _team = box.size.width,
+    Widget team() => LaidOut(
+      onLaidOut: (size) => _team = size.width,
       child: TeamButton(
         members: members,
         onTap: () {
@@ -642,9 +643,9 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
         children: [
           ...lead,
           Expanded(
-            child: _Measure(
-              onLaidOut: (box) {
-                _room = box.size.width;
+            child: LaidOut(
+              onLaidOut: (size) {
+                _room = size.width;
               },
               child: NameAndDoors(
                 name: Row(
@@ -682,14 +683,12 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
               children: [
                 ...lead,
                 Expanded(
-                  child: _Measure(
-                    onLaidOut: (box) {
+                  child: LaidOut(
+                    onLaidOut: (size) {
                       final team = members.isEmpty
                           ? 0
                           : _ChatHead._doorGap + _team;
-                      _room = box.size.width <= 0
-                          ? 0
-                          : box.size.width + _pause - team;
+                      _room = size.width <= 0 ? 0 : size.width + _pause - team;
                     },
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -913,34 +912,6 @@ class _RenderHeadForms extends RenderBox
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child case final child?) context.paintChild(child, offset);
-  }
-}
-
-/// Hands [onLaidOut] its box as it lays out, for a parent that reads the
-/// sizes of its parts after they lay out ([_ChatHead]).
-class _Measure extends SingleChildRenderObjectWidget {
-  const _Measure({required this.onLaidOut, super.child});
-
-  final void Function(RenderBox box) onLaidOut;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderMeasure(onLaidOut);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderMeasure renderObject) =>
-      renderObject.onLaidOut = onLaidOut;
-}
-
-class _RenderMeasure extends RenderProxyBox {
-  _RenderMeasure(this.onLaidOut);
-
-  void Function(RenderBox box) onLaidOut;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    onLaidOut(this);
   }
 }
 

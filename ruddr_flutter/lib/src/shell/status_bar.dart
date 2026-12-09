@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
+import '../model/chat.dart' show AgentKind;
 import '../model/machine.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -11,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hold_button.dart';
+import '../widgets/laid_out.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
@@ -49,6 +54,12 @@ import 'window_keys.dart' show Keys;
 /// gone, Providers' own button stands in their place, its icon alone with
 /// its tip, so that its eyes can put one back.
 ///
+/// Its right end, from the note button to Pause all, always stands whole at
+/// its right, and its left end takes the room before it: the agents that
+/// fit stand whole, in their order, and the rest fold away whole, the last
+/// first, Providers' button standing after those that stay with how many
+/// folded (L365).
+///
 /// While the server can't be reached, it is painted in the warning's tint,
 /// and at its start "Can't reach the server", since when and when it tries
 /// again, are the button that tries again now, the figures dimmed after it
@@ -57,7 +68,7 @@ import 'window_keys.dart' show Keys;
 /// core answering the server, it says so, and starts it on a click
 /// (startup.md; [useFootLine]).
 ///
-/// A window too narrow for all of it cuts off its end.
+/// A window too narrow for its right end alone cuts that off at its end.
 class StatusBar extends HookConsumerWidget {
   const StatusBar({super.key});
 
@@ -100,14 +111,52 @@ class StatusBar extends HookConsumerWidget {
     final shown = agentsShown(machine, agents);
     // With every agent's windows kept off, and so every agent gone from
     // the bar, Providers' own button stands in their place, its door.
-    final noneKept = !shown.any(
-      (vendor) => keepsAny(machine, agents.of(vendor), hidden),
-    );
+    final kept = [
+      for (final vendor in shown)
+        if (keepsAny(machine, agents.of(vendor), hidden)) vendor,
+    ];
+    final noneKept = kept.isEmpty;
+    // How wide each agent's figure stands whole, the room before it
+    // included, and Providers' button, as they last laid out, so that the
+    // left end folds those that don't fit (L365); a change lays the bar
+    // out again after its frame.
+    final widths = useRef(<Object, double>{});
+    final laidOutAgain = useState(0);
+    final asked = useRef(false);
+    void laidOut(Object who, Size size) {
+      final was = widths.value[who];
+      if (was != null && (was - size.width).abs() < precisionErrorTolerance) {
+        return;
+      }
+      widths.value[who] = size.width;
+      if (asked.value) return;
+      asked.value = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        asked.value = false;
+        if (context.mounted) laidOutAgain.value++;
+      });
+    }
+
     void Function() shows(Object from, VoidCallback toggle) => () {
       final lit = providersFrom.value;
       providersFrom.value = from;
       if (lit == null || lit == from) toggle();
     };
+    // Providers' own button: its icon, and how many agents [folded] for
+    // room after it.
+    Widget door({
+      required int folded,
+      required bool on,
+      required VoidCallback onTap,
+    }) => _Item(
+      tip: 'Providers',
+      on: on,
+      onTap: onTap,
+      children: [
+        Glyph(Glyphs.limit, size: _Item.glyph, color: palette.ink2),
+        if (folded > 0) _Figure('$folded'),
+      ],
+    );
     final vendorsEnd = Popover(
       over: true,
       overLeft: true,
@@ -117,43 +166,98 @@ class StatusBar extends HookConsumerWidget {
       },
       anchor: (context, toggle) => Padding(
         padding: const EdgeInsets.only(left: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Each agent's figure, after the room between them; one with
-            // every window kept off folds away whole, its room too, as
-            // what follows glides (motion.md).
-            for (final (index, vendor) in shown.indexed)
-              _VendorItem(
-                key: ValueKey(vendor),
-                vendor: agents.of(vendor),
-                machine: machine,
-                hidden: hidden,
-                now: now,
-                first: index == 0,
-                on: providersFrom.value == vendor,
-                onTap: shows(vendor, toggle),
-              ),
-            // Folding in as the last agent folds away, and out as one
-            // comes back (motion.md).
-            Fold(
-              axis: Axis.horizontal,
-              child: !noneKept
-                  ? null
-                  : _Item(
-                      tip: 'Providers',
-                      on: providersFrom.value == _door,
-                      onTap: shows(_door, toggle),
+        child: LayoutBuilder(
+          builder: (context, room) {
+            final folded = foldedAgents(
+              room.maxWidth,
+              kept,
+              widthOf: (vendor) => widths.value[vendor] ?? 0,
+              door: _VendorItem._apart + (widths.value[_door] ?? 0),
+            );
+            // The agents grow and fold in place, so that one folding away
+            // may stand past the room for a moment, cut at its end.
+            return UnconstrainedBox(
+              alignment: Alignment.centerLeft,
+              constrainedAxis: Axis.vertical,
+              clipBehavior: Clip.hardEdge,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Each agent's figure, after the room between them; one
+                  // with every window kept off, or with no room left
+                  // beside the right end, folds away whole, its room too,
+                  // as what follows glides (motion.md).
+                  for (final (index, vendor) in shown.indexed)
+                    _VendorItem(
+                      key: ValueKey(vendor),
+                      vendor: agents.of(vendor),
+                      machine: machine,
+                      hidden: hidden,
+                      now: now,
+                      first: index == 0,
+                      folded: folded.contains(vendor),
+                      on: providersFrom.value == vendor,
+                      onTap: shows(vendor, toggle),
+                    ),
+                  // Folding in as the last agent folds away, or as the
+                  // first folds for room, after those that stay with how
+                  // many folded, and out as they come back (motion.md).
+                  Fold(
+                    axis: Axis.horizontal,
+                    child: !noneKept && folded.isEmpty
+                        ? null
+                        : Padding(
+                            padding: EdgeInsets.only(
+                              left: folded.length < kept.length
+                                  ? _VendorItem._apart
+                                  : 0,
+                            ),
+                            child: door(
+                              folded: folded.length,
+                              on: providersFrom.value == _door,
+                              onTap: shows(_door, toggle),
+                            ),
+                          ),
+                  ),
+                  // Each agent kept on the bar as it stands whole, and
+                  // Providers' button with as many as could fold, laid out
+                  // out of sight, so that one folded still says whether it
+                  // fits again as its figures change (L365).
+                  Offstage(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Glyph(
-                          Glyphs.limit,
-                          size: _Item.glyph,
-                          color: palette.ink2,
+                        for (final (index, vendor) in shown.indexed)
+                          if (kept.contains(vendor))
+                            LaidOut(
+                              key: ValueKey(('whole', vendor)),
+                              onLaidOut: (size) => laidOut(vendor, size),
+                              child: _VendorItem(
+                                vendor: agents.of(vendor),
+                                machine: machine,
+                                hidden: hidden,
+                                now: now,
+                                first: index == 0,
+                                folded: false,
+                                on: false,
+                                onTap: () {},
+                              ),
+                            ),
+                        LaidOut(
+                          onLaidOut: (size) => laidOut(_door, size),
+                          child: door(
+                            folded: kept.length,
+                            on: false,
+                            onTap: () {},
+                          ),
                         ),
                       ],
                     ),
-            ),
-          ],
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
       panel: (context, close) => ProvidersPanel(onClose: close),
@@ -287,7 +391,7 @@ class StatusBar extends HookConsumerWidget {
             padding: const EdgeInsets.only(left: 10, right: 2),
             child: Center(child: FootLineView(said)),
           ),
-          dim(vendorsEnd),
+          Flexible(child: dim(vendorsEnd)),
         ],
       ),
     };
@@ -303,19 +407,12 @@ class StatusBar extends HookConsumerWidget {
         ),
       ),
       child: ClipRect(
-        child: LayoutBuilder(
-          builder: (context, constraints) => OverflowBox(
-            alignment: Alignment.centerLeft,
-            minWidth: constraints.maxWidth,
-            maxWidth: double.infinity,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [start, machineEnds],
-            ),
-          ),
+        child: CustomMultiChildLayout(
+          delegate: _BarEnds(),
+          children: [
+            LayoutId(id: _BarEnds.start, child: start),
+            LayoutId(id: _BarEnds.end, child: machineEnds),
+          ],
         ),
       ),
     );
@@ -323,8 +420,65 @@ class StatusBar extends HookConsumerWidget {
 }
 
 /// What Providers shows from while its own button opened it: the door that
-/// stands on the bar once no agent keeps a window there.
+/// stands on the bar once no agent keeps a window there, or once one folds
+/// for room.
 const _door = #providers;
+
+/// Of the agents [kept] on the bar, in its order, each as wide as [widthOf]
+/// says with the room before it, those that fold away for [room]: none
+/// where all fit; else the last first, until those left fit beside
+/// Providers' button, [door] wide with the room before it, which then
+/// stands after them (L365).
+Set<AgentKind> foldedAgents(
+  double room,
+  List<AgentKind> kept, {
+  required double Function(AgentKind vendor) widthOf,
+  required double door,
+}) {
+  var wide = kept.fold(0.0, (wide, vendor) => wide + widthOf(vendor));
+  if (wide <= room + precisionErrorTolerance) return const {};
+  final folded = <AgentKind>{};
+  for (final vendor in kept.reversed) {
+    if (wide + door <= room + precisionErrorTolerance) break;
+    wide -= widthOf(vendor);
+    folded.add(vendor);
+  }
+  return folded;
+}
+
+/// The bar's two ends: its right one ([end]) whole at its right, and its
+/// left one ([start]) in the room before it, the room between them short;
+/// a bar too narrow for its right end alone shows that from its start.
+class _BarEnds extends MultiChildLayoutDelegate {
+  _BarEnds();
+
+  static const start = #start;
+  static const end = #end;
+
+  /// The room between the two ends.
+  static const _apart = 12.0;
+
+  @override
+  void performLayout(Size size) {
+    final ends = layoutChild(
+      end,
+      BoxConstraints(minHeight: size.height, maxHeight: size.height),
+    );
+    layoutChild(
+      start,
+      BoxConstraints(
+        maxWidth: math.max(0, size.width - ends.width - _apart),
+        minHeight: size.height,
+        maxHeight: size.height,
+      ),
+    );
+    positionChild(start, Offset.zero);
+    positionChild(end, Offset(math.max(0, size.width - ends.width), 0));
+  }
+
+  @override
+  bool shouldRelayout(_BarEnds oldDelegate) => false;
+}
 
 /// One of the machine's figures in the bar: its icon, how much is in use,
 /// and its mini bar of it; lit ([on]) while Machine shows its tile.
@@ -376,6 +530,7 @@ class _VendorItem extends HookConsumerWidget {
     required this.hidden,
     required this.now,
     required this.first,
+    required this.folded,
     required this.on,
     required this.onTap,
   });
@@ -389,6 +544,9 @@ class _VendorItem extends HookConsumerWidget {
 
   /// Whether it is the bar's first agent, with no room before it.
   final bool first;
+
+  /// Whether it folds away for the room its right end leaves (L365).
+  final bool folded;
   final bool on;
   final VoidCallback onTap;
 
@@ -442,7 +600,7 @@ class _VendorItem extends HookConsumerWidget {
     );
     return Fold(
       axis: Axis.horizontal,
-      child: read.windows.isNotEmpty && kept.isEmpty
+      child: folded || (read.windows.isNotEmpty && kept.isEmpty)
           ? null
           : Padding(
               padding: EdgeInsets.only(left: first ? 0 : _apart),

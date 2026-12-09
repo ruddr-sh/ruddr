@@ -105,14 +105,66 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's chat with design page 28's four agents, in the light theme, "
+    "Given Search's chat with design page 28's four agents, every window kept on the status bar, in the light theme, "
     'when the window is captured, '
-    "then the capture shows the status bar with every window on it, each agent's week leading, or its first longest.",
+    "then the capture shows Claude's and Codex's windows on the bar, and Providers' button counting the 2 agents folded (L365).",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithUsage(tester);
 
       await captureWindow(tester, 'usage-bar.light');
+
+      expect(barText('2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with design page 28's four agents, every window kept on the status bar, in the dark theme, "
+    'when the window is captured, '
+    "then the capture shows Claude's and Codex's windows on the bar, and Providers' button counting the 2 agents folded (L365).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithUsage(tester);
+
+      await captureWindow(tester, 'usage-bar.dark');
+
+      expect(barText('2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given design page 28's four agents, every window kept on the status bar, in a window 1920 by 1080, in the light theme, "
+    'when the window is captured, '
+    "then the capture shows the status bar with every window on it, each agent's week leading, or its first longest (L365).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showDesktop(
+        tester,
+        usageBackend(UsageDrawn.withGemini),
+        window: const Size(1920, 1080),
+      );
+      await settle(tester);
+
+      await captureWindow(tester, 'usage-bar-wide.light');
+
+      expect(barText('API · month'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given design page 28's four agents, every window kept on the status bar, in a window 1920 by 1080, in the dark theme, "
+    'when the window is captured, '
+    "then the capture shows the status bar with every window on it, each agent's week leading, or its first longest (L365).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showDesktop(
+        tester,
+        usageBackend(UsageDrawn.withGemini),
+        window: const Size(1920, 1080),
+      );
+      await settle(tester);
+
+      await captureWindow(tester, 'usage-bar-wide.dark');
 
       expect(barText('API · month'), findsOneWidget);
     },
