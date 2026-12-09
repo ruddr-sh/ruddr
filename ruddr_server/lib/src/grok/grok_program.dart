@@ -18,6 +18,7 @@ import '../transcripts/transcript_mirror.dart';
 import '../transcripts/turn_failures.dart';
 import 'grok_adapter.dart';
 import 'grok_dialog.dart';
+import 'grok_keeps.dart';
 import 'grok_mirror.dart';
 import 'grok_models.dart';
 import 'grok_reads.dart';
@@ -220,18 +221,23 @@ final class GrokProgram extends AgentProgram {
   bool get recordsRuns => false;
 
   /// The server labels its terminal with the session its command line
-  /// names ([sessionIn]; TranscriptMirrors), as Claude's SessionStart
-  /// hook labels Claude's.
+  /// names ([sessionIn]; TranscriptMirrors), before Grok opened it, or
+  /// when it stops at its sign-in and never does: the Grok that has it
+  /// open holds its lease (GrokSessions.holders), which says it. S388's
+  /// probe, grok 2.0.9: a resume held it 4 s in, nothing typed; signed
+  /// out, it held none in 25 s.
   @override
-  bool get labelsItsSession => true;
+  bool get labelSaysLoaded => false;
 
+  /// Its sessions, counted on the disk as their folders' (GrokKeeps; S388),
+  /// nothing of its moved or rewritten by a rename.
   @override
-  FolderKeeps? folderKeepsIn(
+  FolderKeeps folderKeepsIn(
     Map<String, String> environment,
     String? home, {
     int? userId,
     void Function(String message)? log,
-  }) => null;
+  }) => GrokKeeps(home: homeIn(environment, home), log: log);
 
   /// A turn that failed ends at hc's error, in its words (S359;
   /// [grokStopAt]).

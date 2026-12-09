@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/found_agents.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:test/test.dart';
 
+import '../grok/support/grok_records.dart';
 import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -24,6 +26,11 @@ import 'support/rename_world.dart';
 /// were.
 void main() {
   withServerpod('A project\'s rename', (builder, _) {
+    /// The Grok session and the Antigravity conversation of S388's
+    /// rename.
+    const grokSession = 'c0ffee00-0000-4000-8000-000000000388';
+    const agyConversation = 'c0ffee00-0000-4000-8000-00000000038a';
+
     /// What [rename] was refused with; null when it wasn't.
     Future<AgentException?> refusalOf(Future<Object?> Function() rename) async {
       try {
@@ -302,6 +309,96 @@ void main() {
                 ('ruddlet', 'ruddlet', false),
                 ('ruddlet', null, null),
               ]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given project herdlet, a git repository, with a Grok chat on gpt-6-luna at low effort, reporting session $grokSession, idle, Grok\'s record of it naming herdlet, '
+      'and an Antigravity chat on gemini-4-hydrogen at low effort, reporting conversation $agyConversation, idle, agy\'s summary of it naming herdlet,',
+      () {
+        late RenameWorld world;
+        late AgentView grok;
+        late AgentView antigravity;
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'herdlet');
+          grok = await world.grok(
+            session: grokSession,
+            model: 'gpt-6-luna',
+            effort: 'low',
+          );
+          antigravity = await world.antigravity(
+            session: agyConversation,
+            model: 'gemini-4-hydrogen',
+            effort: 'low',
+          );
+        });
+
+        group('when you rename it to ruddlet,', () {
+          late String renamed;
+          late List<String?> grokRun;
+          late List<String?> antigravityRun;
+          late (String?, String?) named;
+          late String reached;
+
+          setUpAll(() async {
+            renamed = '${world.parent}/ruddlet';
+            await world.renames.rename(world.projectId, 'ruddlet');
+            await until(
+              () =>
+                  world.chats.resumedAgentOf(grok) != null &&
+                  world.chats.resumedAgentOf(antigravity) != null,
+            );
+            grokRun = [
+              world.foldersRunFor(grok.chatId).last,
+              RenameWorld.valueAfter(
+                world.chats.runsOf(grok.chatId).last,
+                '--resume',
+              ),
+            ];
+            antigravityRun = [
+              world.foldersRunFor(antigravity.chatId).last,
+              RenameWorld.valueAfter(
+                world.chats.runsOf(antigravity.chatId).last,
+                '--conversation',
+              ),
+            ];
+            final outside = world.chats.agents.outside!;
+            named = (
+              await outside.folderOf(AgentKind.grok, grokSession),
+              await outside.folderOf(AgentKind.antigravity, agyConversation),
+            );
+            reached = await Directory(named.$1!).resolveSymbolicLinks();
+          });
+
+          test(
+            'then its Grok agent comes back in ruddlet, on session $grokSession.',
+            () {
+              expect(grokRun, [renamed, grokSession]);
+            },
+          );
+
+          test(
+            'then its Antigravity agent comes back in ruddlet, on conversation $agyConversation.',
+            () {
+              expect(antigravityRun, [renamed, agyConversation]);
+            },
+          );
+
+          test(
+            'then Grok\'s record and agy\'s summary still name herdlet, as each program keeps its own.',
+            () {
+              expect(named, (world.folder, world.folder));
+            },
+          );
+
+          test(
+            'then herdlet, where Grok runs its session, reaches ruddlet.',
+            () {
+              expect(reached, renamed);
             },
           );
         });
@@ -2185,6 +2282,122 @@ void main() {
             expect(stored, [world.folder, world.folder]);
           });
         });
+      },
+    );
+
+    group(
+      'Given project notes, Grok\'s session "Count the files" that ran in it outside Ruddr, '
+      'and notes renamed to ledger since, its old path a link to it,',
+      () {
+        const session = 'c0ffee00-0000-4000-8000-00000000038b';
+        late RenameWorld world;
+        late ProjectView ledger;
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'notes');
+          await grokRecord(
+            world.grokHome,
+            session,
+            folders: [world.folder],
+            title: 'Count the files',
+          );
+          ledger = await world.renames.rename(world.projectId, 'ledger');
+        });
+
+        group('when Bring in lists it and you bring it in,', () {
+          late FoundRepository listed;
+          late String? runsIn;
+
+          setUpAll(() async {
+            final agents = world.chats.agents;
+            listed = (await FoundAgents(
+              agents: agents,
+              outside: agents.outside!,
+              projects: world.projects,
+            ).list()).singleWhere((each) => each.projectId == world.projectId);
+            final found = listed.agents.single;
+            final brought = await agents.beginBringIn(
+              LaunchRequest(
+                kind: found.kind,
+                cwd: found.folder,
+                session: found.session,
+              ),
+            );
+            await until(
+              () => agents.agentOf(brought.chatId)?.live ?? false,
+              what: 'its Grok terminal',
+            );
+            runsIn = agents.chat(brought.chatId)?.cwd;
+          });
+
+          test('then it is listed under ledger, in ledger\'s folder.', () {
+            expect(
+              [listed.folder, listed.agents.single.folder],
+              [ledger.folder, ledger.folder],
+            );
+          });
+
+          test('then its chat runs in ledger.', () {
+            expect(runsIn, ledger.folder);
+          });
+        });
+      },
+    );
+
+    group(
+      'Given project notes, renamed to ledger since, '
+      'and Grok\'s session "Count the files" that ran in notes outside Ruddr before, brought in from Bring in under ledger, its agent ended since,',
+      () {
+        const session = 'c0ffee00-0000-4000-8000-00000000038c';
+        late RenameWorld world;
+        late int chatId;
+
+        setUpAll(() async {
+          world = await RenameWorld.start(builder, name: 'notes');
+          await grokRecord(
+            world.grokHome,
+            session,
+            folders: [world.folder],
+            title: 'Count the files',
+          );
+          await world.renames.rename(world.projectId, 'ledger');
+          final agents = world.chats.agents;
+          final found = (await FoundAgents(
+            agents: agents,
+            outside: agents.outside!,
+            projects: world.projects,
+          ).list()).singleWhere((each) => each.projectId == world.projectId);
+          final brought = await agents.beginBringIn(
+            LaunchRequest(
+              kind: AgentKind.grok,
+              cwd: found.agents.single.folder,
+              session: session,
+            ),
+          );
+          chatId = brought.chatId;
+          await until(
+            () => agents.agentOf(chatId)?.live ?? false,
+            what: 'its Grok terminal',
+          );
+          world.chats.terminals.exit(agents.agentOf(chatId)!.id, exitCode: 0);
+          await until(
+            () => agents.agentOf(chatId)?.live != true,
+            what: 'its Grok terminal to end',
+          );
+        });
+
+        test(
+          'when you rename the project to journal, '
+          'then its chat runs in journal, as its project does.',
+          () async {
+            final journal = await world.renames.rename(
+              world.projectId,
+              'journal',
+            );
+
+            expect(world.chats.agents.chat(chatId)?.cwd, journal.folder);
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

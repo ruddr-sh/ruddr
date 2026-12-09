@@ -59,6 +59,18 @@ final class FolderPaths {
     }
   }
 
+  /// [folder] with its links resolved, as the system reaches it; as it is
+  /// when it can't be, as one that's gone. A folder a session recorded
+  /// before its project's rename is the renamed one through the link the
+  /// rename leaves at its old path (S388; moveLinked).
+  static String real(String folder) {
+    try {
+      return Directory(folder).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return folder;
+    }
+  }
+
   /// [folder] without its trailing `/`, which is no part of it, and which
   /// the agents never write in a `cwd`: `/` stays `/`.
   static String plain(String folder) {

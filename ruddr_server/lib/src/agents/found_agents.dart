@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 
 import '../generated/protocol.dart';
+import '../machine/folder_paths.dart';
 
 import '../machine/programs.dart';
 import '../projects/project_service.dart';
@@ -15,18 +16,20 @@ import 'agent_views.dart';
 import 'last_read.dart';
 import 'outside_sessions.dart';
 
-/// Your sessions, found where Claude and Codex keep them, by repository
-/// (S100; docs/features/agents.md, A first start shows your running
-/// agents): every session no chat holds whose folder is still there, in
-/// any folder you worked in, running or not, for the app's Bring in.
+/// Your sessions, found where Claude, Codex, Grok and Antigravity keep
+/// them (S388), by repository (S100; docs/features/agents.md, A first
+/// start shows your running agents): every session no chat holds whose
+/// folder is still there, in any folder you worked in, running or not,
+/// for the app's Bring in.
 ///
 /// A worktree's sessions stand under its repository by git's common
 /// folder, and a clone's under the repository of its remote, both under
 /// the project's folder, else the folder its project would get. Each says
-/// how it stands, idle or busy for Claude, open for Codex, and where it
-/// runs, read from its process: a terminal of herdr's, which hc runs and
-/// the app didn't launch; Codex Desktop, whose daemon holds the thread; an
-/// Orca worktree, as Orca's CLI lists them; else a terminal of yours. One
+/// how it stands, idle or busy for Claude, open for Codex, Grok and
+/// Antigravity, and where it runs, read from its process: a terminal of
+/// herdr's, which hc runs and the app didn't launch; Codex Desktop, whose
+/// daemon holds the thread; an Orca worktree, as Orca's CLI lists them;
+/// else a terminal of yours. One
 /// that doesn't run says Orca too, by the worktree's name, when its folder
 /// is in one of Orca's worktrees (S123): Orca keeps it, running or not.
 ///
@@ -206,11 +209,19 @@ final class FoundAgents {
   _list({required bool places}) async {
     await agents.untilRead();
     final held = await agents.heldSessions();
+    final nowAt = <String, String>{};
     final sessions = [
       for (final session in await outside.all())
         if (!held.contains(session.id) &&
             Directory(session.folder).existsSync())
-          session,
+          (
+            kind: session.kind,
+            id: session.id,
+            path: session.path,
+            folder: nowAt[session.folder] ??= _folderNow(session.folder),
+            title: session.title,
+            lastActivityAt: session.lastActivityAt,
+          ),
     ];
     // Each agent's runs as its records name them, as Claude's, else the
     // processes that hold its sessions, as Codex's (S180).
@@ -355,6 +366,16 @@ final class FoundAgents {
       return second.lastActivityAt.compareTo(first.lastActivityAt);
     });
     return listed;
+  }
+
+  /// [folder], a session's as its agent recorded it, as it is now: the
+  /// folder a project's rename moved it to, through the link the rename
+  /// leaves at its old path ([FolderPaths.real]; S388), else as recorded.
+  /// A session comes in to run there, so the next rename moves its chat
+  /// with its project.
+  String _folderNow(String folder) {
+    final real = FolderPaths.real(folder);
+    return outside.paths.same(real, folder) ? folder : real;
   }
 
   /// What [read] answers of each of [keys], in their order, [_gitAtOnce]

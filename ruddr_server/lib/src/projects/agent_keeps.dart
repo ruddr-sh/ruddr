@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../machine/folder_paths.dart';
 import '../serial.dart';
 import 'folder_moves.dart';
 
@@ -23,8 +24,10 @@ typedef SizeOf = Future<int?> Function(String path);
 /// with its folder (S129; agents.md, Rename), and which the disk's walk
 /// counts as the project's (S144): each agent's, as its program says
 /// (AgentProgram.folderKeepsIn; S180), Claude's and Codex's as Claude
-/// 2.1.328 and Codex 0.169 keep them (ClaudeKeeps, CodexKeeps). Their
-/// trust of a folder Ruddr made for its agents is added there too
+/// 2.1.328 and Codex 0.169 keep them (ClaudeKeeps, CodexKeeps), Grok's and
+/// Antigravity's as grok 2.0.9 and agy 1.5.26 do (GrokKeeps,
+/// AntigravityKeeps; S388), whose sessions a rename leaves where they are.
+/// Their trust of a folder Ruddr made for its agents is added there too
 /// ([trust]; S353).
 final class AgentKeeps {
   AgentKeeps({this.agents = const []});
@@ -152,6 +155,29 @@ abstract base class FolderKeeps {
 
   /// What it keeps on the disk, read for one walk of the disk (S144).
   Future<SessionsOnDisk> onDisk();
+}
+
+/// The folders an agent's sessions ran in, as one walk of the disk
+/// compares them with a project's (S144, S388): as their records name
+/// them, and with their links resolved, each once a walk. A session
+/// recorded at a renamed project's old path, which the rename's link
+/// reaches (moveLinked), so counts as its new folder's, where its agent
+/// still reaches it, as Codex's rollouts, Grok's sessions and
+/// Antigravity's conversations name the path they ran in for good.
+final class RanIn {
+  /// Each path with its links resolved, by the path, for this walk.
+  final _real = <String, String>{};
+
+  /// Whether one of [folders], a project's, is [ran] or holds it, as
+  /// named, or with the links of both resolved.
+  bool heldBy(List<String> folders, String ran) {
+    if (folders.any((folder) => holds(folder, ran))) return true;
+    final real = _realOf(ran);
+    return folders.any((folder) => holds(_realOf(folder), real));
+  }
+
+  /// [path] with its links resolved ([FolderPaths.real]), once a walk.
+  String _realOf(String path) => _real[path] ??= FolderPaths.real(path);
 }
 
 /// What an agent keeps on the disk for a project's folders, as one walk of

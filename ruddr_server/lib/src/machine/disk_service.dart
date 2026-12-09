@@ -9,6 +9,7 @@ import '../git_folder.dart';
 import '../projects/agent_keeps.dart';
 import '../reviews/review_git.dart';
 import 'ecosystems.dart';
+import 'folder_paths.dart';
 
 /// A project as the disk's walk takes it: its id and its folder, the main
 /// checkout's top.
@@ -45,8 +46,10 @@ typedef PartsMeasurer =
 ///   what each agent keeps by a folder's path says (FolderKeeps.onDisk;
 ///   S180): Claude's scratch folder under its temporary folder and its
 ///   transcripts under its `projects/` for each of the project's folders,
-///   and Codex's rollouts whose folder is one of them or inside one. A
-///   rollout's folder is read once, from its first line, and kept by file.
+///   Codex's rollouts whose folder is one of them or inside one, and
+///   Grok's sessions and Antigravity's conversations whose folder, as
+///   their records name it, is (S388). A rollout's folder is read once,
+///   from its first line, and kept by file.
 ///   A part inside another counts as its own only.
 /// - **A worktree's parts** (S163; machine.md, A worktree's parts), the
 ///   main checkout's too: the team's scratch, `.ruddr/scratch/` and
@@ -703,13 +706,7 @@ final class DiskService {
 
   /// [folder] with its links resolved, as git names a worktree; as it is
   /// when it can't be resolved.
-  static String _real(String folder) {
-    try {
-      return Directory(folder).resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return folder;
-    }
-  }
+  static String _real(String folder) => FolderPaths.real(folder);
 
   /// [folder] without a trailing separator, `/` itself aside.
   static String _bare(String folder) =>

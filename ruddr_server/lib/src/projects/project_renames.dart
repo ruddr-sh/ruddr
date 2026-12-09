@@ -33,7 +33,10 @@ import 'project_service.dart';
 /// 4. What each agent keeps by the folder's path moves or is carried
 ///    ([AgentKeeps]): Claude's folders for its sessions, memories and
 ///    scratchpads, each old one a link to the new, and Claude's and
-///    Codex's trust of the folders inside it.
+///    Codex's trust of the folders inside it. Grok's and Antigravity's
+///    sessions stay as they are (S388): Grok runs each in the folder it
+///    was started in, which the old path's link reaches, and Antigravity
+///    in the folder it's resumed in.
 /// 5. The project points at its new folder: its folder, its git
 ///    directory and its name, each chat's folder inside it, and the
 ///    team's settings' land, which they name by the project's name. Its

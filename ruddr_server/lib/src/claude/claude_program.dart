@@ -198,7 +198,7 @@ final class ClaudeProgram extends AgentProgram {
   bool get recordsRuns => true;
 
   @override
-  bool get labelsItsSession => true;
+  bool get labelSaysLoaded => true;
 
   @override
   FolderKeeps folderKeepsIn(

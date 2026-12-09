@@ -208,7 +208,7 @@ final class CodexProgram extends AgentProgram {
   bool get recordsRuns => false;
 
   @override
-  bool get labelsItsSession => false;
+  bool get labelSaysLoaded => false;
 
   @override
   FolderKeeps folderKeepsIn(

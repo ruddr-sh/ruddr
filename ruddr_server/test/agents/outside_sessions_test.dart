@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/projects/folder_moves.dart';
 import 'package:test/test.dart';
 
 import 'support/outside_homes.dart';
@@ -606,4 +607,45 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given Codex\'s rollout of thread $a and Grok\'s session $b, titled "Count the files", each recorded in the folder sled, '
+    'and sled renamed to ledger since, its old path a link to it, as a project\'s rename leaves it (S388),',
+    () {
+      late OutsideSessions sessions;
+      late String ledger;
+
+      setUpAll(() async {
+        final homes = await OutsideHomes.create();
+        final sled = await homes.folder('sled');
+        ledger = '${Directory(sled).parent.path}/ledger';
+        await homes.codexRollout(a, cwd: sled);
+        await homes.grokSession(b, cwd: sled, title: 'Count the files');
+        await moveLinked(sled, ledger, Undos());
+        sessions = OutsideSessions(
+          homes: {AgentKind.codex: homes.codex, AgentKind.grok: homes.grok},
+        );
+      });
+
+      test(
+        'when Codex\'s thread is looked for in ledger, '
+        'then its rollout is found.',
+        () async {
+          final found = await sessions.find(AgentKind.codex, ledger, a);
+
+          expect(found?.path, endsWith('-$a.jsonl'));
+        },
+      );
+
+      test(
+        'when Grok\'s session is looked for in ledger, '
+        'then it is found, by its title.',
+        () async {
+          final found = await sessions.find(AgentKind.grok, ledger, b);
+
+          expect([found?.id, found?.title], [b, 'Count the files']);
+        },
+      );
+    },
+  );
 }

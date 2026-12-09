@@ -19,33 +19,17 @@ final class CodexSessions extends SessionStore {
   String get _locks => '$home/thread-writer-locks';
 
   /// The processes that hold Codex's thread [thread], lowest first: the
-  /// ones with its writer lock open, as the system's reader reads them
-  /// (SystemReader.holding; SPEC §8.5). The lock itself is never opened,
-  /// let alone taken: its holder may be writing the thread. None when there
-  /// is no lock file, as Codex removes it once it lets the thread go
+  /// ones with its writer lock open ([holdersByLock]). None when there is
+  /// no lock file, as Codex removes it once it lets the thread go
   /// (docs/probes/s70-probe.txt).
   @override
-  List<int> holders(String thread) {
-    if (!OutsideSessions.sessionIdPattern.hasMatch(thread)) return const [];
-    if (FileSystemEntity.typeSync(lockOf(thread)) ==
-        FileSystemEntityType.notFound) {
-      return const [];
-    }
-    return processes.holding(_locks)['$thread.lock'] ?? const [];
-  }
+  List<int> holders(String thread) => holdersByLock(_locks, thread);
 
   /// The processes that hold each Codex thread, as [holders] reads them,
   /// all in one read of the processes (S100): the threads none holds left
   /// out.
   @override
-  Map<String, List<int>> held() => {
-    for (final MapEntry(key: file, value: pids)
-        in processes.holding(_locks).entries)
-      if (file.endsWith('.lock'))
-        if (file.substring(0, file.length - '.lock'.length) case final thread
-            when OutsideSessions.sessionIdPattern.hasMatch(thread))
-          thread: pids,
-  };
+  Map<String, List<int>> held() => heldByLocks(_locks);
 
   @override
   Future<List<StoredTranscript>> transcriptsOf(String folder) =>

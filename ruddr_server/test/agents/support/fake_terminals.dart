@@ -27,10 +27,13 @@ final class FakeTerminals {
   /// The homes the agents it runs keep their sessions in, as the server
   /// reads them. With them, an agent resuming a session loads it as the
   /// real ones show it (SPEC §8.5, In only once loaded): Claude's
-  /// SessionStart hook labels its terminal with the session, and Codex runs
-  /// as this process, which holds the thread's writer lock open until its
-  /// terminal ends. Without them, a resume loads nothing. Set once known,
-  /// as a started server's scratch home is.
+  /// SessionStart hook labels its terminal with the session, and
+  /// Antigravity's status line with its conversation; Codex and Grok run
+  /// as this process, which holds the thread's writer lock or the
+  /// session's lease open until its terminal ends (S388's probe), where
+  /// their homes are given.
+  /// Without them, a resume loads nothing. Set once known, as a started
+  /// server's scratch home is.
   OutsideSessions? outside;
 
   /// When hc made each terminal it runs from now on, as hc tells it: its
@@ -52,7 +55,7 @@ final class FakeTerminals {
   /// beside a watching one's.
   static const sizingChannel = 8;
 
-  /// The writer locks the Codex agents hold, by terminal.
+  /// The locks the Codex and Grok agents hold, by terminal.
   final _locks = <String, ({String path, RandomAccessFile file})>{};
   var _next = 1;
 
@@ -221,37 +224,72 @@ final class FakeTerminals {
   }
 
   /// The session [argv] resumes, with its agent's kind, or null.
-  static ({String agent, String session})? _resumeIn(List<Object?> argv) {
+  static ({AgentKind agent, String session})? _resumeIn(List<Object?> argv) {
     final args = argv.whereType<String>().toList();
-    final claude = args.indexOf('--resume');
-    if (claude >= 0 && claude + 1 < args.length) {
-      return (agent: 'claude', session: args[claude + 1]);
-    }
-    final codex = args.indexOf('resume');
-    if (args.contains('codex') && codex >= 0 && codex + 1 < args.length) {
-      return (agent: 'codex', session: args[codex + 1]);
-    }
-    return null;
+    String? after(String word) => switch (args.indexOf(word)) {
+      final at when at >= 0 && at + 1 < args.length => args[at + 1],
+      _ => null,
+    };
+    final (agent, session) = args.contains('grok')
+        ? (AgentKind.grok, after('--resume'))
+        : args.contains('agy')
+        ? (AgentKind.antigravity, after('--conversation'))
+        : args.contains('codex')
+        ? (AgentKind.codex, after('resume'))
+        : (AgentKind.claude, after('--resume'));
+    return session == null ? null : (agent: agent, session: session);
+  }
+
+  /// The lock [resumed]'s agent holds open while it has its session open,
+  /// under its home in [outside], as each keeps it, by which the server
+  /// tells it loaded it: Codex's writer lock and Grok's lease; null for
+  /// Claude and Antigravity, which label their terminals instead, and for
+  /// an agent whose home isn't given.
+  static String? _lockOf(
+    ({AgentKind agent, String session}) resumed,
+    OutsideSessions outside,
+  ) {
+    final (:agent, :session) = resumed;
+    final home = outside.homes[agent];
+    return switch (agent) {
+      _ when home == null => null,
+      AgentKind.codex => '$home/thread-writer-locks/$session.lock',
+      AgentKind.grok => '$home/agent-host/session-leases/$session.lock',
+      _ => null,
+    };
   }
 
   /// [terminal]'s agent loads [resumed], run in [cwd], from [outside]'s
   /// homes, as [outside] tells.
   void _load(
     String terminal,
-    ({String agent, String session}) resumed,
+    ({AgentKind agent, String session}) resumed,
     String cwd,
     OutsideSessions outside,
   ) {
     final session = resumed.session;
-    if (resumed.agent == 'codex') {
-      final path =
-          '${outside.homes[AgentKind.codex]}/thread-writer-locks/$session.lock';
+    if (_lockOf(resumed, outside) case final path?) {
       final file = (File(path)..createSync(recursive: true)).openSync(
         mode: FileMode.append,
       );
       _locks[terminal] = (path: path, file: file);
       return;
     }
+    if (resumed.agent == AgentKind.antigravity) {
+      // As its status line labels it (hooks/antigravity/statusline.sh).
+      label(terminal, {
+        'ruddr.s.$session': jsonEncode({
+          'session_id': session,
+          'transcript_path':
+              '${outside.homes[AgentKind.antigravity]}/brain/$session/'
+              '.system_generated/logs/transcript_full.jsonl',
+          'source': 'resume',
+        }),
+        'ruddr.started': session,
+      });
+      return;
+    }
+    if (resumed.agent != AgentKind.claude) return;
     // As the SessionStart hook labels it (hooks/on-session-start.sh).
     final transcript =
         '${outside.homes[AgentKind.claude]}/projects/'
@@ -265,8 +303,8 @@ final class FakeTerminals {
     });
   }
 
-  /// [terminal]'s Codex lets its thread go, as its process ends: its lock
-  /// closed and removed.
+  /// [terminal]'s Codex or Grok lets its session go, as its process ends:
+  /// its lock closed and removed.
   void _letGo(String terminal) {
     final lock = _locks.remove(terminal);
     if (lock == null) return;
@@ -292,7 +330,9 @@ final class FakeTerminals {
           'argv': params['argv'],
           'cwd': params['cwd'],
           'created_ms': (createdAt ?? _now()).millisecondsSinceEpoch,
-          'pid': ?(nextPid ?? (loads && resumed.agent == 'codex' ? pid : null)),
+          'pid':
+              ?(nextPid ??
+              (loads && _lockOf(resumed, outside!) != null ? pid : null)),
         };
         nextPid = null;
         records[address] = record;

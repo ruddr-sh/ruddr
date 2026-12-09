@@ -5,12 +5,20 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_server/src/codex/codex_keeps.dart';
 import 'package:ruddr_server/src/claude/claude_keeps.dart';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
-import 'package:ruddr_server/src/generated/protocol.dart' show ProjectDisk;
+import 'package:ruddr_server/src/antigravity/antigravity_keeps.dart';
+import 'package:ruddr_server/src/antigravity/antigravity_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart'
+    show AgentKind, ProjectDisk;
+import 'package:ruddr_server/src/grok/grok_keeps.dart';
+import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/machine/disk_service.dart';
 import 'package:ruddr_server/src/projects/agent_keeps.dart';
+import 'package:ruddr_server/src/projects/folder_moves.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:test/test.dart';
 
+import '../antigravity/support/antigravity_summaries.dart';
+import '../grok/support/grok_records.dart';
 import '../reviews/support/review_repos.dart' show gitIn;
 import '../team/support/team_support.dart' show gitInit;
 import 'support/disk_folders.dart';
@@ -478,6 +486,156 @@ void main() {
           },
         );
       });
+    },
+  );
+
+  test(
+    'Given the project sled, a folder in no repository, Grok\'s session that ran in its folder app holding 1 MiB, and one that ran elsewhere holding 2 MiB, '
+    'and Antigravity\'s conversation that ran in sled, with 512 KiB of steps and a 256 KiB store, and one that ran elsewhere with 128 KiB of steps, '
+    'when the disk is measured, '
+    'then its agents\' sessions are Grok\'s 1 MiB and Antigravity\'s 768 KiB.',
+    () async {
+      final root = await scratchFolder('disk-grok-antigravity');
+      final sled = '$root/sled';
+      await Directory(sled).create();
+      final grokHome = '$root/grok';
+      const inside = 'c0ffee00-0000-4000-8000-000000000388';
+      const outside = 'c0ffee00-0000-4000-8000-000000000389';
+      await grokRecord(grokHome, inside, folders: ['$sled/app']);
+      fileOf('${grokSessionFolder(grokHome, inside)}/session.sqlite', mib);
+      await grokRecord(grokHome, outside, folders: ['$root/elsewhere']);
+      fileOf('${grokSessionFolder(grokHome, outside)}/session.sqlite', 2 * mib);
+      final agyHome = '$root/antigravity';
+      const ran = 'c0ffee00-0000-4000-8000-00000000038a';
+      const away = 'c0ffee00-0000-4000-8000-00000000038b';
+      await antigravitySummary(agyHome, ran, folders: [sled]);
+      fileOf(antigravityTranscriptOf(agyHome, ran), 512 * kib);
+      fileOf('$agyHome/conversations/$ran.db', 256 * kib);
+      await antigravitySummary(agyHome, away, folders: ['$root/elsewhere']);
+      fileOf(antigravityTranscriptOf(agyHome, away), 128 * kib);
+      final service = DiskService(
+        projects: () async => [(id: 1, folder: sled)],
+        dataFolder: '$root/ruddr-data',
+        machine: machineWith,
+        inVm: false,
+        keeps: [
+          GrokKeeps(home: grokHome),
+          AntigravityKeeps(home: agyHome),
+        ],
+        sizeOf: apparentSize,
+        diskUsed: () async => 100 * gib,
+      );
+      addTearDown(service.close);
+
+      await service.measure();
+
+      expect(
+        [
+          for (final sessions
+              in service.reading!.projects.single.agentSessions!)
+            [sessions.agent, sessions.bytes],
+        ],
+        [
+          [AgentKind.grok, about(mib)],
+          [AgentKind.antigravity, about(768 * kib)],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given the project sled, a folder in no repository, and Grok\'s session that ran in it holding 1 MiB, which Grok archived since (S388), '
+    'when the disk is measured, '
+    'then its Grok sessions are 1 MiB, as the session\'s folder stays on the disk.',
+    () async {
+      final root = await scratchFolder('disk-grok-archived');
+      final sled = '$root/sled';
+      await Directory(sled).create();
+      final grokHome = '$root/grok';
+      const shelved = 'c0ffee00-0000-4000-8000-00000000038d';
+      await grokRecord(grokHome, shelved, folders: [sled], archived: true);
+      fileOf('${grokSessionFolder(grokHome, shelved)}/session.sqlite', mib);
+      final service = DiskService(
+        projects: () async => [(id: 1, folder: sled)],
+        dataFolder: '$root/ruddr-data',
+        machine: machineWith,
+        inVm: false,
+        keeps: [GrokKeeps(home: grokHome)],
+        sizeOf: apparentSize,
+        diskUsed: () async => 100 * gib,
+      );
+      addTearDown(service.close);
+
+      await service.measure();
+
+      expect(
+        [
+          for (final sessions
+              in service.reading!.projects.single.agentSessions!)
+            [sessions.agent, sessions.bytes],
+        ],
+        [
+          [AgentKind.grok, about(mib)],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given the project ledger, a folder in no repository, renamed from sled, whose old path links to it, as a rename leaves it (S388), '
+    'and Codex\'s rollout of 512 KiB, Grok\'s session holding 1 MiB and Antigravity\'s conversation with 768 KiB of steps, each run in sled before and naming it still, '
+    'when the disk is measured, '
+    'then ledger\'s agents\' sessions are Codex\'s 512 KiB, Grok\'s 1 MiB and Antigravity\'s 768 KiB.',
+    () async {
+      final root = await scratchFolder('disk-renamed');
+      final sled = '$root/sled';
+      final ledger = '$root/ledger';
+      await Directory(sled).create();
+      final codexHome = '$root/codex';
+      rolloutAt(
+        codexHome,
+        id: '019a0000-0000-7000-8000-000000000388',
+        folder: sled,
+        bytes: 512 * kib,
+      );
+      final grokHome = '$root/grok';
+      const grok = 'c0ffee00-0000-4000-8000-00000000038e';
+      await grokRecord(grokHome, grok, folders: [sled]);
+      fileOf('${grokSessionFolder(grokHome, grok)}/session.sqlite', mib);
+      final agyHome = '$root/antigravity';
+      const agy = 'c0ffee00-0000-4000-8000-00000000038f';
+      await antigravitySummary(agyHome, agy, folders: [sled]);
+      fileOf(antigravityTranscriptOf(agyHome, agy), 768 * kib);
+      await moveLinked(sled, ledger, Undos());
+      final service = DiskService(
+        projects: () async => [(id: 1, folder: ledger)],
+        dataFolder: '$root/ruddr-data',
+        machine: machineWith,
+        inVm: false,
+        keeps: [
+          CodexKeeps(home: codexHome),
+          GrokKeeps(home: grokHome),
+          AntigravityKeeps(home: agyHome),
+        ],
+        sizeOf: apparentSize,
+        diskUsed: () async => 100 * gib,
+      );
+      addTearDown(service.close);
+
+      await service.measure();
+
+      expect(
+        [
+          for (final sessions
+              in service.reading!.projects.single.agentSessions!)
+            [sessions.agent, sessions.bytes],
+        ],
+        [
+          [AgentKind.codex, about(512 * kib)],
+          [AgentKind.grok, about(mib)],
+          [AgentKind.antigravity, about(768 * kib)],
+        ],
+      );
     },
   );
 

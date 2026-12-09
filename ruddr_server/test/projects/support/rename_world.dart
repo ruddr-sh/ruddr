@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/antigravity/antigravity_keeps.dart';
+import 'package:ruddr_server/src/antigravity/antigravity_sessions.dart';
 import 'package:ruddr_server/src/codex/codex_keeps.dart';
 import 'package:ruddr_server/src/claude/claude_keeps.dart';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_keeps.dart';
 import 'package:ruddr_server/src/projects/agent_keeps.dart';
 import 'package:ruddr_server/src/projects/folder_work.dart';
 import 'package:ruddr_server/src/projects/project_renames.dart';
@@ -15,6 +18,7 @@ import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
+import '../../antigravity/support/antigravity_summaries.dart';
 import '../../chats/support/chat_world.dart' show scratchGit;
 import '../../chats/support/compaction_world.dart'
     show
@@ -25,6 +29,9 @@ import '../../chats/support/compaction_world.dart'
         codexReply,
         codexTurnEnd;
 import '../../chats/support/pause_world.dart';
+import '../../chats/support/relaunch_fixtures.dart' show antigravityStep;
+import '../../grok/support/grok_lines.dart';
+import '../../grok/support/grok_records.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show tokenOf;
@@ -33,8 +40,9 @@ import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
 /// A project to rename, as `run` wires a rename (S129; agents.md,
 /// Rename): its folder a git repository with one commit, in a scratch
 /// parent of its own on one file system with the rest; Claude's home, its
-/// config and its temporary folder, and Codex's home, in scratch folders
-/// there, none of yours; a pause world whose chats join their folders'
+/// config and its temporary folder, Codex's, Grok's and Antigravity's
+/// homes, in scratch folders there, none of yours; a pause world whose
+/// chats join their folders'
 /// projects, its fake core loading a resumed session from those homes; and
 /// the renames, which count the server's work in a folder ([work]) of
 /// their own. [events] holds what the projects' stream told from its
@@ -53,6 +61,8 @@ final class RenameWorld {
     this.claudeConfig,
     this.claudeTemp,
     this.codexHome,
+    this.grokHome,
+    this.antigravityHome,
     this.teamSettings,
     this.events,
     this.threads,
@@ -83,8 +93,16 @@ final class RenameWorld {
     final claudeConfig = '$root/claude.json';
     final claudeTemp = '$root/tmp/claude-1000';
     final codexHome = '$root/codex';
+    final grokHome = '$root/grok';
+    final antigravityHome = '$root/antigravity';
     final teamSettings = '$root/team.yaml';
-    for (final made in [claudeHome, claudeTemp, codexHome]) {
+    for (final made in [
+      claudeHome,
+      claudeTemp,
+      codexHome,
+      grokHome,
+      antigravityHome,
+    ]) {
       await Directory(made).create(recursive: true);
     }
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
@@ -96,7 +114,12 @@ final class RenameWorld {
     await projects.start();
     final made = await projects.make(folder, name: name);
     final outside = OutsideSessions(
-      homes: {AgentKind.claude: claudeHome, AgentKind.codex: codexHome},
+      homes: {
+        AgentKind.claude: claudeHome,
+        AgentKind.codex: codexHome,
+        AgentKind.grok: grokHome,
+        AgentKind.antigravity: antigravityHome,
+      },
     );
     final chats = await PauseWorld.start(
       builder,
@@ -132,6 +155,8 @@ final class RenameWorld {
             log: chats.logLines.add,
           ),
           CodexKeeps(home: codexHome, log: chats.logLines.add),
+          GrokKeeps(home: grokHome, log: chats.logLines.add),
+          AntigravityKeeps(home: antigravityHome, log: chats.logLines.add),
         ],
       ),
       work: work,
@@ -161,6 +186,8 @@ final class RenameWorld {
       claudeConfig,
       claudeTemp,
       codexHome,
+      grokHome,
+      antigravityHome,
       teamSettings,
       events,
       threads,
@@ -187,6 +214,11 @@ final class RenameWorld {
 
   /// Codex's home.
   final String codexHome;
+
+  /// Grok's home, `~/.grok`'s, and Antigravity's,
+  /// `~/.gemini/antigravity-cli`'s.
+  final String grokHome;
+  final String antigravityHome;
 
   /// The team's settings, `team.yaml`, which no world writes: a test
   /// that needs them does.
@@ -277,6 +309,65 @@ final class RenameWorld {
         codexPrompt('prompt-$session', 'Ready?', at),
         codexReply('reply-$session', 'Ready.', at),
         codexTurnEnd(at),
+      ],
+    );
+  }
+
+  /// Launches Grok in the project's folder on [model] at [effort],
+  /// reporting session [session], Grok's record of it naming that folder,
+  /// as Grok writes it (S388), its transcript, the server's own, with one
+  /// turn that ended, hc saying it's idle once its row read that turn's
+  /// end. Returns its agent.
+  Future<AgentView> grok({
+    required String session,
+    required String model,
+    required String effort,
+  }) async {
+    final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+    await grokRecord(grokHome, session, folders: [folder]);
+    return _launch(
+      AgentKind.grok,
+      cwd: folder,
+      model: model,
+      effort: effort,
+      session: session,
+      path: '$grokHome/transcripts/$session.jsonl',
+      lines: [
+        grokUser(session, 0, 'Ready?', at),
+        grokReply(session, 1, 'Ready.', at),
+        grokTurn(session, 1, at, model: model),
+      ],
+    );
+  }
+
+  /// Launches Antigravity in the project's folder on [model] at [effort],
+  /// reporting conversation [session], its summary naming that folder, as
+  /// agy writes it (S388), its steps in its brain with one turn that
+  /// ended, hc saying it's idle once its row read that turn's end. Returns
+  /// its agent.
+  Future<AgentView> antigravity({
+    required String session,
+    required String model,
+    required String effort,
+  }) async {
+    final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+    await antigravitySummary(antigravityHome, session, folders: [folder]);
+    return _launch(
+      AgentKind.antigravity,
+      cwd: folder,
+      model: model,
+      effort: effort,
+      session: session,
+      path: antigravityTranscriptOf(antigravityHome, session),
+      lines: [
+        antigravityStep(0, 'USER_INPUT', at, content: 'Ready?'),
+        antigravityStep(
+          1,
+          'PLANNER_RESPONSE',
+          at,
+          content: 'Ready.',
+          model: '$model-$effort',
+        ),
       ],
     );
   }

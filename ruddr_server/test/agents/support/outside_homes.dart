@@ -4,13 +4,17 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/antigravity/antigravity_sessions.dart';
 import 'package:test/test.dart';
 
+import '../../antigravity/support/antigravity_summaries.dart';
+import '../../chats/support/relaunch_fixtures.dart' show antigravityStep;
+import '../../grok/support/grok_records.dart';
 import '../../hc/support/waits.dart';
 
-/// Scratch homes for Claude and Codex, with sessions and records the test
-/// writes (AGENTS.md, Transcripts): never the owner's. Removed after the
-/// test or group that made them.
+/// Scratch homes for Claude, Codex, Grok and Antigravity, with sessions
+/// and records the test writes (AGENTS.md, Transcripts): never the
+/// owner's. Removed after the test or group that made them.
 final class OutsideHomes {
   OutsideHomes._(this.root);
 
@@ -20,6 +24,8 @@ final class OutsideHomes {
     final homes = OutsideHomes._(root.path);
     await Directory(homes.claude).create();
     await Directory(homes.codex).create();
+    await Directory(homes.grok).create();
+    await Directory(homes.antigravity).create();
     return homes;
   }
 
@@ -27,6 +33,8 @@ final class OutsideHomes {
 
   String get claude => '$root/claude';
   String get codex => '$root/codex';
+  String get grok => '$root/grok';
+  String get antigravity => '$root/antigravity';
 
   /// The sessions these homes hold, as the server reads them.
   OutsideSessions get sessions => OutsideSessions(
@@ -199,6 +207,54 @@ final class OutsideHomes {
   Future<void> codexIndex(List<String> lines) => File(
     '$codex/session_index.jsonl',
   ).writeAsString(lines.map((line) => '$line\n').join(), mode: FileMode.append);
+
+  /// Writes Grok's session [id], as run in [cwd]: its record, as Grok
+  /// writes it (grokRecord), titled [title] once Grok titled it,
+  /// [archived] when its dashboard archived it, last written at [at].
+  /// Returns the record's path.
+  Future<String> grokSession(
+    String id, {
+    required String cwd,
+    String? title,
+    bool archived = false,
+    DateTime? at,
+  }) => grokRecord(
+    grok,
+    id,
+    folders: [cwd],
+    title: title,
+    archived: archived,
+    at: at,
+  );
+
+  /// Writes Antigravity's conversation [id], as run in [cwd]: its steps in
+  /// its brain, your [firstMessage] as agy wraps a request, and its
+  /// summary naming [cwd] (antigravitySummary), last written at [at].
+  /// Returns its steps' path.
+  Future<String> antigravityConversation(
+    String id, {
+    required String cwd,
+    String firstMessage = 'Look around',
+    DateTime? at,
+  }) async {
+    final when = at ?? DateTime.utc(2026, 12, 8, 8);
+    final steps = File(antigravityTranscriptOf(antigravity, id));
+    await steps.parent.create(recursive: true);
+    await steps.writeAsString(
+      '${antigravityStep(0, 'USER_INPUT', when, content: firstMessage)}\n',
+    );
+    if (at != null) await steps.setLastModified(at);
+    await antigravitySummary(antigravity, id, folders: [cwd]);
+    return steps.path;
+  }
+
+  /// Writes the title [title] Antigravity gives conversation [id], as agy
+  /// writes it in its `annotations/<id>.pbtxt`.
+  Future<void> antigravityTitle(String id, String title) async {
+    final file = File('$antigravity/annotations/$id.pbtxt');
+    await file.parent.create(recursive: true);
+    await file.writeAsString('title:${jsonEncode(title)}');
+  }
 
   /// Writes Claude's record of a running session, `sessions/<pid>.json`.
   Future<void> record(

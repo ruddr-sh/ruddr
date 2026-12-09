@@ -19,6 +19,7 @@ import '../transcripts/session_titles.dart';
 import '../transcripts/turn_failures.dart';
 import 'antigravity_adapter.dart';
 import 'antigravity_dialog.dart';
+import 'antigravity_keeps.dart';
 import 'antigravity_reads.dart';
 import 'antigravity_sessions.dart';
 import 'antigravity_settings.dart';
@@ -211,18 +212,21 @@ final class AntigravityProgram extends AgentProgram {
   @override
   bool get recordsRuns => false;
 
-  /// Its status line labels its terminal with its conversation
-  /// (`ruddr.s.<id>`), as Claude's SessionStart hook labels Claude's.
+  /// Its status line labels its terminal with the conversation agy names
+  /// in its input (`ruddr.s.<id>`), once agy runs it, as Claude's
+  /// SessionStart hook labels Claude's.
   @override
-  bool get labelsItsSession => true;
+  bool get labelSaysLoaded => true;
 
+  /// Its sessions, counted on the disk as their folders' (AntigravityKeeps; S388),
+  /// nothing of its moved or rewritten by a rename.
   @override
-  FolderKeeps? folderKeepsIn(
+  FolderKeeps folderKeepsIn(
     Map<String, String> environment,
     String? home, {
     int? userId,
     void Function(String message)? log,
-  }) => null;
+  }) => AntigravityKeeps(home: homeIn(environment, home), log: log);
 
   /// A turn that failed ends at hc's error, its tries in it its
   /// transcript's (S359; [antigravityStopAt]).

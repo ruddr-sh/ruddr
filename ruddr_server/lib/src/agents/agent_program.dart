@@ -315,11 +315,14 @@ abstract base class AgentProgram {
   /// runs, as Codex's writer locks do (SessionStore.holders).
   bool get recordsRuns;
 
-  /// Whether its SessionStart hook labels its terminal with the session
-  /// it loaded, `ruddr.s.<id>` (§8.5), as Claude's does; else a process of
-  /// its terminal holding the session says it loaded it, as Codex's writer
-  /// lock does.
-  bool get labelsItsSession;
+  /// Whether its terminal's label of a session, `ruddr.s.<id>`, says it
+  /// loaded that session (§8.5, In only once loaded), as Claude's
+  /// SessionStart hook and Antigravity's status line label it with the
+  /// session their agent names; else a process of its terminal holding
+  /// the session says it, as Codex's writer lock and Grok's lease do
+  /// (S388): Grok's label comes from its command line, before Grok holds
+  /// the session, or when it stops at its sign-in and never does.
+  bool get labelSaysLoaded;
 
   /// What it keeps by a folder's path, which a project's rename moves
   /// with its folder (S129) and the disk's walk counts as the project's

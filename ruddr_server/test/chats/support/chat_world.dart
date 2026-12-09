@@ -137,7 +137,8 @@ final class ChatWorld {
   /// wait unless given. With [keepsScans], each transcript's scan is kept
   /// in the database as it moves, and a start reads on from what was kept
   /// (S354), as `run` has it, its whole reads and why logged to [log];
-  /// [close] keeps what moved, as the server's stop does. An agent that
+  /// [close] keeps what moved, as the server's stop does. A session brought
+  /// in has [loadWait] for its agent to load it. An agent that
   /// reads its rules in a folder of its chat's own (S337) has it in
   /// [rulesFolders], else in a scratch folder of the world's; the skills
   /// its agents are taught are [taughtSkills], set before its agents load,
@@ -154,6 +155,7 @@ final class ChatWorld {
     String hooksDirectory = '/srv/ruddr/hooks',
     Roles? roles,
     Duration runTimeout = const Duration(seconds: 60),
+    Duration loadWait = const Duration(seconds: 60),
     ProjectService? projects,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
     Duration attentionAfter = const Duration(seconds: 20),
@@ -219,6 +221,7 @@ final class ChatWorld {
       now: now,
       roles: roles,
       runTimeout: runTimeout,
+      loadWait: loadWait,
       projectOf: projects?.projectFor,
       projectHeld: projects?.projectHolding,
       projectFolder: projects?.folderOf,

@@ -195,7 +195,7 @@ final class CodexKeeps extends FolderKeeps {
   @override
   Future<SessionsOnDisk> onDisk() async {
     final home = this.home;
-    if (home == null) return const _CodexOnDisk(null);
+    if (home == null) return _CodexOnDisk(null);
     final rollouts = <({File file, String? folder})>[];
     await for (final file in CodexSessions.rolloutsIn(home)) {
       final path = file.path;
@@ -219,12 +219,15 @@ final class CodexKeeps extends FolderKeeps {
 /// Codex's rollouts as one walk of the disk read them (S144); none for no
 /// home.
 final class _CodexOnDisk implements SessionsOnDisk {
-  const _CodexOnDisk(this.rollouts);
+  _CodexOnDisk(this.rollouts);
 
   final List<({File file, String? folder})>? rollouts;
 
+  final _ranIn = RanIn();
+
   /// Its rollouts whose folder, as their first line names it, is one of
-  /// [folders] or inside one.
+  /// [folders] or inside one, through a rename's link too ([RanIn];
+  /// S388).
   @override
   Future<int?> bytesFor(List<String> folders, SizeOf sizeOf) async {
     final rollouts = this.rollouts;
@@ -232,10 +235,7 @@ final class _CodexOnDisk implements SessionsOnDisk {
     var codex = 0;
     for (final rollout in rollouts) {
       final ran = rollout.folder;
-      if (ran == null ||
-          !folders.any((f) => ran == f || ran.startsWith('$f/'))) {
-        continue;
-      }
+      if (ran == null || !_ranIn.heldBy(folders, ran)) continue;
       try {
         codex += await rollout.file.length();
       } on FileSystemException {

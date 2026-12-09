@@ -4162,8 +4162,10 @@ final class AgentService {
   /// chat that holds it, its agent there already or its stuck launch gone
   /// again. Refused: any other session a chat holds (`invalid`), one whose
   /// transcript isn't in the folder (`notFound`), a Codex session another
-  /// process holds, as Codex Desktop's daemon holds the ones it opened
-  /// (`running`), and a Claude session that runs, or may (`running`),
+  /// process holds, as Codex Desktop's daemon holds the ones it opened, or
+  /// a Grok session or Antigravity conversation another of theirs has
+  /// open (`running`; S388), and a Claude session that runs, or may
+  /// (`running`),
   /// unless the request asks to stop it. Then the chat exists at once, says
   /// it waits, and the session's process ends once its record says it's
   /// idle, before the launch. The chat is named after the session's first
@@ -4285,7 +4287,8 @@ final class AgentService {
   /// coming until its agent is in, and its line why when it doesn't come
   /// in. A session that runs elsewhere is never refused for it: a Claude
   /// session stops there once idle, after its turn when busy, and a Codex
-  /// thread open elsewhere comes in once you close it there. With
+  /// thread, a Grok session or an Antigravity conversation open elsewhere
+  /// comes in once you close it there (S388). With
   /// [request]'s coordinatorChatId, it comes in as that chat's member named
   /// [memberName], a child of that chat's agent once it's in; the caller
   /// checks that it may.
@@ -5116,7 +5119,9 @@ final class AgentService {
   /// Waits for [launched]'s agent to load [session] (§8.5, In only once
   /// loaded): Claude once its SessionStart hook labelled its terminal with
   /// the session, Codex once a process of its terminal holds the thread's
-  /// writer lock. Null once it has. Else why not, with the agent's last
+  /// writer lock, Grok once a process of its terminal holds the session's
+  /// lease (S388; AgentProgram.labelSaysLoaded), Antigravity once its
+  /// status line labelled its terminal. Null once it has. Else why not, with the agent's last
   /// words on its screen where it shows any: another process holds the
   /// thread (`running`, as [_heldElsewhere]), as Codex Desktop's daemon may
   /// take it after the check before the launch; its terminal ended or went
@@ -5145,7 +5150,7 @@ final class AgentService {
         final mirrored = gateway.terminals[address];
         seen = seen || mirrored != null;
         final terminal = mirrored ?? launched;
-        if (!(program?.labelsItsSession ?? false)) {
+        if (!(program?.labelSaysLoaded ?? false)) {
           final holders = outside.holdersOf(kind, session);
           final pid = terminal.pid;
           // Without its process's pid, a holder after the check is its own.
@@ -5950,8 +5955,9 @@ final class AgentService {
   }
 
   /// How [session] of [kind] runs outside now (S100): Claude's run, when
-  /// its records say it runs, else null; for Codex, whether another
-  /// process holds the thread. Throws [AgentException] `running` when
+  /// its records say it runs, else null; for Codex, Grok and Antigravity,
+  /// whether another process holds the session (S388). Throws
+  /// [AgentException] `running` when
   /// Claude's records can't tell.
   Future<({SessionRun? run, bool open})> _runsNow(
     AgentKind kind,
@@ -6057,9 +6063,10 @@ final class AgentService {
   }
 
   /// Waits until no process holds [kind]'s session [session], as Codex's
-  /// thread (S100; §8.5), read as its store reads it
-  /// ([SessionStore.holders]), never by taking its lock: once you close it
-  /// where it's open, as in Codex Desktop.
+  /// thread, Grok's session or Antigravity's conversation (S100, S388;
+  /// §8.5), read as its store reads it ([SessionStore.holders]), never by
+  /// taking its lock: once you close it where it's open, as in Codex
+  /// Desktop.
   Future<void> _untilClosed(int chatId, AgentKind kind, String session) async {
     final outside = this.outside!;
     if (outside.holdersOf(kind, session).isEmpty) return;
