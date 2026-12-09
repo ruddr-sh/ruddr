@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.241.2
+<!-- at fc58f965 -->
+
+- fix: Stops an Antigravity launch whose rules can't be written, saying why, rather than running its agent without its role and Ruddr's skills, and a retry writes them again. <!-- 20261208072911-S385.md -->
+
 ## 0.241.1
 <!-- at 0a34f5d0 -->
 
