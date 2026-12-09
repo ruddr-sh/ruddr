@@ -2781,6 +2781,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
+          name: 'latestWords',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:ChatItem?',
+        ),
+        _isp.ColumnDefinition(
           name: 'latestLineAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,

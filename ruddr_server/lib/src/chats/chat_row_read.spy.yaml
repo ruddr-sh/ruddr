@@ -14,6 +14,11 @@ fields:
   ### Its latest message, yours or its agent's, and when it was written.
   latestMessage: String?
   latestMessageAt: DateTime?
+  ### Its newest words, yours or its agent's, never a failure's (S380):
+  ### what its row's line names unless a newer line of Ruddr's or its
+  ### headline does. Null for none, and for a read kept before it, whose
+  ### start read its transcripts whole again (its migration).
+  latestWords: ChatItem?
   ### When its newest transcript was last written.
   latestLineAt: DateTime?
   ### Its agent's latest title, which its row shows while you gave it no

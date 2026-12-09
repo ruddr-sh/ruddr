@@ -29,6 +29,7 @@ abstract class ChatRowRead
     required this.readFrom,
     this.latestMessage,
     this.latestMessageAt,
+    this.latestWords,
     this.latestLineAt,
     this.title,
     this.contextTokens,
@@ -53,6 +54,7 @@ abstract class ChatRowRead
     required List<_ikqeld68.TranscriptMark> readFrom,
     String? latestMessage,
     DateTime? latestMessageAt,
+    _icynvqfu.ChatItem? latestWords,
     DateTime? latestLineAt,
     String? title,
     int? contextTokens,
@@ -84,6 +86,11 @@ abstract class ChatRowRead
           ? null
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['latestMessageAt'],
+            ),
+      latestWords: jsonSerialization['latestWords'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_icynvqfu.ChatItem>(
+              jsonSerialization['latestWords'],
             ),
       latestLineAt: jsonSerialization['latestLineAt'] == null
           ? null
@@ -150,6 +157,12 @@ abstract class ChatRowRead
 
   DateTime? latestMessageAt;
 
+  /// Its newest words, yours or its agent's, never a failure's (S380):
+  /// what its row's line names unless a newer line of Ruddr's or its
+  /// headline does. Null for none, and for a read kept before it, whose
+  /// start read its transcripts whole again (its migration).
+  _icynvqfu.ChatItem? latestWords;
+
   /// When its newest transcript was last written.
   DateTime? latestLineAt;
 
@@ -210,6 +223,7 @@ abstract class ChatRowRead
     List<_ikqeld68.TranscriptMark>? readFrom,
     String? latestMessage,
     DateTime? latestMessageAt = const _is.$UndefinedDateTime(),
+    _icynvqfu.ChatItem? latestWords = const _UndefinedChatRowRead$latestWords(),
     DateTime? latestLineAt = const _is.$UndefinedDateTime(),
     String? title,
     int? contextTokens,
@@ -237,6 +251,7 @@ abstract class ChatRowRead
       'readFrom': readFrom.toJson(valueToJson: (v) => v.toJson()),
       if (latestMessage != null) 'latestMessage': latestMessage,
       if (latestMessageAt != null) 'latestMessageAt': latestMessageAt?.toJson(),
+      if (latestWords != null) 'latestWords': latestWords?.toJson(),
       if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
       if (title != null) 'title': title,
       if (contextTokens != null) 'contextTokens': contextTokens,
@@ -293,6 +308,11 @@ abstract class ChatRowRead
 
 class _Undefined {}
 
+class _UndefinedChatRowRead$latestWords extends _is.UndefinedSentinel
+    implements _icynvqfu.ChatItem {
+  const _UndefinedChatRowRead$latestWords();
+}
+
 class _ChatRowReadImpl extends ChatRowRead {
   _ChatRowReadImpl({
     int? id,
@@ -300,6 +320,7 @@ class _ChatRowReadImpl extends ChatRowRead {
     required List<_ikqeld68.TranscriptMark> readFrom,
     String? latestMessage,
     DateTime? latestMessageAt,
+    _icynvqfu.ChatItem? latestWords,
     DateTime? latestLineAt,
     String? title,
     int? contextTokens,
@@ -322,6 +343,7 @@ class _ChatRowReadImpl extends ChatRowRead {
          readFrom: readFrom,
          latestMessage: latestMessage,
          latestMessageAt: latestMessageAt,
+         latestWords: latestWords,
          latestLineAt: latestLineAt,
          title: title,
          contextTokens: contextTokens,
@@ -350,6 +372,7 @@ class _ChatRowReadImpl extends ChatRowRead {
     List<_ikqeld68.TranscriptMark>? readFrom,
     Object? latestMessage = _Undefined,
     DateTime? latestMessageAt = const _is.$UndefinedDateTime(),
+    _icynvqfu.ChatItem? latestWords = const _UndefinedChatRowRead$latestWords(),
     DateTime? latestLineAt = const _is.$UndefinedDateTime(),
     Object? title = _Undefined,
     Object? contextTokens = _Undefined,
@@ -378,6 +401,9 @@ class _ChatRowReadImpl extends ChatRowRead {
       latestMessageAt: latestMessageAt is _is.UndefinedSentinel
           ? this.latestMessageAt
           : latestMessageAt,
+      latestWords: latestWords is _is.UndefinedSentinel
+          ? this.latestWords?.copyWith()
+          : latestWords,
       latestLineAt: latestLineAt is _is.UndefinedSentinel
           ? this.latestLineAt
           : latestLineAt,
@@ -438,6 +464,13 @@ class ChatRowReadUpdateTable extends _is.UpdateTable<ChatRowReadTable> {
         table.latestMessageAt,
         value,
       );
+
+  _is.ColumnValue<_icynvqfu.ChatItem, _icynvqfu.ChatItem> latestWords(
+    _icynvqfu.ChatItem? value,
+  ) => _is.ColumnValue(
+    table.latestWords,
+    value,
+  );
 
   _is.ColumnValue<DateTime, DateTime> latestLineAt(DateTime? value) =>
       _is.ColumnValue(
@@ -548,6 +581,10 @@ class ChatRowReadTable extends _is.Table<int?> {
       'latestMessageAt',
       this,
     );
+    latestWords = _is.ColumnSerializable<_icynvqfu.ChatItem>(
+      'latestWords',
+      this,
+    );
     latestLineAt = _is.ColumnDateTime(
       'latestLineAt',
       this,
@@ -627,6 +664,12 @@ class ChatRowReadTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime latestMessageAt;
 
+  /// Its newest words, yours or its agent's, never a failure's (S380):
+  /// what its row's line names unless a newer line of Ruddr's or its
+  /// headline does. Null for none, and for a read kept before it, whose
+  /// start read its transcripts whole again (its migration).
+  late final _is.ColumnSerializable<_icynvqfu.ChatItem> latestWords;
+
   /// When its newest transcript was last written.
   late final _is.ColumnDateTime latestLineAt;
 
@@ -682,6 +725,7 @@ class ChatRowReadTable extends _is.Table<int?> {
     readFrom,
     latestMessage,
     latestMessageAt,
+    latestWords,
     latestLineAt,
     title,
     contextTokens,

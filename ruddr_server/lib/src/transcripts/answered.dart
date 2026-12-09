@@ -10,6 +10,15 @@ import 'entry.dart';
 bool isAgentWords(ChatItem item) =>
     item.kind == ChatItemKind.assistantText && item.failureCause == null;
 
+/// Whether [item] is words a chat's row names as its line (S380;
+/// ChatListRow.line): yours, or its agent's ([isAgentWords]), in the chat
+/// itself, never queued. A failure's line counts in its place: a usage
+/// limit's, for every agent, and a lost connection's run.
+bool isRowWords(ChatItem item) =>
+    (item.kind == ChatItemKind.userText || isAgentWords(item)) &&
+    !item.queued &&
+    item.threadId == null;
+
 /// Whether a turn answered you (S82; ChatListRow.answeredAt), read forward
 /// from its start, the transcript's turn end before it: it holds a message
 /// of yours with the agent's words after it ([isAgentWords]). A message of

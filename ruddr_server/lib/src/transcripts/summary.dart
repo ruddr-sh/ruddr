@@ -21,6 +21,11 @@ final class TranscriptSummary {
   /// The latest message, yours or the agent's.
   ChatItem? latestMessage;
 
+  /// The latest words, yours or the agent's, never a failure's (S380;
+  /// [ChatItem.failureCause]): what the chat's row names as its line,
+  /// unless a newer line of Ruddr's or its headline does.
+  ChatItem? latestWords;
+
   /// When the newest transcript was last written.
   DateTime? latestLineAt;
 
@@ -106,7 +111,7 @@ const summaryScan = 4 * 1024 * 1024;
 const titleHeadScan = 1024 * 1024;
 
 /// Reads [files], newest last, backwards from their end until it has a
-/// title and a message, the context, the newest turn's
+/// title, a message and words no failure's, the context, the newest turn's
 /// end and when the agent last answered you, or has read [maxScan] bytes.
 /// The answer is sought in the turns that ended after [answersReadTo], the
 /// end of the latest turn read before, as the chat's row keeps it (S82).
@@ -150,6 +155,7 @@ Future<TranscriptSummary> summarize(
       restRead &&
       (!titled || summary.title != null) &&
       summary.latestMessage != null &&
+      summary.latestWords != null &&
       summary.contextRead &&
       (summary.contextModel != null || summary.contextWindow != null) &&
       (!windowApart || summary.runsWithRead) &&
@@ -230,6 +236,7 @@ Future<TranscriptSummary> summarize(
                 case ChatItemKind.userText || ChatItemKind.assistantText
                 when !item.queued && file.takes(line.offset, entry)) {
               summary.latestMessage ??= item;
+              if (isRowWords(item)) summary.latestWords ??= item;
             }
           default:
         }

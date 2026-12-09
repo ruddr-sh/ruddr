@@ -96,8 +96,9 @@ void main() {
                   options: [stopAndWait, waitHere, upgradePlan],
                 );
                 await until(
-                  () =>
-                      world.chats.agents.switchLinesOf(agent.chatId).isNotEmpty,
+                  () => world.chats.agents
+                      .switchLinesOf(agent.chatId)
+                      .any((line) => line.id.startsWith('answer:')),
                   what: 'the answer\'s line',
                 );
                 told = world.interruptionOf(agent.chatId);

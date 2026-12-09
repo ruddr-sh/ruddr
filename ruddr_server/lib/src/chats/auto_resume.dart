@@ -12,6 +12,7 @@ import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountException, LoginStatus;
 import '../machine/subscription_room.dart';
+import '../machine/subscriptions.dart' show Subscriptions;
 import 'limit_rules.dart';
 import '../transcripts/adapter.dart'
     show TurnEndKind, TurnEnding, isInterrupt, resumeNote;
@@ -890,6 +891,19 @@ final class AutoResume {
           // windows say, when its failure says nothing.
           final reset = failure.resetsAt ?? resetOf?.call(chat.agentKind);
           final ahead = reset != null && reset.isAfter(at) ? reset : null;
+          // Its limit keeps its own line, as a subscription's does, on its
+          // account as Providers names it (S380; agents.md, Auto resume, In
+          // the chat, once): once, never for the same limit told again.
+          if (!_limitLineOf(chatId, at: at, line: failure.line)) {
+            await agents.limitReached(
+              chatId,
+              at: at,
+              subscription: Subscriptions.main,
+              line: failure.line,
+              window: failure.window,
+              resetsAt: reset,
+            );
+          }
           // The same failure told again keeps the answer its question took
           // (S182).
           final answered = held?.lastAt == at ? held?.answeredAt : null;
@@ -947,6 +961,17 @@ final class AutoResume {
     }
     _watchLogins();
   }
+
+  /// Whether chat [chatId] keeps a usage limit's line met at [at], or
+  /// standing for the transcript's [line] (S380): the limit told again, as
+  /// its tail and its read tell it, or a resumed session's transcript.
+  bool _limitLineOf(int chatId, {required DateTime at, String? line}) => agents
+      .switchLinesOf(chatId)
+      .any(
+        (each) =>
+            each.kind == ChatItemKind.limitReached &&
+            (each.at.isAtSameMomentAs(at) || (line != null && each.id == line)),
+      );
 
   /// The room of [chat]'s agent's subscriptions, for an agent that takes
   /// one (S204, S319); null without [rooms], or for an agent that takes

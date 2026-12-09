@@ -25,6 +25,7 @@ import '../chats/taken_role.dart' as _ip9uheh9;
 import '../decisions/answered_thread.dart' as _iogibpsd;
 import '../team/team_member.dart' as _i293g6mk;
 import '../threads/chat_thread.dart' as _i9mwe651;
+import '../transcripts/chat_item.dart' as _icynvqfu;
 
 /// One row of the rail (SPEC §12.3; shell.md, One list by activity and
 /// Quiet marks). Read from the transcript's tail and kept in memory only.
@@ -67,6 +68,7 @@ abstract class ChatListRow
     this.sessionSince,
     this.headline,
     this.headlineAt,
+    this.line,
     this.seenAt,
     this.answeredAt,
     this.newsAt,
@@ -129,6 +131,7 @@ abstract class ChatListRow
     DateTime? sessionSince,
     String? headline,
     DateTime? headlineAt,
+    _icynvqfu.ChatItem? line,
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
@@ -262,6 +265,11 @@ abstract class ChatListRow
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['headlineAt'],
+            ),
+      line: jsonSerialization['line'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_icynvqfu.ChatItem>(
+              jsonSerialization['line'],
             ),
       seenAt: jsonSerialization['seenAt'] == null
           ? null
@@ -483,6 +491,20 @@ abstract class ChatListRow
 
   DateTime? headlineAt;
 
+  /// The line its row names at rest (S380; shell.md, *Changed by Quiet
+  /// chats*), as its thread draws it: the newest of your words and its
+  /// agent's, never a failure's ([ChatItem.failureCause]); Ruddr's line
+  /// of a usage limit, of its wait and of its switch to another
+  /// subscription, and of a lost connection's run, the line its thread
+  /// draws in a failure's place; and its headline, as the line of its
+  /// state's `now` block (stateUpdated). A line of Ruddr's at the same
+  /// time as words is the newer, as its thread draws it after them; the
+  /// headline counts only when it's newer than both. A thread's words, a
+  /// queued message, another agent's, a progress note and its agent's
+  /// calls never count. Null for none, and from a server before it;
+  /// latestMessage and headline still carry theirs.
+  _icynvqfu.ChatItem? line;
+
   /// When you last saw the chat (S82; Chat.seenAt): the server's clock at
   /// the latest `chats.seen`, from any device, as a chat shows and as it
   /// stops showing, in UTC; null for one never seen. Kept across restarts.
@@ -681,6 +703,7 @@ abstract class ChatListRow
     DateTime? sessionSince = const _isc.$UndefinedDateTime(),
     String? headline,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
+    _icynvqfu.ChatItem? line = const _UndefinedChatListRow$line(),
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
     DateTime? newsAt = const _isc.$UndefinedDateTime(),
@@ -750,6 +773,7 @@ abstract class ChatListRow
       if (sessionSince != null) 'sessionSince': sessionSince?.toJson(),
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
+      if (line != null) 'line': line?.toJson(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
@@ -822,6 +846,7 @@ abstract class ChatListRow
       if (sessionSince != null) 'sessionSince': sessionSince?.toJson(),
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
+      if (line != null) 'line': line?.toJsonForProtocol(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
@@ -868,6 +893,11 @@ class _UndefinedChatListRow$status extends _isc.UndefinedSentinel
 class _UndefinedChatListRow$step extends _isc.UndefinedSentinel
     implements _ig7xoirr.ChatStep {
   const _UndefinedChatListRow$step();
+}
+
+class _UndefinedChatListRow$line extends _isc.UndefinedSentinel
+    implements _icynvqfu.ChatItem {
+  const _UndefinedChatListRow$line();
 }
 
 class _UndefinedChatListRow$runsOn extends _isc.UndefinedSentinel
@@ -928,6 +958,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? sessionSince,
     String? headline,
     DateTime? headlineAt,
+    _icynvqfu.ChatItem? line,
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
@@ -988,6 +1019,7 @@ class _ChatListRowImpl extends ChatListRow {
          sessionSince: sessionSince,
          headline: headline,
          headlineAt: headlineAt,
+         line: line,
          seenAt: seenAt,
          answeredAt: answeredAt,
          newsAt: newsAt,
@@ -1055,6 +1087,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? sessionSince = const _isc.$UndefinedDateTime(),
     Object? headline = _Undefined,
     DateTime? headlineAt = const _isc.$UndefinedDateTime(),
+    _icynvqfu.ChatItem? line = const _UndefinedChatListRow$line(),
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     DateTime? answeredAt = const _isc.$UndefinedDateTime(),
     DateTime? newsAt = const _isc.$UndefinedDateTime(),
@@ -1148,6 +1181,7 @@ class _ChatListRowImpl extends ChatListRow {
       headlineAt: headlineAt is _isc.UndefinedSentinel
           ? this.headlineAt
           : headlineAt,
+      line: line is _isc.UndefinedSentinel ? this.line?.copyWith() : line,
       seenAt: seenAt is _isc.UndefinedSentinel ? this.seenAt : seenAt,
       answeredAt: answeredAt is _isc.UndefinedSentinel
           ? this.answeredAt

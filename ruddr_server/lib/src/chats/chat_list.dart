@@ -11,6 +11,7 @@ import '../keyed_reads.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/answered.dart' show isRowWords;
 import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/launch_reads.dart' show BackgroundCommand;
@@ -25,6 +26,19 @@ import '../agents/agent_programs.dart';
 import '../agents/settings_file.dart';
 import '../decisions/decision_service.dart' show DecisionService;
 
+/// The lines of Ruddr's a chat's row names as its line (S380; shell.md,
+/// *Changed by Quiet chats*): a usage limit's, its wait's and its switch's
+/// to another subscription (S204, S221), and a lost connection's run
+/// (S244), which its thread draws in the place of its agent's failure.
+const _ruddrRowLines = {
+  ChatItemKind.limitReached,
+  ChatItemKind.limitWait,
+  ChatItemKind.switchedSubscription,
+  ChatItemKind.lostConnection,
+};
+
+/// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
+/// marks): every chat with its agent's status, its latest message, when its
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
 /// marks): every chat with its agent's status, its latest message, when its
 /// transcript last changed, the command it runs, when its agent last
@@ -42,6 +56,9 @@ import '../decisions/decision_service.dart' show DecisionService;
 ///
 /// What each row read of its transcripts, its line, its times, its
 /// context, its title and what it runs, is kept in [reads] as it changes
+/// (S301; startup.md, *The server keeps each chat row's last read*): a
+/// start serves each row as it was ([restore]), and reads only what its
+/// transcripts gained since, each from where its last read reached.
 /// (S301; startup.md, *The server keeps each chat row's last read*): a
 /// start serves each row as it was ([restore]), and reads only what its
 /// transcripts gained since, each from where its last read reached.
@@ -137,6 +154,12 @@ final class ChatList {
   var _keeps = Future<void>.value();
   final _rows = <int, ChatListRow>{};
   final _running = <int, Map<String, ChatItem>>{};
+
+  /// Each chat's newest words, yours or its agent's, never a failure's
+  /// (S380; [isRowWords]), as its tail, its reads and its kept read told
+  /// them: what its row's line names unless a newer line of Ruddr's or its
+  /// headline does ([_lineOf]).
+  final _words = <int, ChatItem>{};
 
   /// The commands each chat's agent left running in the background that
   /// haven't reported back (S58), oldest first, as its row shows them: its
@@ -248,6 +271,7 @@ final class ChatList {
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<ChatChange>? _chatChanges;
   StreamSubscription<int>? _headlines;
+  StreamSubscription<LiveLine>? _ruddrLines;
   StreamSubscription<int>? _asked;
   StreamSubscription<int>? _answers;
   StreamSubscription<AgentMovedEvent>? _moved;
@@ -291,6 +315,7 @@ final class ChatList {
       if (agents.chat(chatId) == null) continue;
       _restored[chatId] = read;
       _marks[chatId] = read.readFrom;
+      if (read.latestWords case final words?) _words[chatId] = words;
       if (read.title case final title?) _title[chatId] = title;
       _context[chatId] = _Context()
         ..tokens = read.contextTokens
@@ -358,9 +383,15 @@ final class ChatList {
     final rest = _atRest[chatId];
     return ChatRowRead(
       chatId: chatId,
-      readFrom: _reachOf(chatId),
+      // Where its reads reached, kept only with the words they found
+      // (S380): a read that found none, as one its budget stopped short
+      // of them, keeps nothing it didn't read, so the next start reads
+      // again, the latest message the last server kept standing for them
+      // meanwhile ([_lineOf]).
+      readFrom: _words[chatId] == null ? const [] : _reachOf(chatId),
       latestMessage: row.latestMessage,
       latestMessageAt: row.latestMessageAt,
+      latestWords: _words[chatId],
       latestLineAt: row.latestLineAt,
       title: _title[chatId],
       contextTokens: context?.tokens,
@@ -423,6 +454,7 @@ final class ChatList {
     _moved = agents.moved.listen(_onMoved);
     _retypes = agents.sendOnce.retypes.listen(_tellTailMoved);
     _headlines = state?.headlineChanges.listen(_onHeadline);
+    _ruddrLines = agents.liveLines.listen(_onRuddrLine);
     _asked = asks?.changes.listen(_onAsk);
     for (final kind in AgentKind.values) {
       if (titles?.indexOf(kind) case final index?) {
@@ -481,6 +513,7 @@ final class ChatList {
     await _moved?.cancel();
     await _retypes?.cancel();
     await _headlines?.cancel();
+    await _ruddrLines?.cancel();
     await _asked?.cancel();
     await _answers?.cancel();
     for (final changes in _titleChanges) {
@@ -800,6 +833,62 @@ final class ChatList {
     _update(
       chatId,
       row.copyWith(headline: line?.text, headlineAt: line?.at),
+    );
+  }
+
+  /// A line of Ruddr's that its agent's records keep, new or told again in
+  /// place (S380): one a row names ([_ruddrRowLines]) decides its row's
+  /// line again.
+  void _onRuddrLine(LiveLine live) {
+    if (!_ruddrRowLines.contains(live.line.kind)) return;
+    final row = _rows[live.chatId];
+    if (row == null) return;
+    _update(live.chatId, row);
+  }
+
+  /// What chat [chatId]'s row names as its line at rest (S380; shell.md,
+  /// *Changed by Quiet chats*; [ChatListRow.line]), as its thread draws
+  /// it: the newest, by time, of what's known, its words ([_words]), its
+  /// newest line of Ruddr's that a row names ([_ruddrRowLines]), and its
+  /// headline. Its words are the newest a read found, else its latest
+  /// message as its row keeps it, at [savedAt], which the last server
+  /// kept before S380 kept its words: null names that one, which the app
+  /// shows as before. A line of Ruddr's at the same time as words, or as
+  /// another of Ruddr's before it, is the newer, as its thread draws it
+  /// after them; the headline only when it's newer than both. Null for
+  /// none.
+  ChatItem? _lineOf(int chatId, {DateTime? savedAt}) {
+    ChatItem? ruddrs;
+    for (final line in [
+      ...agents.switchLinesOf(chatId),
+      ...agents.lostConnectionLinesOf(chatId),
+    ]) {
+      if (!_ruddrRowLines.contains(line.kind)) continue;
+      if (ruddrs == null || !line.at.isBefore(ruddrs.at)) ruddrs = line;
+    }
+    final words = _words[chatId];
+    final wordsAt = words?.at ?? savedAt;
+    final (newest, newestAt) = switch (ruddrs) {
+      final ruddrs? when wordsAt == null || !ruddrs.at.isBefore(wordsAt) => (
+        ruddrs,
+        ruddrs.at,
+      ),
+      _ => (words, wordsAt),
+    };
+    final headline = state?.headlineOf(chatId);
+    if (headline == null ||
+        (newestAt != null && !headline.at.isAfter(newestAt))) {
+      return newest;
+    }
+    return ChatItem(
+      id: 'now:v${headline.version}',
+      kind: ChatItemKind.stateUpdated,
+      stateBlock: StateService.headline,
+      text: headline.text,
+      truncated: false,
+      running: false,
+      queued: false,
+      at: headline.at,
     );
   }
 
@@ -1439,6 +1528,13 @@ final class ChatList {
         final context = _context[chatId] ??= _Context();
         for (final item in items) {
           context.wrote(item.at);
+          // Never words older than those it has, as a read of the chat's
+          // end may have told later ones first (S96, S380).
+          if (isRowWords(item) &&
+              (_words[chatId] == null ||
+                  !item.at.isBefore(_words[chatId]!.at))) {
+            _words[chatId] = item;
+          }
           switch (item.kind) {
             case ChatItemKind.compaction:
               // What it left, which a later reading tells again (§22).
@@ -1947,6 +2043,13 @@ final class ChatList {
           message != null &&
           (row.latestMessageAt == null ||
               message.at.isAfter(row.latestMessageAt!));
+      // Its words, unless its tail told newer while its transcripts were
+      // read (S380).
+      if (summary.latestWords case final words?
+          when _words[chat.id] == null ||
+              words.at.isAfter(_words[chat.id]!.at)) {
+        _words[chat.id!] = words;
+      }
       final lineAt = summary.latestLineAt;
       final context = _context[chat.id!] ??= _Context();
       if (summary.contextRead) {
@@ -2180,6 +2283,10 @@ final class ChatList {
   void _update(int chatId, ChatListRow next, {bool announce = true}) {
     final row = _rows[chatId];
     if (row == null) return;
+    // Its line, decided as each change passes, whatever changed (S380).
+    next = next.copyWith(
+      line: _lineOf(chatId, savedAt: next.latestMessageAt),
+    );
     if (jsonEncode(row.toJson()) == jsonEncode(next.toJson())) return;
     _rows[chatId] = next;
     _keep(chatId);
@@ -2281,6 +2388,7 @@ final class ChatList {
         projectId: chat.projectId,
         headline: state?.headlineOf(chat.id!)?.text,
         headlineAt: state?.headlineOf(chat.id!)?.at,
+        line: _lineOf(chat.id!, savedAt: read?.latestMessageAt),
         seenAt: chat.seenAt,
         answeredAt: chat.answeredAt,
         newsAt: AgentService.newsOf(
@@ -2325,6 +2433,7 @@ final class ChatList {
     for (final chatId in chatIds) {
       final row = _rows.remove(chatId);
       _running.remove(chatId);
+      _words.remove(chatId);
       _background.remove(chatId);
       unawaited(_backgroundReads.remove(chatId));
       _pausesAsked.remove(chatId);
