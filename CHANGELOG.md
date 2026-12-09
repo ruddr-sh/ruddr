@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.2
+<!-- at 9b8c9b8e -->
+
+- perf: Moves Today and Next's day as it scrolls or zooms without building it again on each frame or measuring its words again, builds again only what a team's change touches, and leaves it as it is as chats change and its agents' faces move, so a week of units no longer slows the app. <!-- 20261207180036-A244.md -->
+
 ## 0.243.1
 <!-- at a581a856 -->
 
