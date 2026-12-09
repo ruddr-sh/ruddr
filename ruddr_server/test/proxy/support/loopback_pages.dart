@@ -4,9 +4,9 @@ import 'dart:io';
 
 import '../../hc/support/waits.dart';
 
-/// A page a dev server serves on 127.0.0.1 alone (S375), as one bound
-/// there answers the desktop: each of its files by its absolute path, and
-/// the paths it was asked for, in the order they came.
+/// A page a dev server serves on one loopback address alone (S375), as one
+/// bound there answers the desktop: each of its files by its absolute
+/// path, and the paths it was asked for, in the order they came.
 final class LoopbackPage {
   LoopbackPage._(this._server, this.asked);
 
@@ -21,8 +21,9 @@ final class LoopbackPage {
   /// The entity tag of each of its files.
   static const etag = '"v1"';
 
-  /// Serves [files], each by its absolute path, on a free port of
-  /// 127.0.0.1, tagged [etag]; a path it doesn't hold is answered 404.
+  /// Serves [files], each by its absolute path, on a free port of [at],
+  /// over TLS with [secure] when it's given, tagged [etag]; a path it
+  /// doesn't hold is answered 404.
   /// Besides them, as a dev server's live reload and API do:
   ///
   /// - one asked for with If-None-Match naming [etag] is answered 304
@@ -35,9 +36,13 @@ final class LoopbackPage {
   /// - a WebSocket's handshake is taken, and each message sent back.
   static Future<LoopbackPage> serve(
     Map<String, String> files, {
+    required InternetAddress at,
     Map<String, String> events = const {},
+    SecurityContext? secure,
   }) async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final server = secure == null
+        ? await HttpServer.bind(at, 0)
+        : await HttpServer.bindSecure(at, 0, secure);
     final page = LoopbackPage._(server, []);
     server.listen((request) async {
       page.asked.add(request.uri.path);
@@ -209,13 +214,14 @@ Future<Answer> askingTheProxy(int proxyPort, {required String token}) async {
   }
 }
 
-/// Opens a tunnel to localhost's [port] through the proxy on 127.0.0.1's
-/// [proxyPort], with [token] as its key, as a live reload's WebSocket
-/// does, then asks for [path] through it: the first line the proxy
-/// answered the tunnel with, and the body of what came back through it.
+/// Opens a tunnel to [target], a `host:port`, through the proxy on
+/// 127.0.0.1's [proxyPort], with [token] as its key, as a live reload's
+/// WebSocket does, then asks for [path] through it: the first line the
+/// proxy answered the tunnel with, and the body of what came back through
+/// it.
 Future<({String tunnel, String body})> throughTunnel(
   int proxyPort,
-  int port,
+  String target,
   String path, {
   required String token,
 }) async {
@@ -237,8 +243,8 @@ Future<({String tunnel, String body})> throughTunnel(
     onError: (Object _) {},
   );
   socket.write(
-    'CONNECT localhost:$port HTTP/1.1\r\n'
-    'Host: localhost:$port\r\n'
+    'CONNECT $target HTTP/1.1\r\n'
+    'Host: $target\r\n'
     'Proxy-Authorization: ${proxyKey(token)}\r\n\r\n',
   );
   await opened.future;
@@ -247,7 +253,7 @@ Future<({String tunnel, String body})> throughTunnel(
   received.clear();
   socket.write(
     'GET $path HTTP/1.1\r\n'
-    'Host: localhost:$port\r\n'
+    'Host: $target\r\n'
     'Connection: close\r\n\r\n',
   );
   await ended.future;
@@ -259,15 +265,17 @@ Future<({String tunnel, String body})> throughTunnel(
   );
 }
 
-/// Opens a tunnel to localhost's [port] through the proxy on 127.0.0.1's
-/// [proxyPort], with [token] as its key, then a WebSocket at [path]
-/// through it, as a page's live reload does, and sends [message] once its
-/// handshake is answered: the first line of that answer, and the first
-/// message that came back. Its frames are written and read by hand, one
-/// short text frame each way (RFC 6455, 5.2).
-Future<({String handshake, String echoed})> webSocketThroughTunnel(
+/// Opens a tunnel to [target], a `host:port`, through the proxy on
+/// 127.0.0.1's [proxyPort], with [token] as its key, then a WebSocket at
+/// [path] through it, as a page's live reload does, and sends [message]
+/// once its handshake is answered: the first line of the tunnel's answer
+/// and of the handshake's, and the first message that came back. Its
+/// frames are written and read by hand, one short text frame each way
+/// (RFC 6455, 5.2).
+Future<({String tunnel, String handshake, String echoed})>
+webSocketThroughTunnel(
   int proxyPort,
-  int port,
+  String target,
   String path,
   String message, {
   required String token,
@@ -303,14 +311,14 @@ Future<({String handshake, String echoed})> webSocketThroughTunnel(
   }, onError: (Object _) {});
   try {
     socket.write(
-      'CONNECT localhost:$port HTTP/1.1\r\n'
-      'Host: localhost:$port\r\n'
+      'CONNECT $target HTTP/1.1\r\n'
+      'Host: $target\r\n'
       'Proxy-Authorization: ${proxyKey(token)}\r\n\r\n',
     );
     await untilDone(tunnelled.future, 'the tunnel to open');
     socket.write(
       'GET $path HTTP/1.1\r\n'
-      'Host: localhost:$port\r\n'
+      'Host: $target\r\n'
       'Upgrade: websocket\r\n'
       'Connection: Upgrade\r\n'
       'Sec-WebSocket-Key: ${base64.encode(List.filled(16, 7))}\r\n'
@@ -326,8 +334,216 @@ Future<({String handshake, String echoed})> webSocketThroughTunnel(
       for (final (at, byte) in payload.indexed) byte ^ mask[at % 4],
     ]);
     final echoed = await untilDone(framed.future, 'the message to come back');
-    return (handshake: heads.last, echoed: echoed);
+    return (tunnel: heads.first, handshake: heads.last, echoed: echoed);
   } finally {
     socket.destroy();
+  }
+}
+
+/// Asks the proxy on 127.0.0.1's [proxyPort] for a tunnel to [target], as
+/// written, with [key] as its `Proxy-Authorization` when it's given, and
+/// reads what it answers until it ends the connection, as it does once it
+/// refuses one.
+Future<Answer> tunnelAnswer(
+  int proxyPort,
+  String target, {
+  String? key,
+}) async {
+  final socket = await Socket.connect('127.0.0.1', proxyPort);
+  try {
+    socket.write(
+      'CONNECT $target HTTP/1.1\r\n'
+      'Host: $target\r\n'
+      '${key == null ? '' : 'Proxy-Authorization: $key\r\n'}\r\n',
+    );
+    final text = utf8.decode(
+      await untilDone(
+        socket.fold(<int>[], (all, bytes) => all..addAll(bytes)),
+        'the proxy to end the connection',
+      ),
+    );
+    final end = text.indexOf('\r\n\r\n');
+    if (end < 0) {
+      throw StateError('the proxy ended the connection with no answer');
+    }
+    final head = text.substring(0, end).split('\r\n');
+    return (
+      status: int.parse(head.first.split(' ')[1]),
+      challenge: [
+        for (final line in head.skip(1))
+          if (line.toLowerCase().startsWith('proxy-authenticate:'))
+            line.substring(line.indexOf(':') + 1).trim(),
+      ].singleOrNull,
+      body: text.substring(end + 4),
+    );
+  } finally {
+    socket.destroy();
+  }
+}
+
+/// Asks for [address], an `https://` one, through the proxy on
+/// 127.0.0.1's [proxyPort], as a web view does: in a tunnel, asked for
+/// with [token] as its key, then over TLS, trusting [trusting]'s
+/// certificates alone.
+Future<Answer> httpsThroughProxy(
+  int proxyPort,
+  String address, {
+  required String token,
+  required SecurityContext trusting,
+}) async {
+  final client = HttpClient(context: trusting)
+    ..findProxy = ((_) => 'PROXY ruddr:$token@127.0.0.1:$proxyPort');
+  try {
+    final response = await (await client.getUrl(Uri.parse(address))).close();
+    return (
+      status: response.statusCode,
+      challenge: response.headers.value(HttpHeaders.proxyAuthenticateHeader),
+      body: await utf8.decodeStream(response),
+    );
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// On one connection to the proxy on 127.0.0.1's [proxyPort], with
+/// [token] as each request's key: asks for [address] and reads its whole
+/// answer, keeping the connection, as a web view keeps it for its next
+/// request, then opens a tunnel to [target] on it and asks for [path]
+/// through the tunnel. Returns the first line the proxy answered the
+/// tunnel with, and the body of what came back through it.
+Future<({String tunnel, String body})> tunnelAfterRequest(
+  int proxyPort,
+  String address,
+  String target,
+  String path, {
+  required String token,
+}) async {
+  final socket = await Socket.connect('127.0.0.1', proxyPort);
+  final received = <int>[];
+  var closed = false;
+  var came = Completer<void>();
+  void wake() {
+    came.complete();
+    came = Completer<void>();
+  }
+
+  socket.listen(
+    (bytes) {
+      received.addAll(bytes);
+      wake();
+    },
+    onDone: () {
+      closed = true;
+      wake();
+    },
+    onError: (Object _) {},
+  );
+  Future<String> readUntil(bool Function(String text) holds, String what) {
+    return untilDone(() async {
+      while (true) {
+        final text = utf8.decode(received);
+        if (holds(text)) return text;
+        if (closed) {
+          throw StateError('the proxy ended the connection before $what');
+        }
+        await came.future;
+      }
+    }(), what);
+  }
+
+  try {
+    socket.write(
+      'GET $address HTTP/1.1\r\n'
+      'Host: $target\r\n'
+      'Proxy-Authorization: ${proxyKey(token)}\r\n\r\n',
+    );
+    await readUntil((text) {
+      final end = text.indexOf('\r\n\r\n');
+      final length = RegExp(
+        r'^content-length:\s*(\d+)\s*$',
+        caseSensitive: false,
+        multiLine: true,
+      ).firstMatch(end < 0 ? '' : text.substring(0, end));
+      return length != null &&
+          text.length - end - 4 >= int.parse(length.group(1)!);
+    }, 'the answer to $address');
+    received.clear();
+    socket.write(
+      'CONNECT $target HTTP/1.1\r\n'
+      'Host: $target\r\n'
+      'Proxy-Authorization: ${proxyKey(token)}\r\n\r\n',
+    );
+    final head = await readUntil(
+      (text) => text.contains('\r\n\r\n'),
+      'the tunnel to open',
+    );
+    final tunnel = head.substring(0, head.indexOf('\r\n'));
+    received.clear();
+    socket.write(
+      'GET $path HTTP/1.1\r\n'
+      'Host: $target\r\n'
+      'Connection: close\r\n\r\n',
+    );
+    final answer = await readUntil((_) => closed, 'the answer to $path');
+    return (
+      tunnel: tunnel,
+      body: answer.substring(answer.indexOf('\r\n\r\n') + 4),
+    );
+  } finally {
+    socket.destroy();
+  }
+}
+
+/// Sends [head] to the proxy on 127.0.0.1's [proxyPort] as the start of a
+/// request, and reads what comes back until the proxy ends the
+/// connection.
+Future<List<int>> answerToHead(int proxyPort, List<int> head) async {
+  final socket = await Socket.connect('127.0.0.1', proxyPort);
+  // The proxy may end the connection while the head is still being
+  // written, which the write then fails on.
+  unawaited(socket.done.then((_) {}, onError: (Object _) {}));
+  try {
+    final answer = socket
+        .handleError((Object _) {})
+        .fold(<int>[], (all, bytes) => all..addAll(bytes));
+    socket.add(head);
+    return await untilDone(answer, 'the proxy to end the connection');
+  } finally {
+    socket.destroy();
+  }
+}
+
+/// A certificate for the IP address [ip] and its key, as PEM, made by
+/// openssl for this run: what a page serves TLS with, and a client
+/// trusts alone.
+Future<({List<int> chain, List<int> key})> certificateFor(String ip) async {
+  final folder = await Directory.systemTemp.createTemp('ruddr-proxy-tls-');
+  try {
+    final made = await Process.run('openssl', [
+      'req',
+      '-x509',
+      '-newkey',
+      'ec',
+      '-pkeyopt',
+      'ec_paramgen_curve:prime256v1',
+      '-nodes',
+      '-keyout',
+      '${folder.path}/key.pem',
+      '-out',
+      '${folder.path}/cert.pem',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=$ip',
+      '-addext',
+      'subjectAltName=IP:$ip',
+    ]);
+    if (made.exitCode != 0) throw StateError('openssl: ${made.stderr}');
+    return (
+      chain: await File('${folder.path}/cert.pem').readAsBytes(),
+      key: await File('${folder.path}/key.pem').readAsBytes(),
+    );
+  } finally {
+    await folder.delete(recursive: true);
   }
 }

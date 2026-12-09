@@ -32,6 +32,7 @@ void main() {
             '/': '<script src="/assets/app.js"></script>',
             '/assets/app.js': 'console.log("served");',
           },
+          at: InternetAddress.loopbackIPv4,
           events: {'/events': 'data: reloaded\n\n'},
         );
         addTearDown(page.close);
@@ -213,12 +214,12 @@ void main() {
         'when your phone opens a tunnel to the page\'s port through the proxy with your app\'s token, '
         'and opens a WebSocket at /live through it, as a live reload does, and sends "reload?",',
         () {
-          late ({String handshake, String echoed}) exchanged;
+          late ({String tunnel, String handshake, String echoed}) exchanged;
 
           setUpAll(() async {
             exchanged = await webSocketThroughTunnel(
               proxyPort,
-              page.port,
+              'localhost:${page.port}',
               '/live',
               'reload?',
               token: await server.appToken,
@@ -246,7 +247,7 @@ void main() {
           setUpAll(() async {
             tunnelled = await throughTunnel(
               proxyPort,
-              page.port,
+              'localhost:${page.port}',
               '/assets/app.js',
               token: await server.appToken,
             );
