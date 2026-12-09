@@ -1715,9 +1715,9 @@ class _PagePaneState extends ConsumerState<PagePane>
         ],
       ),
     );
-    // An @ in its notes and their threads names its chat's team first,
+    // An @ in its notes and their threads names its chat, then its team, first,
     // beside whichever chat it shows.
-    final scoped = MentionsFor(chat: page?.chat, child: pane);
+    final scoped = MentionsFor(chat: page?.chat, note: true, child: pane);
     if (!phone) return scoped;
     // On the phone, Back goes up the sheet's levels first ([_sheetBack]),
     // as it closes what's over a screen, and the next Back leaves the page.

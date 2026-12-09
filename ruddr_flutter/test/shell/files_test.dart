@@ -696,25 +696,26 @@ void main() {
         ),
       );
 
-      testWidgets('when @ is typed in a new note on line 4, '
-          "then its list offers Design pages' team first, app-implementer.", (
-        tester,
-      ) async {
-        await showHerdrFiles(tester, backend);
-        await openFileInFiles(tester, CodeFiles.socketPath);
-        await ctrlClickLine(
-          tester,
-          'String hcSocketPath(Map<String, String> environment) {',
-        );
+      testWidgets(
+        'when @ is typed in a new note on line 4, '
+        "then its list offers Design pages first, as coordinator, under This chat's team (L372).",
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+          await openFileInFiles(tester, CodeFiles.socketPath);
+          await ctrlClickLine(
+            tester,
+            'String hcSocketPath(Map<String, String> environment) {',
+          );
 
-        await tester.enterText(newNoteBox, '@');
-        await letPageSettle(tester);
+          await tester.enterText(newNoteBox, '@');
+          await letPageSettle(tester);
 
-        expect(
-          linesListed(tester).take(2).join(' / '),
-          ["THIS CHAT'S TEAM", 'app-implementer'].join(' / '),
-        );
-      });
+          expect(
+            linesListed(tester).take(2).join(' / '),
+            ["THIS CHAT'S TEAM", 'coordinator'].join(' / '),
+          );
+        },
+      );
     },
   );
 

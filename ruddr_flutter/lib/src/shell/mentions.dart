@@ -133,6 +133,21 @@ List<Mention> teamOf(Chat chat, List<Chat> chats) {
   ];
 }
 
+/// [chat]'s team as a note on its page or its decision lists it, which
+/// isn't the chat's own box (mentions.md, *A note names the page's own chat
+/// too*; L372): [chat] first, a team's coordinator as `coordinator`, a
+/// member by its name in its team, then [teamOf]; a member left out once
+/// its chat ended, as its team's are, while any other chat stays, as the
+/// rail lists it ([everyChatFor]).
+List<Mention> noteTeamOf(Chat chat, List<Chat> chats) => [
+  if (chat.coordinator == null || !hasEnded(chat))
+    Mention(
+      chat.id,
+      chat.members.isNotEmpty ? 'coordinator' : chat.memberName ?? chat.name,
+    ),
+  ...teamOf(chat, chats),
+];
+
 /// The chats the list @ opens has after [open]'s team, under Every chat:
 /// every chat in every project (mentions.md, rule 1; L271), as the rail
 /// parts them with no row leading for its dot ([needsYouFirst]), each
@@ -310,13 +325,23 @@ final mentionTargetsProvider = Provider.family<MentionTargets, ChatId?>((
 /// window or on the phone, a route of its own, as a phone decision's answer
 /// sheet (round 2).
 class MentionsFor extends InheritedTheme {
-  const MentionsFor({super.key, required this.chat, required super.child});
+  const MentionsFor({
+    super.key,
+    required this.chat,
+    this.note = false,
+    required super.child,
+  });
 
   @override
   Widget wrap(BuildContext context, Widget child) =>
-      MentionsFor(chat: chat, child: child);
+      MentionsFor(chat: chat, note: note, child: child);
 
   final ChatId? chat;
+
+  /// Whether the words under it are a page's or a decision's, its notes,
+  /// their threads and its answer, rather than [chat]'s own box, so that
+  /// @ lists [chat] too ([noteTeamOf]; L372).
+  final bool note;
 
   /// The chat the words at [context] are for: the nearest [MentionsFor]'s,
   /// else the chat open.
@@ -326,8 +351,14 @@ class MentionsFor extends InheritedTheme {
         null => ref.watch(openChatIdProvider),
       };
 
+  /// Whether the words at [context] are a page's or a decision's ([note]):
+  /// the nearest [MentionsFor]'s; a chat's own box's are not.
+  static bool noteAt(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MentionsFor>()?.note ?? false;
+
   @override
-  bool updateShouldNotify(MentionsFor oldWidget) => oldWidget.chat != chat;
+  bool updateShouldNotify(MentionsFor oldWidget) =>
+      oldWidget.chat != chat || oldWidget.note != note;
 }
 
 /// A mention written out, `@name (chat N)`: its name and its chat's number
@@ -564,7 +595,8 @@ final _namesWith = {
 
 /// One agent the list @ opens can mention (design page 16's `.ml-r`): its
 /// [chat], the [mention] a pick makes, what it is ([about]) and how it
-/// stands ([stands]); one of the chat's team ([team]) or another chat.
+/// stands ([stands]); one of the chat's team ([team]) or another chat. A
+/// note's chat in no team leads its list [alone] (L372).
 @immutable
 final class Mentionable {
   const Mentionable({
@@ -573,6 +605,7 @@ final class Mentionable {
     required this.about,
     required this.stands,
     required this.team,
+    this.alone = false,
   });
 
   final Chat chat;
@@ -580,10 +613,16 @@ final class Mentionable {
   final String about;
   final String stands;
   final bool team;
+
+  /// Whether it is a note's own chat with no team listed after it, under
+  /// This chat rather than This chat's team (L372).
+  final bool alone;
 }
 
 /// What the list @ opens in a box of [open]'s lists at [now]
 /// (mentions/p2 B; the coordinator's answer on A85): [open]'s team first,
+/// [open] itself leading it in a page's or a decision's [note]
+/// ([noteTeamOf]; L372),
 /// each member as `member`, then what it runs on, and how hc says it
 /// stands, and its coordinator as a chat is; then every chat under Every
 /// chat ([everyChatFor]), each as its project, its role, then what its agent
@@ -594,6 +633,7 @@ List<Mentionable> mentionablesFor(
   List<Chat> chats,
   DateTime now, {
   Agents agents = Agents.none,
+  bool note = false,
 }) {
   final byId = {for (final chat in chats) chat.id: chat};
   String aboutChat(Chat chat) => [
@@ -606,19 +646,24 @@ List<Mentionable> mentionablesFor(
     return word.isEmpty ? word : word[0].toUpperCase() + word.substring(1);
   }
 
+  final team = switch (open) {
+    final open? => note ? noteTeamOf(open, chats) : teamOf(open, chats),
+    null => const <Mention>[],
+  };
+  final alone = note && team.length == 1 && team.single.chat == open?.id;
   return [
-    if (open != null)
-      for (final mention in teamOf(open, chats))
-        if (byId[mention.chat] case final chat?)
-          Mentionable(
-            chat: chat,
-            mention: mention,
-            about: chat.coordinator == null
-                ? aboutChat(chat)
-                : 'member · ${chat.runsOn?.label ?? agents.of(chat.kind).name}',
-            stands: standsWord(chat),
-            team: true,
-          ),
+    for (final mention in team)
+      if (byId[mention.chat] case final chat?)
+        Mentionable(
+          chat: chat,
+          mention: mention,
+          about: chat.coordinator == null
+              ? aboutChat(chat)
+              : 'member · ${chat.runsOn?.label ?? agents.of(chat.kind).name}',
+          stands: standsWord(chat),
+          team: true,
+          alone: alone,
+        ),
     for (final chat in everyChatFor(open, chats))
       Mentionable(
         chat: chat,
@@ -699,9 +744,11 @@ final class AgentListed extends Listed {
   final Found found;
 
   @override
-  ListHeading get heading => found.row.team
-      ? (title: "This chat's team", note: null)
-      : (title: 'Every chat', note: null);
+  ListHeading get heading => switch (found.row) {
+    Mentionable(alone: true) => (title: 'This chat', note: null),
+    Mentionable(team: true) => (title: "This chat's team", note: null),
+    _ => (title: 'Every chat', note: null),
+  };
 }
 
 /// What a row of `$`, `/` or `#` leads with, in its glyph's square (design

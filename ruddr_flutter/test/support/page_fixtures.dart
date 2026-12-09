@@ -549,11 +549,12 @@ show();
     (id, 2, file): v2Rendered,
   };
 
-  /// A backend with the card state's chats and decisions, [questions] on
-  /// the page, the page's [row] and [view], its card in Design pages' chat
-  /// with [lines] after it, its files, and the [images] the server keeps
-  /// by their chat and id, telling the time by [clock].
+  /// A backend with the card state's chats, or [chats], and decisions,
+  /// [questions] on the page, the page's [row] and [view], its card in
+  /// Design pages' chat with [lines] after it, its files, and the [images]
+  /// the server keeps by their chat and id, telling the time by [clock].
   static FakeBackend backend({
+    List<Chat>? chats,
     AgentPage? row,
     AgentPageView? view,
     List<Decision> questions = const [],
@@ -563,7 +564,7 @@ show();
     Map<(ChatId, String), Uint8List> images = const {},
     Clock? clock,
   }) => FakeBackend(
-    chats: DecisionsPage.chats,
+    chats: chats ?? DecisionsPage.chats,
     projects: Projects.all,
     threads: {
       chat.id: [card, ...lines],

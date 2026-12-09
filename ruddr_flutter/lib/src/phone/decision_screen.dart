@@ -81,7 +81,7 @@ class DecisionScreen extends HookConsumerWidget {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final chat = chats.where((each) => each.id == decision?.chat).firstOrNull;
     final settled = _showsSettled(decision?.state);
-    // An @ in its words and its thread names its chat's team first.
+    // An @ in its words and its thread names its chat, then its team, first.
     final screen = OverKeyboard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,7 +145,7 @@ class DecisionScreen extends HookConsumerWidget {
         ],
       ),
     );
-    return MentionsFor(chat: decision?.chat, child: screen);
+    return MentionsFor(chat: decision?.chat, note: true, child: screen);
   }
 }
 

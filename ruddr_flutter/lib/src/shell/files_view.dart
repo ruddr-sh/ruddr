@@ -2027,6 +2027,7 @@ class _FilesMargin extends ConsumerWidget {
           'thread:${thread.id.value}',
           (resting) => MentionsFor(
             chat: thread.chat,
+            note: true,
             child: ThreadCard(
               chat: thread.chat,
               thread: thread,
@@ -2347,10 +2348,12 @@ class FileNoteCard extends HookConsumerWidget {
     );
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-      // Its mentions name the team of the chat that answers it first, as
-      // a thread's box does (mentions.md, Build notes).
+      // Its mentions name the chat that answers it, then its team, first,
+      // as a page's note does (mentions.md, *A note names the page's own
+      // chat too*; L372).
       child: MentionsFor(
         chat: answers,
+        note: true,
         child: Semantics(
           container: true,
           label: 'A new note',

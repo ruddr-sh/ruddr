@@ -2032,8 +2032,8 @@ class _DecisionShows extends HookConsumerWidget {
       passedOnProvider.select((passed) => passed?.to == decision),
     );
     final key = ValueKey((decision, expanded, page, version));
-    // An @ in its words and its thread names its chat's team first, beside
-    // whichever chat it shows.
+    // An @ in its words and its thread names its chat, then its team, first,
+    // beside whichever chat it shows.
     final chat = ref.watch(
       decisionsProvider.select(
         (decisions) => decisions.value
@@ -2062,6 +2062,7 @@ class _DecisionShows extends HookConsumerWidget {
         PanelPage.history => MentionsFor(
           key: ValueKey((decision, expanded, page)),
           chat: chat,
+          note: true,
           child: ReadSelection(
             chat: chat,
             child: DecisionHistory(id: decision, expanded: expanded),
@@ -2070,6 +2071,7 @@ class _DecisionShows extends HookConsumerWidget {
         PanelPage.decision || PanelPage.version => MentionsFor(
           key: key,
           chat: chat,
+          note: true,
           child: ReadSelection(
             chat: chat,
             child: DecisionPane(

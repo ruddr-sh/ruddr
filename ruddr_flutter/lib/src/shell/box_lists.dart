@@ -736,7 +736,8 @@ BoxPicker useBoxPicker(
 }
 
 /// The agents @ lists for what you typed after it, [query]: the team of the
-/// chat the box's words are for first ([MentionsFor]), then every chat.
+/// chat the box's words are for first ([MentionsFor]), that chat leading it
+/// in a page's or a decision's note, then every chat.
 List<Listed> _mentionRows(BuildContext context, WidgetRef ref, String query) {
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final rows = mentionablesFor(
@@ -747,6 +748,7 @@ List<Listed> _mentionRows(BuildContext context, WidgetRef ref, String query) {
     chats,
     ref.read(clockProvider).now(),
     agents: ref.watch(agentsProvider).value ?? Agents.none,
+    note: MentionsFor.noteAt(context),
   );
   return [for (final found in findMentions(rows, query)) AgentListed(found)];
 }

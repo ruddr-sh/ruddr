@@ -41,6 +41,7 @@ class DecisionHistoryScreen extends ConsumerWidget {
       detail: _named(decision),
       child: MentionsFor(
         chat: decision?.chat,
+        note: true,
         child: ReadSelection(
           chat: decision?.chat,
           child: DecisionHistory(id: id, bar: false),
@@ -72,6 +73,7 @@ class DecisionVersionScreen extends ConsumerWidget {
       detail: _named(decision),
       child: MentionsFor(
         chat: decision?.chat,
+        note: true,
         child: ReadSelection(
           chat: decision?.chat,
           child: DecisionPane(id: id, version: version, bar: false),

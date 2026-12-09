@@ -17,10 +17,15 @@ import '../support/images.dart';
 import '../support/mention_fixtures.dart';
 import '../support/mentions.dart';
 import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart'
     show chooseOn, inSheet, showHome, tapAndSettle;
 import '../support/system.dart';
+import 'page_margin_test.dart' show webWith;
+import 'page_notes_test.dart' show noteTheRule;
+import 'page_pane_test.dart' show pageWords;
 import 'projects_rail_test.dart' show projectView, viewLink;
 import 'warm_chat_test.dart' show previewOf, rowOf;
 
@@ -586,7 +591,7 @@ void main() {
   testWidgets(
     "Given Search open, its team prototyper, implementer and reviewer, and Design pages' P8 in its side panel, "
     "when @ is written in the field at P8's foot, "
-    "then the list's first are Design pages' team, whose coordinator P8's words go to.",
+    "then the list's first are Design pages, as coordinator, and its team, whose coordinator P8's words go to (L372).",
     (tester) async {
       final backend = FakeBackend(
         chats: [
@@ -609,7 +614,8 @@ void main() {
       await writeInDecision(tester, '@');
       await settle(tester);
 
-      expect(namesListed(tester).take(3), [
+      expect(namesListed(tester).take(4), [
+        'coordinator',
         'app-implementer',
         'app-reviewer',
         'light-implementer',
@@ -760,7 +766,7 @@ void main() {
   testWidgets(
     "Given Design pages' P8 open from its project's Decisions on the phone, with no chat open, "
     "when Choose A raises its answer sheet and @ is written in the sheet's field, "
-    "then the list's first are Design pages' team, whose coordinator the answer goes to.",
+    "then the list's first are Design pages, as coordinator, and its team, whose coordinator the answer goes to (L372).",
     (tester) async {
       await showHome(
         tester,
@@ -780,10 +786,94 @@ void main() {
       await tester.enterText(inSheet(find.byType(EditableText)), '@');
       await settle(tester);
 
-      expect(namesListed(tester).take(3), [
+      expect(namesListed(tester).take(4), [
+        'coordinator',
         'app-implementer',
         'app-reviewer',
         'light-implementer',
+      ]);
+    },
+  );
+
+  group(
+    'Given the decisions page beside Design pages, its team app-implementer, app-reviewer and light-implementer,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PagesPage.backend(
+          chats: [MentionsPage.designPages, ...MentionsPage.members],
+        ),
+      );
+
+      testWidgets(
+        'when a note is written on its rule given the window and @ written in its box, '
+        "then the list shows Design pages first, as coordinator, then its team, under This chat's team (L372).",
+        (tester) async {
+          final web = webWith();
+          await startWithPage(tester, backend, web);
+          await openPageExpanded(tester);
+          await noteTheRule(tester, web);
+
+          await tester.enterText(pageWords, '@');
+          await settle(tester);
+
+          expect(linesListed(tester).take(13), [
+            "THIS CHAT'S TEAM",
+            'coordinator',
+            'herdr · coordinator',
+            'Idle',
+            'app-implementer',
+            'member · Opus · max',
+            'Idle',
+            'app-reviewer',
+            'member · Astra · xhigh',
+            'Idle',
+            'light-implementer',
+            'member · Opus · high',
+            'Idle',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when @ is written in Design pages' own composer beside it, "
+        'then the list shows its team alone, leaving out Design pages, which the composer writes to.',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageIn(tester);
+
+          await writeAndSettle(tester, '@');
+
+          expect(namesListed(tester), [
+            'app-implementer',
+            'app-reviewer',
+            'light-implementer',
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page beside Design pages, a chat in no team, '
+    'when a note is written on its rule given the window and @ written in its box, '
+    'then the list shows Design pages alone under This chat, before Every chat (L372).',
+    (tester) async {
+      final web = webWith();
+      await startWithPage(tester, PagesPage.backend(), web);
+      await openPageExpanded(tester);
+      await noteTheRule(tester, web);
+
+      await tester.enterText(pageWords, '@');
+      await settle(tester);
+
+      expect(linesListed(tester).take(5), [
+        'THIS CHAT',
+        'Design pages',
+        'herdr',
+        'Idle',
+        'EVERY CHAT',
       ]);
     },
   );

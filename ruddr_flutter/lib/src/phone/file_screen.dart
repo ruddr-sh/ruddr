@@ -156,6 +156,7 @@ class FilesFileScreen extends HookConsumerWidget {
 
     Widget cardOf(ChatThread thread, {required bool whole}) => MentionsFor(
       chat: thread.chat,
+      note: true,
       child: ThreadCard(
         key: ValueKey(thread.id),
         chat: thread.chat,
