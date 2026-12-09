@@ -13,36 +13,62 @@
 import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/agent_kind.dart' as _i36msw6e;
 import '../machine/usage_window.dart' as _iig8yivk;
 
-/// Main's windows as last read (S315; subscriptions.md, Each
-/// subscription's windows): Claude's stored login's, which has no
-/// AgentSubscription row, so this is its record. The newest of its
-/// account's reading and its chats' status lines, a model's own week from
-/// the newest that has one, written as they change and read back at the
-/// server's start, so a restart shows what showed before it until a newer
-/// reading. One row at most.
+/// Each agent's Main windows as last read (S315, S381; subscriptions.md,
+/// Each subscription's windows; other-agents.md, Kept across a restart):
+/// its stored login's, which has no AgentSubscription row, so this is its
+/// record. The newest of its sources' readings, its account's and its
+/// chats' status lines among them, a model's own week from the newest
+/// that has one, written as they change and read back at the server's
+/// start, so a restart shows what showed before it until a newer reading.
+/// One row at most for each agent.
 abstract class MainReading
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   MainReading._({
     this.id,
+    _i36msw6e.AgentKind? agentKind,
     required this.windows,
     required this.readAt,
-  });
+    this.resetsLeft,
+    this.firstResetExpiresAt,
+    this.resetsReadAt,
+  }) : agentKind = agentKind ?? _i36msw6e.AgentKind.claude;
 
   factory MainReading({
     int? id,
+    _i36msw6e.AgentKind? agentKind,
     required List<_iig8yivk.UsageWindow> windows,
     required DateTime readAt,
+    int? resetsLeft,
+    DateTime? firstResetExpiresAt,
+    DateTime? resetsReadAt,
   }) = _MainReadingImpl;
 
   factory MainReading.fromJson(Map<String, dynamic> jsonSerialization) {
     return MainReading(
       id: jsonSerialization['id'] as int?,
+      agentKind: jsonSerialization['agentKind'] == null
+          ? null
+          : _i36msw6e.AgentKind.fromJson(
+              (jsonSerialization['agentKind'] as String),
+            ),
       windows: _i9eg9cwp.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
         jsonSerialization['windows'],
       ),
       readAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      resetsLeft: jsonSerialization['resetsLeft'] as int?,
+      firstResetExpiresAt: jsonSerialization['firstResetExpiresAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['firstResetExpiresAt'],
+            ),
+      resetsReadAt: jsonSerialization['resetsReadAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['resetsReadAt'],
+            ),
     );
   }
 
@@ -53,11 +79,27 @@ abstract class MainReading
   @override
   int? id;
 
+  /// The agent whose Main it is: Claude's for a row from before S381.
+  _i36msw6e.AgentKind agentKind;
+
   /// Its windows, each with when it was read.
   List<_iig8yivk.UsageWindow> windows;
 
   /// When they were read: the newest of their sources'.
   DateTime readAt;
+
+  /// How many resets its account held as it was last read, as Codex's
+  /// does (S381; machine.md, Codex's resets); null for an agent with none.
+  int? resetsLeft;
+
+  /// When the first of those resets expires, as its account last said;
+  /// null when none expires, or for an agent with none.
+  DateTime? firstResetExpiresAt;
+
+  /// When its account last told them, apart from [readAt], as its
+  /// windows may come from an older source, as a resumed chat's rollout;
+  /// null for an agent with none.
+  DateTime? resetsReadAt;
 
   @override
   _is.Table<int?> get table => t;
@@ -67,16 +109,25 @@ abstract class MainReading
   @_is.useResult
   MainReading copyWith({
     int? id,
+    _i36msw6e.AgentKind? agentKind,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    int? resetsLeft,
+    DateTime? firstResetExpiresAt = const _is.$UndefinedDateTime(),
+    DateTime? resetsReadAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
     return {
       '__className__': 'MainReading',
       if (id != null) 'id': id,
+      'agentKind': agentKind.toJson(),
       'windows': windows.toJson(valueToJson: (v) => v.toJson()),
       'readAt': readAt.toJson(),
+      if (resetsLeft != null) 'resetsLeft': resetsLeft,
+      if (firstResetExpiresAt != null)
+        'firstResetExpiresAt': firstResetExpiresAt?.toJson(),
+      if (resetsReadAt != null) 'resetsReadAt': resetsReadAt?.toJson(),
     };
   }
 
@@ -118,12 +169,20 @@ class _Undefined {}
 class _MainReadingImpl extends MainReading {
   _MainReadingImpl({
     int? id,
+    _i36msw6e.AgentKind? agentKind,
     required List<_iig8yivk.UsageWindow> windows,
     required DateTime readAt,
+    int? resetsLeft,
+    DateTime? firstResetExpiresAt,
+    DateTime? resetsReadAt,
   }) : super._(
          id: id,
+         agentKind: agentKind,
          windows: windows,
          readAt: readAt,
+         resetsLeft: resetsLeft,
+         firstResetExpiresAt: firstResetExpiresAt,
+         resetsReadAt: resetsReadAt,
        );
 
   /// Returns a shallow copy of this [MainReading]
@@ -132,19 +191,38 @@ class _MainReadingImpl extends MainReading {
   @override
   MainReading copyWith({
     Object? id = _Undefined,
+    _i36msw6e.AgentKind? agentKind,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    Object? resetsLeft = _Undefined,
+    DateTime? firstResetExpiresAt = const _is.$UndefinedDateTime(),
+    DateTime? resetsReadAt = const _is.$UndefinedDateTime(),
   }) {
     return MainReading(
       id: id is int? ? id : this.id,
+      agentKind: agentKind ?? this.agentKind,
       windows: windows ?? this.windows.map((e0) => e0.copyWith()).toList(),
       readAt: readAt ?? this.readAt,
+      resetsLeft: resetsLeft is int? ? resetsLeft : this.resetsLeft,
+      firstResetExpiresAt: firstResetExpiresAt is _is.UndefinedSentinel
+          ? this.firstResetExpiresAt
+          : firstResetExpiresAt,
+      resetsReadAt: resetsReadAt is _is.UndefinedSentinel
+          ? this.resetsReadAt
+          : resetsReadAt,
     );
   }
 }
 
 class MainReadingUpdateTable extends _is.UpdateTable<MainReadingTable> {
   MainReadingUpdateTable(super.table);
+
+  _is.ColumnValue<_i36msw6e.AgentKind, _i36msw6e.AgentKind> agentKind(
+    _i36msw6e.AgentKind value,
+  ) => _is.ColumnValue(
+    table.agentKind,
+    value,
+  );
 
   _is.ColumnValue<List<_iig8yivk.UsageWindow>, List<_iig8yivk.UsageWindow>>
   windows(List<_iig8yivk.UsageWindow> value) => _is.ColumnValue(
@@ -156,11 +234,34 @@ class MainReadingUpdateTable extends _is.UpdateTable<MainReadingTable> {
     table.readAt,
     value,
   );
+
+  _is.ColumnValue<int, int> resetsLeft(int? value) => _is.ColumnValue(
+    table.resetsLeft,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> firstResetExpiresAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.firstResetExpiresAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> resetsReadAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.resetsReadAt,
+        value,
+      );
 }
 
 class MainReadingTable extends _is.Table<int?> {
   MainReadingTable({super.tableRelation}) : super(tableName: 'main_reading') {
     updateTable = MainReadingUpdateTable(this);
+    agentKind = _is.ColumnEnum(
+      'agentKind',
+      this,
+      _is.EnumSerialization.byName,
+      hasDefault: true,
+    );
     windows = _is.ColumnSerializable<List<_iig8yivk.UsageWindow>>(
       'windows',
       this,
@@ -169,9 +270,24 @@ class MainReadingTable extends _is.Table<int?> {
       'readAt',
       this,
     );
+    resetsLeft = _is.ColumnInt(
+      'resetsLeft',
+      this,
+    );
+    firstResetExpiresAt = _is.ColumnDateTime(
+      'firstResetExpiresAt',
+      this,
+    );
+    resetsReadAt = _is.ColumnDateTime(
+      'resetsReadAt',
+      this,
+    );
   }
 
   late final MainReadingUpdateTable updateTable;
+
+  /// The agent whose Main it is: Claude's for a row from before S381.
+  late final _is.ColumnEnum<_i36msw6e.AgentKind> agentKind;
 
   /// Its windows, each with when it was read.
   late final _is.ColumnSerializable<List<_iig8yivk.UsageWindow>> windows;
@@ -179,11 +295,28 @@ class MainReadingTable extends _is.Table<int?> {
   /// When they were read: the newest of their sources'.
   late final _is.ColumnDateTime readAt;
 
+  /// How many resets its account held as it was last read, as Codex's
+  /// does (S381; machine.md, Codex's resets); null for an agent with none.
+  late final _is.ColumnInt resetsLeft;
+
+  /// When the first of those resets expires, as its account last said;
+  /// null when none expires, or for an agent with none.
+  late final _is.ColumnDateTime firstResetExpiresAt;
+
+  /// When its account last told them, apart from [readAt], as its
+  /// windows may come from an older source, as a resumed chat's rollout;
+  /// null for an agent with none.
+  late final _is.ColumnDateTime resetsReadAt;
+
   @override
   List<_is.Column> get columns => [
     id,
+    agentKind,
     windows,
     readAt,
+    resetsLeft,
+    firstResetExpiresAt,
+    resetsReadAt,
   ];
 }
 

@@ -10,6 +10,7 @@ final class UsageReading {
     this.windows, {
     this.resetsLeft,
     this.firstResetExpiresAt,
+    this._resetsReadAt,
   });
 
   final DateTime at;
@@ -23,6 +24,13 @@ final class UsageReading {
   /// (S363): the soonest of those it holds; null when none expires, when
   /// its account gave only their count, or for any other source.
   final DateTime? firstResetExpiresAt;
+
+  final DateTime? _resetsReadAt;
+
+  /// When its account told its resets: [at] for its account's own
+  /// reading; apart from it for a Main reading as kept, whose windows may
+  /// come from an older source, as a resumed chat's rollout (S381).
+  DateTime get resetsReadAt => _resetsReadAt ?? at;
 
   /// The five hours' length, in minutes.
   static const fiveHours = 300;

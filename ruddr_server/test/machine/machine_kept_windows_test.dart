@@ -96,8 +96,8 @@ void main() {
             await before.machine.readProviders();
             await until(
               () =>
-                  subscriptions.windowsOf(null) != null &&
-                  subscriptions.windowsOf(second)?.at ==
+                  subscriptions.windowsOf(AgentKind.claude, null) != null &&
+                  subscriptions.windowsOf(AgentKind.claude, second)?.at ==
                       DateTime.utc(2026, 12, 3, 10, 25),
               what: 'both subscriptions\' windows kept',
             );
@@ -215,7 +215,7 @@ void main() {
             );
             await until(
               () =>
-                  subscriptions.windowsOf(second)?.at ==
+                  subscriptions.windowsOf(AgentKind.claude, second)?.at ==
                   DateTime.utc(2026, 12, 3, 10, 25),
               what: 'Second\'s windows kept',
             );
@@ -244,14 +244,14 @@ void main() {
               );
               await until(
                 () =>
-                    kept.windowsOf(second)?.at ==
+                    kept.windowsOf(AgentKind.claude, second)?.at ==
                     DateTime.utc(2026, 12, 3, 10, 40),
                 what: 'the newer windows kept',
               );
               final record = (await keptAgain(
                 builder,
                 now: () => now,
-              )).windowsOf(second)!;
+              )).windowsOf(AgentKind.claude, second)!;
               final row = claudeIn(again.machine.machine).last;
 
               expect(
@@ -394,7 +394,7 @@ void main() {
             await before.machine.readProviders();
             await until(
               () =>
-                  subscriptions.windowsOf(null)?.at ==
+                  subscriptions.windowsOf(AgentKind.claude, null)?.at ==
                   DateTime.utc(2026, 12, 3, 10),
               what: 'Main\'s windows kept',
             );
@@ -443,7 +443,7 @@ void main() {
             await before.machine.readProviders();
             await until(
               () =>
-                  subscriptions.windowsOf(null)?.at ==
+                  subscriptions.windowsOf(AgentKind.claude, null)?.at ==
                   DateTime.utc(2026, 12, 3, 10, 20),
               what: 'Main\'s windows kept',
             );
@@ -529,8 +529,8 @@ void main() {
             await before.machine.readProviders();
             await until(
               () =>
-                  subscriptions.windowsOf(null) != null &&
-                  subscriptions.windowsOf(second) != null,
+                  subscriptions.windowsOf(AgentKind.claude, null) != null &&
+                  subscriptions.windowsOf(AgentKind.claude, second) != null,
               what: 'both subscriptions\' windows kept',
             );
             await before.machine.close();

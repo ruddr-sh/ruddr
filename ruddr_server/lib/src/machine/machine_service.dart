@@ -74,6 +74,14 @@ import 'wsl_distro.dart';
 /// - A window past its reset reads 0% used, with no reset, until a newer
 ///   reading. Each has its length, and each vendor when it was last read
 ///   ([ProviderReading]).
+/// - Every agent's last reading (S381; other-agents.md, Kept across a
+///   restart): each one's Main windows, with its account's resets, as
+///   Codex's, and each of its subscriptions' windows, kept with its record
+///   as they change ([Subscriptions.keepWindows]),
+///   as S315 keeps Claude's, and read back as the server starts: one more
+///   of its sources, which any newer reading passes, so a restart shows
+///   what showed before it, with when it was read. An agent whose reads
+///   wait for one of its chats to run shows its last one meanwhile.
 /// - Claude's subscriptions (S203; subscriptions.md, Providers): Main's
 ///   windows are its account's with its chats' status lines', another's
 ///   status lines' alone, as its account's read answers none under a
@@ -600,15 +608,37 @@ $out.Flush()
   /// by the subscription they run on: Main's under null (S203).
   final _labelled = <AgentKind, Map<int?, UsageReading>>{};
 
-  /// Each of Claude's subscriptions' windows as the server kept them
-  /// before this start (S315; [Subscriptions.windowsOf]), Main's under
-  /// null: one more of its sources, so a restart shows what showed before
-  /// it until a newer reading.
-  final _keptBefore = <int?, UsageReading>{};
+  /// Each agent's subscriptions' windows as the server kept them before
+  /// this start (S315, S381; [Subscriptions.windowsOf]), by its agent and
+  /// its id, Main's under null: one more of their sources, so a restart
+  /// shows what showed before it until a newer reading.
+  final _keptBefore = <(AgentKind, int?), UsageReading>{};
 
-  /// Each subscription's windows as last given to be kept, encoded, so
-  /// unchanged ones aren't written again.
-  final _keptSent = <int?, String>{};
+  /// Each subscription's windows as last given to be kept, by its agent
+  /// and its id, encoded, so unchanged ones aren't written again.
+  final _keptSent = <(AgentKind, int?), String>{};
+
+  /// What each agent's account last told of its resets, as Codex's does
+  /// (S363, S381): a reading of it that tells a count, unless one told
+  /// later is kept, by its own time ([UsageReading.resetsReadAt]), apart
+  /// from its windows'. A reading with no count tells no resets, and
+  /// leaves these as they are. What was kept before this start begins it
+  /// ([Subscriptions.windowsOf]), as the record a restart reads; its
+  /// Providers row reads it, and its Main's record keeps it ([_keep]), so
+  /// the row shows before a restart what it shows after.
+  final _keptResets = <AgentKind, UsageReading>{};
+
+  /// Every agent's subscriptions whose windows are kept (S381;
+  /// other-agents.md, Kept across a restart), each by its agent and its
+  /// id: its Main, under null, then each other one; none without
+  /// [subscriptions], which keeps them.
+  List<(AgentKind, int?)> get _keptOnes => [
+    if (subscriptions case final kept?)
+      for (final AgentProgram(:kind) in agentPrograms) ...[
+        (kind, null),
+        for (final row in kept.of(kind)) (kind, row.id),
+      ],
+  ];
 
   /// What reads each agent's windows from its sessions' files, by its
   /// home (AgentProgram.usageFilesIn), and the newest reading each gave.
@@ -700,13 +730,11 @@ $out.Flush()
       _log('could not read back what ran out: $error');
     }
     await _readLoginPlan();
-    for (final id in [
-      null,
-      ...?subscriptions?.of(subscribedAgent).map((row) => row.id),
-    ]) {
-      if (subscriptions?.windowsOf(id) case final kept?) {
-        _keptBefore[id] = kept;
-        _keptSent[id] = _encoded(kept);
+    for (final (kind, id) in _keptOnes) {
+      if (subscriptions?.windowsOf(kind, id) case final kept?) {
+        _keptBefore[(kind, id)] = kept;
+        _keptSent[(kind, id)] = _encoded(kept);
+        if (id == null) _resetsRead(kind, kept);
       }
     }
     for (final terminal in gateway.terminals.values) {
@@ -964,13 +992,25 @@ $out.Flush()
 
   /// Takes a read of [vendor]'s account that worked, its own or Reset
   /// now's: it clears the account's failure, why and when (S285, S286),
-  /// and keeps [reading], when it holds one, unless a newer one is kept.
+  /// and keeps [reading], when it holds one, unless a newer one is kept,
+  /// and its resets, when it tells them ([_resetsRead]).
   void _accountRead(AgentKind vendor, UsageReading? reading) {
     _readFailures.remove(vendor);
     if (reading == null) return;
     final kept = _accounts[vendor];
     if (kept == null || !kept.at.isAfter(reading.at)) {
       _accounts[vendor] = reading;
+    }
+    _resetsRead(vendor, reading);
+  }
+
+  /// Takes [reading]'s resets as [vendor]'s ([_keptResets]) when it tells a
+  /// count, unless a count told later is kept.
+  void _resetsRead(AgentKind vendor, UsageReading reading) {
+    if (reading.resetsLeft == null) return;
+    final kept = _keptResets[vendor];
+    if (kept == null || !kept.resetsReadAt.isAfter(reading.resetsReadAt)) {
+      _keptResets[vendor] = reading;
     }
   }
 
@@ -1561,16 +1601,15 @@ $out.Flush()
   /// [vendor]'s windows on subscription [id], Main's for null: its status
   /// lines' newest, its chats' or its read's with no message (S223), and
   /// its sessions' files', with its account's for Main's alone; and, for
-  /// the agent that has subscriptions, unless not [kept], what was kept of
-  /// them before this start (S315). Any newer reading passes the kept one,
+  /// every agent, unless not [kept], what was kept of them before this
+  /// start (S315, S381). Any newer reading passes the kept one,
   /// and a newer one of the account its models' own weeks; on a tie it
   /// stands, as the one that showed, over a line hc gives again with the
   /// same time.
   UsageReading? _windowsOf(AgentKind vendor, int? id, {bool kept = true}) {
     final account = id == null ? _accounts[vendor] : _logins[id];
     return UsageReading.merged([
-      if (kept && vendor == subscribedAgent)
-        _keptPast(_keptBefore[id], account),
+      if (kept) _keptPast(_keptBefore[(vendor, id)], account),
       _labelled[vendor]?[id],
       _fromFiles[vendor],
       account,
@@ -1590,31 +1629,49 @@ $out.Flush()
     ]);
   }
 
-  /// Keeps each of Claude's subscriptions' windows that changed since they
-  /// were last kept (S315), Main's among them, with its record
-  /// ([Subscriptions.keepWindows]): what a restart reads back.
+  /// Keeps each agent's subscriptions' windows that changed since they
+  /// were last kept (S315, S381), each Main's among them, with its record
+  /// ([Subscriptions.keepWindows]): what a restart reads back. Main's
+  /// carries its account's resets with when they were read, apart from
+  /// its windows', which may come from an older source, as a resumed
+  /// chat's rollout; and is kept for them alone too, as Codex's account
+  /// can tell its resets with no window.
   void _keep() {
     final kept = subscriptions;
     if (kept == null) return;
-    for (final id in [null, ...kept.of(subscribedAgent).map((row) => row.id)]) {
-      final reading = _subscribedOf(subscribedAgent, id);
-      if (reading == null) continue;
+    for (final (kind, id) in _keptOnes) {
+      final windows = _subscribedOf(kind, id);
+      final resets = id == null ? _keptResets[kind] : null;
+      final at = windows?.at ?? resets?.resetsReadAt;
+      if (at == null) continue;
+      final reading = UsageReading(
+        at,
+        windows?.windows ?? const [],
+        resetsLeft: resets?.resetsLeft,
+        firstResetExpiresAt: resets?.firstResetExpiresAt,
+        resetsReadAt: resets?.resetsReadAt,
+      );
       final encoded = _encoded(reading);
-      if (_keptSent[id] == encoded) continue;
-      _keptSent[id] = encoded;
+      if (_keptSent[(kind, id)] == encoded) continue;
+      _keptSent[(kind, id)] = encoded;
       unawaited(
-        kept.keepWindows(id, reading).catchError((Object error) {
-          _log(
-            'could not keep ${_nameOf(subscribedAgent, id)}\'s windows: $error',
-          );
+        kept.keepWindows(kind, id, reading).catchError((Object error) {
+          _log('could not keep ${_nameOf(kind, id)}\'s windows: $error');
         }),
       );
     }
   }
 
-  /// [reading] as one text: when it was read, and its windows.
-  static String _encoded(UsageReading reading) =>
-      jsonEncode([reading.at.toIso8601String(), reading.windows]);
+  /// [reading] as one text: when it was read, its windows, and its
+  /// account's resets with when they were read.
+  static String _encoded(UsageReading reading) => jsonEncode([
+    reading.at.toIso8601String(),
+    reading.windows,
+    reading.resetsLeft,
+    reading.firstResetExpiresAt?.toUtc().toIso8601String(),
+    if (reading.resetsLeft != null)
+      reading.resetsReadAt.toUtc().toIso8601String(),
+  ]);
 
   /// The windows of [vendor]'s subscription [id], Main's for null.
   UsageReading? _subscribedOf(AgentKind vendor, int? id) =>
@@ -1623,7 +1680,8 @@ $out.Flush()
   /// [program]'s row in Providers, with its [reading]: its subscriptions'
   /// [rows] for the agent that has them, as Claude's, and its account's
   /// resets for one that has them, as Codex's, with when the first expires
-  /// (S363); and how its usage stands (S285): not on this machine when its
+  /// (S363), as kept, before this start too (S381; [_keptResets]); and
+  /// how its usage stands (S285): not on this machine when its
   /// start didn't find its command, else failed, with why and when (S286),
   /// while its account's last read failed, else read once it has windows
   /// or resets. None while it has neither windows, subscriptions, resets
@@ -1635,10 +1693,11 @@ $out.Flush()
   ) {
     final subscribes = program.kind == subscribedAgent && subscriptions != null;
     final account = program.can.contains(AgentCan.resets)
-        ? _accounts[program.kind]
+        ? _keptResets[program.kind]
         : null;
     final resets = account?.resetsLeft;
-    final readAt = reading?.at ?? (resets == null ? null : account?.at);
+    final readAt =
+        reading?.at ?? (resets == null ? null : account?.resetsReadAt);
     final command = Tool.of(program).name;
     final failure = _readFailures[program.kind];
     final state = missing.any((gap) => gap.what == command)

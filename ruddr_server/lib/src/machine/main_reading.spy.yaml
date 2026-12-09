@@ -1,15 +1,32 @@
-### Main's windows as last read (S315; subscriptions.md, Each
-### subscription's windows): Claude's stored login's, which has no
-### AgentSubscription row, so this is its record. The newest of its
-### account's reading and its chats' status lines, a model's own week from
-### the newest that has one, written as they change and read back at the
-### server's start, so a restart shows what showed before it until a newer
-### reading. One row at most.
+### Each agent's Main windows as last read (S315, S381; subscriptions.md,
+### Each subscription's windows; other-agents.md, Kept across a restart):
+### its stored login's, which has no AgentSubscription row, so this is its
+### record. The newest of its sources' readings, its account's and its
+### chats' status lines among them, a model's own week from the newest
+### that has one, written as they change and read back at the server's
+### start, so a restart shows what showed before it until a newer reading.
+### One row at most for each agent.
 class: MainReading
 serverOnly: true
 table: main_reading
 fields:
+  ### The agent whose Main it is: Claude's for a row from before S381.
+  agentKind: AgentKind, default=claude
   ### Its windows, each with when it was read.
   windows: List<UsageWindow>
   ### When they were read: the newest of their sources'.
   readAt: DateTime
+  ### How many resets its account held as it was last read, as Codex's
+  ### does (S381; machine.md, Codex's resets); null for an agent with none.
+  resetsLeft: int?
+  ### When the first of those resets expires, as its account last said;
+  ### null when none expires, or for an agent with none.
+  firstResetExpiresAt: DateTime?
+  ### When its account last told them, apart from [readAt], as its
+  ### windows may come from an older source, as a resumed chat's rollout;
+  ### null for an agent with none.
+  resetsReadAt: DateTime?
+indexes:
+  main_reading_agent_idx:
+    fields: agentKind
+    unique: true

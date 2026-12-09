@@ -15,6 +15,7 @@ final class GivenAccounts implements AccountReads {
     this.codexResets,
     this.codexResetExpiresAt,
     this.grok,
+    this.antigravity,
     this.at,
   });
 
@@ -26,6 +27,9 @@ final class GivenAccounts implements AccountReads {
 
   /// Grok's windows on its own login, Main's (S319); null for none.
   List<UsageWindow>? grok;
+
+  /// Antigravity's windows; null for none.
+  List<UsageWindow>? antigravity;
 
   /// How many resets Codex's account holds; null when it doesn't say.
   int? codexResets;
@@ -50,6 +54,7 @@ final class GivenAccounts implements AccountReads {
       AgentKind.claude => (claude, null),
       AgentKind.codex => (codex, codexResets),
       AgentKind.grok => (grok, null),
+      AgentKind.antigravity => (antigravity, null),
       _ => (null, null),
     };
     if (windows == null && resets == null) return null;

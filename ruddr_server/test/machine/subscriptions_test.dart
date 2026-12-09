@@ -352,6 +352,7 @@ void main() {
           subscriptions = await keptSubscriptions(builder, now: () => added);
           second = (await subscriptions.add('Second', token)).id!;
           await subscriptions.keepWindows(
+            AgentKind.claude,
             second,
             UsageReading(DateTime.utc(2026, 12, 3, 10, 25), [
               weekWindow(used: 30, resetsAt: weekResets),
@@ -364,12 +365,15 @@ void main() {
           'then the store read again holds those read at 10:25.',
           () async {
             await subscriptions.keepWindows(
+              AgentKind.claude,
               second,
               UsageReading(DateTime.utc(2026, 12, 3, 10, 10), [
                 weekWindow(used: 20, resetsAt: weekResets),
               ]),
             );
-            final kept = (await keptAgain(builder)).windowsOf(second)!;
+            final kept = (await keptAgain(
+              builder,
+            )).windowsOf(AgentKind.claude, second)!;
 
             expect(
               [kept.at, for (final window in kept.windows) window.usedPercent],
@@ -388,6 +392,7 @@ void main() {
         setUp(() async {
           subscriptions = await keptSubscriptions(builder, now: () => added);
           await subscriptions.keepWindows(
+            AgentKind.claude,
             null,
             UsageReading(DateTime.utc(2026, 12, 3, 10), [
               weekWindow(used: 40, resetsAt: weekResets),
@@ -400,12 +405,15 @@ void main() {
           'then the store read again holds those, on Main\'s one record.',
           () async {
             await subscriptions.keepWindows(
+              AgentKind.claude,
               null,
               UsageReading(DateTime.utc(2026, 12, 3, 10, 20), [
                 weekWindow(used: 54, resetsAt: weekResets),
               ]),
             );
-            final kept = (await keptAgain(builder)).windowsOf(null)!;
+            final kept = (await keptAgain(
+              builder,
+            )).windowsOf(AgentKind.claude, null)!;
             final records = await MainReading.db.count(builder.build());
 
             expect(

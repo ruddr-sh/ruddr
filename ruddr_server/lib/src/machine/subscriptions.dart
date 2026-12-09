@@ -27,7 +27,8 @@ import 'usage_reading.dart';
 ///
 /// Each subscription's newest windows are kept with its record (S315;
 /// [keepWindows]), so a restart reads them back: another's on its row
-/// (AgentSubscription.windows), Main's on its own one (MainReading).
+/// (AgentSubscription.windows), each agent's Main on its own one
+/// (MainReading; S381), as every agent's last reading is kept.
 /// Each is held in memory from [start] on, for the launches to read with
 /// nothing awaited.
 /// One removed keeps its row, its token gone, so its id is never
@@ -72,8 +73,9 @@ final class Subscriptions {
   /// the database holds them.
   final _rows = <int, AgentSubscription>{};
 
-  /// Main's record (S315): its windows as last kept; null for none kept.
-  MainReading? _main;
+  /// Each agent's Main record (S315, S381), by its agent: its windows as
+  /// last kept; none for an agent with none kept.
+  final _mains = <AgentKind, MainReading>{};
 
   final _changes = StreamController<void>.broadcast();
   final _serial = Serial();
@@ -108,10 +110,10 @@ final class Subscriptions {
   bool get read => _read;
   var _read = false;
 
-  /// Reads the subscriptions the database keeps, Main's record among
-  /// them.
+  /// Reads the subscriptions the database keeps, each agent's Main record
+  /// among them.
   Future<void> start() async {
-    final (rows, removed, main) = await withSession(
+    final (rows, removed, mains) = await withSession(
       (session) async => (
         await AgentSubscription.db.find(
           session,
@@ -121,7 +123,7 @@ final class Subscriptions {
           session,
           where: (t) => t.removedAt.notEquals(null),
         ),
-        await MainReading.db.findFirstRow(session, orderBy: (t) => t.id),
+        await MainReading.db.find(session),
       ),
     );
     _rows
@@ -133,7 +135,9 @@ final class Subscriptions {
         for (final row in removed)
           row.id!: (kind: row.agentKind, name: row.name),
       });
-    _main = main;
+    _mains
+      ..clear()
+      ..addAll({for (final main in mains) main.agentKind: main});
     _read = true;
   }
 
@@ -162,43 +166,76 @@ final class Subscriptions {
         : _keptNamed(kind, removed.name);
   }
 
-  /// Subscription [id]'s windows as kept (S315), Main's for null, and when
-  /// they were read; null for none kept, or a subscription not kept.
-  UsageReading? windowsOf(int? id) {
+  /// [kind]'s subscription [id]'s windows as kept (S315), its Main's for
+  /// null (S381) with its account's resets as last read, and when they
+  /// were read; null for none kept, or a subscription not kept.
+  UsageReading? windowsOf(AgentKind kind, int? id) {
     if (id == null) {
-      final main = _main;
-      return main == null ? null : UsageReading(main.readAt, main.windows);
+      final main = _mains[kind];
+      return main == null
+          ? null
+          : UsageReading(
+              main.readAt,
+              main.windows,
+              resetsLeft: main.resetsLeft,
+              firstResetExpiresAt: main.firstResetExpiresAt,
+              resetsReadAt: main.resetsReadAt,
+            );
     }
-    final row = _rows[id];
+    final row = ofAgent(kind, id);
     final (windows, readAt) = (row?.windows, row?.readAt);
     return windows == null || readAt == null
         ? null
         : UsageReading(readAt, windows);
   }
 
-  /// Keeps [reading] as subscription [id]'s windows, Main's for null
-  /// (S315), with its record, unless the kept ones were read later:
-  /// nothing older wins. Nothing for one removed meanwhile.
-  Future<void> keepWindows(int? id, UsageReading reading) =>
+  /// Keeps [reading] as [kind]'s subscription [id]'s windows, its Main's
+  /// for null (S315, S381) with its account's resets, with its record,
+  /// unless the kept ones were read later: nothing older wins. A Main's
+  /// windows and its resets are told apart, each by its own time, as its
+  /// windows may come from an older source than its account's read of its
+  /// resets, as a resumed chat's rollout: each is kept unless the kept one
+  /// was read later, and its windows when none are kept. Nothing for one
+  /// removed meanwhile.
+  Future<void> keepWindows(AgentKind kind, int? id, UsageReading reading) =>
       _serial.run(() async {
-        if (windowsOf(id) case final kept? when kept.at.isAfter(reading.at)) {
-          return;
-        }
-        final at = reading.at.toUtc();
         if (id == null) {
+          final kept = _mains[kind];
+          final windows =
+              kept == null ||
+              kept.windows.isEmpty ||
+              (reading.windows.isNotEmpty && !kept.readAt.isAfter(reading.at));
+          final resetsRead = kept?.resetsReadAt;
+          final resets =
+              reading.resetsLeft != null &&
+              (resetsRead == null || !resetsRead.isAfter(reading.resetsReadAt));
+          if (!windows && !resets) return;
           final main = MainReading(
-            id: _main?.id,
-            windows: reading.windows,
-            readAt: at,
+            id: kept?.id,
+            agentKind: kind,
+            windows: windows ? reading.windows : kept.windows,
+            readAt: windows ? reading.at.toUtc() : kept.readAt,
+            resetsLeft: resets ? reading.resetsLeft : kept?.resetsLeft,
+            firstResetExpiresAt: resets
+                ? reading.firstResetExpiresAt?.toUtc()
+                : kept?.firstResetExpiresAt,
+            resetsReadAt: resets
+                ? reading.resetsReadAt.toUtc()
+                : kept?.resetsReadAt,
           );
-          _main = await withSession(
+          _mains[kind] = await withSession(
             (session) => main.id == null
                 ? MainReading.db.insertRow(session, main)
                 : MainReading.db.updateRow(session, main),
           );
           return;
         }
-        final row = _rows[id];
+        if (windowsOf(kind, id) case final kept?
+            when kept.at.isAfter(reading.at)) {
+          return;
+        }
+        final at = reading.at.toUtc();
+        final row = ofAgent(kind, id);
         if (row == null) return;
         final read = row.copyWith(windows: reading.windows, readAt: at);
         await withSession(
