@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.237.1
+<!-- at 1133d79e -->
+
+- fix: Resumes at once the chats Codex's usage limit held once Reset now resets its windows, a minute apart, instead of leaving them until the reset Codex named. <!-- 20261208124755-S394.md -->
+
 ## 0.237.0
 <!-- at 92e39d43 -->
 
