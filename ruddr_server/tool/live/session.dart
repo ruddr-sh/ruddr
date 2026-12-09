@@ -47,9 +47,9 @@ const role = 'You are a probe agent. Answer in as few words as you can.';
 const chat = 1;
 
 /// Records [agent]'s session, as [kit] says it does what it does, into
-/// [out], its hooks copied from [repoHooks]; each pick and switch noted in
-/// [settings], which puts back what it wrote as your default once its
-/// session ended; each launch running [cli], the run's resolved CLI, with
+/// [out], its hooks copied from [repoHooks]; each pick and switch claiming
+/// in [settings] the key it names, put back as your default once its
+/// session ended while it holds the run's choice; each launch running [cli], the run's resolved CLI, with
 /// [exports], its home of the run's own where it has one
 /// (LiveAgent.ownHome).
 Future<void> recordSession(
@@ -280,18 +280,13 @@ Future<void> recordSession(
 
     // The pick, as Picks types it: its compaction first, then each
     // command, answered when it asks, until the session names it.
-    // What its commands write as your default is noted from just before
-    // the first goes in to a moment after the last is named, never over
-    // its compaction's minutes.
-    var noting = false;
+    // Each command that picks claims the key it names, at its choice
+    // (OwnerSettings.typing), as it goes in.
     for (var i = 0; i < agent.typed.length; i++) {
       final command = agent.typed[i];
       phase = 'pick-${i + 1}';
       final before = File(transcript!).readAsStringSync().length;
-      if (command != '/compact' && !noting) {
-        settings?.picking();
-        noting = true;
-      }
+      settings?.typing(command);
       await probe.send(terminal, command);
       if (command == '/compact') {
         await probe.rested(terminal);
@@ -336,10 +331,6 @@ Future<void> recordSession(
         }, 'its session naming $command');
       }
       await mark(phase);
-    }
-    if (noting) {
-      await Future<void>.delayed(const Duration(seconds: 2));
-      settings?.picked();
     }
     await write('pick.json', {
       'model': agent.picked,
@@ -577,16 +568,15 @@ Future<void> recordSession(
     // of, which its own asks about, where it asks: its screen then.
     if (kit.unsupported['switch'] == null) {
       phase = 'switch';
-      settings?.picking();
-      await probe.send(terminal, '/model ${agent.picked}');
+      final command = '/model ${agent.picked}';
+      settings?.typing(command);
+      await probe.send(terminal, command);
       await _answerSwitch(
         probe,
         terminal,
         agent.kind,
         saveAs: '$out/screen-switch-model.json',
       );
-      await Future<void>.delayed(const Duration(seconds: 2));
-      settings?.picked();
     }
     phase = 'end';
     await probe.kill(terminal);
