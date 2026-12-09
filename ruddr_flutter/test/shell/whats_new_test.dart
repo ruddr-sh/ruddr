@@ -73,6 +73,17 @@ Future<void> startWith(
   FakeBackend? backend,
   List<Override> overrides = const [],
 }) async {
+  await launchWith(tester, changes, backend: backend, overrides: overrides);
+  await settle(tester);
+}
+
+/// Starts the app as [startWith] does, before what it opens settles.
+Future<void> launchWith(
+  WidgetTester tester,
+  KnownChanges changes, {
+  FakeBackend? backend,
+  List<Override> overrides = const [],
+}) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
@@ -83,7 +94,6 @@ Future<void> startWith(
       ...overrides,
     ],
   );
-  await settle(tester);
 }
 
 /// Whether [finder]'s lines stand one under the other, in its order.
@@ -117,6 +127,23 @@ void main() {
       expect(find.text('3 changes'), findsOneWidget);
       expect(lineOf(PageChanges.age.text), findsNothing);
     });
+
+    testWidgets(
+      'when it starts, '
+      "then What's new stands where it rests from the first frame it shows, as the window shows (corners/p2 A; changelog.md, *Motion*).",
+      (tester) async {
+        await launchWith(tester, PageChanges.afterReopen);
+        for (var frame = 0; sheet.evaluate().isEmpty; frame++) {
+          if (frame == 6) throw StateError("What's new never showed");
+          await tester.pump();
+        }
+        final first = tester.getRect(sheet);
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(sheet);
+
+        expect(first, rest);
+      },
+    );
 
     testWidgets('when Escape is pressed, '
         'then What\'s new closes.', (tester) async {
@@ -566,21 +593,6 @@ void main() {
         ]),
         isTrue,
       );
-    });
-
-    testWidgets('when the app\'s name is clicked, '
-        'then halfway the sheet is fading in, growing from the name.', (
-      tester,
-    ) async {
-      await startWith(tester, PageChanges.again);
-
-      await tester.tap(appName);
-      await tester.pump();
-      await tester.pump(midMotion);
-      final opacity = opacityOf(tester, find.text('Changes'));
-      await settle(tester);
-
-      expect(opacity, inExclusiveRange(0, 1));
     });
 
     testWidgets('when the app\'s name is clicked, '

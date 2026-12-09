@@ -401,25 +401,6 @@ void main() {
       });
 
       testWidgets(
-        "when you choose Save as a template… in Design pages' row's menu and half a short motion passes, "
-        'then its sheet is growing in, part of it drawn.',
-        (tester) async {
-          await show(tester);
-          await openRowMenu(tester, 'Design pages');
-
-          await tester.tap(menuItem('Save as a template…'));
-          await tester.pump();
-          await tester.pump();
-          await tester.pump(midMotion);
-          final growing = grownOf(tester, saveTemplateSheet);
-          await settle(tester);
-          final whole = grownOf(tester, saveTemplateSheet);
-
-          expect(growing > 0 && growing < whole, isTrue);
-        },
-      );
-
-      testWidgets(
         "when you choose Save as a template… in Design pages' row's menu and motion.md's limit passes, "
         'then its sheet stands whole.',
         (tester) async {

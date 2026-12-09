@@ -710,10 +710,11 @@ void whatsNewOpened(WidgetRef ref, bool opened) {
 
 /// The app's name at the rail's top as the door to Changes (design page
 /// 13, 4), and where What's new opens from after a Reopen, once, as the
-/// window shows: one sheet over the window, which grows from the name and
-/// folds back into it. The name takes a ground on hover, and keeps it while
-/// Changes is open from it. Without [child], as in a window with no bar of
-/// its own, What's new still opens, and nothing opens Changes.
+/// window shows: one sheet over the window, which comes down from the
+/// window's top and goes back up. The name takes a ground on hover, and
+/// keeps it while Changes is open from it. Without [child], as in a window
+/// with no bar of its own, What's new still opens, and nothing opens
+/// Changes.
 class ChangesDoor extends HookConsumerWidget {
   const ChangesDoor({super.key, this.child});
 

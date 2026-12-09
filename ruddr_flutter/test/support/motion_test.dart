@@ -124,4 +124,40 @@ void main() {
 
     expect(failure, isA<FlutterError>());
   });
+
+  test(
+    'Given what a sheet reads as it comes down, a step lower at each frame until it rests at 84, '
+    'when it is matched against a step at each frame to 84, '
+    'then it matches.',
+    () {
+      expect(<double>[-60, -20, 30, 70, 84, 84], stepsEachFrameTo(84));
+    },
+  );
+
+  test(
+    'Given what a sheet reads as it comes down, standing still a frame on its way to 84, '
+    'when it is matched against a step at each frame to 84, '
+    'then it does not match.',
+    () {
+      expect(<double>[-60, -20, -20, 70, 84], isNot(stepsEachFrameTo(84)));
+    },
+  );
+
+  test(
+    'Given what a sheet reads as it comes down, leaping from where it starts to 84, '
+    'when it is matched against a step at each frame to 84, '
+    'then it does not match.',
+    () {
+      expect(<double>[-60, 84, 84, 84], isNot(stepsEachFrameTo(84)));
+    },
+  );
+
+  test(
+    'Given what a panel reads as it rises, a step higher at each frame until it rests at 400, '
+    'when it is matched against a step at each frame to 400, '
+    'then it matches.',
+    () {
+      expect(<double>[600, 520, 450, 410, 400], stepsEachFrameTo(400));
+    },
+  );
 }

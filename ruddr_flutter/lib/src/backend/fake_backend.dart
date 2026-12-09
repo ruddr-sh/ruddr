@@ -290,6 +290,10 @@ class FakeBackend implements Backend {
   /// The teams started, in order: their folder and their template.
   final teamsStarted = <(String, TeamTemplate)>[];
 
+  /// What each team start waits for before the server answers it, when
+  /// set, as a server slow to start a team's agents.
+  Future<void>? teamStartHeld;
+
   final Clock _clock;
 
   /// What was sent, in order, as the app sent it.
@@ -2797,6 +2801,7 @@ class FakeBackend implements Backend {
   @override
   Future<ChatId> startTeam(String folder, TeamTemplate team) async {
     teamsStarted.add((folder, team));
+    await teamStartHeld;
     final project = _projectFor(folder);
     final now = _clock.now();
     var last = _chats.fold(0, (last, chat) => math.max(last, chat.id.value));

@@ -4160,8 +4160,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     );
                   },
                 ),
-                // Go to grows from the review's head, over the window
-                // (A155's answer 1).
+                // Go to, over the window (A155's answer 1).
                 if (review != null)
                   Positioned(
                     top: 0,

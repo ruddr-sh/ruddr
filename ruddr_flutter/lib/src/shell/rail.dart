@@ -149,6 +149,7 @@ class RailPlus extends ConsumerWidget {
           onOpen: (open) {
             if (!open) ref.read(newProjectProvider.notifier).leave();
           },
+          onGone: ref.read(newProjectProvider.notifier).gone,
           anchor: (context, toggle) => ViewPlus(
             label: projects ? 'New project' : 'New chat',
             keys: projects ? null : Keys.newChat,

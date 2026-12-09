@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
@@ -197,16 +198,94 @@ void main() {
 
       testWidgets(
         "when Small team is picked in the roles on a new chat's card and the first frame after draws, "
-        "then New team's sheet grows from it, its middle inside it.",
+        "then New team's sheet stands at its full size above the window's top (corners/p2 A).",
         (tester) async {
           await show(tester);
           await openNewChatsRoles(tester);
-          final team = tester.getRect(inRole('Small team'));
 
           await tester.tap(inRole('Small team'));
           await tester.pump();
+          final first = tester.getRect(teamSheet);
+          await tester.pump(motionLimit);
+          final rest = tester.getRect(teamSheet);
 
-          expect(team.contains(tester.getCenter(teamSheet)), isTrue);
+          expect(
+            first.size,
+            within(distance: precisionErrorTolerance, from: rest.size),
+          );
+          expect(first.bottom, lessThanOrEqualTo(precisionErrorTolerance));
+        },
+      );
+
+      testWidgets(
+        "when Small team is picked in the roles on a new chat's card and Cancel is clicked, "
+        "then New team's sheet goes back up at its full size each frame until it has gone (corners/p2 A).",
+        (tester) async {
+          await show(tester);
+          await openNewChatsRoles(tester);
+          await pickTeam(tester, 'Small team');
+          final rest = tester.getRect(teamSheet);
+
+          await tester.tap(inTeamSheet(buttonSaying('Cancel')));
+          final going = await eachFrame(
+            tester,
+            motionLimit,
+            () =>
+                teamSheet.evaluate().isEmpty ? null : tester.getRect(teamSheet),
+          );
+
+          // Seen going back up, frame by frame, before it goes.
+          expect(going.nonNulls, hasLength(greaterThan(1)));
+          expect([
+            for (final rect in going.nonNulls) rect.height,
+          ], everyElement(moreOrLessEquals(rest.height)));
+        },
+      );
+
+      testWidgets(
+        "when Small team is picked in the roles on a new chat's card and Start the team is double-clicked while the server is slow to start it, "
+        'then the server is asked to start one team (A241, round 5).',
+        (tester) async {
+          final started = Completer<void>();
+          addTearDown(started.complete);
+          backend.teamStartHeld = started.future;
+          await show(tester);
+          await openNewChatsRoles(tester);
+          await pickTeam(tester, 'Small team');
+
+          await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+          await tester.tap(
+            inTeamSheet(buttonSaying('Start the team')),
+            warnIfMissed: false,
+          );
+          await settle(tester);
+
+          expect(backend.teamsStarted, hasLength(1));
+        },
+      );
+
+      testWidgets(
+        "when Small team is picked in the roles on a new chat's card and Start the team is clicked, "
+        "then New team's sheet goes back up at its full size each frame until it has gone (corners/p2 A).",
+        (tester) async {
+          await show(tester);
+          await openNewChatsRoles(tester);
+          await pickTeam(tester, 'Small team');
+          final rest = tester.getRect(teamSheet);
+
+          await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+          final going = await eachFrame(
+            tester,
+            motionLimit,
+            () =>
+                teamSheet.evaluate().isEmpty ? null : tester.getRect(teamSheet),
+          );
+
+          // Seen going back up, frame by frame, before it goes.
+          expect(going.nonNulls, hasLength(greaterThan(1)));
+          expect([
+            for (final rect in going.nonNulls) rect.height,
+          ], everyElement(moreOrLessEquals(rest.height)));
         },
       );
     },

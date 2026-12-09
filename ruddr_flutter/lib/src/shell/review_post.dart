@@ -64,10 +64,7 @@ class PostReviewButton extends ConsumerWidget {
       small: small,
       wide: wide,
       count: toPost.count > 0 ? toPost.count : null,
-      // Its sheet grows from it, and folds back into it (motion.md).
-      onPressed: toPost.waits
-          ? () => _PostAsks.of(context)?.ask(from: context)
-          : null,
+      onPressed: toPost.waits ? () => _PostAsks.of(context)?.ask() : null,
     );
   }
 }

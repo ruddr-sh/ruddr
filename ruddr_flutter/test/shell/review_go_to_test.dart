@@ -471,34 +471,40 @@ void main() {
         },
       );
 
-      testWidgets('when Ctrl K is pressed and half its motion passes, '
-          'then Go to has grown part of its height.', (tester) async {
-        await openInCode(tester, backend);
+      testWidgets(
+        'when Ctrl K is pressed and half its motion passes, '
+        'then Go to is on its way down to where it rests, at its full size (corners/p2 A).',
+        (tester) async {
+          await openInCode(tester, backend);
 
-        await pressKey(tester, LogicalKeyboardKey.keyK, ctrl: true);
-        await tester.pump();
-        await tester.pump(midMotion);
+          await pressKey(tester, LogicalKeyboardKey.keyK, ctrl: true);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final half = tester.getRect(goTo);
+          await settle(tester);
+          final rest = tester.getRect(goTo);
 
-        final grown = grownOf(tester, goTo);
-        expect(
-          (opening: grown > 0, partway: grown < 1),
-          (opening: true, partway: true),
-        );
-      });
+          expect(half.top, lessThan(rest.top));
+          expect(half.width, moreOrLessEquals(rest.width));
+          expect(half.height, moreOrLessEquals(rest.height));
+        },
+      );
 
-      testWidgets('when Ctrl K is pressed, '
-          'then Go to stands whole within the motion limit.', (tester) async {
-        await openInCode(tester, backend);
+      testWidgets(
+        'when Ctrl K is pressed, '
+        'then Go to stands where it rests within the motion limit (corners/p2 A).',
+        (tester) async {
+          await openInCode(tester, backend);
 
-        await pressKey(tester, LogicalKeyboardKey.keyK, ctrl: true);
-        await tester.pump();
-        final moved = await settle(tester);
+          await pressKey(tester, LogicalKeyboardKey.keyK, ctrl: true);
+          await tester.pump();
+          await tester.pump(motionLimit);
+          final inTime = tester.getRect(goTo);
+          await settle(tester);
 
-        expect(
-          (whole: grownOf(tester, goTo), inTime: moved <= motionLimit),
-          (whole: 1.0, inTime: true),
-        );
-      });
+          expect(inTime, tester.getRect(goTo));
+        },
+      );
     },
   );
 

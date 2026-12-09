@@ -231,7 +231,8 @@ class NewTeam {
   );
 }
 
-/// New team, while its sheet is open; null while it isn't.
+/// New team, from its sheet's opening until its close has ended; null
+/// while it isn't open.
 final newTeamProvider = NotifierProvider<NewTeamNotifier, NewTeam?>(
   NewTeamNotifier.new,
 );
@@ -434,8 +435,13 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     );
   }
 
-  /// Closes it, as Cancel does.
-  void leave() {
+  /// Its sheet closes, as Cancel closes it: what it read for it and is
+  /// still on its way lands nowhere, and what it shows stays as its sheet
+  /// goes away whole, until it has gone ([gone]; A241, round 4).
+  void leave() => _reads.drop(#lists);
+
+  /// Its sheet has gone, its close ended: it goes with it.
+  void gone() {
     _reads.drop(#lists);
     state = null;
   }
@@ -447,7 +453,9 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     final team = state;
     final folder = team?.folder;
     if (team == null || folder == null) return;
-    state = null;
+    // It stays as it stood as its sheet goes away, until it has gone
+    // ([gone]): the sheet takes no click as it goes (PointerGate), so it
+    // starts once.
     unawaited(
       _launch(team, folder).then(
         (chat) {
@@ -515,6 +523,7 @@ class NewTeamPopover extends ConsumerWidget {
     onOpen: (open) {
       if (!open) ref.read(newTeamProvider.notifier).leave();
     },
+    onGone: ref.read(newTeamProvider.notifier).gone,
     anchor: (context, toggle) => const SizedBox.shrink(),
     panel: (context, close) => NewTeamSheet(close: close),
   );

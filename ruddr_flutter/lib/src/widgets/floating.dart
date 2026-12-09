@@ -11,11 +11,11 @@ import 'package:flutter/widgets.dart';
 /// window on both axes, no larger than the window leaves it, so what doesn't
 /// fit scrolls. [growth] grows it from the point of it nearest the anchor's
 /// corner it stands at, and folds it back there, as it fades (motion.md,
-/// sheets, menus and popovers).
+/// sheets, menus and popovers), or it [rises].
 ///
-/// Popover's menus under their controls stand on it ([FloatBelow]), and so
-/// does the note dialog ([FloatOverEnd]); the menus over their controls are
-/// to move to it too, with a [FloatPlace] of theirs.
+/// Popover's menus under their controls stand on it ([FloatBelow]), and
+/// those over their controls ([FloatOver]), and so does the note dialog
+/// ([FloatOverEnd]).
 class Floating extends StatelessWidget {
   const Floating({
     super.key,
@@ -25,6 +25,7 @@ class Floating extends StatelessWidget {
     required this.floating,
     required this.child,
     this.margin = 8,
+    this.rises = false,
   });
 
   final OverlayPortalController controller;
@@ -46,21 +47,58 @@ class Floating extends StatelessWidget {
   /// The room it leaves to the window's edges.
   final double margin;
 
+  /// Whether, standing over its anchor, it rises from behind the anchor's
+  /// top edge at its full size as [growth] grows, rather than growing from
+  /// the anchor's corner, and sinks back behind it as it folds: nothing of
+  /// it shows under that edge, on its way or at rest, so it comes out of
+  /// what the anchor stands in, as Providers and This PC come out of the
+  /// status bar (panels/p1 A; motion.md). Nothing of it scales or fades.
+  final bool rises;
+
   @override
   Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
     controller: controller,
-    overlayChildBuilder: (context, info) => _Float(
-      anchor: MatrixUtils.transformRect(
+    overlayChildBuilder: (context, info) {
+      final anchor = MatrixUtils.transformRect(
         info.childPaintTransform,
         Offset.zero & info.childSize,
-      ),
-      place: place(context),
-      margin: margin,
-      growth: growth,
-      child: FadeTransition(opacity: growth, child: floating(context)),
-    ),
+      );
+      final floated = _Float(
+        anchor: anchor,
+        place: place(context),
+        margin: margin,
+        growth: growth,
+        rises: rises,
+        child: rises
+            ? floating(context)
+            : FadeTransition(opacity: growth, child: floating(context)),
+      );
+      return rises
+          ? ClipRect(clipper: _Above(anchor.top), child: floated)
+          : floated;
+    },
     child: child,
   );
+}
+
+/// What lies above [edge], an anchor's top edge, where what rises from
+/// behind it shows ([Floating.rises]).
+class _Above extends CustomClipper<Rect> {
+  const _Above(this.edge);
+
+  final double edge;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, 0, size.width, math.min(math.max(0, edge), size.height));
+
+  /// What it leaves, as what's around it asks, such as what tells what
+  /// shows: the whole box by default, rather than what it clips to.
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(_Above oldClipper) => oldClipper.edge != edge;
 }
 
 /// Where [Floating] stands what floats at its anchor, before it keeps it
@@ -182,6 +220,51 @@ class FloatBelow extends FloatPlace {
   int get hashCode => Object.hash(gap, outdent, foot, toEnd, orAbove);
 }
 
+/// Stands what floats [gap] over its anchor, its right edge on the anchor's,
+/// or [outdent] past it, or its [left] edge on the anchor's, no taller than
+/// the room up to [gap] under [top], the system's bar at the screen's top:
+/// what doesn't fit scrolls (PopPanel). Popover's menus over their controls
+/// stand on it, as Providers over the status bar's figures: it grows from
+/// the anchor's top corner on its side, and folds back there.
+class FloatOver extends FloatPlace {
+  const FloatOver({
+    required this.gap,
+    this.left = false,
+    this.outdent = 0,
+    this.top = 0,
+  });
+
+  final double gap;
+  final bool left;
+  final double outdent;
+  final double top;
+
+  @override
+  Size room(Rect anchor, Size window, double margin) =>
+      Size(double.infinity, math.max(0, anchor.top - gap - top - gap));
+
+  @override
+  Offset at(Rect anchor, Size size, Size window, double margin) => Offset(
+    left ? anchor.left : anchor.right + outdent - size.width,
+    anchor.top - gap - size.height,
+  );
+
+  @override
+  Offset home(Rect anchor) =>
+      left ? anchor.topLeft : anchor.topRight + Offset(outdent, 0);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FloatOver &&
+      other.gap == gap &&
+      other.left == left &&
+      other.outdent == outdent &&
+      other.top == top;
+
+  @override
+  int get hashCode => Object.hash(gap, left, outdent, top);
+}
+
 /// Stands what floats [gap] over its anchor, against the window's end, which
 /// leaves it its margin, no taller than the room up to the window's margin,
 /// as the note dialog stands over the status bar's end from the note button
@@ -263,6 +346,7 @@ class _Float extends SingleChildRenderObjectWidget {
     required this.place,
     required this.margin,
     required this.growth,
+    required this.rises,
     super.child,
   });
 
@@ -270,6 +354,7 @@ class _Float extends SingleChildRenderObjectWidget {
   final FloatPlace place;
   final double margin;
   final Animation<double> growth;
+  final bool rises;
 
   @override
   _RenderFloat createRenderObject(BuildContext context) => _RenderFloat(
@@ -277,6 +362,7 @@ class _Float extends SingleChildRenderObjectWidget {
     place: place,
     margin: margin,
     growth: growth,
+    rises: rises,
   );
 
   @override
@@ -285,17 +371,20 @@ class _Float extends SingleChildRenderObjectWidget {
         ..anchor = anchor
         ..place = place
         ..margin = margin
-        ..growth = growth;
+        ..growth = growth
+        ..rises = rises;
 }
 
 /// Spans the overlay; lays what floats out and stands it as [_Float] says,
-/// and paints it scaled by its growth around where it grows from.
+/// and paints it scaled by its growth around where it grows from, or lower
+/// by what is left of its rise ([Floating.rises]).
 class _RenderFloat extends RenderShiftedBox {
   _RenderFloat({
     required this._anchor,
     required this._place,
     required this._margin,
     required this._growth,
+    required this._rises,
   }) : super(null);
 
   Rect _anchor;
@@ -328,6 +417,13 @@ class _RenderFloat extends RenderShiftedBox {
     }
     _growth = value;
     _grew();
+  }
+
+  bool _rises;
+  set rises(bool value) {
+    if (value == _rises) return;
+    _rises = value;
+    markNeedsPaint();
   }
 
   void _grew() => markNeedsPaint();
@@ -387,10 +483,18 @@ class _RenderFloat extends RenderShiftedBox {
       at.clamp(_margin, math.max(_margin, window - _margin - extent));
 
   /// From the child's own to this box's: where it stands, scaled by its
-  /// growth around where it grows from.
+  /// growth around where it grows from; or rising, lower by what is left of
+  /// its way up, from its top on the anchor's top edge.
   Matrix4 get _childTransform {
     final scale = _growth.value;
     final stands = (child!.parentData! as BoxParentData).offset;
+    if (_rises) {
+      return Matrix4.translationValues(
+        stands.dx,
+        stands.dy + (1 - scale) * (_anchor.top - stands.dy),
+        0,
+      );
+    }
     return Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(
       (1 - scale) * _from.dx + scale * stands.dx,
       (1 - scale) * _from.dy + scale * stands.dy,

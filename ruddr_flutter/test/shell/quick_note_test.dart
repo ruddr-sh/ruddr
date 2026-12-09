@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -802,54 +803,151 @@ void main() {
 
     testWidgets(
       'when the note button is clicked, '
-      'then halfway the dialog grows from the button, drawn smaller than it stands.',
+      "then by motion.md's limit the dialog stands whole, still, over the status bar's end (panels/p1 A; design page 67, rule 1).",
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
 
         await tester.tap(noteButton);
         await tester.pump();
-        await tester.pump(midMotion);
-
-        expect(growthOf(tester), inExclusiveRange(0, 1));
-      },
-    );
-
-    testWidgets(
-      'when the note button is clicked, '
-      "then by motion.md's limit the dialog stands whole, over the status bar's end.",
-      (tester) async {
-        await startWith(tester, backend, chat: ChatState.retryFix.id);
-
-        await tester.tap(noteButton);
-        await tester.pump();
-        final moved = await settle(tester);
+        await tester.pump(motionLimit);
 
         final ground = tester.getRect(cornerGround);
         final bar = tester.getRect(find.byType(StatusBar));
         expect(
           (
-            inTime: moved <= motionLimit,
+            still: !moving(tester),
             whole: (growthOf(tester) - 1).abs() < 1e-9,
             overTheBar: ground.bottom < bar.top,
             atItsEnd: ground.right > tester.getRect(noteButton).right,
           ),
-          (inTime: true, whole: true, overTheBar: true, atItsEnd: true),
+          (still: true, whole: true, overTheBar: true, atItsEnd: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when the note button is clicked, '
+      "then from the first frame the dialog stands at its full size under the bar's top edge, below where it comes to rest over the bar (panels/p1 A; design page 67, rule 1).",
+      (tester) async {
+        await startWith(tester, backend, chat: ChatState.retryFix.id);
+
+        await tester.tap(noteButton);
+        await tester.pump();
+        final first = tester.getRect(cornerGround);
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(cornerGround);
+
+        final edge = tester.getRect(find.byType(StatusBar)).top;
+        expect(
+          first.size,
+          within(distance: precisionErrorTolerance, from: rest.size),
+        );
+        expect(first.top, greaterThanOrEqualTo(edge - precisionErrorTolerance));
+        expect(rest.bottom, lessThan(edge));
+      },
+    );
+
+    testWidgets(
+      'when the note button is clicked, '
+      'then the dialog rises frame by frame until it rests over the bar within the motion limit (panels/p1 A; design page 67, rule 1).',
+      (tester) async {
+        await startWith(tester, backend, chat: ChatState.retryFix.id);
+
+        await tester.tap(noteButton);
+        await tester.pump();
+        final tops = [
+          tester.getRect(cornerGround).top,
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getRect(cornerGround).top,
+          ),
+        ];
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(cornerGround).top;
+
+        expect(tops, stepsEachFrameTo(rest));
+      },
+    );
+
+    testWidgets(
+      'when the note button is clicked, '
+      'then the dialog is drawn at the opacity it rests at in each frame of its rise (panels/p1 A; design page 67, rule 1).',
+      (tester) async {
+        await startWith(tester, backend, chat: ChatState.retryFix.id);
+
+        await tester.tap(noteButton);
+        await tester.pump();
+        final opacities = [
+          drawnOpacityOf(tester, cornerGround),
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => drawnOpacityOf(tester, cornerGround),
+          ),
+        ];
+        await tester.pump(motionLimit);
+        final rest = drawnOpacityOf(tester, cornerGround);
+
+        expect(opacities, everyElement(rest));
+      },
+    );
+
+    testWidgets(
+      'when the note button is clicked, '
+      "then nothing of the dialog is drawn under the bar's top edge on its way up (panels/p1 A; design page 67, rule 1).",
+      (tester) async {
+        await startWith(tester, backend, chat: ChatState.retryFix.id);
+
+        await tester.tap(noteButton);
+        await tester.pump();
+        final cuts = [
+          uncutOf(tester, cornerGround).bottom,
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => uncutOf(tester, cornerGround).bottom,
+          ),
+        ];
+
+        expect(
+          cuts,
+          everyElement(
+            lessThanOrEqualTo(
+              tester.getRect(find.byType(StatusBar)).top +
+                  precisionErrorTolerance,
+            ),
+          ),
         );
       },
     );
 
     testWidgets(
       'when the note dialog is open and × is clicked, '
-      'then halfway it folds back toward the button, drawn smaller than it stood.',
+      "then it sinks into the bar at its full size and opacity, nothing of it drawn under the bar's top edge, and is gone within the motion limit (panels/p1 A; design page 67, rule 1).",
       (tester) async {
         await startWith(tester, backend, chat: ChatState.retryFix.id);
         await openNoteDialog(tester);
+        final open = tester.getRect(cornerGround);
+        final openOpacity = drawnOpacityOf(tester, cornerGround);
 
         await tester.tap(inCorner(findGlyph(Glyphs.x)));
         await tester.pump();
         await tester.pump(midMotion);
+        final sinking = tester.getRect(cornerGround);
+        final sinkingOpacity = drawnOpacityOf(tester, cornerGround);
+        final cut = uncutOf(tester, cornerGround).bottom;
+        await tester.pump(motionLimit - midMotion);
 
-        expect(growthOf(tester), inExclusiveRange(0, 1));
+        final edge = tester.getRect(find.byType(StatusBar)).top;
+        expect(
+          sinking.size,
+          within(distance: precisionErrorTolerance, from: open.size),
+        );
+        expect(sinkingOpacity, openOpacity);
+        expect(sinking.top, inExclusiveRange(open.top, edge));
+        expect(cut, lessThanOrEqualTo(edge + precisionErrorTolerance));
+        expect(cornerGround, findsNothing);
       },
     );
 
@@ -951,16 +1049,37 @@ void main() {
 
       setUp(() => backend = notesBackend());
 
-      testWidgets('when the note button is clicked, '
-          'then in one frame the dialog stands whole.', (tester) async {
-        setReducedMotion(tester);
-        await startWith(tester, backend, chat: ChatState.retryFix.id);
+      testWidgets(
+        'when the note button is clicked, '
+        'then in one frame the dialog stands whole where it rests (panels/p1 A; design page 67, rule 1).',
+        (tester) async {
+          setReducedMotion(tester);
+          await startWith(tester, backend, chat: ChatState.retryFix.id);
 
-        await tester.tap(noteButton);
-        await tester.pump();
+          await tester.tap(noteButton);
+          await tester.pump();
+          final first = tester.getRect(cornerGround);
+          await tester.pump(motionLimit);
+          final rest = tester.getRect(cornerGround);
 
-        expect((growthOf(tester) - 1).abs(), lessThan(1e-9));
-      });
+          expect(first, rest);
+        },
+      );
+
+      testWidgets(
+        'when the note dialog is open and × is clicked, '
+        'then in one frame it is gone (panels/p1 A; design page 67, rule 1).',
+        (tester) async {
+          setReducedMotion(tester);
+          await startWith(tester, backend, chat: ChatState.retryFix.id);
+          await openNoteDialog(tester);
+
+          await tester.tap(inCorner(findGlyph(Glyphs.x)));
+          await tester.pump();
+
+          expect(cornerGround, findsNothing);
+        },
+      );
 
       testWidgets(
         'when a note is kept, '

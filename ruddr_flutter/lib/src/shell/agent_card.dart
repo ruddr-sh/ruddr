@@ -456,9 +456,8 @@ class AgentCard extends ConsumerWidget {
 /// listed those its chat can take, null while it hasn't; [chosen] marked,
 /// by its name, null for none; a pick tells [onChosen] the role's name, or
 /// null for No role; a new chat's [teams] under them, then Empty, a pick
-/// telling [onTeam] the template, null for Empty, and the item it was
-/// picked from; and Roles and teams…, [onRolesAndTeams], which opens it at
-/// the project whose roles they are.
+/// telling [onTeam] the template, null for Empty; and Roles and teams…,
+/// [onRolesAndTeams], which opens it at the project whose roles they are.
 @immutable
 class RoleChoice {
   const RoleChoice({
@@ -474,7 +473,7 @@ class RoleChoice {
   final String? chosen;
   final ValueChanged<String?> onChosen;
   final List<TeamTemplate>? teams;
-  final void Function(TeamTemplate? team, BuildContext from)? onTeam;
+  final ValueChanged<TeamTemplate?>? onTeam;
   final VoidCallback onRolesAndTeams;
 }
 
@@ -1306,9 +1305,9 @@ class _RoleValueState extends ConsumerState<RoleValue> {
             if (picked != chosen) role.onChosen(picked);
           },
           teams: role.teams,
-          onTeam: (team, from) {
+          onTeam: (team) {
             close();
-            role.onTeam?.call(team, from);
+            role.onTeam?.call(team);
           },
           // The phone has no Roles and teams yet, so its dropdown leaves
           // it out (shell.md, *Only what the app can do*).
@@ -1525,12 +1524,12 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
         chosen: draft.role,
         onChosen: notifier.chooseRole,
         teams: teams,
-        onTeam: (team, from) {
+        onTeam: (team) {
           if (project == null) return;
           ref
               .read(newTeamProvider.notifier)
               .openOn(team, project: project, folder: draft.folder);
-          _team.ask(from: from);
+          _team.ask();
         },
         // At the project its chip chose, whose roles these are.
         onRolesAndTeams: () =>

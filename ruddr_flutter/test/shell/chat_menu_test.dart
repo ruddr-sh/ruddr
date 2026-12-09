@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -12,6 +13,8 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
@@ -44,6 +47,32 @@ Future<void> chooseOnTriagesRow(WidgetTester tester, String item) async {
   await tester.pump();
   await tester.tap(menuItem(item));
   await settle(tester);
+}
+
+/// Opens Triage's row's menu and clicks [item] in it, then lets frames come
+/// until [shows] finds what it opens, its motion starting.
+Future<void> chooseOnTriagesRowUntilShows(
+  WidgetTester tester,
+  String item,
+  Finder shows,
+) async {
+  await rightClick(tester, railRowOf('Triage'));
+  await settle(tester);
+  await tester.ensureVisible(menuItem(item));
+  await tester.pump();
+  await tester.tap(menuItem(item));
+  for (var frame = 0; shows.evaluate().isEmpty; frame++) {
+    if (frame == 6) throw StateError('nothing shows after the click');
+    await tester.pump();
+  }
+}
+
+/// The scrim the sheet over the window stands on.
+Finder scrimUnder(WidgetTester tester) {
+  final scrim = Palette.of(tester.element(deleteSheet)).scrim;
+  return find.byWidgetPredicate(
+    (widget) => widget is ColoredBox && widget.color == scrim,
+  );
 }
 
 /// Opens the open chat's ⋯, and chooses [item] in it.
@@ -184,6 +213,197 @@ void main() {
           ),
           (sheets: 0, deletes: 0),
         );
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row, "
+      "then from the first frame Delete's sheet stands at its full size above the window's top (corners/p2 A).",
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+        await chooseOnTriagesRowUntilShows(tester, 'Delete…', deleteSheet);
+        final first = tester.getRect(deleteSheet);
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(deleteSheet);
+
+        expect(
+          first.size,
+          within(distance: precisionErrorTolerance, from: rest.size),
+        );
+        expect(first.bottom, lessThanOrEqualTo(precisionErrorTolerance));
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row, "
+      "then Delete's sheet comes down frame by frame until it rests as far under the window's top as a sheet stands, within the motion limit (corners/p2 A).",
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+        await chooseOnTriagesRowUntilShows(tester, 'Delete…', deleteSheet);
+        final tops = [
+          tester.getRect(deleteSheet).top,
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getRect(deleteSheet).top,
+          ),
+        ];
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(deleteSheet);
+        final zoom = rest.width / tester.getSize(deleteSheet).width;
+
+        expect(tops, stepsEachFrameTo(rest.top));
+        expect(rest.top, moreOrLessEquals(Popover.sheetTop * zoom));
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row, "
+      'then the window dims frame by frame as the sheet comes down, until its scrim stands at rest (corners/p2 A).',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+        await chooseOnTriagesRowUntilShows(tester, 'Delete…', deleteSheet);
+        final dims = [
+          opacityOf(tester, scrimUnder(tester)),
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => opacityOf(tester, scrimUnder(tester)),
+          ),
+        ];
+        await tester.pump(motionLimit);
+        final rest = opacityOf(tester, scrimUnder(tester));
+
+        expect(dims, stepsEachFrameTo(rest));
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row, "
+      "then Delete's sheet is drawn at its full size and opacity in each frame of its way down (corners/p2 A).",
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+        await chooseOnTriagesRowUntilShows(tester, 'Delete…', deleteSheet);
+        ({Size size, double opacity}) look() => (
+          size: tester.getRect(deleteSheet).size,
+          opacity: drawnOpacityOf(tester, deleteSheet),
+        );
+        final looks = [look(), ...await eachFrame(tester, motionLimit, look)];
+        await tester.pump(motionLimit);
+        final rest = look();
+
+        expect(
+          [for (final each in looks) each.size],
+          everyElement(
+            within(distance: precisionErrorTolerance, from: rest.size),
+          ),
+        );
+        expect([
+          for (final each in looks) each.opacity,
+        ], everyElement(rest.opacity));
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row and click Delete in its sheet as soon as the button stands whole in the window, on the sheet's way down, "
+      'then the server is asked to delete Triage, the click coming as the sheet still moved (corners/p2 A).',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await chooseOnTriagesRowUntilShows(tester, 'Delete…', deleteSheet);
+        final delete = inDeleteSheet(buttonSaying('Delete'));
+        for (var frame = 0; tester.getRect(delete).top < 0; frame++) {
+          if (frame == 40) throw StateError('Delete never came whole');
+          await tester.pump(const Duration(milliseconds: 8));
+        }
+        final onItsWay = moving(tester);
+
+        await tester.tap(delete, warnIfMissed: false);
+        await settle(tester);
+
+        expect(onItsWay, isTrue);
+        expect(backend.deletes, [AgentsPage.triage.id]);
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row and then Cancel in its sheet, "
+      'then midway the sheet stands higher than it rested, at its full size and opacity, and it is gone within the motion limit (corners/p2 A).',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await chooseOnTriagesRow(tester, 'Delete…');
+        final open = tester.getRect(deleteSheet);
+        final openOpacity = drawnOpacityOf(tester, deleteSheet);
+
+        await tester.tap(inDeleteSheet(find.text('Cancel')));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final going = tester.getRect(deleteSheet);
+        final goingOpacity = drawnOpacityOf(tester, deleteSheet);
+        await tester.pump(motionLimit - midMotion);
+
+        expect(
+          going.size,
+          within(distance: precisionErrorTolerance, from: open.size),
+        );
+        expect(goingOpacity, openOpacity);
+        expect(going.top, lessThan(open.top));
+        expect(deleteSheet, findsNothing);
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row and then press Escape, "
+      'then midway the sheet stands higher than it rested, at its full size and opacity, and it is gone within the motion limit (corners/p2 A).',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await chooseOnTriagesRow(tester, 'Delete…');
+        final open = tester.getRect(deleteSheet);
+        final openOpacity = drawnOpacityOf(tester, deleteSheet);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final going = tester.getRect(deleteSheet);
+        final goingOpacity = drawnOpacityOf(tester, deleteSheet);
+        await tester.pump(motionLimit - midMotion);
+
+        expect(
+          going.size,
+          within(distance: precisionErrorTolerance, from: open.size),
+        );
+        expect(goingOpacity, openOpacity);
+        expect(going.top, lessThan(open.top));
+        expect(deleteSheet, findsNothing);
+      },
+    );
+
+    testWidgets(
+      "when you choose Delete… on Triage's row and then click the scrim under its sheet, "
+      'then midway the sheet stands higher than it rested, at its full size and opacity, and it is gone within the motion limit (corners/p2 A).',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await chooseOnTriagesRow(tester, 'Delete…');
+        final open = tester.getRect(deleteSheet);
+        final openOpacity = drawnOpacityOf(tester, deleteSheet);
+
+        await tester.tapAt(open.bottomCenter + const Offset(0, 40));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final going = tester.getRect(deleteSheet);
+        final goingOpacity = drawnOpacityOf(tester, deleteSheet);
+        await tester.pump(motionLimit - midMotion);
+
+        expect(
+          going.size,
+          within(distance: precisionErrorTolerance, from: open.size),
+        );
+        expect(goingOpacity, openOpacity);
+        expect(going.top, lessThan(open.top));
+        expect(deleteSheet, findsNothing);
       },
     );
 
@@ -343,40 +563,68 @@ void main() {
     );
   });
 
-  group(
-    "Given reduced motion and design page 17's chats, Design pages open,",
-    () {
-      late FakeBackend backend;
+  group("Given reduced motion and design page 17's chats, Design pages open,", () {
+    late FakeBackend backend;
 
-      setUp(() => backend = AgentsPage.backend());
+    setUp(() => backend = AgentsPage.backend());
 
-      testWidgets('when you click the archived foot and a frame passes, '
-          'then their rows stand open at once.', (tester) async {
+    testWidgets(
+      "when you choose Delete… on Triage's row, "
+      'then its sheet stands where it rests from the first frame it shows (corners/p2 A).',
+      (tester) async {
         setReducedMotion(tester);
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
-        await tester.tap(archivedFoot);
-        await tester.pump();
-        await tester.pump();
+        await chooseOnTriagesRowUntilShows(tester, 'Delete…', deleteSheet);
+        final first = tester.getRect(deleteSheet);
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(deleteSheet);
 
-        expect(openedOf(tester, archivedRowOf('Retry backoff')), 1);
-      });
+        expect(first, rest);
+      },
+    );
 
-      testWidgets('when you click the archived foot twice and a frame passes, '
-          'then their rows have folded away at once.', (tester) async {
+    testWidgets(
+      "when you choose Delete… on Triage's row, then Cancel in its sheet, and a frame passes, "
+      'then the sheet is gone at once (corners/p2 A).',
+      (tester) async {
         setReducedMotion(tester);
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
-        await tester.tap(archivedFoot);
-        await settle(tester);
+        await chooseOnTriagesRow(tester, 'Delete…');
 
-        await tester.tap(archivedFoot);
-        await tester.pump();
+        await tester.tap(inDeleteSheet(find.text('Cancel')));
         await tester.pump();
 
-        expect(archivedRows(tester), isEmpty);
-      });
-    },
-  );
+        expect(deleteSheet, findsNothing);
+      },
+    );
+
+    testWidgets('when you click the archived foot and a frame passes, '
+        'then their rows stand open at once.', (tester) async {
+      setReducedMotion(tester);
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+
+      await tester.tap(archivedFoot);
+      await tester.pump();
+      await tester.pump();
+
+      expect(openedOf(tester, archivedRowOf('Retry backoff')), 1);
+    });
+
+    testWidgets('when you click the archived foot twice and a frame passes, '
+        'then their rows have folded away at once.', (tester) async {
+      setReducedMotion(tester);
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+      await tester.tap(archivedFoot);
+      await settle(tester);
+
+      await tester.tap(archivedFoot);
+      await tester.pump();
+      await tester.pump();
+
+      expect(archivedRows(tester), isEmpty);
+    });
+  });
 
   group("Given design page 17's chats, Triage open,", () {
     late FakeBackend backend;
@@ -396,6 +644,24 @@ void main() {
           menuOf(tester),
           'New thread, New page, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
         );
+      },
+    );
+
+    testWidgets(
+      "when you click ⋯ at its header's end and half a short motion passes, "
+      'then its menu is growing from its top right corner, narrower than it stands (corners/p1 C).',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+
+        await tester.tap(headerMenu);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final growing = tester.getRect(chatMenu);
+        await settle(tester);
+        final grown = tester.getRect(chatMenu);
+
+        expect(growing.width, inExclusiveRange(0, grown.width));
+        expect(growing.topRight, offsetMoreOrLessEquals(grown.topRight));
       },
     );
 

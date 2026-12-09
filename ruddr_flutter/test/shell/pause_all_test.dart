@@ -1,4 +1,5 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -20,7 +21,7 @@ import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
-import '../support/machine.dart' show openMachineSheet;
+import '../support/machine.dart' show openMachineSheet, statusBar;
 import '../support/motion.dart';
 import '../support/pause_all.dart';
 import '../support/pause_all_fixtures.dart';
@@ -310,23 +311,6 @@ void main() {
       );
     });
 
-    testWidgets(
-      'when Pause all is held, the Allow? answered and half a short motion passes, '
-      'then what blocks Pause all is folding away, neither whole nor gone.',
-      (tester) async {
-        final backend = await showOnDesktop(tester, PauseAllPage.blocked);
-        await pullHold(tester, holdButton('Pause all'));
-
-        backend.chats = PauseAllPage.atRest;
-        await deliver(tester);
-        await tester.pump();
-        await tester.pump(midMotion);
-        final grown = grownOf(tester, pauseWaits);
-
-        expect(grown, inExclusiveRange(0, 1));
-      },
-    );
-
     testWidgets('when Pause all is held and the Allow? answered, '
         "then what blocks Pause all is gone within motion.md's limit.", (
       tester,
@@ -342,6 +326,127 @@ void main() {
 
       expect(pauseWaits, findsNothing);
     });
+
+    testWidgets(
+      'when Pause all is held its whole second, '
+      "then from the first frame what blocks it stands at its full size under the bar's top edge, below where it comes to rest over the bar (panels/p1 A; design page 67, rule 1).",
+      (tester) async {
+        await showOnDesktop(tester, PauseAllPage.blocked);
+
+        await holdUntilShows(tester, holdButton('Pause all'), pauseWaits);
+        final first = tester.getRect(pauseWaits);
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(pauseWaits);
+
+        final edge = tester.getRect(statusBar).top;
+        expect(
+          first.size,
+          within(distance: precisionErrorTolerance, from: rest.size),
+        );
+        expect(first.top, greaterThanOrEqualTo(edge - precisionErrorTolerance));
+        expect(rest.bottom, lessThan(edge));
+      },
+    );
+
+    testWidgets(
+      'when Pause all is held its whole second, '
+      'then what blocks it rises frame by frame until it rests over the bar within the motion limit (panels/p1 A; design page 67, rule 1).',
+      (tester) async {
+        await showOnDesktop(tester, PauseAllPage.blocked);
+
+        await holdUntilShows(tester, holdButton('Pause all'), pauseWaits);
+        final tops = [
+          tester.getRect(pauseWaits).top,
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getRect(pauseWaits).top,
+          ),
+        ];
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(pauseWaits).top;
+
+        expect(tops, stepsEachFrameTo(rest));
+      },
+    );
+
+    testWidgets(
+      'when Pause all is held its whole second, '
+      'then what blocks it is drawn at the opacity it rests at in each frame of its rise (panels/p1 A; design page 67, rule 1).',
+      (tester) async {
+        await showOnDesktop(tester, PauseAllPage.blocked);
+
+        await holdUntilShows(tester, holdButton('Pause all'), pauseWaits);
+        final opacities = [
+          drawnOpacityOf(tester, pauseWaits),
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => drawnOpacityOf(tester, pauseWaits),
+          ),
+        ];
+        await tester.pump(motionLimit);
+        final rest = drawnOpacityOf(tester, pauseWaits);
+
+        expect(opacities, everyElement(rest));
+      },
+    );
+
+    testWidgets(
+      'when Pause all is held its whole second, '
+      "then nothing of what blocks it is drawn under the bar's top edge on its way up (panels/p1 A; design page 67, rule 1).",
+      (tester) async {
+        await showOnDesktop(tester, PauseAllPage.blocked);
+
+        await holdUntilShows(tester, holdButton('Pause all'), pauseWaits);
+        final cuts = [
+          uncutOf(tester, pauseWaits).bottom,
+          ...await eachFrame(
+            tester,
+            motionLimit,
+            () => uncutOf(tester, pauseWaits).bottom,
+          ),
+        ];
+
+        expect(
+          cuts,
+          everyElement(
+            lessThanOrEqualTo(
+              tester.getRect(statusBar).top + precisionErrorTolerance,
+            ),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Pause all is held and then Escape pressed, '
+      "then what blocks it sinks into the bar at its full size and opacity, nothing of it drawn under the bar's top edge, and is gone within the motion limit (panels/p1 A; design page 67, rule 1).",
+      (tester) async {
+        await showOnDesktop(tester, PauseAllPage.blocked);
+        await pullHold(tester, holdButton('Pause all'));
+        final open = tester.getRect(pauseWaits);
+        final openOpacity = drawnOpacityOf(tester, pauseWaits);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final sinking = tester.getRect(pauseWaits);
+        final sinkingOpacity = drawnOpacityOf(tester, pauseWaits);
+        final cut = uncutOf(tester, pauseWaits).bottom;
+        await tester.pump(motionLimit - midMotion);
+
+        final edge = tester.getRect(statusBar).top;
+        expect(
+          sinking.size,
+          within(distance: precisionErrorTolerance, from: open.size),
+        );
+        expect(sinkingOpacity, openOpacity);
+        expect(sinking.top, inExclusiveRange(open.top, edge));
+        expect(cut, lessThanOrEqualTo(edge + precisionErrorTolerance));
+        expect(pauseWaits, findsNothing);
+      },
+    );
 
     testWidgets('when Pause all is held its whole second, '
         'then it says an agent is blocked on you, and nothing has paused.', (
@@ -362,6 +467,23 @@ void main() {
       );
     });
   });
+
+  testWidgets(
+    'Given reduced motion and Retry fix waiting for your Allow? of its push, '
+    'when Pause all is held its whole second, '
+    'then what blocks it stands where it rests from the first frame it shows (panels/p1 A; design page 67, rule 1).',
+    (tester) async {
+      setReducedMotion(tester);
+      await showOnDesktop(tester, PauseAllPage.blocked);
+
+      await holdUntilShows(tester, holdButton('Pause all'), pauseWaits);
+      final first = tester.getRect(pauseWaits);
+      await tester.pump(motionLimit);
+      final rest = tester.getRect(pauseWaits);
+
+      expect(first, rest);
+    },
+  );
 
   testWidgets(
     "Given reduced motion and Retry fix waiting for your Allow? of its push, "
@@ -623,38 +745,21 @@ void main() {
     );
   });
 
-  group(
-    "Given Pause all held while Search's coordinator compacts, every other agent at rest, its sheet open,",
-    () {
-      testWidgets('when the compaction ends and half a short motion passes, '
-          'then its sheet is folding away, neither whole nor gone.', (
-        tester,
-      ) async {
-        final backend = await showOnDesktop(tester, PauseAllPage.compacting);
-        await pullHold(tester, holdButton('Pause all'));
+  testWidgets(
+    "Given Pause all held while Search's coordinator compacts, every other agent at rest, its sheet open, "
+    'when the compaction ends, '
+    "then its sheet is gone within motion.md's limit.",
+    (tester) async {
+      final backend = await showOnDesktop(tester, PauseAllPage.compacting);
+      await pullHold(tester, holdButton('Pause all'));
 
-        backend.turnsEnd();
-        await deliver(tester);
-        await tester.pump();
-        await tester.pump(midMotion);
-        final grown = grownOf(tester, pausingSheet);
+      backend.turnsEnd();
+      await deliver(tester);
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
 
-        expect(grown, inExclusiveRange(0, 1));
-      });
-
-      testWidgets('when the compaction ends, '
-          "then its sheet is gone within motion.md's limit.", (tester) async {
-        final backend = await showOnDesktop(tester, PauseAllPage.compacting);
-        await pullHold(tester, holdButton('Pause all'));
-
-        backend.turnsEnd();
-        await deliver(tester);
-        await tester.pump();
-        await tester.pump(motionLimit);
-        await tester.pump();
-
-        expect(pausingSheet, findsNothing);
-      });
+      expect(pausingSheet, findsNothing);
     },
   );
 

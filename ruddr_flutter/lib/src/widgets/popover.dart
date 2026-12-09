@@ -60,6 +60,7 @@ class Popover extends StatefulWidget {
     this.hover = false,
     this.floats = false,
     this.onOpen,
+    this.onGone,
   }) : assert(
          !rises || over,
          'It rises from behind the control it floats over.',
@@ -85,8 +86,11 @@ class Popover extends StatefulWidget {
   /// Whether, on the desktop, it floats as a sheet instead, [sheetWidth]
   /// wide (app.css's `.sheet` over its `.scrim`): across the window's
   /// middle, [sheetTop] under its top, over the scrim, no taller than the
-  /// window leaves it, as What's new does. It grows from the control, and
-  /// the scrim fades in with it, and folds back into it. It is the window's,
+  /// window leaves it, as What's new does. It comes down at its full size
+  /// from above the window's top to its place, in [Motion.long], as the
+  /// scrim fades in, and goes back up as it closes, in [Motion.medium], as
+  /// the scrim fades out: the shortest way to its place (corners/p2 A;
+  /// motion.md). Nothing of it scales or fades. It is the window's,
   /// not the control's place's: it moves, hears and closes whatever covers
   /// the control, as a page given the window covers the rail
   /// (L98). On the phone it is the phone's sheet, as any popover is.
@@ -113,6 +117,11 @@ class Popover extends StatefulWidget {
 
   /// Tells as it opens, and as it closes.
   final ValueChanged<bool>? onOpen;
+
+  /// Told once it has closed whole, after its close's last frame: what it
+  /// showed goes then, never as it starts to close, so that it goes away
+  /// whole (A241, round 4).
+  final VoidCallback? onGone;
 
   /// The control, given what opens and closes the popover.
   final Widget Function(BuildContext context, VoidCallback toggle) anchor;
@@ -156,10 +165,7 @@ class Popover extends StatefulWidget {
   /// What opens it as it asks ([PopoverAsks.ask]): from outside a build, as
   /// a menu's item asks from its tap, at once, so that it stands whole the
   /// next frame under reduced motion, where [openOn] opens it after the
-  /// frame that asks; from a build, after that frame. A sheet over the
-  /// window asked from a control of its own grows from that control and
-  /// folds back into it, where it last stood once it's gone (motion.md:
-  /// "They grow from what opened them and fold back into it").
+  /// frame that asks; from a build, after that frame.
   final PopoverAsks? asks;
 
   /// Whether [context] is in a popover's sheet, as on the phone, whose panel
@@ -185,16 +191,8 @@ class Popover extends StatefulWidget {
 /// Asks a [Popover] to open, at once from outside a build
 /// ([Popover.asks]), as Role… in a chat's menu asks for its menu.
 class PopoverAsks extends ChangeNotifier {
-  /// The control that asked last, none for the popover's own.
-  BuildContext? _from;
-
-  /// Opens the popover that listens, unless it's open: a sheet over the
-  /// window grows [from] the control that asks, when given, else from the
-  /// popover's own ([Popover.asks]).
-  void ask({BuildContext? from}) {
-    _from = from;
-    notifyListeners();
-  }
+  /// Opens the popover that listens, unless it's open.
+  void ask() => notifyListeners();
 }
 
 class _PopoverState extends State<Popover> implements TickerProvider {
@@ -213,9 +211,30 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   ValueListenable<TickerModeData>? _tickerMode;
   late final _growth = AnimationController(vsync: this)
     ..addStatusListener((status) {
-      if (status.isDismissed) _hide();
+      if (!status.isDismissed) return;
+      // Its close ended: nothing of its travel is left for the next.
+      _travel.height = null;
+      _hide();
     });
   late final _growing = Motion.curved(_growth);
+
+  /// How far a sheet over the window travels on its way down or back up
+  /// ([_DownFromTop]): set by each motion that sets off from rest, and
+  /// cleared once its close has ended.
+  final _travel = _Travel();
+
+  /// What floats takes input, clicks and taps through its gate and keys
+  /// through its keyboard, from its opening until its close's first frame,
+  /// and none after it: what shows on as it goes takes nothing, so that
+  /// nothing in it acts twice, as Start the team clicked again as its sheet
+  /// went started a second team (A241, round 5). The phone's sheet holds
+  /// it in its own route ([_SheetRoute]).
+  final _takes = PointerGate();
+  final _keys = FocusNode(
+    debugLabel: 'Popover',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   /// The phone's sheet while it shows: rising, risen, or going back down.
   _SheetRoute? _sheet;
@@ -257,8 +276,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     super.didChangeDependencies();
     _motion = Motion.of(context);
     _within = _Within.of(context);
-    _time();
     _asSheet = FormFactor.of(context) == FormFactor.phone && !widget.floats;
+    _time();
     _followTickerMode();
     // The sheet over the window, built apart from here, takes again the
     // themes it takes from here ([_float]) once they change.
@@ -286,11 +305,13 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     }
   }
 
-  /// How long it grows and folds back, or rises and sinks ([Popover.rises]).
+  /// How long it grows and folds back, or rises and sinks ([Popover.rises]),
+  /// or as the sheet over the window comes down and goes back up.
   void _time() {
+    final whole = widget.rises || _overWindow;
     _growth
-      ..duration = widget.rises ? _motion.long : _motion.short
-      ..reverseDuration = widget.rises ? _motion.medium : null;
+      ..duration = whole ? _motion.long : _motion.short
+      ..reverseDuration = whole ? _motion.medium : null;
   }
 
   @override
@@ -358,12 +379,12 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     final sheet = _windowSheet = OverlayEntry(
       builder: (_) => InheritedTheme.captureAll(
         context,
+        // Built as the overlay lays it out, as it always was: built with
+        // the overlay instead, a field in it taking the keys, as Post
+        // review's summary, broke the overlay's build (A241, round 2).
         LayoutBuilder(
-          builder: (context, window) => _sheetOver(
-            context,
-            window: window.biggest,
-            width: widget.sheetWidth!,
-          ),
+          builder: (context, _) =>
+              _sheetOver(context, width: widget.sheetWidth!),
         ),
         to: overlay.context,
       ),
@@ -371,10 +392,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     overlay.insert(sheet);
   }
 
-  /// Puts what floats away, and forgets what asked it open.
+  /// Puts what floats away.
   void _sink() {
-    _from = null;
-    _fromAt = null;
     _sheetDue = false;
     if (_portal.isShowing) _portal.hide();
     final sheet = _windowSheet;
@@ -405,18 +424,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     widget.asks?.addListener(_asked);
   }
 
-  /// The control the sheet over the window grows from and folds back into,
-  /// when [Popover.asks] gave one as it opened it, and where it last stood
-  /// in the window's overlay ([_controlIn]).
-  BuildContext? _from;
-  Offset? _fromAt;
-
   /// [Popover.asks] asked: it opens at once, or after this frame while the
   /// tree is being built, as a route can't be pushed then.
   void _asked() {
     if (!mounted || _open) return;
-    _from = widget.asks?._from;
-    _fromAt = null;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -469,6 +480,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     _tickerMode?.removeListener(_muteTicker);
     _growing.dispose();
     _growth.dispose();
+    _takes.dispose();
+    _keys.dispose();
     super.dispose();
   }
 
@@ -478,8 +491,6 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   void _toggle() {
     if (_open) return _close();
-    // Its own control opens it.
-    _from = null;
     _show();
   }
 
@@ -491,6 +502,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       final sheet = _sheet = _SheetRoute(this, from: from, motion: _motion);
       unawaited(Navigator.of(context).push(sheet));
     } else {
+      // An opening from nothing takes its own measure; one that turns a
+      // close back goes on with the close's.
+      if (_growth.isDismissed) _travel.height = null;
+      _take(true);
       setState(_float);
       _growth.forward();
     }
@@ -498,9 +513,23 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     _tell(true);
   }
 
+  /// What floats takes input, or none from now on, at once ([_takes]): a
+  /// press under way in it comes to nothing, and a field in it lets the
+  /// keyboard go.
+  void _take(bool takes) {
+    _takes.open = takes;
+    _keys.descendantsAreFocusable = takes;
+  }
+
+  /// [child], what floats, taking input only while it does ([_take]).
+  Widget _taking(Widget child) =>
+      Focus(focusNode: _keys, child: _takes.guard(child));
+
   void _close() {
     if (!_open) return;
     _rests.cancel();
+    // From its close's first frame, what floats takes nothing.
+    _take(false);
     _tell(false);
     _leaveEscapeOrder();
     final back = _returnTo;
@@ -514,6 +543,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       sheet.fall();
       return;
     }
+    // A close from where it rests takes its measure as it stands now, as
+    // what came into it since grew it; one that turns its opening back goes
+    // on with the opening's.
+    if (_growth.isCompleted) _travel.height = null;
     _growth.reverse();
     // A reverse that takes no time doesn't report it ended.
     if (_growth.isDismissed) _hide();
@@ -525,7 +558,9 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     if (!identical(_sheet, sheet)) return;
     _sheet = null;
     _leaveEscapeOrder();
-    if (mounted) _tell(false);
+    if (!mounted) return;
+    _tell(false);
+    widget.onGone?.call();
   }
 
   /// [child], the control, opening the popover once the pointer rests on
@@ -559,9 +594,12 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     return inside;
   }
 
+  /// Puts what floats away once its close has ended, and tells
+  /// [Popover.onGone].
   void _hide() {
     if (!_floats) return;
     setState(_sink);
+    widget.onGone?.call();
   }
 
   /// Joins [EscapeOrder] as it opens, as the last to: Escape closes it
@@ -591,66 +629,44 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     );
     // The sheet over the window floats in an entry of its own ([_float]).
     if (_overWindow) return anchor;
-    if (widget.over) {
-      // Laid out from where the control is, rather than following it as a
-      // layer does, so that what it holds can float tips of its own.
-      return OverlayPortal.overlayChildLayoutBuilder(
-        controller: _portal,
-        overlayChildBuilder: (context, info) {
-          final control = MatrixUtils.transformRect(
-            info.childPaintTransform,
-            Offset.zero & info.childSize,
-          );
-          final floating = CustomSingleChildLayout(
-            delegate: _OverControl(
-              control: control,
-              gap: widget.gap,
-              top: MediaQuery.paddingOf(context).top,
-              left: widget.overLeft,
-              outdent: widget.outdent,
-              rise: widget.rises ? _growing : null,
-            ),
-            child: _floating(
-              context,
-              from: widget.overLeft
-                  ? Alignment.bottomLeft
-                  : Alignment.bottomRight,
-            ),
-          );
-          // Rising, nothing of it shows under the control's top edge, on
-          // its way or at rest: it comes out of what the control stands in.
-          return widget.rises
-              ? ClipRect(clipper: _Above(control.top), child: floating)
-              : floating;
-        },
-        child: anchor,
-      );
-    }
-    // Under the control, on the one placer (Floating): it follows the
-    // control in every frame, keeps inside the window and above the
-    // keyboard, and grows from the control's corner, its right one under a
-    // control near the window's end.
+    // On the one placer (Floating): it follows the control in every frame,
+    // keeps inside the window and above the keyboard, and grows from the
+    // control's corner, its right one under a control near the window's
+    // end, or over it, rises from behind it ([Popover.rises]).
     return Floating(
       controller: _portal,
-      place: (floated) => FloatBelow(
-        gap: widget.gap,
-        outdent: widget.outdent,
-        toEnd: widget.toEnd,
-        orAbove: widget.orAbove,
-        foot:
-            MediaQuery.sizeOf(floated).height -
-            MediaQuery.viewInsetsOf(floated).bottom -
-            MediaQuery.paddingOf(floated).bottom,
-      ),
+      // Over its control, it keeps inside the window to its very edges.
+      margin: widget.over ? 0 : 8,
+      rises: widget.rises,
+      place: (floated) => widget.over
+          ? FloatOver(
+              gap: widget.gap,
+              left: widget.overLeft,
+              outdent: widget.outdent,
+              top: MediaQuery.paddingOf(floated).top,
+            )
+          : FloatBelow(
+              gap: widget.gap,
+              outdent: widget.outdent,
+              toEnd: widget.toEnd,
+              orAbove: widget.orAbove,
+              foot:
+                  MediaQuery.sizeOf(floated).height -
+                  MediaQuery.viewInsetsOf(floated).bottom -
+                  MediaQuery.paddingOf(floated).bottom,
+            ),
       growth: _growing,
       floating: (context) => TapRegion(
         groupId: this,
         onTapOutside: (_) => _close(),
-        // Its gate is the panel's, as large as it is drawn, since what lays
-        // it out spans the window.
+        // The menu takes clicks only while the view of its control does: a
+        // leaving chat's menu takes none. Its gate is the panel's, as large
+        // as it is drawn, since what lays it out spans the window.
         child: PointerGate.around(
           this.context,
-          _keptOpen(_owned(_outOfSheet(widget.panel(context, _close)))),
+          _keptOpen(
+            _taking(_owned(_outOfSheet(widget.panel(context, _close)))),
+          ),
         ),
       ),
       child: anchor,
@@ -662,72 +678,18 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   Widget _outOfSheet(Widget panel) =>
       widget.floats ? _Sheet(route: null, child: panel) : panel;
 
-  /// What floats, growing from its corner [from], on the control's side,
-  /// unless it rises ([Popover.rises]), which its place does
-  /// ([_OverControl.rise]).
-  Widget _floating(BuildContext context, {required Alignment from}) {
-    // The menu takes clicks only while the view of its control does: a
-    // leaving chat's menu takes none. Its gate is the panel's, as large as
-    // it is drawn, since what lays it out spans the window.
-    final panel = PointerGate.around(
-      context,
-      _keptOpen(_owned(widget.panel(context, _close))),
-    );
-    return TapRegion(
-      groupId: this,
-      onTapOutside: (_) => _close(),
-      child: widget.rises
-          ? panel
-          : FadeTransition(
-              opacity: _growing,
-              child: ScaleTransition(
-                scale: _growing,
-                alignment: from,
-                child: panel,
-              ),
-            ),
-    );
-  }
-
-  /// Where the control's middle is in [overlay], as it was last laid out;
-  /// the overlay's top left before it is.
-  Offset _controlIn(RenderObject? overlay) {
-    // The control that asked, where it stands, or last stood once it's
-    // gone ([Popover.asks]).
-    if (_from case final from?) {
-      if (from.mounted) _fromAt = _middleIn(from, overlay) ?? _fromAt;
-      if (_fromAt case final at?) return at;
-    }
-    return _middleIn(context, overlay) ?? Offset.zero;
-  }
-
-  /// The middle of what [control] draws, in [overlay]; none before it's
-  /// laid out.
-  Offset? _middleIn(BuildContext control, RenderObject? overlay) {
-    final box = control.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || !box.attached || overlay == null) {
-      return null;
-    }
-    return box.localToGlobal(box.size.center(Offset.zero), ancestor: overlay);
-  }
-
-  /// The sheet [width] wide across the middle of a [window] of that size,
+  /// The sheet [width] wide across the window's middle,
   /// [Popover.sheetTop] under its top, over the scrim, which takes what is
-  /// clicked outside it: growing from the control, where it was last laid
-  /// out, as the scrim fades in, and folding back into it. Laid out with the
-  /// overlay, rather than from where the control is at each frame, so that
-  /// nothing runs while it stands open.
+  /// clicked outside it: coming down at its full size from above the
+  /// window's top as the scrim fades in, and going back up as it fades out
+  /// ([Popover.sheetWidth]). Laid out with the overlay, rather than from
+  /// where the control is at each frame, so that nothing runs while it
+  /// stands open.
   ///
   /// The scrim is the sheet's, so a click on it closes the sheet alone: for
   /// each popover the sheet stands in, as Reset now's confirm in Providers
   /// (A125), it is inside, as the sheet is ([_owned]).
-  Widget _sheetOver(
-    BuildContext context, {
-    required Size window,
-    required double width,
-  }) {
-    final left = math.max(0.0, (window.width - width) / 2);
-    final overlay = Overlay.of(context).context.findRenderObject();
+  Widget _sheetOver(BuildContext context, {required double width}) {
     return Stack(
       children: [
         Positioned.fill(
@@ -744,40 +706,21 @@ class _PopoverState extends State<Popover> implements TickerProvider {
             ),
           ),
         ),
-        Positioned(
-          left: left,
-          top: Popover.sheetTop,
-          width: math.min(width, window.width),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: math.max(
-                0,
-                window.height - Popover.sheetTop - Popover.sheetFoot,
-              ),
+        // Laid out where it is on its way, so that what's clicked on it as
+        // it comes is its, not the scrim's.
+        Positioned.fill(
+          child: CustomSingleChildLayout(
+            delegate: _DownFromTop(
+              width: width,
+              down: _growing,
+              travel: _travel,
             ),
             child: TapRegion(
               groupId: this,
               onTapOutside: (_) => _close(),
-              child: FadeTransition(
-                opacity: _growing,
-                child: AnimatedBuilder(
-                  animation: _growing,
-                  builder: (context, sheet) => Transform(
-                    transform: Matrix4.diagonal3Values(
-                      _growing.value,
-                      _growing.value,
-                      1,
-                    ),
-                    origin: _growing.value == 1
-                        ? Offset.zero
-                        : _controlIn(overlay) - Offset(left, Popover.sheetTop),
-                    child: sheet,
-                  ),
-                  child: PointerGate.around(
-                    this.context,
-                    _owned(widget.panel(context, _close)),
-                  ),
-                ),
+              child: PointerGate.around(
+                this.context,
+                _taking(_owned(widget.panel(context, _close))),
               ),
             ),
           ),
@@ -785,6 +728,59 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       ],
     );
   }
+}
+
+/// Lays the sheet over the window ([Popover.sheetWidth]) [width] wide
+/// across the window's middle, no taller than the window leaves it under
+/// [Popover.sheetTop] and over [Popover.sheetFoot], and as far down from
+/// above the window's top as it has come ([down]): its foot on the window's
+/// top at 0, [Popover.sheetTop] under it at 1, by the height it had as it
+/// set off ([travel]).
+class _DownFromTop extends SingleChildLayoutDelegate {
+  _DownFromTop({required this.width, required this.down, required this.travel})
+    : super(relayout: down);
+
+  final double width;
+  final Animation<double> down;
+  final _Travel travel;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.tightFor(
+        width: math.min(width, constraints.maxWidth),
+      ).copyWith(
+        maxHeight: math.max(
+          0,
+          constraints.maxHeight - Popover.sheetTop - Popover.sheetFoot,
+        ),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final height = travel.height ??= childSize.height;
+    return Offset(
+      math.max(0, (size.width - width) / 2),
+      Popover.sheetTop - (1 - down.value) * (Popover.sheetTop + height),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_DownFromTop oldDelegate) =>
+      oldDelegate.width != width ||
+      oldDelegate.down != down ||
+      oldDelegate.travel != travel;
+}
+
+/// The height a sheet over the window travels by on its way down or back
+/// up (A241, rounds 3 and 4): its own as its motion sets off from rest, an
+/// opening from nothing or a close from where it rests, kept as it moves,
+/// so that what comes into it on its way, as Post review's drafts do, grows
+/// it down while its top goes on its way, never back. One turned back on
+/// its way keeps it. Its popover clears it as each motion sets off from
+/// rest and once its close has ended, never by a layout, which a sheet
+/// already gone doesn't have; its first layout after takes its measure.
+class _Travel {
+  double? height;
 }
 
 /// The popovers [child] floats in, outermost first, which a popover in
@@ -801,85 +797,6 @@ class _Within extends InheritedWidget {
   @override
   bool updateShouldNotify(_Within oldWidget) =>
       !listEquals(popovers, oldWidget.popovers);
-}
-
-/// Lays what floats over [control], its right edge on the control's, or
-/// [outdent] past it, or its [left] edge on the control's, and its foot
-/// [gap] over it, given the room from there to [gap] under [top], the
-/// system's bar at the screen's top: what doesn't fit scrolls (PopPanel).
-/// It keeps inside the window either way. Rising ([rise]), it stands lower
-/// by what is left of its way up, from its top on the control's.
-class _OverControl extends SingleChildLayoutDelegate {
-  _OverControl({
-    required this.control,
-    required this.gap,
-    required this.top,
-    required this.left,
-    this.outdent = 0,
-    this.rise,
-  }) : super(relayout: rise);
-
-  /// Where the control is, in the window.
-  final Rect control;
-
-  final double gap;
-  final double top;
-  final bool left;
-  final double outdent;
-
-  /// How far it has risen, from its top on the control's top edge at 0 to
-  /// its place at 1 ([Popover.rises]); none while it doesn't rise.
-  final Animation<double>? rise;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(
-        maxWidth: constraints.maxWidth,
-        maxHeight: math.max(0, control.top - gap - top - gap),
-      );
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) => Offset(
-    left
-        ? math.max(0, math.min(control.left, size.width - childSize.width))
-        : math.max(
-            0,
-            math.min(control.right + outdent, size.width) - childSize.width,
-          ),
-    control.top -
-        gap -
-        childSize.height +
-        (1 - (rise?.value ?? 1)) * (childSize.height + gap),
-  );
-
-  @override
-  bool shouldRelayout(_OverControl oldDelegate) =>
-      oldDelegate.control != control ||
-      oldDelegate.gap != gap ||
-      oldDelegate.top != top ||
-      oldDelegate.left != left ||
-      oldDelegate.outdent != outdent ||
-      oldDelegate.rise != rise;
-}
-
-/// What lies above [edge], a control's top edge, where what rises from
-/// behind it shows ([Popover.rises]).
-class _Above extends CustomClipper<Rect> {
-  const _Above(this.edge);
-
-  final double edge;
-
-  @override
-  Rect getClip(Size size) =>
-      Rect.fromLTRB(0, 0, size.width, math.min(math.max(0, edge), size.height));
-
-  /// What it leaves, as what's around it asks, such as what tells what
-  /// shows: the whole box by default, rather than what it clips to.
-  @override
-  Rect getApproximateClipRect(Size size) => getClip(size);
-
-  @override
-  bool shouldReclip(_Above oldClipper) => oldClipper.edge != edge;
 }
 
 /// How a sheet on the phone follows a swipe, the popover's and a page's
@@ -1122,6 +1039,11 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   /// was there.
   PointerGate? _gate;
 
+  /// Its own gate, open until it goes back down: from its close's first
+  /// frame it takes nothing, as a popover's panel doesn't
+  /// ([_PopoverState._takes]; A241, round 5).
+  final _takes = PointerGate();
+
   /// The sheet's keyboard, which goes by [_gate] as its taps do: the route
   /// has its own focus, apart from the view's, so nothing in the sheet has
   /// the keyboard or takes it while that view takes none.
@@ -1223,6 +1145,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
 
   @override
   bool didPop(void result) {
+    _stopTaking();
     final popped = super.didPop(result);
     // From where a swipe left it, on the one curve, as long as its rise.
     // Popped, it lets Back and a tap reach what is under it as it goes.
@@ -1238,6 +1161,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
     _popover?._sheetGone(this);
     _gate?.removeListener(_gateMoved);
     _keyboard.dispose();
+    _takes.dispose();
     _scroll.dispose();
     _shown.dispose();
     _whole.dispose();
@@ -1249,6 +1173,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   /// another.
   void fall() {
     if (!open) return;
+    _stopTaking();
     if (isCurrent) {
       navigator!.pop();
     } else {
@@ -1347,14 +1272,22 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
         _gateMoved();
       }
     }
+    final own = _takes.guard(child);
     return switch (_gate) {
-      final gate? => PointerGateScope(gate: gate, child: gate.guard(child)),
-      null => child,
+      final gate? => PointerGateScope(gate: gate, child: gate.guard(own)),
+      null => own,
     };
   }
 
+  /// It goes back down: it takes nothing from now on, at once.
+  void _stopTaking() {
+    _takes.open = false;
+    _gateMoved();
+  }
+
   /// The gate opened or closed, and the sheet's keyboard with it, at once.
-  void _gateMoved() => _keyboard.descendantsAreFocusable = _gate?.open ?? true;
+  void _gateMoved() =>
+      _keyboard.descendantsAreFocusable = (_gate?.open ?? true) && _takes.open;
 
   Widget _buildPanel(BuildContext context) {
     if (_popover case final popover? when popover.mounted) {

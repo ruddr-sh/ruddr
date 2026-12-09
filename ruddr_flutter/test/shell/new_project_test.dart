@@ -518,6 +518,31 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when you press Cancel, '
+      'then its sheet goes back up at its full size each frame until it has gone (corners/p2 A).',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        final rest = tester.getRect(find.byType(NewProjectSheet));
+
+        await tester.tap(buttonSaying('Cancel'));
+        final going = await eachFrame(
+          tester,
+          motionLimit,
+          () => find.byType(NewProjectSheet).evaluate().isEmpty
+              ? null
+              : tester.getRect(find.byType(NewProjectSheet)),
+        );
+
+        // Seen going back up, frame by frame, before it goes.
+        expect(going.nonNulls, hasLength(greaterThan(1)));
+        expect([
+          for (final rect in going.nonNulls) rect.height,
+        ], everyElement(moreOrLessEquals(rest.height)));
+      },
+    );
+
     testWidgets('when you press Cancel, '
         'then its sheet closes and no project is made.', (tester) async {
       await showAgentsPage(tester, backend);

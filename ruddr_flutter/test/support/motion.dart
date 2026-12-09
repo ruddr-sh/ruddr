@@ -1,5 +1,6 @@
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show MessageWords;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,6 +135,39 @@ Future<List<T>> eachFrame<T>(
     seen.add(read());
   }
   return seen;
+}
+
+/// Matches what a motion reads at each of its frames, from its first: each
+/// one a step past the one before toward [end], until one stands at [end],
+/// with at least one between the first and [end]. One that stands still a
+/// frame, or leaps to its end, skips the way motion.md's tests ask it to
+/// show (*Tests*: halfway through, it lies between its start and its end).
+Matcher stepsEachFrameTo(double end) => _StepsEachFrameTo(end);
+
+class _StepsEachFrameTo extends Matcher {
+  const _StepsEachFrameTo(this.end);
+
+  final double end;
+
+  @override
+  bool matches(Object? item, Map<Object?, Object?> matchState) {
+    if (item is! List<double> || item.isEmpty) return false;
+    final arrives = item.indexWhere(
+      (each) => (each - end).abs() <= precisionErrorTolerance,
+    );
+    if (arrives < 2) return false;
+    final toward = (end - item.first).sign;
+    for (var at = 1; at <= arrives; at++) {
+      if ((item[at] - item[at - 1]) * toward <= 0) return false;
+    }
+    return true;
+  }
+
+  @override
+  Description describe(Description description) => description.add(
+    'a step toward $end at each frame until one stands there, '
+    'at least one between the first and it',
+  );
 }
 
 /// What the clips around what [finder] finds leave of it to draw, on the

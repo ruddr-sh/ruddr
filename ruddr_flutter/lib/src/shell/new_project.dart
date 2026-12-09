@@ -189,7 +189,8 @@ class NewProject {
   );
 }
 
-/// New project's sheet while it's open; null while it isn't.
+/// New project's sheet, from its opening until its close has ended; null
+/// while it isn't open.
 final newProjectProvider = NotifierProvider<NewProjectNotifier, NewProject?>(
   NewProjectNotifier.new,
 );
@@ -439,9 +440,13 @@ class NewProjectNotifier extends Notifier<NewProject?> {
     }
   }
 
-  /// Leaves it, as it closes: what it asked for and is still on its way
-  /// lands nowhere.
-  void leave() {
+  /// Leaves it, as its sheet closes: what it asked for and is still on its
+  /// way lands nowhere, and what it shows stays as its sheet goes away
+  /// whole, until it has gone ([gone]; A241, round 4).
+  void leave() => _reads.dropAll();
+
+  /// Its sheet has gone, its close ended: it goes with it.
+  void gone() {
     _reads.dropAll();
     state = null;
   }

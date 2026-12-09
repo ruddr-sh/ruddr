@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/keys.dart' show pressKey;
+import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
@@ -491,34 +493,94 @@ void main() {
 
     testWidgets(
       'when Post review on its head is clicked and the first frame after draws, '
-      'then its sheet grows from it, its middle inside it.',
+      "then its sheet stands at its full width above the window's top, from where it comes down (corners/p2 A).",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        final post = tester.getRect(postOnHead);
 
         await tester.tap(postOnHead);
         await tester.pump();
+        final first = tester.getRect(postSheet);
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(postSheet);
 
-        expect(post.contains(tester.getCenter(postSheet)), isTrue);
+        // What it shows comes as it reads the review: its width alone is
+        // whole from the first frame.
+        expect(first.width, moreOrLessEquals(rest.width));
+        expect(first.bottom, lessThanOrEqualTo(precisionErrorTolerance));
+        expect(rest.top, greaterThan(first.top));
       },
     );
 
     testWidgets(
       "when Conversation is clicked in its list, Post review at your review's foot is clicked and the first frame after draws, "
-      'then its sheet grows from that Post review, its middle inside it.',
+      "then its sheet stands at its full width above the window's top, from where it comes down (corners/p2 A).",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
         await openConversation(tester);
         await tester.ensureVisible(postInConversation);
         await letPageSettle(tester);
-        final post = tester.getRect(postInConversation);
 
         await tester.tap(postInConversation);
         await tester.pump();
+        final first = tester.getRect(postSheet);
+        await tester.pump(motionLimit);
+        final rest = tester.getRect(postSheet);
 
-        expect(post.contains(tester.getCenter(postSheet)), isTrue);
+        // What it shows comes as it reads the review: its width alone is
+        // whole from the first frame.
+        expect(first.width, moreOrLessEquals(rest.width));
+        expect(first.bottom, lessThanOrEqualTo(precisionErrorTolerance));
+        expect(rest.top, greaterThan(first.top));
+      },
+    );
+
+    testWidgets(
+      'when Post review on its head is clicked while GitHub reads the sheet, and the sheet comes before it has come down, '
+      'then its top goes on down from where it stood, never back up (corners/p2 A).',
+      (tester) async {
+        final read = Completer<void>();
+        backend.reviewPostSheetHeld = read.future;
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(postOnHead);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final before = tester.getRect(postSheet);
+        read.complete();
+        await tester.pump();
+        await tester.pump();
+        final after = tester.getRect(postSheet);
+
+        // What came grew it on its way.
+        expect(after.height, greaterThan(before.height));
+        expect(after.top, greaterThanOrEqualTo(before.top));
+      },
+    );
+
+    testWidgets(
+      'when Post review on its head is clicked, its sheet closed with Escape once it shows its drafts, and Post review clicked again while GitHub reads the sheet, '
+      "then its first frame stands with its foot on the window's top, from its own height (corners/p2 A).",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openPostSheet(tester);
+        final whole = tester.getRect(postSheet);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+        final read = Completer<void>();
+        addTearDown(read.complete);
+        backend.reviewPostSheetHeld = read.future;
+
+        await tester.tap(postOnHead);
+        await tester.pump();
+        final first = tester.getRect(postSheet);
+
+        // It opens shorter than it closed, its drafts on their way.
+        expect(first.height, lessThan(whole.height));
+        expect(first.bottom, moreOrLessEquals(0));
       },
     );
 

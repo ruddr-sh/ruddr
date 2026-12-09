@@ -73,8 +73,7 @@ String roleLabelOf(String? name) =>
 /// [onChosen] the role's name, or null for No role; then, under a line, a
 /// new chat's [teams], each with how many agents it starts, and Empty
 /// after them, its coordinator alone, even with no template, a pick
-/// telling [onTeam] the template, null for Empty, and the item it was
-/// picked from (design page 63, rule 7; the coordinator's ruling on A234);
+/// telling [onTeam] the template, null for Empty (design page 63, rule 7);
 /// then, under a line, Roles and teams…, which opens it
 /// ([onRolesAndTeams]), none without it. A role or a team that comes opens
 /// in at its place, one that goes folds away, and one that moves, as
@@ -107,9 +106,8 @@ class RoleMenuPanel extends StatelessWidget {
   /// after them; none, nor Empty, while null.
   final List<TeamTemplate>? teams;
 
-  /// Told the team picked, null for Empty, and the item it was picked
-  /// from, which New team's sheet grows from.
-  final void Function(TeamTemplate? team, BuildContext from)? onTeam;
+  /// Told the team picked, null for Empty.
+  final ValueChanged<TeamTemplate?>? onTeam;
 
   final VoidCallback? onRolesAndTeams;
 
@@ -137,24 +135,20 @@ class RoleMenuPanel extends StatelessWidget {
             if (teams != null) ...[
               const MenuDivider(key: ValueKey(#teams)),
               for (final team in teams)
-                Builder(
+                MenuItem(
                   key: ValueKey((team.placed, team.name)),
-                  builder: (item) => MenuItem(
-                    glyph: Glyphs.team,
-                    label: team.label,
-                    trailing: _Starts(team.size),
-                    onTap: () => onTeam?.call(team, item),
-                  ),
+                  glyph: Glyphs.team,
+                  label: team.label,
+                  trailing: _Starts(team.size),
+                  onTap: () => onTeam?.call(team),
                 ),
               // As New team's From offers it.
-              Builder(
+              MenuItem(
                 key: const ValueKey(#empty),
-                builder: (item) => MenuItem(
-                  glyph: Glyphs.team,
-                  label: 'Empty',
-                  detail: 'Its coordinator, adding each member',
-                  onTap: () => onTeam?.call(null, item),
-                ),
+                glyph: Glyphs.team,
+                label: 'Empty',
+                detail: 'Its coordinator, adding each member',
+                onTap: () => onTeam?.call(null),
               ),
             ],
           ],

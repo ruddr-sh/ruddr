@@ -341,6 +341,9 @@ class PauseAllPopovers extends HookConsumerWidget {
       openOn: sheetOpens.value,
       anchor: (context, _) => Popover(
         over: true,
+        // Over the status bar, its waits rise from behind it (design page
+        // 67, rule 1).
+        rises: true,
         gap: 8,
         openOn: waitOpens.value,
         anchor: (context, _) => builder(context, (
@@ -449,9 +452,8 @@ class PauseWaits extends HookConsumerWidget {
 ///   Update all now, which moves them all at once. An older version is
 ///   nothing to watch, so it never opens the panel, nor keeps it open.
 ///
-/// It folds back into its control once neither of its first two parts has
-/// anything to show: every agent stopped, as the bar says Paused, and none
-/// interrupted.
+/// It goes back up once neither of its first two parts has anything to
+/// show: every agent stopped, as the bar says Paused, and none interrupted.
 /// Escape, or a click beside it, puts it away while the pause goes on, and
 /// the bar's Pausing, or its count of the interrupted, brings it back.
 class PausingSheet extends HookConsumerWidget {

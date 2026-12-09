@@ -304,12 +304,12 @@ Project? _filesInto(
 /// with its words for the next time; Ctrl+Enter or Keep keeps the note, and
 /// it folds into its notification where it stood, which goes after its 6 s.
 /// Either gives the keys back to what had them, if they're still its. It
-/// stands on the one placer ([Floating]), as a popover's menu does, and grows
-/// from the button as a popover does (motion.md, *Sheets, menus and
-/// popovers*); it isn't a popover, which a click outside closes and which
-/// only folds back into its control.
+/// stands on the one placer ([Floating]), as a popover's menu does, and
+/// grows from the button as a popover does (motion.md, *Sheets, menus and
+/// popovers*), or [rises]; it isn't a popover, which a click outside closes
+/// and which only folds back into its control.
 class QuickNoteCorner extends ConsumerStatefulWidget {
-  const QuickNoteCorner({super.key, required this.anchor});
+  const QuickNoteCorner({super.key, required this.anchor, this.rises = false});
 
   /// The note button, told whether the dialog is open, given what opens and
   /// closes it.
@@ -322,6 +322,12 @@ class QuickNoteCorner extends ConsumerStatefulWidget {
 
   /// How wide the dialog is, inside its line.
   static const width = 404.0;
+
+  /// Whether the dialog rises from behind the bar the button stands on and
+  /// sinks back into it, as Providers and This PC do from the status bar
+  /// (design page 67, rule 1; [Floating.rises]), rather than growing from
+  /// the button.
+  final bool rises;
 
   @override
   ConsumerState<QuickNoteCorner> createState() => _QuickNoteCornerState();
@@ -385,7 +391,9 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final motion = Motion.of(context);
-    _growth.duration = motion.short;
+    _growth
+      ..duration = widget.rises ? motion.long : motion.short
+      ..reverseDuration = widget.rises ? motion.medium : null;
     _shown.duration = motion.short;
   }
 
@@ -511,6 +519,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
       place: (_) => const FloatOverEnd(gap: QuickNoteCorner.gap),
       margin: QuickNoteCorner.margin,
       growth: _growing,
+      rises: widget.rises,
       floating: (context) => FadeTransition(
         opacity: _showing,
         child: _Corner(

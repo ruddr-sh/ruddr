@@ -360,6 +360,7 @@ class StatusBar extends HookConsumerWidget {
     // desktop alone (design page 20, v2): its dialog stands over the bar's
     // end.
     final noteButton = QuickNoteCorner(
+      rises: true,
       anchor: (context, open, toggle) => Center(
         child: _Item(
           tip: 'New note',
