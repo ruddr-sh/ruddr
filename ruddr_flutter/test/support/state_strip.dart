@@ -6,11 +6,13 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
+import 'package:ruddr_flutter/src/shell/message_text.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_strip.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
@@ -439,6 +441,34 @@ Future<void> openTeamStrip(WidgetTester tester) =>
 /// Finds what [finder] finds on a unit's card, as a rest shows it.
 Finder onCard(Finder finder) =>
     find.descendant(of: find.byType(UnitCard), matching: finder);
+
+/// The words of each step of the history a unit's card shows, the top
+/// first, as drawn: its unit's own steps, or its item's whole history.
+List<String> stepsOnCard(WidgetTester tester) {
+  final steps = onCard(
+    find.descendant(
+      of: find.byType(StateHistory),
+      matching: find.byType(MessageText),
+    ),
+  );
+  return [
+    for (var each = 0; each < steps.evaluate().length; each++)
+      tester
+          .widgetList<RichText>(
+            find.descendant(
+              of: steps.at(each),
+              matching: find.byType(RichText),
+            ),
+          )
+          .map((words) => words.text.toPlainText())
+          .join(),
+  ];
+}
+
+/// The row of a unit's card that opens its item's whole history, by the
+/// item's [title].
+Finder itemRowOnCard(String title) =>
+    onCard(find.widgetWithText(Button, title));
 
 /// The tops of [texts] in the state, in the order given.
 List<double> topsInState(WidgetTester tester, List<String> texts) => [

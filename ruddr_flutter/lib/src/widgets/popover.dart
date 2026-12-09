@@ -991,6 +991,66 @@ class SheetPulls extends InheritedWidget {
   bool updateShouldNotify(SheetPulls oldWidget) => sheet != oldWidget.sheet;
 }
 
+/// [child], whose [onBack] Android's Back calls in the phone's sheet it
+/// stands in, while it [takes] it, in place of closing the sheet: a step
+/// back to what the sheet showed before, as a view's ‹ (A225). The latest
+/// to take it has it; the sheet closes on Back once none does. Outside a
+/// phone's sheet it does nothing.
+class SheetBack extends StatefulWidget {
+  const SheetBack({
+    super.key,
+    required this.onBack,
+    this.takes = true,
+    required this.child,
+  });
+
+  final VoidCallback onBack;
+
+  /// Whether it takes Back now.
+  final bool takes;
+  final Widget child;
+
+  @override
+  State<SheetBack> createState() => _SheetBackState();
+}
+
+class _SheetBackState extends State<SheetBack> {
+  /// The sheet it stands in, if any.
+  _SheetRoute? _sheet;
+
+  /// The sheet it takes Back in, while it does.
+  _SheetRoute? _holds;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sheet = _Sheet.of(context)?.route;
+    _hold();
+  }
+
+  @override
+  void didUpdateWidget(SheetBack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _hold();
+  }
+
+  @override
+  void dispose() {
+    _holds?._backs.remove(this);
+    super.dispose();
+  }
+
+  void _hold() {
+    final sheet = widget.takes ? _sheet : null;
+    if (identical(sheet, _holds)) return;
+    _holds?._backs.remove(this);
+    _holds = sheet?.._backs.add(this);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// The phone's sheet: a route of its own over the scrim, whose barrier keeps
 /// what is under it from screen readers, and which leaves the focus where it
 /// was. It rises from the screen's foot and goes back down on the one curve
@@ -1059,6 +1119,10 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   final _whole = ValueNotifier(false);
 
   void _grow() => _whole.value = true;
+
+  /// What takes Android's Back in it, a step back inside it, before it
+  /// closes ([SheetBack]): the latest has it.
+  final _backs = <_SheetBackState>[];
 
   /// The scrim a sheet that needs more room than it has leaves above it,
   /// under the system's bar: Material's gap, which keeps the control that
@@ -1219,6 +1283,16 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
       popover._close();
     } else {
       fall();
+    }
+  }
+
+  /// Android's Back: a step back inside it where something in it takes
+  /// that ([SheetBack]), else it closes.
+  void _back() {
+    if (_backs.lastOrNull case final step?) {
+      step.widget.onBack();
+    } else {
+      _close();
     }
   }
 
@@ -1394,10 +1468,10 @@ class _SheetPageState extends State<_SheetPage>
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return route._themed(
       PopScope(
-        // Back closes it before it goes back.
+        // Back steps back inside it, or closes it, before it goes back.
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) route._close();
+          if (!didPop) route._back();
         },
         child: Semantics(
           container: true,
@@ -1865,7 +1939,7 @@ class PopPanel extends StatelessWidget {
   static const _line = 1.0;
 
   /// The room between its parts.
-  static const _gap = 8.0;
+  static const gap = 8.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1883,7 +1957,7 @@ class PopPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final (index, part) in children.indexed) ...[
-              if (index > 0) const SizedBox(height: _gap),
+              if (index > 0) const SizedBox(height: gap),
               part,
             ],
           ],

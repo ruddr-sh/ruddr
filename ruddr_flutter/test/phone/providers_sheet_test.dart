@@ -17,6 +17,7 @@ import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/system.dart' show setReducedMotion;
+import 'state_today_test.dart' show pressBack;
 
 // Providers as the phone's sheet (design page 24, `#p-pprov`; machine.md,
 // *Two panels*, *Providers*; A125), from the vendors' half of Home's foot;
@@ -103,6 +104,31 @@ void main() {
       // To the screen's foot, as zoomed sizes add up to it (L128).
       expect(sheet.bottom, greaterThanOrEqualTo(screen.bottom - 1e-9));
     });
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, Add a subscription and then Android's Back, "
+      'then the sheet stays, showing Providers again in the place of Add a Claude subscription (A225).',
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+        await tapInProviders(tester, addSubscriptionButton);
+        final adding = inProvidersPanel(
+          find.text('Add a Claude subscription', findRichText: true),
+        ).evaluate().length;
+
+        await pressBack(tester);
+
+        expect(
+          (
+            adding: adding,
+            providers: inProvidersPanel(
+              find.text('Providers', findRichText: true),
+            ).evaluate().length,
+          ),
+          (adding: 1, providers: 1),
+        );
+      },
+    );
 
     testWidgets(
       "when you tap the vendors' half of Home's foot, "

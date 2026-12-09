@@ -481,6 +481,7 @@ class StateLine {
     required this.version,
     required this.text,
     required this.at,
+    this.unit,
   });
 
   /// The version it's the first line of.
@@ -491,15 +492,20 @@ class StateLine {
   /// When that version was written.
   final DateTime at;
 
+  /// The unit whose step it tells, by its name, as `S317` (S331; state.md,
+  /// *An item's history*); null for the item's own words.
+  final String? unit;
+
   @override
   bool operator ==(Object other) =>
       other is StateLine &&
       other.version == version &&
       other.text == text &&
-      other.at == at;
+      other.at == at &&
+      other.unit == unit;
 
   @override
-  int get hashCode => Object.hash(version, text, at);
+  int get hashCode => Object.hash(version, text, at, unit);
 }
 
 /// What an entry of a block's thread is.

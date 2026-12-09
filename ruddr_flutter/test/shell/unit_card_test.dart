@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
@@ -165,6 +166,26 @@ void main() {
           (foot: true, growing: true),
         );
       });
+    },
+  );
+
+  testWidgets(
+    'Given Grok replaces Cursor with S316 passed, S317 at work and S318 queued under it, each step a line naming its unit, its state open, '
+    "when the mouse rests on S318's block, "
+    'then its card shows no history, neither its step nor its item by its title (state-r3/p3 A).',
+    (tester) async {
+      await openToday(tester, StatePage.backend(state: StatePage.grokItem));
+
+      await restMouseOn(tester, nextBlockOf(StatePage.grokAccountUnit.title));
+
+      expect(
+        (
+          card: find.byType(UnitCard).evaluate().length,
+          steps: onCard(find.byType(StateHistory)).evaluate().length,
+          item: onCard(find.text('Grok replaces Cursor')).evaluate().length,
+        ),
+        (card: 1, steps: 0, item: 0),
+      );
     },
   );
 

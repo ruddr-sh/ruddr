@@ -27,6 +27,17 @@ abstract final class StatePage {
   static StateLine line(int version, int hour, int minute, String text) =>
       StateLine(version: version, text: text, at: at(hour, minute));
 
+  /// Line [version] of an item, written at [hour]:[minute], telling a step
+  /// of the unit named [unit] (S331).
+  static StateLine unitLine(
+    int version,
+    int hour,
+    int minute,
+    String text, {
+    required String unit,
+  }) =>
+      StateLine(version: version, text: text, at: at(hour, minute), unit: unit);
+
   static final _syncV2 = Chat(
     id: const ChatId(90),
     name: 'Sync v2',
@@ -516,6 +527,118 @@ abstract final class StatePage {
         offlineBannerUnit,
         csvUnit,
       ],
+      seenAt: readAt,
+    ),
+  );
+
+  /// Grok replaces Cursor, an item with three units under it (page 47's
+  /// hist): each unit's steps a line naming it, the latest first, among
+  /// the item's own words.
+  static final grok = StateBlock(
+    id: 'grok',
+    title: 'Grok replaces Cursor',
+    kind: StateKind.feature,
+    members: [Member(chat: implementer.id, name: 'implementer')],
+    lines: [
+      unitLine(9, 18, 30, 'S317 · implementer works on it', unit: 'S317'),
+      unitLine(8, 18, 10, 'S316 · passed, round 2', unit: 'S316'),
+      unitLine(7, 17, 40, 'S316 · in review, round 2 · reviewer', unit: 'S316'),
+      unitLine(6, 16, 20, 'S316 · in review, round 1 · reviewer', unit: 'S316'),
+      unitLine(5, 15, 10, 'S318 · queued for implementer', unit: 'S318'),
+      unitLine(4, 15, 5, 'S317 · queued for implementer', unit: 'S317'),
+      unitLine(3, 15, 0, 'S316 · implementer works on it', unit: 'S316'),
+      unitLine(2, 14, 50, 'S316 · queued for implementer', unit: 'S316'),
+      line(1, 14, 45, "Hold the Cursor CLI's work: Grok's CLI replaces it"),
+    ],
+    changedAt: at(18, 30),
+  );
+
+  /// Grok's models in the agents' contract, passed and waiting to land.
+  static final grokModelsUnit = unit(
+    'S316',
+    "Grok's models in the agents' contract",
+    status: UnitStatus.passed,
+    place: 1,
+    item: grok.id,
+    steps: [
+      step(UnitStepKind.added, 14, 50, 'coordinator'),
+      step(UnitStepKind.started, 15, 0, 'implementer'),
+      step(UnitStepKind.done, 16, 20, 'implementer'),
+      step(UnitStepKind.findings, 17, 0, 'reviewer'),
+      step(UnitStepKind.done, 17, 40, 'implementer', round: 2),
+      step(UnitStepKind.passed, 18, 10, 'reviewer', round: 2),
+    ],
+  );
+
+  /// Grok's sessions resume as they ran, at work since 18:30.
+  static final grokResumeUnit = unit(
+    'S317',
+    "Grok's sessions resume as they ran",
+    status: UnitStatus.working,
+    place: 2,
+    item: grok.id,
+    steps: [
+      step(UnitStepKind.added, 15, 5, 'coordinator'),
+      step(UnitStepKind.started, 18, 30, 'implementer'),
+    ],
+  );
+
+  /// Grok's account, up next, the one queued.
+  static final grokAccountUnit = unit(
+    'S318',
+    "Grok's account: its models, usage, version, log in, skills and commands",
+    status: UnitStatus.queued,
+    place: 3,
+    item: grok.id,
+    steps: [step(UnitStepKind.added, 15, 10, 'coordinator')],
+  );
+
+  /// Sync v2's state with Grok replaces Cursor and its three units, S318 up
+  /// next in the implementer's order.
+  static final grokItem = toldOf(
+    StateView(
+      blocks: [headline, grok],
+      units: [grokModelsUnit, grokResumeUnit, grokAccountUnit],
+      seenAt: readAt,
+    ),
+  );
+
+  /// Sync v2's state with Grok replaces Cursor as [grokItem] has it, S318's
+  /// own steps grown long enough to stand past the phone's sheet's fold:
+  /// twelve rounds of review, each round's findings after it, the latest
+  /// first, over the item's history.
+  static final grokLong = toldOf(
+    StateView(
+      blocks: [
+        headline,
+        StateBlock(
+          id: grok.id,
+          title: grok.title,
+          kind: grok.kind,
+          members: grok.members,
+          lines: [
+            for (var round = 12; round >= 1; round--) ...[
+              unitLine(
+                9 + 2 * round,
+                19,
+                4 * round + 2,
+                "S318 · round $round's findings · implementer fixes them",
+                unit: 'S318',
+              ),
+              unitLine(
+                8 + 2 * round,
+                19,
+                4 * round,
+                'S318 · in review, round $round · reviewer',
+                unit: 'S318',
+              ),
+            ],
+            ...grok.lines,
+          ],
+          changedAt: at(19, 50),
+        ),
+      ],
+      units: [grokModelsUnit, grokResumeUnit, grokAccountUnit],
       seenAt: readAt,
     ),
   );

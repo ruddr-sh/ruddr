@@ -9,6 +9,7 @@ import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
+import 'state_today_test.dart' show pressBack;
 
 void main() {
   group(
@@ -206,6 +207,27 @@ void main() {
         expect(inMachinePanel(find.text('PROJECTS')), findsOneWidget);
         expect(inMachinePanel(find.text('Its folder')), findsNothing);
       });
+
+      testWidgets(
+        "when you tap Home's foot, Disk, herdr and then Android's Back, "
+        'then the sheet stays, its projects showing again, and herdr closes (A225).',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openMachineSheet(tester);
+          await tapInMachine(tester, find.text('Disk'));
+          await tapInMachine(tester, find.text('herdr'));
+
+          await pressBack(tester);
+
+          expect(
+            (
+              projects: inMachinePanel(find.text('PROJECTS')).evaluate().length,
+              herdr: inMachinePanel(find.text('Its folder')).evaluate().length,
+            ),
+            (projects: 1, herdr: 0),
+          );
+        },
+      );
 
       testWidgets(
         "when you tap Home's foot, Disk and then ↻, "

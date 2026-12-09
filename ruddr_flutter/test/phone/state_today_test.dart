@@ -254,7 +254,7 @@ void main() {
 
       testWidgets(
         "when you tap Conflict resolution's re-review, "
-        "then its unit's sheet says it is in review, over its item's history.",
+        "then its unit's sheet says it is in review, and holds its item's row (state-r3/p3 A).",
         (tester) async {
           await openTodayOnPhone(tester, backend);
 
@@ -275,14 +275,9 @@ void main() {
               inReview: onCard(
                 find.text('In review · a feature'),
               ).evaluate().length,
-              history: onCard(
-                find.text(
-                  'Designed: per-field merges, as you chose',
-                  findRichText: true,
-                ),
-              ).evaluate().length,
+              item: itemRowOnCard('Conflict resolution').evaluate().length,
             ),
-            (sheet: 1, inReview: 1, history: 1),
+            (sheet: 1, inReview: 1, item: 1),
           );
         },
       );
@@ -301,7 +296,7 @@ void main() {
 
       testWidgets(
         "when you tap Batch retries' block, "
-        "then its unit's sheet places it first in the implementer's order, over its item's history.",
+        "then its unit's sheet places it first in the implementer's order, and holds its item's row (state-r3/p3 A).",
         (tester) async {
           await openTodayOnPhone(tester, backend);
 
@@ -312,11 +307,9 @@ void main() {
               place: onCard(
                 find.text("First in the implementer's order"),
               ).evaluate().length,
-              history: onCard(
-                find.text('After batch uploads', findRichText: true),
-              ).evaluate().length,
+              item: itemRowOnCard('Batch retries').evaluate().length,
             ),
-            (place: 1, history: 1),
+            (place: 1, item: 1),
           );
         },
       );

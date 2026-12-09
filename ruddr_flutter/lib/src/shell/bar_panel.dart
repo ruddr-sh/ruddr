@@ -6,6 +6,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_state.dart';
@@ -231,10 +232,13 @@ class _Head extends StatelessWidget {
 
 /// The panel's ‹, the one back arrow wherever a view goes back: as its head
 /// has it for a view in its place, Machine's detail's head, a decision's
-/// header ([BackButtonGhost]), a review's bar, and the head beside a page
-/// of Ruddr's, back to Pages or the site's own ← (L370), its tip saying
-/// where ([label]) and the key that does the same ([keys]); dimmed with
-/// nowhere to go.
+/// header ([BackButtonGhost]), a review's bar, a unit's item's in its sheet,
+/// and the head beside a page of Ruddr's, back to Pages or the site's own ←
+/// (L370), its tip saying where ([label]) and the key that does the same
+/// ([keys]); dimmed with nowhere to go. In the phone's sheet, Android's Back
+/// does what it does, until its view goes ([SheetBack], [ViewSwap.goingOf];
+/// A225): a step back, the sheet closing on Back only from the view it came
+/// back to.
 class PanelBack extends StatelessWidget {
   const PanelBack({
     super.key,
@@ -256,12 +260,16 @@ class PanelBack extends StatelessWidget {
   final SingleActivator? keys;
 
   @override
-  Widget build(BuildContext context) => IconButtonGhost(
-    glyph: Glyphs.back,
-    label: label,
-    keys: keys,
-    color: Palette.of(context).ink2,
-    onPressed: onPressed,
+  Widget build(BuildContext context) => SheetBack(
+    onBack: () => onPressed?.call(),
+    takes: onPressed != null && !ViewSwap.goingOf(context),
+    child: IconButtonGhost(
+      glyph: Glyphs.back,
+      label: label,
+      keys: keys,
+      color: Palette.of(context).ink2,
+      onPressed: onPressed,
+    ),
   );
 }
 

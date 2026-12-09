@@ -632,13 +632,16 @@ class _Item extends ConsumerWidget {
   }
 }
 
-/// [block]'s history, as a unit's sheet shows its item's on the phone:
-/// read whole as it shows, its newest line standing meanwhile (S154).
+/// [block]'s history, as a unit's sheet shows it on the phone: [unit]'s
+/// own steps, the lines that name it, or with none given the whole of it,
+/// every unit's steps among the item's own lines (state-r3/p3 A). Read
+/// whole as it shows, its newest line standing meanwhile (S154).
 class ItemHistory extends ConsumerWidget {
   const ItemHistory({
     super.key,
     required this.chat,
     required this.block,
+    this.unit,
     required this.now,
     required this.titleAt,
   });
@@ -646,6 +649,9 @@ class ItemHistory extends ConsumerWidget {
   /// The chat whose state holds it.
   final ChatId chat;
   final StateBlock block;
+
+  /// The unit whose steps alone it shows, by its name; null for all.
+  final String? unit;
   final DateTime now;
 
   /// Where its item's title starts, from its left ([StateHistory.titleAt]).
@@ -653,9 +659,16 @@ class ItemHistory extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lines =
+    final whole =
         ref.watch(stateBlockProvider((chat, block.id))).value?.lines ??
         block.lines;
+    final lines = switch (unit) {
+      final unit? => [
+        for (final line in whole)
+          if (line.unit == unit) line,
+      ],
+      null => whole,
+    };
     if (lines.isEmpty) return const SizedBox.shrink();
     return StateHistory(lines: lines, now: now, titleAt: titleAt);
   }

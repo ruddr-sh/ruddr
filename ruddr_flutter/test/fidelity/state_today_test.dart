@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 
 import '../support/captures.dart';
+import '../support/phone.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
@@ -126,7 +127,78 @@ Future<void> openTodayCrowded(WidgetTester tester) async {
   await openState(tester);
 }
 
+/// Opens Sync v2's state upright on the phone, Grok replaces Cursor's
+/// three units in it, and taps S318's block, its sheet opening (page 47's
+/// hist, A).
+Future<void> openGrokAccountSheet(WidgetTester tester) async {
+  await showStatePageOnPhone(
+    tester,
+    StatePage.backend(state: StatePage.grokItem),
+    StatePage.syncV2.id,
+  );
+  await openState(tester);
+  await tapAndLetEnd(tester, nextBlockOf(StatePage.grokAccountUnit.title));
+}
+
 void main() {
+  testWidgets(
+    "Given S318's sheet on the phone, under Grok replaces Cursor with S316 and S317, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openGrokAccountSheet(tester);
+
+      final size = await captureWindow(tester, 'phone-state-hist-unit.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given S318's sheet on the phone, under Grok replaces Cursor with S316 and S317, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openGrokAccountSheet(tester);
+
+      final size = await captureWindow(tester, 'phone-state-hist-unit.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given S318's sheet on the phone, its item Grok replaces Cursor's whole history opened from it, in the dark theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openGrokAccountSheet(tester);
+      await tapAndLetEnd(tester, itemRowOnCard('Grok replaces Cursor'));
+
+      final size = await captureWindow(tester, 'phone-state-hist-item.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given S318's sheet on the phone, its item Grok replaces Cursor's whole history opened from it, in the light theme, "
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openGrokAccountSheet(tester);
+      await tapAndLetEnd(tester, itemRowOnCard('Grok replaces Cursor'));
+
+      final size = await captureWindow(tester, 'phone-state-hist-item.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
   testWidgets(
     'Given Sync v2 with members named server-implementer and server-implementer-2, five units landed ten minutes apart from 18:00 to 18:40, its state open, in the light theme, '
     'when the window is captured, '

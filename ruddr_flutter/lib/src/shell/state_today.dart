@@ -24,6 +24,9 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/view_swap.dart';
+import 'bar_panel.dart' show PanelBack;
+import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'state_panel.dart' show ItemHistory, StateMarker;
 import 'time.dart';
@@ -1664,12 +1667,13 @@ String unitStatusWords(StateUnit unit, DateTime now) {
 /// as many lines as it takes, where it stands and its kind, and its place
 /// in its member's order while it waits there. It keeps its width and
 /// grows down, or opens over what it's of where there's no room under it
-/// (L166). As
-/// the phone's sheet, its words are at the phone's sizes, and its item's
-/// [history] follows them, as a click opens it on the desktop. A unit with
-/// a patch not landed has Review at its foot ([onReview]; A117), opening
-/// its row in its team's review.
-class UnitCard extends StatelessWidget {
+/// (L166). As the phone's sheet, its words are at the phone's sizes, and
+/// its own steps in its item's [history] follow them, then its item by its
+/// title, which opens the item's whole history in the sheet, every unit's
+/// steps, ‹ and Back coming back (state-r3/p3 A; A225); a click opens the
+/// item's on the desktop. A unit with a patch not landed has Review at its
+/// foot ([onReview]; A117), opening its row in its team's review.
+class UnitCard extends HookWidget {
   const UnitCard({
     super.key,
     required this.unit,
@@ -1685,8 +1689,8 @@ class UnitCard extends StatelessWidget {
   final String? place;
   final DateTime now;
 
-  /// Its item, in its chat's state, whose history shows under its words,
-  /// where it shows.
+  /// Its item, in its chat's state, whose history shows in it, where it
+  /// shows.
   final ({ChatId chat, StateBlock block})? history;
 
   /// Opens its row in its team's review; null for a unit with nothing to
@@ -1706,75 +1710,158 @@ class UnitCard extends StatelessWidget {
     final stands = unitStatusWords(unit, now);
     final history = this.history;
     final kind = unit.kind == StateKind.feature ? 'a feature' : 'a fix';
-    return PopPanel(
-      width: width,
-      children: [
-        // The title whole, over as many lines as it takes: it's where a
-        // bar cut short can be read (L166). Its marker stands level with
-        // its first line.
-        Builder(
-          builder: (context) {
-            final style = TextStyle(
-              fontSize: sheet ? SheetSizes.words : FontSizes.s,
-              fontWeight: sheet ? FontWeight.w600 : FontWeight.w500,
-              color: palette.ink,
-            );
-            final rise = (_lineOf(context, style) - StateMarker.size) / 2;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: _gap,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(top: math.max(0, rise)),
-                  child: StateMarker(kind: unit.kind, stand: _standOf(unit)),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: math.max(0, -rise)),
-                    child: Text(unit.title, style: style),
-                  ),
-                ),
-              ],
-            );
-          },
+    final itemOpen = useState(false);
+    final titleStyle = TextStyle(
+      fontSize: sheet ? SheetSizes.words : FontSizes.s,
+      fontWeight: sheet ? FontWeight.w600 : FontWeight.w500,
+      color: palette.ink,
+    );
+    final unitView = [
+      // The title whole, over as many lines as it takes: it's where a bar
+      // cut short can be read (L166).
+      _CardTitle(
+        marker: StateMarker(kind: unit.kind, stand: _standOf(unit)),
+        title: unit.title,
+        style: titleStyle,
+      ),
+      // Where it stands, then its kind: "Up next · a feature".
+      Text(
+        stands.isEmpty ? kind : '$stands · $kind',
+        style: TextStyle(
+          fontSize: sheet ? 13.5 : FontSizes.s,
+          color: palette.ink3,
         ),
-        // Where it stands, then its kind: "Up next · a feature".
+      ),
+      if (place case final place?)
         Text(
-          stands.isEmpty ? kind : '$stands · $kind',
+          place,
           style: TextStyle(
-            fontSize: sheet ? 13.5 : FontSizes.s,
+            fontSize: sheet ? 13 : FontSizes.xs,
             color: palette.ink3,
           ),
         ),
-        if (place case final place?)
-          Text(
-            place,
-            style: TextStyle(
-              fontSize: sheet ? 13 : FontSizes.xs,
-              color: palette.ink3,
-            ),
+      // Its own steps, never its siblings', then its item, whose whole
+      // history its title opens (page 47's hist, A).
+      if (history case (:final chat, :final block)) ...[
+        ItemHistory(
+          chat: chat,
+          block: block,
+          unit: unit.name,
+          now: now,
+          titleAt: StateMarker.size + _gap,
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Button(
+            label: block.title ?? block.name,
+            after: Glyphs.chevronRight,
+            look: ButtonLook.ghost,
+            onPressed: () => itemOpen.value = true,
           ),
-        if (history case (:final chat, :final block))
-          ItemHistory(
-            chat: chat,
-            block: block,
-            now: now,
-            titleAt: StateMarker.size + _gap,
+        ),
+      ],
+      if (onReview case final onReview?)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Button(
+            label: 'Review',
+            look: ButtonLook.ghost,
+            small: !sheet,
+            glyph: Glyphs.review,
+            onPressed: () {
+              _CardCloses.of(context)?.call();
+              onReview();
+            },
           ),
-        if (onReview case final onReview?)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Button(
-              label: 'Review',
-              look: ButtonLook.ghost,
-              small: !sheet,
-              glyph: Glyphs.review,
-              onPressed: () {
-                _CardCloses.of(context)?.call();
-                onReview();
-              },
-            ),
-          ),
+        ),
+    ];
+    if (history == null) return PopPanel(width: width, children: unitView);
+    final (:chat, :block) = history;
+    Widget view(Object key, List<Widget> parts) => Column(
+      key: ValueKey(key),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PopPanel.gap,
+      children: parts,
+    );
+    // Its item opens as another view in the unit's place, rising from
+    // below, and ‹ or Back brings the unit's back from above, as Machine's
+    // project does (motion.md).
+    return PopPanel(
+      width: width,
+      children: [
+        ViewSwap(
+          rise: itemOpen.value ? viewRise : -viewRise,
+          expand: false,
+          child: itemOpen.value
+              ? view(#item, [
+                  _CardTitle(
+                    onBack: () => itemOpen.value = false,
+                    marker: StateMarker(kind: block.kind, stand: block.stand),
+                    title: block.title ?? block.name,
+                    style: titleStyle,
+                  ),
+                  ItemHistory(
+                    chat: chat,
+                    block: block,
+                    now: now,
+                    titleAt: _CardTitle.titleAt(back: true),
+                  ),
+                ])
+              : view(#unit, unitView),
+        ),
+      ],
+    );
+  }
+}
+
+/// A card's title (design page 8's `.qcard`): its [marker], then its
+/// [title] whole, over as many lines as it takes, in [style], after ‹ when
+/// it goes back ([onBack]), as a unit's item's in its sheet does. What
+/// leads it stands level with its first line.
+class _CardTitle extends StatelessWidget {
+  const _CardTitle({
+    required this.marker,
+    required this.title,
+    required this.style,
+    this.onBack,
+  });
+
+  final Widget marker;
+  final String title;
+  final TextStyle style;
+  final VoidCallback? onBack;
+
+  /// The room between its parts.
+  static const _gap = UnitCard._gap;
+
+  /// How tall ‹ is.
+  static final _back = IconButtonGhost.sideOf(small: true);
+
+  /// Where its title starts, from its left, after ‹ when it has one
+  /// ([back]).
+  static double titleAt({bool back = false}) =>
+      (back ? _back + _gap : 0) + StateMarker.size + _gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = _lineOf(context, style);
+    final onBack = this.onBack;
+    // The middle of its first line, which what leads it stands on.
+    final middle =
+        [line, StateMarker.size, if (onBack != null) _back].reduce(math.max) /
+        2;
+    Widget level(double height, Widget child) => Padding(
+      padding: EdgeInsets.only(top: middle - height / 2),
+      child: child,
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: _gap,
+      children: [
+        if (onBack != null) level(_back, PanelBack(onPressed: onBack)),
+        level(StateMarker.size, marker),
+        Expanded(child: level(line, Text(title, style: style))),
       ],
     );
   }

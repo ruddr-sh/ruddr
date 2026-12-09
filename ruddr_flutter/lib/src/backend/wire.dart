@@ -1548,7 +1548,12 @@ StateBlock stateBlockOf(wire.StateBlockView block) => StateBlock(
   ]),
   lines: List.unmodifiable([
     for (final line in block.lines)
-      StateLine(version: line.version, text: line.text, at: line.at),
+      StateLine(
+        version: line.version,
+        text: line.text,
+        at: line.at,
+        unit: line.unit,
+      ),
   ]),
   changedAt: block.changedAt,
   droppedAt: block.droppedAt,
@@ -1576,7 +1581,12 @@ StateBlock stateBlockOf(wire.StateBlockView block) => StateBlock(
       finished: news.finished,
       lines: List.unmodifiable([
         for (final line in news.lines)
-          StateLine(version: line.version, text: line.text, at: line.at),
+          StateLine(
+            version: line.version,
+            text: line.text,
+            at: line.at,
+            unit: line.unit,
+          ),
       ]),
     ),
     null => null,

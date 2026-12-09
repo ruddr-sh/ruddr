@@ -297,14 +297,16 @@ enum ButtonLook {
   negative,
 }
 
-/// A button with its words, and an icon before them when it has one
-/// (app.css's `.btn`, small as `.btn.sm`, and as wide as its place as
-/// `.btn.wide`). With nothing to do it is drawn faded (`.btn.off`).
+/// A button with its words, and an icon before them when it has one, or
+/// after them as [after] (app.css's `.btn`, small as `.btn.sm`, and as
+/// wide as its place as `.btn.wide`). With nothing to do it is drawn faded
+/// (`.btn.off`).
 class Button extends StatefulWidget {
   const Button({
     super.key,
     required this.label,
     this.glyph,
+    this.after,
     this.look = ButtonLook.plain,
     this.small = false,
     this.wide = false,
@@ -320,6 +322,11 @@ class Button extends StatefulWidget {
 
   final String label;
   final GlyphData? glyph;
+
+  /// An icon after its words, as the › of what opens a step deeper, as a
+  /// unit's item in its sheet (page 47's `.iall`; A225). Its words end in
+  /// … where its place, which must have a width, is narrower than they are.
+  final GlyphData? after;
   final ButtonLook look;
 
   /// How many it acts on, on a pill after its words, as Post review counts
@@ -491,12 +498,14 @@ class _ButtonState extends State<Button> {
         ? 24.0
         : 28.0;
     final onPress = widget.onPress;
+    final after = widget.after;
+    // A large one, as wide as its place, and one with an icon after its
+    // words, end them in … where they don't fit.
+    final cuts = large || after != null;
     final words = Text(
       widget.label,
-      // A large one, as wide as its place, ends its words in … where they
-      // don't fit.
-      maxLines: large ? 1 : null,
-      overflow: large ? TextOverflow.ellipsis : null,
+      maxLines: cuts ? 1 : null,
+      overflow: cuts ? TextOverflow.ellipsis : null,
       style: Button._labelStyle(widget.small).copyWith(
         color: ink,
         fontSize: wide || large
@@ -548,7 +557,11 @@ class _ButtonState extends State<Button> {
                       Glyph(glyph, size: large ? 18 : 14, color: ink),
                       SizedBox(width: large ? Button._largeGap : 6),
                     ],
-                    if (large) Flexible(child: words) else words,
+                    if (cuts) Flexible(child: words) else words,
+                    if (after != null) ...[
+                      const SizedBox(width: 4),
+                      Glyph(after, size: 14, color: ink),
+                    ],
                     if (widget.detail case final detail?) ...[
                       SizedBox(width: large ? Button._largeGap : 6),
                       Text(

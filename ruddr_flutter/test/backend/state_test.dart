@@ -16,41 +16,45 @@ import 'server_backend_test.dart' show backendOver;
 const headline = 'Landing round 2: S24 and A24 in their last review';
 
 /// S24 as the server sends it: its title, its member, two lines, the newest
-/// first, and your question with its answer.
-wire.StateBlockView s24({String line = 'Review round 3 · server-reviewer'}) =>
-    wire.StateBlockView(
-      block: 's24',
-      title: 'S24 · Pause one agent',
-      members: [wire.StateMember(name: 'server-reviewer', chatId: 83)],
-      lines: [
-        wire.StateLine(
-          version: 2,
-          text: line,
-          at: DateTime.utc(2026, 11, 6, 20, 2),
-        ),
-        wire.StateLine(
-          version: 1,
-          text: 'Through the gate, in review',
-          at: DateTime.utc(2026, 11, 6, 18, 20),
-        ),
-      ],
-      changedAt: DateTime.utc(2026, 11, 6, 20, 2),
-      thread: [
-        wire.StateEntry(
-          id: 'q1',
-          kind: wire.StateEntryKind.question,
-          text: 'Why round 3?',
-          at: DateTime.utc(2026, 11, 6, 20, 5),
-        ),
-        wire.StateEntry(
-          id: 'q2',
-          kind: wire.StateEntryKind.answer,
-          question: 'q1',
-          text: 'One blocker left.',
-          at: DateTime.utc(2026, 11, 6, 20, 6),
-        ),
-      ],
-    );
+/// first, [line] naming the unit [unit] whose step it tells, and your
+/// question with its answer.
+wire.StateBlockView s24({
+  String line = 'Review round 3 · server-reviewer',
+  String? unit,
+}) => wire.StateBlockView(
+  block: 's24',
+  title: 'S24 · Pause one agent',
+  members: [wire.StateMember(name: 'server-reviewer', chatId: 83)],
+  lines: [
+    wire.StateLine(
+      version: 2,
+      text: line,
+      at: DateTime.utc(2026, 11, 6, 20, 2),
+      unit: unit,
+    ),
+    wire.StateLine(
+      version: 1,
+      text: 'Through the gate, in review',
+      at: DateTime.utc(2026, 11, 6, 18, 20),
+    ),
+  ],
+  changedAt: DateTime.utc(2026, 11, 6, 20, 2),
+  thread: [
+    wire.StateEntry(
+      id: 'q1',
+      kind: wire.StateEntryKind.question,
+      text: 'Why round 3?',
+      at: DateTime.utc(2026, 11, 6, 20, 5),
+    ),
+    wire.StateEntry(
+      id: 'q2',
+      kind: wire.StateEntryKind.answer,
+      question: 'q1',
+      text: 'One blocker left.',
+      at: DateTime.utc(2026, 11, 6, 20, 6),
+    ),
+  ],
+);
 
 /// The headline's block, as the server sends it.
 wire.StateBlockView now() => wire.StateBlockView(
@@ -294,6 +298,27 @@ void main() {
         [('now', headline), ('s24', 'Approved · lands with A24')],
       );
     });
+
+    test(
+      "when S24 changes after its snapshot, its new line its unit's step, "
+      'then that line names S24, and the line before it, its own words, names none (S331).',
+      () async {
+        api.states[80]!.last.add(snapshot());
+        await states.next;
+        api.states[80]!.last.add(
+          wire.StateEvent(
+            kind: wire.StateEventKind.changed,
+            block: s24(line: 'S24 · passed, round 3', unit: 'S24'),
+          ),
+        );
+        final state = await states.next;
+
+        expect(
+          [for (final line in state.blockOf('s24')!.lines) line.unit],
+          ['S24', null],
+        );
+      },
+    );
 
     test(
       'when S25 comes after its snapshot, up next, waiting on decision 7, at version 2, new to you since version 1, '
