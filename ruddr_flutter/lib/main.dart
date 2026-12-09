@@ -27,6 +27,7 @@ import 'src/shell/out_of_reach.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/rail_choices.dart';
 import 'src/shell/reopen.dart';
+import 'src/shell/review_state.dart' show startReviewPlacesProvider;
 import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show serverFoundAtStartProvider;
@@ -209,6 +210,7 @@ Future<void> main(List<String> args) async {
         ),
         startChatProvider.overrideWithValue(start.chat),
         startPanelsProvider.overrideWithValue(start.panels),
+        startReviewPlacesProvider.overrideWithValue(start.places),
         changesAtStartProvider.overrideWithValue(changes),
         buildsFileProvider.overrideWithValue(builds),
         livePagesFileProvider.overrideWithValue(livePages),

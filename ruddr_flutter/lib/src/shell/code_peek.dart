@@ -34,9 +34,10 @@ import 'review_code.dart';
 /// it go as the code changes under it, and what it reads, none while it's
 /// on its way; once that comes, the height it glides from, [from], for one
 /// that opened before it came; and, once its reading failed, what failed
-/// and why, which reads it again ([failed], loading.md). While it reads
-/// [name]'s usages or implementations, rather than its definition, what it
-/// finds ([finding]; A136).
+/// and why, which reads it again ([failed], loading.md); once it read
+/// none, that it found nothing ([none]; A251). While it reads [name]'s
+/// usages or implementations, rather than its definition, what it finds
+/// ([finding]; A136).
 typedef CodePeekHeld<A> = ({
   Object under,
   String name,
@@ -44,6 +45,7 @@ typedef CodePeekHeld<A> = ({
   CodePeekRead? read,
   double? from,
   ViewFailed? failed,
+  bool none,
   CodeUses? finding,
 });
 
@@ -57,6 +59,7 @@ typedef CodePeekDrawn = ({
   Animation<double> settle,
   double? from,
   ViewFailed? failed,
+  bool none,
   CodeUses? finding,
 });
 
@@ -171,11 +174,14 @@ class CodePopups<A> extends ChangeNotifier {
 
   /// Whether the peek waits for a read that no longer lands, asked under a
   /// view the pane has left since: it goes ([drop]). One closing, its read
-  /// dropped, folds back first ([close]).
+  /// dropped, folds back first ([close]). One whose read came, and found
+  /// none, waits for nothing: it stays, as one showing what it read does
+  /// (A251).
   bool get lapsed {
     final held = _held;
     return held != null &&
         held.read == null &&
+        !held.none &&
         growth.status != AnimationStatus.reverse &&
         !_reads.reading(_Popup.peek);
   }
@@ -216,8 +222,9 @@ class CodePopups<A> extends ChangeNotifier {
   /// ahead for [key], at once once it came; else it opens at once, at a
   /// definition's room, as what [read] reads comes, given whether this ask
   /// is still the last, the code still there, as it does too once what was
-  /// read ahead failed. None folds it back as Close does; a reading that
-  /// fails says so in it, and why, the line reading it again (loading.md).
+  /// read ahead failed. None says in it that [name] has none ([peekNoneOf];
+  /// A251), as what was read ahead does at once; a reading that fails says
+  /// so in it, and why, the line reading it again (loading.md).
   /// It takes the tip's place: the tip goes at once. [onShown] runs once
   /// it's laid out, and again once what it read is, as the code glides to
   /// it.
@@ -241,7 +248,7 @@ class CodePopups<A> extends ChangeNotifier {
         WidgetsBinding.instance.addPostFrameCallback((_) => onShown());
     if (ahead != null && ahead.done) {
       final came = ahead.came;
-      if (came == null) return;
+      final finding = came == null ? ahead.finding : null;
       _back.clear();
       _open((
         under: under,
@@ -250,7 +257,8 @@ class CodePopups<A> extends ChangeNotifier {
         read: came,
         from: null,
         failed: null,
-        finding: null,
+        none: came == null,
+        finding: finding,
       ));
       return shown();
     }
@@ -261,6 +269,7 @@ class CodePopups<A> extends ChangeNotifier {
       read: null,
       from: null,
       failed: null,
+      none: false,
       finding: ahead?.finding,
     ));
     shown();
@@ -291,6 +300,7 @@ class CodePopups<A> extends ChangeNotifier {
       read: null,
       from: held.from,
       failed: held.failed,
+      none: held.none,
       finding: kind,
     );
     definitionMoved.tell();
@@ -298,16 +308,15 @@ class CodePopups<A> extends ChangeNotifier {
 
   /// Fills the peek standing open for [peek] with what [reading] reads,
   /// while it's [asked] for, as what it finds as it reads ([_finds]) says:
-  /// none folds it back; a failure stands in it, saying why, its line
-  /// reading it again with [again], at once, as the line of what's on its
-  /// way.
+  /// none says in it that its name has none ([peekNoneOf]; A251); a failure
+  /// stands in it, saying why, its line reading it again with [again], at
+  /// once, as the line of what's on its way.
   Future<void> _fill(
     ({Object under, String name, A at}) peek,
     Future<CodePeekRead?> Function() reading, {
     required Future<CodePeekRead?> Function() again,
     required bool Function() asked,
     required VoidCallback shown,
-    VoidCallback? none,
   }) async {
     final (:under, :name, :at) = peek;
     final CodePeekRead? came;
@@ -323,6 +332,7 @@ class CodePopups<A> extends ChangeNotifier {
         read: null,
         from: null,
         finding: finding,
+        none: false,
         failed: ViewFailed.of(
           switch (finding) {
             null => "Couldn't read $name's definition",
@@ -339,18 +349,12 @@ class CodePopups<A> extends ChangeNotifier {
               read: null,
               from: null,
               failed: null,
+              none: false,
               finding: finding,
             );
             definitionMoved.tell();
             unawaited(
-              _fill(
-                peek,
-                again,
-                again: again,
-                asked: asked,
-                shown: shown,
-                none: none,
-              ),
+              _fill(peek, again, again: again, asked: asked, shown: shown),
             );
           },
         ),
@@ -359,7 +363,21 @@ class CodePopups<A> extends ChangeNotifier {
       return;
     }
     if (!asked()) return;
-    if (came == null) return (none ?? close)();
+    if (came == null) {
+      final finding = _held?.finding;
+      _held = (
+        under: under,
+        name: name,
+        at: at,
+        read: null,
+        from: null,
+        failed: null,
+        none: true,
+        finding: finding,
+      );
+      definitionMoved.tell();
+      return shown();
+    }
     _reads.drop(_Popup.peek);
     _held = (
       under: under,
@@ -368,6 +386,7 @@ class CodePopups<A> extends ChangeNotifier {
       read: came,
       from: _heightNow(),
       failed: null,
+      none: false,
       finding: _held?.finding,
     );
     unawaited(settle.forward(from: 0));
@@ -412,7 +431,8 @@ class CodePopups<A> extends ChangeNotifier {
   /// definition, or its usages or implementations as [finding] says, or as
   /// it learns as it reads: it reads at once, the line of what's on its way
   /// standing in it while it does, and glides to what it read; Back returns
-  /// to what it showed (A136). None goes back at once.
+  /// to what it showed (A136). None says in it that [name] has none, Back
+  /// returning to what it showed (A251).
   Future<void> follow(
     String name,
     Future<CodePeekRead?> Function(PeekAsk ask) read, {
@@ -434,6 +454,7 @@ class CodePopups<A> extends ChangeNotifier {
       read: null,
       from: _heightNow(),
       failed: null,
+      none: false,
       finding: finding,
     );
     unawaited(settle.forward(from: 0));
@@ -445,9 +466,6 @@ class CodePopups<A> extends ChangeNotifier {
       again: () => read(reading),
       asked: asked,
       shown: shown,
-      none: () {
-        if (asked()) back();
-      },
     );
   }
 
@@ -465,6 +483,7 @@ class CodePopups<A> extends ChangeNotifier {
       read: was.read,
       from: from,
       failed: was.failed,
+      none: was.none,
       finding: was.finding,
     );
     unawaited(settle.forward(from: 0));
@@ -481,9 +500,8 @@ class CodePopups<A> extends ChangeNotifier {
   /// Folds the peek back under its line, then takes it away once it has
   /// folded back whole, unless another was asked for meanwhile; a
   /// definition still on its way opens none. Whatever closes a peek that
-  /// stands, Close, Escape, a click outside it or a name with nothing to
-  /// show, changes what the pane shows ([showsAnew]); one already folding
-  /// back folds on as it was.
+  /// stands, Close, Escape or a click outside it, changes what the pane
+  /// shows ([showsAnew]); one already folding back folds on as it was.
   void close() {
     _reads.drop(_Popup.peek);
     _back.clear();
@@ -533,6 +551,7 @@ class CodePopups<A> extends ChangeNotifier {
           settle: _settling,
           from: held.from,
           failed: held.failed,
+          none: held.none,
           finding: held.finding,
         );
 
@@ -549,6 +568,7 @@ class CodePopups<A> extends ChangeNotifier {
           settle: kAlwaysCompleteAnimation,
           from: null,
           failed: held.failed,
+          none: held.none,
           finding: held.finding,
         );
 
@@ -1064,7 +1084,8 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
 
   /// The places that use the name declared at [at], or implement it, as
   /// [kind] says, as the peek lists them, each line coloured by its file's
-  /// grammar; none once [ask] says no longer.
+  /// grammar; none for none of them, which the peek says it has (A251), or
+  /// once [ask] says no longer.
   Future<CodePeekRead?> _usesRead(
     CodeUses kind,
     ReviewDefinition at,
@@ -1072,7 +1093,7 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
     PeekAsk ask,
   ) async {
     final places = await peekUsesOf(kind, at);
-    if (!ask.still) return null;
+    if (!ask.still || places.isEmpty) return null;
     final lines = [for (final use in places) use.place.text.trim()];
     return (
       place: at,

@@ -18,6 +18,7 @@ import 'project_work.dart' show CodeShows;
 import 'live_pages.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
+import 'review_state.dart';
 import 'whats_new.dart';
 import 'window_frame.dart';
 
@@ -153,22 +154,30 @@ class InstalledApp implements Install {
 /// its window to open to (A54): the open [chat], its side [panel] as it
 /// stands, with where its page stands, its spot, and the web page on screen
 /// beside it, by its address (L52), and each [other] chat's panel as it was left
-/// (A60), its flags named for its chat, as `--page@12=4`. Each is a flag of
-/// its own, so that a build that reads some of them opens to those.
+/// (A60), its flags named for its chat, as `--page@12=4`; and, for a review
+/// a panel holds, where you stand in it, as [places] has it by its page
+/// (A251). Each is a flag of its own, so that a build that reads some of
+/// them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
   SidePanel panel = const SidePanel(),
   Map<ChatId, SidePanel> other = const {},
+  Map<PageId, ReviewPlace> places = const {},
 }) => [
   if (chat != null) '--chat=${chat.value}',
-  ..._panelArgs(panel),
+  ..._panelArgs(panel, places: places),
   for (final MapEntry(key: of, value: panel) in other.entries)
-    if (of != chat) ..._panelArgs(panel, of: of),
+    if (of != chat) ..._panelArgs(panel, of: of, places: places),
 ];
 
 /// [panel]'s flags, as Reopen hands it over, each named for chat [of] when
-/// it is another's than the open chat's: none for one that holds nothing.
-List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
+/// it is another's than the open chat's, where you stand in the review it
+/// holds as [places] has it: none for one that holds nothing.
+List<String> _panelArgs(
+  SidePanel panel, {
+  ChatId? of,
+  required Map<PageId, ReviewPlace> places,
+}) {
   if (!panel.open) return const [];
   final at = of == null ? '' : '@${of.value}';
   String flag(String name, [Object? value]) =>
@@ -225,18 +234,70 @@ List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
         _ => const <String>[],
       },
       if (panel.code.reviewThreads) flag('review-threads'),
+      // Where you stand in it (A251): the list's key, what its code shows,
+      // a file, a commit or a lens, and what a lens on the bar took the
+      // place of.
+      if (places[review] case final place?) ...[
+        if (place.key case final key?) flag('review-key', key.name),
+        if (place.shows case final shows?) flag('review-shows', _named(shows)),
+        if (place.before case final before?)
+          flag('review-before', _named(before)),
+      ],
     ],
   ];
+}
+
+/// [shows] as its flag names it: its kind, then, for one of a file, a
+/// commit or a unit, after a colon, which.
+String _named(ReviewShows shows) => switch (shows) {
+  ReviewFileShows(:final path) => 'file:$path',
+  ReviewCommitShows(:final commit) => 'commit:$commit',
+  ReviewUnitShows(:final unit) => 'unit:$unit',
+  ReviewSinceShows() => 'since',
+  ReviewLandedShows() => 'landed',
+  ReviewAllShows() => 'all',
+  ReviewHistoryShows(commit: null) => 'history',
+  ReviewHistoryShows(:final commit?) => 'history:$commit',
+  ReviewConversationShows() => 'conversation',
+};
+
+/// What a review's code shows as [named] names it ([_named]); null for
+/// none, or a name this build can't read.
+ReviewShows? _shownIn(String? named) {
+  if (named == null) return null;
+  final colon = named.indexOf(':');
+  final kind = colon < 0 ? named : named.substring(0, colon);
+  final which = colon < 0 ? null : named.substring(colon + 1);
+  return switch ((kind, which)) {
+    ('file', final path?) when path.isNotEmpty => ReviewFileShows(path),
+    ('commit', final commit?) when commit.isNotEmpty => ReviewCommitShows(
+      commit,
+    ),
+    ('unit', final unit?) when unit.isNotEmpty => ReviewUnitShows(unit),
+    ('since', null) => const ReviewSinceShows(),
+    ('landed', null) => const ReviewLandedShows(),
+    ('all', null) => const ReviewAllShows(),
+    ('history', null) => const ReviewHistoryShows(),
+    ('history', final commit?) when commit.isNotEmpty => ReviewHistoryShows(
+      commit: commit,
+    ),
+    ('conversation', null) => const ReviewConversationShows(),
+    _ => null,
+  };
 }
 
 /// The view a window started with [args] opens to, as Reopen handed it
 /// ([reopenArgs]): its chat, and each side panel, open, by what it belongs
 /// to: the open chat's, or none's while none is open, and each other
-/// chat's. What [args] don't name, or name as this build can't read, it
+/// chat's; and where you stand in each review they hold, by its page
+/// (A251). What [args] don't name, or name as this build can't read, it
 /// opens without.
-({ChatId? chat, Map<Object?, SidePanel> panels}) startViewOf(
-  List<String> args,
-) {
+({
+  ChatId? chat,
+  Map<Object?, SidePanel> panels,
+  Map<PageId, ReviewPlace> places,
+})
+startViewOf(List<String> args) {
   final named = <String, String>{};
   final others = <ChatId, Map<String, String>>{};
   for (final arg in args) {
@@ -255,14 +316,34 @@ List<String> _panelArgs(SidePanel panel, {ChatId? of}) {
     final id? => ChatId(id),
     null => null,
   };
+  final handed = [
+    for (final MapEntry(key: other, value: flags) in others.entries)
+      if (other != chat) (owner: other, flags: flags, panel: _panelIn(flags)),
+    (owner: chat, flags: named, panel: _panelIn(named)),
+  ];
   return (
     chat: chat,
     panels: <Object?, SidePanel>{
-      for (final MapEntry(key: other, value: flags) in others.entries)
-        if (other != chat) other: ?_panelIn(flags),
-      chat: ?_panelIn(named),
+      for (final (:owner, flags: _, :panel) in handed) owner: ?panel,
+    },
+    places: {
+      for (final (owner: _, :flags, :panel) in handed)
+        ...?_placeIn(flags, panel?.code.review),
     },
   );
+}
+
+/// Where you stand in [review], the one a panel holds, as the flags
+/// [named] hand it over, by its page; none without a review, or with
+/// nothing picked in it.
+Map<PageId, ReviewPlace>? _placeIn(Map<String, String> named, PageId? review) {
+  final place = ReviewPlace(
+    key: ReviewKey.values.asNameMap()[named['review-key']],
+    shows: _shownIn(named['review-shows']),
+    before: _shownIn(named['review-before']),
+  );
+  if (review == null || place == const ReviewPlace()) return null;
+  return {review: place};
 }
 
 /// The side panel the flags [named] hand over; null for one that holds
@@ -382,12 +463,21 @@ class Reopener extends Notifier<bool> {
       return panel.at(await _spotOf(panel.agentPage));
     }
 
+    final panel = await handed(chat);
+    final other = {
+      for (final owner in panels.keys)
+        if (owner is ChatId && owner != chat) owner: await handed(owner),
+    };
     final args = reopenArgs(
       chat: chat,
-      panel: await handed(chat),
-      other: {
-        for (final owner in panels.keys)
-          if (owner is ChatId && owner != chat) owner: await handed(owner),
+      panel: panel,
+      other: other,
+      // Where you stand in each review a panel holds (A251).
+      places: {
+        for (final review in [
+          for (final held in [panel, ...other.values]) held.code.review,
+        ].whereType<PageId>())
+          review: ref.read(reviewPlaceProvider(review)),
       },
     );
     // Each chat's live pages are in their file for the next window, as they

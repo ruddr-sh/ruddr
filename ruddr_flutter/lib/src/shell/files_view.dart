@@ -1834,6 +1834,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               name: peek.name,
               settle: peek.settle,
               failed: peek.failed,
+              none: peek.none,
               finding: peek.finding,
               onClose: closePeek,
               onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,

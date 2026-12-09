@@ -221,7 +221,7 @@ void main() {
   testWidgets(
     "Given the picker's review given the window, its language slow to say it defines state on line 42 nowhere, "
     'when state on line 42 is clicked with Ctrl held and the answer then comes, '
-    'then the review counts what it shows as changed again as the definition closes.',
+    'then the definition that stood says state has no definition, where it stood (A251).',
     (tester) async {
       final backend = detailsBackend();
       final held = Completer<void>();
@@ -233,13 +233,21 @@ void main() {
       await openReviewExpanded(tester);
 
       await ctrlClickWord(tester, line42, 'state');
-      final open = viewOf(tester);
       held.complete();
       await letPageSettle(tester);
 
       expect(
-        (peek: theDefinition.evaluate().length, changed: viewOf(tester) > open),
-        (peek: 0, changed: true),
+        (
+          peek: theDefinition.evaluate().length,
+          none: find
+              .descendant(
+                of: theDefinition,
+                matching: find.text('state has no definition'),
+              )
+              .evaluate()
+              .length,
+        ),
+        (peek: 1, none: 1),
       );
     },
   );

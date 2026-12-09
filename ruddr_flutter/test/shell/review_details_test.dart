@@ -176,7 +176,42 @@ CodeUse useOn(int line, int start, String text, {bool changed = false}) => (
 /// `ModelList` are defined, `model`'s usages, `Model`'s on the picker's
 /// lines 5, 25 and 41, and `Model`'s one implementation, the test's
 /// `FakeModel`.
-FakeBackend detailsBackend() => ReviewPage.backend(
+/// What the picker's language says uses `model` and `Model`, and
+/// implements `Model`: model's 3 usages on the picker's lines 42 to 44,
+/// Model's on its lines 5, 25 and 41, and Model's implementation on its
+/// test's line 30.
+final Map<(CodeUses, ReviewPosition), List<CodeUse>> modelUses = {
+  (CodeUses.usages, modelDeclared): [
+    useOn(42, 8, '    if (model == state) return;', changed: true),
+    useOn(43, 12, keepLine, changed: true),
+    useOn(44, 10, '    _keep(model);'),
+  ],
+  (CodeUses.usages, modelClassDeclared): [
+    useOn(5, 35, importLine),
+    useOn(25, 26, fallbackLine),
+    useOn(41, 12, '  void pick(Model model) {', changed: true),
+  ],
+  (CodeUses.implementations, modelClassDeclared): [
+    (
+      place: (
+        path: ReviewPage.pickerTest,
+        side: CodeSide.head,
+        line: 30,
+        start: 6,
+        length: 9,
+        text: fakeModelLine,
+      ),
+      changed: true,
+      generated: false,
+    ),
+  ],
+};
+
+/// The review's picker and test, read by their language, which says what
+/// uses and implements its names as [uses] has it, [modelUses] by default.
+FakeBackend detailsBackend({
+  Map<(CodeUses, ReviewPosition), List<CodeUse>>? uses,
+}) => ReviewPage.backend(
   review: reviewOnDisk(
     files: const [
       ReviewFile(
@@ -227,32 +262,7 @@ FakeBackend detailsBackend() => ReviewPage.backend(
     (ReviewPage.id, modelList, CodeSide.head): modelListLines,
     (ReviewPage.id, ReviewPage.picker, CodeSide.head): pickerLines,
   },
-  uses: {
-    (CodeUses.usages, modelDeclared): [
-      useOn(42, 8, '    if (model == state) return;', changed: true),
-      useOn(43, 12, keepLine, changed: true),
-      useOn(44, 10, '    _keep(model);'),
-    ],
-    (CodeUses.usages, modelClassDeclared): [
-      useOn(5, 35, importLine),
-      useOn(25, 26, fallbackLine),
-      useOn(41, 12, '  void pick(Model model) {', changed: true),
-    ],
-    (CodeUses.implementations, modelClassDeclared): [
-      (
-        place: (
-          path: ReviewPage.pickerTest,
-          side: CodeSide.head,
-          line: 30,
-          start: 6,
-          length: 9,
-          text: fakeModelLine,
-        ),
-        changed: true,
-        generated: false,
-      ),
-    ],
-  },
+  uses: uses ?? modelUses,
 );
 
 /// The picker's line 42, which uses `model`.
@@ -634,6 +644,72 @@ void main() {
               LaunchMode.externalApplication,
             ),
           ]);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given model's definition open under the picker's line 42, its language knowing no usage of model and no implementation of Model,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = detailsBackend(
+          uses: {
+            (CodeUses.usages, modelDeclared): const [],
+            (CodeUses.implementations, modelClassDeclared): const [],
+          },
+        ),
+      );
+
+      testWidgets(
+        "when model, where it's declared on the peek's line 41, is clicked, "
+        'then the peek says model has no usages (A251).',
+        (tester) async {
+          await openModelPeek(tester, backend);
+
+          await clickPeekWord(tester, 41, 'model');
+
+          expect(inPeek(find.text('model has no usages')), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        "when model, where it's declared on the peek's line 41, is clicked, and j goes to the picker's next change, "
+        'then the peek still says model has no usages, with Back (A251).',
+        (tester) async {
+          await openModelPeek(tester, backend);
+          await clickPeekWord(tester, 41, 'model');
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              pill: pillOf(tester),
+              none: inPeek(find.text('model has no usages')).evaluate().length,
+              back: inPeek(find.bySemanticsLabel('Back')).evaluate().length,
+            ),
+            (pill: '2 of 2', none: 1, back: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Model on the peek's line 41 and then Implementations are clicked, "
+        'then the peek says Model has no implementations (A251).',
+        (tester) async {
+          await openModelPeek(tester, backend);
+          await clickPeekWord(tester, 41, 'Model');
+
+          await tester.tap(peekAction('Implementations'));
+          await letPageSettle(tester);
+
+          expect(
+            inPeek(find.text('Model has no implementations')),
+            findsOneWidget,
+          );
         },
       );
     },

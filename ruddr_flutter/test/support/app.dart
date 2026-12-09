@@ -18,6 +18,8 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
+import 'package:ruddr_flutter/src/shell/review_state.dart'
+    show startReviewPlacesProvider;
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
@@ -380,5 +382,6 @@ List<Override> startedWith(List<String> args) {
   return [
     startChatProvider.overrideWithValue(start.chat),
     startPanelsProvider.overrideWithValue(start.panels),
+    startReviewPlacesProvider.overrideWithValue(start.places),
   ];
 }

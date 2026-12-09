@@ -1984,8 +1984,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Opens the definition of [name], on [row]'s line, in a peek under the
   /// line, as its language's server says where it is (A102): its lines
   /// around it, its own marked, or, for one outside the review's
-  /// repository, as the SDK's are, its one line. A name with no definition
-  /// opens none.
+  /// repository, as the SDK's are, its one line. One for a name with no
+  /// definition says so (A251).
   Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
     row,
     spelledIn(row, name),
@@ -3831,6 +3831,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               name: peek.name,
               settle: peek.settle,
               failed: peek.failed,
+              none: peek.none,
               finding: peek.finding,
               onClose: closePeek,
               onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,

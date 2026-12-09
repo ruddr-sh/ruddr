@@ -133,4 +133,94 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    "Given herdr's Files on the desktop, gateway.dart open, its language finding no definition of hcSocketPath, "
+    'when hcSocketPath is clicked with Ctrl held, '
+    "then Files' peek says hcSocketPath has no definition (A251).",
+    (tester) async {
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: CodeFiles.files,
+        definitions: {hcSocketPathDefined.keys.single: const []},
+      );
+      await showHerdrFiles(tester, backend, links: OpenedLinks());
+      await openFileInFiles(tester, CodeFiles.gateway);
+
+      await ctrlClickGatewayCall(tester);
+
+      expect(
+        inFilesPeek(find.text('hcSocketPath has no definition')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  group(
+    "Given herdr's Files on the desktop, gateway.dart open, its hcSocketPath defined in socket_path.dart, and its language knowing no usage and no implementation of it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: CodeFiles.files,
+          definitions: {
+            ...hcSocketPathDefined,
+            socketPathDeclared: hcSocketPathDefined.values.single,
+          },
+          uses: {
+            (CodeUses.usages, socketPathDeclared): const [],
+            (CodeUses.implementations, socketPathDeclared): const [],
+          },
+        ),
+      );
+
+      testWidgets(
+        "when hcSocketPath is clicked with Ctrl held, then hcSocketPath where it's declared in its definition, "
+        "then Files' peek says hcSocketPath has no usages (A251).",
+        (tester) async {
+          await showHerdrFiles(tester, backend, links: OpenedLinks());
+          await openFileInFiles(tester, CodeFiles.gateway);
+          await ctrlClickGatewayCall(tester);
+
+          final declared = find.descendant(
+            of: inFilesPeek(
+              find.byWidgetPredicate(
+                (widget) => widget is ReviewPeekLine && widget.number == 4,
+              ),
+            ),
+            matching: find.byType(RichText),
+          );
+          await tester.tapAt(wordIn(tester, declared.last, 'hcSocketPath'));
+          await letPageSettle(tester);
+
+          expect(
+            inFilesPeek(find.text('hcSocketPath has no usages')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when hcSocketPath is clicked with Ctrl held, then Implementations in its definition, "
+        "then Files' peek says hcSocketPath has no implementations (A251).",
+        (tester) async {
+          await showHerdrFiles(tester, backend, links: OpenedLinks());
+          await openFileInFiles(tester, CodeFiles.gateway);
+          await ctrlClickGatewayCall(tester);
+
+          await tester.tap(inFilesPeek(find.text('Implementations')));
+          await letPageSettle(tester);
+
+          expect(
+            inFilesPeek(find.text('hcSocketPath has no implementations')),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
 }

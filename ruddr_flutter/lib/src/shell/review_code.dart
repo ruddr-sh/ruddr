@@ -44,6 +44,7 @@ import 'code_wrap.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'list_groups.dart' show ListButton;
 import 'message_text.dart';
+import 'info_run.dart' show InfoLineRow;
 import 'on_its_way.dart'
     show
         LeavingFaces,
@@ -53,6 +54,7 @@ import 'on_its_way.dart'
         ViewFailed,
         ViewReading,
         ViewWait,
+        WaitFace,
         useOnItsWay;
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
@@ -466,7 +468,8 @@ typedef CodePeekUses = ({CodeUses kind, String name, List<CodeUse> places});
 /// on its way; once it comes, its height glides to its own as [settle]
 /// goes, from [from], as its lines fade in (A133). [name] is the name it
 /// was asked on, as the code spells it; [failed], once its reading failed,
-/// which stands in its room, saying why (loading.md).
+/// which stands in its room, saying why (loading.md); [none], once it read
+/// that [name] has nothing to show (A251).
 final class CodePeek extends CodeRow {
   const CodePeek(
     super.file,
@@ -477,11 +480,13 @@ final class CodePeek extends CodeRow {
     this.settle = kAlwaysCompleteAnimation,
     this.from,
     this.failed,
+    this.none = false,
     this.finding,
   });
 
   final CodePeekRead? read;
   final ViewFailed? failed;
+  final bool none;
 
   /// What it finds of [name] while it reads, its usages or implementations;
   /// its definition for none.
@@ -1321,6 +1326,7 @@ List<CodeRow> withPeek(List<CodeRow> rows, CodePeekDrawn? peek) {
       settle: peek.settle,
       from: peek.from,
       failed: peek.failed,
+      none: peek.none,
       finding: peek.finding,
     ),
     ...rows.skip(at + 1),
@@ -5210,7 +5216,8 @@ const codeTypeSize = 12.5;
 /// its usages or implementations ([finding]; loading.md, *Motion*); its
 /// place, its lines and what goes with them fade in as they come, over the
 /// bars as they fade out, as [settle] goes. Once its reading failed, what
-/// failed and why stands where its lines will come.
+/// failed and why stands where its lines will come; once it read none, that
+/// [name] has none ([none]; A251).
 class ReviewPeek extends StatelessWidget {
   const ReviewPeek(
     this.read, {
@@ -5219,6 +5226,7 @@ class ReviewPeek extends StatelessWidget {
     required this.onClose,
     this.settle = kAlwaysCompleteAnimation,
     this.failed,
+    this.none = false,
     this.finding,
     this.onOpenFile,
     this.onGoTo,
@@ -5243,6 +5251,12 @@ class ReviewPeek extends StatelessWidget {
   /// Its reading's failure, once it failed, which stands where its lines
   /// will come, saying why, the line reading it again (loading.md).
   final ViewFailed? failed;
+
+  /// Whether its reading found nothing: that [name] has no definition, or
+  /// none of what it was finding ([finding]), stands where its lines will
+  /// come, in its failure's place, as what it read, which a lost server
+  /// leaves as it is (loading.md; A251).
+  final bool none;
 
   /// What it finds while it reads: [name]'s usages or implementations; its
   /// definition for none.
@@ -5411,6 +5425,7 @@ class ReviewPeek extends StatelessWidget {
                 if (read == null)
                   switch (failed) {
                     final failed? => _PeekFailed(failed),
+                    null when none => _PeekNone(peekNoneOf(name, finding)),
                     null => Semantics(
                       label: switch (finding) {
                         null => "Reading $name's definition",
@@ -5507,6 +5522,34 @@ String usesLabel(CodeUses kind, int? count) {
     1 => '1 $one',
     _ => '$count $many',
   };
+}
+
+/// What a peek says in its lines' place once its read of [name] found none
+/// (A251): that [name] has no definition, or no usages or implementations
+/// while it was finding those ([finding]).
+String peekNoneOf(String name, CodeUses? finding) => switch (finding) {
+  null => '$name has no definition',
+  CodeUses.usages => '$name has no usages',
+  CodeUses.implementations => '$name has no implementations',
+};
+
+/// That a peek's reading found none, [words], where its lines will come,
+/// on a line with Ruddr's still face: what it read, never a wait nor a
+/// failure ([_PeekFailed]), so nothing reads it again, and a lost server
+/// leaves it as it is.
+class _PeekNone extends StatelessWidget {
+  const _PeekNone(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+    child: InfoLineRow(
+      face: const WaitFace(size: 14, working: false),
+      what: words,
+    ),
+  );
 }
 
 /// Why a peek's reading failed, where its lines will come: Ruddr's face,

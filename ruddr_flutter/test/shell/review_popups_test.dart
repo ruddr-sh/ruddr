@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/on_its_way.dart'
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
+import '../support/app.dart' show deliver;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -28,6 +29,29 @@ import 'review_language_test.dart'
 /// The picker's line 43, whose `state` has no definition its language
 /// finds.
 const line43 = '    state = model;';
+
+/// Where `state`, on line 43, stands, as its language is asked of it.
+const stateAt = (
+  page: ReviewPage.id,
+  path: ReviewPage.picker,
+  side: CodeSide.head,
+  line: 43,
+  start: 4,
+);
+
+/// What the definition's card says of `state`, which has none (A251).
+const stateHasNone = 'state has no definition';
+
+/// The definition card's line [number], as its text is drawn.
+Finder definitionLineText(int number) => find.descendant(
+  of: find.descendant(
+    of: theDefinition,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is ReviewPeekLine && widget.number == number,
+    ),
+  ),
+  matching: find.byType(RichText),
+);
 
 /// Where `Widget`, on line 10, stands, as its language is asked of it.
 const widgetAt = (
@@ -383,17 +407,10 @@ void main() {
 
       testWidgets(
         'when state on line 43, which has no definition, is clicked with Ctrl held while its language looks, and it finds none, '
-        'then the card that stood folds back.',
+        'then the card that stood says state has no definition, with no Try again (A251).',
         (tester) async {
           final held = Completer<void>();
-          backend.reviewLanguageHeld[(
-                page: ReviewPage.id,
-                path: ReviewPage.picker,
-                side: CodeSide.head,
-                line: 43,
-                start: 4,
-              )] =
-              held.future;
+          backend.reviewLanguageHeld[stateAt] = held.future;
           await openPicker(tester, backend);
           await ctrlClickOnly(tester, line43, 'state');
           await tester.pump(motionLimit);
@@ -403,8 +420,118 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            (stood: stood, definition: theDefinition.evaluate().length),
-            (stood: 1, definition: 0),
+            (
+              stood: stood,
+              definition: theDefinition.evaluate().length,
+              none: inDefinition(stateHasNone),
+              again: find
+                  .descendant(
+                    of: theDefinition,
+                    matching: find.byTooltip('Try again'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (stood: 1, definition: 1, none: 1, again: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when state on line 43, which has no definition, is clicked with Ctrl held, and the server is then lost, '
+        'then the card still says state has no definition, not that it waits for the server (A251).',
+        (tester) async {
+          await openPicker(tester, backend);
+          await ctrlClickWord(tester, line43, 'state');
+
+          backend.loseServer(after: const Duration(seconds: 3));
+          await deliver(tester);
+
+          expect(
+            (
+              none: inDefinition(stateHasNone),
+              waiting: inDefinition('Waiting for the server'),
+            ),
+            (none: 1, waiting: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the pointer rests on state on line 43, Ctrl goes down until its language has found it no definition, and state is clicked, '
+        'then its card says state has no definition from the first frame it stands (A251).',
+        (tester) async {
+          await openPicker(tester, backend);
+          final mouse = await restOnWord(tester, line43, 'state');
+          addTearDown(mouse.removePointer);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+          final asked = backend.reviewDefinitionsAsked.toList();
+
+          await mouse.down(wordIn(tester, codeTextOf(line43), 'state'));
+          await mouse.up();
+          await tester.pump();
+          final first = inDefinition(stateHasNone);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+          expect(
+            (asked: asked.length, at: asked.firstOrNull, first: first),
+            (asked: 1, at: stateAt, first: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when model on line 42 is clicked with Ctrl held, then state on line 43 of its definition, which has none, "
+        'then the card says state has no definition, with Back (A251).',
+        (tester) async {
+          await openPicker(tester, backend);
+          await ctrlClickWord(tester, line42, 'model');
+
+          await tester.tapAt(
+            wordIn(tester, definitionLineText(43).last, 'state'),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              none: inDefinition(stateHasNone),
+              back: find
+                  .descendant(
+                    of: theDefinition,
+                    matching: find.bySemanticsLabel('Back'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (none: 1, back: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when model on line 42 is clicked with Ctrl held, then state on line 43 of its definition, which has none, and then Back, "
+        "then the card shows model's definition again, picker.dart's line 41 marked (A251).",
+        (tester) async {
+          await openPicker(tester, backend);
+          await ctrlClickWord(tester, line42, 'model');
+          await tester.tapAt(
+            wordIn(tester, definitionLineText(43).last, 'state'),
+          );
+          await letPageSettle(tester);
+
+          await tester.tap(
+            find.descendant(
+              of: theDefinition,
+              matching: find.bySemanticsLabel('Back'),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(inDefinition(stateHasNone), 0);
+          expect(
+            definitionLines(tester),
+            contains('@41 void pick(Model model) {'),
           );
         },
       );

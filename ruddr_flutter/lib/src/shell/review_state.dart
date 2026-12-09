@@ -723,7 +723,15 @@ class ReviewPlace {
       : key ?? (review.ofTeam ? ReviewKey.units : ReviewKey.files);
 }
 
-/// Where you stand in review [page], kept while the window runs.
+/// Where you stood in each review a window opens with, by its page, which
+/// `main` sets from what started the app: as Reopen handed it over from
+/// the window it replaced (A251), or none.
+final startReviewPlacesProvider = Provider<Map<PageId, ReviewPlace>>(
+  (ref) => const {},
+);
+
+/// Where you stand in review [page], kept while the window runs: where you
+/// stood in it as Reopen handed it over, until you stand elsewhere.
 final reviewPlaceProvider =
     NotifierProvider.family<ReviewPlaceNotifier, ReviewPlace, PageId>(
       ReviewPlaceNotifier.new,
@@ -735,7 +743,8 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   final PageId page;
 
   @override
-  ReviewPlace build() => const ReviewPlace();
+  ReviewPlace build() =>
+      ref.read(startReviewPlacesProvider)[page] ?? const ReviewPlace();
 
   /// The one setter of where you stand: [place] in its place, and the
   /// view's count bumped ([ReviewPlace.view]). Every change of what the
