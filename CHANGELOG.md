@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.238.0
+<!-- at 1f8231d3 -->
+
+- feat: Refuses a done, a pass or a land whose `Leaves:` line names no unit of the team still to land, saying what it leaves; `Leaves: none` leaves nothing. <!-- 20261207234311-S373.md -->
+- feat: Refuses a done, a pass or a land whose patch changes or drops a test pinned to a decision, as `(state-r3/p1 A)`, unless its done's `Changes:` line names the decision that changed its rule, saying which test; the land reads the test as the patch lands, a pin landed since its pass too. <!-- 20261207234311-S373.md -->
+- feat: Tells the coordinator, once, as the last unit building a page's settled decisions lands, that the page's drawings wait for their audit. <!-- 20261207234311-S373.md -->
+
 ## 0.237.2
 <!-- at 69c9e7cb -->
 
