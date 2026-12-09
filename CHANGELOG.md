@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.241.5
+<!-- at c5a78264 -->
+
+- fix: Starts Grok and Antigravity without the tools a role's `tools-off:` names, as Grok's `--disallowed-tools` and as Antigravity's own deny rules. <!-- 20261208071817-S386.md -->
+- fix: Starts Grok without its grok.com connectors when its role says `connectors: off`. <!-- 20261208071817-S386.md -->
+
 ## 0.241.4
 <!-- at 5aa8c679 -->
 
