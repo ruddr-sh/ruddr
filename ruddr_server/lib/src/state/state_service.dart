@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/counts.dart';
+import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:serverpod/serverpod.dart'
     show ColumnOrderingOperations, Session, Transaction;
 
@@ -1721,7 +1722,8 @@ final class StateService {
   }
 
   /// [unit] as its coordinator's state draws it, with its [steps], the
-  /// oldest first, without the text or the patch any of them keeps.
+  /// oldest first, without the text or the patch any of them keeps, but a
+  /// move of its review's text, which names its reviewers (S395).
   static StateUnit _unitViewOf(TeamUnit unit, List<UnitStep> steps) =>
       StateUnit(
         name: unit.name,
@@ -1733,7 +1735,15 @@ final class StateService {
         place: unit.place,
         item: unit.item,
         steps: [
-          for (final step in steps) step.copyWith(text: null, patchSha: null),
+          for (final step in steps)
+            step.copyWith(
+              text:
+                  step.kind == UnitStepKind.moved &&
+                      reviewMoveIn(step.text) != null
+                  ? step.text
+                  : null,
+              patchSha: null,
+            ),
         ],
       );
 

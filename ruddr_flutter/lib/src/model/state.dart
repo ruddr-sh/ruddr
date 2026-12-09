@@ -209,7 +209,8 @@ enum UnitStatus {
 }
 
 /// One step of a unit, with its time, who took it, a member's name or
-/// `coordinator`, and the unit's round then.
+/// `coordinator`, and the unit's round then; a move of its review, the
+/// reviewers it moved it from and to (S395).
 @immutable
 class UnitStep {
   const UnitStep({
@@ -217,6 +218,7 @@ class UnitStep {
     required this.kind,
     required this.by,
     this.round = 1,
+    this.reviewMove,
   });
 
   final DateTime at;
@@ -224,16 +226,22 @@ class UnitStep {
   final String by;
   final int round;
 
+  /// For a [UnitStepKind.moved] step that moved its review to another
+  /// reviewer, the reviewer it moved it from and the one it moved it to;
+  /// null for any other step, a move to another member too.
+  final ({String from, String to})? reviewMove;
+
   @override
   bool operator ==(Object other) =>
       other is UnitStep &&
       other.at == at &&
       other.kind == kind &&
       other.by == by &&
-      other.round == round;
+      other.round == round &&
+      other.reviewMove == reviewMove;
 
   @override
-  int get hashCode => Object.hash(at, kind, by, round);
+  int get hashCode => Object.hash(at, kind, by, round, reviewMove);
 }
 
 /// What a unit's step is (S79).

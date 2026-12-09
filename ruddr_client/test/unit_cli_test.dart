@@ -142,6 +142,7 @@ void main() {
               "first": false,
               "to": null,
               "out": false,
+              "review": null,
             },
           },
         ],
@@ -171,6 +172,37 @@ void main() {
               "first": false,
               "to": null,
               "out": true,
+              "review": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit in review, when unit move names --review, then its request moves its review to that member, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "move", "S80", "--review", "server-reviewer-2"],
+        replies: ["S80 · reviewed by server-reviewer-2 · its 3rd"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S80 · reviewed by server-reviewer-2 · its 3rd\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/move",
+            "body": {
+              "token": "test-token",
+              "unit": "S80",
+              "after": null,
+              "first": false,
+              "to": null,
+              "out": false,
+              "review": "server-reviewer-2",
             },
           },
         ],

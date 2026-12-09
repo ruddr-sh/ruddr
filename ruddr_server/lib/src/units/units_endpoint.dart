@@ -37,7 +37,8 @@ class UnitsEndpoint extends Endpoint {
   );
 
   /// `ruddr unit move <unit>` ([Units.move]); with [out], `--out`, its
-  /// land taken out of the queue (L276). A CLI from before it moves.
+  /// land taken out of the queue (L276); with [review], `--review`, its
+  /// review moved to that member (S395). A CLI from before them moves.
   Future<String> move(
     Session session,
     String token,
@@ -46,6 +47,7 @@ class UnitsEndpoint extends Endpoint {
     bool first,
     String? to, {
     bool? out,
+    String? review,
   }) => RuddrServices.units.move(
     token,
     unit,
@@ -53,6 +55,7 @@ class UnitsEndpoint extends Endpoint {
     first: first,
     to: to,
     out: out ?? false,
+    review: review,
   );
 
   /// `ruddr unit drop <unit>` ([Units.drop]).

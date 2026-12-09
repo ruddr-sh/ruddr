@@ -470,9 +470,10 @@ const commandHelps = [
   CommandHelp(
     'unit',
     'move',
-    'Moves a unit not started yet, or a land that waits, in its queue.',
+    'Moves a unit not started yet, or a land that waits, in its queue, '
+        'or a review to another reviewer.',
     '''
-  $cliName unit move <unit> --after <unit> | --first | --to <member> | --out
+  $cliName unit move <unit> --after <unit> | --first | --to <member> | --out | --review <member>
       Moves a unit not started yet in its member's queue, or to another
       member's, last: `S79 · <member>'s 1st`. A unit queued to land moves
       its land in the land queue, whole, with the units its call named:
@@ -481,7 +482,14 @@ const commandHelps = [
       that touch no part still ahead of it, as `S80 · queued to land on
       <branch>, behind S79`; --out takes it out of the queue, its units
       passed still, as `S80 · out of the land queue, passed`. A land under
-      way doesn't move.''',
+      way doesn't move. --review moves a unit's review to another member,
+      its rounds, findings, answers and rulings kept: one waiting for its
+      reviewer takes its place in the new one's queue by when it was
+      handed in, as `S79 · reviewed by <member> · its 3rd`, and one with
+      its member goes to the new one at its next done. The new reviewer's
+      next `unit next` carries the findings and questions it missed, and
+      the old one's findings and pass are refused. A review its reviewer
+      holds doesn't move, nor a light unit's, nor one queued to land.''',
   ),
   CommandHelp('unit', 'drop', 'Drops a unit from its member\'s queue.', '''
   $cliName unit drop <unit>

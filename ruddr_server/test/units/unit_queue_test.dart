@@ -227,7 +227,8 @@ void main() {
                 failure,
                 agentError(
                   AgentErrorKind.invalid,
-                  'move takes one of --after <unit>, --first, --to <member>, --out',
+                  'move takes one of --after <unit>, --first, --to <member>, '
+                  '--out, --review <member>',
                 ),
               );
             },

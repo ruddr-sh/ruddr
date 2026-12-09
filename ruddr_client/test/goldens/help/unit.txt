@@ -23,7 +23,7 @@ Usage:
       them landed, and its drop opens them again. Its brief is a file in
       Ruddr's folder, units/<chat>/<unit>.md, yours to edit. Prints `S79 ·
       queued for <member> · 2nd`, then `· builds 2 rows` for its rows.
-  ruddr unit move <unit> --after <unit> | --first | --to <member> | --out
+  ruddr unit move <unit> --after <unit> | --first | --to <member> | --out | --review <member>
       Moves a unit not started yet in its member's queue, or to another
       member's, last: `S79 · <member>'s 1st`. A unit queued to land moves
       its land in the land queue, whole, with the units its call named:
@@ -32,7 +32,14 @@ Usage:
       that touch no part still ahead of it, as `S80 · queued to land on
       <branch>, behind S79`; --out takes it out of the queue, its units
       passed still, as `S80 · out of the land queue, passed`. A land under
-      way doesn't move.
+      way doesn't move. --review moves a unit's review to another member,
+      its rounds, findings, answers and rulings kept: one waiting for its
+      reviewer takes its place in the new one's queue by when it was
+      handed in, as `S79 · reviewed by <member> · its 3rd`, and one with
+      its member goes to the new one at its next done. The new reviewer's
+      next `unit next` carries the findings and questions it missed, and
+      the old one's findings and pass are refused. A review its reviewer
+      holds doesn't move, nor a light unit's, nor one queued to land.
   ruddr unit drop <unit>
       Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.
   ruddr unit hold <unit>…

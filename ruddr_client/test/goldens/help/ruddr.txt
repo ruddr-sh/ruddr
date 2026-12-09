@@ -25,7 +25,7 @@ Usage: ruddr <group> <command> …, a line each below.
   project colour    Recolours a project, on the owner's ask.
   project note      Writes a note on a project, on the owner's ask.
   unit add          Adds a unit for your member from the brief you pipe in.
-  unit move         Moves a unit not started yet, or a land that waits, in its queue.
+  unit move         Moves a unit not started yet, or a land that waits, in its queue, or a review to another reviewer.
   unit drop         Drops a unit from its member's queue.
   unit hold         Holds units where they are.
   unit release      Hands held units on again, a parked one with your ruling.

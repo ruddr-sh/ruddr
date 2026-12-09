@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random, max, min;
 
+import 'package:ruddr_client/review_moves.dart';
 import 'package:serverpod/serverpod.dart'
     show ColumnOrderingOperations, ColumnSelections, Session, Transaction;
 
@@ -892,12 +893,14 @@ final class Units implements OwedLines, TeamUnits {
   /// `S80 · server-implementer's 1st`. One queued to land moves its land
   /// in the land queue, whole, with the units its call named ([_moveLand],
   /// S243); with [out], its land comes out of the queue ([_landOut], L276).
+  /// With [review], its review moves to that member ([_moveReview], S395).
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for none
-  /// or more than one of [after], [first], [to] and [out], a unit that
-  /// started and isn't queued to land, or an [after] of another member's;
-  /// as [_moveLand] and [_landOut] for one queued to land; `notFound` for a
-  /// unit or a member the team hasn't.
+  /// or more than one of [after], [first], [to], [out] and [review], a
+  /// unit that started and isn't queued to land, or an [after] of another
+  /// member's; as [_moveLand] and [_landOut] for one queued to land, and
+  /// [_moveReview] for [review]; `notFound` for a unit or a member the
+  /// team hasn't.
   Future<String> move(
     String token,
     String unit, {
@@ -905,6 +908,7 @@ final class Units implements OwedLines, TeamUnits {
     bool first = false,
     String? to,
     bool out = false,
+    String? review,
   }) async {
     final caller = await _coordinator(token);
     final teamId = caller.id!;
@@ -913,11 +917,17 @@ final class Units implements OwedLines, TeamUnits {
           first,
           to != null,
           out,
+          review != null,
         ].where((given) => given).length !=
         1) {
       throw _invalid(
-        'move takes one of --after <unit>, --first, --to <member>, --out',
+        'move takes one of --after <unit>, --first, --to <member>, --out, '
+        '--review <member>',
       );
+    }
+    if (review != null) {
+      team.chatNamed(caller, review);
+      return _locked(() => _moveReview(_unitIn(teamId, unit), review));
     }
     final role = to == null ? null : await _roleOf(team.chatNamed(caller, to));
     return _locked(() async {
@@ -991,6 +1001,62 @@ final class Units implements OwedLines, TeamUnits {
           1;
       return '${moved.name} · ${moved.member}\'s ${_ordinal(position)}';
     });
+  }
+
+  /// Moves [unit]'s review to member [reviewer] (S395): one waiting in its
+  /// reviewer's queue, or with its member, building or fixing, its rounds,
+  /// steps, findings, answers and rulings kept. In review, it takes its
+  /// place in [reviewer]'s queue by when it was handed in, and [reviewer]
+  /// is looked at for it as any done waits for its reviewer; its old
+  /// reviewer's findings and pass are refused from then ([_reviewedBy]).
+  /// Its step, `moved`, says the move ([reviewMoveText]), which its new
+  /// reviewer's `unit next` reads ([_nextOf]). Returns the CLI's line, as
+  /// `S379 · reviewed by server-reviewer-2 · its 3rd`, its place in
+  /// [reviewer]'s queue, else where it stands, as `fixing round 2's
+  /// findings`.
+  ///
+  /// Throws [AgentException] `invalid` for a light unit, one its reviewer
+  /// holds now, one queued to land, landed or dropped, or one [reviewer]
+  /// reviews already.
+  Future<String> _moveReview(TeamUnit unit, String reviewer) async {
+    if (!_reviews(unit)) {
+      throw _invalid('${unit.name}\'s lane, ${unit.lane}, is reviewed by you');
+    }
+    if (_landOfUnit(unit.id!) != null) {
+      throw _invalid('${unit.name} is queued to land: its review stays');
+    }
+    if (_isOver(unit)) {
+      throw _invalid('${unit.name} is ${unit.status.name}: its review stays');
+    }
+    if (unit.status == UnitStatus.review && unit.handedAt != null) {
+      throw _invalid(
+        '${unit.name} is in ${unit.reviewer}\'s hands, in review, round '
+        '${unit.round}: a review moves before its reviewer takes it',
+      );
+    }
+    if (unit.reviewer == reviewer) {
+      throw _invalid('${unit.name} is $reviewer\'s to review already');
+    }
+    final teamId = unit.coordinatorChatId;
+    final moved = await _write(
+      unit.copyWith(reviewer: reviewer),
+      steps: [
+        _stepOf(
+          UnitStepKind.moved,
+          TeamService.coordinator,
+          text: reviewMoveText(unit.reviewer!, reviewer),
+        ),
+      ],
+    );
+    _changed(moved);
+    final position =
+        _queueOf(
+          teamId,
+          reviewer,
+        ).indexWhere((queued) => queued.id == unit.id) +
+        1;
+    return '${moved.name} · reviewed by $reviewer · '
+        '${position == 0 ? _statusOf(moved) : 'its ${_ordinal(position)}'}';
   }
 
   /// The open land that takes unit [id], under way or waiting; null for
@@ -1184,22 +1250,18 @@ final class Units implements OwedLines, TeamUnits {
       rows?.changed();
       await _clearOf(saved);
       // Those who made something for it are asked to remove it, as at a
-      // land (L228): its member once it started, its reviewer once it had
-      // a review in hand.
+      // land (L228): its member once it started, each reviewer that gave
+      // its findings or its pass, the reviewers its review moved from too
+      // (S395), and its reviewer that holds its review now.
       final stood = dropped.status == UnitStatus.held
           ? dropped.heldFrom
           : dropped.status;
       await _askToRemove(caller.id!, [
         if (dropped.startedAt != null) (saved.member, saved),
+        for (final reviewer in await _reviewersOf(saved)) (reviewer, saved),
         if (_reviews(saved) &&
-            (dropped.round > 1 ||
-                switch (stood) {
-                  UnitStatus.fixing ||
-                  UnitStatus.passed ||
-                  UnitStatus.parked => true,
-                  UnitStatus.review => dropped.handedAt != null,
-                  _ => false,
-                }))
+            stood == UnitStatus.review &&
+            dropped.handedAt != null)
           (saved.reviewer!, saved),
       ], (_) => 'was dropped');
       return '${saved.name} · dropped';
@@ -5406,6 +5468,9 @@ final class Units implements OwedLines, TeamUnits {
       [
         for (final unit in marked) ...[
           (unit.member, unit),
+          // Each reviewer its review moved from that gave findings or its
+          // pass (S395), and its reviewer now, as before S395.
+          for (final reviewer in await _reviewersOf(unit)) (reviewer, unit),
           if (_reviews(unit)) (unit.reviewer!, unit),
         ],
       ],
@@ -5514,6 +5579,26 @@ final class Units implements OwedLines, TeamUnits {
       [final only] => 'landed as $only',
       [...final rest, final last] => 'landed as ${rest.join(', ')} and $last',
     };
+  }
+
+  /// The members that reviewed [unit], each once, in the order they did:
+  /// those whose findings or pass it holds, who each had a review of it in
+  /// hand, its reviewer's and those its review moved from (S395).
+  Future<List<String>> _reviewersOf(TeamUnit unit) async {
+    final steps = await withSession(
+      (session) => UnitStep.db.find(
+        session,
+        where: (t) =>
+            t.unitId.equals(unit.id!) &
+            (t.kind.equals(UnitStepKind.findings) |
+                t.kind.equals(UnitStepKind.passed)),
+        orderBy: (t) => t.id,
+      ),
+    );
+    return {
+      for (final step in steps)
+        if (step.by != TeamService.coordinator && step.by != 'ruddr') step.by,
+    }.toList();
   }
 
   /// Whether [unit] has a reviewer of the team's, a member: none in a
@@ -7242,6 +7327,7 @@ final class Units implements OwedLines, TeamUnits {
     final overs = [for (final each in over) '${each.name}\'s'].join(' and ');
     final name = review ? unit.reviewer ?? unit.member : unit.member;
     final rulings = _rulingsIn(steps);
+    final missed = review ? _missedBy(name, steps) : const <UnitStep>[];
     return [
       _headOf(unit),
       'brief ${files.briefOf(teamId, unit.name)}',
@@ -7267,6 +7353,10 @@ final class Units implements OwedLines, TeamUnits {
         if (unit.reviewer != null && unit.round >= _parksAt)
           'from this round on: findings park it at its coordinator, to land '
               'with its flags or split',
+        if (missed.isNotEmpty) ...[
+          'before its review came to you:',
+          for (final step in missed) ..._stepLinesOf(step, whole: true),
+        ],
         for (final ruled in rulings)
           'its ruling, on its release for round ${ruled.round}: review '
               'against it, and raise no finding it overrules\n${ruled.ruling}',
@@ -7308,22 +7398,70 @@ final class Units implements OwedLines, TeamUnits {
               (round: step.round + 1, ruling: text.substring(_ruledFix.length)),
       ];
 
+  /// The steps on a unit, of its [steps], that its reviewer [reviewer]
+  /// missed as its review moved to it (S395): its findings and its
+  /// questions with their answers before its last move to [reviewer], and
+  /// the answers given since to a question asked before it, a correction
+  /// too, which its old reviewer's session held, until [reviewer] gives
+  /// its own findings or pass on it; none for a review that didn't move to
+  /// it.
+  static List<UnitStep> _missedBy(String reviewer, List<UnitStep> steps) {
+    final moved = steps.lastIndexWhere(
+      (step) =>
+          step.kind == UnitStepKind.moved &&
+          reviewMoveIn(step.text)?.to == reviewer,
+    );
+    if (moved < 0) return const [];
+    final since = steps.skip(moved + 1).toList();
+    final reviewed = since.any(
+      (step) =>
+          step.by == reviewer &&
+          (step.kind == UnitStepKind.findings ||
+              step.kind == UnitStepKind.passed),
+    );
+    if (reviewed) return const [];
+    // An answer answers the last question before it ([answer]): those
+    // since the move, before any question since, answer one before it.
+    final answeredSince = since
+        .takeWhile(
+          (step) =>
+              step.kind != UnitStepKind.asked &&
+              step.kind != UnitStepKind.blocked,
+        )
+        .where((step) => step.kind == UnitStepKind.answered);
+    return [
+      for (final step in steps.take(moved))
+        if (step.kind
+            case UnitStepKind.findings ||
+                UnitStepKind.asked ||
+                UnitStepKind.blocked ||
+                UnitStepKind.answered)
+          step,
+      ...answeredSince,
+    ];
+  }
+
   /// [step]'s lines in `ruddr unit show`: its time, kind, who and round,
   /// then its text. A question, blocking or not, and its answer print
   /// whole, indented under that line (L307): the member and its reviewer
-  /// agree on the map a question holds. A pass gives its note's first line
-  /// on that line, and the rest, its nits and flags (S310), indented under
-  /// it. Any other step gives its text's first line on that line.
-  List<String> _stepLinesOf(UnitStep step) {
+  /// agree on the map a question holds; with [whole], any step does, as a
+  /// review's move gives its new reviewer the findings it missed (S395). A
+  /// pass gives its note's first line on that line, and the rest, its nits
+  /// and flags (S310), indented under it. Any other step gives its text's
+  /// first line on that line.
+  List<String> _stepLinesOf(UnitStep step, {bool whole = false}) {
     final head =
         '  ${_timeOf(step.at)} ${step.kind.name} by ${step.by}'
         '${step.round > 0 ? ', round ${step.round}' : ''}';
     final text = step.text;
     if (text == null) return [head];
-    if (step.kind
-        case UnitStepKind.asked ||
-            UnitStepKind.blocked ||
-            UnitStepKind.answered) {
+    final question = switch (step.kind) {
+      UnitStepKind.asked ||
+      UnitStepKind.blocked ||
+      UnitStepKind.answered => true,
+      _ => false,
+    };
+    if (whole || question) {
       return [
         '$head:',
         for (final line in text.trim().split('\n'))

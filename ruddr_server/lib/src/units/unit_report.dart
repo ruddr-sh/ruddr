@@ -1,4 +1,5 @@
 import 'package:ruddr_client/counts.dart' show withThousands;
+import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 
 import '../generated/protocol.dart';
 import '../team/team_service.dart' show TeamService;
@@ -80,7 +81,10 @@ List<String> reportLines({
 
 /// [unit]'s holds, as its [steps], in order, tell them. A hold takes it
 /// from whoever holds it then, to its release, which gives it back as it
-/// was held; a drop or a land ends what's held of it then.
+/// was held; a drop or a land ends what's held of it then. A review is its
+/// reviewer's of the time: one its review moved to takes it from the move
+/// on (S395); the one it moved from held none of it, as a review moves only
+/// before its reviewer takes it.
 List<_Hold> _holdsOf(TeamUnit unit, List<UnitStep> steps) {
   final holds = <_Hold>[];
   ({DateTime from, int round, bool fixing})? building;
@@ -88,6 +92,11 @@ List<_Hold> _holdsOf(TeamUnit unit, List<UnitStep> steps) {
   // What a hold took, which its release gives back.
   ({({int round, bool fixing})? building, int? reviewing})? taken;
   var parked = false;
+  // Its reviewer as its steps go: the one its first review move moved it
+  // from, till then.
+  var reviewer =
+      steps.map((step) => reviewMoveIn(step.text)).nonNulls.firstOrNull?.from ??
+      unit.reviewer;
   void build(UnitStep step, {required bool fixing}) =>
       building = (from: step.at, round: step.round + 1, fixing: fixing);
   // Its build ends at [at], its member's.
@@ -106,14 +115,14 @@ List<_Hold> _holdsOf(TeamUnit unit, List<UnitStep> steps) {
     building = null;
   }
 
-  // Its review ends at [at], [by]'s: its reviewer's when its coordinator
-  // or Ruddr gave its step.
+  // Its review ends at [at], [by]'s: its reviewer's of the time when its
+  // coordinator or Ruddr gave its step.
   void reviewed(DateTime at, String by) {
-    final reviewer = switch (by) {
-      TeamService.coordinator || 'ruddr' => unit.reviewer,
+    final ended = switch (by) {
+      TeamService.coordinator || 'ruddr' => reviewer,
       final member => member,
     };
-    if ((reviewing, reviewer) case (final open?, final reviewer?)) {
+    if ((reviewing, ended) case (final open?, final reviewer?)) {
       holds.add((
         unit: unit,
         round: open.round,
@@ -170,6 +179,15 @@ List<_Hold> _holdsOf(TeamUnit unit, List<UnitStep> steps) {
       case UnitStepKind.landed || UnitStepKind.dropped:
         built(step.at, unit.member);
         reviewed(step.at, TeamService.coordinator);
+      // Its review moved, waiting, which its old reviewer never took: it
+      // goes on its new one's from the move.
+      case UnitStepKind.moved:
+        if (reviewMoveIn(step.text) case (from: _, :final to)) {
+          if (reviewing case final open?) {
+            reviewing = (from: step.at, round: open.round);
+          }
+          reviewer = to;
+        }
       default:
         break;
     }
@@ -185,7 +203,7 @@ List<_Hold> _holdsOf(TeamUnit unit, List<UnitStep> steps) {
       to: null,
     ));
   }
-  if ((reviewing, unit.reviewer) case (final open?, final reviewer?)) {
+  if ((reviewing, reviewer) case (final open?, final reviewer?)) {
     holds.add((
       unit: unit,
       round: open.round,

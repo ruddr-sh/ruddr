@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 
+import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/agents.dart';
@@ -1512,7 +1513,8 @@ UnitStatus unitStatusOf(wire.UnitStatus status) =>
     UnitStatus.other;
 
 /// [unit] of a coordinator's team as its state draws it (S102), a status or
-/// a step the window doesn't know yet as other.
+/// a step the window doesn't know yet as other, a move of its review with
+/// the reviewers its text names (S395).
 StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
   name: unit.name,
   title: unit.title,
@@ -1537,6 +1539,9 @@ StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
             UnitStepKind.other,
         by: step.by,
         round: step.round,
+        reviewMove: step.kind == wire.UnitStepKind.moved
+            ? reviewMoveIn(step.text)
+            : null,
       ),
   ]),
 );

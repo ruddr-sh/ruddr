@@ -1432,13 +1432,16 @@ class TodayTeam {
   }
 
   /// [unit]'s spans from its steps: built from a start to its done, reviewed
-  /// from a done to its findings or its pass, by its reviewer or, a light
-  /// unit's, its coordinator, fixed from findings to the next done and from
-  /// a parked unit's release for another fix, a wait on you from an ask that
-  /// blocks to its answer and, on its builder's lane, from a park to its
-  /// release, its drop or its land. A hold ends the work, the review or the
-  /// park it takes, which goes on from its release; `heldFrom` is where a
-  /// hold not released yet took it from, as the server keeps it.
+  /// from a done to its findings or its pass, by its reviewer of the time
+  /// or, a light unit's, its coordinator, fixed from findings to the next
+  /// done and from a parked unit's release for another fix, a wait on you
+  /// from an ask that blocks to its answer and, on its builder's lane, from
+  /// a park to its release, its drop or its land. A hold ends the work, the
+  /// review or the park it takes, which goes on from its release;
+  /// `heldFrom` is where a hold not released yet took it from, as the
+  /// server keeps it. A move of its review (S395) leaves its builder's work
+  /// as it is, and a review waiting then goes on its new reviewer's lane
+  /// from the move, none on its old one's, which never took it.
   static ({List<TodaySpan> spans, UnitStatus? heldFrom}) _spansOf(
     StateUnit unit,
   ) {
@@ -1452,7 +1455,12 @@ class TodayTeam {
     UnitStatus? heldFrom;
     TodayWork? heldWork;
     var builder = unit.member;
-    final reviewer = unit.reviewer ?? _coordinator;
+    // Its reviewer as its steps go: the one its first review move moved it
+    // from, till then.
+    var reviewer =
+        unit.steps.map((step) => step.reviewMove).nonNulls.firstOrNull?.from ??
+        unit.reviewer ??
+        _coordinator;
     void endWork(DateTime at) {
       if (work case final open?) spans.add(open._endingAt(at));
       work = null;
@@ -1577,6 +1585,22 @@ class TodayTeam {
               round: step.round,
             );
             stands = UnitStatus.fixing;
+          }
+        // Its review moved to another reviewer, as it waited, never taken
+        // by the one before: it goes on that one's lane from the move, its
+        // builder's work goes on.
+        case UnitStepKind.moved when step.reviewMove != null:
+          final waiting = review;
+          review = null;
+          reviewer = step.reviewMove!.to;
+          if (waiting != null) {
+            review = TodaySpan(
+              unit: unit,
+              lane: reviewer,
+              work: TodayWork.review,
+              from: at,
+              round: waiting.round,
+            );
           }
         case UnitStepKind.moved:
           endWork(at);

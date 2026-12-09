@@ -7724,6 +7724,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'review': _is.ParameterDescription(
+              name: 'review',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7737,6 +7742,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['first'],
                 params['to'],
                 out: params['out'],
+                review: params['review'],
               ),
         ),
         'drop': _is.MethodConnector(
