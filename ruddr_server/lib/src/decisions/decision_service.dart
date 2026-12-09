@@ -124,12 +124,14 @@ final class DecisionService {
     Duration? pullEvery,
     Pool? files,
     DateTime Function()? now,
+    Timer Function(Duration after, void Function() callback)? timer,
     void Function(String message)? log,
   }) : servers = servers ?? LanguageServers(languages: languages),
        mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
        _files = files ?? filesBound(),
        _now = now ?? DateTime.now,
+       _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 
   /// The server's data directory: the decisions' folders are under its
@@ -241,6 +243,11 @@ final class DecisionService {
   final FolderWatch? folderWatch;
 
   final DateTime Function() _now;
+
+  /// What makes the timers of what waits for a time of day, as Code's Work
+  /// waits for your day to turn (S374): a real timer, unless a test holds
+  /// them.
+  final Timer Function(Duration after, void Function() callback) _timer;
   final void Function(String message) _log;
 
   /// The pointer rows, by id, in the order they were opened.

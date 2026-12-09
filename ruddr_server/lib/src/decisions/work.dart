@@ -20,7 +20,9 @@ part of 'decision_service.dart';
 /// its index), a chat with no row yet's too, so its first change brings
 /// its row in, as its chat's agent ends a turn having worked in a folder
 /// its row doesn't hold, as its chat or a member of its team changes, and
-/// as a unit of its team moves (S131).
+/// as a unit of its team moves (S131). A team's row counts its units in
+/// flight and those landed today (S374), read again as your day turns
+/// ([_turnDay]).
 ///
 /// A project's rows are kept from their first read, in memory and in the
 /// database ([WorkKept]; S159): a watch sends them at once, stale or none,
@@ -92,6 +94,10 @@ final class _WorkRows {
   StreamSubscription<ChatChange>? _chats;
   StreamSubscription<FleetEvent>? _turns;
 
+  /// What reads the teams' rows again as your day turns ([_turnDay]), set
+  /// by a team's row's read; null while none waits.
+  Timer? _dayTurn;
+
   /// Whether the server stops: no read and no follow starts from then on.
   var _closed = false;
 
@@ -147,6 +153,7 @@ final class _WorkRows {
 
   Future<void> close() async {
     _closed = true;
+    _dayTurn?.cancel();
     await _chats?.cancel();
     await _turns?.cancel();
     // Taken first: a read under way may follow or leave a folder as these
@@ -296,6 +303,27 @@ final class _WorkRows {
         ? _reviews._teamOf(page.chatId)
         : _reviews._workOf(page.chatId);
     return key != null && read == pageId ? key : null;
+  }
+
+  /// Reads every followed project's teams' rows again as your day turns,
+  /// by the server's clock in your time zone (S374), so a unit landed
+  /// yesterday leaves their count of today's with no step of a unit: set
+  /// once, as a team's row is read, and again by those reads. A timer that
+  /// fires before the day turned, as a clock set back makes it, only sets
+  /// itself again.
+  void _turnDay() {
+    if (_closed || _dayTurn != null) return;
+    final now = _decisions._now().toLocal();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _dayTurn = _decisions._timer(tomorrow.difference(now), () {
+      _dayTurn = null;
+      for (final MapEntry(key: projectId, value: rows) in _rows.entries) {
+        if (!_watchers.containsKey(projectId)) continue;
+        for (final key in [...rows.keys]) {
+          if (key.startsWith('team:')) _queue(projectId, key);
+        }
+      }
+    });
   }
 
   /// The key of [chat]'s row: its team's when it coordinates members,
@@ -714,12 +742,58 @@ final class _WorkRows {
 
   /// The row of coordinator [chat]'s team (S131; review.md, Round 3): its
   /// faces, its [members]' after its own; its units with a patch, not
-  /// landed, by name; its folder and its branch; and what changed, its
+  /// landed, by name; how many are in flight and how many landed today
+  /// (S374; [_countsOf]); its folder and its branch; and what changed, its
   /// review's once one is open, else what landed on its branch beyond its
   /// default branch and each unit's latest patch, nothing marked; when its
   /// units were last handed in. With no review, its folder is followed, so
   /// a land moves it.
   Future<WorkRow> _teamRow(Chat chat, List<int> members) async {
+    final row = await _teamRowRead(chat, members);
+    final (:inFlight, :landedToday) = _countsOf(
+      _decisions.teamUnits?.unitsOf(chat.id!) ?? const <TeamUnit>[],
+    );
+    _turnDay();
+    return row.copyWith(inFlight: inFlight, landedToday: landedToday);
+  }
+
+  /// Of a team's [units], how many are in flight, started and neither
+  /// landed nor dropped, and how many landed today, by the server's clock
+  /// in your time zone (S374; review.md, Round 3: "a team · 4 units in
+  /// flight, 3 landed today").
+  ({int inFlight, int landedToday}) _countsOf(List<TeamUnit> units) {
+    final now = _decisions._now().toLocal();
+    bool today(DateTime at) {
+      final local = at.toLocal();
+      return local.year == now.year &&
+          local.month == now.month &&
+          local.day == now.day;
+    }
+
+    return (
+      inFlight: units
+          .where(
+            (unit) =>
+                unit.startedAt != null &&
+                unit.status != UnitStatus.landed &&
+                unit.status != UnitStatus.dropped,
+          )
+          .length,
+      landedToday: units
+          .where(
+            (unit) =>
+                unit.status == UnitStatus.landed &&
+                switch (unit.landedAt) {
+                  final at? => today(at),
+                  null => false,
+                },
+          )
+          .length,
+    );
+  }
+
+  /// [_teamRow]'s row but its counts.
+  Future<WorkRow> _teamRowRead(Chat chat, List<int> members) async {
     final chatId = chat.id!;
     final key = 'team:$chatId';
     final faces = [chatId, ...members];

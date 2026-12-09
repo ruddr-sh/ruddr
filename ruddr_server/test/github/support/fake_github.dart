@@ -54,8 +54,15 @@ typedef PostedToGitHub = ({
 ///   `html_url`, `…/comments/{id}/replies` 201 with the reply's `id` and
 ///   `html_url`. [writes] lists them, and the PR's lists hold what they
 ///   wrote, as GitHub's do. [loseNextAnswer] loses one's answer.
+/// - A compare put with [putCompare] pages its `commits` as GitHub's
+///   compare does (S374's probe of a public PR's force pushes): the
+///   compare's object on every page, `per_page` of its commits on each,
+///   with GitHub's Link.
 /// - `POST /graphql` answers a PR's `reviewThreads`, their first comments
-///   and whether each is resolved, from [resolvedThreads].
+///   and whether each is resolved, from [resolvedThreads]; and force
+///   pushes' events by their node ids, `nodes(ids:)`, with their old heads
+///   and new ones, from [forcePushes], an id it doesn't hold a null node
+///   and an error, as GitHub answers one (S374).
 ///
 /// Gone after the test or group that started it.
 final class FakeGitHub {
@@ -111,6 +118,11 @@ final class FakeGitHub {
   /// `reviewThreads` reads them.
   final resolvedThreads = <String, Map<int, bool>>{};
 
+  /// Each force push's old head and new one, by its event's node id
+  /// (S374), as GraphQL's `HeadRefForcePushedEvent` reads them: a null old
+  /// head for one GitHub no longer holds.
+  final forcePushes = <String, ({String? before, String after})>{};
+
   /// The writes it took but issues' and GraphQL's reads (S258), in order:
   /// each POST's path and its JSON body.
   List<({String path, Map<String, Object?> body})> get writes => [
@@ -139,6 +151,8 @@ final class FakeGitHub {
 
   final _resources = <String, ({String body, DateTime modified})>{};
   final _lists = <String, ({List<Object?> items, DateTime modified})>{};
+  final _compares =
+      <String, ({Map<String, Object?> compare, DateTime modified})>{};
   final _next =
       <
         ({
@@ -165,6 +179,15 @@ final class FakeGitHub {
     List<Object?> items, {
     required DateTime modified,
   }) => _lists[path] = (items: [...items], modified: modified);
+
+  /// Puts [compare], a compare in GitHub's shape, at [path], a path with no
+  /// query, last modified at [modified], its `commits` read a page at a
+  /// time (S374).
+  void putCompare(
+    String path,
+    Map<String, Object?> compare, {
+    required DateTime modified,
+  }) => _compares[path] = (compare: compare, modified: modified);
 
   /// Answers the next request, or the next to [path] (with its query), with
   /// [status], [headers] and [body], as GitHub's secondary limit might.
@@ -371,7 +394,25 @@ final class FakeGitHub {
                 notifications: false,
               ),
             },
-            (null, null) => null,
+            (null, null) => switch (_compares[request.uri.path]) {
+              final compare? => switch (_page(
+                request.uri,
+                compare.compare['commits'] as List<Object?>? ?? const [],
+                perPage: 250,
+                most: 250,
+              )) {
+                final page => (
+                  body: jsonEncode({
+                    ...compare.compare,
+                    'commits': jsonDecode(page.body),
+                  }),
+                  modified: compare.modified,
+                  link: page.link,
+                  notifications: false,
+                ),
+              },
+              null => null,
+            },
           };
     if (answer == null) {
       remaining--;
@@ -566,6 +607,42 @@ final class FakeGitHub {
     final variables =
         (jsonDecode(body) as Map<String, Object?>)['variables']
             as Map<String, Object?>;
+    if (variables['ids'] case final List<Object?> ids) {
+      final missing = [
+        for (final (at, id) in ids.indexed)
+          if (!forcePushes.containsKey(id)) (at: at, id: id),
+      ];
+      response.headers.contentType = ContentType.json;
+      response.write(
+        jsonEncode({
+          'data': {
+            'nodes': [
+              for (final id in ids)
+                if (forcePushes[id] case (:final before, :final after))
+                  {
+                    'id': id,
+                    'beforeCommit': before == null ? null : {'oid': before},
+                    'afterCommit': {'oid': after},
+                  }
+                else
+                  null,
+            ],
+          },
+          if (missing.isNotEmpty)
+            'errors': [
+              for (final (:at, :id) in missing)
+                {
+                  'type': 'NOT_FOUND',
+                  'path': ['nodes', at],
+                  'message':
+                      'Could not resolve to a node with the global id of '
+                      "'$id'",
+                },
+            ],
+        }),
+      );
+      return;
+    }
     final threads =
         resolvedThreads['${variables['owner']}/${variables['name']}'
             '#${variables['number']}'] ??

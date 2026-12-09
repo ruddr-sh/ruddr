@@ -1322,6 +1322,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ihqrywpl.ReviewRow>>,
           _isc.getType<List<_i2g2h1sv.ReviewNoteLines>>,
           _isc.getType<List<_i2g2h1sv.ReviewNoteLines>?>,
+          _isc.getType<List<_i4a9wbs7.ReviewBlameCommit>?>,
           _isc.getType<List<_isdmqnj1.ReviewFolderView>>,
           _isc.getType<List<_isdmqnj1.ReviewFolderView>?>,
           _isc.getType<List<_if1pg745.ReviewUnitView>>,
@@ -4226,6 +4227,14 @@ class Protocol extends _isc.SerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i2g2h1sv.ReviewNoteLines>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<List<_i4a9wbs7.ReviewBlameCommit>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i4a9wbs7.ReviewBlameCommit>(e))
                     .toList()
               : null)
           as T;

@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../github/support/pull_shapes.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/landed_units.dart';
 import 'support/pull_on_github.dart';
 
 /// A PR's own parts of its review (S258; review.md, Round 4: "A PR only
@@ -257,6 +258,275 @@ void main() {
               );
             },
           );
+        });
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7 by sled-maker, whose commit "feat: Tune the brakes" was pushed, '
+      'and sled-maker force pushed at 10:00 over "feat: Tune the brakes too hard", by Sled Maker at 09:10, and "fix: Ease off the brakes", by You at 09:20, which S80, "Ease off the brakes", built by server-implementer, landed in round 2, '
+      'and sled-maker force pushed again at 11:00 over a head GitHub no longer holds, '
+      'and your git email is you@example.com, the one "fix: Ease off the brakes" names,',
+      () {
+        const tooHard = '1111111111111111111111111111111111111111';
+        const easeOff = '2222222222222222222222222222222222222222';
+        const between = '3333333333333333333333333333333333333333';
+        const gone = '4444444444444444444444444444444444444444';
+        late PullOnGitHub pull;
+
+        setUpAll(() async {
+          pull = await pullOnGitHub(
+            sessionBuilder,
+            author: 'sled-maker',
+            description: 'Softer brakes for the hill.',
+            commits: [
+              (message: 'feat: Tune the brakes', lines: {2: 'brakes 2'}),
+            ],
+            email: 'you@example.com',
+            teamUnits: LandedUnits({
+              easeOff: [
+                landedUnit(
+                  'S80',
+                  title: 'Ease off the brakes',
+                  member: 'server-implementer',
+                  round: 2,
+                ),
+              ],
+            }),
+          );
+          pull.github
+            ..putList('$api/issues/7/timeline', [
+              committedEvent(
+                pull.head,
+                author: 'Sled Maker',
+                at: DateTime.utc(2026, 11, 29, 9),
+                message: 'feat: Tune the brakes',
+              ),
+              forcePushedEvent(
+                sha: between,
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 10),
+                nodeId: 'HRFPE_first',
+              ),
+              forcePushedEvent(
+                sha: pull.head,
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 11),
+                nodeId: 'HRFPE_second',
+              ),
+            ], modified: at)
+            ..putCompare(
+              '$api/compare/$between...$easeOff',
+              compareShape(
+                base: between,
+                head: easeOff,
+                behind: 1,
+                commits: [
+                  pullCommitShape(
+                    tooHard,
+                    parent: pull.main,
+                    message: 'feat: Tune the brakes too hard\n\nAll the way.',
+                    author: 'Sled Maker',
+                    at: DateTime.utc(2026, 11, 29, 9, 10),
+                  ),
+                  pullCommitShape(
+                    easeOff,
+                    parent: tooHard,
+                    message: 'fix: Ease off the brakes',
+                    author: 'You',
+                    email: 'you@example.com',
+                    at: DateTime.utc(2026, 11, 29, 9, 20),
+                  ),
+                ],
+              ),
+              modified: at,
+            )
+            ..forcePushes['HRFPE_first'] = (before: easeOff, after: between)
+            ..forcePushes['HRFPE_second'] = (before: gone, after: pull.head);
+          await pull.open();
+        });
+
+        group('when the app reads its review,', () {
+          late List<ReviewTalk> forcePushes;
+
+          setUpAll(() async {
+            forcePushes = [
+              for (final item in lastToldIn(await pull.readByDevice()).talk)
+                if (item.kind == ReviewTalkKind.forcePush) item,
+            ];
+          });
+
+          test(
+            'then its first force push names the two commits it replaced, oldest first, each with its subject, its author and when they wrote it (S374).',
+            () {
+              expect(
+                [
+                  for (final commit in forcePushes.first.replaced!)
+                    [commit.sha, commit.subject, commit.author, commit.at],
+                ],
+                [
+                  [
+                    tooHard,
+                    'feat: Tune the brakes too hard',
+                    'Sled Maker',
+                    DateTime.utc(2026, 11, 29, 9, 10),
+                  ],
+                  [
+                    easeOff,
+                    'fix: Ease off the brakes',
+                    'You',
+                    DateTime.utc(2026, 11, 29, 9, 20),
+                  ],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then its second replaced commit names S80, "Ease off the brakes", server-implementer\'s, in round 2, landed by you, and its first none.',
+            () {
+              expect(
+                [
+                  for (final commit in forcePushes.first.replaced!)
+                    [
+                      for (final unit
+                          in commit.landed ?? const <ReviewLanded>[])
+                        [
+                          unit.unit,
+                          unit.title,
+                          unit.member,
+                          unit.round,
+                          unit.byYou,
+                        ],
+                    ],
+                ],
+                [
+                  <Object?>[],
+                  [
+                    [
+                      'S80',
+                      'Ease off the brakes',
+                      'server-implementer',
+                      2,
+                      true,
+                    ],
+                  ],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then its second force push names none it replaced, its old head gone from GitHub.',
+            () {
+              expect(
+                [
+                  for (final item in forcePushes)
+                    [item.at, item.replaced == null],
+                ],
+                [
+                  [DateTime.utc(2026, 11, 29, 10), false],
+                  [DateTime.utc(2026, 11, 29, 11), true],
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7 by sled-maker, whose commit "feat: Tune the brakes" was pushed, '
+      'and sled-maker force pushed at 10:00 by an event GitHub\'s GraphQL can\'t resolve, '
+      'and again at 11:00 over 101 commits, "Brake 1" to "Brake 101", by Sled Maker, more than a page of GitHub\'s compare holds,',
+      () {
+        final brakes = [for (var n = 1; n <= 101; n++) '$n'.padLeft(40, 'c')];
+        late PullOnGitHub pull;
+
+        setUpAll(() async {
+          pull = await pullOnGitHub(
+            sessionBuilder,
+            author: 'sled-maker',
+            description: 'Softer brakes for the hill.',
+            commits: [
+              (message: 'feat: Tune the brakes', lines: {2: 'brakes 2'}),
+            ],
+          );
+          pull.github
+            ..putList('$api/issues/7/timeline', [
+              forcePushedEvent(
+                sha: '5555555555555555555555555555555555555555',
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 10),
+                nodeId: 'HRFPE_unresolved',
+              ),
+              forcePushedEvent(
+                sha: pull.head,
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 11),
+                nodeId: 'HRFPE_resolved',
+              ),
+            ], modified: at)
+            ..putCompare(
+              '$api/compare/${pull.head}...${brakes.last}',
+              compareShape(
+                base: pull.head,
+                head: brakes.last,
+                behind: 1,
+                commits: [
+                  for (final (place, sha) in brakes.indexed)
+                    pullCommitShape(
+                      sha,
+                      parent: place == 0 ? pull.main : brakes[place - 1],
+                      message: 'Brake ${place + 1}',
+                      author: 'Sled Maker',
+                      at: DateTime.utc(2026, 11, 29, 9),
+                    ),
+                ],
+              ),
+              modified: at,
+            )
+            ..forcePushes['HRFPE_resolved'] = (
+              before: brakes.last,
+              after: pull.head,
+            );
+          await pull.open();
+        });
+
+        group('when the app reads its review,', () {
+          late List<ReviewTalk> forcePushes;
+
+          setUpAll(() async {
+            forcePushes = [
+              for (final item in lastToldIn(await pull.readByDevice()).talk)
+                if (item.kind == ReviewTalkKind.forcePush) item,
+            ];
+          });
+
+          test(
+            'then its 11:00 force push names the 101 commits it replaced, "Brake 1" first and "Brake 101" last.',
+            () {
+              expect(
+                [
+                  forcePushes.last.at,
+                  [
+                    for (final commit
+                        in forcePushes.last.replaced ??
+                            const <ReviewBlameCommit>[])
+                      commit.sha,
+                  ],
+                ],
+                [DateTime.utc(2026, 11, 29, 11), brakes],
+              );
+            },
+          );
+
+          test('then its 10:00 force push names none it replaced.', () {
+            expect(
+              [forcePushes.first.at, forcePushes.first.replaced],
+              [DateTime.utc(2026, 11, 29, 10), null],
+            );
+          });
         });
       },
     );

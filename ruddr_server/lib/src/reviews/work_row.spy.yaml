@@ -21,6 +21,12 @@ fields:
   folders: List<WorkFolder>
   ### A team's units (S131), by code; none until then.
   units: List<String>
+  ### A team's units in flight (S374; review.md, Round 3): started, and
+  ### neither landed nor dropped. Null for another row's.
+  inFlight: int?
+  ### A team's units landed today, by the server's clock in your time
+  ### zone (S374), read again as your day turns. Null for another row's.
+  landedToday: int?
   ### A PR's title.
   title: String?
   ### How many files it changes, and their lines added and removed.

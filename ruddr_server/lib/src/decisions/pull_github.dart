@@ -16,7 +16,12 @@ part of 'decision_service.dart';
 /// (`reviewThreads { isResolved }`) only after a read of the comments that
 /// changed, never on a 304. A thread carries its lines' text where it was
 /// written, read once, as it's first read, in the review's clone or its
-/// first comment's hunk (S323; [_PullGitHub._withTexts]). What moved is
+/// first comment's hunk (S323; [_PullGitHub._withTexts]). A force push
+/// carries the commits it replaced (S374; [_PullGitHub._replacedIn]):
+/// GraphQL names its old head and its new one
+/// (`HeadRefForcePushedEvent`), which REST's timeline doesn't, and a
+/// compare of the two, read conditionally a page at a time, lists them;
+/// once read, a force push's are kept, as they never change. What moved is
 /// told to every device as a
 /// [ReviewEventKind.github] event; a snapshot carries what was read last.
 ///
@@ -68,6 +73,11 @@ final class _PullGitHub {
   /// answered leaves its read owed (S258's review), as the next read of
   /// the comments is a 304.
   final _resolvedDue = <int, int>{};
+
+  /// The commits each force push of a PR's review replaced, by its event's
+  /// node id, by the review's page's id, as read once ([_replacedIn]):
+  /// null for one whose old head GitHub no longer holds.
+  final _replaced = <int, Map<String, List<ReviewBlameCommit>?>>{};
 
   /// Each review's reads of GitHub, one after another, by its page's id.
   final _reads = <int, Future<void>>{};
@@ -148,8 +158,20 @@ final class _PullGitHub {
           );
         }
       }
+      final replaced = await _replacedIn(
+        github,
+        pageId,
+        row.folder,
+        address,
+        timeline.items,
+      );
       now = ReviewGitHub(
-        talk: _talkOf(pull.description, timeline.items, comments.items),
+        talk: _talkOf(
+          pull.description,
+          timeline.items,
+          comments.items,
+          replaced: replaced,
+        ),
         threads: await _withTexts(
           row.folder,
           _threadsOf(
@@ -318,15 +340,140 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     return resolved;
   }
 
+  /// The query of force pushes' old heads and new ones, by their events'
+  /// node ids (S374), which REST's timeline gives as `node_id`.
+  static const _forcePushesQuery = r'''
+query($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on HeadRefForcePushedEvent { id beforeCommit { oid } afterCommit { oid } }
+  }
+}''';
+
+  /// The commits each force push among review [pageId]'s [timeline]
+  /// replaced, by its event's node id (S374): those its old head held that
+  /// its new one doesn't, as GitHub's compare of its new head with its old
+  /// one lists them, oldest first ([_replacedBetween]), each with the units
+  /// that landed it as its review's clone [folder] tells you. GraphQL names
+  /// both heads, for those not read yet, a hundred a query, its nodes in
+  /// their ids' order, null for one it can't resolve. Kept once read: a
+  /// force push's never change. One GraphQL can't resolve or gives no old
+  /// head for, or whose old head GitHub no longer holds, has none. A read
+  /// that fails leaves those it didn't read for the review's next read.
+  Future<Map<String, List<ReviewBlameCommit>?>> _replacedIn(
+    GitHubClient github,
+    int pageId,
+    String folder,
+    _PullAddress address,
+    List<Object?> timeline,
+  ) async {
+    final known = _replaced[pageId] ??= {};
+    final asked = [
+      for (final event in timeline)
+        if (event case {
+          'event': 'head_ref_force_pushed',
+          'node_id': final String id,
+        } when !known.containsKey(id))
+          id,
+    ];
+    try {
+      for (var from = 0; from < asked.length; from += 100) {
+        final ids = asked.skip(from).take(100).toList();
+        final data = await github.graphql(
+          _forcePushesQuery,
+          variables: {'ids': ids},
+          nullsMissing: true,
+        );
+        final nodes = data['nodes'] as List? ?? const [];
+        for (final (at, id) in ids.indexed) {
+          known[id] = switch (at < nodes.length ? nodes[at] : null) {
+            {
+              'beforeCommit': {'oid': final String before},
+              'afterCommit': {'oid': final String after},
+            } =>
+              await _replacedBetween(
+                github,
+                address,
+                folder,
+                after: after,
+                before: before,
+              ),
+            _ => null,
+          };
+        }
+      }
+    } on GitHubException catch (error) {
+      _decisions._log(
+        'review $pageId: a force push\'s replaced commits not read: '
+        '${error.message}',
+      );
+    }
+    return known;
+  }
+
+  /// The commits [before], a force push's old head, holds that [after],
+  /// its new one, doesn't, oldest first, as GitHub's compare of [after]
+  /// with [before] lists them, every page (S374): each with its subject,
+  /// its author and when they wrote it, and the units that landed it, you
+  /// or another, as your email in the review's clone [folder] tells; null
+  /// when GitHub no longer holds [before] (404).
+  ///
+  /// Throws [GitHubException] for any other failure.
+  Future<List<ReviewBlameCommit>?> _replacedBetween(
+    GitHubClient github,
+    _PullAddress address,
+    String folder, {
+    required String after,
+    required String before,
+  }) async {
+    final GitHubPages pages;
+    try {
+      pages = await github.readPages(
+        '/repos/${address.owner}/${address.repository}/compare/'
+        '$after...$before?per_page=100',
+        listOf: 'commits',
+      );
+    } on GitHubException catch (error) {
+      if (error.status == HttpStatus.notFound) return null;
+      rethrow;
+    }
+    final commits = [
+      for (final item in pages.items) ?ReviewService.gitHubCommitOf(item),
+    ];
+    final landed =
+        await _decisions.teamUnits?.landedIn({
+          for (final commit in commits) commit.sha,
+        }) ??
+        const {};
+    final you = landed.isEmpty ? null : await _reviews._git.userEmail(folder);
+    return [
+      for (final commit in commits)
+        ReviewBlameCommit(
+          sha: commit.sha,
+          author: commit.author,
+          at: commit.at,
+          subject: commit.subject,
+          landed: switch (landed[commit.sha]) {
+            final units? when units.isNotEmpty => [
+              for (final (:unit, patch: _) in units)
+                reviewLandedOf(unit, email: commit.email, you: you),
+            ],
+            _ => null,
+          },
+        ),
+    ];
+  }
+
   /// A PR's Conversation (review.md, Round 4): its [description] first,
   /// then each comment, submitted review, run of commits pushed and force
-  /// push of its [timeline], in its order; a review's threads are those
-  /// [comments] whose comments it holds.
+  /// push of its [timeline], in its order, a force push with the commits
+  /// it [replaced], by its event's node id (S374); a review's threads are
+  /// those [comments] whose comments it holds.
   static List<ReviewTalk> _talkOf(
     _PullDescription description,
     List<Object?> timeline,
-    List<Object?> comments,
-  ) {
+    List<Object?> comments, {
+    Map<String, List<ReviewBlameCommit>?> replaced = const {},
+  }) {
     final threadsOf = <int, List<int>>{};
     for (final comment in comments.whereType<Map<String, Object?>>()) {
       final id = _int(comment['id']);
@@ -421,6 +568,10 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
               commits: [
                 if (event['commit_id'] case final String sha) sha,
               ],
+              replaced: switch (event['node_id']) {
+                final String id => replaced[id],
+                _ => null,
+              },
             ),
           );
       }

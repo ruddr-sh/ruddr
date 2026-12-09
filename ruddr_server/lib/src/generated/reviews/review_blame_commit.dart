@@ -15,7 +15,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../reviews/review_landed.dart' as _i9eun06a;
 
 /// A commit a file's blame names (S199; review.md, Round 4, Blame on the
-/// cursor's line): who wrote it, when, and its message's first line; its
+/// cursor's line), or one a force push replaced (S374; ReviewTalk
+/// .replaced): who wrote it, when, and its message's first line; its
 /// lines not committed yet none of these.
 abstract class ReviewBlameCommit
     implements _is.SerializableModel, _is.ProtocolSerialization {

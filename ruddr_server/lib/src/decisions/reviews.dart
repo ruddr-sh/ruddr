@@ -3976,6 +3976,7 @@ final class ReviewService {
         units: _decisions.teamUnits,
         git: _git,
         folder: source.folder,
+        yours: source.yours,
       );
       return ends.lands ? blame : null;
     } finally {
@@ -6038,6 +6039,11 @@ final class ReviewService {
           key: '',
           folder: row.folder,
           worktree: row.worktree,
+          // A local branch's, read in the server's clone, its head in a
+          // worktree of the clone's own ([_localAt]).
+          repository: row.source == ReviewSource.local && row.worktree != null
+              ? row.repository
+              : null,
           branch: row.branch,
           baseBranch: row.baseBranch,
           base: row.base,
@@ -6390,6 +6396,7 @@ final class ReviewService {
             sha: uncommitted,
             parents: [source.head],
             author: '',
+            email: '',
             at: _decisions._now().toUtc(),
             subject: 'Not committed',
             message: '',
@@ -6437,13 +6444,15 @@ final class ReviewService {
       diffsOf[listed.path] = file;
       touching[listed.path] = changedBy;
     }
-    // The units of Ruddr's team that landed its commits (S199).
+    // The units of Ruddr's team that landed its commits (S199), and your
+    // email, which tells a land you made (S374).
     final landed =
         await _decisions.teamUnits?.landedIn({
           for (final commit in commits)
             if (commit.sha != source.uncommitted) commit.sha,
         }) ??
         const {};
+    final you = landed.isEmpty ? null : await _git.userEmail(source.yours);
     return (
       files: reviewFiles,
       // Where another chat's files are left out, so are the commits that
@@ -6472,11 +6481,7 @@ final class ReviewService {
               landed: switch (landed[commit.sha]) {
                 final units? when units.isNotEmpty => [
                   for (final (:unit, patch: _) in units)
-                    ReviewLanded(
-                      unit: unit.name,
-                      member: unit.member,
-                      round: unit.round,
-                    ),
+                    reviewLandedOf(unit, email: commit.email, you: you),
                 ],
                 _ => null,
               },
@@ -8028,6 +8033,32 @@ final class ReviewService {
     }
   }
 
+  /// A commit in GitHub's shape, [item], as a PR's commits or a compare
+  /// lists it (S374), as git's log would give it: its sha, its parents,
+  /// its author's name and email, when they wrote it, and its message;
+  /// null for one with no author.
+  static GitCommit? gitHubCommitOf(Object? item) {
+    if (item case {
+      'sha': final String sha,
+      'commit': {'author': final Map<String, Object?> author} && final commit,
+    }) {
+      final message = commit['message'];
+      return (
+        sha: sha,
+        parents: [
+          for (final parent in (item['parents'] as List? ?? const []))
+            if (parent case {'sha': final String sha}) sha,
+        ],
+        author: '${author['name'] ?? ''}',
+        email: '${author['email'] ?? ''}',
+        at: DateTime.parse(author['date'] as String).toUtc(),
+        subject: '${message ?? ''}'.split('\n').first,
+        message: ReviewGit.messageOf('${message ?? ''}'),
+      );
+    }
+    return null;
+  }
+
   /// [row]'s PR's commits as gh lists them, the oldest first; null when
   /// GitHub can't be read, or its list doesn't end at [row]'s head.
   Future<List<GitCommit>?> _pullCommits(Review row) async {
@@ -8040,22 +8071,7 @@ final class ReviewService {
         '${address.number}/commits?per_page=100',
       );
       final commits = [
-        for (final item in pages.items.cast<Map<String, Object?>>())
-          if (item['commit'] case final Map<String, Object?> commit)
-            if (commit['author'] case final Map<String, Object?> author)
-              (
-                sha: item['sha'] as String,
-                parents: [
-                  for (final parent
-                      in (item['parents'] as List? ?? const [])
-                          .cast<Map<String, Object?>>())
-                    parent['sha'] as String,
-                ],
-                author: '${author['name'] ?? ''}',
-                at: DateTime.parse(author['date'] as String).toUtc(),
-                subject: '${commit['message'] ?? ''}'.split('\n').first,
-                message: ReviewGit.messageOf('${commit['message'] ?? ''}'),
-              ),
+        for (final item in pages.items) ?gitHubCommitOf(item),
       ];
       return commits.isNotEmpty && commits.last.sha == row.head
           ? commits
@@ -8174,6 +8190,7 @@ final class _Source {
     this.started = false,
     this.shown = true,
     this.leftOutBase,
+    this.repository,
   });
 
   /// What its files' paths start with ([ReviewFolderView.key]).
@@ -8181,6 +8198,15 @@ final class _Source {
 
   /// Where git reads it: a chat's folder, or a PR's clone.
   final String folder;
+
+  /// A local branch's repository, its common git folder (S283), for one
+  /// read in the server's clone of it; null for any other.
+  final String? repository;
+
+  /// Where your Git identity is read, which tells a land you made (S374):
+  /// [folder], else, for a local branch read in the server's clone, its
+  /// repository, whose own `user.email` the clone doesn't have.
+  String get yours => repository ?? folder;
 
   /// A PR's worktree at its head.
   final String? worktree;

@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/team_units.dart';
 
 import '../../decisions/support/decision_world.dart';
 import '../../github/support/fake_github.dart';
@@ -101,7 +102,9 @@ final class PullOnGitHub {
 /// reading the PR again every [pullEvery] when given; gh signed in as
 /// [login]. With [onto], the PR goes onto that branch, which holds the
 /// first [onto.holds] of [commits], as one retargeted there, in place of
-/// main.
+/// main. Your git email is [email] in every folder, when given (S374), as
+/// `user.email` gives it, none without; and the units a team's land made
+/// of a commit are [teamUnits]', when given.
 Future<PullOnGitHub> pullOnGitHub(
   TestSessionBuilder sessionBuilder, {
   required String author,
@@ -111,6 +114,8 @@ Future<PullOnGitHub> pullOnGitHub(
   String login = 'you',
   Duration? pullEvery,
   ({String branch, int holds})? onto,
+  String? email,
+  TeamUnits? teamUnits,
 }) async {
   final repository = await gitRepository(name: 'rocket-sled');
   final main = await commitChanges(
@@ -182,6 +187,16 @@ Future<PullOnGitHub> pullOnGitHub(
     github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
     typesNotes: typesNotes,
     pullEvery: pullEvery,
+    // Git's configuration from its environment, which every folder's
+    // reads take.
+    gitEnvironment: {
+      if (email != null) ...{
+        'GIT_CONFIG_COUNT': '1',
+        'GIT_CONFIG_KEY_0': 'user.email',
+        'GIT_CONFIG_VALUE_0': email,
+      },
+    },
+    teamUnits: teamUnits,
   );
   return PullOnGitHub._(
     world: world,

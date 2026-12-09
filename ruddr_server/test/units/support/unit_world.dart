@@ -83,6 +83,7 @@ final class UnitWorld {
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
+  /// Starts the services; [team] is the team's settings, team.yaml, when
   /// given, [gather] how long the coordinator's wakes wait for those that
   /// come with them, [now] the units' clock, the wall clock's unless
   /// given, and [timers] their timers and the wakes' (S297), held until
@@ -363,6 +364,10 @@ final class UnitWorld {
       git: _git,
       environment: {...scratchGit, ..._gitEnvironment},
       languages: _languages,
+      // The units' clock and timers, as one server's (S374: a team's row
+      // counts the units landed today).
+      now: _now,
+      timer: _timers?.create,
     );
     // A parked unit's release reads its ruling from them (L205), and a land
     // a page's settled decisions (S373).
@@ -533,9 +538,9 @@ final class UnitWorld {
 
   /// Adds unit [name] for [implementer], a fix when [fix], built over unit
   /// [over] when given, its brief [brief] when given, else one with the
-  /// body [body], hands its one round in with the patch [patch], and has
-  /// [reviewer] pass it, each resting after, ready for the next (mechanics
-  /// only).
+  /// title [title] and the body [body], hands its one round in with the
+  /// patch [patch], and has [reviewer] pass it, each resting after, ready
+  /// for the next (mechanics only).
   Future<void> passedWith(
     Teammate coordinator,
     Teammate implementer,
@@ -543,6 +548,7 @@ final class UnitWorld {
     String name,
     String patch, {
     String? over,
+    String title = 'Reviewed',
     String body = 'Build it.',
     String? brief,
     bool fix = false,
@@ -550,7 +556,7 @@ final class UnitWorld {
     await units.add(
       coordinator.token,
       member: memberNameOf(implementer),
-      brief: brief ?? briefOf(name, 'Reviewed', body: body),
+      brief: brief ?? briefOf(name, title, body: body),
       over: over,
       fix: fix,
     );

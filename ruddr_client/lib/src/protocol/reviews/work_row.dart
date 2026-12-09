@@ -31,6 +31,8 @@ abstract class WorkRow
     required this.faces,
     required this.folders,
     required this.units,
+    this.inFlight,
+    this.landedToday,
     this.title,
     required this.files,
     required this.added,
@@ -49,6 +51,8 @@ abstract class WorkRow
     required List<int> faces,
     required List<_il8ungrm.WorkFolder> folders,
     required List<String> units,
+    int? inFlight,
+    int? landedToday,
     String? title,
     required int files,
     required int added,
@@ -76,6 +80,8 @@ abstract class WorkRow
       units: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['units'],
       ),
+      inFlight: jsonSerialization['inFlight'] as int?,
+      landedToday: jsonSerialization['landedToday'] as int?,
       title: jsonSerialization['title'] as String?,
       files: jsonSerialization['files'] as int,
       added: jsonSerialization['added'] as int,
@@ -124,6 +130,14 @@ abstract class WorkRow
   /// A team's units (S131), by code; none until then.
   List<String> units;
 
+  /// A team's units in flight (S374; review.md, Round 3): started, and
+  /// neither landed nor dropped. Null for another row's.
+  int? inFlight;
+
+  /// A team's units landed today, by the server's clock in your time
+  /// zone (S374), read again as your day turns. Null for another row's.
+  int? landedToday;
+
   /// A PR's title.
   String? title;
 
@@ -161,6 +175,8 @@ abstract class WorkRow
     List<int>? faces,
     List<_il8ungrm.WorkFolder>? folders,
     List<String>? units,
+    int? inFlight,
+    int? landedToday,
     String? title,
     int? files,
     int? added,
@@ -181,6 +197,8 @@ abstract class WorkRow
       'faces': faces.toJson(),
       'folders': folders.toJson(valueToJson: (v) => v.toJson()),
       'units': units.toJson(),
+      if (inFlight != null) 'inFlight': inFlight,
+      if (landedToday != null) 'landedToday': landedToday,
       if (title != null) 'title': title,
       'files': files,
       'added': added,
@@ -203,6 +221,8 @@ abstract class WorkRow
       'faces': faces.toJson(),
       'folders': folders.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'units': units.toJson(),
+      if (inFlight != null) 'inFlight': inFlight,
+      if (landedToday != null) 'landedToday': landedToday,
       if (title != null) 'title': title,
       'files': files,
       'added': added,
@@ -231,6 +251,8 @@ class _WorkRowImpl extends WorkRow {
     required List<int> faces,
     required List<_il8ungrm.WorkFolder> folders,
     required List<String> units,
+    int? inFlight,
+    int? landedToday,
     String? title,
     required int files,
     required int added,
@@ -247,6 +269,8 @@ class _WorkRowImpl extends WorkRow {
          faces: faces,
          folders: folders,
          units: units,
+         inFlight: inFlight,
+         landedToday: landedToday,
          title: title,
          files: files,
          added: added,
@@ -269,6 +293,8 @@ class _WorkRowImpl extends WorkRow {
     List<int>? faces,
     List<_il8ungrm.WorkFolder>? folders,
     List<String>? units,
+    Object? inFlight = _Undefined,
+    Object? landedToday = _Undefined,
     Object? title = _Undefined,
     int? files,
     int? added,
@@ -286,6 +312,8 @@ class _WorkRowImpl extends WorkRow {
       faces: faces ?? this.faces.map((e0) => e0).toList(),
       folders: folders ?? this.folders.map((e0) => e0.copyWith()).toList(),
       units: units ?? this.units.map((e0) => e0).toList(),
+      inFlight: inFlight is int? ? inFlight : this.inFlight,
+      landedToday: landedToday is int? ? landedToday : this.landedToday,
       title: title is String? ? title : this.title,
       files: files ?? this.files,
       added: added ?? this.added,

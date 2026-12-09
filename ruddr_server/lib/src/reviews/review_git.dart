@@ -162,11 +162,13 @@ final class ReviewGitStopped implements Exception {
 }
 
 /// A commit as git's log gives it (S115): its message's first line, and
-/// its whole message (S199), as [ReviewGit.messageOf] keeps it.
+/// its whole message (S199), as [ReviewGit.messageOf] keeps it; its
+/// author by name, and by email (S374).
 typedef GitCommit = ({
   String sha,
   List<String> parents,
   String author,
+  String email,
   DateTime at,
   String subject,
   String message,
@@ -508,15 +510,16 @@ final class ReviewGit {
       'log',
       '--topo-order',
       '--reverse',
-      '--format=%H%x1f%P%x1f%an%x1f%aI%x1f%s%x1f%B%x00',
+      '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%s%x1f%B%x00',
       '$base..$head',
     ]);
     return [
       for (final record in out.split('\x00'))
-        if (_fieldsOf(record.trimLeft(), 6) case [
+        if (_fieldsOf(record.trimLeft(), 7) case [
           final sha,
           final parents,
           final author,
+          final email,
           final at,
           final subject,
           final message,
@@ -525,6 +528,7 @@ final class ReviewGit {
             sha: sha,
             parents: parents.isEmpty ? const <String>[] : parents.split(' '),
             author: author,
+            email: email,
             at: DateTime.parse(at).toUtc(),
             subject: subject,
             message: messageOf(message),
@@ -854,6 +858,38 @@ final class ReviewGit {
   }
 
   static final _blameHead = RegExp(r'^([0-9a-f]{40}) (\d+) (\d+)(?: \d+)?$');
+
+  /// The email you commit with in [folder], its `user.email` as git gives
+  /// it there (S374), which tells a land you made from another's; null for
+  /// none set.
+  Future<String?> userEmail(String folder) async {
+    final result = await _run(folder, ['config', '--get', 'user.email']);
+    final email = '${result.stdout}'.trim();
+    return result.exitCode == 0 && email.isNotEmpty ? email : null;
+  }
+
+  /// The email each of [commits] names its author by, by its sha, as the
+  /// commit holds it (S374): as `%ae` gives it, and GitHub's lists do,
+  /// the folder's `.mailmap` aside, which a blame's `author-mail` follows.
+  /// None when git can't read one of them.
+  Future<Map<String, String>> authorEmailsOf(
+    String folder,
+    Iterable<String> commits,
+  ) async {
+    final asked = {...commits};
+    if (asked.isEmpty) return const {};
+    final result = await _run(folder, [
+      'log',
+      '--no-walk=unsorted',
+      '--format=%H%x1f%ae',
+      ...asked,
+    ]);
+    if (result.exitCode != 0) return const {};
+    return {
+      for (final line in '${result.stdout}'.split('\n'))
+        if (line.split('\x1f') case [final sha, final email]) sha: email,
+    };
+  }
 
   /// The paths of the files the patch at [patch] changes, each from the
   /// top of [folder]'s repository, as git reads it (`git apply --numstat`):

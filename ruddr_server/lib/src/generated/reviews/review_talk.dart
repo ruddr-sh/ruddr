@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_blame_commit.dart' as _ic8nu88s;
 import '../reviews/review_talk_kind.dart' as _ivzpebqm;
 import '../reviews/review_talk_state.dart' as _ied1ri9e;
 
@@ -32,6 +33,7 @@ abstract class ReviewTalk
     this.url,
     this.threads,
     this.commits,
+    this.replaced,
   });
 
   factory ReviewTalk({
@@ -45,6 +47,7 @@ abstract class ReviewTalk
     String? url,
     List<int>? threads,
     List<String>? commits,
+    List<_ic8nu88s.ReviewBlameCommit>? replaced,
   }) = _ReviewTalkImpl;
 
   factory ReviewTalk.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -72,6 +75,11 @@ abstract class ReviewTalk
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['commits'],
+            ),
+      replaced: jsonSerialization['replaced'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ic8nu88s.ReviewBlameCommit>>(
+              jsonSerialization['replaced'],
             ),
     );
   }
@@ -112,6 +120,14 @@ abstract class ReviewTalk
   /// pushed. Null for anything else.
   List<String>? commits;
 
+  /// A force push's commits it replaced (S374; review.md, Commits): those
+  /// its branch held before it that its new head doesn't, oldest first,
+  /// each with its subject, its author and the units that landed it, as
+  /// GitHub's compare of its new head with its old one reads them. Null
+  /// for anything else, and for a force push whose old head GitHub no
+  /// longer holds, or that GitHub couldn't be read for yet.
+  List<_ic8nu88s.ReviewBlameCommit>? replaced;
+
   /// Returns a shallow copy of this [ReviewTalk]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -126,6 +142,8 @@ abstract class ReviewTalk
     String? url,
     List<int>? threads = const _is.$UndefinedList<int>(),
     List<String>? commits = const _is.$UndefinedList<String>(),
+    List<_ic8nu88s.ReviewBlameCommit>? replaced =
+        const _is.$UndefinedList<_ic8nu88s.ReviewBlameCommit>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -141,6 +159,8 @@ abstract class ReviewTalk
       if (url != null) 'url': url,
       if (threads != null) 'threads': threads?.toJson(),
       if (commits != null) 'commits': commits?.toJson(),
+      if (replaced != null)
+        'replaced': replaced?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -158,6 +178,8 @@ abstract class ReviewTalk
       if (url != null) 'url': url,
       if (threads != null) 'threads': threads?.toJson(),
       if (commits != null) 'commits': commits?.toJson(),
+      if (replaced != null)
+        'replaced': replaced?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -181,6 +203,7 @@ class _ReviewTalkImpl extends ReviewTalk {
     String? url,
     List<int>? threads,
     List<String>? commits,
+    List<_ic8nu88s.ReviewBlameCommit>? replaced,
   }) : super._(
          kind: kind,
          who: who,
@@ -192,6 +215,7 @@ class _ReviewTalkImpl extends ReviewTalk {
          url: url,
          threads: threads,
          commits: commits,
+         replaced: replaced,
        );
 
   /// Returns a shallow copy of this [ReviewTalk]
@@ -209,6 +233,8 @@ class _ReviewTalkImpl extends ReviewTalk {
     Object? url = _Undefined,
     List<int>? threads = const _is.$UndefinedList<int>(),
     List<String>? commits = const _is.$UndefinedList<String>(),
+    List<_ic8nu88s.ReviewBlameCommit>? replaced =
+        const _is.$UndefinedList<_ic8nu88s.ReviewBlameCommit>(),
   }) {
     return ReviewTalk(
       kind: kind ?? this.kind,
@@ -225,6 +251,9 @@ class _ReviewTalkImpl extends ReviewTalk {
       commits: commits is _is.UndefinedSentinel
           ? this.commits?.map((e0) => e0).toList()
           : commits,
+      replaced: replaced is _is.UndefinedSentinel
+          ? this.replaced?.map((e0) => e0.copyWith()).toList()
+          : replaced,
     );
   }
 }

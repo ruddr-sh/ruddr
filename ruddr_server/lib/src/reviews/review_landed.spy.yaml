@@ -1,8 +1,17 @@
 ### A unit of Ruddr's team that landed a commit (S199; review.md, Round
 ### 4, Blame on the cursor's line): its name, its member, who built it,
-### by its name in the team, and the round it landed in.
+### by its name in the team, the round it landed in, its title, and
+### whether you landed it (S374).
 class: ReviewLanded
 fields:
   unit: String
   member: String
   round: int
+  ### The rest of its brief's first line (TeamUnit.title); null from a
+  ### server before S374.
+  title: String?
+  ### Whether its land's commit names you as its author: its author's
+  ### email is the `user.email` git gives the folder it's read in (S374).
+  ### A collaborator's names them, and a squash merge on GitHub keeps you
+  ### as its author.
+  byYou: bool, default=false

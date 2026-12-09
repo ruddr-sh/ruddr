@@ -2,8 +2,10 @@ import 'fake_github.dart';
 
 /// A PR's parts in GitHub's shapes (S258), with made-up content, as a
 /// public PR's read through REST answered them (the timeline, review
-/// comments and reviews of a serverpod PR, read-only, 2026-11-30): each
-/// builder takes the values a scenario names, the rest GitHub's.
+/// comments and reviews of a serverpod PR, read-only, 2026-11-30), and its
+/// force pushes' events and compares (S374's probe, read-only, 2026-12-07,
+/// docs/probes/s374-probe.md): each builder takes the values a scenario
+/// names, the rest GitHub's.
 
 /// A GitHub account, [login], with its face.
 Map<String, Object?> gitHubUser(String login) => {
@@ -47,13 +49,15 @@ Map<String, Object?> pullShape({
   },
 };
 
-/// A commit of a PR's list: [sha] over [parent], [message] by [author] at
-/// [at].
+/// A commit of a PR's list or of a compare's: [sha] over [parent],
+/// [message] by [author], whose email is [email], else their name's at
+/// example.com, at [at].
 Map<String, Object?> pullCommitShape(
   String sha, {
   required String parent,
   required String message,
   required String author,
+  String? email,
   required DateTime at,
 }) => {
   'sha': sha,
@@ -62,8 +66,31 @@ Map<String, Object?> pullCommitShape(
   ],
   'commit': {
     'message': message,
-    'author': {'name': author, 'date': gitHubTime(at)},
+    'author': {
+      'name': author,
+      'email':
+          email ?? '${author.toLowerCase().replaceAll(' ', '.')}@example.com',
+      'date': gitHubTime(at),
+    },
   },
+};
+
+/// GitHub's compare of [base] with [head] (S374): [commits], those [head]
+/// holds that [base] doesn't, oldest first, each a [pullCommitShape], and
+/// how far each is past the other.
+Map<String, Object?> compareShape({
+  required String base,
+  required String head,
+  required List<Map<String, Object?>> commits,
+  required int behind,
+}) => {
+  'status': behind == 0 ? 'ahead' : 'diverged',
+  'ahead_by': commits.length,
+  'behind_by': behind,
+  'total_commits': commits.length,
+  'base_commit': {'sha': base},
+  'commits': commits,
+  'files': const <Object?>[],
 };
 
 /// A timeline's commit pushed: [sha], by [author] as git names them,
@@ -134,17 +161,21 @@ Map<String, Object?> reviewedEvent({
   'author_association': 'MEMBER',
 };
 
-/// A timeline's force push of a PR's branch to [sha] by [who] at [at].
+/// A timeline's force push of a PR's branch to [sha] by [who] at [at],
+/// its event's node id [nodeId], GraphQL's id of it (S374).
 Map<String, Object?> forcePushedEvent({
   required String sha,
   required String who,
   required DateTime at,
+  String? nodeId,
 }) => {
   'id': at.millisecondsSinceEpoch,
+  'node_id': nodeId ?? 'HRFPE_${at.millisecondsSinceEpoch}',
   'event': 'head_ref_force_pushed',
   'actor': gitHubUser(who),
   'commit_id': sha,
   'created_at': gitHubTime(at),
+  'performed_via_github_app': null,
 };
 
 /// A review comment [id] of review [review] by [who] at [at], [body] on

@@ -1,0 +1,72 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/team_units.dart';
+
+/// A team's units as a review that has no team of its own reads them
+/// (S374): the units a land made of each commit, by its sha, as [landed]
+/// holds them, and nothing else. It stands in for Units where a review's
+/// commits come from GitHub alone, as a force push's replaced ones do.
+final class LandedUnits implements TeamUnits {
+  LandedUnits(this.landed);
+
+  /// The units that landed each commit, by its sha.
+  final Map<String, List<TeamUnit>> landed;
+
+  @override
+  Future<Map<String, List<({TeamUnit unit, String patch})>>> landedIn(
+    Set<String> commits,
+  ) async => {
+    for (final sha in commits)
+      if (landed[sha] case final units?)
+        sha: [for (final unit in units) (unit: unit, patch: '')],
+  };
+
+  @override
+  List<TeamUnit> unitsOf(int chatId) => const [];
+
+  @override
+  Stream<TeamUnit> get changes => const Stream.empty();
+
+  @override
+  String patchOf(TeamUnit unit, int round) =>
+      throw UnsupportedError('no patches here');
+
+  @override
+  List<TeamUnit> overOf(TeamUnit unit) => const [];
+
+  @override
+  Future<List<UnitStep>> findingsOf(TeamUnit unit) async => const [];
+
+  @override
+  Future<({String base, List<({TeamUnit unit, int round})> over})?> checkedOf(
+    TeamUnit unit,
+    int round,
+  ) async => null;
+
+  @override
+  Future<String?> folderOf(int chatId) async => null;
+}
+
+/// Unit [name], [title], built by [member], landed in round [round] by the
+/// team of coordinator [coordinatorChatId], as its row holds it.
+TeamUnit landedUnit(
+  String name, {
+  required String title,
+  required String member,
+  required int round,
+  int coordinatorChatId = 1,
+}) {
+  final at = DateTime.utc(2026, 11, 29, 9);
+  return TeamUnit(
+    coordinatorChatId: coordinatorChatId,
+    name: name,
+    title: title,
+    member: member,
+    lane: 'standard',
+    status: UnitStatus.landed,
+    place: 0,
+    round: round,
+    addedAt: at,
+    landedAt: at,
+    steppedAt: at,
+  );
+}

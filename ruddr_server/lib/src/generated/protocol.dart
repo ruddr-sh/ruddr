@@ -1472,6 +1472,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ihqrywpl.ReviewRow>>,
           _is.getType<List<_i2g2h1sv.ReviewNoteLines>>,
           _is.getType<List<_i2g2h1sv.ReviewNoteLines>?>,
+          _is.getType<List<_i4a9wbs7.ReviewBlameCommit>?>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>?>,
           _is.getType<List<_if1pg745.ReviewUnitView>>,
@@ -9767,6 +9768,14 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i2g2h1sv.ReviewNoteLines>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == _is.getType<List<_i4a9wbs7.ReviewBlameCommit>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i4a9wbs7.ReviewBlameCommit>(e))
                     .toList()
               : null)
           as T;

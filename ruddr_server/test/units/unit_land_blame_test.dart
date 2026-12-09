@@ -439,6 +439,371 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, whose commit "Notes" wrote notes.txt\'s line "first", '
+      'and S80, "Ease off the brakes", built by server-implementer, adding the line "S80" to notes.txt from its round 1, landed alone, its files then checked out,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late String repository;
+        late String s80;
+
+        /// [blame]'s line 2 as the tests read it: its commit's sha, then
+        /// each unit that landed it, its name, its title, its member, its
+        /// round and whether you landed it.
+        List<Object?> secondLineOf(ReviewBlame blame) {
+          final commit = blame.commits[blame.lines[1]];
+          return [
+            commit.sha,
+            for (final each in commit.landed ?? const <ReviewLanded>[])
+              [each.unit, each.title, each.member, each.round, each.byYou],
+          ];
+        }
+
+        /// notes.txt's blame as Files gives it in the coordinator's
+        /// folder, as it stands.
+        Future<ReviewBlame?> notesBlame() async {
+          final FilesService files = await world.files();
+          final projectId = world.chats.agents
+              .chat(coordinator.chatId)!
+              .projectId!;
+          final file = await files.file(projectId, repository, 'notes.txt');
+          return files.blame(projectId, repository, 'notes.txt', file.hash!);
+        }
+
+        /// notes.txt's blame as the coordinator's review of stop gives it
+        /// to a device.
+        Future<ReviewBlame?> reviewedNotesBlame() async {
+          final pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          return world.decisions.reviews.blame(pageId, 'notes.txt');
+        }
+
+        setUpAll(() async {
+          world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          coordinator = await world.coordinator();
+          final implementer = await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+          final reviewer = await world.member(
+            coordinator,
+            'reviewer',
+            name: 'server-reviewer',
+          );
+          repository = world.repositoryOf(coordinator);
+          await world.git(repository, ['checkout', '-q', '-b', 'stop']);
+          await File(
+            world.teamYaml,
+          ).writeAsString('$quietTeam\nprojects:\n  app:\n    branch: stop\n');
+          await world.passedWith(
+            coordinator,
+            implementer,
+            reviewer,
+            'S80',
+            await world.patchAdding(coordinator, 'S80'),
+            title: 'Ease off the brakes',
+          );
+          await world.units.land(coordinator.token, [
+            'S80',
+          ], message: 'fix: Ease off the brakes');
+          await world.units.lands;
+          await world.git(repository, ['checkout', '--', '.']);
+          s80 = (await world.landsOf(
+            coordinator,
+          )).single.entries!.single.commit!;
+        });
+
+        group(
+          'and your git email in the coordinator\'s folder the one S80\'s commit names as its author,',
+          () {
+            setUpAll(() async {
+              final author = await world.git(repository, [
+                'log',
+                '-1',
+                '--format=%ae',
+                s80,
+              ]);
+              await world.git(repository, ['config', 'user.email', author]);
+            });
+
+            test(
+              'when Files is asked for notes.txt\'s blame in the coordinator\'s folder, as it stands, '
+              'then its line 2 names S80\'s commit, landed by S80, "Ease off the brakes", server-implementer\'s, in round 1, by you (S374).',
+              () async {
+                final blame = await notesBlame();
+
+                expect(secondLineOf(blame!), [
+                  s80,
+                  ['S80', 'Ease off the brakes', 'server-implementer', 1, true],
+                ]);
+              },
+            );
+
+            test(
+              'when a device follows the coordinator\'s review of stop, '
+              'then its commit is S80\'s, landed by S80, "Ease off the brakes", server-implementer\'s, in round 1, by you (S374).',
+              () async {
+                final pageId = (await world.decisions.reviews.openForChat(
+                  coordinator.chatId,
+                )).id!;
+
+                final view =
+                    (await world.decisions.reviews.get(pageId).first).view!;
+
+                expect(
+                  [
+                    for (final commit in view.commits)
+                      [
+                        commit.sha,
+                        for (final each
+                            in commit.landed ?? const <ReviewLanded>[])
+                          [
+                            each.unit,
+                            each.title,
+                            each.member,
+                            each.round,
+                            each.byYou,
+                          ],
+                      ],
+                  ],
+                  [
+                    [
+                      s80,
+                      [
+                        'S80',
+                        'Ease off the brakes',
+                        'server-implementer',
+                        1,
+                        true,
+                      ],
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'when a device asks the coordinator\'s review of stop for notes.txt\'s blame, '
+              'then its line 2 names S80\'s commit, landed by S80, "Ease off the brakes", server-implementer\'s, in round 1, by you (S374).',
+              () async {
+                final blame = await reviewedNotesBlame();
+
+                expect(secondLineOf(blame!), [
+                  s80,
+                  ['S80', 'Ease off the brakes', 'server-implementer', 1, true],
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
+          'and your git email in the coordinator\'s folder another@example.com, not the one S80\'s commit names,',
+          () {
+            setUpAll(() async {
+              await world.git(repository, [
+                'config',
+                'user.email',
+                'another@example.com',
+              ]);
+            });
+
+            test(
+              'when Files is asked for notes.txt\'s blame in the coordinator\'s folder, as it stands, '
+              'then its line 2 names S80\'s commit, landed by S80, "Ease off the brakes", server-implementer\'s, in round 1, not by you (S374).',
+              () async {
+                final blame = await notesBlame();
+
+                expect(secondLineOf(blame!), [
+                  s80,
+                  [
+                    'S80',
+                    'Ease off the brakes',
+                    'server-implementer',
+                    1,
+                    false,
+                  ],
+                ]);
+              },
+            );
+          },
+        );
+
+        group(
+          'and your git email in the coordinator\'s folder the one S80\'s commit names as its author, which the folder\'s .mailmap shows as canonical@example.com,',
+          () {
+            setUpAll(() async {
+              final author = await world.git(repository, [
+                'log',
+                '-1',
+                '--format=%ae',
+                s80,
+              ]);
+              await world.git(repository, ['config', 'user.email', author]);
+              await File(
+                '$repository/.mailmap',
+              ).writeAsString('Owner <canonical@example.com> <$author>\n');
+            });
+
+            tearDownAll(() => File('$repository/.mailmap').delete());
+
+            test(
+              'when Files is asked for notes.txt\'s blame in the coordinator\'s folder, as it stands, '
+              'then its line 2 names S80\'s commit, landed by S80, "Ease off the brakes", server-implementer\'s, in round 1, by you (S374).',
+              () async {
+                final blame = await notesBlame();
+
+                expect(secondLineOf(blame!), [
+                  s80,
+                  ['S80', 'Ease off the brakes', 'server-implementer', 1, true],
+                ]);
+              },
+            );
+
+            test(
+              'when a device asks the coordinator\'s review of stop for notes.txt\'s blame, '
+              'then its line 2 names S80\'s commit, landed by S80, "Ease off the brakes", server-implementer\'s, in round 1, by you (S374).',
+              () async {
+                final blame = await reviewedNotesBlame();
+
+                expect(secondLineOf(blame!), [
+                  s80,
+                  ['S80', 'Ease off the brakes', 'server-implementer', 1, true],
+                ]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, its repository\'s own git email test@example.com, '
+      'and S80, "Ease off the brakes", built by server-implementer, adding the line "S80" to notes.txt from its round 1, landed alone, its files then checked out, and main then checked out there, so stop is checked out nowhere,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late String s80;
+
+        setUpAll(() async {
+          world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          coordinator = await world.coordinator();
+          final implementer = await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+          final reviewer = await world.member(
+            coordinator,
+            'reviewer',
+            name: 'server-reviewer',
+          );
+          final repository = world.repositoryOf(coordinator);
+          await world.git(repository, ['checkout', '-q', '-b', 'stop']);
+          await world.git(repository, [
+            'config',
+            '--local',
+            'user.email',
+            'test@example.com',
+          ]);
+          await File(
+            world.teamYaml,
+          ).writeAsString('$quietTeam\nprojects:\n  app:\n    branch: stop\n');
+          await world.passedWith(
+            coordinator,
+            implementer,
+            reviewer,
+            'S80',
+            await world.patchAdding(coordinator, 'S80'),
+            title: 'Ease off the brakes',
+          );
+          await world.units.land(coordinator.token, [
+            'S80',
+          ], message: 'fix: Ease off the brakes');
+          await world.units.lands;
+          await world.git(repository, ['checkout', '--', '.']);
+          await world.git(repository, ['checkout', '-q', 'main']);
+          s80 = (await world.landsOf(
+            coordinator,
+          )).single.entries!.single.commit!;
+        });
+
+        group(
+          'when you open a review of the local branch stop against main, read in the server\'s clone,',
+          () {
+            late ReviewBlame blame;
+            late ReviewView view;
+
+            setUpAll(() async {
+              await world.decisions.reviews.openFor(
+                coordinator.token,
+                null,
+                cwd: world.repositoryOf(coordinator),
+                branch: 'stop',
+                base: 'main',
+              );
+              final page = await Page.db.findFirstRow(
+                sessionBuilder.build(),
+                where: (t) =>
+                    t.chatId.equals(coordinator.chatId) &
+                    t.topic.equals('review-stop'),
+              );
+              blame = (await world.decisions.reviews.blame(
+                page!.id!,
+                'notes.txt',
+              ))!;
+              view = (await world.decisions.reviews.get(page.id!).first).view!;
+            });
+
+            test(
+              'then notes.txt\'s line 2 names S80\'s commit, landed by S80, "Ease off the brakes", by you, as the repository\'s email names you (S374).',
+              () {
+                final commit = blame.commits[blame.lines[1]];
+
+                expect(
+                  [
+                    commit.sha,
+                    for (final each in commit.landed ?? const <ReviewLanded>[])
+                      [each.unit, each.title, each.byYou],
+                  ],
+                  [
+                    s80,
+                    ['S80', 'Ease off the brakes', true],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then its commit is S80\'s, landed by S80, "Ease off the brakes", by you (S374).',
+              () {
+                expect(
+                  [
+                    for (final commit in view.commits)
+                      [
+                        commit.sha,
+                        for (final each
+                            in commit.landed ?? const <ReviewLanded>[])
+                          [each.unit, each.title, each.byYou],
+                      ],
+                  ],
+                  [
+                    [
+                      s80,
+                      ['S80', 'Ease off the brakes', true],
+                    ],
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 

@@ -63,7 +63,7 @@ final class GitHubRead {
 /// The pages of a list, read through their Links (S60), every page
 /// conditionally.
 final class GitHubPages {
-  GitHubPages._(this.changed, this._pages);
+  GitHubPages._(this.changed, this._pages, this._listOf);
 
   /// Whether the list differs from the one the last read of it answered
   /// whole. A read that failed partway answered nothing, so the next one
@@ -72,9 +72,19 @@ final class GitHubPages {
 
   final List<_Kept> _pages;
 
+  /// The field of each page's object that holds its items, as a compare's
+  /// `commits`; null for pages that are lists.
+  final String? _listOf;
+
   /// Every page's items, in order.
   late final List<Object?> items = [
-    for (final page in _pages) ...jsonDecode(page.body) as List<Object?>,
+    for (final page in _pages)
+      ...switch ((jsonDecode(page.body), _listOf)) {
+        (final List<Object?> items, null) => items,
+        (final Map<String, Object?> object, final field?) =>
+          object[field] as List<Object?>? ?? const [],
+        _ => const [],
+      },
   ];
 
   /// The first page's X-Poll-Interval, if its answers carry one.
@@ -190,8 +200,10 @@ final class GitHubClient {
 
   /// Reads every page of the list at [url], following each page's Link to the
   /// next: its answer's, or the last one's for a 304 that carries none, as
-  /// the notifications' don't.
-  Future<GitHubPages> readPages(String url) async {
+  /// the notifications' don't. Each page is the list, or, with [listOf], an
+  /// object whose field [listOf] holds its part of it, as a compare's
+  /// `commits` (S374).
+  Future<GitHubPages> readPages(String url, {String? listOf}) async {
     final resolved = _resolve(url);
     final pages = <_Kept>[];
     final seen = <Uri>{};
@@ -204,7 +216,7 @@ final class GitHubClient {
     final changed = _answered('list $resolved', [
       for (final page in pages) page.body,
     ]);
-    return GitHubPages._(changed, pages);
+    return GitHubPages._(changed, pages, listOf);
   }
 
   /// Notes that [read] answers [bodies], its pages'; whether they differ
@@ -249,16 +261,23 @@ final class GitHubClient {
   /// does, and the rate limit holds it as it holds a read.
   ///
   /// Throws [GitHubException] as a read does, [GitHubFailure.refused] for
-  /// any answer but a 2xx, and for one whose `errors` GitHub filled.
+  /// any answer but a 2xx, and for one whose `errors` GitHub filled; but,
+  /// with [nullsMissing], not for one whose errors each name a place in
+  /// its `data` that GitHub couldn't find (`NOT_FOUND`), which it answers
+  /// null there, as `nodes(ids:)` answers an id it can't resolve (S374's
+  /// probe).
   Future<Map<String, Object?>> graphql(
     String query, {
     Map<String, Object?> variables = const {},
+    bool nullsMissing = false,
   }) async {
     final answer = await _postJson('/graphql', {
       'query': query,
       'variables': variables,
     });
-    if (answer case {'errors': final List errors} when errors.isNotEmpty) {
+    if (answer case {
+      'errors': final List errors,
+    } when errors.isNotEmpty && !(nullsMissing && errors.every(_missing))) {
       final said = [
         for (final error in errors)
           if (error case {'message': final String message}) message,
@@ -274,6 +293,14 @@ final class GitHubClient {
       'GitHub\'s GraphQL answered no data',
     );
   }
+
+  /// Whether [error], one of a GraphQL answer's `errors`, is GitHub's
+  /// `NOT_FOUND` of a place in its `data`.
+  static bool _missing(Object? error) =>
+      error is Map &&
+      error['type'] == 'NOT_FOUND' &&
+      error['path'] is List &&
+      (error['path'] as List).isNotEmpty;
 
   /// POSTs [body], as JSON, to [path], as [post] says.
   Future<Object?> _postJson(String path, Map<String, Object?> body) async {

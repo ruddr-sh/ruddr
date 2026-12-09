@@ -14,19 +14,24 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// A unit of Ruddr's team that landed a commit (S199; review.md, Round
 /// 4, Blame on the cursor's line): its name, its member, who built it,
-/// by its name in the team, and the round it landed in.
+/// by its name in the team, the round it landed in, its title, and
+/// whether you landed it (S374).
 abstract class ReviewLanded
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ReviewLanded._({
     required this.unit,
     required this.member,
     required this.round,
-  });
+    this.title,
+    bool? byYou,
+  }) : byYou = byYou ?? false;
 
   factory ReviewLanded({
     required String unit,
     required String member,
     required int round,
+    String? title,
+    bool? byYou,
   }) = _ReviewLandedImpl;
 
   factory ReviewLanded.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -34,6 +39,10 @@ abstract class ReviewLanded
       unit: jsonSerialization['unit'] as String,
       member: jsonSerialization['member'] as String,
       round: jsonSerialization['round'] as int,
+      title: jsonSerialization['title'] as String?,
+      byYou: jsonSerialization['byYou'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['byYou']),
     );
   }
 
@@ -43,6 +52,16 @@ abstract class ReviewLanded
 
   int round;
 
+  /// The rest of its brief's first line (TeamUnit.title); null from a
+  /// server before S374.
+  String? title;
+
+  /// Whether its land's commit names you as its author: its author's
+  /// email is the `user.email` git gives the folder it's read in (S374).
+  /// A collaborator's names them, and a squash merge on GitHub keeps you
+  /// as its author.
+  bool byYou;
+
   /// Returns a shallow copy of this [ReviewLanded]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -50,6 +69,8 @@ abstract class ReviewLanded
     String? unit,
     String? member,
     int? round,
+    String? title,
+    bool? byYou,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -58,6 +79,8 @@ abstract class ReviewLanded
       'unit': unit,
       'member': member,
       'round': round,
+      if (title != null) 'title': title,
+      'byYou': byYou,
     };
   }
 
@@ -68,6 +91,8 @@ abstract class ReviewLanded
       'unit': unit,
       'member': member,
       'round': round,
+      if (title != null) 'title': title,
+      'byYou': byYou,
     };
   }
 
@@ -77,15 +102,21 @@ abstract class ReviewLanded
   }
 }
 
+class _Undefined {}
+
 class _ReviewLandedImpl extends ReviewLanded {
   _ReviewLandedImpl({
     required String unit,
     required String member,
     required int round,
+    String? title,
+    bool? byYou,
   }) : super._(
          unit: unit,
          member: member,
          round: round,
+         title: title,
+         byYou: byYou,
        );
 
   /// Returns a shallow copy of this [ReviewLanded]
@@ -96,11 +127,15 @@ class _ReviewLandedImpl extends ReviewLanded {
     String? unit,
     String? member,
     int? round,
+    Object? title = _Undefined,
+    bool? byYou,
   }) {
     return ReviewLanded(
       unit: unit ?? this.unit,
       member: member ?? this.member,
       round: round ?? this.round,
+      title: title is String? ? title : this.title,
+      byYou: byYou ?? this.byYou,
     );
   }
 }

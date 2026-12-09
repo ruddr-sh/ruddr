@@ -29,6 +29,7 @@ import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/units/team_units.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -95,7 +96,8 @@ final class DecisionWorld {
   /// [credentials], and a new one starts on the one [startsOn] names, as
   /// [ChatWorld.start]'s do. The decisions read their files within
   /// [files], the server's bound on what its chats' models read at once
-  /// (S352), when given.
+  /// (S352), when given, and name the units a team's land made of a
+  /// commit as [teamUnits] tell them (S374), none without.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -133,6 +135,7 @@ final class DecisionWorld {
     String? credentials,
     Future<int?> Function()? startsOn,
     String? home,
+    TeamUnits? teamUnits,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -193,7 +196,8 @@ final class DecisionWorld {
           .._pictures = pictures
           .._files = files
           .._serve = serve
-          .._wslDistro = wslDistro;
+          .._wslDistro = wslDistro
+          .._teamUnits = teamUnits;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -240,6 +244,10 @@ final class DecisionWorld {
 
   /// The WSL distro its server runs in, as the reviews name it (S184).
   String? _wslDistro;
+
+  /// What names the units a land of a team made of a commit, when given
+  /// (S374); none without.
+  TeamUnits? _teamUnits;
   final String _git;
   final Map<String, String> _gitEnvironment;
   final FolderWatch? _watch;
@@ -267,6 +275,7 @@ final class DecisionWorld {
       asks: chats.asks,
       images: images,
       pictures: _pictures?.call(),
+      teamUnits: _teamUnits,
       git: _git,
       environment: {...scratchGit, ..._gitEnvironment},
       mainEvery: _mainEvery,

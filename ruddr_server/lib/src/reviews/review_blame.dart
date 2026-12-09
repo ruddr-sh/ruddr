@@ -16,9 +16,11 @@ import 'review_git.dart';
 /// since leaves it, which git reads in their patches
 /// ([ReviewGit.pathsOfPatch]); else those whose patches changed it, else
 /// all of them. Such a land is in its commits once for each of its units
-/// its lines name. [local] is the file's path from that top, [head] the
-/// commit its lines were blamed at. No lines for no blame, as git couldn't
-/// give one.
+/// its lines name, each with its title and whether you landed it
+/// ([reviewLandedOf]; S374), by your Git identity in [yours], else in
+/// [folder]. [local] is the file's path from that top, [head] the commit
+/// its lines were blamed at. No lines for no blame, as git couldn't give
+/// one.
 Future<ReviewBlame> reviewBlameOf(
   GitBlame? blame, {
   required String path,
@@ -28,6 +30,7 @@ Future<ReviewBlame> reviewBlameOf(
   TeamUnits? units,
   required ReviewGit git,
   required String folder,
+  String? yours,
 }) async {
   if (blame == null || blame.lines.isEmpty) {
     return ReviewBlame(
@@ -45,6 +48,17 @@ Future<ReviewBlame> reviewBlameOf(
           if (committed(sha)) sha,
       }) ??
       const {};
+  // Your email, read in [yours], else [folder], and the one each land's
+  // commit names its author by, as the commit holds it, which tell a land
+  // you made (S374): a blame's own follow the folder's .mailmap, as
+  // neither does.
+  final you = landed.isEmpty ? null : await git.userEmail(yours ?? folder);
+  final authors = you == null
+      ? const <String, String>{}
+      : await git.authorEmailsOf(folder, [
+          for (final MapEntry(key: sha, value: units) in landed.entries)
+            if (units.isNotEmpty) sha,
+        ]);
   // Of each land of several and each path its lines were at there, each
   // line's unit, by its number in the land's commit, and the units a line
   // of none names.
@@ -88,10 +102,10 @@ Future<ReviewBlame> reviewBlameOf(
     }
     return [
       for (final at in named)
-        ReviewLanded(
-          unit: all[at].unit.name,
-          member: all[at].unit.member,
-          round: all[at].unit.round,
+        reviewLandedOf(
+          all[at].unit,
+          email: authors[sha],
+          you: you,
         ),
     ];
   }
@@ -133,3 +147,24 @@ Future<ReviewBlame> reviewBlameOf(
 /// patch wrote each of its lines, by its number in the land's commit, its
 /// place among the land's units; and those a line none wrote names.
 typedef _Land = ({Map<int, int> byLine, List<int> rest});
+
+/// [unit] as a commit it landed names it (S199; review.md, Round 4, Blame
+/// on the cursor's line): its name, its member, its round and its title
+/// (S374), and whether you landed it: whether its land's commit, its
+/// author's [email] as the commit holds it, a `.mailmap` aside, names you,
+/// [you], the `user.email` of the folder it's read in
+/// ([ReviewGit.userEmail]), whatever their letters' case.
+ReviewLanded reviewLandedOf(
+  TeamUnit unit, {
+  required String? email,
+  required String? you,
+}) => ReviewLanded(
+  unit: unit.name,
+  member: unit.member,
+  round: unit.round,
+  title: unit.title,
+  byYou:
+      email != null &&
+      you != null &&
+      email.trim().toLowerCase() == you.trim().toLowerCase(),
+);

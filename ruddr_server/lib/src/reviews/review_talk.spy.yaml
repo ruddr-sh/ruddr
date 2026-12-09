@@ -30,3 +30,10 @@ fields:
   ### A push's commits, oldest first, by sha; a force push's, the head it
   ### pushed. Null for anything else.
   commits: List<String>?
+  ### A force push's commits it replaced (S374; review.md, Commits): those
+  ### its branch held before it that its new head doesn't, oldest first,
+  ### each with its subject, its author and the units that landed it, as
+  ### GitHub's compare of its new head with its old one reads them. Null
+  ### for anything else, and for a force push whose old head GitHub no
+  ### longer holds, or that GitHub couldn't be read for yet.
+  replaced: List<ReviewBlameCommit>?
