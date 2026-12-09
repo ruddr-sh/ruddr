@@ -127,22 +127,40 @@ final class Subscriptions {
     _rows
       ..clear()
       ..addAll({for (final row in rows) row.id!: row});
-    _removedNames
+    _removed
       ..clear()
-      ..addAll({for (final row in removed) row.id!: row.name});
+      ..addAll({
+        for (final row in removed)
+          row.id!: (kind: row.agentKind, name: row.name),
+      });
     _main = main;
     _read = true;
   }
 
-  /// Each removed subscription's name, by its id: a process launched on one
-  /// still runs on it until it changes (S371), and its login's check names
-  /// it.
-  final _removedNames = <int, String>{};
+  /// Each removed subscription's agent and name, by its id: a process
+  /// launched on one still runs on it until it changes (S371), its login's
+  /// check names it, and one of its agent's added again under its name
+  /// takes up its chats ([standingFor]; S391).
+  final _removed = <int, ({AgentKind kind, String name})>{};
 
   /// The name of subscription [id], one removed included (S371): null for
   /// Main's null, and an id never kept.
   String? nameOf(int? id) =>
-      id == null ? null : _rows[id]?.name ?? _removedNames[id];
+      id == null ? null : _rows[id]?.name ?? _removed[id]?.name;
+
+  /// [kind]'s subscription that stands for [id] now (S391): [id]'s own
+  /// while it's kept; for one removed, the one of [kind]'s added again
+  /// under its name, case aside as [taken] reads it, which takes up its
+  /// chats, a re-added Second being the same subscription to you. Null for
+  /// Main's null, one removed that none took up, whose chats launch on
+  /// Main, another agent's, and an id never kept.
+  AgentSubscription? standingFor(AgentKind kind, int? id) {
+    if (ofAgent(kind, id) case final row?) return row;
+    final removed = id == null ? null : _removed[id];
+    return removed == null || removed.kind != kind
+        ? null
+        : _keptNamed(kind, removed.name);
+  }
 
   /// Subscription [id]'s windows as kept (S315), Main's for null, and when
   /// they were read; null for none kept, or a subscription not kept.
@@ -300,7 +318,8 @@ final class Subscriptions {
   /// login file with its login (S319), the whole folder Ruddr signed it in
   /// in ([logins]; S351), and its row stays, marked removed, so its id is
   /// never another's. The chats on it launch on Main from their next
-  /// launch, and those running keep their process.
+  /// launch, and those running keep their process, until one is added
+  /// again under its name, which takes them up ([standingFor]; S391).
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept.
   Future<void> remove(int id) => _serial.run(() async {
@@ -330,7 +349,7 @@ final class Subscriptions {
       ),
     );
     _rows.remove(id);
-    _removedNames[id] = row.name;
+    _removed[id] = (kind: row.agentKind, name: row.name);
     _log('subscription ${row.name} removed');
     _changed();
   });
@@ -381,12 +400,18 @@ final class Subscriptions {
       });
 
   /// Whether [name] is Main's or another of [kind]'s kept, case aside.
-  bool taken(AgentKind kind, String name) {
+  bool taken(AgentKind kind, String name) =>
+      name.toLowerCase() == main.toLowerCase() ||
+      _keptNamed(kind, name) != null;
+
+  /// [kind]'s subscription kept under [name], case aside; null for none.
+  AgentSubscription? _keptNamed(AgentKind kind, String name) {
     final lower = name.toLowerCase();
-    return lower == main.toLowerCase() ||
-        _rows.values.any(
+    return _rows.values
+        .where(
           (row) => row.agentKind == kind && row.name.toLowerCase() == lower,
-        );
+        )
+        .firstOrNull;
   }
 
   void _changed() {

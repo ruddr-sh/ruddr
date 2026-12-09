@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -77,10 +78,12 @@ void main() {
     }
 
     /// Claude's logins' statuses as the server reads them through Claude's
-    /// part: Main's, its program printing [main]; and [token]'s, given in
-    /// its file as a launch gives it, its program printing [second]; each
-    /// ending with 1 for a login that's out, as Claude's does; closed after
-    /// the group or test (mechanics only).
+    /// part: Main's, its program printing [main]; and each token's of
+    /// [tokens], given in its file as a launch gives it, its program
+    /// printing the file [tokens] names for it, and failing for another
+    /// token; each ending with 1 for a login that's out, as Claude's does.
+    /// Each token's read, once it answered, adds that token to [answered],
+    /// when given. Closed after the group or test (mechanics only).
     Future<LoginStatus?> Function(
       AgentKind vendor, {
       String? file,
@@ -88,9 +91,9 @@ void main() {
     })
     statusesIn({
       required String main,
-      required String token,
-      required String second,
+      required Map<String, String> tokens,
       required String folder,
+      List<String>? answered,
     }) {
       final accounts = ProviderAccounts(
         logins: {
@@ -105,17 +108,28 @@ void main() {
           AgentKind.claude: (file) => [
             '/bin/sh',
             '-c',
-            r'[ "$(cat "$0")" = "$1" ] || exit 2; '
-                r'cat "$2"; grep -q "\"loggedIn\": true" "$2"',
+            r'given="$(cat "$0")"; '
+                r'while [ $# -gt 1 ]; do '
+                r'if [ "$given" = "$1" ]; then '
+                r'cat "$2"; grep -q "\"loggedIn\": true" "$2"; exit; fi; '
+                r'shift 2; done; exit 2',
             file,
-            token,
-            second,
+            for (final MapEntry(key: token, value: printed)
+                in tokens.entries) ...[token, printed],
           ],
         },
         credentials: CredentialFiles('$folder/token-files'),
       );
       addTearDown(accounts.close);
-      return accounts.loginStatus;
+      return (vendor, {file, token}) async {
+        final status = await accounts.loginStatus(
+          vendor,
+          file: file,
+          token: token,
+        );
+        if (token != null) answered?.add(token);
+        return status;
+      };
     }
 
     group(
@@ -617,8 +631,7 @@ void main() {
             startsOn: () async => second,
             loginStatus: statusesIn(
               main: '$folder/main.json',
-              token: token,
-              second: '$folder/second.json',
+              tokens: {token: '$folder/second.json'},
               folder: folder,
             ),
           );
@@ -736,6 +749,12 @@ void main() {
                 () => world.typedInto(back).contains(resumeNote),
                 what: 'the resume note on its new process',
               );
+              await until(
+                () =>
+                    world.decisions!.decisionIn(projectId, 'login/c1')?.state ==
+                    DecisionState.settled,
+                what: 'its check settled',
+              );
             });
 
             test(
@@ -799,8 +818,7 @@ void main() {
             startsOn: () async => startsOn,
             loginStatus: statusesIn(
               main: '$folder/main.json',
-              token: token,
-              second: '$folder/second.json',
+              tokens: {token: '$folder/second.json'},
               folder: folder,
             ),
           );
@@ -916,6 +934,463 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given Second kept with a token Claude\'s auth status reads out, a Claude agent of a project at work on it on Dec 7 at 12:00 whose turn stopped on its refused login, its check waiting for you, and Second then removed in Providers while its process still runs,',
+      () {
+        const refused = 'sk-ant-oat01-s391-refused-made-up';
+        const renewed = 'sk-ant-oat01-s391-renewed-made-up';
+        final at = DateTime.utc(2026, 12, 7, 12);
+        late String folder;
+        late ResumeWorld world;
+        late Subscriptions subscriptions;
+        late int second;
+        late ({String agentId, int chatId, String path}) agent;
+        late int checkId;
+        late List<String> answered;
+
+        setUp(() async {
+          folder = (await scratchFolder()).path;
+          answered = [];
+          await printsStatus('$folder/main.json', loggedIn: true);
+          await printsStatus('$folder/refused.json', loggedIn: false);
+          subscriptions = await keptSubscriptions(builder);
+          second = (await subscriptions.add('Second', refused)).id!;
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(at),
+            checks: true,
+            subscriptions: subscriptions,
+            credentials: '$folder/credentials',
+            startsOn: () async => second,
+            loginStatus: statusesIn(
+              main: '$folder/main.json',
+              tokens: {
+                refused: '$folder/refused.json',
+                renewed: '$folder/renewed.json',
+              },
+              folder: folder,
+              answered: answered,
+            ),
+          );
+          agent = await world.idleAgent('s391-second');
+          await world.status(agent.agentId, 'working');
+          await world.writes(agent.path, [
+            claudeApiError(
+              'second-auth',
+              'Please run /login · API Error: 401',
+              at,
+              error: 'authentication_failed',
+            ),
+          ]);
+          await world.status(agent.agentId, 'blocked');
+          await until(
+            () => world.interruptionOf(agent.chatId)?.checkId != null,
+            what: 'its stop holding a check',
+          );
+          checkId = world.interruptionOf(agent.chatId)!.checkId!;
+          await subscriptions.remove(second);
+        });
+
+        group(
+          'when you add Second again at 12:05 with another token, which Claude\'s auth status reads in,',
+          () {
+            late int again;
+
+            setUp(() async {
+              await printsStatus('$folder/renewed.json', loggedIn: true);
+              world.clock.moveTo(at.add(const Duration(minutes: 5)));
+              again = (await subscriptions.add('Second', renewed)).id!;
+              await until(
+                () => _runsFor(world, agent.chatId).length == 2,
+                what: 'its relaunch',
+              );
+              await until(
+                () =>
+                    world.decisions!.rowOf(checkId)?.state ==
+                    DecisionState.settled,
+                what: 'its check settled',
+              );
+            });
+
+            test(
+              'then its agent comes back on a new process on the new Second, resuming its session.',
+              () {
+                expect(
+                  [
+                    _subscriptionsOf(world, agent.chatId),
+                    _runsFor(world, agent.chatId).last,
+                  ],
+                  [
+                    ['$second', '$again'],
+                    containsAllInOrder(['--resume', 's391-second']),
+                  ],
+                );
+              },
+            );
+
+            test('then its check is settled.', () {
+              expect(
+                world.decisions!.rowOf(checkId)?.state,
+                DecisionState.settled,
+              );
+            });
+          },
+        );
+
+        test(
+          'when you add Second again at 12:05 with another token, which Claude\'s auth status reads in, while hc is still stopping its old process, '
+          'then its check still waits for you, its agent not launched again yet (S391).',
+          () async {
+            await printsStatus('$folder/renewed.json', loggedIn: true);
+            final killAsked = Completer<void>();
+            final killed = Completer<void>();
+            addTearDown(() {
+              if (!killed.isCompleted) killed.complete();
+            });
+            final answer = world.chats.core.onCall;
+            world.chats.core.onCall = (method, params) {
+              if (method != 'terminal.kill' ||
+                  params['terminal'] != agent.agentId) {
+                return answer(method, params);
+              }
+              if (!killAsked.isCompleted) killAsked.complete();
+              return killed.future.then((_) => answer(method, params));
+            };
+            world.clock.moveTo(at.add(const Duration(minutes: 5)));
+            await subscriptions.add('Second', renewed);
+            await killAsked.future;
+            // Its try went in, and what it does by then is done, once the
+            // server's close waits for it.
+            await world.resume.close();
+
+            expect(
+              [
+                world.decisions!.rowOf(checkId)?.state,
+                _subscriptionsOf(world, agent.chatId),
+              ],
+              [
+                DecisionState.waiting,
+                ['$second'],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when you add Second again at 12:05 with another token, which Claude\'s auth status reads out too, and an agent started after that read then stops on Claude at capacity, '
+          'then its check still waits for you, and its agent still waits on it on its process.',
+          () async {
+            await printsStatus('$folder/renewed.json', loggedIn: false);
+            final when = at.add(const Duration(minutes: 5));
+            world.clock.moveTo(when);
+            await subscriptions.add('Second', renewed);
+            await until(
+              () => answered.contains(renewed),
+              what: 'the new token\'s status read answered',
+            );
+            // The server takes what its read says, then this stop, in the
+            // order they came: once the stop is kept, the read was acted on.
+            final later = await world.idleAgent('s391-later');
+            await world.status(later.agentId, 'working');
+            await world.writes(later.path, [
+              claudeApiError(
+                'later-capacity',
+                'API Error: 529 Overloaded. The API is at capacity',
+                when,
+                error: 'server_error',
+              ),
+            ]);
+            await world.status(later.agentId, 'error');
+            await until(
+              () =>
+                  world.interruptionOf(later.chatId)?.cause ==
+                  InterruptionCause.capacity,
+              what: 'the later agent\'s stop kept',
+            );
+            await world.resume.close();
+
+            final check = world.decisions!.rowOf(checkId);
+            expect(
+              (
+                check?.question,
+                check?.state,
+                world.interruptionOf(agent.chatId)?.checkId,
+                _runsFor(world, agent.chatId).length,
+              ),
+              ('Log Claude in on Second', DecisionState.waiting, checkId, 1),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Second kept with a token Claude\'s auth status reads out, two Claude agents of a project at work on it on Dec 7 at 12:00, each stopped on its refused login, their check waiting for you, and Second then removed in Providers while their processes still run,',
+      () {
+        const refused = 'sk-ant-oat01-s391-two-refused-made-up';
+        const renewed = 'sk-ant-oat01-s391-two-renewed-made-up';
+        final at = DateTime.utc(2026, 12, 7, 12);
+        late ResumeWorld world;
+        late Subscriptions subscriptions;
+        late int second;
+        late List<({String agentId, int chatId, String path})> agents;
+        late int checkId;
+
+        setUpAll(() async {
+          final folder = (await scratchFolder()).path;
+          await printsStatus('$folder/main.json', loggedIn: true);
+          await printsStatus('$folder/refused.json', loggedIn: false);
+          await printsStatus('$folder/renewed.json', loggedIn: true);
+          subscriptions = await keptSubscriptions(builder);
+          second = (await subscriptions.add('Second', refused)).id!;
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(at),
+            checks: true,
+            subscriptions: subscriptions,
+            credentials: '$folder/credentials',
+            startsOn: () async => second,
+            loginStatus: statusesIn(
+              main: '$folder/main.json',
+              tokens: {
+                refused: '$folder/refused.json',
+                renewed: '$folder/renewed.json',
+              },
+              folder: folder,
+            ),
+          );
+          agents = [
+            await world.idleAgent('s391-two-first'),
+            await world.idleAgent('s391-two-last'),
+          ];
+          for (final (place, agent) in agents.indexed) {
+            await world.status(agent.agentId, 'working');
+            await world.writes(agent.path, [
+              claudeApiError(
+                'two-auth-$place',
+                'Please run /login · API Error: 401',
+                at,
+                error: 'authentication_failed',
+              ),
+            ]);
+            await world.status(agent.agentId, 'blocked');
+            await until(
+              () =>
+                  world.interruptionOf(agent.chatId)?.cause ==
+                  InterruptionCause.login,
+              what: 'its stop on its login',
+            );
+          }
+          checkId = world.interruptionOf(agents.first.chatId)!.checkId!;
+          await subscriptions.remove(second);
+        });
+
+        group(
+          'when you add Second again at 12:05 with another token, which Claude\'s auth status reads in, and one of them comes back on it,',
+          () {
+            late int again;
+
+            setUpAll(() async {
+              world.clock.moveTo(at.add(const Duration(minutes: 5)));
+              again = (await subscriptions.add('Second', renewed)).id!;
+              await until(
+                () => agents.any(
+                  (agent) => _runsFor(world, agent.chatId).length == 2,
+                ),
+                what: 'the first one\'s relaunch',
+              );
+            });
+
+            test(
+              'then their check still waits for you, the other still on its process on the old Second.',
+              () {
+                expect(
+                  [
+                    world.decisions!.rowOf(checkId)?.state,
+                    [
+                      for (final agent in agents)
+                        ..._subscriptionsOf(world, agent.chatId),
+                    ]..sort(),
+                  ],
+                  [
+                    DecisionState.waiting,
+                    ['$second', '$second', '$again']..sort(),
+                  ],
+                );
+              },
+            );
+
+            group(
+              'and at 12:06, its minute later, the other comes back on it too,',
+              () {
+                setUpAll(() async {
+                  world.clock.moveTo(at.add(const Duration(minutes: 6)));
+                  await until(
+                    () => agents.every(
+                      (agent) => _runsFor(world, agent.chatId).length == 2,
+                    ),
+                    what: 'the other one\'s relaunch',
+                  );
+                  await until(
+                    () =>
+                        world.decisions!.rowOf(checkId)?.state ==
+                        DecisionState.settled,
+                    what: 'their check settled',
+                  );
+                });
+
+                test('then their check is settled.', () {
+                  expect(
+                    world.decisions!.rowOf(checkId)?.state,
+                    DecisionState.settled,
+                  );
+                });
+              },
+            );
+          },
+        );
+      },
+    );
+
+    test(
+      'Given Second kept with a token Claude\'s auth status reads out, a Claude agent of a project at work on it on Dec 7 at 12:00 stopped on its refused login, its check waiting for you, another at work on it still in its turn, and Second then removed in Providers while their processes still run, '
+      'when you add Second again at 12:05 with another token, which Claude\'s auth status reads out too, and the other\'s turn then gets through on its old process, '
+      'then the stopped one\'s check still waits for you, its agent still waiting on it, as a turn on the old token says nothing of the new one\'s.',
+      () async {
+        const refused = 'sk-ant-oat01-s391-old-refused-made-up';
+        const renewed = 'sk-ant-oat01-s391-old-renewed-made-up';
+        final at = DateTime.utc(2026, 12, 7, 12);
+        final folder = (await scratchFolder()).path;
+        final answered = <String>[];
+        await printsStatus('$folder/main.json', loggedIn: true);
+        await printsStatus('$folder/refused.json', loggedIn: false);
+        await printsStatus('$folder/renewed.json', loggedIn: false);
+        final subscriptions = await keptSubscriptions(builder);
+        final second = (await subscriptions.add('Second', refused)).id!;
+        final world = await ResumeWorld.start(
+          builder,
+          clock: FakeClock(at),
+          checks: true,
+          subscriptions: subscriptions,
+          credentials: '$folder/credentials',
+          startsOn: () async => second,
+          loginStatus: statusesIn(
+            main: '$folder/main.json',
+            tokens: {
+              refused: '$folder/refused.json',
+              renewed: '$folder/renewed.json',
+            },
+            folder: folder,
+            answered: answered,
+          ),
+        );
+        final stopped = await world.idleAgent('s391-old-stopped');
+        final other = await world.idleAgent('s391-old-other');
+        await world.status(other.agentId, 'working');
+        await world.status(stopped.agentId, 'working');
+        await world.writes(stopped.path, [
+          claudeApiError(
+            'old-auth',
+            'Please run /login · API Error: 401',
+            at,
+            error: 'authentication_failed',
+          ),
+        ]);
+        await world.status(stopped.agentId, 'blocked');
+        await until(
+          () => world.interruptionOf(stopped.chatId)?.checkId != null,
+          what: 'its stop holding a check',
+        );
+        final checkId = world.interruptionOf(stopped.chatId)!.checkId!;
+        await subscriptions.remove(second);
+        final turnEnd = at.add(const Duration(minutes: 5));
+        world.clock.moveTo(turnEnd);
+        await subscriptions.add('Second', renewed);
+        await until(
+          () => answered.contains(renewed),
+          what: 'the new token\'s status read answered',
+        );
+        await world.writes(other.path, [
+          claudeReply('old-r1', 'Done.', turnEnd, tokens: 2),
+          claudeTurnEnd('old-end', turnEnd),
+        ]);
+        await world.status(other.agentId, 'idle');
+        await world.readThrough(other.chatId, other.path);
+        await world.resume.close();
+
+        expect(
+          (
+            world.decisions!.rowOf(checkId)?.state,
+            world.interruptionOf(stopped.chatId)?.checkId,
+            _runsFor(world, stopped.chatId).length,
+          ),
+          (DecisionState.waiting, checkId, 1),
+        );
+      },
+    );
+
+    test(
+      'Given Second kept with a token Claude\'s auth status reads out, a Claude agent of a project at rest on it on Dec 7 at 12:00, and the day\'s read on Dec 8 at 12:00 having opened "Log Claude in on Second", '
+      'when you remove Second, and add "second" with a token Claude\'s auth status reads in until Dec 9 at 12:00, '
+      'then "Log Claude in on Second" is settled, the same subscription\'s whatever its letters\' case.',
+      () async {
+        const refused = 'sk-ant-oat01-s391-case-refused-made-up';
+        const renewed = 'sk-ant-oat01-s391-case-renewed-made-up';
+        final at = DateTime.utc(2026, 12, 7, 12);
+        final folder = (await scratchFolder()).path;
+        await printsStatus('$folder/main.json', loggedIn: true);
+        await printsStatus('$folder/refused.json', loggedIn: false);
+        await printsStatus(
+          '$folder/renewed.json',
+          loggedIn: true,
+          expiresAt: DateTime.utc(2026, 12, 9, 12),
+        );
+        final subscriptions = await keptSubscriptions(builder);
+        final second = (await subscriptions.add('Second', refused)).id!;
+        final world = await ResumeWorld.start(
+          builder,
+          clock: FakeClock(at),
+          checks: true,
+          subscriptions: subscriptions,
+          credentials: '$folder/credentials',
+          startsOn: () async => second,
+          loginStatus: statusesIn(
+            main: '$folder/main.json',
+            tokens: {
+              refused: '$folder/refused.json',
+              renewed: '$folder/renewed.json',
+            },
+            folder: folder,
+          ),
+        );
+        final agent = await world.idleAgent('s391-case');
+        final projectId = world.chats.agents.chat(agent.chatId)!.projectId!;
+        world.clock.moveTo(at.add(const Duration(days: 1)));
+        await until(
+          () => world.decisions!.decisionIn(projectId, 'login/c1') != null,
+          what: 'the day\'s check for Second',
+        );
+        final checkId = world.decisions!.decisionIn(projectId, 'login/c1')!.id!;
+        await subscriptions.remove(second);
+        await subscriptions.add('second', renewed);
+        // Its read is done once its warning of Dec 9 opens.
+        await until(
+          () =>
+              world.decisions!.decisionIn(projectId, 'login/c2')?.question ==
+              'Log Claude in on second before Dec 9',
+          what: 'the new token\'s read done',
+        );
+
+        expect(
+          (
+            world.decisions!.rowOf(checkId)?.question,
+            world.decisions!.rowOf(checkId)?.state,
+          ),
+          ('Log Claude in on Second', DecisionState.settled),
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 
@@ -939,3 +1414,13 @@ String _latestTerminalOf(ResumeWorld world, int chatId) => world
       (entry) => (entry.value['labels'] as Map)['ruddr.chat'] == '$chatId',
     )
     .key;
+
+/// The subscription each command line [world]'s hc was asked to run for
+/// chat [chatId] is labelled with, in order, null for Main (mechanics
+/// only).
+List<String?> _subscriptionsOf(ResumeWorld world, int chatId) => [
+  for (final (method, params) in world.chats.core.calls)
+    if (method == 'terminal.run' &&
+        (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+      (params['labels']! as Map)['ruddr.subscription'] as String?,
+];

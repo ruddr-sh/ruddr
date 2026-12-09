@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/fake_clock.dart';
@@ -80,13 +81,14 @@ void main() {
           late String main;
           late String second;
           late List<String?> asked;
+          late Subscriptions subscriptions;
 
           setUp(() async {
             final folder = (await scratchFolder()).path;
             main = '$folder/auth.json';
             second = '$folder/second/auth.json';
             asked = [];
-            final subscriptions = await keptSubscriptions(builder);
+            subscriptions = await keptSubscriptions(builder);
             secondId = (await subscriptions.addLogin(
               AgentKind.grok,
               'Second',
@@ -163,6 +165,48 @@ void main() {
                       checkOf(world, onSecond.chatId)?.state,
                     ],
                     [1, isNull, DecisionState.waiting],
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'when you remove Second in Providers while its chat waits, add Grok\'s Second again with a login file of its own, which is then written at 04:30, and the clock comes to 04:30:30,',
+            () {
+              late String renewed;
+              late int againId;
+
+              setUp(() async {
+                renewed =
+                    '${(await scratchFolder()).path}/second-again/auth.json';
+                await subscriptions.remove(secondId);
+                againId = (await subscriptions.addLogin(
+                  AgentKind.grok,
+                  'Second',
+                  renewed,
+                )).id!;
+                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30));
+                await File(renewed).create(recursive: true);
+                await File(renewed).writeAsString('{}');
+                world.clock.moveTo(DateTime.utc(2026, 12, 6, 4, 30, 30));
+                await until(
+                  () => runsOf(world, onSecond.chatId) == 2,
+                  what: 'Second\'s chat relaunched',
+                );
+              });
+
+              test(
+                'then Second\'s chat relaunches with the new file in GROK_AUTH_PATH, labelled with the new Second (S391).',
+                () {
+                  final run = runOf(world.chats.core, onSecond.chatId);
+
+                  expect(
+                    [
+                      (run['env']! as Map)['GROK_AUTH_PATH'],
+                      (run['labels']! as Map)['ruddr.subscription'],
+                    ],
+                    [renewed, '$againId'],
                   );
                 },
               );

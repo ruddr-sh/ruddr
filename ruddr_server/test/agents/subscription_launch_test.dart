@@ -271,6 +271,91 @@ void main() {
       );
 
       group(
+        'Given Second kept, a Claude chat launched on it and paused, then Second removed and added again with another token,',
+        () {
+          const renewed = 'sk-ant-oat01-second-renewed-made-up';
+          late PauseWorld world;
+          late AgentView paused;
+          late int again;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => second,
+            );
+            (paused, _) = await world.pausedChat('s391-on-added-again');
+            await subscriptions.remove(second);
+            again = (await subscriptions.add('Second', renewed)).id!;
+          });
+
+          test(
+            'when you resume it, '
+            'then it comes back on the new Second, through the shell that reads its new token.',
+            () async {
+              await world.agents.resume(paused.chatId);
+              final run = runsFor(world, paused.chatId).last;
+
+              expect(
+                [
+                  (run['labels']! as Map)[LaunchRecipe.subscriptionLabel],
+                  File(fileOf(run)).readAsStringSync(),
+                ],
+                ['$again', renewed],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, a Claude chat launched on it and paused, then Second removed and Grok\'s subscription named Second added,',
+        () {
+          late PauseWorld world;
+          late AgentView paused;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final folder = (await scratchFolder()).path;
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: '$folder/credentials',
+              startsOn: () async => second,
+            );
+            (paused, _) = await world.pausedChat('s391-on-removed');
+            await subscriptions.remove(second);
+            await subscriptions.addLogin(
+              AgentKind.grok,
+              'Second',
+              '$folder/grok-second/auth.json',
+            );
+          });
+
+          test(
+            'when you resume it, '
+            'then it comes back on Main through the login shell, never on Grok\'s Second.',
+            () async {
+              await world.agents.resume(paused.chatId);
+              final run = runsFor(world, paused.chatId).last;
+
+              expect(
+                [
+                  (run['argv']! as List).take(LoginShell.bash.exec.length),
+                  (run['labels']! as Map)[LaunchRecipe.subscriptionLabel],
+                ],
+                [LoginShell.bash.exec, isNull],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given Second kept, new chats starting on it, and a file where its token\'s folder goes, so none can be written,',
         () {
           late PauseWorld world;

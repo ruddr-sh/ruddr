@@ -1217,33 +1217,6 @@ final class AgentService {
     };
   }
 
-  /// The subscription whose token chat [chatId]'s process signs in with
-  /// (S203): the one it runs on ([subscriptionRunning]), for an agent whose
-  /// subscriptions are tokens, as Claude's: its id and name, and its token,
-  /// which its read of its login's status passes as its launch does
-  /// (S371). Null on Main, for one removed, and for an agent whose
-  /// subscriptions are login files ([loginFileOf]). The token is a secret:
-  /// never logged or sent.
-  ({int id, String name, String token})? loginTokenOf(int chatId) {
-    final chat = _chats[chatId];
-    final program = chat == null ? null : programOf(chat.agentKind);
-    if (chat == null ||
-        program == null ||
-        program.credentialIsFile ||
-        program.credentialVariable == null) {
-      return null;
-    }
-    return switch (subscriptions?.ofAgent(
-      chat.agentKind,
-      subscriptionRunning(chatId),
-    )) {
-      AgentSubscription(:final id?, :final name, :final token)
-          when token.isNotEmpty =>
-        (id: id, name: name, token: token),
-      _ => null,
-    };
-  }
-
   /// Whether chat [chatId]'s process runs on a subscription with no room
   /// now (S219).
   bool _subscriptionOut(int chatId) {
@@ -4776,23 +4749,26 @@ final class AgentService {
   /// process and remove (LoginShell.credential), the file the chat's
   /// launch before it left, should its shell not have run, going first;
   /// for a login file, as Grok's, that file itself, which its process
-  /// reads and refreshes in place. Null on Main, for an agent that takes
-  /// none, and for a chat whose subscription was removed since, which
+  /// reads and refreshes in place. One removed since launches on the one
+  /// added again under its name (Subscriptions.standingFor; S391). Null on
+  /// Main, for an agent that takes none, and for a chat whose subscription
+  /// was removed since with none added again under its name, which
   /// launches on Main.
   ///
   /// Throws [AgentException] `unavailable` with no [credentials] folder, or
   /// one the file can't be written in: a chat on a subscription never runs
   /// on Main in its place.
   Future<({int subscription, String file})?> _credentialOf(Chat chat) async {
-    final id = chat.subscriptionId;
-    if (id == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
+    final kept = chat.subscriptionId;
+    if (kept == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
       return null;
     }
-    final row = subscriptions?.ofAgent(chat.agentKind, id);
+    final row = subscriptions?.standingFor(chat.agentKind, kept);
     if (row == null) {
-      _log('chat ${chat.id}\'s subscription $id is gone: it runs on Main');
+      _log('chat ${chat.id}\'s subscription $kept is gone: it runs on Main');
       return null;
     }
+    final id = row.id!;
     if (row.loginFile case final login?) {
       await _dropCredential(chat.id!);
       return (subscription: id, file: login);
@@ -8759,10 +8735,11 @@ final class AgentService {
   String _runningName(Chat chat) =>
       _subscriptionName(chat.agentKind, subscriptionRunning(chat.id!));
 
-  /// Subscription [id]'s name, Main's for null.
+  /// Subscription [id]'s name, as the one that stands for it names it
+  /// (S391), Main's for null.
   String _subscriptionName(AgentKind kind, int? id) =>
       _roomOf(kind)?.nameOf(id) ??
-      subscriptions?.ofAgent(kind, id)?.name ??
+      subscriptions?.standingFor(kind, id)?.name ??
       Subscriptions.main;
 
   /// Records what chat [chatId]'s usage limit's hold waits for, as its

@@ -81,10 +81,12 @@ typedef LimitReport = int;
 /// reset, and while no limit a chat of its met holds it out.
 abstract interface class SubscriptionRoom {
   /// The subscription a chat on [id] launches on: [id] while it's kept,
-  /// else Main's null, as a removed one's chat launches on Main.
+  /// the one added again under its name for one removed (S391), else
+  /// Main's null, as a removed one's chat launches on Main.
   int? keptOf(int? id);
 
-  /// The name of subscription [id]: Main's for null.
+  /// The name of subscription [id], as [keptOf]'s names it: Main's for
+  /// null.
   String nameOf(int? id);
 
   /// Keeps chat [chatId]'s report of a usage limit it met at [at] on

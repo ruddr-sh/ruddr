@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import '../agents/agent_machine.dart' as m;
+import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/launch_recipe.dart';
@@ -303,6 +304,10 @@ final class AutoResume {
   /// its file changes.
   final _readAhead = <_Login>{};
 
+  /// The login checks each chat's try is still to settle, by its id
+  /// ([_loginWorks], [_tried]; S391).
+  final _checksAfterTries = <int, Set<int>>{};
+
   /// The next read of each login's status (S371).
   Timer? _statusTimer;
 
@@ -346,6 +351,7 @@ final class AutoResume {
     follow(agents.moved, (event) {
       _restartMissed(event.chatId);
       _readyMaybe(event.chatId);
+      _relaunched(event);
     });
     // The terminals one restart of hc lost go on in order once all of
     // theirs are in, whatever each record took to store its loss (S233).
@@ -375,6 +381,12 @@ final class AutoResume {
     }
     if (decisions?.serverAnswers case final answered?) {
       follow(answered, (answer) => _checkAnswered(answer.id));
+    }
+    // A subscription added, removed or given its plan (S391): one added
+    // again under a removed one's name takes up its chats, whose login is
+    // read again now.
+    if (agents.subscriptions?.changes case final changes?) {
+      follow(changes, (_) => _track(_readSubscriptions()));
     }
     try {
       await agents.ready;
@@ -1459,12 +1471,24 @@ final class AutoResume {
     if (_interruptionOf(chatId) != null) {
       await _clear(chatId, why: LostConnectionEnd.back, run: null);
     }
-    await _loginWorks(_loginOf(chat));
+    await _loginWorks(_ranOn(chat));
   }
+
+  /// The login [chat]'s process runs on as it was launched, its
+  /// subscription (AgentService.subscriptionRunning), Main's for none: the
+  /// one a turn of its that gets through shows works. One removed under it
+  /// stays that one, never the one added again under its name, which
+  /// [_loginOf] gives for its next launch (S391): its old credential
+  /// working says nothing of the new one's.
+  _Login _ranOn(Chat chat) => (
+    vendor: chat.agentKind,
+    subscription: agents.subscriptionRunning(chat.id!),
+  );
 
   /// [login] works again, as far as Ruddr can tell: each chat it stopped
   /// is tried, a minute apart, no sooner than its backoff since its last
-  /// try; its check settles.
+  /// try; its check settles once each of them was ([_tried]; S391: only
+  /// then does it go).
   Future<void> _loginWorks(_Login login) async {
     final stopped = _loginStopped(login);
     if (stopped.isEmpty) return;
@@ -1485,7 +1509,47 @@ final class AutoResume {
         ),
       );
     }
-    await _settleChecks(stopped);
+    final checks = {
+      for (final (:interruption, chat: _) in stopped) ?interruption.checkId,
+    };
+    if (checks.isEmpty) return;
+    for (final (:chat, interruption: _) in stopped) {
+      (_checksAfterTries[chat.id!] ??= {}).addAll(checks);
+    }
+  }
+
+  /// A chat whose try comes back on a new process was tried once hc
+  /// launched that process, its record's [m.Launched]: the login checks
+  /// that waited for it go on as [_tried] says (S391).
+  void _relaunched(AgentMovedEvent event) {
+    if (event.move is m.Launched &&
+        _checksAfterTries.containsKey(event.chatId)) {
+      _track(_tried(event.chatId));
+    }
+  }
+
+  /// Chat [chatId] was tried, or its interruption went: each login check
+  /// that waited for its try ([_loginWorks]) settles once no other chat's
+  /// is still to come. A restart forgets them, and its first read of the
+  /// login, which works, settles them (S371).
+  Future<void> _tried(int chatId) async {
+    final checks = _checksAfterTries.remove(chatId);
+    if (checks == null) return;
+    for (final check in checks) {
+      // One a chat still waits for, its try still to come, or which a chat
+      // stopped since holds, stays.
+      if (_checksAfterTries.values.any((each) => each.contains(check)) ||
+          agents.chats.values.any(
+            (other) => _interruptionOf(other.id)?.checkId == check,
+          )) {
+        continue;
+      }
+      try {
+        await decisions?.settleServerCheck(check);
+      } on Object catch (error) {
+        _log('could not settle the login\'s check $check: $error');
+      }
+    }
   }
 
   /// The chats [login] stopped that wait on it, each with its
@@ -1504,11 +1568,18 @@ final class AutoResume {
   /// Main's for none, which stays with that process until it changes, by a
   /// relaunch or a new process, whatever Providers holds meanwhile: one
   /// removed under it is still its login (the coordinator's ruling on
-  /// S371's round 3). With no live process, the one its next launch takes.
-  _Login _loginOf(Chat chat) => (
-    vendor: chat.agentKind,
-    subscription: agents.subscriptionRunning(chat.id!),
-  );
+  /// S371's round 3), until one is added again under its name, which takes
+  /// it up, its next launch's (Subscriptions.standingFor; S391). With no
+  /// live process, the one its next launch takes.
+  _Login _loginOf(Chat chat) {
+    final running = agents.subscriptionRunning(chat.id!);
+    return (
+      vendor: chat.agentKind,
+      subscription:
+          agents.subscriptions?.standingFor(chat.agentKind, running)?.id ??
+          running,
+    );
+  }
 
   /// You answered the server's check [decisionId]: when it's a login's,
   /// you say that login works again.
@@ -1539,16 +1610,26 @@ final class AutoResume {
     // One check stands for a login (S371): its warning that it runs out,
     // "Log Claude in before Dec 8", goes once it's out.
     for (final check in open) {
-      if (!check.question.startsWith('Log ${words.name} before ')) continue;
+      if (!_named(check.question, 'Log ${words.name} before ', start: true)) {
+        continue;
+      }
       try {
         await decisions.settleServerCheck(check.id);
       } on Object catch (error) {
         _log('could not settle the login\'s check ${check.id}: $error');
       }
     }
+    // One that waits for the tries of the chats it stopped, as their login
+    // works again (S391), is this stop's too.
+    for (final other in agents.chats.values) {
+      if (_checksAfterTries[other.id] case final checks?
+          when checks.isNotEmpty && _loginOf(other) == login) {
+        return checks.first;
+      }
+    }
     if (_checkHeld(login)) return null;
     final ahead = open
-        .where((check) => check.question == 'Log ${words.name}')
+        .where((check) => _named(check.question, 'Log ${words.name}'))
         .firstOrNull;
     if (ahead != null) return ahead.id;
     try {
@@ -1567,10 +1648,13 @@ final class AutoResume {
     }
   }
 
-  /// Whether a chat [login] stopped holds its check.
+  /// Whether a chat [login] stopped holds its check, or its check waits
+  /// for such a chat's try ([_checksAfterTries]; S391).
   bool _checkHeld(_Login login) => agents.chats.values.any(
     (other) =>
-        _interruptionOf(other.id)?.checkId != null && _loginOf(other) == login,
+        (_interruptionOf(other.id)?.checkId != null ||
+            _checksAfterTries.containsKey(other.id)) &&
+        _loginOf(other) == login,
   );
 
   /// How [chat]'s login's checks name it (S168, S319, S371): "Claude in",
@@ -1609,6 +1693,18 @@ final class AutoResume {
       ?.ofAgent(login.vendor, login.subscription)
       ?.loginFile;
 
+  /// The token of [login]'s subscription, as Providers holds it now
+  /// (S371): null for Main's, for one whose credential is a login file,
+  /// and for one removed, whose token went with it. A secret: never logged
+  /// or sent.
+  String? _tokenOf(_Login login) =>
+      switch (agents.subscriptions?.ofAgent(login.vendor, login.subscription)) {
+        AgentSubscription(loginFile: null, :final token)
+            when token.isNotEmpty =>
+          token,
+        _ => null,
+      };
+
   /// Whether [kind]'s login's status is read (S371, S384): its program
   /// reads it with no model call (AccountPart.loginFlags), as every agent's
   /// does, Claude's, Codex's, Grok's and Antigravity's, and the server
@@ -1636,14 +1732,15 @@ final class AutoResume {
   }
 
   /// [chat]'s login's status, read with its own credential, as its launch
-  /// passes it (S371): a subscription's login file, or its token; null
-  /// where it isn't read, or its read failed, logged.
+  /// passes it (S371): a subscription's login file, or its token, the one
+  /// added again under its name's for one removed (S391); null where it
+  /// isn't read, or its read failed, logged.
   Future<LoginStatus?> _statusOf(Chat chat) async {
     final read = loginStatus;
     if (read == null || !_readsStatus(chat.agentKind)) return null;
     final login = _loginOf(chat);
     final file = _fileOf(login);
-    final token = file == null ? agents.loginTokenOf(chat.id!)?.token : null;
+    final token = file == null ? _tokenOf(login) : null;
     // A subscription removed under its process keeps no credential to read
     // its login with: unread, never Main's read in its place.
     if (login.subscription != null && file == null && token == null) {
@@ -1675,6 +1772,23 @@ final class AutoResume {
     }
     if (_closed) return;
     _statusTimer = _timer(statusEvery, () => _track(_readLogins()));
+  }
+
+  /// Reads the status of each login on a subscription other than Main a
+  /// chat runs on, as [_readLogins] does, once Providers' subscriptions
+  /// change (S391): one added again under a removed one's name takes up
+  /// its chats ([_loginOf]), and its login works, its chats a login stopped
+  /// go on and its check settles; else its check stands. Main's, which no
+  /// change of them touches, waits for the day's read.
+  Future<void> _readSubscriptions() async {
+    if (loginStatus == null) return;
+    final byLogin = _chatsByLogin();
+    _readAhead.retainAll(byLogin.keys);
+    for (final MapEntry(key: login, value: chats) in byLogin.entries) {
+      if (_closed) return;
+      if (login.subscription == null) continue;
+      await _readLogin(login, chats);
+    }
   }
 
   /// The chats whose login's status is read, by their login: each one but
@@ -1743,11 +1857,12 @@ final class AutoResume {
     final held = _checkHeld(login);
     final ownOut = held
         ? null
-        : open.where((check) => check.question == named).firstOrNull;
+        : open.where((check) => _named(check.question, named)).firstOrNull;
     for (final check in [
       if (!out) ?ownOut,
       for (final check in open)
-        if (check.question.startsWith(dated) && check.question != '$dated$day')
+        if (_named(check.question, dated, start: true) &&
+            !_named(check.question, '$dated$day'))
           check,
     ]) {
       try {
@@ -1767,7 +1882,8 @@ final class AutoResume {
               '${words.run}. Once it works again, each agent it stopped goes '
               'on where it stopped, and this check settles itself.\n',
         ),
-      if (day != null && !open.any((check) => check.question == '$dated$day'))
+      if (day != null &&
+          !open.any((check) => _named(check.question, '$dated$day')))
         (
           waits: false,
           markdown:
@@ -1796,6 +1912,15 @@ final class AutoResume {
       _readAhead.remove(login);
     }
     _watchLogins();
+  }
+
+  /// Whether [question], a login check's, is [name], or, with [start],
+  /// starts with it, whatever their letters' case: a subscription's name is
+  /// the same one in any case (Subscriptions.taken), as one added again as
+  /// "second" stands for "Second" (S391).
+  static bool _named(String question, String name, {bool start = false}) {
+    final (a, b) = (question.toLowerCase(), name.toLowerCase());
+    return start ? a.startsWith(b) : a == b;
   }
 
   /// Of [chats], the one whose agent last ran: its transcript's latest
@@ -1833,20 +1958,6 @@ final class AutoResume {
     'Dec',
   ];
 
-  /// Settles the checks [chats] held as they were found, and forgets
-  /// them on their chats.
-  Future<void> _settleChecks(Iterable<_Interrupted> chats) async {
-    for (final (:interruption, chat: _) in chats) {
-      final id = interruption.checkId;
-      if (id == null) continue;
-      try {
-        await decisions?.settleServerCheck(id);
-      } on Object catch (error) {
-        _log('could not settle the login\'s check $id: $error');
-      }
-    }
-  }
-
   /// A chat that changed: paused, archived, held by Pause all, started
   /// fresh, or gone drops its interruption; any other may be ready now.
   /// A deleted chat is no longer its: [ChatDeletes] forgets its row.
@@ -1857,6 +1968,8 @@ final class AutoResume {
     // on the clock for it.
     if (change.gone || _interruptionOf(chat.id) == null) {
       _timers.remove(chat.id)?.cancel();
+      // A login's check that waited for its try waits for it no more.
+      if (_checksAfterTries.containsKey(chat.id)) _track(_tried(chat.id!));
       // Its run ends with it (S244): at the turn's end its transcripts
       // told since its stop, as that turn ended (S346), else why its chat
       // stands; the run that goes on as it went, by its id, unless a later
@@ -2043,7 +2156,11 @@ final class AutoResume {
         unready = true;
         return;
       }
-      // Its record types "Continue where you stopped." (S156, a try).
+      // Its record types "Continue where you stopped." (S156, a try), on a
+      // new process for one that comes back on one, as its record decides
+      // (AgentService.tryAgain).
+      final relaunches =
+          _relaunchesLogin(chatId) || agents.triesOnNewProcess(chatId);
       if (!await agents.tryAgain(
         chatId,
         newProcess: _relaunchesLogin(chatId),
@@ -2052,7 +2169,11 @@ final class AutoResume {
         // in, or hc did.
         unready = !_takesItNow(chatId);
         await _notTyped(chatId, tried);
+      } else if (!relaunches) {
+        await _tried(chatId);
       }
+      // One that comes back on a new process was tried once hc launched
+      // it: its old one may still be stopping now ([_relaunched]; S391).
     } on Object catch (error) {
       _log('chat $chatId\'s resume didn\'t go in: $error');
       if (tried != null) await _notTyped(chatId, tried);

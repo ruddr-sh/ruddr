@@ -1358,13 +1358,16 @@ $out.Flush()
       : null;
   final _rooms = <AgentKind, _AgentRoom>{};
 
-  /// [vendor]'s subscription a chat on [id] launches on.
+  /// [vendor]'s subscription a chat on [id] launches on: the one that
+  /// stands for it (Subscriptions.standingFor; S391).
   int? _keptOf(AgentKind vendor, int? id) =>
-      subscriptions?.ofAgent(vendor, id) == null ? null : id;
+      subscriptions?.standingFor(vendor, id)?.id;
 
-  /// The name of [vendor]'s subscription [id]: Main's for null.
+  /// The name of [vendor]'s subscription [id], as the one that stands for
+  /// it names it (S391): Main's for null, and for one removed that none
+  /// took up.
   String _nameOf(AgentKind vendor, int? id) =>
-      subscriptions?.ofAgent(vendor, id)?.name ?? Subscriptions.main;
+      subscriptions?.standingFor(vendor, id)?.name ?? Subscriptions.main;
 
   Future<LimitReport> _ranOut(
     AgentKind vendor,
