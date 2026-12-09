@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.241.1
+<!-- at 0a34f5d0 -->
+
+- fix: Opens a chat where you left it, at its newest line or up its thread, even when its latest turns hold only replies Ruddr leaves out. <!-- 20261208070422-A263.md -->
+
 ## 0.241.0
 <!-- at 98b56f8a -->
 
