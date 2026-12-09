@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.240.0
+<!-- at 75d58932 -->
+
+- feat: Brings each sheet over the window down from its top, and back up as it closes, instead of growing it from what opened it. <!-- 20261207200958-A241.md -->
+- feat: Raises Pause all's waits and the note dialog from the status bar and sinks them back into it, as Providers and This PC do. <!-- 20261207200958-A241.md -->
+
 ## 0.239.1
 <!-- at 8d0bd8fd -->
 
