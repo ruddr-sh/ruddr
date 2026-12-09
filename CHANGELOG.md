@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.239.1
+<!-- at 8d0bd8fd -->
+
+- fix: Opens a decision from a tap anywhere on its line in a chat on the phone. <!-- 20261207212405-A250.md -->
+- fix: Opens a page or a review from its agent's line in a chat on the phone, as the desktop does. <!-- 20261207212405-A250.md -->
+- fix: Shows every icon's tip on a long press on the phone, a chat's doors, its team, its agent's avatar, the thread's round buttons, a new chat's ↻ and each Copy among them. <!-- 20261207212405-A250.md -->
+- fix: Says a release mark's words on a tap in Today and Next on the phone. <!-- 20261207212405-A250.md -->
+- fix: Answers a tap or a hold just beside the thread's round buttons on the phone while the scroll's thumb shows, as on the buttons themselves. <!-- 20261208001003-A256.md -->
+
 ## 0.239.0
 <!-- at 5f56073a -->
 
