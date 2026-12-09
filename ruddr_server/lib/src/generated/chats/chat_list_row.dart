@@ -82,6 +82,8 @@ abstract class ChatListRow
     this.comingIn,
     this.archivedAt,
     this.hasArtifacts,
+    this.hasThreads,
+    this.threadsWaiting,
     this.interruption,
     this.agentVersion,
     this.newVersion,
@@ -145,6 +147,8 @@ abstract class ChatListRow
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
     bool? hasArtifacts,
+    bool? hasThreads,
+    int? threadsWaiting,
     _ihnyul6m.Interruption? interruption,
     String? agentVersion,
     String? newVersion,
@@ -316,6 +320,10 @@ abstract class ChatListRow
       hasArtifacts: jsonSerialization['hasArtifacts'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['hasArtifacts']),
+      hasThreads: jsonSerialization['hasThreads'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['hasThreads']),
+      threadsWaiting: jsonSerialization['threadsWaiting'] as int?,
       interruption: jsonSerialization['interruption'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<_ihnyul6m.Interruption>(
@@ -581,6 +589,18 @@ abstract class ChatListRow
   /// started, and from a server before it.
   bool? hasArtifacts;
 
+  /// Whether it has a thread, open or resolved, and how many of its
+  /// threads wait on you, as its Threads door counts them (S377;
+  /// navigation.md, One door per kind; ChatThread.waitsOnYou): what the
+  /// door stands on until the chat's own stream brings its threads, as
+  /// Pages' stands on [hasArtifacts], so a chat opened on a fresh
+  /// connection has it from its first frame. Told again as a thread
+  /// starts, its agent's word comes, you read it or it's resolved. Null
+  /// from a server before it.
+  bool? hasThreads;
+
+  int? threadsWaiting;
+
   /// Its agent's turn that ended short and Ruddr resumes (S146;
   /// Chat.interruption): why, since when, how many tries, the next try,
   /// a usage limit's reset, and since when it waits for you, past the 6
@@ -710,6 +730,8 @@ abstract class ChatListRow
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
     bool? hasArtifacts,
+    bool? hasThreads,
+    int? threadsWaiting,
     _ihnyul6m.Interruption? interruption =
         const _UndefinedChatListRow$interruption(),
     String? agentVersion,
@@ -782,6 +804,8 @@ abstract class ChatListRow
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
+      if (hasThreads != null) 'hasThreads': hasThreads,
+      if (threadsWaiting != null) 'threadsWaiting': threadsWaiting,
       if (interruption != null) 'interruption': interruption?.toJson(),
       if (agentVersion != null) 'agentVersion': agentVersion,
       if (newVersion != null) 'newVersion': newVersion,
@@ -855,6 +879,8 @@ abstract class ChatListRow
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
+      if (hasThreads != null) 'hasThreads': hasThreads,
+      if (threadsWaiting != null) 'threadsWaiting': threadsWaiting,
       if (interruption != null)
         'interruption': interruption?.toJsonForProtocol(),
       if (agentVersion != null) 'agentVersion': agentVersion,
@@ -964,6 +990,8 @@ class _ChatListRowImpl extends ChatListRow {
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
     bool? hasArtifacts,
+    bool? hasThreads,
+    int? threadsWaiting,
     _ihnyul6m.Interruption? interruption,
     String? agentVersion,
     String? newVersion,
@@ -1025,6 +1053,8 @@ class _ChatListRowImpl extends ChatListRow {
          comingIn: comingIn,
          archivedAt: archivedAt,
          hasArtifacts: hasArtifacts,
+         hasThreads: hasThreads,
+         threadsWaiting: threadsWaiting,
          interruption: interruption,
          agentVersion: agentVersion,
          newVersion: newVersion,
@@ -1094,6 +1124,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? comingIn = _Undefined,
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
     Object? hasArtifacts = _Undefined,
+    Object? hasThreads = _Undefined,
+    Object? threadsWaiting = _Undefined,
     _ihnyul6m.Interruption? interruption =
         const _UndefinedChatListRow$interruption(),
     Object? agentVersion = _Undefined,
@@ -1199,6 +1231,10 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.archivedAt
           : archivedAt,
       hasArtifacts: hasArtifacts is bool? ? hasArtifacts : this.hasArtifacts,
+      hasThreads: hasThreads is bool? ? hasThreads : this.hasThreads,
+      threadsWaiting: threadsWaiting is int?
+          ? threadsWaiting
+          : this.threadsWaiting,
       interruption: interruption is _is.UndefinedSentinel
           ? this.interruption?.copyWith()
           : interruption,

@@ -47,7 +47,9 @@ typedef ThreadPlace = ({
 /// you, as the Threads door counts it, and whether a message of its agent's
 /// is unread; the chat's row names the thread with its news, its list's
 /// dot told for an agent's message in a thread you wrote in, or one it
-/// started (p4 B).
+/// started (p4 B), and says whether it has threads and how many wait on
+/// you, which its Threads door stands on until its stream brings them
+/// (S377).
 final class ThreadService implements ThreadIndex {
   ThreadService({
     required this.directory,
@@ -71,7 +73,7 @@ final class ThreadService implements ThreadIndex {
   final TeamService team;
 
   /// The rail's rows: their tails tell the threads' lines, and each row
-  /// names its chat's thread with news.
+  /// names its chat's thread with news and how its threads stand.
   final ChatList list;
 
   final DateTime Function() _now;
@@ -122,7 +124,7 @@ final class ThreadService implements ThreadIndex {
     agents.threads = this;
     _tail = list.tailEvents.listen(_onTail);
     for (final chatId in {for (final row in rows) row.chatId}) {
-      _tellNews(chatId);
+      _tellRow(chatId);
     }
     // The runs whose lines, or end, came while the server was away.
     _inTurn(_settleOpen);
@@ -440,6 +442,7 @@ final class ThreadService implements ThreadIndex {
       }
       _tellLine(row);
       _tell(row);
+      _tellRow(chatId);
       return _view(row);
     });
   }
@@ -818,7 +821,7 @@ final class ThreadService implements ThreadIndex {
     if (row.yoursIn || row.byAgent) {
       unawaited(agents.forYou(row.chatId, ForYouKind.reply, at));
     }
-    _tellNews(row.chatId);
+    _tellRow(row.chatId);
   }
 
   /// [row] resolved now, by its agent or by you; as it was, when it is.
@@ -925,7 +928,23 @@ final class ThreadService implements ThreadIndex {
     return newest == null ? null : _view(newest);
   }
 
-  void _tellNews(int chatId) => list.setNewsThread(chatId, _newsOf(chatId));
+  /// Tells chat [chatId]'s row of its threads as they stand now
+  /// ([ChatList.setThreads]): the one with its news, whether it has any,
+  /// and how many wait on you, as its Threads door counts them (S377).
+  void _tellRow(int chatId) {
+    var any = false;
+    var waiting = 0;
+    for (final row in _threads.values) {
+      if (row.chatId != chatId) continue;
+      any = true;
+      if (_view(row).waitsOnYou == true) waiting++;
+    }
+    list.setThreads(chatId, (
+      news: _newsOf(chatId),
+      any: any,
+      waiting: waiting,
+    ));
+  }
 
   void _tellLine(ChatThread row) {
     if (!_chatLines.isClosed) {
@@ -951,14 +970,14 @@ final class ThreadService implements ThreadIndex {
   }
 
   /// Writes [row], keeps it and tells its watchers, and its chat's row
-  /// whether it has news.
+  /// how its threads stand ([_tellRow]).
   Future<ChatThread> _update(ChatThread row) async {
     final written = await withSession(
       (session) => ChatThread.db.updateRow(session, row),
     );
     _keep(written);
     _tell(written);
-    _tellNews(written.chatId);
+    _tellRow(written.chatId);
     return written;
   }
 

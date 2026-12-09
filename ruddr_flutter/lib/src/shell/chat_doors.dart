@@ -21,6 +21,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/tip.dart';
+import 'chat_models.dart' show chatModelProvider;
 import 'chat_pages.dart' show chatOwnPagesProvider, projectPagesProvider;
 import 'chat_threads.dart';
 import 'decisions_state.dart';
@@ -49,7 +50,10 @@ import 'window_keys.dart' show Keys;
 /// on you, once it has one, as Pages and Decisions: a thread from nothing
 /// starts from the chat's menu's New thread instead (threads.md, *Threads
 /// is the chat's third door*; L162, which took back L159's door in every
-/// chat). Code, its rows of its project's work waiting on you, as Code's
+/// chat); until the chat's model brings its threads, as its row tells
+/// them, so a chat opened before its model came has the door from its
+/// first frame, as Pages has it from the row's artifacts (S377). Code, its
+/// rows of its project's work waiting on you, as Code's
 /// Work lists them, once it has a row there (A156).
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
@@ -83,7 +87,20 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         if (decisions.isEmpty) return null;
         return decisions.where((decision) => decision.onYou).length;
       case PanelKind.threads:
-        final threads = ref.watch(chatThreadsProvider(chat));
+        final threads = ref.watch(
+          chatModelProvider(chat).select((model) => model?.threads),
+        );
+        // Its row says, until its model comes (S377).
+        if (threads == null) {
+          return ref.watch(
+            chatsProvider.select((chats) {
+              final row = chats.value
+                  ?.where((each) => each.id == chat)
+                  .firstOrNull;
+              return row == null || !row.hasThreads ? null : row.threadsWaiting;
+            }),
+          );
+        }
         if (threads.isEmpty) return null;
         return threads
             .where((thread) => threadStanding(thread) == Standing.waiting)

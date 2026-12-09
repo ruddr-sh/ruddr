@@ -26,6 +26,12 @@ import '../agents/agent_programs.dart';
 import '../agents/settings_file.dart';
 import '../decisions/decision_service.dart' show DecisionService;
 
+/// A chat's threads as its row tells them ([ChatList.setThreads]): the
+/// one with its news, null for none (S94); whether it has any, open or
+/// resolved; and how many wait on you, as its Threads door counts them
+/// (S377).
+typedef ChatThreads = ({ChatThread? news, bool any, int waiting});
+
 /// The lines of Ruddr's a chat's row names as its line (S380; shell.md,
 /// *Changed by Quiet chats*): a usage limit's, its wait's and its switch's
 /// to another subscription (S204, S221), and a lost connection's run
@@ -223,8 +229,10 @@ final class ChatList {
   /// Each chat's agent's context, from its transcripts (§22).
   final _context = <int, _Context>{};
 
-  /// Each chat's thread with its news (S94), as the threads told it.
-  final _newsThreads = <int, ChatThread>{};
+  /// Each chat's threads as the threads told them ([setThreads]): the
+  /// one with its news (S94), whether it has any, and how many wait on
+  /// you (S377); none for a chat with none.
+  final _threadsOf = <int, ChatThreads>{};
 
   /// Each chat's threads where its agent answered words of yours, and you
   /// haven't read its answer (S356), as the decisions told them; none for
@@ -792,23 +800,38 @@ final class ChatList {
 
   /// Puts [chatId]'s headline, as its state has it now, on its row: it
   /// moves no row.
-  /// Names [thread] on [chatId]'s row as the thread with its news, or none
-  /// (S94; ThreadService): its line says which thread until you read it.
-  void setNewsThread(int chatId, ChatThread? thread) {
-    if (thread == null) {
-      _newsThreads.remove(chatId);
+  /// Puts [threads], chat [chatId]'s as they stand now, on its row
+  /// (ThreadService): the thread with its news, or none (S94), which its
+  /// line says until you read it; and whether it has any, and how many
+  /// wait on you, which its Threads door stands on until its own stream
+  /// brings them (S377).
+  void setThreads(int chatId, ChatThreads threads) {
+    if (threads.news == null && !threads.any) {
+      _threadsOf.remove(chatId);
     } else {
-      _newsThreads[chatId] = thread;
+      _threadsOf[chatId] = threads;
     }
     final row = _rows[chatId];
-    if (row == null || row.newsThread == thread) return;
-    _update(chatId, row.copyWith(newsThread: thread));
+    if (row == null ||
+        (row.newsThread == threads.news &&
+            row.hasThreads == threads.any &&
+            row.threadsWaiting == threads.waiting)) {
+      return;
+    }
+    _update(
+      chatId,
+      row.copyWith(
+        newsThread: threads.news,
+        hasThreads: threads.any,
+        threadsWaiting: threads.waiting,
+      ),
+    );
   }
 
   /// Follows [decisions]' threads where each chat's agent answered words
   /// of yours, and you haven't read its answer (S356;
   /// [DecisionService.answeredIn]), which its row names from then on, as
-  /// its thread's news's kin ([setNewsThread]), in place of those of any
+  /// its thread's news's kin ([setThreads]), in place of those of any
   /// decisions followed before. Call it before they start: their start
   /// tells each chat's.
   void followAnswers(DecisionService decisions) {
@@ -2404,7 +2427,9 @@ final class ChatList {
         pinnedAt: chat.pinnedAt,
         takesRole: _taken(columns.takesRole),
         pickStep: agents.pickStepOf(chat.id!),
-        newsThread: _newsThreads[chat.id],
+        newsThread: _threadsOf[chat.id]?.news,
+        hasThreads: _threadsOf[chat.id]?.any ?? false,
+        threadsWaiting: _threadsOf[chat.id]?.waiting ?? 0,
         answeredThreads: _answeredThreads[chat.id] ?? const [],
         archivedAt: columns.archivedAt,
         interruption: columns.interruption,
@@ -2453,7 +2478,7 @@ final class ChatList {
       _title.remove(chatId);
       _sessions.remove(chatId);
       _context.remove(chatId);
-      _newsThreads.remove(chatId);
+      _threadsOf.remove(chatId);
       _answeredThreads.remove(chatId);
       _commandReads.drop(chatId);
       _sessionReads.drop(chatId);

@@ -116,7 +116,7 @@ class FakeBackend implements Backend {
          for (final MapEntry(:key, :value) in projectTeams.entries)
            key: [...value],
        },
-       _chats = List.unmodifiable(chats),
+       _chats = _withThreads(chats, chatThreads),
        _states = {...states},
        _decisions = List.unmodifiable(
          _decisionsGiven(decisions, decisionViews, pages),
@@ -589,12 +589,12 @@ class FakeBackend implements Backend {
   set chats(List<Chat> chats) {
     _endGone(chats);
     if (!_answeredFollowed) {
-      _chats = List.unmodifiable(chats);
+      _chats = _withThreads(chats, _chatThreads);
       _changes.add(_chats);
       return;
     }
     // Each row names where its agent answered you, as it stands (S356).
-    final (rows, moved) = _answeredOn(chats);
+    final (rows, moved) = _answeredOn(_withThreads(chats, _chatThreads));
     _chats = rows;
     _changes.add(_chats);
     for (final chat in moved) {
@@ -628,7 +628,7 @@ class FakeBackend implements Backend {
   /// chat meanwhile gets its line, as [chats] gives it one.
   void relist(List<Chat> chats) {
     _endGone(chats);
-    _chats = List.unmodifiable(chats);
+    _chats = _withThreads(chats, _chatThreads);
     _changes.add(ChatListing(_chats, resync: true));
   }
 
@@ -1350,6 +1350,37 @@ class FakeBackend implements Backend {
       threads[at] = thread;
     }
     _threadsChanged.add(thread.chat);
+    // Its row says how its threads stand now, as the server's does (S377).
+    final rows = _withThreads(_chats, _chatThreads);
+    final row = rows.where((each) => each.id == thread.chat).firstOrNull;
+    final was = _chats.where((each) => each.id == thread.chat).firstOrNull;
+    if (row == null ||
+        (row.hasThreads == was?.hasThreads &&
+            row.threadsWaiting == was?.threadsWaiting)) {
+      return;
+    }
+    _chats = rows;
+    _changes.add(_chats);
+  }
+
+  /// [chats] each saying whether it has threads, and how many of them wait
+  /// on you, as [threads] hold them, as the server's rows say them (S377):
+  /// a row that already says so stays the row it was, so nothing drawn from
+  /// it builds again.
+  static List<Chat> _withThreads(
+    List<Chat> chats,
+    Map<ChatId, List<ChatThread>> threads,
+  ) => List.unmodifiable([
+    for (final chat in chats) _rowWith(chat, threads[chat.id] ?? const []),
+  ]);
+
+  static Chat _rowWith(Chat chat, List<ChatThread> threads) {
+    final any = threads.isNotEmpty;
+    final waiting = threads
+        .where((thread) => thread.open && thread.waitsOnYou)
+        .length;
+    if (chat.hasThreads == any && chat.threadsWaiting == waiting) return chat;
+    return chat.copyWith(hasThreads: any, threadsWaiting: waiting);
   }
 
   /// Writes [items] to [thread]'s messages, as its agent's turn there and

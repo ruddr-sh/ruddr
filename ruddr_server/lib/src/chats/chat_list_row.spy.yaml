@@ -190,6 +190,16 @@ fields:
   ### listing reads no record. Null until the server has read it since it
   ### started, and from a server before it.
   hasArtifacts: bool?
+  ### Whether it has a thread, open or resolved, and how many of its
+  ### threads wait on you, as its Threads door counts them (S377;
+  ### navigation.md, One door per kind; ChatThread.waitsOnYou): what the
+  ### door stands on until the chat's own stream brings its threads, as
+  ### Pages' stands on [hasArtifacts], so a chat opened on a fresh
+  ### connection has it from its first frame. Told again as a thread
+  ### starts, its agent's word comes, you read it or it's resolved. Null
+  ### from a server before it.
+  hasThreads: bool?
+  threadsWaiting: int?
   ### Its agent's turn that ended short and Ruddr resumes (S146;
   ### Chat.interruption): why, since when, how many tries, the next try,
   ### a usage limit's reset, and since when it waits for you, past the 6

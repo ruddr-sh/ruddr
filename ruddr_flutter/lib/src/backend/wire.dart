@@ -222,6 +222,10 @@ Chat chatOf(
     // Whether its record holds an artifact, for its Pages door with no
     // page (S113): not until the server has read it.
     hasArtifacts: row.hasArtifacts ?? false,
+    // Whether it has threads and how many wait on you, for its Threads
+    // door until its model brings them (S377): none from a server before.
+    hasThreads: row.hasThreads ?? false,
+    threadsWaiting: row.threadsWaiting ?? 0,
     // Brought in, how its session is coming until its agent is in (S100).
     comingIn: comingInOf(row.comingIn),
     // Its turn that ended short, which Ruddr resumes (S146).

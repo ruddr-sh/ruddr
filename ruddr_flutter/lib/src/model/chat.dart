@@ -773,6 +773,8 @@ class Chat {
     this.archivedAt,
     this.comingIn,
     this.hasArtifacts = false,
+    this.hasThreads = false,
+    this.threadsWaiting = 0,
     this.interruption,
     this.agentVersion,
     this.subscription,
@@ -1094,6 +1096,13 @@ class Chat {
   /// read it, and from a server before it.
   final bool hasArtifacts;
 
+  /// Whether it has a thread, open or resolved, and how many of its
+  /// threads wait on you, as its row tells them (S377): what its Threads
+  /// door stands on until its model brings its threads, as Pages' stands
+  /// on [hasArtifacts]. None from a server before it.
+  final bool hasThreads;
+  final int threadsWaiting;
+
   /// Its agent's turn that ended short, which Ruddr resumes (S146), as its
   /// row tells it; null for none.
   final Interruption? interruption;
@@ -1322,6 +1331,8 @@ class Chat {
     Object? comingIn = _same,
     List<Member>? members,
     bool? hasArtifacts,
+    bool? hasThreads,
+    int? threadsWaiting,
     Object? interruption = _same,
     Object? agentVersion = _same,
     Object? subscription = _same,
@@ -1403,6 +1414,8 @@ class Chat {
         ? this.comingIn
         : comingIn as ComingIn?,
     hasArtifacts: hasArtifacts ?? this.hasArtifacts,
+    hasThreads: hasThreads ?? this.hasThreads,
+    threadsWaiting: threadsWaiting ?? this.threadsWaiting,
     interruption: identical(interruption, _same)
         ? this.interruption
         : interruption as Interruption?,
@@ -1469,6 +1482,8 @@ class Chat {
     archivedAt: archivedAt,
     comingIn: comingIn,
     hasArtifacts: hasArtifacts,
+    hasThreads: hasThreads,
+    threadsWaiting: threadsWaiting,
     agentVersion: agentVersion,
     subscription: subscription,
     subscriptionPick: subscriptionPick,
