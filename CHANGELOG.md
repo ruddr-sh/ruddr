@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.236.1
+<!-- at 3d9ab32b -->
+
+- fix: A Ruddr page's head starts with ‹ back to Pages again, and a site's back arrow in its place is the same ‹ <!-- 20261208033337-L370.md -->
+
 ## 0.236.0
 <!-- at 67c6eae6 -->
 
