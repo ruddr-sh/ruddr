@@ -54,6 +54,11 @@ abstract final class _Reports {
         'no launch waits',
         (it, _) => _Handle.refused(it),
       ),
+      LaunchNotRun(:final attempt) => _one(
+        _waiting(record, attempt),
+        'no launch waits',
+        (it, _) => _Handle.notRun(it),
+      ),
       LaunchLost(:final attempt) => _one(
         _sent(record, attempt),
         'no launch waits',
@@ -129,6 +134,7 @@ abstract final class _Reports {
   static String? _over(AgentRecord record, AgentMove move) {
     final attempt = switch (move) {
       LaunchRefused(:final attempt) ||
+      LaunchNotRun(:final attempt) ||
       LaunchLost(:final attempt) ||
       ComingInStep(:final attempt) ||
       DidNotComeIn(:final attempt) ||
@@ -1354,6 +1360,10 @@ abstract final class _Handle {
 
   static LaunchRec refused(LaunchRec it) =>
       it.copyWith(phase: LaunchPhase.refused, deadline: null);
+
+  /// Ruddr couldn't run it itself (S385).
+  static LaunchRec notRun(LaunchRec it) =>
+      it.copyWith(phase: LaunchPhase.notRun, deadline: null);
 
   /// hc's answer went: the first launch waits for a terminal of its
   /// attempt.

@@ -8,6 +8,10 @@ values:
   ### Allow? from its permission hook, which holds the agent until you
   ### answer; without it, its screen is forwarded.
   - allowHook
+  ### Asks through Allow? from its permission hook while it works, before
+  ### any screen of its own (S189, S385): Claude's and Codex's. What its
+  ### hook doesn't ask still shows as [allowHook] says.
+  - permissionHook
   ### A question it asks as a decision, from its ask tool's hook.
   - questions
   ### Its usage limit asks a question, which Ruddr answers to wait and go

@@ -246,6 +246,11 @@ final class CodexProgram extends AgentProgram {
   @override
   String get askingState => 'working';
 
+  /// That hook's asks, which its descriptor names beside its forwarded
+  /// screen (S385).
+  @override
+  bool get hasPermissionHook => true;
+
   /// Its permission hook in its home's `hooks.json`, which it reads only as
   /// it starts (S189): a Codex launched before the installer added it, or
   /// after it went, is behind its home, and relaunches at its next idle

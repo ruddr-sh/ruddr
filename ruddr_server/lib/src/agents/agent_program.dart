@@ -62,6 +62,7 @@ abstract base class AgentProgram {
 
   /// What it can do of what an agent may lack, each as the one part that
   /// does it says, there or not: its Allow? hook ([hasAllowHook]), its
+  /// permission hook's asks while it works ([hasPermissionHook]), its
   /// questions ([asksQuestions]), its limit's question ([limitQuestion]),
   /// its subscriptions as the app shows them ([credentialVariable]), those
   /// of [subscribedAgent] alone until the app reads each agent's (S319),
@@ -71,6 +72,7 @@ abstract base class AgentProgram {
   @nonVirtual
   Set<AgentCan> get can => {
     if (hasAllowHook) AgentCan.allowHook,
+    if (hasPermissionHook) AgentCan.permissionHook,
     if (asksQuestions) AgentCan.questions,
     if (limitQuestion != null) AgentCan.limitQuestion,
     if (credentialVariable != null && kind == subscribedAgent)
@@ -372,6 +374,15 @@ abstract base class AgentProgram {
   /// its screen, forwarded to you, as Codex's, whose hook asks while it
   /// works ([askingState], S189).
   bool get hasAllowHook => false;
+
+  /// Whether its permission hook asks through Allow? while it works, before
+  /// any screen of its own, holding it until you answer (S31, S189; S385):
+  /// Claude's and Codex's, hc reporting it as [askingState] says while
+  /// its hook holds the ask. What its hook doesn't ask is a permission
+  /// it's blocked on, shown as [hasAllowHook] says: Claude's own dialog's
+  /// card, Codex's screen. Apart from [hasAllowHook], which older apps read
+  /// as that block's card alone (SPEC §12.1).
+  bool get hasPermissionHook => false;
 
   /// What answers its own Allow? dialog, which its card shows (S31;
   /// other-agents/p12 A), as [screen], its screen as hc reads it, shows

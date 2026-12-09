@@ -678,6 +678,33 @@ void main() {
       );
 
       test(
+        'when the fleet admits it, its old terminal ends, and Ruddr can\'t run its launch, its rules not written, '
+        'then its move fails at once, saying why, and it stands paused, waiting for no return of hc\'s (S385).',
+        () {
+          run.askAll([
+            StartMove(move, at: at(13)),
+            const ProcessEnded('t1'),
+          ]);
+          run.ask(LaunchNotRun(run.attempt, 'its rules could not be written'));
+
+          expect(
+            (
+              run.record.openMove,
+              run.record.versionMoves.last.phase,
+              run.record.versionMoves.last.why,
+              run.record.stand is Paused,
+            ),
+            (
+              null,
+              VersionPhase.failed,
+              'its rules or its token could not be written',
+              true,
+            ),
+          );
+        },
+      );
+
+      test(
         'when the fleet admits it, its new one "t2" exits before it reports, and you resume it on "t3", '
         'then it no longer reads as kept failed.',
         () {

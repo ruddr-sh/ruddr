@@ -223,6 +223,10 @@ final class ClaudeProgram extends AgentProgram {
   @override
   bool get hasAllowHook => true;
 
+  /// Its permission hook asks as it calls, blocked on its question (S31).
+  @override
+  bool get hasPermissionHook => true;
+
   /// Its own dialog's keys, by the options its screen shows (ClaudeDialog):
   /// its trust of a folder, and a tool's prompt once its hook gave up. Its
   /// dialog takes no words.

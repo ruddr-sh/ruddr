@@ -68,6 +68,8 @@ abstract final class _Rules {
             phase: VersionPhase.failed,
             why: switch (s.record.launchOf(attempt)?.phase) {
               LaunchPhase.refused => 'hc refused its launch',
+              LaunchPhase.notRun =>
+                'its rules or its token could not be written',
               LaunchPhase.expired => 'it reported nothing once it launched',
               // Its exit, as hc told it (S147 r3).
               _ => switch (s.record.terminals
@@ -209,14 +211,16 @@ abstract final class _Rules {
           }
         // A relaunch hc refused waits for hc's return, its row paused and
         // marked relaunching, and launches again then (§8.6, as before).
+        // One Ruddr couldn't run itself fails at once, as hc's refusal of
+        // another move does: nothing of hc's return mends it (S385).
         case LaunchPhase.refused
             when move != null &&
                 move.step == MoveStep.launching &&
                 move.kind == MoveKind.relaunch:
           break;
-        case LaunchPhase.refused || LaunchPhase.ended
+        case LaunchPhase.refused || LaunchPhase.notRun || LaunchPhase.ended
             when move != null && move.step == MoveStep.launching:
-          moveFailed(s, move, refused: launch.phase == LaunchPhase.refused);
+          moveFailed(s, move, refused: launch.phase != LaunchPhase.ended);
         default:
           break;
       }

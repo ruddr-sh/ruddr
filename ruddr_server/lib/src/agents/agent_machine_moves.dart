@@ -615,6 +615,22 @@ final class LaunchRefused extends AttemptMove {
   String get name => 'launchRefused';
 }
 
+/// Ruddr couldn't run the launch of [attempt] itself, for [why]: its rules
+/// or its token's file couldn't be written, so hc was asked nothing
+/// (S385). It fails as one hc refused does, but no relaunch waits for hc's
+/// return for it: the next launch, as a Resume's, writes them again.
+final class LaunchNotRun extends AttemptMove {
+  const LaunchNotRun(super.attempt, this.why);
+
+  final String why;
+
+  @override
+  Cause get cause => Cause(Asker.server, why);
+
+  @override
+  String get name => 'launchNotRun';
+}
+
 /// hc's answer to the launch of [attempt] was lost: its terminal joins
 /// once hc reports it.
 final class LaunchLost extends AttemptMove {

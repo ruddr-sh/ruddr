@@ -3469,12 +3469,17 @@ final class AgentService {
     final (:body, role: _) = await _roleNow(
       chat.copyWith(role: name, roleBody: null),
     );
-    final folder = await _writeRules(
-      chatId,
-      chat.agentKind,
-      body: body,
-      coordinatorChatId: chat.coordinatorChatId,
-    );
+    final String? folder;
+    try {
+      folder = await _writeRules(
+        chatId,
+        chat.agentKind,
+        body: body,
+        coordinatorChatId: chat.coordinatorChatId,
+      );
+    } on AgentException {
+      return false;
+    }
     if (folder == null) return false;
     try {
       // Its role alone, kept on the row as it is once written: any other
@@ -4901,12 +4906,22 @@ final class AgentService {
       await _keepSessionChoices(chatId, fresh.found.path, commandLine);
     }
     final kept = _chats[chatId]!;
+    final String? rulesFolder;
     final ({int subscription, String file})? credential;
     try {
+      // Its role and the skills in its own folder, for an agent that reads
+      // them there (S337), written first, so one that fails leaves no
+      // token's file behind.
+      rulesFolder = await _writeRules(
+        chatId,
+        request.kind,
+        body: chat.roleBody,
+        coordinatorChatId: chat.coordinatorChatId,
+      );
       credential = await _credentialOf(kept);
     } on Object catch (error) {
-      // Its token's file couldn't be written: hc runs nothing, and the
-      // chat goes as a launch hc refused goes.
+      // Its rules or its token's file couldn't be written: hc runs
+      // nothing, and the chat goes as a launch hc refused goes (S385).
       if (shown) {
         await _didNotComeIn(chatId, error);
       } else {
@@ -4932,14 +4947,7 @@ final class AgentService {
       skillsText: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
-      // Its role and the skills in its own folder, for an agent that reads
-      // them there (S337).
-      rulesFolder: await _writeRules(
-        chatId,
-        request.kind,
-        body: chat.roleBody,
-        coordinatorChatId: chat.coordinatorChatId,
-      ),
+      rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(request.kind),
     );
     // A new session of an agent that takes its role as text is given it as
@@ -5630,6 +5638,14 @@ final class AgentService {
     // A member's, as a child of its coordinator's terminal (S54).
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
+    // Its rules first, as a first launch writes them: one that can't be
+    // written runs nothing, as a token's file that can't (S385).
+    final rulesFolder = await _writeRules(
+      chatId,
+      chat.agentKind,
+      body: chat.roleBody,
+      coordinatorChatId: chat.coordinatorChatId,
+    );
     final credential = await _credentialOf(kept);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
@@ -5649,12 +5665,7 @@ final class AgentService {
       skillsText: _skillsFor(chat.agentKind, chat.coordinatorChatId),
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
-      rulesFolder: await _writeRules(
-        chatId,
-        chat.agentKind,
-        body: chat.roleBody,
-        coordinatorChatId: chat.coordinatorChatId,
-      ),
+      rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(chat.agentKind),
     );
     final HcTerminal terminal;
@@ -6834,10 +6845,14 @@ final class AgentService {
   /// [body], where it has one, then Ruddr's skills, the quiet skill's too
   /// for a chat's own agent, whose [coordinatorChatId] is null. The folder
   /// is written whole, so what an agent changed in it is gone. One chat's
-  /// writes go one at a time, in the order they came. Returns the folder;
-  /// null for an agent that reads none, a server that keeps no such
-  /// folders, or a folder that couldn't be written, which is logged: its
-  /// launch goes without it.
+  /// writes go one at a time, in the order they came, the next after one
+  /// that failed too. Returns the folder; null for an agent that reads
+  /// none, or a server that keeps no such folders.
+  ///
+  /// Throws [AgentException] `unavailable`, logged, for a folder that
+  /// couldn't be written: its agent never runs without its role and
+  /// Ruddr's skills (S385), so its launch runs nothing, as one whose
+  /// token's file couldn't be written, and the next writes it again.
   Future<String?> _writeRules(
     int chatId,
     AgentKind kind, {
@@ -6859,10 +6874,16 @@ final class AgentService {
           (_) => folder,
           onError: (Object error) {
             _log('could not write chat $chatId\'s rules: $error');
-            return null;
+            throw AgentException(
+              kind: AgentErrorKind.unavailable,
+              message: 'chat $chatId\'s rules couldn\'t be written: $error',
+            );
           },
         );
-    _rulesWrites[chatId] = written;
+    _rulesWrites[chatId] = written.then<Object?>(
+      (folder) => folder,
+      onError: (Object _) => null,
+    );
     return written;
   }
 
@@ -6873,7 +6894,8 @@ final class AgentService {
   /// its role's body as its row keeps it and the skills as they are now:
   /// as the skills are set ([taughtSkills]), and as the server finds its
   /// agents at its start, before its state is whole ([ready]), as what it
-  /// read may have changed while it was away (S337).
+  /// read may have changed while it was away (S337). One that couldn't be
+  /// written is logged, and its agent reads what it read before.
   Future<void> _writeLiveRules() => Future.wait([
     for (final MapEntry(key: chatId, value: chat) in _chats.entries)
       if (_liveAgentOf(chatId) != null)
@@ -6882,7 +6904,7 @@ final class AgentService {
           chat.agentKind,
           body: chat.roleBody,
           coordinatorChatId: chat.coordinatorChatId,
-        ),
+        ).then<void>((_) {}, onError: (Object _) {}),
   ]);
 
   /// Removes deleted chat [chatId]'s folder of rules ([_writeRules]), once
@@ -9854,14 +9876,26 @@ final class AgentService {
     // Your pick that waits is what it comes back on (S85; picker.md, When a
     // pick applies), and what its session runs from then.
     final pick = launch.pick;
-    // On the subscription it ran on (S203): a resume as it ran (§8.6).
+    // Its rules as its role's file holds it now, for an agent that reads
+    // them in its folder (S337), written first, so one that fails leaves no
+    // token's file behind; then the subscription it ran on (S203): a
+    // resume as it ran (§8.6).
+    final String? rulesFolder;
     final ({int subscription, String file})? credential;
     try {
+      rulesFolder = await _writeRules(
+        chatId,
+        chat.agentKind,
+        body: body,
+        coordinatorChatId: chat.coordinatorChatId,
+      );
       credential = await _credentialOf(chat);
     } on Object catch (error) {
-      // Its token's file couldn't be written: hc runs nothing, as when it
-      // refuses the launch.
-      await _launchNotRun(chatId, launch, chat, error);
+      // Its rules or its token's file couldn't be written: hc runs
+      // nothing, and its move fails as one hc refused does, a relaunch's
+      // too, which waits for no return of hc's; the next launch, as its
+      // Resume's, writes them again (S385).
+      await _launchNotRun(chatId, launch, chat, error, byHc: false);
       return;
     }
     final recipe = LaunchRecipe.forAgent(
@@ -9886,14 +9920,7 @@ final class AgentService {
       skillsText: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
-      // Its rules as its role's file holds it now, for an agent that reads
-      // them in its folder (S337).
-      rulesFolder: await _writeRules(
-        chatId,
-        chat.agentKind,
-        body: body,
-        coordinatorChatId: chat.coordinatorChatId,
-      ),
+      rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(chat.agentKind),
     );
     // Where its session's transcript ends before its agent writes a line:
@@ -9964,7 +9991,7 @@ final class AgentService {
       if (_refused(error)) {
         await _dropCredential(chatId);
         _launchRows.remove((chatId, attempt));
-        await _launchNotRun(chatId, launch, chat, error);
+        await _launchNotRun(chatId, launch, chat, error, byHc: true);
         return;
       }
       // Its token holds whichever launch hc ran (§20).
@@ -9984,15 +10011,16 @@ final class AgentService {
   }
 
   /// Chat [chatId]'s [launch], of [chat], ran nothing, as [error] tells:
-  /// hc refused it, or its token's file couldn't be written (S203). It
-  /// stands where its record's failure takes it, and a pick waits for its
-  /// next launch.
+  /// hc refused it, [byHc], or Ruddr couldn't run it, its rules or its
+  /// token's file not written (S203, S385). It stands where its record's
+  /// failure takes it, and a pick waits for its next launch.
   Future<void> _launchNotRun(
     int chatId,
     m.Launch launch,
     Chat chat,
-    Object error,
-  ) async {
+    Object error, {
+    required bool byHc,
+  }) async {
     final fresh = launch.kind == m.LaunchKind.fresh;
     _launchErrors[chatId] = _agentError(error) ?? error;
     // Said as a resume that didn't go said it (S39), one a message woke
@@ -10007,7 +10035,12 @@ final class AgentService {
         '${forMessage ? ' for its message' : ''}: $error',
       );
     }
-    await _moves.ask(chatId, m.LaunchRefused(launch.attempt, '$error'));
+    await _moves.ask(
+      chatId,
+      byHc
+          ? m.LaunchRefused(launch.attempt, '$error')
+          : m.LaunchNotRun(launch.attempt, '$error'),
+    );
     // Its role's fresh start for its skills didn't start: they're typed in
     // once it's back instead (S125).
     if (fresh && chat.freshFrom == null) {

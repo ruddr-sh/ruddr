@@ -39,6 +39,7 @@ void main() {
         () {
           expect(descriptors.first.can, [
             AgentCan.allowHook,
+            AgentCan.permissionHook,
             AgentCan.questions,
             AgentCan.limitQuestion,
             AgentCan.subscriptions,
@@ -51,9 +52,13 @@ void main() {
       );
 
       test(
-        'then Codex can only reset its usage and list its skills and commands.',
+        'then Codex can ask through Allow? from its permission hook while it works (S385), reset its usage and list its skills and commands, with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
         () {
-          expect(descriptors[1].can, [AgentCan.resets, AgentCan.lists]);
+          expect(descriptors[1].can, [
+            AgentCan.permissionHook,
+            AgentCan.resets,
+            AgentCan.lists,
+          ]);
         },
       );
 

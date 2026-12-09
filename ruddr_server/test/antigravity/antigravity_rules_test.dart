@@ -253,6 +253,132 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a paused Antigravity chat whose folder of rules can\'t be written, a file standing in its place,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late int runsBefore;
+
+          setUp(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            agent = await world.launch(kind: AgentKind.antigravity);
+            await world.report(agent.id, 'done');
+            await world.pause(
+              agent.chatId,
+              session: 'c0ffee00-0000-4000-8000-000000000385',
+            );
+            final folder = world.rulesFolderOf(agent.chatId);
+            await Directory(folder).delete(recursive: true);
+            await File(folder).writeAsString('');
+            runsBefore = world.runsOf(agent.chatId).length;
+          });
+
+          tearDown(() => world.close());
+
+          test(
+            'when you resume it, '
+            'then the resume is refused with its rules\' reason, and hc runs nothing (S385).',
+            () async {
+              Object? failure;
+              try {
+                await world.agents.resume(agent.chatId);
+              } on Object catch (error) {
+                failure = error;
+              }
+
+              expect(
+                (
+                  failure is AgentException &&
+                      failure.message.startsWith(
+                        'chat ${agent.chatId}\'s rules couldn\'t be written: ',
+                      ),
+                  world.runsOf(agent.chatId).length,
+                ),
+                (true, runsBefore),
+              );
+            },
+          );
+
+          test(
+            'when you resume it, the file then gone, and you resume it again, '
+            'then the first is refused, and the second runs its agent once, with its folder of rules, which holds Ruddr\'s plugin (S385).',
+            () async {
+              Object? first;
+              try {
+                await world.agents.resume(agent.chatId);
+              } on Object catch (error) {
+                first = error;
+              }
+              await File(world.rulesFolderOf(agent.chatId)).delete();
+              await world.agents.resume(agent.chatId);
+              final runs = world.runsOf(agent.chatId).skip(runsBefore);
+
+              expect(
+                [
+                  first is AgentException,
+                  runs.length,
+                  runs.last.contains(world.rulesFolderOf(agent.chatId)),
+                  world.rulesOf(agent.chatId).keys.toSet(),
+                ],
+                [
+                  true,
+                  1,
+                  true,
+                  {_plugin, _rules},
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a server whose folders of rules can\'t be made, a file standing where they would be,',
+        () {
+          late ChatWorld world;
+
+          setUp(() async {
+            final scratch = await Directory.systemTemp.createTemp('rules.');
+            addTearDown(() => scratch.delete(recursive: true));
+            final standing = File('${scratch.path}/rules');
+            await standing.writeAsString('');
+            world = await ChatWorld.start(
+              sessionBuilder,
+              rulesFolders: standing.path,
+            );
+          });
+
+          tearDown(() => world.close());
+
+          test(
+            'when you start an Antigravity chat, '
+            'then the start is refused with its rules\' reason, and hc runs nothing (S385).',
+            () async {
+              Object? failure;
+              try {
+                await world.launch(kind: AgentKind.antigravity);
+              } on Object catch (error) {
+                failure = error;
+              }
+
+              expect(
+                (
+                  failure is AgentException &&
+                      RegExp(
+                        r"^chat \d+'s rules couldn't be written: ",
+                      ).hasMatch(failure.message),
+                  world.core.calls
+                      .where((call) => call.$1 == 'terminal.run')
+                      .isEmpty,
+                ),
+                (true, true),
+              );
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

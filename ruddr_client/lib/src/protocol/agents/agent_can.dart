@@ -20,6 +20,11 @@ enum AgentCan implements _isc.SerializableModel {
   /// answer; without it, its screen is forwarded.
   allowHook,
 
+  /// Asks through Allow? from its permission hook while it works, before
+  /// any screen of its own (S189, S385): Claude's and Codex's. What its
+  /// hook doesn't ask still shows as [allowHook] says.
+  permissionHook,
+
   /// A question it asks as a decision, from its ask tool's hook.
   questions,
 
@@ -52,6 +57,8 @@ enum AgentCan implements _isc.SerializableModel {
     switch (name) {
       case 'allowHook':
         return AgentCan.allowHook;
+      case 'permissionHook':
+        return AgentCan.permissionHook;
       case 'questions':
         return AgentCan.questions;
       case 'limitQuestion':

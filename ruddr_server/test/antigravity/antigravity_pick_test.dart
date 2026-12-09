@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -358,6 +361,64 @@ void main() {
 
             final runsOn = after.agents.runsOnOf(agent.chatId);
             expect((runsOn?.model, runsOn?.effort), ('Hydrogen', 'medium'));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an Antigravity chat on Flash · low, reporting conversation c0ffee00-0000-4000-8000-000000000385, its turn ended, idle, '
+      'and your pick of Hydrogen at medium, whose relaunch couldn\'t run, a file standing where its folder of rules goes,',
+      () {
+        late PauseWorld world;
+        late AgentView agent;
+        late File standing;
+
+        setUp(() async {
+          world = await PauseWorld.start(
+            builder,
+            models: await listing(listed),
+            picking: picking,
+          );
+          agent = await antigravityIn(
+            world,
+            session: 'c0ffee00-0000-4000-8000-000000000385',
+            model: 'gemini-3.8-flash',
+            effort: 'low',
+            state: 'idle',
+          );
+          final folder = '${world.agents.rulesFolders}/${agent.chatId}';
+          await Directory(folder).delete(recursive: true);
+          standing = await File(folder).writeAsString('');
+          await world.picks!.pick(
+            agent.chatId,
+            model: 'Hydrogen',
+            effort: 'medium',
+          );
+          await world.agents.until(
+            agent.chatId,
+            (record) => record.stand is m.Paused,
+          );
+        });
+
+        tearDown(() => world.close());
+
+        test(
+          'when the file goes and you resume it, '
+          'then its agent runs again on Hydrogen at medium, with its folder of rules (S385).',
+          () async {
+            await standing.delete();
+            await world.agents.resume(agent.chatId);
+
+            expect(
+              world.runsOf(agent.chatId).last,
+              containsAllInOrder([
+                '--add-dir',
+                standing.path,
+                '--model',
+                'gemini-4-hydrogen-medium',
+              ]),
+            );
           },
         );
       },

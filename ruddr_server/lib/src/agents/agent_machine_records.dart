@@ -32,7 +32,19 @@ sealed class AgentRec {
 
 // Launches.
 
-enum LaunchPhase { sent, lost, launched, joined, refused, ended, expired }
+/// A launch's phases: [notRun] for one Ruddr couldn't run itself, its
+/// rules or its token's file not written, whose hc was asked nothing
+/// (S385), apart from one hc [refused].
+enum LaunchPhase {
+  sent,
+  lost,
+  launched,
+  joined,
+  refused,
+  notRun,
+  ended,
+  expired,
+}
 
 /// A launch: the record's first, a bring-in's, or a move's (A1).
 final class LaunchRec extends AgentRec {

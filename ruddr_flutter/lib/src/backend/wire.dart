@@ -1902,9 +1902,12 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
   ]),
 );
 
-/// What [can] says an agent can do, or null for what the app doesn't know.
+/// What [can] says an agent can do, or null for what the app doesn't know
+/// or doesn't read: its permission hook's asks while it works (S385), which
+/// reach it as Allow?'s cards already.
 AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.allowHook => AgentCan.allowHook,
+  wire.AgentCan.permissionHook => null,
   wire.AgentCan.questions => AgentCan.questions,
   wire.AgentCan.limitQuestion => AgentCan.limitQuestion,
   wire.AgentCan.subscriptions => AgentCan.subscriptions,

@@ -137,6 +137,37 @@ void main() {
   );
 
   test(
+    "Given Retry fix's row on Codex blocked on a permission, and its screen, Codex described with its permission hook and resets, as the server describes it (S385), "
+    'when the app maps it, '
+    'then its agent stopped at its own dialog, which its screen shows.',
+    () {
+      final agents = agentsOf([
+        wire.AgentDescriptor(
+          kind: wire.AgentKind.codex,
+          name: 'Codex',
+          program: 'Codex',
+          mark: _square,
+          can: [wire.AgentCan.permissionHook, wire.AgentCan.resets],
+          compactsWhenIdle: false,
+        ),
+      ]);
+
+      final chat = chatOf(
+        retryFixRow(
+          status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
+        ).copyWith(agentKind: wire.AgentKind.codex),
+        screen: 'Allow command? [y/n]',
+        agents: agents,
+      );
+
+      expect(
+        (chat.stop, chat.attention),
+        (AgentStop.ownDialog, 'Allow command? [y/n]'),
+      );
+    },
+  );
+
+  test(
     "Given a Codex session the server places in its agent's own app, as `where` names it for any agent, "
     'when the app maps it, '
     "then it is in its agent's own app, which Codex's name names: Codex Desktop.",
