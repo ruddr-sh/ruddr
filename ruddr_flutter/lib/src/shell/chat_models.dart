@@ -68,12 +68,14 @@ final liveChatModelProvider = Provider.autoDispose.family<ChatModel?, ChatId>(
 );
 
 /// Where you left a chat (L191): the part of its thread its view drew from
-/// its top down, as a page, its turn's items too, and where the view stood.
+/// its top down, as a page, its turn's items too, none while none was
+/// kept, and where the view stood, as it was last told, whatever page
+/// stands with it (A263).
 @immutable
 class ChatLeft {
   const ChatLeft(this.page, this.place);
 
-  final ThreadPage page;
+  final ThreadPage? page;
   final ThreadPlace? place;
 }
 
@@ -302,6 +304,14 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// Keeps [left] as where you left [chat], while it's listed.
   void leave(ChatId chat, ChatLeft left) {
     if (state.containsKey(chat)) _left[chat] = left;
+  }
+
+  /// Keeps [place] as where [chat]'s view stands, while it's listed, with
+  /// what of its thread was kept with the place before: at its foot, or up
+  /// its thread, as its view last told it (A263).
+  void stands(ChatId chat, ThreadPlace? place) {
+    if (!state.containsKey(chat)) return;
+    _left[chat] = ChatLeft(_left[chat]?.page, place);
   }
 
   void _take(ChatModelChange change) {

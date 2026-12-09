@@ -791,16 +791,20 @@ class ThreadNotifier extends Notifier<Thread> {
       expiry: model.expiry,
       started: true,
     );
-    if (left == null) {
+    final keptPage = left?.page;
+    if (keptPage == null) {
+      // Where you stood, kept with none of the thread, opens it from its
+      // turn (A263).
+      _standsAt = left?.place;
       return _withNewest(from, page, const {}, known: const [], sent: const {});
     }
     // Opened up the thread, where you left it, what came since waits below,
     // as what arrives while you read further up does, and the way to the
     // latest marks it (L191).
-    final place = _standsAt = left.place;
+    final place = _standsAt = left!.place;
     final kept = _withNewest(
       from,
-      left.page,
+      keptPage,
       const {},
       known: const [],
       sent: const {},
@@ -880,11 +884,15 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// Takes [place] as where the chat's view stands now, which the window
   /// keeps with what the thread holds from its top down, so that the chat
-  /// opens there again (L191).
+  /// opens there again (L191). Where it stands, at its foot or up its
+  /// thread, the window keeps as it's told, whatever of the thread it keeps
+  /// with it ([_leave]), as one not yet loaded keeps none (A263).
   void placeIs(ThreadPlace? place) {
     if (place == _standsAt) return;
     _standsAt = place;
-    if (thread == null) _leave(state);
+    if (thread != null) return;
+    ref.read(chatModelsProvider.notifier).stands(chat, place);
+    _leave(state);
   }
 
   /// Keeps what [now] draws from its newest page on, or from where the
@@ -907,10 +915,13 @@ class ThreadNotifier extends Notifier<Thread> {
       return;
     }
     final end = now.drawnEnd;
-    final newest = now.away
+    // A newest page the thread draws none of, as a turn whose only reply
+    // Ruddr drops, begins where what it draws ends: what's kept is the
+    // page the view's top stands in, down to there (A263).
+    final held = now.away
         ? end
         : now.items.indexWhere((item) => ids.contains(item.id));
-    if (newest < 0) return;
+    final newest = held < 0 ? end : held;
     // From the top of the view, when that's above the newest page, or away
     // from the foot: from where the page that holds it begins (L191).
     var (from, before, lead) = now.away
