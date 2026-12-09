@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.0
+<!-- at 6001deea -->
+
+- feat: Lets a coordinator move a unit's review to another reviewer with `ruddr unit move <unit> --review <member>`, while it waits for its reviewer or is back with its member, and gives the new reviewer the findings and answers it missed with its first `unit next`. <!-- 20261208162218-S395.md -->
+
 ## 0.242.0
 <!-- at 5c272a76 -->
 
