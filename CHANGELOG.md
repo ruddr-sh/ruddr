@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.241.3
+<!-- at 519017de -->
+
+- fix: Shows a chat's Threads door, counting the threads that wait on you, from the chat's first frame, on a fresh connection too. <!-- 20261208042201-S377.md -->
+
 ## 0.241.2
 <!-- at fc58f965 -->
 
