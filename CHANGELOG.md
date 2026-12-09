@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.241.4
+<!-- at 5aa8c679 -->
+
+- fix: Names each chat a phone notification's words give by its number as the list names it, a team's member by its name in the team, as the desktop's notification does. <!-- 20261208032505-S376.md -->
+
 ## 0.241.3
 <!-- at 519017de -->
 
