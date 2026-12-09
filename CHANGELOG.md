@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.240.1
+<!-- at 5e0c8200 -->
+
+- fix: Keeps Codex's, Grok's and Antigravity's last usage reading across a server restart, Codex's resets with it, as Claude's, so Providers shows it with when it was read rather than no reading. <!-- 20261208052633-S381.md -->
+
 ## 0.240.0
 <!-- at 75d58932 -->
 
