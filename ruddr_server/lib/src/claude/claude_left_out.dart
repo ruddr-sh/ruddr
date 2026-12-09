@@ -15,27 +15,10 @@ extension ClaudeLeftOut on LeftOut {
   /// holds of either: Claude takes one `--settings`, the last, so the
   /// hooks, the allow rules and the status line come in the same one.
   Map<String, Object?> settingsWith(Map<String, Object?> settings) {
-    final permissions = {
-      ...switch (settings['permissions']) {
-        final Map<Object?, Object?> held => held.cast<String, Object?>(),
-        _ => const <String, Object?>{},
-      },
-    };
-    final denied = switch (permissions['deny']) {
-      final List<Object?> held => held,
-      _ => const <Object?>[],
-    };
     return {
       ...settings,
       if (tools.isNotEmpty)
-        'permissions': {
-          ...permissions,
-          'deny': [
-            ...denied,
-            for (final tool in tools)
-              if (!denied.contains(tool)) tool,
-          ],
-        },
+        'permissions': denying(settings['permissions'], tools),
       if (skills.isNotEmpty)
         'skillOverrides': {
           ...switch (settings['skillOverrides']) {

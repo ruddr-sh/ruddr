@@ -4946,7 +4946,7 @@ final class AgentService {
       quiet: chat.coordinatorChatId == null,
       skillsText: skills,
       leftOut: leaving.leftOut,
-      hooksSettings: leaving.hooksSettings,
+      settings: leaving.settings,
       rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(request.kind),
     );
@@ -5664,7 +5664,7 @@ final class AgentService {
       quiet: chat.coordinatorChatId == null,
       skillsText: _skillsFor(chat.agentKind, chat.coordinatorChatId),
       leftOut: leaving.leftOut,
-      hooksSettings: leaving.hooksSettings,
+      settings: leaving.settings,
       rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(chat.agentKind),
     );
@@ -7594,56 +7594,69 @@ final class AgentService {
     );
   }
 
-  /// What a launch of [kind] in [role] leaves out (S121, S124; LeftOut),
-  /// and for Claude the hooks' settings as their file holds them now, which
-  /// it passes merged when it leaves out skills or tools; null otherwise,
-  /// and for Codex, whose command line takes what it leaves out. When the
-  /// file can't be read, logged unless [quiet], that launch leaves out its
-  /// connectors alone, and that is what it gives, so its chat's hash says
-  /// what the launch did and a launch once the file reads again takes the
-  /// rest (leftOutChanged).
-  Future<({LeftOut leftOut, Map<String, Object?>? hooksSettings})> _leavingOut(
+  /// What a launch of [kind] in [role] leaves out (S121, S124, S386;
+  /// LeftOut), and the settings its launch passes merged with it, as their
+  /// file holds them now (AgentProgram.leftOutSettingsIn): Claude's hooks'
+  /// settings when it leaves out skills or tools, Antigravity's own, yours,
+  /// when it leaves out tools, a missing file of yours reading as none;
+  /// null otherwise, as for Codex and Grok, whose command lines and
+  /// environment take what they leave out. When the file can't be read,
+  /// logged unless [quiet], that launch leaves out its connectors alone,
+  /// and that is what it gives, so its chat's hash says what the launch
+  /// did and a launch once the file reads again takes the rest
+  /// (leftOutChanged).
+  Future<_Leaving> _leavingOut(
     AgentKind kind,
     AgentRole? role, {
     bool quiet = false,
   }) async {
     final leftOut = LeftOut.of(role, kind);
     final program = programOf(kind);
-    final file = program?.hooksSettingsFile;
+    final file = program?.leftOutSettingsIn(hooksDirectory, homes[kind]);
     if (file == null || !program!.leftOutChangesSettings(leftOut)) {
-      return (leftOut: leftOut, hooksSettings: null);
+      return (leftOut: leftOut, settings: null);
     }
-    final path = '$hooksDirectory/$file';
     try {
       return (
         leftOut: leftOut,
-        hooksSettings: (jsonDecode(await File(path).readAsString()) as Map)
+        settings: (jsonDecode(await File(file.path).readAsString()) as Map)
             .cast<String, Object?>(),
       );
     } on Object catch (error) {
+      if (error is PathNotFoundException && file.optional) {
+        return (leftOut: leftOut, settings: const <String, Object?>{});
+      }
       if (!quiet) {
+        // Never its text: a file of yours that isn't JSON is told by why
+        // alone, its source left out (S386).
+        final why = switch (error) {
+          FormatException(:final message) => 'it isn\'t JSON: $message',
+          _ => '$error',
+        };
         _log(
-          'could not read $path, so the launch leaves out the connectors '
-          'alone: $error',
+          'could not read ${file.path}, so the launch leaves out the '
+          'connectors alone: $why',
         );
       }
       return (
         leftOut: LeftOut(connectors: leftOut.connectors),
-        hooksSettings: null,
+        settings: null,
       );
     }
   }
 
   /// Whether [chatId]'s live agent launched leaving out other than a launch
-  /// would now (S121, S124, §8.6): a change to what its role's keys leave
-  /// out on its agent since, Claude's `skills-off`, `tools-off` and
+  /// would now (S121, S124, S386, §8.6): a change to what its role's keys
+  /// leave out on its agent since, Claude's `skills-off`, `tools-off` and
   /// `connectors`, Codex's `skills-off`, `connectors` and `features-off`,
-  /// which its chat's hash of what it left out tells from one to the body
+  /// Grok's `tools-off` and `connectors`, Antigravity's `tools-off`, which
+  /// its chat's hash of what it left out tells from one to the body
   /// alone, and from one to the skills' text a Codex session is typed
-  /// (S45); or, on Claude, the hooks' settings readable again after a
-  /// launch that couldn't merge them. Never for a chat in no role, or a
-  /// role whose file can't be read; nor while the hooks' settings still
-  /// can't be, which a relaunch wouldn't mend.
+  /// (S45); or the settings its launch merges readable again after a
+  /// launch that couldn't merge them, Claude's hooks' or Antigravity's
+  /// own. Never for a chat in no role, or a role whose file can't be read;
+  /// nor while those settings still can't be, which a relaunch wouldn't
+  /// mend.
   Future<bool> leftOutChanged(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null || chat.role == null || _liveAgentOf(chatId) == null) {
@@ -9919,7 +9932,7 @@ final class AgentService {
       // one takes them, as a new chat's does.
       skillsText: skills,
       leftOut: leaving.leftOut,
-      hooksSettings: leaving.hooksSettings,
+      settings: leaving.settings,
       rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(chat.agentKind),
     );
@@ -12733,8 +12746,9 @@ final class _GoingIn {
 /// A member's place in its team (§19, §20): its coordinator's chat, its
 /// name there, the coordinator's terminal it runs as a child of, and for a
 /// session brought in as one (S54), the role it's recorded in.
-/// What a launch leaves out (S121), and the hooks' settings that do it.
-typedef _Leaving = ({LeftOut leftOut, Map<String, Object?>? hooksSettings});
+/// What a launch leaves out (S121, S386), and the settings it passes
+/// merged with it (AgentProgram.leftOutSettingsIn).
+typedef _Leaving = ({LeftOut leftOut, Map<String, Object?>? settings});
 
 typedef _Member = ({
   int coordinatorChatId,

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:ruddr_server/src/agents/agent_programs.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -10,9 +12,10 @@ import 'support/kit.dart';
 
 /// What a kit holds to (S179; other-agents.md, Contract tests): a recording
 /// changed by one byte fails the check that reads it, naming it; a kit
-/// older than the installed CLI makes its live run due; and a check its
-/// agent doesn't support shows skipped, with its kit's reason, every check
-/// of the suite's.
+/// older than the installed CLI makes its live run due; a check its agent
+/// doesn't support shows skipped, with its kit's reason, every check of
+/// the suite's; and what a role's skills-off reaches, its descriptor says
+/// as its kit does (S386).
 void main() {
   /// The events of `dart test --reporter json` running [file], on the kits
   /// in [kits] when given, as `RUDDR_CONTRACT_KITS` names them.
@@ -566,6 +569,29 @@ void main() {
           );
         });
       });
+    },
+  );
+
+  test(
+    'Given each agent\'s kit, when its descriptor is read, '
+    'then it says the agent takes a role\'s skills-off exactly when its kit names no reason it can\'t (S386).',
+    () {
+      expect(
+        [
+          for (final program in agentPrograms)
+            (
+              program.kind,
+              program.descriptor.can.contains(AgentCan.skillsOff),
+            ),
+        ],
+        [
+          for (final program in agentPrograms)
+            (
+              program.kind,
+              Kit.named(program.kind.name).unsupported['skills_off'] == null,
+            ),
+        ],
+      );
     },
   );
 }

@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -138,6 +139,49 @@ void main() {
           'c0ffee00-0000-4000-8000-000000000317',
           '--trust',
         ]);
+      },
+    );
+
+    test(
+      'when its recipe resumes session c0ffee00-0000-4000-8000-000000000317 as it ran, in a role leaving out run_terminal_cmd and web_search (S386), '
+      'then argv removes both with --disallowed-tools before the session it resumes, as each launch\'s process takes them.',
+      () {
+        final recipe = LaunchRecipe.forAgent(
+          kind: AgentKind.grok,
+          chatId: 31,
+          hooksDirectory: '/srv/ruddr/hooks',
+          session: 'c0ffee00-0000-4000-8000-000000000317',
+          leftOut: const LeftOut(tools: ['run_terminal_cmd', 'web_search']),
+        );
+
+        expect(recipe.argv.skip(3), [
+          'grok',
+          '--disallowed-tools',
+          'run_terminal_cmd,web_search',
+          '--resume',
+          'c0ffee00-0000-4000-8000-000000000317',
+          '--trust',
+        ]);
+      },
+    );
+
+    test(
+      'when its recipe is built for a new session in a role leaving out the connectors (S386), '
+      'then its environment turns its managed MCPs and their gateway\'s tools off.',
+      () {
+        final recipe = LaunchRecipe.forAgent(
+          kind: AgentKind.grok,
+          chatId: 31,
+          hooksDirectory: '/srv/ruddr/hooks',
+          leftOut: const LeftOut(connectors: true),
+        );
+
+        expect(recipe.env, {
+          'RUDDR_AGENT': '1',
+          'RUDDR_HOOKS': '/srv/ruddr/hooks',
+          'GROK_MANAGED_MCPS_ENABLED': 'false',
+          'GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED': 'false',
+        });
       },
     );
   });

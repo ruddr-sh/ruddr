@@ -139,8 +139,9 @@ Future<AgentView> grokIn(
   return agent;
 }
 
-/// Launches Antigravity with [model] and [effort], in a folder of its
-/// own, reporting conversation [session], its steps' one turn that ended,
+/// Launches Antigravity with [model] and [effort], in [role] when given,
+/// in a folder of its own, reporting conversation [session], its steps' one
+/// turn that ended,
 /// whose reply's step names it ran on [model] at [effort], as agy's slug
 /// does, hc saying [state]; returns its agent once its chat's row has read
 /// that turn's end.
@@ -149,6 +150,7 @@ Future<AgentView> antigravityIn(
   required String session,
   required String model,
   required String effort,
+  String? role,
   required String state,
 }) async {
   final folder = await Directory.systemTemp.createTemp('work.');
@@ -159,6 +161,7 @@ Future<AgentView> antigravityIn(
       cwd: folder.path,
       model: model,
       effort: effort,
+      role: role,
     ),
   );
   await until(() => world.agents.agents.containsKey(agent.id));

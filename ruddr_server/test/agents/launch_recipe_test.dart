@@ -107,7 +107,7 @@ void main() {
               tools: ['Workflow'],
               connectors: true,
             ),
-            hooksSettings: settings,
+            settings: settings,
           );
         });
 
@@ -185,7 +185,7 @@ void main() {
               ),
               AgentKind.codex,
             ),
-            hooksSettings: const {'statusLine': <String, Object?>{}},
+            settings: const {'statusLine': <String, Object?>{}},
           );
         });
 

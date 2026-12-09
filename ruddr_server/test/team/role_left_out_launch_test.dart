@@ -15,8 +15,11 @@ import 'support/team_support.dart';
 /// settings whole with the role's skills off and tools denied, as one JSON
 /// in the file's place, and leaves the connectors out of its environment.
 /// A Codex launch in it turns its skills and apps off on its command line,
-/// and denies no tool (S124). A role without the keys and a chat in no
-/// role leave out nothing.
+/// and denies no tool (S124). A Grok launch removes its tools and turns its
+/// grok.com connectors off, and an Antigravity launch denies its tools in
+/// its session's settings, after your own; neither leaves out a skill
+/// (S386). A role without the keys and a chat in no role leave out
+/// nothing.
 void main() {
   withServerpod('A role\'s left out', (sessionBuilder, _) {
     group(
@@ -236,6 +239,200 @@ void main() {
             expect(
               (run['argv']! as List).cast<String>(),
               contains('skills.config=[{name="dataviz",enabled=false}]'),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a server whose Antigravity home holds your settings, allowing command(git status), a builder role on Grok leaving out dataviz, run_terminal_cmd, web_search and the connectors, and a scout role on Antigravity leaving out dataviz, mcp(github/*) and the connectors (S386),',
+      () {
+        late ChatWorld world;
+
+        setUpAll(() async {
+          final folder = await Directory.systemTemp.createTemp('roles.');
+          addTearDown(() => folder.delete(recursive: true));
+          final home = await Directory.systemTemp.createTemp('agy-home.');
+          addTearDown(() => home.delete(recursive: true));
+          await File('${home.path}/settings.json').writeAsString(
+            jsonEncode({
+              'permissions': {
+                'allow': ['command(git status)'],
+              },
+            }),
+          );
+          await File('${folder.path}/builder.md').writeAsString(
+            '---\nagent: grok\nskills-off: dataviz\n'
+            'tools-off: run_terminal_cmd, web_search\nconnectors: off\n'
+            '---\nYou build.\n',
+          );
+          await File('${folder.path}/scout.md').writeAsString(
+            '---\nagent: antigravity\nskills-off: dataviz\n'
+            'tools-off: mcp(github/*)\nconnectors: off\n'
+            '---\nYou scout.\n',
+          );
+          world = await ChatWorld.start(
+            sessionBuilder,
+            hooksDirectory: '${Directory.current.path}/hooks',
+            roles: Roles(directory: folder.path),
+            homes: {AgentKind.antigravity: home.path},
+          );
+        });
+
+        test(
+          'when you start a chat in the builder role on Grok, '
+          'then its launch removes run_terminal_cmd and web_search, and turns its managed MCPs and their gateway\'s tools off.',
+          () async {
+            final run = runOf(
+              world.core,
+              (await _launchIn(
+                world,
+                'builder',
+                kind: AgentKind.grok,
+              )).chatId,
+            );
+
+            final argv = (run['argv']! as List).cast<String>();
+            final env = run['env']! as Map;
+            expect(
+              [
+                argv[argv.indexOf('--disallowed-tools') + 1],
+                env['GROK_MANAGED_MCPS_ENABLED'],
+                env['GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED'],
+              ],
+              ['run_terminal_cmd,web_search', 'false', 'false'],
+            );
+          },
+        );
+
+        test(
+          'when you start a chat in the scout role on Antigravity, '
+          'then its session\'s settings keep your allow rule and deny mcp(github/*).',
+          () async {
+            final run = runOf(
+              world.core,
+              (await _launchIn(
+                world,
+                'scout',
+                kind: AgentKind.antigravity,
+              )).chatId,
+            );
+
+            final argv = (run['argv']! as List).cast<String>();
+            expect(
+              (jsonDecode(argv[argv.indexOf('--settings') + 1])
+                  as Map)['permissions'],
+              {
+                'allow': ['command(git status)'],
+                'deny': ['mcp(github/*)'],
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a server whose Antigravity home holds no settings of yours, and a scout role on Antigravity leaving out mcp(github/*) (S386),',
+      () {
+        late ChatWorld world;
+
+        setUpAll(() async {
+          final folder = await Directory.systemTemp.createTemp('roles.');
+          addTearDown(() => folder.delete(recursive: true));
+          final home = await Directory.systemTemp.createTemp('agy-home.');
+          addTearDown(() => home.delete(recursive: true));
+          await File('${folder.path}/scout.md').writeAsString(
+            '---\nagent: antigravity\ntools-off: mcp(github/*)\n'
+            '---\nYou scout.\n',
+          );
+          world = await ChatWorld.start(
+            sessionBuilder,
+            hooksDirectory: '${Directory.current.path}/hooks',
+            roles: Roles(directory: folder.path),
+            homes: {AgentKind.antigravity: home.path},
+          );
+        });
+
+        test(
+          'when you start a chat in the scout role on Antigravity, '
+          'then its session\'s settings deny mcp(github/*) alone.',
+          () async {
+            final run = runOf(
+              world.core,
+              (await _launchIn(
+                world,
+                'scout',
+                kind: AgentKind.antigravity,
+              )).chatId,
+            );
+
+            final argv = (run['argv']! as List).cast<String>();
+            expect(
+              (jsonDecode(argv[argv.indexOf('--settings') + 1])
+                  as Map)['permissions'],
+              {
+                'deny': ['mcp(github/*)'],
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a server whose Antigravity home holds settings of yours that aren\'t JSON, cut short after "write_file(notes-held-back.md)", and a scout role on Antigravity leaving out mcp(github/*) (S386),',
+      () {
+        late ChatWorld world;
+        late String settings;
+        late List<String> logged;
+
+        setUpAll(() async {
+          final folder = await Directory.systemTemp.createTemp('roles.');
+          addTearDown(() => folder.delete(recursive: true));
+          final home = await Directory.systemTemp.createTemp('agy-home.');
+          addTearDown(() => home.delete(recursive: true));
+          settings = '${home.path}/settings.json';
+          await File(
+            settings,
+          ).writeAsString(
+            '{"permissions": {"deny": ["write_file(notes-held-back.md)"',
+          );
+          await File('${folder.path}/scout.md').writeAsString(
+            '---\nagent: antigravity\ntools-off: mcp(github/*)\n'
+            '---\nYou scout.\n',
+          );
+          logged = [];
+          world = await ChatWorld.start(
+            sessionBuilder,
+            hooksDirectory: '${Directory.current.path}/hooks',
+            roles: Roles(directory: folder.path),
+            homes: {AgentKind.antigravity: home.path},
+            log: logged.add,
+          );
+        });
+
+        test(
+          'when you start a chat in the scout role on Antigravity, '
+          'then the server\'s log names your settings\' file and that it isn\'t JSON, never what it holds.',
+          () async {
+            await _launchIn(world, 'scout', kind: AgentKind.antigravity);
+
+            expect(
+              [
+                for (final line in logged)
+                  if (line.contains(settings) ||
+                      line.contains('notes-held-back'))
+                    line,
+              ],
+              [
+                allOf(
+                  startsWith('could not read $settings'),
+                  contains('it isn\'t JSON'),
+                  isNot(contains('notes-held-back')),
+                ),
+              ],
             );
           },
         );

@@ -33,11 +33,16 @@ final class LaunchRecipe {
   /// (TaughtSkills), in Codex's developer instructions after the role's
   /// body.
   /// What Claude's role leaves out ([leftOut], S121): its skills and tools
-  /// in the hooks' settings, [hooksSettings] as read from their file,
-  /// passed whole as one JSON in the file's place, as Claude takes one
-  /// `--settings`; its connectors in its environment. Without
-  /// [hooksSettings], the file goes as it is, leaving out the connectors
-  /// alone. What Codex's leaves out (S124), before its resume: its skills,
+  /// in the hooks' settings, [settings] as read from their file, passed
+  /// whole as one JSON in the file's place, as Claude takes one
+  /// `--settings`; its connectors in its environment. Without [settings],
+  /// the file goes as it is, leaving out the connectors alone. What Grok's
+  /// leaves out (S386): its tools, each removed with `--disallowed-tools`,
+  /// and its grok.com connectors, its managed MCPs off in its environment.
+  /// What Antigravity's leaves out (S386): its tools, as deny rules of its
+  /// own in its session's `--settings`, with your own [settings]'
+  /// permissions, which the session's take the place of. What Codex's
+  /// leaves out (S124), before its resume: its skills,
   /// each off in one `-c skills.config=[…]`, which adds to what Codex's
   /// own config turns off; and its apps for the connectors, then its
   /// features, each a `-c features.<name>=false`. That is what Codex's
@@ -97,7 +102,7 @@ final class LaunchRecipe {
     bool quiet = false,
     String? skillsText,
     LeftOut leftOut = const LeftOut(),
-    Map<String, Object?>? hooksSettings,
+    Map<String, Object?>? settings,
     String? rulesFolder,
     ({int subscription, String file})? credential,
     String? cliVersion,
@@ -123,7 +128,7 @@ final class LaunchRecipe {
       quiet: quiet,
       skillsText: skillsText,
       leftOut: leftOut,
-      hooksSettings: hooksSettings,
+      settings: settings,
       rulesFolder: rulesFolder,
     ));
     // A login file is named where the program reads it; a token goes in

@@ -72,7 +72,9 @@ final class GrokProgram extends AgentProgram {
   /// its session alone (`--resume`), which comes back on the model,
   /// effort and instructions it ran with, and its model and effort only on
   /// a pick, as each launch that names them writes them as your default
-  /// (p9 C); its permission mode both, as a resume starts in Grok's own.
+  /// (p9 C); its permission mode both, as a resume starts in Grok's own,
+  /// and the tools its role leaves out both, `--disallowed-tools`, which
+  /// holds for its process alone (S386).
   @override
   List<String> launchArgv(LaunchAsked asked) {
     final (
@@ -87,8 +89,8 @@ final class GrokProgram extends AgentProgram {
       :instructions,
       quiet: _,
       :skillsText,
-      leftOut: _,
-      hooksSettings: _,
+      :leftOut,
+      settings: _,
       rulesFolder: _,
     ) = asked;
     final rules = [?instructions, ?skillsText].join('\n\n');
@@ -98,6 +100,10 @@ final class GrokProgram extends AgentProgram {
       if (names && model != null) ...['-m', model],
       if (names && effort != null) ...['--effort', effort],
       if (permissionMode != null) ...['--permission-mode', permissionMode],
+      if (leftOut.tools.isNotEmpty) ...[
+        '--disallowed-tools',
+        leftOut.tools.join(','),
+      ],
       if (session != null) ...[
         resumeWord,
         session,
@@ -149,10 +155,30 @@ final class GrokProgram extends AgentProgram {
     return (model: model, effort: effort, permissionMode: permissionMode);
   }
 
+  /// Its grok.com connectors, when its role leaves them out (S386): its
+  /// managed MCPs, which it fetches as it starts, and their gateway's
+  /// tools, both off for its process alone, as its config reference names
+  /// the variables.
+  @override
+  Map<String, String> launchEnv(LeftOut leftOut) => leftOut.connectors
+      ? const {
+          'GROK_MANAGED_MCPS_ENABLED': 'false',
+          'GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED': 'false',
+        }
+      : const {};
+
   // 2. Its role and Ruddr's skills.
 
+  /// Its tools, which `--disallowed-tools` removes, by Grok's own names,
+  /// and its grok.com connectors ([launchEnv]), S386. No skill: Grok turns
+  /// one off only in your own `~/.grok/config.toml`, `[skills] disabled`,
+  /// which every Grok reads, and the overlay a process can be given,
+  /// `GROK_CONFIG`, drops `skills` (S386's probe of 2.0.9's `inspect`).
   @override
-  LeftOut leftOutOf(AgentRole role) => const LeftOut();
+  LeftOut leftOutOf(AgentRole role) => LeftOut(
+    tools: role.toolsOff ?? const [],
+    connectors: role.connectorsOff ?? false,
+  );
 
   /// Its terminal takes no plugin: Ruddr's skills go in its launch's
   /// instructions, with its role, and as text once they change.

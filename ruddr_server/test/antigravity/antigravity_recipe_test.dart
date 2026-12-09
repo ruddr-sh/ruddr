@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -138,6 +139,84 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    'Given Antigravity for chat 31 in /srv/projects/app/web, with the hooks in /srv/ruddr/hooks, in a role leaving out mcp(github/*) and write_file(.env), '
+    'and your settings allowing command(git status) and denying write_file(.env) (S386),',
+    () {
+      const leftOut = LeftOut(tools: ['mcp(github/*)', 'write_file(.env)']);
+      const yours = {
+        'model': 'Gemini 4 Hydrogen (Low)',
+        'permissions': {
+          'allow': ['command(git status)'],
+          'deny': ['write_file(.env)'],
+        },
+      };
+
+      group(
+        'when its recipe is built resuming conversation c0ffee00-0000-4000-8000-000000000314,',
+        () {
+          late Map<Object?, Object?> settings;
+
+          setUpAll(() {
+            final recipe = LaunchRecipe.forAgent(
+              kind: AgentKind.antigravity,
+              chatId: 31,
+              hooksDirectory: '/srv/ruddr/hooks',
+              session: 'c0ffee00-0000-4000-8000-000000000314',
+              cwd: '/srv/projects/app/web',
+              leftOut: leftOut,
+              settings: yours,
+            );
+            final at = recipe.argv.indexOf('--settings');
+            settings = jsonDecode(recipe.argv[at + 1]) as Map;
+          });
+
+          test(
+            'then its session\'s settings keep your allow rule, and deny write_file(.env), then mcp(github/*), each once.',
+            () {
+              expect(settings['permissions'], {
+                'allow': ['command(git status)'],
+                'deny': ['write_file(.env)', 'mcp(github/*)'],
+              });
+            },
+          );
+
+          test(
+            'then its session\'s settings take nothing else of yours, beside its status line and the folder it trusts.',
+            () {
+              expect(settings.keys, [
+                'statusLine',
+                'trustedWorkspaces',
+                'permissions',
+              ]);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given Antigravity for chat 31 in /srv/projects/app/web, with the hooks in /srv/ruddr/hooks, in a role leaving out mcp(github/*), with no settings of yours (S386), '
+    'when its recipe is built for a new conversation, '
+    'then its session\'s settings deny mcp(github/*) alone.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.antigravity,
+        chatId: 31,
+        hooksDirectory: '/srv/ruddr/hooks',
+        cwd: '/srv/projects/app/web',
+        leftOut: const LeftOut(tools: ['mcp(github/*)']),
+        settings: const {},
+      );
+      final at = recipe.argv.indexOf('--settings');
+
+      expect((jsonDecode(recipe.argv[at + 1]) as Map)['permissions'], {
+        'deny': ['mcp(github/*)'],
+      });
     },
   );
 }

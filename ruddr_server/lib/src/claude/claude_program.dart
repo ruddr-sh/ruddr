@@ -75,14 +75,14 @@ final class ClaudeProgram extends AgentProgram {
       :quiet,
       skillsText: _,
       :leftOut,
-      :hooksSettings,
+      :settings,
       rulesFolder: _,
     ) = asked;
     return [
       'claude',
       '--settings',
-      if (leftOut.changesSettings && hooksSettings != null)
-        jsonEncode(leftOut.settingsWith(hooksSettings))
+      if (leftOut.changesSettings && settings != null)
+        jsonEncode(leftOut.settingsWith(settings))
       else
         '$hooksDirectory/$settingsFile',
       '--plugin-dir',
@@ -103,8 +103,13 @@ final class ClaudeProgram extends AgentProgram {
   /// (§8.1): their hooks, allow rules and status line.
   static const settingsFile = 'claude-settings.json';
 
+  /// The hooks' settings ([settingsFile]), which every launch loads: a
+  /// missing file can't be merged.
   @override
-  String get hooksSettingsFile => settingsFile;
+  ({String path, bool optional})? leftOutSettingsIn(
+    String hooksDirectory,
+    String? home,
+  ) => (path: '$hooksDirectory/$settingsFile', optional: false);
 
   @override
   Map<String, String> launchEnv(LeftOut leftOut) => leftOut.env;

@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart' show runOf;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -17,14 +18,16 @@ import 'support/relaunch_fixtures.dart';
 var _runs = 0;
 
 /// Agents follow their role's file (S121, S124, SPEC §8.6): a change to
-/// what it leaves out, its `skills-off` or `connectors`, Claude's
-/// `tools-off` or Codex's `features-off`, relaunches who runs in it at
-/// their idle moment, on their own session with their model and effort: at
-/// its turn's end for one working when it changed, at once for one already
-/// idle when Roles and teams writes the role, and at the server's look,
-/// each minute, for a hand edit while it rests. A change to its body alone
-/// waits for their next launch, as before, and a Codex session keeps the
-/// skills it was taught, which a change to them types in as before (S45).
+/// what it leaves out, its `skills-off` or `connectors`, Claude's, Grok's
+/// and Antigravity's `tools-off` (S386) or Codex's `features-off`,
+/// relaunches who runs
+/// in it at their idle moment, on their own session with their model and
+/// effort: at its turn's end for one working when it changed, at once for
+/// one already idle when Roles and teams writes the role, and at the
+/// server's look, each minute, for a hand edit while it rests. A change to
+/// its body alone waits for their next launch, as before, and a Codex
+/// session keeps the skills it was taught, which a change to them types in
+/// as before (S45).
 ///
 /// Each trigger is the only one that can come: the looks come as each test
 /// tells them, and before a resting agent's trigger, every wake of it from
@@ -183,6 +186,259 @@ void main() {
                   'pdf': 'off',
                 });
               });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle chat on Grok in the builder role, which leaves out nothing, launched by a server with its own hooks whose looks at its chats in a role come as told, reporting session c0ffee00-0000-4000-8000-000000000386 (S386),',
+        () {
+          late PauseWorld world;
+          late File role;
+          late StreamController<Object?> looks;
+          late _Held held;
+          late AgentView old;
+
+          setUpAll(() async {
+            final folder = await Directory.systemTemp.createTemp('roles.');
+            addTearDown(() => folder.delete(recursive: true));
+            role = File('${folder.path}/builder.md');
+            await role.writeAsString('---\nagent: grok\n---\nYou build.\n');
+            looks = StreamController<Object?>.broadcast();
+            addTearDown(looks.close);
+            held = _Held();
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              roles: Roles(directory: folder.path),
+              relaunching: true,
+              roleLooks: looks.stream,
+              backgroundRunning: held.call,
+            );
+            old = await grokIn(
+              world,
+              session: 'c0ffee00-0000-4000-8000-000000000386',
+              role: 'builder',
+              state: 'done',
+            );
+          });
+
+          group(
+            'when its role\'s file is edited by hand to leave out run_terminal_cmd, its wakes from before are spent, and a look comes,',
+            () {
+              late List<String> resumed;
+
+              setUpAll(() async {
+                await role.writeAsString(
+                  '---\nagent: grok\ntools-off: run_terminal_cmd\n'
+                  '---\nYou build.\n',
+                );
+                await held.spend(() => looks.add(null));
+                looks.add(null);
+                await until(
+                  () =>
+                      world.resumedAgentOf(old) != null &&
+                      world.stateOf(old.chatId).hcAddress ==
+                          world.resumedAgentOf(old)!.id,
+                );
+                resumed = world.runsOf(old.chatId).last;
+              });
+
+              test(
+                'then its agent comes back on its session, run_terminal_cmd removed.',
+                () {
+                  expect(resumed.sublist(resumed.indexOf('grok')), [
+                    'grok',
+                    '--disallowed-tools',
+                    'run_terminal_cmd',
+                    '--resume',
+                    'c0ffee00-0000-4000-8000-000000000386',
+                    '--trust',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle chat on Grok in the builder role, which leaves out nothing, launched by a server with its own hooks whose looks at its chats in a role come as told, reporting session c0ffee00-0000-4000-8000-000000000387 (S386),',
+        () {
+          late PauseWorld world;
+          late File role;
+          late StreamController<Object?> looks;
+          late _Held held;
+          late AgentView old;
+
+          setUpAll(() async {
+            final folder = await Directory.systemTemp.createTemp('roles.');
+            addTearDown(() => folder.delete(recursive: true));
+            role = File('${folder.path}/builder.md');
+            await role.writeAsString('---\nagent: grok\n---\nYou build.\n');
+            looks = StreamController<Object?>.broadcast();
+            addTearDown(looks.close);
+            held = _Held();
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              roles: Roles(directory: folder.path),
+              relaunching: true,
+              roleLooks: looks.stream,
+              backgroundRunning: held.call,
+            );
+            old = await grokIn(
+              world,
+              session: 'c0ffee00-0000-4000-8000-000000000387',
+              role: 'builder',
+              state: 'done',
+            );
+          });
+
+          group(
+            'when its role\'s file is edited by hand to turn its connectors off, and nothing else, its wakes from before are spent, and a look comes,',
+            () {
+              late List<String> resumed;
+              late Map<Object?, Object?> env;
+
+              setUpAll(() async {
+                await role.writeAsString(
+                  '---\nagent: grok\nconnectors: off\n---\nYou build.\n',
+                );
+                await held.spend(() => looks.add(null));
+                looks.add(null);
+                await until(
+                  () =>
+                      world.resumedAgentOf(old) != null &&
+                      world.stateOf(old.chatId).hcAddress ==
+                          world.resumedAgentOf(old)!.id,
+                );
+                final run = runOf(world.core, old.chatId);
+                resumed = (run['argv']! as List).cast<String>();
+                env = run['env']! as Map;
+              });
+
+              test(
+                'then its agent comes back on its session, removing no tool.',
+                () {
+                  expect(resumed.sublist(resumed.indexOf('grok')), [
+                    'grok',
+                    '--resume',
+                    'c0ffee00-0000-4000-8000-000000000387',
+                    '--trust',
+                  ]);
+                },
+              );
+
+              test(
+                'then it comes back with its managed MCPs and their gateway\'s tools off.',
+                () {
+                  expect(
+                    [
+                      env['GROK_MANAGED_MCPS_ENABLED'],
+                      env['GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED'],
+                    ],
+                    ['false', 'false'],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle chat on Antigravity in the scout role, which leaves out nothing, your settings in its home allowing command(git status), launched by a server with its own hooks whose looks at its chats in a role come as told, reporting conversation c0ffee00-0000-4000-8000-000000000388 (S386),',
+        () {
+          late PauseWorld world;
+          late File role;
+          late StreamController<Object?> looks;
+          late _Held held;
+          late AgentView old;
+
+          setUpAll(() async {
+            final folder = await Directory.systemTemp.createTemp('roles.');
+            addTearDown(() => folder.delete(recursive: true));
+            role = File('${folder.path}/scout.md');
+            await role.writeAsString(
+              '---\nagent: antigravity\n---\nYou scout.\n',
+            );
+            final home = await Directory.systemTemp.createTemp('agy-home.');
+            addTearDown(() => home.delete(recursive: true));
+            await File('${home.path}/settings.json').writeAsString(
+              jsonEncode({
+                'permissions': {
+                  'allow': ['command(git status)'],
+                },
+              }),
+            );
+            looks = StreamController<Object?>.broadcast();
+            addTearDown(looks.close);
+            held = _Held();
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              roles: Roles(directory: folder.path),
+              relaunching: true,
+              roleLooks: looks.stream,
+              backgroundRunning: held.call,
+              homes: {AgentKind.antigravity: home.path},
+            );
+            old = await antigravityIn(
+              world,
+              session: 'c0ffee00-0000-4000-8000-000000000388',
+              model: 'gemini-4-hydrogen',
+              effort: 'low',
+              role: 'scout',
+              state: 'done',
+            );
+          });
+
+          group(
+            'when its role\'s file is edited by hand to leave out mcp(github/*), its wakes from before are spent, and a look comes,',
+            () {
+              late List<String> resumed;
+
+              setUpAll(() async {
+                await role.writeAsString(
+                  '---\nagent: antigravity\ntools-off: mcp(github/*)\n'
+                  '---\nYou scout.\n',
+                );
+                await held.spend(() => looks.add(null));
+                looks.add(null);
+                await until(
+                  () =>
+                      world.resumedAgentOf(old) != null &&
+                      world.stateOf(old.chatId).hcAddress ==
+                          world.resumedAgentOf(old)!.id,
+                );
+                resumed = world.runsOf(old.chatId).last;
+              });
+
+              test(
+                'then its agent comes back on its conversation.',
+                () {
+                  expect(
+                    resumed[resumed.indexOf('--conversation') + 1],
+                    'c0ffee00-0000-4000-8000-000000000388',
+                  );
+                },
+              );
+
+              test(
+                'then its session\'s settings keep your allow rule and deny mcp(github/*).',
+                () {
+                  final settings =
+                      jsonDecode(resumed[resumed.indexOf('--settings') + 1])
+                          as Map;
+
+                  expect(settings['permissions'], {
+                    'allow': ['command(git status)'],
+                    'deny': ['mcp(github/*)'],
+                  });
+                },
+              );
             },
           );
         },

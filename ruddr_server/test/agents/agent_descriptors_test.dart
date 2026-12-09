@@ -5,8 +5,9 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 
 /// The server's descriptor of each agent (S180; other-agents.md, *The
 /// contract*): its kind, its name, its program's, its own mark, what it can
-/// do of what an agent may lack and whether it compacts when idle (L238),
-/// which the app reads once as it starts (A147).
+/// do of what an agent may lack, what a role leaves out on it among it
+/// (S386), and whether it compacts when idle (L238), which the app reads
+/// once as it starts (A147).
 void main() {
   withServerpod('The agents\' descriptors', (sessionBuilder, endpoints) {
     group('Given the server, when the app reads the agents\' descriptors,', () {
@@ -35,7 +36,7 @@ void main() {
       );
 
       test(
-        'then Claude can do all an agent may lack but reset its usage.',
+        'then Claude can do all an agent may lack but reset its usage and leave out a feature (S386).',
         () {
           expect(descriptors.first.can, [
             AgentCan.allowHook,
@@ -47,32 +48,47 @@ void main() {
             AgentCan.historyExpiry,
             AgentCan.queuePull,
             AgentCan.lists,
+            AgentCan.skillsOff,
+            AgentCan.toolsOff,
+            AgentCan.connectorsOff,
           ]);
         },
       );
 
       test(
-        'then Codex can ask through Allow? from its permission hook while it works (S385), reset its usage and list its skills and commands, with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
+        'then Codex can ask through Allow? from its permission hook while it works (S385), reset its usage, list its skills and commands, and leave out skills, its connectors and features (S386), with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
         () {
           expect(descriptors[1].can, [
             AgentCan.permissionHook,
             AgentCan.resets,
             AgentCan.lists,
+            AgentCan.skillsOff,
+            AgentCan.connectorsOff,
+            AgentCan.featuresOff,
           ]);
         },
       );
 
       test(
-        'then Antigravity can only bring its own asking to Allow?\'s card, and list its skills.',
+        'then Antigravity can only bring its own asking to Allow?\'s card, list its skills, and leave out tools (S386).',
         () {
-          expect(descriptors[2].can, [AgentCan.allowHook, AgentCan.lists]);
+          expect(descriptors[2].can, [
+            AgentCan.allowHook,
+            AgentCan.lists,
+            AgentCan.toolsOff,
+          ]);
         },
       );
 
       test(
-        'then Grok can only bring its own asking to Allow?\'s card, and list its skills and commands.',
+        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, and leave out tools and its connectors (S386).',
         () {
-          expect(descriptors[3].can, [AgentCan.allowHook, AgentCan.lists]);
+          expect(descriptors[3].can, [
+            AgentCan.allowHook,
+            AgentCan.lists,
+            AgentCan.toolsOff,
+            AgentCan.connectorsOff,
+          ]);
         },
       );
 

@@ -5,9 +5,9 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
-/// What a role's agents leave out (S121, S124, SPEC §19): four keys of its
-/// file's frontmatter, beside `agent`, `model` and `effort`, which its file
-/// keeps when the app writes it.
+/// What a role's agents leave out (S121, S124, S386, SPEC §19): four keys
+/// of its file's frontmatter, beside `agent`, `model` and `effort`, which
+/// its file keeps when the app writes it.
 void main() {
   const reviewer =
       '---\n'
@@ -120,6 +120,40 @@ void main() {
       );
 
       expect(file.role.featuresOff, ['plugins', 'apps']);
+    },
+  );
+
+  group(
+    'Given a scout\'s file on Antigravity leaving out write_file(reports/prices,2026.csv) and mcp(github/*), agy\'s own rules, the first holding a comma in its target (S386),',
+    () {
+      const scout =
+          '---\n'
+          'agent: antigravity\n'
+          'tools-off: write_file(reports/prices,2026.csv), mcp(github/*)\n'
+          '---\n'
+          'You scout.\n';
+
+      group('when it is read,', () {
+        late RoleFile file;
+
+        setUpAll(() {
+          file = parseRole('scout', scout);
+        });
+
+        test('then its role names the two rules, each whole.', () {
+          expect(file.role.toolsOff, [
+            'write_file(reports/prices,2026.csv)',
+            'mcp(github/*)',
+          ]);
+        });
+
+        test(
+          'then its role and body written again are the file as it was.',
+          () {
+            expect(roleText(file.role, file.body), scout);
+          },
+        );
+      });
     },
   );
 

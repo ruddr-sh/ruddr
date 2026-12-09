@@ -53,10 +53,13 @@ typedef RoleRead = ({
 /// ```
 ///
 /// `skills-off`, `tools-off` and `features-off` name skills, tools and
-/// Codex's features, comma-separated; `connectors: off` leaves out
-/// Claude's claude.ai connectors and Codex's apps (LeftOut). Claude takes
-/// no features, and Codex no tools: a key its agent doesn't take stays in
-/// the file. The files are read at each call, so an edit counts from the
+/// Codex's features, comma-separated, each in its agent's own names;
+/// `connectors: off` leaves out Claude's claude.ai connectors, Codex's
+/// apps and Grok's grok.com connectors (LeftOut). Claude takes no
+/// features, Codex no tools, Grok its tools and connectors alone, and
+/// Antigravity its tools alone, as agy's own deny rules (S386): a key its
+/// agent doesn't take stays in the file, and its descriptor says so
+/// (AgentCan). The files are read at each call, so an edit counts from the
 /// next launch, with no restart; one to those keys relaunches who runs in
 /// the role at their next idle moment (§8.6), at once for one already idle
 /// when Roles and teams wrote it ([written]).
@@ -580,9 +583,10 @@ RoleFile parseRole(String name, String text) {
     _ => null,
   };
   // What its agents leave out (S121, S124): names, comma-separated, none
-  // for a key left out or empty.
+  // for a key left out or empty. A comma within a name's brackets is the
+  // name's own, as in a rule `write_file(a,b.csv)` (S386).
   List<String>? names(String key) => switch ([
-    for (final name in (given(key) ?? '').split(','))
+    for (final name in _commaSeparated(given(key) ?? ''))
       if (name.trim().isNotEmpty) name.trim(),
   ]) {
     final names when names.isNotEmpty => names,
@@ -610,6 +614,28 @@ RoleFile parseRole(String name, String text) {
     ),
     body: body,
   );
+}
+
+/// [text] split at each comma outside brackets, `()`, `[]` and `{}`: a
+/// comma inside one is its name's own (S386), as agy's and Claude's rules
+/// `Tool(target)` hold one.
+List<String> _commaSeparated(String text) {
+  final parts = <String>[];
+  var depth = 0;
+  var start = 0;
+  for (var at = 0; at < text.length; at++) {
+    switch (text[at]) {
+      case '(' || '[' || '{':
+        depth++;
+      case ')' || ']' || '}':
+        if (depth > 0) depth--;
+      case ',' when depth == 0:
+        parts.add(text.substring(start, at));
+        start = at + 1;
+    }
+  }
+  parts.add(text.substring(start));
+  return parts;
 }
 
 /// [role]'s file, its frontmatter what it runs on, what its agents leave

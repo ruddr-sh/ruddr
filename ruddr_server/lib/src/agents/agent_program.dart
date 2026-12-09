@@ -68,7 +68,9 @@ abstract base class AgentProgram {
   /// of [subscribedAgent] alone until the app reads each agent's (S319),
   /// its account's resets
   /// (AccountPart.resets), its warm cache ([cacheLife]), its history's
-  /// expiry ([historyRule]) and its queue's pull ([queuePull]).
+  /// expiry ([historyRule]), its queue's pull ([queuePull]), its lists
+  /// ([shortcuts]), and each of a role's keys its launch leaves out what
+  /// it names by ([leftOutOf] of a role that sets them all, S386).
   @nonVirtual
   Set<AgentCan> get can => {
     if (hasAllowHook) AgentCan.allowHook,
@@ -82,7 +84,19 @@ abstract base class AgentProgram {
     if (historyRule != null) AgentCan.historyExpiry,
     if (queuePull != null) AgentCan.queuePull,
     if (shortcuts != null) AgentCan.lists,
+    ...leftOutOf(_everyKey).keysTaken,
   };
+
+  /// A role that sets each key a role's file can leave out by, to a name
+  /// any agent's switch takes ([can]).
+  static final _everyKey = AgentRole(
+    name: 'every-key',
+    agent: AgentKind.unknown,
+    skillsOff: const ['x'],
+    toolsOff: const ['x'],
+    connectorsOff: true,
+    featuresOff: const ['x'],
+  );
 
   /// The descriptor of it the app reads (`agents.descriptors`).
   AgentDescriptor get descriptor => AgentDescriptor(
@@ -171,14 +185,23 @@ abstract base class AgentProgram {
   /// its `ruddr unit` verbs and its sends with no approval (S107, L161).
   Future<void> prepareHome(String home, void Function(String line) log) async {}
 
-  /// What [role]'s agents leave out on it (S121, S124).
+  /// What [role]'s agents leave out on it (S121, S124, S386): of a role's
+  /// keys, those it has a switch for, each through it; a key it has none
+  /// for leaves out nothing, and its descriptor says it can't ([can]).
   LeftOut leftOutOf(AgentRole role);
 
-  /// The hooks' settings file its launch loads from the hooks' folder
-  /// (§8.1), which a role that leaves out its skills or tools changes as
-  /// it passes it (leftOutChangesSettings); null for an agent whose launch
-  /// loads none.
-  String? get hooksSettingsFile => null;
+  /// The settings file its launch passes merged with what its role leaves
+  /// out (leftOutChangesSettings), under the hooks' folder [hooksDirectory]
+  /// or its own [home], and whether a missing one reads as no settings
+  /// ([optional]): Claude's the hooks' `claude-settings.json`, which every
+  /// launch loads (§8.1), and Antigravity's your own `settings.json`, whose
+  /// permissions its `--settings` takes with the role's (S386). Null for an
+  /// agent whose launch merges none, and for one whose [home] the server
+  /// didn't find.
+  ({String path, bool optional})? leftOutSettingsIn(
+    String hooksDirectory,
+    String? home,
+  ) => null;
 
   /// Whether Ruddr's skills reach it as text in its instructions
   /// (TaughtSkills), for an agent with no plugins, as Codex: its session is
@@ -230,9 +253,9 @@ abstract base class AgentProgram {
   /// instructions.
   bool get compactsForNewRole => false;
 
-  /// Whether what [leftOut] leaves out changes the hooks' settings its
-  /// launch loads ([hooksSettingsFile]), so a launch reads them to pass
-  /// them changed (S121), as Claude's skills and tools do.
+  /// Whether what [leftOut] leaves out changes the settings its launch
+  /// passes ([leftOutSettingsIn]), so a launch reads them to pass them
+  /// changed: Claude's skills and tools (S121), Antigravity's tools (S386).
   bool leftOutChangesSettings(LeftOut leftOut) => false;
 
   // 3. Its transcript, read live.
@@ -723,8 +746,9 @@ typedef PickStep = ({String command, bool modelAlone, bool unlessNamed});
 /// for an agent whose launch names it ([newSession];
 /// AgentProgram.picksSession), its role's [instructions], whether it runs
 /// [quiet], the skills' text for an agent with no plugins ([skillsText]),
-/// what its role leaves out, the hooks' settings as read from their file,
-/// and the folder Ruddr wrote its rules in for an agent that reads them
+/// what its role leaves out, the [settings] its launch passes merged with
+/// it, as read from their file (AgentProgram.leftOutSettingsIn), and the
+/// folder Ruddr wrote its rules in for an agent that reads them
 /// there ([rulesFolder]; AgentProgram.rulesFiles), else null.
 typedef LaunchAsked = ({
   String hooksDirectory,
@@ -739,6 +763,6 @@ typedef LaunchAsked = ({
   bool quiet,
   String? skillsText,
   LeftOut leftOut,
-  Map<String, Object?>? hooksSettings,
+  Map<String, Object?>? settings,
   String? rulesFolder,
 });

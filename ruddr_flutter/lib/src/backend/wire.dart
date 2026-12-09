@@ -1908,7 +1908,8 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
 
 /// What [can] says an agent can do, or null for what the app doesn't know
 /// or doesn't read: its permission hook's asks while it works (S385), which
-/// reach it as Allow?'s cards already.
+/// reach it as Allow?'s cards already, and what a role leaves out on it
+/// (S386), until a page draws a role's exclusions.
 AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.allowHook => AgentCan.allowHook,
   wire.AgentCan.permissionHook => null,
@@ -1920,6 +1921,10 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.historyExpiry => AgentCan.historyExpiry,
   wire.AgentCan.queuePull => AgentCan.queuePull,
   wire.AgentCan.lists => AgentCan.lists,
+  wire.AgentCan.skillsOff ||
+  wire.AgentCan.toolsOff ||
+  wire.AgentCan.connectorsOff ||
+  wire.AgentCan.featuresOff ||
   wire.AgentCan.unknown => null,
 };
 

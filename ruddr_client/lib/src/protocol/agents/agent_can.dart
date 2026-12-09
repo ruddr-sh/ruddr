@@ -51,6 +51,25 @@ enum AgentCan implements _isc.SerializableModel {
   /// It lists its skills and commands when asked, for the box's $ and /
   /// (S230; shortcuts.md, Each agent lists its own).
   lists,
+
+  /// It starts without the skills a role's `skills-off:` names (S121,
+  /// S124; LeftOut), each turned off through its own switch: Claude's and
+  /// Codex's. Grok and Antigravity have none per chat (S386).
+  skillsOff,
+
+  /// It starts without the tools a role's `tools-off:` names, through its
+  /// own switch (S121, S386): Claude's denied, Grok's removed, and
+  /// Antigravity's taken as its own deny rules.
+  toolsOff,
+
+  /// It starts without its account's connectors when a role says
+  /// `connectors: off` (S121, S124, S386): Claude's claude.ai connectors,
+  /// Codex's apps and Grok's grok.com connectors.
+  connectorsOff,
+
+  /// It starts without the features a role's `features-off:` names
+  /// (S124): Codex's alone.
+  featuresOff,
   unknown;
 
   static AgentCan fromJson(String name) {
@@ -75,6 +94,14 @@ enum AgentCan implements _isc.SerializableModel {
         return AgentCan.queuePull;
       case 'lists':
         return AgentCan.lists;
+      case 'skillsOff':
+        return AgentCan.skillsOff;
+      case 'toolsOff':
+        return AgentCan.toolsOff;
+      case 'connectorsOff':
+        return AgentCan.connectorsOff;
+      case 'featuresOff':
+        return AgentCan.featuresOff;
       case 'unknown':
         return AgentCan.unknown;
       default:

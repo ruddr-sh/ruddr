@@ -127,12 +127,14 @@ abstract class AgentRole
   bool replaced;
 
   /// What its agents leave out, as its file's frontmatter says (S121,
-  /// S124, SPEC §19; LeftOut): the skills `skills-off:` names, each turned
-  /// off, on Claude and Codex; the tools `tools-off:` names, denied, on
-  /// Claude alone; with `connectors: off`, Claude's claude.ai connectors
-  /// or Codex's apps; and the features `features-off:` names, each turned
-  /// off, on Codex alone. Null for a key its file leaves out, which leaves
-  /// out nothing. The app shows none of them yet, and carries them as it
+  /// S124, S386, SPEC §19; LeftOut): the skills `skills-off:` names, each
+  /// turned off, on Claude and Codex; the tools `tools-off:` names, in
+  /// each agent's own names, on Claude, Grok and Antigravity; with
+  /// `connectors: off`, Claude's claude.ai connectors, Codex's apps or
+  /// Grok's grok.com connectors; and the features `features-off:` names,
+  /// each turned off, on Codex alone. What an agent takes its descriptor
+  /// says (AgentCan). Null for a key its file leaves out, which leaves out
+  /// nothing. The app shows none of them yet, and carries them as it
   /// reads them into what it writes, a duplicate's included; a role
   /// written with one null keeps its file's there (Roles.write).
   List<String>? skillsOff;

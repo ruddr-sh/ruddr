@@ -78,6 +78,10 @@ final class AntigravityProgram extends AgentProgram {
   /// added to its session with `--add-dir` and trusted too (S337's probe);
   /// its model at its effort, one slug ([EffortSlugs.slugOf]), which a
   /// launch doesn't save as your default; and the conversation it resumes.
+  /// The tools its role leaves out are deny rules of agy's own,
+  /// `action(target)` as `mcp(github/*)`, in the same settings'
+  /// `permissions`, after your own [LaunchAsked.settings]' (S386): the
+  /// session's take the place of yours, so yours come with them whole.
   @override
   List<String> launchArgv(LaunchAsked asked) {
     final (
@@ -92,8 +96,8 @@ final class AntigravityProgram extends AgentProgram {
       instructions: _,
       quiet: _,
       skillsText: _,
-      leftOut: _,
-      hooksSettings: _,
+      :leftOut,
+      :settings,
       :rulesFolder,
     ) = asked;
     final statusLine = [
@@ -107,6 +111,8 @@ final class AntigravityProgram extends AgentProgram {
         'statusLine': {'type': 'command', 'command': statusLine},
         if (cwd != null || rulesFolder != null)
           'trustedWorkspaces': [?cwd, ?rulesFolder],
+        if (leftOut.tools.isNotEmpty)
+          'permissions': denying(settings?['permissions'], leftOut.tools),
       }),
       if (rulesFolder != null) ...['--add-dir', rulesFolder],
       if (model != null) ...['--model', EffortSlugs.slugOf(model, effort)],
@@ -141,8 +147,28 @@ final class AntigravityProgram extends AgentProgram {
 
   // 2. Its role and Ruddr's skills.
 
+  /// Its tools, as its own deny rules for the session ([launchArgv]),
+  /// S386. No skill: one comes with its plugin, which `agy plugin disable`
+  /// turns off for every agy, and a customization folder's `skills.json`
+  /// excludes never filter yours, as its agy-customizations docs say
+  /// (json_configs.md); its `--settings` takes no key for one. No
+  /// connectors: it has none beyond the MCP servers you set, which
+  /// `agy mcp disable` turns off for every agy.
   @override
-  LeftOut leftOutOf(AgentRole role) => const LeftOut();
+  LeftOut leftOutOf(AgentRole role) =>
+      LeftOut(tools: role.toolsOff ?? const []);
+
+  /// Your own settings, `settings.json` in its home: a missing one is no
+  /// settings of yours.
+  @override
+  ({String path, bool optional})? leftOutSettingsIn(
+    String hooksDirectory,
+    String? home,
+  ) => home == null ? null : (path: '$home/settings.json', optional: true);
+
+  /// Its tools, as deny rules merged with your settings' (S386).
+  @override
+  bool leftOutChangesSettings(LeftOut leftOut) => leftOut.tools.isNotEmpty;
 
   /// Its role and Ruddr's skills are the rules of Ruddr's plugin `ruddr`,
   /// in the folder its launch adds (agy-instructions/p1 A; S337): plain
