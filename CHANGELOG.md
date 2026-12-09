@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.1
+<!-- at a581a856 -->
+
+- fix: Starts a drag's selection at the words under the pointer in a page's note threads, a decision's thread, a code block scrolled sideways and every other list that scrolls, rather than at words below or beside them once it's scrolled. <!-- 20261208190042-A265.md -->
+
 ## 0.243.0
 <!-- at 6001deea -->
 
