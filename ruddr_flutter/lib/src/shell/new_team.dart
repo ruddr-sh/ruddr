@@ -10,6 +10,7 @@ import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
@@ -519,6 +520,9 @@ class NewTeamPopover extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Popover(
     sheetWidth: NewTeamSheet.width,
+    // On the phone, as tall as its members need, up to the screen's top
+    // (agents.md, *New team is a sheet*).
+    toTop: true,
     asks: asks,
     onOpen: (open) {
       if (!open) ref.read(newTeamProvider.notifier).leave();
@@ -534,6 +538,14 @@ class NewTeamPopover extends ConsumerWidget {
 /// face, name, role and what it runs on, ✕ leaving a member out of this
 /// start; Add a member, or a session of yours brought in as one; and
 /// Start the team, its members idle until the coordinator gives them work.
+///
+/// On the phone it is the phone's sheet (design page 68, `#ph-team`;
+/// agents.md, *New team is a sheet*), as tall as its members need, at the
+/// phone's sizes: From and its chip, how many agents under them, each
+/// agent a row whose tap raises its card ([TeamRowView]), Add a member,
+/// and Cancel and Start the team at its foot, under your thumb. Members
+/// that need more room than the sheet has grow it to the screen's top, and
+/// scroll there. A session brought in as a member stays on the desktop.
 class NewTeamSheet extends ConsumerWidget {
   const NewTeamSheet({super.key, required this.close});
 
@@ -547,11 +559,169 @@ class NewTeamSheet extends ConsumerWidget {
     final team = ref.watch(newTeamProvider);
     if (team == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
+    final phone = Popover.inSheet(context);
     final notifier = ref.read(newTeamProvider.notifier);
     final roles = team.roles ?? const <Role>[];
     final from = team.from;
     // How many it starts: the template's own until its rows come.
     final count = team.roles == null ? from?.size ?? 1 : team.rows.length;
+    final chip = Popover(
+      anchor: (context, toggle) => HeaderChip(
+        label: from?.label ?? 'Empty',
+        detail: from == null ? null : _whose(from, team.project),
+        outlined: true,
+        large: phone,
+        // On the phone, on the page's ground in its sheet.
+        ground: phone ? palette.page : null,
+        onTap: toggle,
+      ),
+      panel: (context, close) => _TemplateMenu(
+        onChosen: (template) {
+          notifier.startFrom(template);
+          close();
+        },
+      ),
+    );
+    // How many it starts (agents.md, *New team is a sheet*): Empty its
+    // coordinator alone, until a member is added to it.
+    final says = Text(
+      switch ((from, count)) {
+        (null, 1) => 'its coordinator, adding each member',
+        (null, _) => '$count agents, each in its role',
+        _ => '$count agents, each in its role · or empty, adding each',
+      },
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final rows = TeamRows(
+      // Until its roles come, the face where its rows will come, or why
+      // they couldn't be read (loading.md).
+      wait: switch (team) {
+        NewTeam(failure: final error?) => ViewFailed.of(
+          "Couldn't read the roles",
+          error,
+          again: notifier.readAgain,
+        ),
+        NewTeam(templates: null) => const ViewReading('Reading the roles'),
+        _ => null,
+      },
+      rows: team.rows,
+      roles: roles,
+      colors: AvatarPalettes.of(team.project?.palette ?? ProjectPalette.teal),
+      // What each member's card says it's in: the template, else, empty,
+      // the project, as a new chat's card says.
+      inside: switch ((from, team.project)) {
+        (final from?, _) => from.label,
+        (null, final project?) => project.name,
+        (null, null) => null,
+      },
+      onRename: notifier.rename,
+      onRole: notifier.chooseRole,
+      onKind: notifier.runOn,
+      onModel: notifier.pickModel,
+      onEffort: notifier.pickEffort,
+      onLeaveOut: notifier.leaveOut,
+      onAdd: notifier.add,
+      // Bringing a session in as a member stays on the desktop, as Bring
+      // in's drag does (agents.md, *On the phone*).
+      onBringIn: phone
+          ? null
+          : () {
+              close();
+              ref.read(bringInProvider.notifier).open();
+            },
+    );
+    final idle = Text(
+      'Members start idle, each in its role, until the coordinator gives '
+      'them work.',
+      style: TextStyle(
+        fontSize: phone ? FontSizes.m : FontSizes.xs,
+        height: 1.4,
+        color: palette.ink3,
+      ),
+    );
+    final cancel = Button(
+      label: 'Cancel',
+      look: ButtonLook.ghost,
+      tall: phone,
+      onPressed: close,
+    );
+    final start = Button(
+      label: 'Start the team',
+      look: ButtonLook.ink,
+      tall: phone,
+      // It waits for the roles, which its rows' agents come from (A234).
+      onPressed: team.folder == null || team.roles == null
+          ? null
+          : () {
+              notifier.start();
+              close();
+            },
+    );
+    if (phone) {
+      const side = EdgeInsets.symmetric(horizontal: SheetSizes.side);
+      return SheetPanel(
+        width: width,
+        padding: EdgeInsets.zero,
+        // Its rows run across it, their words the sheet's sides in.
+        phoneSides: 0,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: side,
+              child: SheetHead(glyph: Glyphs.team, title: 'New team'),
+            ),
+            Padding(
+              padding: side.copyWith(top: 14),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: SheetSizes.words,
+                  color: palette.ink3,
+                ),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    const Text('From'),
+                    Flexible(child: chip),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: side.copyWith(top: 8, bottom: 8),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(fontSize: FontSizes.m, color: palette.ink3),
+                child: says,
+              ),
+            ),
+            // Its rows scroll in the sheet once it stands at the screen's
+            // top and still holds no more ([Popover.toTop]), a pull past
+            // their top taking the sheet down ([Popover.scrollOf]), fading
+            // at their foot while more stands below.
+            Flexible(
+              child: SheetFade(
+                child: GlideScrollView(
+                  bars: BarsAt.none,
+                  controller: Popover.scrollOf(context),
+                  child: rows,
+                ),
+              ),
+            ),
+            Padding(padding: side.copyWith(top: 6), child: idle),
+            Padding(
+              padding: side.copyWith(top: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                spacing: 8,
+                children: [cancel, start],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -568,30 +738,8 @@ class NewTeamSheet extends ConsumerWidget {
               spacing: 10,
               children: [
                 const Text('From'),
-                Popover(
-                  anchor: (context, toggle) => HeaderChip(
-                    label: from?.label ?? 'Empty',
-                    detail: from == null ? null : _whose(from, team.project),
-                    outlined: true,
-                    onTap: toggle,
-                  ),
-                  panel: (context, close) => _TemplateMenu(
-                    onChosen: (template) {
-                      notifier.startFrom(template);
-                      close();
-                    },
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    from == null
-                        ? 'its coordinator, adding each member'
-                        : '$count agents, each in its role · or empty, '
-                              'adding each',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                chip,
+                Expanded(child: says),
               ],
             ),
           ),
@@ -599,40 +747,7 @@ class NewTeamSheet extends ConsumerWidget {
           // no more room for them, as a template's do in Roles and teams,
           // gliding on the wheel (L132).
           Flexible(
-            child: GlideScrollView(
-              bars: BarsAt.both,
-              child: TeamRows(
-                // Until its roles come, the face where its rows will come,
-                // or why they couldn't be read (loading.md).
-                wait: switch (team) {
-                  NewTeam(failure: final error?) => ViewFailed.of(
-                    "Couldn't read the roles",
-                    error,
-                    again: notifier.readAgain,
-                  ),
-                  NewTeam(templates: null) => const ViewReading(
-                    'Reading the roles',
-                  ),
-                  _ => null,
-                },
-                rows: team.rows,
-                roles: roles,
-                colors: AvatarPalettes.of(
-                  team.project?.palette ?? ProjectPalette.teal,
-                ),
-                onRename: notifier.rename,
-                onRole: notifier.chooseRole,
-                onKind: notifier.runOn,
-                onModel: notifier.pickModel,
-                onEffort: notifier.pickEffort,
-                onLeaveOut: notifier.leaveOut,
-                onAdd: notifier.add,
-                onBringIn: () {
-                  close();
-                  ref.read(bringInProvider.notifier).open();
-                },
-              ),
-            ),
+            child: GlideScrollView(bars: BarsAt.both, child: rows),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -644,35 +759,12 @@ class NewTeamSheet extends ConsumerWidget {
                     alignment: Alignment.centerLeft,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 260),
-                      child: Text(
-                        'Members start idle, each in its role, until the '
-                        'coordinator gives them work.',
-                        style: TextStyle(
-                          fontSize: FontSizes.xs,
-                          height: 1.4,
-                          color: palette.ink3,
-                        ),
-                      ),
+                      child: idle,
                     ),
                   ),
                 ),
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  onPressed: close,
-                ),
-                Button(
-                  label: 'Start the team',
-                  look: ButtonLook.ink,
-                  // It waits for the roles, which its rows' agents come
-                  // from (A234).
-                  onPressed: team.folder == null || team.roles == null
-                      ? null
-                      : () {
-                          notifier.start();
-                          close();
-                        },
-                ),
+                cancel,
+                start,
               ],
             ),
           ),
@@ -733,7 +825,10 @@ class _TemplateMenu extends ConsumerWidget {
 /// as one. A row that comes opens in at its place, and one left out folds
 /// away (motion.md, *Lists*). New team's, and a team template's in Roles
 /// and teams. While its rows are on their way, [wait], the face stands
-/// where they'll come, over Add a member ([WaitsInPlace]).
+/// where they'll come, over Add a member ([WaitsInPlace]). On the phone,
+/// each row at the phone's sizes, its tap raising its card, which says it
+/// is [inside] the team (design page 68, `#ph-team`), and Add a member a
+/// row of its own, picking a role from a sheet.
 class TeamRows extends StatelessWidget {
   const TeamRows({
     super.key,
@@ -741,6 +836,7 @@ class TeamRows extends StatelessWidget {
     required this.rows,
     required this.roles,
     required this.colors,
+    this.inside,
     required this.onRename,
     required this.onRole,
     required this.onKind,
@@ -763,6 +859,10 @@ class TeamRows extends StatelessWidget {
   /// Its faces' colours: its project's.
   final List<Color> colors;
 
+  /// What its members are in, as their cards say it on the phone: its
+  /// template's name, or its project's; none to say.
+  final String? inside;
+
   final void Function(int key, String name) onRename;
   final void Function(int key, String? role) onRole;
   final void Function(int key, AgentKind kind) onKind;
@@ -779,7 +879,29 @@ class TeamRows extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final taking = rolesToTake(roles);
+    final add = Popover(
+      anchor: (context, toggle) => _Link(
+        glyph: Glyphs.plus,
+        label: 'Add a member',
+        color: palette.ink2,
+        onTap: taking.isEmpty ? null : toggle,
+      ),
+      panel: (context, close) => MenuPanel(
+        width: 232,
+        children: [
+          for (final role in taking)
+            MenuItem(
+              label: role.name,
+              onTap: () {
+                close();
+                onAdd(role.name);
+              },
+            ),
+        ],
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -789,7 +911,7 @@ class TeamRows extends StatelessWidget {
         WaitsInPlace(
           wait: wait,
           builder: (_) => GlideColumn(
-            gap: 2,
+            gap: phone ? 0 : 2,
             children: [
               for (final (index, row) in rows.indexed)
                 TeamRowView(
@@ -798,6 +920,7 @@ class TeamRows extends StatelessWidget {
                   lead: index == 0,
                   roles: roles,
                   colors: colors,
+                  inside: inside,
                   onRename: (name) => onRename(row.key, name),
                   onRole: (role) => onRole(row.key, role),
                   onKind: (kind) => onKind(row.key, kind),
@@ -808,53 +931,46 @@ class TeamRows extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        // Add a member (`.tm-add`), and a session of yours as one.
-        SizedBox(
-          height: 32,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              children: [
-                Popover(
-                  anchor: (context, toggle) => _Link(
-                    glyph: Glyphs.plus,
-                    label: 'Add a member',
-                    color: palette.ink2,
-                    onTap: taking.isEmpty ? null : toggle,
-                  ),
-                  panel: (context, close) => MenuPanel(
-                    width: 232,
-                    children: [
-                      for (final role in taking)
-                        MenuItem(
-                          label: role.name,
-                          onTap: () {
-                            close();
-                            onAdd(role.name);
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-                if (onBringIn case final bringIn?)
-                  _Link(
-                    label: 'or bring in a session as one ›',
-                    color: palette.ink3,
-                    onTap: bringIn,
-                  ),
-              ],
+        // Add a member, on the phone a row of its own (page 68's `.add`),
+        // its roles a sheet.
+        if (phone)
+          SizedBox(
+            height: SheetSizes.row,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: SheetSizes.side),
+              child: Align(alignment: Alignment.centerLeft, child: add),
+            ),
+          )
+        else ...[
+          const SizedBox(height: 12),
+          // Add a member (`.tm-add`), and a session of yours as one.
+          SizedBox(
+            height: 32,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  add,
+                  const Spacer(),
+                  if (onBringIn case final bringIn?)
+                    _Link(
+                      label: 'or bring in a session as one ›',
+                      color: palette.ink3,
+                      onTap: bringIn,
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
 }
 
 /// Words that do something when clicked, an icon before them when given,
-/// darker as the pointer rests on them.
+/// darker as the pointer rests on them; on the phone at its sizes, its
+/// icon an icon's and its words a sheet's (design page 68's `.add`).
 class _Link extends HookWidget {
   const _Link({
     this.glyph,
@@ -871,6 +987,7 @@ class _Link extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final hovered = useState(false);
     final glyph = this.glyph;
     return Semantics(
@@ -891,12 +1008,22 @@ class _Link extends HookWidget {
               final ink = Color.lerp(color, palette.ink, t)!;
               return Row(
                 mainAxisSize: MainAxisSize.min,
-                spacing: 8,
+                spacing: phone ? SheetSizes.glyphGap : 8,
                 children: [
-                  if (glyph != null) Glyph(glyph, size: 14, color: ink),
+                  if (glyph != null)
+                    Glyph(
+                      glyph,
+                      size: phone ? SheetSizes.glyph : 14,
+                      // On the phone, its icon in the third ink, as a
+                      // sheet's are.
+                      color: phone ? palette.ink3 : ink,
+                    ),
                   Text(
                     label,
-                    style: TextStyle(fontSize: FontSizes.s, color: ink),
+                    style: TextStyle(
+                      fontSize: phone ? SheetSizes.words : FontSizes.s,
+                      color: ink,
+                    ),
                   ),
                 ],
               );
@@ -911,6 +1038,13 @@ class _Link extends HookWidget {
 /// One agent of a team (`.tm-r`): its face, its name, its role's chip,
 /// what it runs on, the picker's own chip, and ✕ for a member, on the
 /// hover's ground as the pointer rests on it.
+///
+/// On the phone (design page 68's `.mrow`), its face, its name, and its
+/// role and what it runs on on one line, then ✕ for a member; a tap on it
+/// raises its card, the new chat's card with its role ([RunsOnCard]): its
+/// face and its name, which edits in place, [inside] the team, then its
+/// agent, role, model and effort, each a tap. The row stands on the raised
+/// hover's ground while its card shows.
 class TeamRowView extends HookConsumerWidget {
   const TeamRowView({
     super.key,
@@ -918,6 +1052,7 @@ class TeamRowView extends HookConsumerWidget {
     required this.lead,
     required this.roles,
     required this.colors,
+    this.inside,
     required this.onRename,
     required this.onRole,
     required this.onKind,
@@ -932,6 +1067,10 @@ class TeamRowView extends HookConsumerWidget {
   final bool lead;
   final List<Role> roles;
   final List<Color> colors;
+
+  /// What its card says it is in on the phone ([TeamRows.inside]).
+  final String? inside;
+
   final ValueChanged<String> onRename;
   final ValueChanged<String?> onRole;
   final ValueChanged<AgentKind> onKind;
@@ -946,6 +1085,9 @@ class TeamRowView extends HookConsumerWidget {
   /// column into the ✕'s, so that it reads whole here, `Claude · Opus ·
   /// xhigh` too; the widest role's chip, implementer, still fits.
   static const _face = 24.0, _name = 150.0, _role = 130.0, _gap = 10.0;
+
+  /// Its face on the phone (design page 68's `.mrow .av`).
+  static const _phoneFace = 36.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -975,6 +1117,67 @@ class TeamRowView extends HookConsumerWidget {
       focus.addListener(moved);
       return () => focus.removeListener(moved);
     }, [focus]);
+    final carded = useState(false);
+    final seed = agent.seed ?? steadySeed(name);
+    final taking = rolesToTake(roles);
+    final foot = TextSpan(
+      text: lead
+          ? 'For its coordinator, from its start.'
+          : 'For this member, from its start.',
+    );
+
+    if (FormFactor.of(context) == FormFactor.phone) {
+      return Popover(
+        onOpen: (shown) => carded.value = shown,
+        anchor: (context, toggle) => _PhoneRow(
+          face: Avatar(
+            seed: seed,
+            colors: colors,
+            size: _phoneFace,
+            ring: palette.surface,
+          ),
+          name: name,
+          // In no role, it says so, as the desktop's row does.
+          says: [
+            agent.role ?? 'No role',
+            runsOnLine(ref.watch(agentProvider(kind)), model, effort),
+          ].join(' · '),
+          raised: carded.value,
+          onTap: toggle,
+          onLeaveOut: lead ? null : onLeaveOut,
+        ),
+        panel: (context, close) => RunsOnCard(
+          kind: kind,
+          lists: lists,
+          model: model,
+          effort: effort,
+          onKind: onKind,
+          title: CardTitle(
+            name: name,
+            face: (size, ring) =>
+                Avatar(seed: seed, colors: colors, size: size, ring: ring),
+            where: switch (inside) {
+              final inside? => 'in $inside',
+              null => null,
+            },
+            onRename: onRename,
+          ),
+          // Its role, among those a member takes; the coordinator's, No
+          // role too.
+          role: RoleChoice(
+            roles: taking,
+            none: lead,
+            chosen: agent.role,
+            onChosen: onRole,
+            onRolesAndTeams: null,
+          ),
+          onModel: (picked, taken) =>
+              onModel(picked, taken == effort ? null : taken),
+          onEffort: onEffort,
+          foot: foot,
+        ),
+      );
+    }
 
     final nameStyle = TextStyle(
       fontSize: FontSizes.s,
@@ -1013,7 +1216,6 @@ class TeamRowView extends HookConsumerWidget {
               ),
             ),
           );
-    final taking = rolesToTake(roles);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -1031,11 +1233,7 @@ class TeamRowView extends HookConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(
               children: [
-                Avatar(
-                  seed: agent.seed ?? steadySeed(name),
-                  colors: colors,
-                  size: _face,
-                ),
+                Avatar(seed: seed, colors: colors, size: _face),
                 const SizedBox(width: _gap),
                 SizedBox(width: _name, child: named),
                 const SizedBox(width: _gap),
@@ -1105,11 +1303,7 @@ class TeamRowView extends HookConsumerWidget {
                         onModel: (picked, taken) =>
                             onModel(picked, taken == effort ? null : taken),
                         onEffort: onEffort,
-                        foot: TextSpan(
-                          text: lead
-                              ? 'For its coordinator, from its start.'
-                              : 'For this member, from its start.',
-                        ),
+                        foot: foot,
                       ),
                     ),
                   ),
@@ -1127,6 +1321,112 @@ class TeamRowView extends HookConsumerWidget {
                         ),
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A team's agent's row on the phone (design page 68's `.mrow`): its
+/// [face], its [name] and what it [says], its role and what it runs on, on
+/// one line under it, each ending in … where the row holds no more, then
+/// ✕ leaving it out, for a member, [onLeaveOut]. A tap on it, but on ✕,
+/// tells [onTap]; it stands on the raised hover's ground while [raised],
+/// fading there and back as a hover does.
+class _PhoneRow extends StatelessWidget {
+  const _PhoneRow({
+    required this.face,
+    required this.name,
+    required this.says,
+    required this.raised,
+    required this.onTap,
+    required this.onLeaveOut,
+  });
+
+  final Widget face;
+  final String name;
+  final String says;
+  final bool raised;
+  final VoidCallback onTap;
+  final VoidCallback? onLeaveOut;
+
+  /// How tall it stands, and how much room its ✕ takes.
+  static const _height = 60.0, _leave = 40.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final onLeaveOut = this.onLeaveOut;
+    return Semantics(
+      button: true,
+      label: name,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: StateFade(
+          on: raised,
+          builder: (context, t, row) => ColoredBox(
+            color: palette.hoverRaised.withValues(
+              alpha: palette.hoverRaised.a * t,
+            ),
+            child: row,
+          ),
+          child: SizedBox(
+            height: _height,
+            child: Padding(
+              padding: const EdgeInsets.only(left: SheetSizes.side, right: 8),
+              child: Row(
+                spacing: 12,
+                children: [
+                  face,
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: SheetSizes.words,
+                            fontWeight: FontWeight.w500,
+                            color: palette.ink,
+                          ),
+                        ),
+                        Text(
+                          says,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: FontSizes.m,
+                            color: palette.ink3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox.square(
+                    dimension: _leave,
+                    child: onLeaveOut == null
+                        ? null
+                        : Center(
+                            child: IconButtonGhost(
+                              glyph: Glyphs.x,
+                              label: 'Leave $name out',
+                              small: false,
+                              color: palette.ink3,
+                              onPressed: onLeaveOut,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

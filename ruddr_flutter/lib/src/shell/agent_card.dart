@@ -28,6 +28,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
+import 'chat_name.dart' show NameInPlace;
 import 'find_field.dart';
 import 'kept_asks.dart';
 import 'machine_state.dart' show machineProvider;
@@ -402,7 +403,7 @@ class AgentCard extends ConsumerWidget {
       kind: row?.kind ?? AgentKind.unknown,
       // A running chat keeps its agent (other-agents.md, *The contract*).
       version: row?.agentVersion?.runs,
-      title: row == null ? null : (name: row.role ?? row.name, chat: row),
+      title: row == null ? null : CardTitle.ofChat(row.role ?? row.name, row),
       role: row == null || roles == null
           ? null
           : RoleChoice(
@@ -453,17 +454,20 @@ class AgentCard extends ConsumerWidget {
 }
 
 /// What a card's Role row offers ([RunsOnCard]): [roles], as the server
-/// listed those its chat can take, null while it hasn't; [chosen] marked,
-/// by its name, null for none; a pick tells [onChosen] the role's name, or
-/// null for No role; a new chat's [teams] under them, then Empty, a pick
-/// telling [onTeam] the template, null for Empty; and Roles and teams…,
-/// [onRolesAndTeams], which opens it at the project whose roles they are.
+/// listed those its chat can take, null while it hasn't, after No role
+/// unless it offers [none]; [chosen] marked, by its name, null for none; a
+/// pick tells [onChosen] the role's name, or null for No role; a new
+/// chat's [teams] under them, then Empty, a pick telling [onTeam] the
+/// template, null for Empty; and Roles and teams…, [onRolesAndTeams],
+/// which opens it at the project whose roles they are, none without it,
+/// as a team's member's.
 @immutable
 class RoleChoice {
   const RoleChoice({
     required this.roles,
     required this.chosen,
     required this.onChosen,
+    this.none = true,
     this.teams,
     this.onTeam,
     required this.onRolesAndTeams,
@@ -472,9 +476,43 @@ class RoleChoice {
   final List<Role>? roles;
   final String? chosen;
   final ValueChanged<String?> onChosen;
+
+  /// Whether No role heads them: a chat's and a team's coordinator's, not
+  /// a member's, as each member runs in a role (agents.md, *Templates*).
+  final bool none;
+
   final List<TeamTemplate>? teams;
   final ValueChanged<TeamTemplate?>? onTeam;
-  final VoidCallback onRolesAndTeams;
+  final VoidCallback? onRolesAndTeams;
+}
+
+/// Who an agent's card is for, as its title says it ([RunsOnCard.title]):
+/// [name], with its [face] at the size given, on a ring of the colour
+/// given, and [where] it is, muted; its name editing in place, as a new
+/// chat's does, when it takes another ([onRename]).
+@immutable
+class CardTitle {
+  const CardTitle({
+    required this.name,
+    required this.face,
+    this.where,
+    this.onRename,
+  });
+
+  /// [chat]'s, by [name], its role's or its own: its avatar, in its
+  /// project, or nowhere for a chat in no project.
+  CardTitle.ofChat(String name, Chat chat)
+    : this(
+        name: name,
+        face: (size, ring) =>
+            ChatAvatar(chat: chat, size: size, dot: false, ring: ring),
+        where: _WhoIn.whereOf(chat),
+      );
+
+  final String name;
+  final Widget Function(double size, Color ring) face;
+  final String? where;
+  final ValueChanged<String>? onRename;
 }
 
 /// The one card for what an agent runs on (picker.md, *The card has four
@@ -528,10 +566,12 @@ class RunsOnCard extends ConsumerWidget {
   /// The version its locked agent runs, as `2.1.330`; none while unknown.
   final String? version;
 
-  /// Who it is, by [name], and the chat whose project it is in and whose
-  /// avatar heads the phone's sheet; none for a card that isn't a chat's,
-  /// as a new team's member's.
-  final ({String name, Chat chat})? title;
+  /// Who it is, as its title says it: a chat's, by its name, in its
+  /// project, its avatar heading the phone's sheet; a new team's member's,
+  /// on the phone, by its face and its name, which edits in place; none
+  /// for a card that says no one's, as a member's on the desktop, which
+  /// its row names.
+  final CardTitle? title;
 
   final RoleChoice? role;
 
@@ -636,22 +676,18 @@ class RunsOnCard extends ConsumerWidget {
               title: Row(
                 spacing: 10,
                 children: [
-                  ChatAvatar(
-                    chat: title.chat,
-                    size: 28,
-                    dot: false,
-                    ring: palette.surface,
-                  ),
+                  title.face(28, palette.surface),
                   Flexible(
                     child: _WhoIn(
                       name: title.name,
-                      where: _WhoIn.whereOf(title.chat),
+                      where: title.where,
                       whereStyle: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
                         color: palette.ink3,
                       ),
                       gap: 10,
+                      onRename: title.onRename,
                     ),
                   ),
                 ],
@@ -673,8 +709,9 @@ class RunsOnCard extends ConsumerWidget {
                   fontWeight: FontWeight.w600,
                   color: palette.ink,
                 ),
-                where: _WhoIn.whereOf(title.chat),
+                where: title.where,
                 gap: 7,
+                onRename: title.onRename,
               ),
             ),
           ),
@@ -1022,6 +1059,7 @@ class _WhoIn extends StatelessWidget {
     required this.where,
     this.whereStyle,
     required this.gap,
+    this.onRename,
   });
 
   final String name;
@@ -1029,6 +1067,10 @@ class _WhoIn extends StatelessWidget {
   final String? where;
   final TextStyle? whereStyle;
   final double gap;
+
+  /// Takes the name typed in its place, which a tap on it opens
+  /// ([NameInPlace]); none for a name that stays.
+  final ValueChanged<String>? onRename;
 
   /// Where [chat] is, as its card's title says it after its name: in its
   /// project, or nowhere for a chat in no project, which names none.
@@ -1054,7 +1096,25 @@ class _WhoIn extends StatelessWidget {
     return Row(
       spacing: gap,
       children: [
-        part(name, nameStyle),
+        switch (onRename) {
+          final rename? => Flexible(
+            flex: math.max(
+              1,
+              RunsOnCard._widthOf(
+                context,
+                name,
+                nameStyle ?? const TextStyle(),
+              ).ceil(),
+            ),
+            child: NameInPlace(
+              name: name,
+              opening: name,
+              style: DefaultTextStyle.of(context).style.merge(nameStyle),
+              onKeep: rename,
+            ),
+          ),
+          null => part(name, nameStyle),
+        },
         if (where case final where?) part(where, whereStyle),
       ],
     );
@@ -1263,11 +1323,11 @@ class _AgentValueState extends ConsumerState<AgentValue> {
 }
 
 /// A card's Role row (`.val`, page 28's pin 3): the role's name, or Add a
-/// role with none, which opens the roles as a dropdown ([RoleMenuPanel]):
-/// No role, then the project's roles and yours, then a new chat's team
-/// templates, then Roles and teams…, which the phone leaves out until it
-/// has Roles and teams. A pick closes the dropdown, and the card stays
-/// open.
+/// role with none, which opens the roles as a dropdown ([RoleMenuPanel]),
+/// as a sheet over the card on the phone: No role, then the project's
+/// roles and yours, then a new chat's team templates, then Roles and
+/// teams…, which the phone leaves out until it has Roles and teams' screen
+/// (A248). A pick closes the dropdown, and the card stays open.
 class RoleValue extends ConsumerStatefulWidget {
   const RoleValue({super.key, required this.role});
 
@@ -1299,6 +1359,7 @@ class _RoleValueState extends ConsumerState<RoleValue> {
         panel: (context, close) => RoleMenuPanel(
           width: math.max(RoleMenuPanel.least, room.maxWidth - 16),
           roles: role.roles,
+          none: role.none,
           chosen: chosen,
           onChosen: (picked) {
             close();
@@ -1309,14 +1370,16 @@ class _RoleValueState extends ConsumerState<RoleValue> {
             close();
             role.onTeam?.call(team);
           },
-          // The phone has no Roles and teams yet, so its dropdown leaves
-          // it out (shell.md, *Only what the app can do*).
-          onRolesAndTeams: FormFactor.of(context) == FormFactor.phone
-              ? null
-              : () {
-                  close();
-                  role.onRolesAndTeams();
-                },
+          // The phone has no Roles and teams' screen yet (A248), so its
+          // sheet leaves it out (shell.md, *Only what the app can do*); a
+          // team's member's role offers none.
+          onRolesAndTeams: switch (role.onRolesAndTeams) {
+            final open? when FormFactor.of(context) != FormFactor.phone => () {
+              close();
+              open();
+            },
+            _ => null,
+          },
         ),
       ),
     );
@@ -1469,12 +1532,12 @@ String newChatTip(WidgetRef ref, NewChat draft) {
 /// choosing another agent redraws the rows with its models and efforts,
 /// its role, its models and its efforts; its foot says whose they are, the
 /// role's or the agent's own, and that they count from your first message.
-/// On the desktop, in a project, its Role offers your team templates under
-/// the roles once both are read, then Empty, even with none, and one
-/// picked opens New team's sheet on it, in the chat's project, growing
-/// from it (navigation.md, *One + per page*; the coordinator's ruling on
-/// A234). It
-/// reads what it shows itself, and keeps it while it goes with the chat
+/// In a project, its Role offers your team templates under the roles once
+/// both are read, then Empty, even with none, and one picked opens New
+/// team's sheet on it, in the chat's project, growing from it on the
+/// desktop (navigation.md, *One + per page*; the coordinator's ruling on
+/// A234), rising over the card on the phone (agents.md, *On the phone*).
+/// It reads what it shows itself, and keeps it while it goes with the chat
 /// that started.
 class NewChatCard extends ConsumerStatefulWidget {
   const NewChatCard({super.key});
@@ -1506,19 +1569,16 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     final roles = draft.roles;
     final project = draft.project;
     // Your team templates in its project, under the roles once they're
-    // read too; none in no project, as a team runs in a project
-    // (agents.md, *Chats with no project*), and none on the phone until it
-    // has New team (doors/p2 A).
-    final teams =
-        roles == null ||
-            project == null ||
-            FormFactor.of(context) == FormFactor.phone
+    // read too, on the phone as on the desktop (doors/p2 A); none in no
+    // project, as a team runs in a project (agents.md, *Chats with no
+    // project*).
+    final teams = roles == null || project == null
         ? null
         : ref.watch(teamsToStartProvider(project.id)).value;
     final card = RunsOnCard(
       kind: kind,
       onKind: notifier.runOn,
-      title: (name: chat.name, chat: chat),
+      title: CardTitle.ofChat(chat.name, chat),
       role: RoleChoice(
         roles: roles,
         chosen: draft.role,

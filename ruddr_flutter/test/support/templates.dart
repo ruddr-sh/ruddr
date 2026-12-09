@@ -55,6 +55,34 @@ List<String> teamRowsOf(WidgetTester tester) => [
     ].join(' · '),
 ];
 
+/// Each agent of the team as its row says it on the phone, in order: its
+/// name, then its role and what it runs on, on the line under it,
+/// `reviewer · reviewer · Codex · sol · high`.
+List<String> phoneTeamRowsOf(WidgetTester tester) => [
+  for (final row in find.byType(TeamRowView).evaluate())
+    [
+      for (final text
+          in find
+              .descendant(
+                of: find.byWidget(row.widget),
+                matching: find.byType(Text),
+              )
+              .evaluate())
+        ?(text.widget as Text).data,
+    ].join(' · '),
+];
+
+/// The card of the team's agent named [name], raised from its row on the
+/// phone.
+Finder cardOfMember(String name) => find.byWidgetPredicate(
+  (widget) => widget is RunsOnCard && widget.title?.name == name,
+);
+
+/// Finds what [finder] finds in the card of the team's agent named
+/// [name].
+Finder inMemberCard(String name, Finder finder) =>
+    find.descendant(of: cardOfMember(name), matching: finder);
+
 /// The chip saying [label], outlined, wherever it shows.
 Finder chipSaying(String label) => find.byWidgetPredicate(
   (widget) => widget is HeaderChip && widget.label == label,

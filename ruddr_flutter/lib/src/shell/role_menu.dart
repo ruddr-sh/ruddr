@@ -52,12 +52,13 @@ final teamsToStartProvider = FutureProvider.autoDispose
     }, retry: (_, _) => null);
 
 /// The roles a chat can be given, as its agent's card lists them
-/// (picker.md, *Role*): No role, null, at their head, then [roles] in
-/// their order, the project's then yours ([rolesToTake]), each by its
-/// name; while they aren't read yet ([roles] null), Coordinator, the role
-/// a new chat starts in.
-List<String?> rolesToGive(List<Role>? roles) => [
-  null,
+/// (picker.md, *Role*): No role, null, at their head unless it can't be
+/// given [none], as a team's member can't, then [roles] in their order,
+/// the project's then yours ([rolesToTake]), each by its name; while they
+/// aren't read yet ([roles] null), Coordinator, the role a new chat starts
+/// in.
+List<String?> rolesToGive(List<Role>? roles, {bool none = true}) => [
+  if (none) null,
   if (roles == null) Role.coordinator,
   for (final role in roles ?? const <Role>[]) role.name,
 ];
@@ -68,21 +69,23 @@ String roleLabelOf(String? name) =>
     name == null ? 'No role' : Role.labelOf(name);
 
 /// The roles an agent's card's Role row opens as its dropdown (design page
-/// 28's `.ddm`): No role, then the project's roles and yours
-/// ([rolesToGive]), each by its label, [chosen] checked, a pick telling
-/// [onChosen] the role's name, or null for No role; then, under a line, a
-/// new chat's [teams], each with how many agents it starts, and Empty
-/// after them, its coordinator alone, even with no template, a pick
+/// 28's `.ddm`): No role unless it offers [none], then the project's roles
+/// and yours ([rolesToGive]), each by its label, [chosen] checked, a pick
+/// telling [onChosen] the role's name, or null for No role; then, under a
+/// line, a new chat's [teams], each with how many agents it starts, and
+/// Empty after them, its coordinator alone, even with no template, a pick
 /// telling [onTeam] the template, null for Empty (design page 63, rule 7);
 /// then, under a line, Roles and teams…, which opens it
 /// ([onRolesAndTeams]), none without it. A role or a team that comes opens
 /// in at its place, one that goes folds away, and one that moves, as
-/// Coordinator once they're read, glides there.
+/// Coordinator once they're read, glides there. On the phone it is a sheet
+/// at the phone's sizes (design page 68, `#role-sheet`).
 class RoleMenuPanel extends StatelessWidget {
   const RoleMenuPanel({
     super.key,
     this.width = RoleMenuPanel.least,
     required this.roles,
+    this.none = true,
     required this.chosen,
     required this.onChosen,
     this.teams,
@@ -96,6 +99,9 @@ class RoleMenuPanel extends StatelessWidget {
   /// The roles to offer, in their order; null while the server hasn't
   /// said.
   final List<Role>? roles;
+
+  /// Whether No role heads them ([rolesToGive]).
+  final bool none;
 
   /// The chosen role's name; null for No role.
   final String? chosen;
@@ -123,7 +129,7 @@ class RoleMenuPanel extends StatelessWidget {
       children: [
         GlideColumn(
           children: [
-            for (final role in rolesToGive(roles))
+            for (final role in rolesToGive(roles, none: none))
               MenuItem(
                 key: ValueKey(role),
                 label: roleLabelOf(role),
@@ -163,7 +169,8 @@ class RoleMenuPanel extends StatelessWidget {
 }
 
 /// How many agents a team starts, beside its name where a key's name
-/// stands (`.menu.roles .menu-i .k`).
+/// stands (`.menu.roles .menu-i .k`), at the phone's size in its sheet
+/// (design page 68's `.it .n`).
 class _Starts extends StatelessWidget {
   const _Starts(this.count);
 
@@ -174,7 +181,10 @@ class _Starts extends StatelessWidget {
     padding: const EdgeInsets.only(left: 12),
     child: Text(
       '$count ${count == 1 ? 'agent' : 'agents'}',
-      style: TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3),
+      style: TextStyle(
+        fontSize: Popover.inSheet(context) ? FontSizes.m : FontSizes.xs,
+        color: Palette.of(context).ink3,
+      ),
     ),
   );
 }

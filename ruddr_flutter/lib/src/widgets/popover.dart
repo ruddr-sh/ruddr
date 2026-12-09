@@ -59,6 +59,7 @@ class Popover extends StatefulWidget {
     this.openAtStart = false,
     this.hover = false,
     this.floats = false,
+    this.toTop = false,
     this.onOpen,
     this.onGone,
   }) : assert(
@@ -114,6 +115,12 @@ class Popover extends StatefulWidget {
   /// card's models drop down under its search (picker.md, *Model*): a sheet
   /// over the field would hide what you type in it.
   final bool floats;
+
+  /// Whether, as the phone's sheet, it stands as tall as what it holds
+  /// needs up to the screen's top under the system's bar, rather than up to
+  /// Material's gap, as New team's does for its members (agents.md, *New
+  /// team is a sheet*), what scrolls in it scrolling there.
+  final bool toTop;
 
   /// Tells as it opens, and as it closes.
   final ValueChanged<bool>? onOpen;
@@ -499,7 +506,12 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     if (_asSheet) {
       // One going back down rises again from where it is.
       final from = _sheet?.handOver() ?? 0.0;
-      final sheet = _sheet = _SheetRoute(this, from: from, motion: _motion);
+      final sheet = _sheet = _SheetRoute(
+        this,
+        from: from,
+        motion: _motion,
+        toTop: widget.toTop,
+      );
       unawaited(Navigator.of(context).push(sheet));
     } else {
       // An opening from nothing takes its own measure; one that turns a
@@ -1060,8 +1072,12 @@ class _SheetBackState extends State<SheetBack> {
 /// gap, and rests again ([SheetRests]); one already there stays, and what
 /// it holds scrolls.
 class _SheetRoute extends PopupRoute<void> implements SheetMoves {
-  _SheetRoute(this._popover, {required this._from, required this._motion})
-    : super(requestFocus: false);
+  _SheetRoute(
+    this._popover, {
+    required this._from,
+    required this._motion,
+    required this._toTop,
+  }) : super(requestFocus: false);
 
   /// Where it rests and where it's pulled up to.
   late final SheetRests _rests;
@@ -1118,11 +1134,26 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   /// Whether it has grown to the screen's top ([Popover.growSheet]).
   final _whole = ValueNotifier(false);
 
+  /// Whether what it holds takes it up to the screen's top ([Popover.toTop]).
+  final bool _toTop;
+
   void _grow() => _whole.value = true;
 
   /// What takes Android's Back in it, a step back inside it, before it
   /// closes ([SheetBack]): the latest has it.
   final _backs = <_SheetBackState>[];
+
+  /// Whether another sheet stands over it, as a member's card over New
+  /// team's, whose the keyboard is while it does, unless the keyboard's
+  /// box is still this one's, as New project's folder under its
+  /// completions.
+  final _covered = ValueNotifier(false);
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    _covered.value = nextRoute is _SheetRoute;
+  }
 
   /// The scrim a sheet that needs more room than it has leaves above it,
   /// under the system's bar: Material's gap, which keeps the control that
@@ -1229,6 +1260,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
     _scroll.dispose();
     _shown.dispose();
     _whole.dispose();
+    _covered.dispose();
     _rests.dispose();
     super.dispose();
   }
@@ -1442,18 +1474,27 @@ class _SheetPageState extends State<_SheetPage>
     _growing = Motion.curved(_growth);
     widget.route._shown.addListener(_again);
     widget.route._whole.addListener(_grow);
+    widget.route._covered.addListener(_again);
+    widget.route._keyboard.addListener(_focusMoved);
   }
 
   @override
   void dispose() {
     widget.route._shown.removeListener(_again);
     widget.route._whole.removeListener(_grow);
+    widget.route._covered.removeListener(_again);
+    widget.route._keyboard.removeListener(_focusMoved);
     _growing.dispose();
     _growth.dispose();
     super.dispose();
   }
 
   void _again() => setState(() {});
+
+  /// Whether the keyboard is its own matters only under another sheet.
+  void _focusMoved() {
+    if (widget.route._covered.value) setState(() {});
+  }
 
   void _grow() {
     _grewFrom = widget.route._sheet.currentContext?.size?.height ?? 0;
@@ -1465,7 +1506,13 @@ class _SheetPageState extends State<_SheetPage>
   @override
   Widget build(BuildContext context) {
     final route = widget.route;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // The keyboard is the sheet's that holds its box: one under another, as
+    // New team's under a member's card while its name edits, stands where
+    // it stood rather than squeezing above the keyboard for what it
+    // doesn't hold.
+    final keyboard = route._covered.value && !route._keyboard.hasFocus
+        ? 0.0
+        : MediaQuery.viewInsetsOf(context).bottom;
     return route._themed(
       PopScope(
         // Back steps back inside it, or closes it, before it goes back.
@@ -1489,10 +1536,12 @@ class _SheetPageState extends State<_SheetPage>
                 final whole = route._whole.value;
                 final bar = MediaQuery.paddingOf(context).top;
                 final under = math.max(0.0, screen.maxHeight - keyboard - bar);
+                // One that stands up to the screen's top has no gap
+                // ([Popover.toTop]).
                 final room = math.max(
                   0.0,
                   under -
-                      (whole
+                      (whole || route._toTop
                           ? 0
                           : route._gapUnder(
                               context.findRenderObject(),
@@ -2097,9 +2146,10 @@ class SheetPanel extends StatelessWidget {
 }
 
 /// A sheet's head (app.css's `.sheet h4`): its [glyph], then its [title]
-/// in the large type, ending in … where the sheet holds no more; at the
-/// phone's title size in the phone's sheet. Delete's, New team's and Save
-/// as a template's.
+/// in the large type, ending in … where the sheet holds no more; in the
+/// phone's sheet at the phone's sizes, its glyph at an icon's, in the
+/// second ink, and its title at a sheet's title's (design page 68's
+/// `.nt .h`). Delete's, New team's and Save as a template's.
 class SheetHead extends StatelessWidget {
   const SheetHead({super.key, required this.glyph, required this.title});
 
@@ -2109,19 +2159,22 @@ class SheetHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
     return Row(
-      spacing: 10,
+      spacing: sheet ? 12 : 10,
       children: [
-        Glyph(glyph, size: 14, color: palette.ink),
+        Glyph(
+          glyph,
+          size: sheet ? SheetSizes.glyph : 14,
+          color: sheet ? palette.ink2 : palette.ink,
+        ),
         Expanded(
           child: Text(
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: Popover.inSheet(context)
-                  ? SheetSizes.title
-                  : FontSizes.l,
+              fontSize: sheet ? SheetSizes.title : FontSizes.l,
               fontWeight: FontWeight.w600,
               height: Fonts.height,
               color: palette.ink,
@@ -2349,9 +2402,11 @@ class _MenuItemState extends State<MenuItem> {
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.ellipsis,
+                                // At the phone's size in its sheet
+                                // (design page 68's `.it small`).
                                 style: TextStyle(
                                   fontFamily: widget.place ? Fonts.mono : null,
-                                  fontSize: FontSizes.xs,
+                                  fontSize: sheet ? FontSizes.s : FontSizes.xs,
                                   color: palette.ink3,
                                 ),
                               ),

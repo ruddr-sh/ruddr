@@ -21,9 +21,10 @@ import 'unselected.dart';
 /// where it is, as the note dialog's project does (design page 20's
 /// `.chip`). [outlined], it is design page 17's `.chip` instead, as a
 /// sheet's or a pane's choices are: outlined, with no ground until hovered,
-/// [detail] muted after its choice, and [small] as its `.chip.sm`; [bare],
-/// with no outline, as a token's plan on its subscription's head (design
-/// page 66's `.pc.gh`).
+/// unless [ground] gives one, [detail] muted after its choice, [small] as
+/// its `.chip.sm`, [large] at the phone's sizes, as New team's From in its
+/// sheet (design page 68's `.nt .chip`), and [bare], with no outline, as a
+/// token's plan on its subscription's head (design page 66's `.pc.gh`).
 class HeaderChip extends StatefulWidget {
   const HeaderChip({
     super.key,
@@ -51,10 +52,12 @@ class HeaderChip extends StatefulWidget {
   final Widget? leading;
 
   /// Whether it is at the phone's size, as New chat's are there (design
-  /// page 21's `.cp`; L128): 30 px tall, its words at 13.5 px.
+  /// page 21's `.cp`; L128): 30 px tall, its words at 13.5 px; outlined,
+  /// 36 px tall, its words a sheet's.
   final bool large;
 
-  /// Its ground until hovered: the surface's, as the header's, when null.
+  /// Its ground until hovered: the surface's, as the header's, when null;
+  /// outlined, none when null.
   final Color? ground;
 
   /// Whether it is page 17's outlined `.chip`, and [small] its `.chip.sm`.
@@ -84,6 +87,11 @@ class _HeaderChipState extends State<HeaderChip> {
     final bare = widget.bare;
     final small = widget.small;
     final detail = widget.detail;
+    final outlinedHeight = small
+        ? 24.0
+        : widget.large
+        ? 36.0
+        : 28.0;
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -98,7 +106,7 @@ class _HeaderChipState extends State<HeaderChip> {
                 on: _hovered,
                 builder: (context, t, row) => outlined
                     ? Container(
-                        height: small ? 24 : 28,
+                        height: outlinedHeight,
                         padding: bare
                             ? const EdgeInsets.fromLTRB(
                                 HeaderChip.bareInset,
@@ -108,24 +116,34 @@ class _HeaderChipState extends State<HeaderChip> {
                               )
                             : small
                             ? const EdgeInsets.fromLTRB(8, 0, 6, 0)
+                            : widget.large
+                            ? const EdgeInsets.fromLTRB(14, 0, 10, 0)
                             : const EdgeInsets.fromLTRB(10, 0, 8, 0),
                         decoration: BoxDecoration(
                           color: bare
                               ? palette.hoverRaised.withValues(
                                   alpha: palette.hoverRaised.a * t,
                                 )
-                              : palette.hover.withValues(
-                                  alpha: palette.hover.a * t,
-                                ),
+                              : switch (widget.ground) {
+                                  final ground? => Color.alphaBlend(
+                                    palette.hover.withValues(
+                                      alpha: palette.hover.a * t,
+                                    ),
+                                    ground,
+                                  ),
+                                  null => palette.hover.withValues(
+                                    alpha: palette.hover.a * t,
+                                  ),
+                                },
                           borderRadius: BorderRadius.circular(
-                            Radii.control(small ? 24 : 28),
+                            Radii.control(outlinedHeight),
                           ),
                         ),
                         foregroundDecoration: bare
                             ? null
                             : BoxDecoration(
                                 borderRadius: BorderRadius.circular(
-                                  Radii.control(small ? 24 : 28),
+                                  Radii.control(outlinedHeight),
                                 ),
                                 border: PixelBorder.allOf(
                                   context,
@@ -167,7 +185,11 @@ class _HeaderChipState extends State<HeaderChip> {
                           overflow: TextOverflow.ellipsis,
                           style: outlined
                               ? TextStyle(
-                                  fontSize: small ? FontSizes.xs : FontSizes.s,
+                                  fontSize: small
+                                      ? FontSizes.xs
+                                      : widget.large
+                                      ? FontSizes.l
+                                      : FontSizes.s,
                                   height: 1,
                                   color: small ? palette.ink2 : palette.ink,
                                 )
@@ -187,13 +209,17 @@ class _HeaderChipState extends State<HeaderChip> {
                           maxLines: 1,
                           softWrap: false,
                           style: TextStyle(
-                            fontSize: FontSizes.xs,
+                            fontSize: widget.large ? FontSizes.s : FontSizes.xs,
                             height: 1,
                             color: palette.ink3,
                           ),
                         ),
                       if (outlined)
-                        Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3)
+                        Glyph(
+                          Glyphs.chevronDown,
+                          size: widget.large ? 14 : 12,
+                          color: palette.ink3,
+                        )
                       else ...[
                         SizedBox(width: widget.large ? 4 : 3),
                         Glyph(

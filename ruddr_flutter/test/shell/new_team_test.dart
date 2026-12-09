@@ -132,6 +132,22 @@ void main() {
       );
 
       testWidgets(
+        "when you pick Empty in a new chat's Role and add a navigator by Add a member, "
+        'then From says it starts 2 agents, each in its role.',
+        (tester) async {
+          await show(tester);
+          await openNewTeam(tester, 'Empty');
+
+          await addMember(tester, 'navigator');
+
+          expect(
+            inTeamSheet(find.text('2 agents, each in its role')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
         "when you pick Build team in a new chat's Role and Start the team, "
         "then the server starts herdr's seven in herdr's folder, each in its role.",
         (tester) async {
