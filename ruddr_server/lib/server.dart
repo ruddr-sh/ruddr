@@ -1094,6 +1094,8 @@ Future<Serverpod> run(List<String> args) async {
           program.kind: ?program.loginFileIn(home),
     },
     resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
+    // Reset now is the reset a usage limit's chats wait for (S394).
+    resets: machine.resets,
     // Each login's status, where its program reads it (S318, S371): at a
     // login's stop, ahead of any, and as its file changes.
     loginStatus: accounts.loginStatus,

@@ -51,7 +51,10 @@ enum _Pressed { pressed, changed, not }
 ///   you: the chat goes to Needs you with Resume (ChatList.stopNeedingYou).
 /// - **A usage limit** is tried at its reset, [afterReset] past it: the
 ///   reset the agent named, else the one the Providers panel reads
-///   ([resetOf]); with none known, as capacity is.
+///   ([resetOf]); with none known, as capacity is. Reset now is that reset
+///   (S394; [resets]): once it resets an agent's windows, each chat of that
+///   agent its usage limit holds is tried at once, as your Resume tries it,
+///   a minute apart; one that meets the limit again waits again.
 /// - **The limit's rules** (S204, S219; subscriptions.md, The switch, at
 ///   the limit; LimitRules): a usage limit of an agent that takes a
 ///   subscription is the limit of the one its process was launched on. Its
@@ -129,6 +132,7 @@ final class AutoResume {
     this.loginFiles = const {},
     this.loginStatus,
     this.resetOf,
+    this.resets,
     this.rooms,
     this.tries = defaultTries,
     this.apart = const Duration(minutes: 1),
@@ -199,6 +203,12 @@ final class AutoResume {
   /// The reset of a vendor's usage limit as the Providers panel reads it
   /// (usageResetOf); none without it.
   final DateTime? Function(AgentKind vendor)? resetOf;
+
+  /// Each agent whose windows Reset now reset (MachineService.resets),
+  /// as one that can reset them does (AgentCan.resets): each chat of that
+  /// agent its usage limit holds is tried now ([_windowsReset]). None
+  /// without it.
+  final Stream<AgentKind>? resets;
 
   /// The room of each agent's subscriptions (S204, S319), where a chat a
   /// usage limit stops goes on, among its own agent's; none without it,
@@ -355,6 +365,13 @@ final class AutoResume {
     follow(agents.pins, (_) => unawaited(_inTurn(_roomChanged)));
     if (rooms?.changes case final changes?) {
       follow(changes, (_) => unawaited(_inTurn(_roomChanged)));
+    }
+    // Reset now reset an agent's windows (S394): its limit's chats go on.
+    if (resets case final resets?) {
+      follow(
+        resets,
+        (vendor) => unawaited(_inTurn(() => _windowsReset(vendor))),
+      );
     }
     if (decisions?.serverAnswers case final answered?) {
       follow(answered, (answer) => _checkAnswered(answer.id));
@@ -550,7 +567,39 @@ final class AutoResume {
     return [for (final chat in interrupted) chat.id!];
   }
 
-  Future<void> _tryNow(int chatId, Interruption interruption) async {
+  /// Reset now reset [vendor]'s windows (S394; agents.md, Auto resume: a
+  /// usage limit is tried again at its window's reset): each chat of
+  /// [vendor] its usage limit holds is tried now, as your Resume tries it
+  /// ([resumeNow]), those of one cause a minute apart, in the order Resume
+  /// all now tries them; one that meets the limit again waits again.
+  Future<void> _windowsReset(AgentKind vendor) async {
+    bool limitHolds(Interruption? interruption) =>
+        interruption?.cause == InterruptionCause.usageLimit;
+    final held = [
+      for (final chat in agents.chats.values)
+        if (chat.agentKind == vendor && limitHolds(_interruptionOf(chat.id)))
+          chat.id!,
+    ]..sort();
+    // Each is tried a minute after the one before it, never after a try
+    // of one still to go, which moves too.
+    final toGo = {...held};
+    for (final chatId in held) {
+      toGo.remove(chatId);
+      if (_interruptionOf(chatId) case final interruption?
+          when limitHolds(interruption)) {
+        await _tryNow(chatId, interruption, moving: toGo);
+      }
+    }
+  }
+
+  /// Tries chat [chatId] now ([interruption] its), a minute after another
+  /// of its cause's tries ([_slot]), the tries of [moving], which move
+  /// next, left out.
+  Future<void> _tryNow(
+    int chatId,
+    Interruption interruption, {
+    Set<int> moving = const {},
+  }) async {
     final now = _now().toUtc();
     if (interruption.cause == InterruptionCause.usageLimit) {
       _forced.add(chatId);
@@ -562,7 +611,7 @@ final class AutoResume {
         since: waited ? now : interruption.since,
         attempt: waited ? 0 : interruption.attempt,
         waitsForYouSince: null,
-        nextTryAt: _slot(interruption.cause, chatId, now),
+        nextTryAt: _slot(interruption.cause, chatId, now, moving: moving),
       ),
       // Your resume lifts its wait for you, on its record (S168).
       lifts: waited,
@@ -2328,14 +2377,20 @@ final class AutoResume {
   Duration _wait(int attempt) => tries[attempt.clamp(0, tries.length - 1)];
 
   /// The first time at or after [due] that is [apart] from every other
-  /// chat's next try of [cause], chat [chatId]'s aside; a lost
-  /// connection's or capacity's no later than its give-up, which then
-  /// comes at its time.
-  DateTime _slot(InterruptionCause? cause, int chatId, DateTime due) {
+  /// chat's next try of [cause], chat [chatId]'s aside, and those of
+  /// [moving], which move next (S394); a lost connection's or capacity's
+  /// no later than its give-up, which then comes at its time.
+  DateTime _slot(
+    InterruptionCause? cause,
+    int chatId,
+    DateTime due, {
+    Set<int> moving = const {},
+  }) {
     final taken = [
       for (final chat in agents.chats.values)
         if (_interruptionOf(chat.id) case final other?
             when chat.id != chatId &&
+                !moving.contains(chat.id) &&
                 other.cause == cause &&
                 other.nextTryAt != null)
           other.nextTryAt!,

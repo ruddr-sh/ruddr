@@ -647,6 +647,9 @@ $out.Flush()
   /// Tells that room may have changed ([changes]).
   final _roomChanges = StreamController<void>.broadcast();
 
+  /// Each agent whose windows [resetUsage] reset ([resets]).
+  final _resets = StreamController<AgentKind>.broadcast();
+
   /// Each status line's reading kept for a subscription other than Main
   /// ([subscriptionReads]).
   final _subscriptionReads = StreamController<SubscriptionRead>.broadcast(
@@ -768,8 +771,15 @@ $out.Flush()
     await accounts?.close();
     await _changes.close();
     await _roomChanges.close();
+    await _resets.close();
     await _subscriptionReads.close();
   }
+
+  /// Each agent whose windows Reset now reset ([resetUsage]), as its
+  /// account says it used one of its resets (S394): the reset its chats'
+  /// usage limit waits for (AutoResume). One that failed, found none left
+  /// or had nothing to reset tells none.
+  Stream<AgentKind> get resets => _resets.stream;
 
   /// Each reading a chat's status line gave of one of the subscriptions
   /// other than Main (S222; PlanQuestions), as it's kept, the newest of
@@ -832,7 +842,7 @@ $out.Flush()
   /// Reset now (machine.md, Providers): has [vendor] use one of its
   /// account's resets (AgentCan.resets), as Codex does, then sends the
   /// machine with the account read again, its windows started over and
-  /// one reset fewer.
+  /// one reset fewer, and tells [resets] its windows reset.
   ///
   /// Throws [AgentException] `invalid` when the account holds no reset, or
   /// has no window to reset, so none was used, and for an agent with no
@@ -869,6 +879,7 @@ $out.Flush()
     await _tick();
     switch (outcome) {
       case UsageReset.reset:
+        if (!_resets.isClosed) _resets.add(vendor);
         return;
       case UsageReset.noneLeft:
         throw AgentException(
