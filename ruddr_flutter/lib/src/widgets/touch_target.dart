@@ -25,6 +25,10 @@ const minTouch = 48.0;
 ///   when something is drawn over it or it is cut off.
 /// - A control's touch ends at the edges of the scrolling region it is in,
 ///   which cut off what it draws.
+/// - What takes a touch near what it draws, as the phone's scroll thumb does
+///   near the edge, lets one beside what it draws go by, to what lies under
+///   it, when it falls in the touch of a control drawn over it
+///   ([RenderTouchTargets.coveredOver]); one on what it draws stays its own.
 class TouchTargets extends SingleChildRenderObjectWidget {
   const TouchTargets({super.key, required this.enabled, super.child});
 
@@ -111,18 +115,43 @@ class RenderTouchTargets extends RenderProxyBox {
 
   final _targets = <RenderTouchTarget>{};
 
+  /// The controls whose touch holds the touch it hit-tests, each reached
+  /// by a touch at its centre, while it hit-tests what lies under the
+  /// finger.
+  List<RenderTouchTarget> _holding = const [];
+
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    final near = _nearest(position);
-    if (near != null) {
-      final centre = near.size.center(Offset.zero);
-      result.addWithRawTransform(
-        transform: MatrixUtils.forceToPoint(centre),
-        position: centre,
-        hitTest: (result, centre) => near.hitTest(result, position: centre),
-      );
+    try {
+      final near = _nearest(position);
+      if (near != null) {
+        final centre = near.size.center(Offset.zero);
+        result.addWithRawTransform(
+          transform: MatrixUtils.forceToPoint(centre),
+          position: centre,
+          hitTest: (result, centre) => near.hitTest(result, position: centre),
+        );
+      }
+      return super.hitTest(result, position: position) || near != null;
+    } finally {
+      _holding = const [];
     }
-    return super.hitTest(result, position: position) || near != null;
+  }
+
+  /// Whether the touch going through [piece] falls in the touch of a
+  /// control drawn over it, before which [piece] gives way: asked by what
+  /// takes a touch near what it draws beside the controls, as the phone's
+  /// scroll thumb does, which then lets one beside what it draws go by to
+  /// what lies under it. There the touch goes by the rules above, to that
+  /// control, or to one under the finger, which keeps it, and a drag from
+  /// there still scrolls.
+  static bool coveredOver(RenderObject piece) {
+    for (var at = piece.parent; at != null; at = at.parent) {
+      if (at is RenderTouchTargets) {
+        return at._holding.any((control) => _drawnOver(control, piece));
+      }
+    }
+    return false;
   }
 
   /// The control a touch at [position] goes to, when it isn't the one the
@@ -151,6 +180,13 @@ class RenderTouchTargets extends RenderProxyBox {
       ));
     }
     if (around.isEmpty) return null;
+    around.removeWhere(
+      (candidate) => !_reaches(candidate.$3, transforms[candidate.$3]!),
+    );
+    // What takes a touch near what it draws gives way to those of them
+    // drawn over it, from here on ([coveredOver]), so that the control the
+    // touch falls on shows under it.
+    _holding = [for (final (_, _, target) in around) target];
     final under = BoxHitTestResult();
     super.hitTest(under, position: position);
     final on = under.path
@@ -158,11 +194,7 @@ class RenderTouchTargets extends RenderProxyBox {
         .whereType<RenderTouchTarget>()
         .where((target) => target.active)
         .firstOrNull;
-    around.removeWhere(
-      (candidate) =>
-          (on != null && !_within(candidate.$3, on)) ||
-          !_reaches(candidate.$3, transforms[candidate.$3]!),
-    );
+    around.removeWhere((candidate) => on != null && !_within(candidate.$3, on));
     // A control gives way to one inside it.
     around.removeWhere(
       (outer) => around.any(
@@ -228,6 +260,42 @@ class RenderTouchTargets extends RenderProxyBox {
     return (local - target.size.center(Offset.zero)).distance <=
         target.size.shortestSide / 2 + target.near!;
   }
+
+  /// Whether [over] is drawn over [under]: their nearest common ancestor
+  /// lays the pieces it holds them in over one another, as a stack does,
+  /// and [over]'s comes after [under]'s, so that it is painted after it and
+  /// hit before it. Pieces laid side by side, as a row's, a column's or a
+  /// scroll's are, are drawn over none.
+  static bool _drawnOver(RenderObject over, RenderObject under) {
+    final path = <RenderObject, RenderObject>{};
+    for (var child = under; child.parent != null; child = child.parent!) {
+      path[child.parent!] = child;
+    }
+    for (var child = over; child.parent != null; child = child.parent!) {
+      final other = path[child.parent!];
+      if (other == null) continue;
+      // Their nearest common ancestor: one holds the other, or each has
+      // its piece.
+      return !identical(other, child) &&
+          child.parentData is StackParentData &&
+          _after(child, other);
+    }
+    return false;
+  }
+
+  /// Whether [later] comes after [earlier] among their parent's children.
+  static bool _after(RenderObject later, RenderObject earlier) {
+    for (var at = _nextOf(earlier); at != null; at = _nextOf(at)) {
+      if (identical(at, later)) return true;
+    }
+    return false;
+  }
+
+  static RenderObject? _nextOf(RenderObject child) =>
+      switch (child.parentData) {
+        final ContainerParentDataMixin<RenderObject> data => data.nextSibling,
+        _ => null,
+      };
 
   /// Whether [target] is [of], or inside it.
   static bool _within(RenderObject target, RenderObject of) {

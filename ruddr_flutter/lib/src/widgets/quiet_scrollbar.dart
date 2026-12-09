@@ -11,6 +11,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'touch_target.dart';
 
 // The app's one scrollbar (scroll.md; design page 18): a slim thumb that
 // fades in as you scroll, or point at what scrolls, and out a second after
@@ -172,8 +173,9 @@ class QuietScrollbar extends StatefulWidget {
   final ValueChanged<double>? onLetGo;
 
   /// What stands over the scroll and its thumb, a [Positioned], as a
-  /// thread's buttons to the latest: a touch on it is its own, though it
-  /// stand where the phone's thumb would take one.
+  /// thread's buttons to the latest: a touch on it, or in the touch it
+  /// takes on the phone around what it draws, is its own, though it stand
+  /// where the phone's thumb would take one.
   final Widget? over;
 
   /// Whether its scroll follows another that you scroll, as the page's bar
@@ -616,6 +618,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
         (false, true) =>
           (at, size) => shows() && painter.thumbIn(size).contains(at),
       },
+      drawn: (at, size) => painter.shapeIn(size).contains(at),
       child: _Takes(
         down: down,
         atOnce: phone,
@@ -752,27 +755,37 @@ class _BesideThumb extends FlowDelegate {
 
 /// [child], hit only where [open] says so, of a point in it, [size] big,
 /// as it's asked: at rest, the pointer goes through it to what's under it.
+/// So does a touch beside what it draws, where [drawn] says so, that falls
+/// in the touch of a control drawn over it, which is the control's
+/// ([RenderTouchTargets.coveredOver]); one on what it draws stays its own.
 class _Gate extends SingleChildRenderObjectWidget {
-  const _Gate({required this.open, super.child});
+  const _Gate({required this.open, required this.drawn, super.child});
 
   final bool Function(Offset position, Size size) open;
+  final bool Function(Offset position, Size size) drawn;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderGate(open);
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGate(open, drawn);
 
   @override
   void updateRenderObject(BuildContext context, _RenderGate renderObject) =>
-      renderObject.open = open;
+      renderObject
+        ..open = open
+        ..drawn = drawn;
 }
 
 class _RenderGate extends RenderProxyBox {
-  _RenderGate(this.open);
+  _RenderGate(this.open, this.drawn);
 
   bool Function(Offset position, Size size) open;
+  bool Function(Offset position, Size size) drawn;
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) =>
-      open(position, size) && super.hitTest(result, position: position);
+      open(position, size) &&
+      (drawn(position, size) || !RenderTouchTargets.coveredOver(this)) &&
+      super.hitTest(result, position: position);
 }
 
 /// The band's clicks and drags, along it, [length] long: a click on the
@@ -919,6 +932,12 @@ class ScrollThumbPainter extends CustomPainter {
           );
   }
 
+  /// Its shape in a band [size] big, round at its ends, as it's drawn.
+  RRect shapeIn(Size size) => RRect.fromRectAndRadius(
+    thumbIn(size),
+    const Radius.circular(Radii.round),
+  );
+
   @override
   void paint(Canvas canvas, Size size) {
     final shown = this.shown;
@@ -934,10 +953,7 @@ class ScrollThumbPainter extends CustomPainter {
       );
     }
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        thumbIn(size),
-        const Radius.circular(Radii.round),
-      ),
+      shapeIn(size),
       Paint()..color = ink.withValues(alpha: ink.a * darkness * shown),
     );
   }

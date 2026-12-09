@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
@@ -14,6 +15,8 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/widgets/jump_button.dart';
+import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -25,9 +28,11 @@ import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 import '../shell/agent_card_test.dart' show agentValue, openAgents;
 import '../support/app.dart' show newChatDoor;
 import '../support/fixtures.dart';
-import '../support/keys.dart' show tipSays;
+import '../support/keys.dart' show justAbove, tipSays;
 import '../support/motion.dart';
+import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/phone.dart';
+import 'quiet_scrollbar_test.dart' show thumbRect;
 
 /// A 24 px button, labelled [label], whose presses go into [presses].
 IconButtonGhost button(String label, List<String> presses) => IconButtonGhost(
@@ -51,6 +56,31 @@ Finder inThread(String text) =>
 
 /// The ⋯ over an open run's lines.
 final rest = find.byTooltip('Show the rest');
+
+/// [rows] 40 px rows on [controller], after [above], with the app's one
+/// scrollbar at their edge.
+Widget rowsWithThumb(
+  ScrollController controller, {
+  required int rows,
+  required Widget above,
+}) => ScrollConfiguration(
+  behavior: const AppScrollBehavior(),
+  child: ListView(
+    controller: controller,
+    children: [
+      above,
+      for (var row = 0; row < rows; row++)
+        SizedBox(height: 40, child: Text('Row $row')),
+    ],
+  ),
+);
+
+/// Scrolls the rows up [by] with a drag, as you do, and lets their thumb
+/// show.
+Future<void> scrollRows(WidgetTester tester, double by) async {
+  await tester.drag(find.text('Row 2'), Offset(0, -by));
+  await settle(tester);
+}
 
 /// Starts Search's chat on the phone, with its thread as the page draws it.
 Future<void> pumpSearch(WidgetTester tester, {FakeBackend? backend}) async {
@@ -498,6 +528,249 @@ void main() {
 
     expect(presses, ['Send']);
   });
+
+  testWidgets(
+    "Given a 24 px button drawn over a hundred rows' edge, 4 px in from it, on the phone, "
+    "when you scroll the rows and drag up from 3 px above the button, within its touch and the thumb's, "
+    'then the rows scroll the way your finger goes.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final presses = <String>[];
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await pumpOnGround(
+        tester,
+        Stack(
+          children: [
+            rowsWithThumb(
+              scroll,
+              rows: 100,
+              above: const SizedBox(height: 100),
+            ),
+            Positioned(right: 4, top: 100, child: button('Over', presses)),
+          ],
+        ),
+      );
+      await scrollRows(tester, 120);
+      final was = scroll.offset;
+
+      await tester.dragFrom(
+        justAbove(tester, buttonOf('Over')),
+        const Offset(0, -100),
+      );
+      await tester.pump();
+
+      expect(scroll.offset, greaterThan(was));
+    },
+  );
+
+  testWidgets(
+    "Given a 24 px button drawn over a hundred rows' edge, 14 px in from it, on the phone, "
+    "when you scroll the rows and drag the thumb down from level with the button, within its touch, "
+    'then the thumb takes the touch, the rows going down with it.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final presses = <String>[];
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await pumpOnGround(
+        tester,
+        Stack(
+          children: [
+            rowsWithThumb(
+              scroll,
+              rows: 100,
+              above: const SizedBox(height: 100),
+            ),
+            Positioned(right: 14, top: 100, child: button('Over', presses)),
+          ],
+        ),
+      );
+      await scrollRows(tester, 120);
+      final was = scroll.offset;
+
+      await tester.dragFrom(
+        Offset(
+          thumbRect(tester).center.dx,
+          tester.getCenter(buttonOf('Over')).dy,
+        ),
+        const Offset(0, 100),
+      );
+      await tester.pump();
+
+      expect(scroll.offset, greaterThan(was));
+    },
+  );
+
+  testWidgets(
+    "Given a 24 px button standing over a hundred rows and their thumb, its face ending 49 px in from their edge, on the phone, "
+    "when you scroll the rows and tap 3 px right of the button, within its touch and the thumb's, "
+    'then the button is pressed.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final presses = <String>[];
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await pumpOnGround(
+        tester,
+        QuietScrollbar(
+          controller: scroll,
+          over: Positioned(right: 49, top: 100, child: button('Over', presses)),
+          child: ListView(
+            controller: scroll,
+            children: [
+              const SizedBox(height: 100),
+              for (var row = 0; row < 100; row++)
+                SizedBox(height: 40, child: Text('Row $row')),
+            ],
+          ),
+        ),
+      );
+      await scrollRows(tester, 120);
+
+      await tester.tapAt(
+        tester.getRect(buttonOf('Over')).centerRight.translate(3, 0),
+      );
+      await tester.pump();
+
+      expect(presses, ['Over']);
+    },
+  );
+
+  testWidgets(
+    "Given a code's Copy in a hundred rows, right above a jump button standing over them and their thumb, on the phone, "
+    "when you scroll the rows and tap the Copy while the thumb shows, within the jump's touch, "
+    'then the clipboard holds the code.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final copied = clipboardOf(tester);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await pumpOnGround(
+        tester,
+        QuietScrollbar(
+          controller: scroll,
+          over: Positioned(
+            right: 8,
+            top: 125,
+            child: JumpButton(
+              glyph: Glyphs.chevronsUp,
+              label: 'Your previous message',
+              shown: true,
+              onPressed: () => scroll.jumpTo(0),
+            ),
+          ),
+          child: ListView(
+            controller: scroll,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 190, right: 14),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: CopyButton(
+                    text: 'warmSearchCache();',
+                    label: 'Copy the code',
+                  ),
+                ),
+              ),
+              for (var row = 0; row < 100; row++)
+                SizedBox(height: 40, child: Text('Row $row')),
+            ],
+          ),
+        ),
+      );
+      await scrollRows(tester, 100);
+      scroll.jumpTo(80);
+      await tester.pump();
+
+      await tester.tapAt(tester.getCenter(find.byType(CopyButton)));
+      await settle(tester);
+
+      expect(copied, ['warmSearchCache();']);
+    },
+  );
+
+  testWidgets(
+    "Given a 24 px button in a hundred rows, its centre 50 px in from their edge, on the phone, "
+    "when you scroll the rows and drag up from 30 px in from the edge, level with the button, within its touch and the thumb's, "
+    'then the thumb takes the touch, the rows going the other way.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final presses = <String>[];
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await pumpOnGround(
+        tester,
+        rowsWithThumb(
+          scroll,
+          rows: 100,
+          above: Padding(
+            padding: const EdgeInsets.only(top: 200, right: 38),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: button('Under', presses),
+            ),
+          ),
+        ),
+      );
+      await scrollRows(tester, 120);
+      final was = scroll.offset;
+
+      await tester.dragFrom(
+        Offset(
+          tester.getRect(find.byType(ListView)).right - 30,
+          tester.getCenter(buttonOf('Under')).dy,
+        ),
+        const Offset(0, -100),
+      );
+      await tester.pump();
+
+      expect(scroll.offset, lessThan(was));
+    },
+  );
+
+  testWidgets(
+    "Given a 24 px button under 25 rows, a little more than their room holds, at their edge, on the phone, "
+    "when you scroll the rows to their end and drag up from 9 px above the button, within its touch and the thumb's, "
+    'then the thumb takes the touch, the rows going the other way.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      final presses = <String>[];
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await pumpOnGround(
+        tester,
+        Column(
+          children: [
+            Expanded(
+              child: rowsWithThumb(
+                scroll,
+                rows: 25,
+                above: const SizedBox.shrink(),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: button('Below', presses),
+              ),
+            ),
+          ],
+        ),
+      );
+      await scrollRows(tester, 200);
+      final was = scroll.offset;
+
+      await tester.dragFrom(
+        tester.getRect(buttonOf('Below')).topCenter.translate(0, -9),
+        const Offset(0, -100),
+      );
+      await tester.pump();
+
+      expect(scroll.offset, lessThan(was));
+    },
+  );
 
   testWidgets('Given a 24 px button in a list that scrolls, on the phone, '
       'when you drag up from 20 px right of its centre, '
