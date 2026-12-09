@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.241.0
+<!-- at 98b56f8a -->
+
+- fix: Shows a unit's own steps alone in its sheet on the phone, with its item under them, whose tap opens the item's whole history in the sheet. <!-- 20261207231011-A225.md -->
+- feat: Takes Android's Back one step back in a phone sheet that went a step deeper, as its ‹ does, such as a unit's item or Machine's project, and closes the sheet only from where it began. <!-- 20261207231011-A225.md -->
+- fix: Opens a view a step deeper in a sheet or a panel at its top, as an item's history, a project in Machine or Add a Claude subscription, rather than as far down as the view before it stood. <!-- 20261207231011-A225.md -->
+
 ## 0.240.1
 <!-- at 5e0c8200 -->
 
