@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.237.2
+<!-- at 69c9e7cb -->
+
+- fix: Lets a note on a page or a decision mention its own chat, which @ lists first, a team's coordinator as `coordinator`. <!-- 20261208054925-L372.md -->
+
 ## 0.237.1
 <!-- at 1133d79e -->
 
