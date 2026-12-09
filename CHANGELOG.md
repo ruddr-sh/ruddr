@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.242.0
+<!-- at 5c272a76 -->
+
+- feat: On the phone, a new chat's Role lists your team templates and Empty, and one picked opens New team as a sheet, each member a row whose tap raises its card. <!-- 20261207193739-A247.md -->
+- fix: New team's From says how many agents Empty starts once a member is added to it. <!-- 20261207193739-A247.md -->
+
 ## 0.241.5
 <!-- at c5a78264 -->
 
