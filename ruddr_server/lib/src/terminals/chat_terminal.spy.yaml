@@ -20,3 +20,19 @@ fields:
   ### When you last looked at it, on any device: the server's clock as
   ### its view last opened or closed; null for never.
   seenAt: DateTime?
+  ### Whether it's printing now, as the server's watch of its output sees
+  ### it (S393; hc's `terminal.wait`): from a print until it printed
+  ### nothing for a few seconds. False once its shell ended, and after a
+  ### restart until it prints again; null from a server before S393.
+  printing: bool?
+  ### When it last printed, as the server's watch of its output saw it:
+  ### as it started printing, then as it turned quiet. Kept in hc, so it
+  ### stands across a restart until it prints again, what it printed while
+  ### no server watched it unseen; null when no server saw it print.
+  printedAt: DateTime?
+  ### Whether it printed since you last looked at it: [printedAt] after
+  ### [seenAt], or ever printed when never looked at, while no view is open
+  ### on it, as one open is you looking. Its tab's dot, its chat's door's,
+  ### and its project's Terminals' (terminal/p5 D, p8 A); null from a
+  ### server before S393.
+  unseen: bool?

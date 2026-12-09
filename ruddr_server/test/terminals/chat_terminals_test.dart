@@ -68,8 +68,12 @@ void main() {
           test(
             'then hc runs your login shell in the coordinator\'s folder, labelled with its chat.',
             () {
+              // Its shell's prompt may have printed by now, which keeps
+              // when it last printed beside them (S393).
+              final labels = {...record.labels}..remove('ruddr.printed');
+
               expect(
-                [record.argv, record.cwd, record.labels],
+                [record.argv, record.cwd, labels],
                 [
                   ['/bin/bash', '-l'],
                   folder,
@@ -639,7 +643,7 @@ void main() {
             (listed) => listed.length == 2,
             what: 'both terminals listed',
           );
-          before = [for (final terminal in listed.listed) terminal.toJson()];
+          before = [for (final terminal in listed.listed) asStarted(terminal)];
         });
 
         group('when the server restarts,', () {
@@ -656,10 +660,9 @@ void main() {
           });
 
           test('then the chat lists the same terminals, still running.', () {
-            expect(
-              [for (final terminal in after.listed) terminal.toJson()],
-              before,
-            );
+            expect([
+              for (final terminal in after.listed) asStarted(terminal),
+            ], before);
           });
         });
 
@@ -678,10 +681,9 @@ void main() {
           });
 
           test('then the chat lists the same terminals, still running.', () {
-            expect(
-              [for (final terminal in after.listed) terminal.toJson()],
-              before,
-            );
+            expect([
+              for (final terminal in after.listed) asStarted(terminal),
+            ], before);
           });
         });
       },
@@ -866,3 +868,8 @@ void main() {
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
+
+/// [terminal] as hc reports it, less what the server's watch of its output
+/// tells (S393), which a server's restart starts over.
+Map<String, Object?> asStarted(ChatTerminal terminal) =>
+    terminal.copyWith(printing: null, printedAt: null, unseen: null).toJson();

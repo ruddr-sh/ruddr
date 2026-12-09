@@ -29,6 +29,14 @@ import '../projects/repositories.dart';
 ///   labels, so a restart of the server or of hc lists them again. When you
 ///   last looked at one is a label of its own ([seenLabel]), so every
 ///   device reads the same.
+/// - **When each printed** (S393; terminal/p5 D, p8 A): each that runs has
+///   its output watched with hc's `terminal.wait` ([HcGateway.watchOutput]),
+///   from its start or the server's until it ends or goes, never an
+///   agent's. It's printing from a print until it printed nothing for
+///   [quiet], and when it last printed is a label of its own
+///   ([printedLabel]), so a restart lists it as it was until it prints
+///   again. One that printed since you last looked at it, while no view is
+///   open on it, is unseen: its dot.
 /// - **Ended with its chat:** archiving or deleting the team's chat stops
 ///   and removes its terminals. Pause all leaves them, as they aren't
 ///   agents.
@@ -37,6 +45,7 @@ final class ChatTerminals {
     required this.agents,
     this.shell = LoginShell.bash,
     Duration? stopWait,
+    this.quiet = const Duration(seconds: 5),
     DateTime Function()? now,
     void Function(String message)? log,
   }) : stopWait = stopWait ?? const Duration(seconds: 5),
@@ -54,6 +63,10 @@ final class ChatTerminals {
   /// terminal is removed.
   final Duration stopWait;
 
+  /// How long a terminal prints nothing before it's no longer printing,
+  /// hc_client's own by default.
+  final Duration quiet;
+
   final DateTime Function() _now;
   final void Function(String message) _log;
 
@@ -61,13 +74,55 @@ final class ChatTerminals {
   /// milliseconds since the epoch, by the server's clock.
   static const seenLabel = 'ruddr.seen';
 
+  /// The label that keeps when a terminal last printed (S393), in
+  /// milliseconds since the epoch, as its output's watch saw it.
+  static const printedLabel = 'ruddr.printed';
+
   final _follows = <StreamSubscription<Object?>>[];
+
+  /// The watch of each running terminal of yours' output, by address.
+  final _outputs = <String, HcOutputWatch>{};
+
+  /// Whether each terminal this server watched is printing, and when it
+  /// last printed, as its watch last told; [printedLabel] keeps the time.
+  final _printed = <String, ({bool printing, int atMs})>{};
+
+  /// When this server last marked each terminal seen, ms since the epoch:
+  /// hc keeps it ([seenLabel]), told again once it's back when it was away
+  /// as it was set ([_keepInHc]).
+  final _seenMs = <String, int>{};
+
+  /// How many views are open on each terminal, by address: you're looking
+  /// at it while one is.
+  final _viewing = <String, int>{};
+
+  /// Told each time what this server knows of a terminal before hc does
+  /// changes: whether it's printing and when it printed, when it was seen,
+  /// or a view opened or closed on it.
+  final _known = StreamController<void>.broadcast();
+
+  var _closed = false;
 
   HcGateway get gateway => agents.gateway;
 
   /// Follows the chats: once the server's state is whole, each team's chat
-  /// archived or deleted ends its terminals.
+  /// archived or deleted ends its terminals. Watches each running terminal
+  /// of yours' output, as hc tells them, from now on.
   void start() {
+    _follows.add(
+      gateway.changes.listen((change) {
+        if (change is HcResync) _keepInHc();
+        if (switch (change) {
+          HcResync() => true,
+          HcAdded(:final terminal) ||
+          HcChanged(:final terminal) ||
+          HcRemoved(:final terminal) => _teamIdOf(terminal) != null,
+        }) {
+          _watchOutputs();
+        }
+      }),
+    );
+    if (gateway.synced) _watchOutputs();
     _follows
       ..add(
         agents.followWhole<AgentMovedEvent>(agents.moved, (event) {
@@ -83,12 +138,117 @@ final class ChatTerminals {
       );
   }
 
-  /// Stops following the chats. The terminals run on in hc.
+  /// Stops following the chats and watching the terminals' output. The
+  /// terminals run on in hc.
   Future<void> close() async {
+    _closed = true;
     for (final follow in _follows) {
       await follow.cancel();
     }
     _follows.clear();
+    final watches = [..._outputs.values];
+    _outputs.clear();
+    for (final watch in watches) {
+      await watch.cancel();
+    }
+    await _known.close();
+  }
+
+  /// Watches the output of each terminal of yours that runs, as hc tells
+  /// them now, and ends the watch of each that ended or went, with what it
+  /// saw last ([_endOutput]).
+  void _watchOutputs() {
+    if (_closed) return;
+    final running = {
+      for (final terminal in gateway.terminals.values)
+        if (terminal.live && _teamIdOf(terminal) != null) terminal.address,
+    };
+    for (final address in [..._outputs.keys]) {
+      if (!running.contains(address)) _endOutput(address);
+    }
+    _printed.removeWhere(
+      (address, _) => !gateway.terminals.containsKey(address),
+    );
+    _seenMs.removeWhere(
+      (address, _) => !gateway.terminals.containsKey(address),
+    );
+    for (final address in running) {
+      if (_outputs.containsKey(address)) continue;
+      final HcOutputWatch watch;
+      try {
+        watch = gateway.watchOutput(address, quiet: quiet);
+      } on StateError {
+        // Its gateway stopped, as the server does.
+        return;
+      }
+      _outputs[address] = watch;
+      watch.changes.listen(
+        (change) => switch (change) {
+          HcPrinting(:final atMs) => _keepPrinted(address, true, atMs),
+          HcQuiet(:final lastOutputMs) => _keepPrinted(
+            address,
+            false,
+            lastOutputMs,
+          ),
+        },
+      );
+    }
+  }
+
+  /// Ends the watch of the output of the terminal at [address], which
+  /// ended or went: one that ended while printing, as its watch saw it,
+  /// printed last when its watch last saw it print.
+  void _endOutput(String address) {
+    final watch = _outputs.remove(address);
+    if (watch == null) return;
+    unawaited(watch.cancel());
+    if (_printed[address] case (
+      printing: true,
+      atMs: _,
+    ) when gateway.terminals.containsKey(address)) {
+      _keepPrinted(address, false, watch.lastOutputMs!);
+    }
+  }
+
+  /// Keeps whether the terminal at [address] is [printing], and that it
+  /// printed last at [atMs], ms since the epoch: told to the lists now,
+  /// and its time kept in hc ([printedLabel]).
+  void _keepPrinted(String address, bool printing, int atMs) {
+    _printed[address] = (printing: printing, atMs: atMs);
+    _tellKnown();
+    unawaited(
+      _label(address, {printedLabel: '$atMs'}, 'keep when $address printed'),
+    );
+  }
+
+  /// Tells hc what this server keeps of its terminals of yours that hc
+  /// doesn't hold, as when hc was away as it was set: when each was last
+  /// seen ([seenLabel]) and when it last printed ([printedLabel]). Never
+  /// throws: what fails is logged.
+  void _keepInHc() {
+    for (final terminal in gateway.terminals.values) {
+      if (_teamIdOf(terminal) == null) continue;
+      final address = terminal.address;
+      final labels = terminal.labels;
+      final keep = {
+        if (_seenMs[address] case final seen?
+            when seen > (int.tryParse(labels[seenLabel] ?? '') ?? -1))
+          seenLabel: '$seen',
+        if (_printed[address] case (
+          atMs: final printed,
+          printing: _,
+        ) when '$printed' != labels[printedLabel])
+          printedLabel: '$printed',
+      };
+      if (keep.isNotEmpty) {
+        unawaited(_label(address, keep, 'keep what $address showed'));
+      }
+    }
+  }
+
+  /// Tells the lists what this server knows of a terminal changed.
+  void _tellKnown() {
+    if (!_known.isClosed) _known.add(null);
   }
 
   /// Starts a terminal of yours for chat [chatId]'s team: your login shell,
@@ -146,7 +306,9 @@ final class ChatTerminals {
   /// sizer, never narrow, as no reader watches it. One whose shell ended
   /// gives its last screen, hc's screen and history as text at its last
   /// size, then its end. Opening it, and closing it, marks it seen then,
-  /// for every device.
+  /// for every device, and while it's open you're looking at it: what it
+  /// prints then isn't unseen (S393; terminal.md, its dot says one printed
+  /// while you weren't looking).
   ///
   /// Fails with [AgentException]: `notFound` for an address that isn't a
   /// terminal of yours; `unavailable` while hc isn't connected, or once its
@@ -154,6 +316,7 @@ final class ChatTerminals {
   Stream<TerminalEvent> view(String address, Stream<TerminalView> view) async* {
     await agents.untilRead();
     final terminal = _ownOf(address);
+    _viewing.update(address, (open) => open + 1, ifAbsent: () => 1);
     await _seen(address);
     try {
       if (terminal.live) {
@@ -169,6 +332,10 @@ final class ChatTerminals {
         yield* _lastScreen(terminal);
       }
     } finally {
+      if (_viewing.update(address, (open) => open - 1) == 0) {
+        _viewing.remove(address);
+      }
+      // Its view closed and its seen time together, as one change.
       unawaited(_seen(address));
     }
   }
@@ -253,6 +420,7 @@ final class ChatTerminals {
     late final StreamController<TerminalsEvent> out;
     StreamSubscription<HcChange>? changes;
     StreamSubscription<ChatChange>? chats;
+    StreamSubscription<void>? known;
     var cancelled = false;
     String? told;
     bool Function(int team)? whose;
@@ -298,27 +466,50 @@ final class ChatTerminals {
         });
         // A chat that moved to another project, or went.
         chats = agents.chatChanges.listen((_) => tell());
+        // A terminal that started or stopped printing, or that a view
+        // opened or closed on.
+        known = _known.stream.listen((_) => tell());
         tell();
       },
       onCancel: () async {
         cancelled = true;
         await changes?.cancel();
         await chats?.cancel();
+        await known?.cancel();
       },
     );
     return out.stream;
   }
 
-  /// [terminal], of team [team]'s chat, as the app lists it.
-  ChatTerminal _viewOf(HcTerminal terminal, int team) => ChatTerminal(
-    address: terminal.address,
-    chatId: team,
-    name: _nameOf(terminal),
-    running: terminal.live,
-    startedAt: _at(terminal.createdMs)!,
-    endedAt: terminal.live ? null : _at(terminal.finishedMs),
-    seenAt: _at(int.tryParse(terminal.labels[seenLabel] ?? '')),
-  );
+  /// [terminal], of team [team]'s chat, as the app lists it: when it last
+  /// printed as its watch told, else as hc keeps it from before, and when
+  /// it was seen, the later of as this server marked it and as hc keeps
+  /// it.
+  ChatTerminal _viewOf(HcTerminal terminal, int team) {
+    final address = terminal.address;
+    final printed = _printed[address];
+    final seenAt = _at(
+      _later(_seenMs[address], int.tryParse(terminal.labels[seenLabel] ?? '')),
+    );
+    final printedAt = _at(
+      printed?.atMs ?? int.tryParse(terminal.labels[printedLabel] ?? ''),
+    );
+    return ChatTerminal(
+      address: address,
+      chatId: team,
+      name: _nameOf(terminal),
+      running: terminal.live,
+      startedAt: _at(terminal.createdMs)!,
+      endedAt: terminal.live ? null : _at(terminal.finishedMs),
+      seenAt: seenAt,
+      printing: printed?.printing ?? false,
+      printedAt: printedAt,
+      unseen:
+          printedAt != null &&
+          (seenAt == null || printedAt.isAfter(seenAt)) &&
+          !_viewing.containsKey(address),
+    );
+  }
 
   /// What runs in [terminal]: its title, else its command's name.
   static String _nameOf(HcTerminal terminal) {
@@ -326,6 +517,9 @@ final class ChatTerminals {
     if (title.isNotEmpty) return title;
     return terminal.argv.isEmpty ? '' : terminal.argv.first.split('/').last;
   }
+
+  static int? _later(int? a, int? b) =>
+      a == null || (b != null && b > a) ? b : a;
 
   static DateTime? _at(int? ms) =>
       ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
@@ -372,15 +566,27 @@ final class ChatTerminals {
     );
   }
 
-  /// Marks the terminal at [address] seen now. Never throws: what fails is
-  /// logged.
-  Future<void> _seen(String address) async {
+  /// Marks the terminal at [address] seen now: told to the lists at once,
+  /// with whatever else changed with it, and kept in hc ([seenLabel]).
+  /// Never throws: what fails is logged, and hc is told it once it's back
+  /// ([_keepInHc]).
+  Future<void> _seen(String address) {
+    final seen = _seenMs[address] = _now().millisecondsSinceEpoch;
+    _tellKnown();
+    return _label(address, {seenLabel: '$seen'}, 'mark $address seen');
+  }
+
+  /// Sets [labels] on the terminal at [address], to [what]. Never throws:
+  /// what fails is logged.
+  Future<void> _label(
+    String address,
+    Map<String, String> labels,
+    String what,
+  ) async {
     try {
-      await gateway.label(address, {
-        seenLabel: '${_now().millisecondsSinceEpoch}',
-      });
+      await gateway.label(address, labels);
     } on Object catch (error) {
-      _log('could not mark $address seen: $error');
+      _log('could not $what: $error');
     }
   }
 

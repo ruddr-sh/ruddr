@@ -2,13 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
-import 'package:hc_client/testing.dart' show ScratchCore;
+import 'package:hc_client/testing.dart' show FakeHcCore, ScratchCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/terminals/chat_terminals.dart';
 import 'package:test/test.dart';
 
+import '../../agents/support/fake_terminals.dart';
 import '../../hc/support/server_gateway.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -17,20 +18,62 @@ import '../../support/agent_state.dart';
 /// A server's chats and their own terminals (S378), on a real hc core of
 /// the test's own: its own `HC_SESSION` and XDG folders, started with a
 /// clean environment and stopped after the test or group that made it
-/// (AGENTS.md, hc). Its chats are rows the test writes before its server
-/// starts, each paused on a session of its own, in a folder of the core's
-/// home.
+/// (AGENTS.md, hc); or on a fake one ([onFake]). Its chats are rows the
+/// test writes before its server starts, each paused on a session of its
+/// own, in a folder of the core's home.
 final class TerminalsWorld {
-  TerminalsWorld._(this.core, this._sessionBuilder);
+  TerminalsWorld._(
+    this._core,
+    this._fake,
+    this._socketPath,
+    this.home,
+    this._sessionBuilder,
+  );
 
   /// A world whose server hasn't started.
   static Future<TerminalsWorld> make(TestSessionBuilder sessionBuilder) async {
     final core = await ScratchCore.start();
     addTearDown(core.stop);
-    return TerminalsWorld._(core, sessionBuilder);
+    return TerminalsWorld._(
+      core,
+      null,
+      core.socketPath,
+      core.home,
+      sessionBuilder,
+    );
   }
 
-  final ScratchCore core;
+  /// A world whose server hasn't started, on a fake hc whose waits for a
+  /// terminal's next print the test answers ([fake]'s
+  /// [FakeTerminals.waits]; S393), in a scratch home.
+  static Future<TerminalsWorld> onFake(
+    TestSessionBuilder sessionBuilder,
+  ) async {
+    final core = await FakeHcCore.start();
+    addTearDown(core.stop);
+    final home = await Directory.systemTemp.createTemp('terminals.');
+    addTearDown(() => home.delete(recursive: true));
+    return TerminalsWorld._(
+      null,
+      FakeTerminals(core),
+      core.socketPath,
+      home.path,
+      sessionBuilder,
+    );
+  }
+
+  final ScratchCore? _core;
+  final FakeTerminals? _fake;
+  final String _socketPath;
+
+  /// The real core of a world [make] made.
+  ScratchCore get core => _core!;
+
+  /// The fake core's terminals of a world [onFake] made.
+  FakeTerminals get fake => _fake!;
+
+  /// The home its folders are in.
+  final String home;
   final TestSessionBuilder _sessionBuilder;
 
   /// Its server's agents and their chats' terminals, from [serverStarts].
@@ -45,7 +88,7 @@ final class TerminalsWorld {
 
   /// The folder [name] in the core's home, made.
   Future<String> folder(String name) async =>
-      (await Directory('${core.home}/$name').create(recursive: true)).path;
+      (await Directory('$home/$name').create(recursive: true)).path;
 
   /// A project of [folder], named [name].
   Future<Project> project(String name, String folder) => Project.db.insertRow(
@@ -89,7 +132,7 @@ final class TerminalsWorld {
   /// takes up as the chat's live agent as it starts, as after a restart;
   /// returns its address (mechanics only).
   Future<String> agentRuns(Chat chat) async {
-    final gateway = serverGateway(core.socketPath)..start();
+    final gateway = serverGateway(_socketPath)..start();
     addTearDown(gateway.stop);
     await until(() => gateway.connected, what: 'hc connected');
     final agent = await gateway.run(
@@ -106,18 +149,22 @@ final class TerminalsWorld {
   }
 
   /// Starts its server: its agents read the chats and hc's terminals, and
-  /// its chats' terminals follow them, on the clock [now] reads. Stopped
-  /// after the test or group that started it, or by [serverStops].
-  Future<void> serverStarts() async {
+  /// its chats' terminals follow them, on the clock [now] reads, each
+  /// printing until it printed nothing for [quiet]. Stopped after the test
+  /// or group that started it, or by [serverStops].
+  Future<void> serverStarts({
+    Duration quiet = const Duration(seconds: 5),
+  }) async {
     final agents = this.agents = AgentService(
-      gateway: serverGateway(core.socketPath),
+      gateway: serverGateway(_socketPath),
       hooksDirectory: '${Directory.current.path}/hooks',
       withSession: <T>(action) => action(_sessionBuilder.build()),
-      home: core.home,
+      home: home,
     );
     final terminals = this.terminals = ChatTerminals(
       agents: agents,
       stopWait: const Duration(seconds: 5),
+      quiet: quiet,
       now: () => now,
     )..start();
     _stops.add(() async {
@@ -150,6 +197,11 @@ final class TerminalsWorld {
 
   /// The terminal at [address] as hc holds it now; null for none.
   HcTerminal? inHc(String address) => agents.gateway.terminals[address];
+
+  /// Once hc answered a call the server sent after all it sent before, as
+  /// it answers them in order: what the server asked hc so far, hc has
+  /// (mechanics only).
+  Future<void> hcCaughtUp() => agents.gateway.call('terminal.list', {});
 
   /// Has the shell of the terminal at [address] run [line], typed in as
   /// hc's `terminal.send` types it.

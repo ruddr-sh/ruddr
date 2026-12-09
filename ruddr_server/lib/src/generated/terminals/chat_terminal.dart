@@ -25,6 +25,9 @@ abstract class ChatTerminal
     required this.startedAt,
     this.endedAt,
     this.seenAt,
+    this.printing,
+    this.printedAt,
+    this.unseen,
   });
 
   factory ChatTerminal({
@@ -35,6 +38,9 @@ abstract class ChatTerminal
     required DateTime startedAt,
     DateTime? endedAt,
     DateTime? seenAt,
+    bool? printing,
+    DateTime? printedAt,
+    bool? unseen,
   }) = _ChatTerminalImpl;
 
   factory ChatTerminal.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +58,15 @@ abstract class ChatTerminal
       seenAt: jsonSerialization['seenAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      printing: jsonSerialization['printing'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['printing']),
+      printedAt: jsonSerialization['printedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['printedAt']),
+      unseen: jsonSerialization['unseen'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['unseen']),
     );
   }
 
@@ -79,6 +94,25 @@ abstract class ChatTerminal
   /// its view last opened or closed; null for never.
   DateTime? seenAt;
 
+  /// Whether it's printing now, as the server's watch of its output sees
+  /// it (S393; hc's `terminal.wait`): from a print until it printed
+  /// nothing for a few seconds. False once its shell ended, and after a
+  /// restart until it prints again; null from a server before S393.
+  bool? printing;
+
+  /// When it last printed, as the server's watch of its output saw it:
+  /// as it started printing, then as it turned quiet. Kept in hc, so it
+  /// stands across a restart until it prints again, what it printed while
+  /// no server watched it unseen; null when no server saw it print.
+  DateTime? printedAt;
+
+  /// Whether it printed since you last looked at it: [printedAt] after
+  /// [seenAt], or ever printed when never looked at, while no view is open
+  /// on it, as one open is you looking. Its tab's dot, its chat's door's,
+  /// and its project's Terminals' (terminal/p5 D, p8 A); null from a
+  /// server before S393.
+  bool? unseen;
+
   /// Returns a shallow copy of this [ChatTerminal]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -90,6 +124,9 @@ abstract class ChatTerminal
     DateTime? startedAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
     DateTime? seenAt = const _is.$UndefinedDateTime(),
+    bool? printing,
+    DateTime? printedAt = const _is.$UndefinedDateTime(),
+    bool? unseen,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -102,6 +139,9 @@ abstract class ChatTerminal
       'startedAt': startedAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (printing != null) 'printing': printing,
+      if (printedAt != null) 'printedAt': printedAt?.toJson(),
+      if (unseen != null) 'unseen': unseen,
     };
   }
 
@@ -116,6 +156,9 @@ abstract class ChatTerminal
       'startedAt': startedAt.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (printing != null) 'printing': printing,
+      if (printedAt != null) 'printedAt': printedAt?.toJson(),
+      if (unseen != null) 'unseen': unseen,
     };
   }
 
@@ -124,6 +167,8 @@ abstract class ChatTerminal
     return _is.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _ChatTerminalImpl extends ChatTerminal {
   _ChatTerminalImpl({
@@ -134,6 +179,9 @@ class _ChatTerminalImpl extends ChatTerminal {
     required DateTime startedAt,
     DateTime? endedAt,
     DateTime? seenAt,
+    bool? printing,
+    DateTime? printedAt,
+    bool? unseen,
   }) : super._(
          address: address,
          chatId: chatId,
@@ -142,6 +190,9 @@ class _ChatTerminalImpl extends ChatTerminal {
          startedAt: startedAt,
          endedAt: endedAt,
          seenAt: seenAt,
+         printing: printing,
+         printedAt: printedAt,
+         unseen: unseen,
        );
 
   /// Returns a shallow copy of this [ChatTerminal]
@@ -156,6 +207,9 @@ class _ChatTerminalImpl extends ChatTerminal {
     DateTime? startedAt,
     DateTime? endedAt = const _is.$UndefinedDateTime(),
     DateTime? seenAt = const _is.$UndefinedDateTime(),
+    Object? printing = _Undefined,
+    DateTime? printedAt = const _is.$UndefinedDateTime(),
+    Object? unseen = _Undefined,
   }) {
     return ChatTerminal(
       address: address ?? this.address,
@@ -165,6 +219,11 @@ class _ChatTerminalImpl extends ChatTerminal {
       startedAt: startedAt ?? this.startedAt,
       endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
       seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      printing: printing is bool? ? printing : this.printing,
+      printedAt: printedAt is _is.UndefinedSentinel
+          ? this.printedAt
+          : printedAt,
+      unseen: unseen is bool? ? unseen : this.unseen,
     );
   }
 }

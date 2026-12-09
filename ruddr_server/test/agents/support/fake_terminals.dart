@@ -10,7 +10,7 @@ import '../../hc/support/fake_core.dart';
 
 /// Terminals on a [FakeHcCore]: `terminal.run`, `send`, `interrupt`, `kill`,
 /// `rm`, `get`, `label`, `read` and `keys` act on them and push the events a
-/// core would.
+/// core would; `wait` for a print is the test's to answer ([waits]).
 final class FakeTerminals {
   FakeTerminals(this.core, {this.outside, DateTime Function()? now})
     : _now = now ?? DateTime.now {
@@ -103,6 +103,10 @@ final class FakeTerminals {
 
   /// What `terminal.read` answers, by terminal.
   final screens = <String, String>{};
+
+  /// hc's `terminal.wait`s for a terminal's next print (S393), each held
+  /// until the test answers it.
+  final waits = PrintWaits();
 
   /// The keys `terminal.keys` pressed, in order, as their terminal and
   /// names: `t1 enter`.
@@ -427,7 +431,80 @@ final class FakeTerminals {
         return answer;
       case 'server.status' when serverStatus != null:
         return serverStatus;
+      case 'terminal.wait':
+        return waits._take(params);
     }
     throw FakeHcError('unknown_method', method);
   }
+}
+
+/// hc's side of `terminal.wait` for a terminal's next print (S393), as
+/// hc_client's own tests of its output watch answer it: each wait held
+/// until the test answers it, one terminal's apart from another's.
+final class PrintWaits {
+  final _waiting = <String, List<PrintWait>>{};
+  final _arrivals = <String, Completer<void>>{};
+
+  /// Every wait hc was asked for, in order, answered or not.
+  final asked = <PrintWait>[];
+
+  Future<Object?> _take(Map<String, Object?> params) {
+    final wait = PrintWait._(params);
+    asked.add(wait);
+    (_waiting[wait.terminal] ??= []).add(wait);
+    _arrivals.remove(wait.terminal)?.complete();
+    return wait._reply.future;
+  }
+
+  /// The next wait asked for [terminal]'s print that no call of this took
+  /// yet, within [within].
+  Future<PrintWait> next(
+    String terminal, {
+    Duration within = const Duration(seconds: 5),
+  }) async {
+    while (_waiting[terminal]?.isNotEmpty != true) {
+      await (_arrivals[terminal] ??= Completer<void>()).future.timeout(
+        within,
+        onTimeout: () => throw TimeoutException(
+          'waited for a terminal.wait on $terminal',
+          within,
+        ),
+      );
+    }
+    return _waiting[terminal]!.removeAt(0);
+  }
+
+  /// The waits hc was asked for of [terminal]'s print, answered or not.
+  List<PrintWait> of(String terminal) => [
+    for (final wait in asked)
+      if (wait.terminal == terminal) wait,
+  ];
+}
+
+/// One `terminal.wait` for a terminal's next print, held until answered.
+final class PrintWait {
+  PrintWait._(this.params);
+
+  final Map<String, Object?> params;
+  final _reply = Completer<Object?>();
+
+  /// When hc was asked it.
+  final arrivedAt = DateTime.now();
+
+  /// The terminal it waits on.
+  String get terminal => params['terminal']! as String;
+
+  /// Answers it as hc does, ending for [reason]: `output` for a print,
+  /// `timeout` for none in the time it was held, `exit` for its program's
+  /// end.
+  void answer(String reason) => _reply.complete({
+    'children': <Object?>[],
+    'ended': reason != 'timeout',
+    'exit_code': null,
+    'reason': reason,
+    'signal': null,
+    'status': null,
+    'terminal': terminal,
+    'turn': 0,
+  });
 }
