@@ -39,9 +39,11 @@ Finder wordsOf(String text) => find.descendant(
   matching: find.textContaining(text),
 );
 
-/// The words [text] where the open chat's thread draws them.
-FinderBase<TextRangeContext> rangeOf(String text) =>
-    find.textRange.ofSubstring(text, descendentOf: find.byType(ThreadView));
+/// The words [text] where the open chat's thread draws them, or [within]
+/// draws them, as a page's margin or a decision's thread.
+FinderBase<TextRangeContext> rangeOf(String text, {Finder? within}) => find
+    .textRange
+    .ofSubstring(text, descendentOf: within ?? find.byType(ThreadView));
 
 /// The style the open chat's thread draws [text] in: that of the run of
 /// words that holds it.
@@ -98,10 +100,10 @@ Offset middleOf(String text) {
   return words.renderObject.localToGlobal(boxes.first.toRect().center);
 }
 
-/// Where the open chat's thread draws the words [text]: a box for each line
-/// they take.
-List<Rect> linesOf(String text) {
-  final words = rangeOf(text).evaluate().single;
+/// Where the open chat's thread draws the words [text], or [within] draws
+/// them: a box for each line they take.
+List<Rect> linesOf(String text, {Finder? within}) {
+  final words = rangeOf(text, within: within).evaluate().single;
   return [
     for (final box in words.renderObject.getBoxesForSelection(
       TextSelection(

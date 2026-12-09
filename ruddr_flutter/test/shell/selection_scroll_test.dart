@@ -66,15 +66,15 @@ Future<ScrollPosition> openScrolledUp(
   return scroll;
 }
 
-/// Where the open chat's thread draws [words] begin, a point into their
-/// first letter.
-Offset startOfWords(String words) =>
-    linesOf(words).first.centerLeft + const Offset(1, 0);
+/// Where the open chat's thread draws [words] begin, or [within] draws
+/// them, a point into their first letter.
+Offset startOfWords(String words, {Finder? within}) =>
+    linesOf(words, within: within).first.centerLeft + const Offset(1, 0);
 
-/// Where the open chat's thread draws [words] end, a point short of their
-/// last letter's far edge.
-Offset endOfWords(String words) =>
-    linesOf(words).last.centerRight - const Offset(1, 0);
+/// Where the open chat's thread draws [words] end, or [within] draws them,
+/// a point short of their last letter's far edge.
+Offset endOfWords(String words, {Finder? within}) =>
+    linesOf(words, within: within).last.centerRight - const Offset(1, 0);
 
 /// Drags a mouse from [from] to [to] over four moves a frame apart, as a
 /// hand does, lets go, and waits out what that moves.
@@ -91,7 +91,8 @@ Future<void> dragOver(WidgetTester tester, Offset from, Offset to) async {
 /// A frame's time.
 const frame = Duration(milliseconds: 16);
 
-/// The scroll of the wide table that holds [words], sideways.
+/// The scroll of the wide table or code block that holds [words],
+/// sideways.
 ScrollPosition tableScroll(WidgetTester tester, String words) => tester
     .state<ScrollableState>(
       find

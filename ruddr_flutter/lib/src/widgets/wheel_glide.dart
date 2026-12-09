@@ -8,6 +8,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import 'scrolled_selection.dart';
 import 'selection_lines.dart';
 import 'shown_fade.dart';
 import 'whole_pixels.dart';
@@ -76,6 +77,7 @@ class GlideScrollView extends HookWidget {
     this.opensAtEnd = false,
     this.scrollbar = false,
     this.bars = BarsAt.none,
+    this.lines = true,
     this.child,
   }) : slivers = null,
        shrinkWrap = false;
@@ -95,6 +97,7 @@ class GlideScrollView extends HookWidget {
     this.shrinkWrap = false,
     required List<Widget> this.slivers,
   }) : scrollDirection = Axis.vertical,
+       lines = true,
        child = null;
 
   /// Whether it shows the app's scrollbar as it scrolls, as where you read
@@ -108,6 +111,12 @@ class GlideScrollView extends HookWidget {
   /// Whether its sliver form takes the height of what it holds, as in a
   /// sheet that grows with its list.
   final bool shrinkWrap;
+
+  /// Whether, in a selection, what it holds is copied as the thread's is, a
+  /// line break between its lines and after the last one a drag reaches the
+  /// end of ([SelectionLines]); else as its one text is, as a code block's
+  /// lines are copied, with nothing after them (A265).
+  final bool lines;
 
   final Axis scrollDirection;
   final EdgeInsetsGeometry? padding;
@@ -129,15 +138,24 @@ class GlideScrollView extends HookWidget {
     final under = useState(BarsAt.none);
     final wanted = useRef(BarsAt.none);
     final child = this.child;
+    // In a selection, a drag's edges stay on the words it was put on, where
+    // the window draws them, however far it's scrolled under the window's
+    // zoom: its own selection, not the scroll view's, which put them a
+    // tenth of the scroll off the pointer (ScrolledSelection; A226, A265).
+    final selecting = SelectionContainer.maybeOf(context) != null;
+    Widget selected(Widget content) =>
+        selecting ? ScrolledContent(child: content) : content;
     Widget view = switch ((slivers, padding)) {
       (final slivers?, final padding?) => CustomScrollView(
         controller: controller ?? own,
         physics: physics,
         shrinkWrap: shrinkWrap,
         slivers: [
-          SliverPadding(
-            padding: padding,
-            sliver: SliverMainAxisGroup(slivers: slivers),
+          selected(
+            SliverPadding(
+              padding: padding,
+              sliver: SliverMainAxisGroup(slivers: slivers),
+            ),
           ),
         ],
       ),
@@ -145,7 +163,7 @@ class GlideScrollView extends HookWidget {
         controller: controller ?? own,
         physics: physics,
         shrinkWrap: shrinkWrap,
-        slivers: slivers,
+        slivers: [for (final sliver in slivers) selected(sliver)],
       ),
       // What it scrolls on a layer of its own, so that a step of the scroll
       // moves the layer and paints none of it again (A178).
@@ -157,13 +175,16 @@ class GlideScrollView extends HookWidget {
         child: switch (child) {
           null => null,
           final child => RepaintBoundary(
-            child: SelectionContainer.maybeOf(context) != null
-                ? SelectionLines(child: child)
+            child: selecting
+                ? ScrolledContent(
+                    child: lines ? SelectionLines(child: child) : child,
+                  )
                 : child,
           ),
         },
       ),
     };
+    if (selecting) view = ScrolledSelection(child: view);
     if (!scrollbar) {
       view = ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),

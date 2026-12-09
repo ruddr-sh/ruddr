@@ -1023,10 +1023,11 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// [ratio] pixels a point.
   List<Widget> _draw(TextStyle text, Palette palette, double ratio) {
     final onPage = widget.onPage;
+    final sheet = _sheet(text, palette, ratio);
     final builder = MarkdownBuilder(
       delegate: this,
       selectable: false,
-      styleSheet: _sheet(text, palette, ratio),
+      styleSheet: sheet,
       // On the page, a block inside a list or a quote is as wide as what it
       // holds too.
       fitContent: onPage,
@@ -1036,6 +1037,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       bulletBuilder: _bullet,
       builders: {
         _CodeSpan.tag: _CodeSpan(palette, (link) => createLink('', link, '')),
+        _CodeLines.tag: _CodeLines(sheet, (code) => formatText(sheet, code)),
         _ImageMark.tag: _ImageMark(),
         _MentionMark.tag: _MentionMark(
           // In your bubble, on the page's ground (design page 16's
@@ -1083,7 +1085,7 @@ class _MessageTextState extends ConsumerState<MessageText>
                     BorderSide(color: palette.line),
                     ratio: ratio,
                   ),
-                  child: SelectionLines(child: block),
+                  child: block,
                 ),
               ),
               palette,
@@ -1439,6 +1441,50 @@ class _LastFoot extends CustomPainter {
       oldDelegate.line != line || oldDelegate.ratio != ratio;
 }
 
+/// A code block's lines (`.bubble pre code`), as the package draws them,
+/// in a [_SideScroll] rather than the package's own scroll, as a table's
+/// are: a drag over them takes them where they're drawn, however far
+/// they're scrolled sideways under the window's zoom, as in every
+/// [GlideScrollView] (A265), and its bar, over its last line, a press on
+/// its thumb alone.
+class _CodeLines extends MarkdownElementBuilder {
+  _CodeLines(this.sheet, this.format);
+
+  /// The tag of a code block, whose lines are the text inside it.
+  static const tag = 'pre';
+
+  final MarkdownStyleSheet sheet;
+
+  /// Its lines as the bubble's words, the delegate's (`formatText`).
+  final TextSpan Function(String code) format;
+
+  @override
+  Widget visitText(md.Text text, TextStyle? preferredStyle) {
+    final lines = format(text.text);
+    final style = lines.style ?? sheet.p;
+    return _SideScroll(
+      lines: false,
+      child: Padding(
+        padding: sheet.codeblockPadding ?? EdgeInsets.zero,
+        child: Text.rich(
+          lines,
+          textScaler: sheet.textScaler,
+          // Each line as tall as its type, as the package holds a block's.
+          strutStyle: style == null
+              ? null
+              : StrutStyle(
+                  fontFamily: style.fontFamily,
+                  fontSize: style.fontSize ?? sheet.p?.fontSize,
+                  height: style.height ?? sheet.p?.height,
+                  leading: 0,
+                  forceStrutHeight: true,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A code span: its words in code's type and a colour of their own, with no
 /// ground and no line around them (the chat page's `.bubble code`), where a
 /// code block keeps its ground. Opens its link when a link holds it.
@@ -1645,15 +1691,22 @@ class _CodeCopy extends StatelessWidget {
 }
 
 /// What scrolls sideways when it is wider than the room it has, as the
-/// package scrolls a table, which this stands for, so that a selection
-/// across its cells is copied apart: [SelectionLines] goes inside it, where
-/// the package's scroll would join them. A drag over its words takes them
-/// where they're drawn, however far it's scrolled ([ScrolledSelection]),
-/// and its bar, over its last row, a press on its thumb alone (A226).
+/// package scrolls a table and a code block's lines, which this stands for
+/// ([_CodeLines]), so that a selection across a table's cells is copied
+/// apart: its [GlideScrollView] puts
+/// [SelectionLines] inside it, where the package's scroll would join them.
+/// A drag over its words takes them where they're drawn, however far it's
+/// scrolled, as in every [GlideScrollView] ([ScrolledSelection]), and its
+/// bar, over its last row, a press on its thumb alone (A226).
 class _SideScroll extends StatefulWidget {
-  const _SideScroll({required this.child});
+  const _SideScroll({required this.child, this.lines = true});
 
   final Widget child;
+
+  /// Whether it's copied a line break between its lines, as a table's
+  /// rows are; a code block's lines are copied as their one text is
+  /// ([GlideScrollView.lines]).
+  final bool lines;
 
   @override
   State<_SideScroll> createState() => _SideScrollState();
@@ -1669,15 +1722,14 @@ class _SideScrollState extends State<_SideScroll> {
   }
 
   @override
-  Widget build(BuildContext context) => ScrolledSelection(
-    child: ScrollConfiguration(
-      behavior: const AppScrollBehavior(thumbAlone: true),
-      child: GlideScrollView(
-        scrollbar: true,
-        controller: _scroll,
-        scrollDirection: Axis.horizontal,
-        child: ScrolledContent(child: widget.child),
-      ),
+  Widget build(BuildContext context) => ScrollConfiguration(
+    behavior: const AppScrollBehavior(thumbAlone: true),
+    child: GlideScrollView(
+      scrollbar: true,
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      lines: widget.lines,
+      child: widget.child,
     ),
   );
 }
