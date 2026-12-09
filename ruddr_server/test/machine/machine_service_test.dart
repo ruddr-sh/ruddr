@@ -913,6 +913,7 @@ $out.Write($cpu.CategoryName + '/' + $cpu.CounterName + '/' + $cpu.InstanceName)
 
       expect(named, 'Processor Information/% Processor Time/_Total');
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 }

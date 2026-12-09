@@ -150,6 +150,7 @@ void main() {
     () {
       expect(FolderPaths.caseBlindAt('/mnt/c/Windows'), isTrue);
     },
+    tags: 'here',
     skip: Directory('/mnt/c/Windows').existsSync()
         ? false
         : 'no Windows drive here',

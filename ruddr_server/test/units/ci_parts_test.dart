@@ -1,0 +1,201 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/units/landing.dart';
+import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+import '../../tool/ci_parts.dart' as ci_parts;
+import '../../tool/ci_parts.dart'
+    show ciPartsFile, ciPartsOf, ciPartsText, ciPartsTouched, teamYamlHere;
+import '../projects/support/folders.dart';
+import '../reviews/support/review_repos.dart';
+import '../team/support/team_support.dart';
+
+/// The CI's parts (S399; docs/features/lands.md, The checks on GitHub): the
+/// parts stay one list, team.yaml's, and a pull request runs the jobs of
+/// the parts it touches, as a land runs their checks.
+void main() {
+  /// The repository's file at [path], from its root.
+  File inRepository(String path) =>
+      File('${Directory.current.parent.path}/$path');
+
+  /// Each part's line of [text], a filters' file, its comments left out.
+  List<String> partLines(String text) => [
+    for (final line in text.split('\n'))
+      if (line.isNotEmpty && !line.startsWith('#')) line,
+  ];
+
+  test(
+    'Given a team.yaml whose project ruddr has the parts server, at ruddr_server/, and units, at ruddr_server/lib/src/units/ and ruddr_client/lib/src/cli/unit.dart, '
+    'when the tool writes the CI\'s filters from it, '
+    'then their file holds a line for each part, its name then its paths, in team.yaml\'s order (S399).',
+    () async {
+      final folder = await scratchFolder('ci');
+      final team = File('$folder/team.yaml')
+        ..writeAsStringSync('''
+projects:
+  ruddr:
+    branch: projects
+    parts:
+      server: { paths: [ruddr_server/] }
+      units: { paths: [ruddr_server/lib/src/units/, ruddr_client/lib/src/cli/unit.dart] }
+''');
+
+      await ci_parts.main(['--team', team.path, '--out', '$folder/parts.txt']);
+
+      expect(partLines(File('$folder/parts.txt').readAsStringSync()), [
+        'server ruddr_server/',
+        'units ruddr_server/lib/src/units/ ruddr_client/lib/src/cli/unit.dart',
+      ]);
+    },
+  );
+
+  test(
+    'Given this machine\'s team.yaml, the server\'s own, '
+    'when the CI\'s filters are written from its project ruddr\'s parts, '
+    'then they are tool/ci/parts.txt as it stands, which ruddr_server/tool/ci_parts.dart writes again once they change (S399).',
+    () {
+      final team = teamYamlHere();
+      final parts = team == null || !File(team).existsSync()
+          ? null
+          : ciPartsOf(File(team).readAsStringSync());
+      if (parts == null) {
+        markTestSkipped('no team.yaml here whose project ruddr has parts');
+        return;
+      }
+
+      final text = ciPartsText(parts);
+
+      expect(inRepository(ciPartsFile).readAsStringSync(), text);
+    },
+    tags: 'here',
+  );
+
+  group('Given tool/ci/parts.txt and the workflow, '
+      'when the workflow\'s jobs are read,', () {
+    late List<String> parts;
+    late YamlMap jobs;
+
+    setUpAll(() {
+      parts = [
+        for (final line in partLines(
+          inRepository(ciPartsFile).readAsStringSync(),
+        ))
+          line.split(' ').first,
+      ];
+      final workflow =
+          loadYaml(inRepository('.github/workflows/ci.yml').readAsStringSync())
+              as YamlMap;
+      jobs = workflow['jobs'] as YamlMap;
+    });
+
+    test(
+      'then the project job gives each part\'s output, and no other, as the parts step gave it for that part (S399).',
+      () {
+        final outputs = jobs['project']['outputs'] as YamlMap;
+
+        expect(
+          [for (final MapEntry(:key, :value) in outputs.entries) (key, value)],
+          [
+            for (final part in parts)
+              (part, '\${{ steps.parts.outputs.$part }}'),
+          ],
+        );
+      },
+    );
+
+    test('then each part\'s output starts a job of its own (S399).', () {
+      final conditions = [
+        for (final job in jobs.values)
+          if ((job as YamlMap)['if'] case final String condition) condition,
+      ];
+
+      expect(
+        [
+          for (final part in parts)
+            if (!conditions.any(
+              (condition) => condition.contains(
+                'needs.project.outputs.$part == \'true\'',
+              ),
+            ))
+              part,
+        ],
+        isEmpty,
+      );
+    });
+  });
+
+  group(
+    'Given a repository whose CI filters give the parts client, at the folder ruddr_client, named without its /, and units, at ruddr_server/test/units/ and ruddr_client/lib/src/cli/unit.dart,',
+    () {
+      late String repository;
+
+      setUp(() async {
+        repository = await gitRepository();
+        await commitChanges(
+          repository,
+          'Its parts',
+          branch: 'main',
+          at: '2026-12-08T09:00:00Z',
+          files: {
+            ciPartsFile:
+                'client ruddr_client\n'
+                'units ruddr_server/test/units/ ruddr_client/lib/src/cli/unit.dart\n',
+          },
+        );
+      });
+
+      test(
+        'when a change adds ruddr_server/test/units/café.md and ruddr_clientele/notes.md, and its parts are asked, '
+        'then units is touched, by a name git quotes, and client isn\'t, by a folder whose name only begins as its does (S399).',
+        () async {
+          await commitChanges(
+            repository,
+            'A change',
+            branch: 'main',
+            at: '2026-12-08T09:10:00Z',
+            files: {
+              'ruddr_server/test/units/café.md': 'A note\n',
+              'ruddr_clientele/notes.md': 'A note\n',
+            },
+          );
+
+          final touched = await ciPartsTouched(
+            repository,
+            from: 'HEAD^1',
+            to: 'HEAD',
+          );
+
+          expect(touched, [('client', false), ('units', true)]);
+        },
+      );
+
+      test(
+        'when the parts of a change from a commit it hasn\'t are asked, '
+        'then the asking fails, as what it changes can\'t be read (S399).',
+        () async {
+          final asked = ciPartsTouched(
+            repository,
+            from: 'HEAD~5',
+            to: 'HEAD',
+          );
+
+          await expectLater(asked, throwsA(isA<LandException>()));
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a repository with no tool/ci/parts.txt, '
+    'when its parts are asked, '
+    'then the asking fails, as the file can\'t be read (S399).',
+    () async {
+      final repository = await gitRepository();
+
+      final asked = ciPartsTouched(repository);
+
+      await expectLater(asked, throwsA(isA<FileSystemException>()));
+    },
+  );
+}

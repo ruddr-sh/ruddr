@@ -1,0 +1,184 @@
+# Ruddr's checks on GitHub's runners (S399; docs/features/lands.md, The
+# checks on GitHub; docs/probes/s366-clean-runner.md). The project's job
+# tells which of team.yaml's parts a pull request to projects touches, by
+# their paths in tool/ci/parts.txt, written from those parts by
+# ruddr_server/tool/ci_parts.dart, and runs the project's own check; then
+# each touched part's jobs run, as S366 §4 deals them. Each job's commands
+# are a script of tool/ci/, which runs on a machine of ours as it does here.
+# A run by hand takes every part.
+name: Checks
+
+on:
+  pull_request:
+    branches: [projects]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Bash with -e and pipefail, as GitHub runs a step whose shell is named:
+# a command that fails in a pipe fails its step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  project:
+    name: project
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      generated: ${{ steps.parts.outputs.generated }}
+      wire: ${{ steps.parts.outputs.wire }}
+      client: ${{ steps.parts.outputs.client }}
+      server: ${{ steps.parts.outputs.server }}
+      units: ${{ steps.parts.outputs.units }}
+      app: ${{ steps.parts.outputs.app }}
+    steps:
+      # A pull request's merge commit and its first parent, the tip of
+      # projects it merges into.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_server tool
+      # Its outputs only once the parts were read: a selection that fails
+      # fails the job, and with it every part's.
+      - name: The parts it touches
+        id: parts
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            parts=$(tool/ci/parts.sh HEAD^1 HEAD)
+          else
+            parts=$(tool/ci/parts.sh --all)
+          fi
+          echo "$parts"
+          echo "$parts" >> "$GITHUB_OUTPUT"
+      - name: The changelog's entries
+        run: tool/ci/changelog.sh
+
+  analysis:
+    name: analysis
+    needs: project
+    if: needs.project.outputs.app == 'true' || needs.project.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_server ruddr_flutter
+      - name: The app's
+        if: needs.project.outputs.app == 'true'
+        run: tool/ci/analysis.sh app
+      - name: The server's
+        if: needs.project.outputs.server == 'true'
+        run: tool/ci/analysis.sh server
+
+  app:
+    name: app ${{ matrix.shard }} of 8
+    needs: project
+    if: needs.project.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          needs: chromium
+          packages: ruddr_client ruddr_flutter
+      - name: Its tests
+        run: tool/ci/app.sh ${{ matrix.shard }} 8
+
+  server:
+    name: server ${{ matrix.shard }} of 4
+    needs: project
+    if: needs.project.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          needs: hc grok shells
+          packages: ruddr_client ruddr_server
+      - name: Its tests
+        run: tool/ci/server.sh ${{ matrix.shard }} 4
+
+  client:
+    name: client
+    needs: project
+    if: >-
+      needs.project.outputs.client == 'true' ||
+      needs.project.outputs.generated == 'true' ||
+      needs.project.outputs.wire == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The whole history, which the wire's check reads the last release
+      # from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_server ruddr_flutter tool
+      - name: The client's analysis and tests, and the app's analysis
+        if: needs.project.outputs.client == 'true'
+        run: tool/ci/client.sh
+      - name: The generated files
+        if: needs.project.outputs.generated == 'true'
+        run: tool/ci/generated.sh
+      - name: The wire against the last release's
+        if: needs.project.outputs.wire == 'true'
+        run: tool/ci/wire.sh
+
+  units:
+    name: units ${{ matrix.shard }} of 2
+    needs: project
+    if: needs.project.outputs.units == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          needs: grok shells user
+          packages: ruddr_client ruddr_server
+      - name: Its tests
+        run: tool/ci/units.sh ${{ matrix.shard }} 2
+
+  # One check for projects' protection to require: it fails when a job
+  # failed or was cancelled, and passes when each passed or wasn't needed.
+  checks:
+    name: checks
+    needs: [project, analysis, app, server, client, units]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job that ran passed
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          if [ "$FAILED" = true ]; then
+            echo "A job failed or was cancelled."
+            exit 1
+          fi

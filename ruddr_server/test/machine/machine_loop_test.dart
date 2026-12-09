@@ -76,6 +76,7 @@ void main() {
         );
       });
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 
@@ -155,6 +156,7 @@ void main() {
         });
       });
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 
@@ -202,6 +204,7 @@ void main() {
         },
       );
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 
@@ -242,6 +245,7 @@ void main() {
         (1, 'Os contadores do Windows não respondem.\r\n'),
       );
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 

@@ -15,6 +15,11 @@ tags:
   # Tests that build the server for production: `dart test -P service`.
   service:
     skip: 'builds the server for production; run with `dart test -P service`'
+  # Tests that need this machine, which a CI runner can't give them
+  # (S399): WSL's and Windows' (S366 §3), and the parts of the server's own
+  # team.yaml. They run here, in the lands' checks; the CI scripts
+  # (tool/ci/) leave them out with `-x here`.
+  here: {}
 
 presets:
   hc:

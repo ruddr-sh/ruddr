@@ -65,6 +65,7 @@ void main() {
         },
       );
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 
@@ -80,6 +81,7 @@ void main() {
 
       expect(procs, 'null');
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 }

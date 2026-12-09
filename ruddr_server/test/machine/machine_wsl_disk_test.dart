@@ -87,6 +87,7 @@ void main() {
         },
       );
     },
+    tags: 'here',
     skip: wslPaths ? false : 'no wslpath here',
   );
 
@@ -182,6 +183,7 @@ void main() {
         },
       );
     },
+    tags: 'here',
     skip: wslPaths ? false : 'no wslpath here',
   );
 
@@ -223,6 +225,7 @@ void main() {
         },
       );
     },
+    tags: 'here',
     skip: wslPaths ? false : 'no wslpath here',
   );
 
@@ -389,6 +392,7 @@ void main() {
         },
       );
     },
+    tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',
   );
 }
