@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.237.0
+<!-- at 92e39d43 -->
+
+- feat: Keeps each settled rule as a row until it is built: the navigator writes a doc's rules with `ruddr rows add`, a brief names the rows its unit builds in its `Builds:` line, its land marks them landed and tells the navigator which to check at which commit, and the coordinator hears once of a row still open a day after its decision settled, and of a gap. A Codex navigator runs its `ruddr rows` calls with no approval. <!-- 20261207210056-S372.md -->
+
 ## 0.236.1
 <!-- at 3d9ab32b -->
 
