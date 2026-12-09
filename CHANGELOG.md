@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.238.2
+<!-- at 2492e386 -->
+
+- fix: Keeps the file, the commit or the lens a review showed when Reopen opens the new window. <!-- 20261207213035-A251.md -->
+- fix: Says when a name has no definition, usages or implementations, in a review's code and in Files, where Ctrl+click or F12 on it showed nothing. <!-- 20261207213035-A251.md -->
+- fix: Shows Ruddr's line of a usage limit in the chat of an agent that takes no subscription, as Codex, with when it resets, as a subscription's limit has. <!-- 20261208144304-S380.md -->
+
 ## 0.238.1
 <!-- at 9158d6fa -->
 
