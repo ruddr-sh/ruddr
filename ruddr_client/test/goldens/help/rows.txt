@@ -1,0 +1,34 @@
+The settled rules of your project, a row each, and a row per place
+for a rule that names several: the navigator writes a doc's rows as
+its page settles, a brief names those its unit builds in its
+`Builds:` line, its land marks them landed and tells the navigator
+which to check at which commit, and the navigator marks each built, a
+gap or changed on purpose. A row still open with no unit a day after
+its decision settled, and a gap, come to the coordinator once.
+Usage:
+  ruddr rows add <doc> [--file <file>] <<'MD'
+      Writes your doc's rules as rows of your project, from the table you
+      pipe in, or from --file: `| Section | Rule | Place | Decision |
+      Status | Evidence |`, its columns by their labels, Rule alone
+      needed. A rule whose Place names several, comma-separated, as
+      `desktop, phone`, is a row per place. Decision names the settled
+      decision it comes from, its id first, as `state-r3/p1 A`. Status is
+      open, the default, as an audit's unchecked and in flight read,
+      built, gap or changed on purpose, each but open with its Evidence.
+      The tables are read as the chat reads Markdown, none in a code
+      block, but lines of cells after a blank line under a table are
+      more of its rows, unless a |---| row under their first starts
+      another. Rows are numbered on from the doc's last, and a row's
+      id is its doc and its number, as `state.md#12`. Prints
+      `state.md · 3 rows · #4 to #6`.
+  ruddr rows mark <row> built|gap|changed [--file <file>] <<'MD'
+      Marks the row, as state.md#12, built, a gap or changed on purpose,
+      with the evidence you pipe in, or from --file: a file:line, a
+      capture, or the later decision or doc that changed it. A gap comes
+      to the coordinator once. A row a unit builds is that unit's till it
+      lands. Prints `state.md#12 · built`.
+  ruddr rows ls [<doc>]
+      Lists the doc's rows in their order, a line each: its id, where it
+      stands, its section and rule, its place, its decision, its unit and
+      the commit it landed as, and its evidence. With no doc, a line per
+      doc, its rows counted by where they stand.

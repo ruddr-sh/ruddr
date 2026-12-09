@@ -305,16 +305,20 @@ final class LaunchRecipe {
   /// as it idles, and the coordinator role's lines, its headline alone and
   /// an edge the owner would meet as a unit, which a running Claude takes
   /// only as the prompt its launch appends, at its relaunch: it changes
-  /// Claude's latest.
-  static const version = 37;
+  /// Claude's latest; 38 the navigator's `ruddr rows`, `add`, `mark` and
+  /// `ls`, in the members' rule (S372), which changes Codex's launch alone,
+  /// as 22 did: Codex reads its rule only as it starts, and the navigator
+  /// is Codex's.
+  static const version = 38;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
-  /// launched under an older one is behind (§8.6). Codex's is 26, the
-  /// members' rule without their compaction (S175), as 25 was with it
-  /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
-  /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
-  /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch, as 27 to 34 do. Antigravity's is 35, its
+  /// launched under an older one is behind (§8.6). Codex's is 38, the
+  /// navigator's `ruddr rows` in the members' rule (S372), 26 that rule
+  /// without their compaction (S175), as 25 was with it (S165), 22 for
+  /// their sends (L161) and 18 for their `ruddr unit` verbs (S107): 4 to
+  /// 17, 21, 23 and 24 changed only Claude's plugins and settings, and
+  /// Codex's taught copy of the skills follows their hash (S45) with no
+  /// relaunch, as 27 to 34, 36 and 37 do. Antigravity's is 35, its
   /// rules' folder (S337), its first since 1. Claude's is 37, the
   /// coordinator role's round 3 lines (S367), 29 the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27

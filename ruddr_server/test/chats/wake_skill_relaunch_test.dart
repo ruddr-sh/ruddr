@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -18,7 +19,7 @@ void main() {
     'The skill\'s wakes reach running agents',
     (builder, _) {
       group(
-        'Given a chat\'s own Claude launched under launch 23 by a server whose hooks are the real ones, reporting session "s157-old", its turn ended, and a Codex launched under launch 26, its turn ended,',
+        'Given a chat\'s own Claude launched under launch 23 by a server whose hooks are the real ones, reporting session "s157-old", its turn ended, and a Codex launched under Codex\'s latest launch, its turn ended,',
         () {
           final hooks = '${Directory.current.path}/hooks';
           late PauseWorld before;
@@ -36,7 +37,11 @@ void main() {
               state: 'idle',
             );
             asLaunchedUnder(before, old, 23);
-            asLaunchedUnder(before, codex, 26);
+            asLaunchedUnder(
+              before,
+              codex,
+              LaunchRecipe.latestFor(AgentKind.codex),
+            );
             await before.close();
           });
 

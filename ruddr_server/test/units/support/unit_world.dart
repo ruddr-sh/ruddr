@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/rows/rule_rows.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/units/landing.dart';
@@ -244,6 +245,10 @@ final class UnitWorld {
   /// the latest [restart]'s.
   late Wakes wakes;
 
+  /// The settled rules as rows now (S372), which the units' briefs name
+  /// and their lands mark: the latest [restart]'s.
+  late RuleRows rows;
+
   /// What the units logged, across restarts.
   final logLines = <String>[];
 
@@ -363,15 +368,31 @@ final class UnitWorld {
     units.rulingOf = decisions.ruling;
     // `ruddr team report` reads each member's requests (S357).
     units.tokensOf = chats.transcripts.tokens;
+    // The rows, which a brief names and a land marks, after the decisions
+    // whose settles start their clocks (S372); their own reads and writes
+    // aren't the units', which [unitSessions] answers.
+    final rows = units.rows = RuleRows(
+      withSession: withSession,
+      team: chats.team,
+      wake: units.wakeWith,
+      decisionIn: decisions.decisionIn,
+      decisions: decisions.rowChanges,
+      now: _now,
+      timer: _timers?.create,
+      log: logLines.add,
+    );
     await units.start();
     await wakes.start();
     await decisions.start();
+    await rows.start();
     addTearDown(units.close);
     addTearDown(wakes.close);
     addTearDown(decisions.close);
+    addTearDown(rows.close);
     this.units = units;
     this.wakes = wakes;
     this.decisions = decisions;
+    this.rows = rows;
     await beforeFollow?.call();
     await units.follow();
     await wakes.follow();
@@ -381,6 +402,7 @@ final class UnitWorld {
   /// and starts it again on the same hc, its terminals and rows, as a
   /// server that stops and starts (S207; mechanics only).
   Future<void> restartServer({Future<void> Function()? whileDown}) async {
+    await rows.close();
     await decisions.close();
     await wakes.close();
     await units.close();
@@ -408,6 +430,7 @@ final class UnitWorld {
     Future<void> Function()? whileDown,
     Future<void> Function()? beforeFollow,
   }) async {
+    await rows.close();
     await decisions.close();
     await wakes.close();
     await units.close();
@@ -420,6 +443,7 @@ final class UnitWorld {
   /// each of their actions while [down] holds, as one briefly gone does
   /// (mechanics only).
   Future<void> restartRefusingWhile(bool Function() down) async {
+    await rows.close();
     await decisions.close();
     await wakes.close();
     await units.close();
@@ -436,6 +460,7 @@ final class UnitWorld {
   /// each of their actions once [after] is done after it, which may hold
   /// that answer, as a slow database's (mechanics only).
   Future<void> restartAnsweringAfter(Future<void> Function() after) async {
+    await rows.close();
     await decisions.close();
     await wakes.close();
     await units.close();
@@ -454,6 +479,7 @@ final class UnitWorld {
   /// does: that write is kept, and the units' every action after it fails
   /// (mechanics only). [restart] then is the server coming back.
   Future<void> restartStoppingWhen(Future<bool> Function() written) async {
+    await rows.close();
     await decisions.close();
     await wakes.close();
     await units.close();
@@ -477,6 +503,7 @@ final class UnitWorld {
   /// does: that action and every one after it fails (S164; mechanics
   /// only). [restart] then is the server coming back.
   Future<void> restartStoppingBefore(Future<bool> Function() stops) async {
+    await rows.close();
     await decisions.close();
     await wakes.close();
     await units.close();
@@ -502,9 +529,9 @@ final class UnitWorld {
   );
 
   /// Adds unit [name] for [implementer], a fix when [fix], built over unit
-  /// [over] when given, hands its one round in with the patch [patch], and
-  /// has [reviewer] pass it, each resting after, ready for the next
-  /// (mechanics only).
+  /// [over] when given, its brief's body [body] when given, hands its one
+  /// round in with the patch [patch], and has [reviewer] pass it, each
+  /// resting after, ready for the next (mechanics only).
   Future<void> passedWith(
     Teammate coordinator,
     Teammate implementer,
@@ -512,12 +539,13 @@ final class UnitWorld {
     String name,
     String patch, {
     String? over,
+    String body = 'Build it.',
     bool fix = false,
   }) async {
     await units.add(
       coordinator.token,
       member: memberNameOf(implementer),
-      brief: briefOf(name, 'Reviewed'),
+      brief: briefOf(name, 'Reviewed', body: body),
       over: over,
       fix: fix,
     );

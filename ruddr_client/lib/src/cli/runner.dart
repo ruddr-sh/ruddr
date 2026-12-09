@@ -15,6 +15,7 @@ import 'page.dart';
 import 'pairing.dart';
 import 'project.dart';
 import 'review.dart';
+import 'rows.dart';
 import 'savings.dart';
 import 'state.dart';
 import 'team.dart';
@@ -48,6 +49,7 @@ final class RuddrCommandRunner
       ThreadCommand(context),
       StateCommand(context),
       UnitCommand(context),
+      RowsCommand(context),
       WakeCommand(context),
       PairingCommand(context),
       savingsCommand(context),

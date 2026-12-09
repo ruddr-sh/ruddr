@@ -76,6 +76,14 @@ const groupIntros = {
       'done, a question, a block, a third round, a repeat\'s park or a stall.\n'
       'Each step for you comes once, a line of a `<ruddr-watch>` message, as\n'
       '`unit S79 is yours: <its title> · $cliName unit next`.',
+  'rows':
+      'The settled rules of your project, a row each, and a row per place\n'
+      'for a rule that names several: the navigator writes a doc\'s rows as\n'
+      'its page settles, a brief names those its unit builds in its\n'
+      '`Builds:` line, its land marks them landed and tells the navigator\n'
+      'which to check at which commit, and the navigator marks each built, a\n'
+      'gap or changed on purpose. A row still open with no unit a day after\n'
+      'its decision settled, and a gap, come to the coordinator once.',
   'wake':
       'No agent holds a call or a loop to wait: ask Ruddr to wake you, and\n'
       'it answers at once. It keeps each ask, and once it fires, its line\n'
@@ -452,9 +460,12 @@ const commandHelps = [
       else a feature. With --item, it goes under your state's item: the
       first unit under one makes it, titled by its brief, and the item
       stands where its units stand, up next while they all wait, done once
-      each has landed or gone, so you write no `state` call for it. Its
-      brief is a file in Ruddr's folder, units/<chat>/<unit>.md, yours to
-      edit. Prints `S79 · queued for <member> · 2nd`.''',
+      each has landed or gone, so you write no `state` call for it. A line
+      of its brief, `Builds: state.md#12, state.md#13`, names the rows it
+      builds, each your project's (`$cliName rows --help`): its land marks
+      them landed, and its drop opens them again. Its brief is a file in
+      Ruddr's folder, units/<chat>/<unit>.md, yours to edit. Prints `S79 ·
+      queued for <member> · 2nd`, then `· builds 2 rows` for its rows.''',
   ),
   CommandHelp(
     'unit',
@@ -627,6 +638,45 @@ const commandHelps = [
       holding a blocker is refused. With --file, it reads the note from
       that file in your folder instead, as `unit done` does.''',
   ),
+  CommandHelp(
+    'rows',
+    'add',
+    'Writes a doc\'s rules as rows, from the table you pipe in.',
+    '''
+  $cliName rows add <doc> [--file <file>] <<'MD'
+      Writes your doc's rules as rows of your project, from the table you
+      pipe in, or from --file: `| Section | Rule | Place | Decision |
+      Status | Evidence |`, its columns by their labels, Rule alone
+      needed. A rule whose Place names several, comma-separated, as
+      `desktop, phone`, is a row per place. Decision names the settled
+      decision it comes from, its id first, as `state-r3/p1 A`. Status is
+      open, the default, as an audit's unchecked and in flight read,
+      built, gap or changed on purpose, each but open with its Evidence.
+      The tables are read as the chat reads Markdown, none in a code
+      block, but lines of cells after a blank line under a table are
+      more of its rows, unless a |---| row under their first starts
+      another. Rows are numbered on from the doc's last, and a row's
+      id is its doc and its number, as `state.md#12`. Prints
+      `state.md · 3 rows · #4 to #6`.''',
+  ),
+  CommandHelp(
+    'rows',
+    'mark',
+    'Marks a row built, a gap or changed, with its evidence.',
+    '''
+  $cliName rows mark <row> built|gap|changed [--file <file>] <<'MD'
+      Marks the row, as state.md#12, built, a gap or changed on purpose,
+      with the evidence you pipe in, or from --file: a file:line, a
+      capture, or the later decision or doc that changed it. A gap comes
+      to the coordinator once. A row a unit builds is that unit's till it
+      lands. Prints `state.md#12 · built`.''',
+  ),
+  CommandHelp('rows', 'ls', 'Lists a doc\'s rows, or each doc\'s count.', '''
+  $cliName rows ls [<doc>]
+      Lists the doc's rows in their order, a line each: its id, where it
+      stands, its section and rule, its place, its decision, its unit and
+      the commit it landed as, and its evidence. With no doc, a line per
+      doc, its rows counted by where they stand.'''),
   CommandHelp(
     'wake',
     'land',

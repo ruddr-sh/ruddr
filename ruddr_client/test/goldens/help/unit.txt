@@ -17,9 +17,12 @@ Usage:
       else a feature. With --item, it goes under your state's item: the
       first unit under one makes it, titled by its brief, and the item
       stands where its units stand, up next while they all wait, done once
-      each has landed or gone, so you write no `state` call for it. Its
-      brief is a file in Ruddr's folder, units/<chat>/<unit>.md, yours to
-      edit. Prints `S79 · queued for <member> · 2nd`.
+      each has landed or gone, so you write no `state` call for it. A line
+      of its brief, `Builds: state.md#12, state.md#13`, names the rows it
+      builds, each your project's (`ruddr rows --help`): its land marks
+      them landed, and its drop opens them again. Its brief is a file in
+      Ruddr's folder, units/<chat>/<unit>.md, yours to edit. Prints `S79 ·
+      queued for <member> · 2nd`, then `· builds 2 rows` for its rows.
   ruddr unit move <unit> --after <unit> | --first | --to <member> | --out
       Moves a unit not started yet in its member's queue, or to another
       member's, last: `S79 · <member>'s 1st`. A unit queued to land moves

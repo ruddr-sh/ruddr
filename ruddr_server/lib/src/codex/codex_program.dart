@@ -56,7 +56,7 @@ final class CodexProgram extends AgentProgram {
   String get command => 'codex';
 
   @override
-  int get latestLaunch => 26;
+  int get latestLaunch => 38;
 
   @override
   List<String> launchArgv(LaunchAsked asked) {
@@ -128,16 +128,17 @@ final class CodexProgram extends AgentProgram {
   // 2. Its role and Ruddr's skills.
 
   /// Ruddr's own rules beside yours, for a Codex member's `ruddr unit`
-  /// verbs and its sends (S107, L161): written before the server starts
-  /// any Codex, as Codex reads its rules only as it starts, and only when
-  /// it differs.
+  /// verbs and its sends (S107, L161), and the navigator's `ruddr rows`
+  /// (S372): written before the server starts any Codex, as Codex reads
+  /// its rules only as it starts, and only when it differs.
   @override
   Future<void> prepareHome(String home, void Function(String line) log) async {
     try {
       if (await installCodexUnitRule(codexHome: home)) {
         log(
           'codex: wrote $home/rules/ruddr.rules: a Codex member runs '
-          'its `ruddr unit` verbs and its sends with no approval',
+          'its `ruddr unit` verbs, its sends and its `ruddr rows` with no '
+          'approval',
         );
       }
     } on FileSystemException catch (error) {

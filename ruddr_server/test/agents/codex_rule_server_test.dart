@@ -4,8 +4,8 @@ import 'package:test/test.dart';
 
 import '../server_start_test.dart' show StartedServer;
 
-/// Ruddr's own rules for a Codex member's `ruddr unit` verbs and its
-/// sends (S107, L161),
+/// Ruddr's own rules for a Codex member's `ruddr unit` verbs, its sends
+/// and the navigator's `ruddr rows` (S107, L161, S372),
 /// `rules/ruddr.rules` in Codex's home, written by the server as it
 /// starts, beside the owner's rules.
 void main() {
@@ -42,7 +42,7 @@ void main() {
         });
 
         test(
-          'then ruddr.rules holds the members\' rules, for next, show, done, ask, findings and pass, and for agent send to any target.',
+          'then ruddr.rules holds the members\' rules, for next, show, done, ask, findings and pass, for agent send to any target, and for the navigator\'s rows add, mark and ls.',
           () {
             expect(
               rule,
@@ -50,6 +50,8 @@ void main() {
               '["next", "show", "done", "ask", "findings", "pass"]], '
               'decision="allow")\n'
               'prefix_rule(pattern=["ruddr", "agent", "send"], '
+              'decision="allow")\n'
+              'prefix_rule(pattern=["ruddr", "rows", ["add", "mark", "ls"]], '
               'decision="allow")\n',
             );
           },
@@ -88,7 +90,7 @@ void main() {
 
       test(
         'when the server starts, '
-        'then ruddr.rules holds the unit\'s rule and the send\'s alone, with none for `ruddr agent compact`.',
+        'then ruddr.rules holds the unit\'s rule, the send\'s and the rows\', with none for `ruddr agent compact`.',
         () async {
           final server = await StartedServer.start(
             environment: {'CODEX_HOME': codexHome.path},
@@ -105,6 +107,8 @@ void main() {
             '["next", "show", "done", "ask", "findings", "pass"]], '
             'decision="allow")\n'
             'prefix_rule(pattern=["ruddr", "agent", "send"], '
+            'decision="allow")\n'
+            'prefix_rule(pattern=["ruddr", "rows", ["add", "mark", "ls"]], '
             'decision="allow")\n',
           );
         },
@@ -130,6 +134,8 @@ void main() {
         '["next", "show", "done", "ask", "findings", "pass"]], '
         'decision="allow")\n'
         'prefix_rule(pattern=["ruddr", "agent", "send"], '
+        'decision="allow")\n'
+        'prefix_rule(pattern=["ruddr", "rows", ["add", "mark", "ls"]], '
         'decision="allow")\n',
       );
     },

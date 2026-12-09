@@ -38,6 +38,9 @@ Usage: ruddr <group> <command> …, a line each below.
   unit ask          Asks your coordinator about your unit.
   unit findings     Gives a unit's findings to its member.
   unit pass         Passes a unit you review: it's ready to land.
+  rows add          Writes a doc's rules as rows, from the table you pipe in.
+  rows mark         Marks a row built, a gap or changed, with its evidence.
+  rows ls           Lists a doc's rows, or each doc's count.
   wake land         Wakes you once a unit's land ends.
   wake rest         Wakes you once another agent rests.
   wake at           Wakes you at a set time.

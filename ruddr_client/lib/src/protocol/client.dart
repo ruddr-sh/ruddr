@@ -3934,6 +3934,65 @@ class EndpointRoles extends _isc.EndpointRef {
   );
 }
 
+/// `ruddr rows` (S372; checks.md, 1 · A settled rule stays open until it's
+/// built): the settled rules of the caller's team's project as rows. Each
+/// call carries the calling agent's token, from its RUDDR_TOKEN, and
+/// returns the CLI's line. Errors are [AgentException]s, as [RuleRows]
+/// says.
+/// {@category Endpoint}
+class EndpointRows extends _isc.EndpointRef {
+  EndpointRows(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'rows';
+
+  /// `ruddr rows add <doc>`, its table [table] piped in ([RuleRows.add]).
+  _ida.Future<String> add(
+    String token,
+    String doc,
+    String table,
+  ) => caller.callServerEndpoint<String>(
+    'rows',
+    'add',
+    {
+      'token': token,
+      'doc': doc,
+      'table': table,
+    },
+  );
+
+  /// `ruddr rows mark <row> <status>`, its evidence [evidence] piped in
+  /// ([RuleRows.mark]).
+  _ida.Future<String> mark(
+    String token,
+    String row,
+    String status,
+    String evidence,
+  ) => caller.callServerEndpoint<String>(
+    'rows',
+    'mark',
+    {
+      'token': token,
+      'row': row,
+      'status': status,
+      'evidence': evidence,
+    },
+  );
+
+  /// `ruddr rows ls [<doc>]` ([RuleRows.list]).
+  _ida.Future<String> list(
+    String token,
+    String? doc,
+  ) => caller.callServerEndpoint<String>(
+    'rows',
+    'list',
+    {
+      'token': token,
+      'doc': doc,
+    },
+  );
+}
+
 /// The chats' state (quiet.md, The state; design page 8; SPEC §20): the
 /// agents' CLI writes its items, sets and drops its blocks, answers your
 /// questions on them and reads it back, each call carrying the calling
@@ -5189,6 +5248,7 @@ class Client extends _isc.ServerpodClientShared {
     projects = EndpointProjects(this);
     reviews = EndpointReviews(this);
     roles = EndpointRoles(this);
+    rows = EndpointRows(this);
     state = EndpointState(this);
     team = EndpointTeam(this);
     terminals = EndpointTerminals(this);
@@ -5233,6 +5293,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointRoles roles;
 
+  late final EndpointRows rows;
+
   late final EndpointState state;
 
   late final EndpointTeam team;
@@ -5265,6 +5327,7 @@ class Client extends _isc.ServerpodClientShared {
     'projects': projects,
     'reviews': reviews,
     'roles': roles,
+    'rows': rows,
     'state': state,
     'team': team,
     'terminals': terminals,

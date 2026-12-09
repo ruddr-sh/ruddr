@@ -1,0 +1,16 @@
+### Where a settled rule's row stands (S372; checks.md, 1 · A settled
+### rule stays open until it's built): open, with no unit; building, a
+### unit's brief naming it in its `Builds:` line; landed, that unit landed,
+### for the navigator to check; built, a gap, or changed on purpose, as the
+### navigator found it.
+enum: RuleRowStatus
+serverOnly: true
+serialized: byName
+default: open
+values:
+  - open
+  - building
+  - landed
+  - built
+  - gap
+  - changed

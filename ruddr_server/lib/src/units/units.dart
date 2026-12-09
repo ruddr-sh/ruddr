@@ -12,6 +12,7 @@ import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../projects/repositories.dart' show Repositories;
+import '../rows/rule_rows.dart';
 import '../state/state_service.dart';
 import '../team/team_service.dart';
 import '../transcripts/chat_tokens.dart' show RequestTokens;
@@ -168,6 +169,12 @@ final class Units implements OwedLines, TeamUnits {
   /// decisions are made after the units. Without it, `--decision` is
   /// refused.
   Future<String> Function(String token, String decision)? rulingOf;
+
+  /// The settled rules as rows (S372), which a brief's `Builds:` line
+  /// names, and its unit's land marks landed; set by `run`, as they're made
+  /// after the decisions. Without them, a brief's `Builds:` line is read
+  /// for none.
+  RuleRows? rows;
 
   /// A chat's requests, each one's tokens and when, by its id (S357;
   /// TranscriptService.tokens), which `ruddr team report` gives each
@@ -742,15 +749,19 @@ final class Units implements OwedLines, TeamUnits {
   /// its last; built over [over], a unit not landed yet; started once
   /// [afterLand] lands; held until released with [hold]; shown by the
   /// caller's state's item [item], which the first unit under it makes,
-  /// titled by its brief (S102); a fix with [fix], else a feature. Returns
-  /// the CLI's line, as `S79 · queued for server-implementer · 2nd`.
+  /// titled by its brief (S102); a fix with [fix], else a feature. The
+  /// rows its brief's `Builds:` line names are its to build from then
+  /// (S372; [RuleRows.building]). Returns the CLI's line, as `S79 · queued
+  /// for server-implementer · 2nd`, and the rows it builds, as `· builds
+  /// 3 rows`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, a brief whose first line names
   /// no unit, a name taken, a lane the settings don't have, no reviewer for
-  /// a reviewed lane or one for the coordinator's, or an [item] that can't
-  /// show units ([StateService.takesUnits]); `notFound` for a member, a
-  /// reviewer or a unit named that the team hasn't.
+  /// a reviewed lane or one for the coordinator's, an [item] that can't
+  /// show units ([StateService.takesUnits]), or a `Builds:` line's word
+  /// that names no row; `notFound` for a member, a reviewer, a unit or a
+  /// row named that the team hasn't.
   Future<String> add(
     String token, {
     required String member,
@@ -781,6 +792,9 @@ final class Units implements OwedLines, TeamUnits {
     final (:lane, :reviewer) = _laneFor(member, review, role);
     if (reviewer != null) team.chatNamed(caller, reviewer);
     if (item != null) await state?.takesUnits(teamId, item);
+    final rows = this.rows;
+    final builds = rows == null ? const <RowId>[] : RuleRows.buildsOf(brief);
+    await rows?.mustHave(teamId, builds);
     return _locked(() async {
       if (_named(teamId, name) case final taken?) {
         throw _invalid('$name is added already: ${_statusOf(taken)}');
@@ -826,8 +840,21 @@ final class Units implements OwedLines, TeamUnits {
           _stepOf(UnitStepKind.added, TeamService.coordinator),
           if (hold) _stepOf(UnitStepKind.held, TeamService.coordinator),
         ],
+        also: rows == null || builds.isEmpty
+            ? null
+            : (session, transaction) async {
+                await rows.building(
+                  session,
+                  transaction,
+                  teamId: teamId,
+                  unit: name,
+                  ids: builds,
+                );
+                return const [];
+              },
       );
       _changed(unit);
+      if (builds.isNotEmpty) rows?.changed();
       final position =
           _queueOf(
             teamId,
@@ -835,7 +862,9 @@ final class Units implements OwedLines, TeamUnits {
           ).indexWhere((queued) => queued.id == unit.id) +
           1;
       return '$name · ${hold ? 'held' : 'queued'} for $member · '
-          '${_ordinal(position)}';
+          '${_ordinal(position)}'
+          '${builds.isEmpty ? '' : ' · builds ${builds.length} '
+                    'row${builds.length == 1 ? '' : 's'}'}';
     });
   }
 
@@ -1101,7 +1130,8 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Drops unit [unit] of the caller's team: it leaves its member's queue,
-  /// and its brief stays. Returns the CLI's line, `S80 · dropped`.
+  /// its brief stays, and the rows it builds are open again, with no unit
+  /// (S372; [RuleRows.dropped]). Returns the CLI's line, `S80 · dropped`.
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for a
   /// unit landed or dropped; `notFound` for a unit the team hasn't.
@@ -1112,6 +1142,7 @@ final class Units implements OwedLines, TeamUnits {
       if (_isOver(dropped)) {
         throw _invalid('${dropped.name} is ${dropped.status.name} already');
       }
+      final rows = this.rows;
       final saved = await _write(
         dropped.copyWith(
           status: UnitStatus.dropped,
@@ -1119,8 +1150,20 @@ final class Units implements OwedLines, TeamUnits {
           handedAt: null,
         ),
         steps: [_stepOf(UnitStepKind.dropped, TeamService.coordinator)],
+        also: rows == null
+            ? null
+            : (session, transaction) async {
+                await rows.dropped(
+                  session,
+                  transaction,
+                  teamId: caller.id!,
+                  unit: dropped.name,
+                );
+                return const [];
+              },
       );
       _changed(saved);
+      rows?.changed();
       await _clearOf(saved);
       // Those who made something for it are asked to remove it, as at a
       // land (L228): its member once it started, its reviewer once it had
@@ -4988,7 +5031,9 @@ final class Units implements OwedLines, TeamUnits {
   /// Marks coordinator [coordinatorChatId]'s units [names] landed, in
   /// [commit]: each one's item is done with its row ([_write]), its brief
   /// stays where it is, landed by its row, its review worktree goes, and
-  /// the units that wait for its land can start.
+  /// the units that wait for its land can start. The rows each builds are
+  /// landed with it, and the team's navigator is told which to check at
+  /// which commit (S372; [_navigatorLine]).
   Future<void> landed(
     int coordinatorChatId,
     List<String> names, {
@@ -5029,7 +5074,24 @@ final class Units implements OwedLines, TeamUnits {
           words: commit == null ? 'landed' : 'landed as $commit',
           failed: false,
         ),
+        also: switch (rows) {
+          final rows? => (session, transaction) async => [
+            ?_navigatorLine(
+              unit,
+              commit,
+              await rows.landed(
+                session,
+                transaction,
+                teamId: coordinatorChatId,
+                unit: unit.name,
+                commit: commit,
+              ),
+            ),
+          ],
+          null => null,
+        },
       );
+      rows?.changed();
       final coordinator = agents.chat(coordinatorChatId);
       if (coordinator != null && saved.reviewer != null) {
         await worktrees.remove(
@@ -5056,6 +5118,42 @@ final class Units implements OwedLines, TeamUnits {
       (units) => _landedWords([for (final unit in units) commits[unit.id]]),
     );
   }
+
+  /// The line that tells [unit]'s team's navigator, its newest live member
+  /// in the `navigator` role, which of its [rows] to check at [commit], its
+  /// land's (S372; checks.md, 1): none for no rows. A team with none wakes
+  /// its coordinator with them instead, for someone checks them.
+  _Line? _navigatorLine(TeamUnit unit, String? commit, List<RuleRow> rows) {
+    if (rows.isEmpty) return null;
+    final navigator = team
+        .membersOf(unit.coordinatorChatId)
+        .where(
+          (member) =>
+              member.role == navigatorRole &&
+              agents.recordOf(member.id!)?.endedAt == null,
+        )
+        .lastOrNull;
+    final ids = [for (final row in rows) '${row.doc}#${row.number}'].join(', ');
+    final landed =
+        'unit ${unit.name} landed${commit == null ? '' : ' as $commit'}';
+    final at = commit == null ? '' : ' at $commit';
+    const how = 'ruddr rows mark <row> built|gap|changed';
+    if (navigator == null) {
+      return _wakeOf(
+        unit,
+        '$landed: your team has no navigator, so check its rows $ids$at '
+        'yourself, or start one · $how',
+      );
+    }
+    return (
+      chatId: navigator.id!,
+      line: '$landed: check its rows $ids$at · $how',
+      wakes: false,
+    );
+  }
+
+  /// The role of a team's member who checks its rows (S372).
+  static const navigatorRole = 'navigator';
 
   /// What a land did of units that landed as [commits], in their order:
   /// `landed`, `landed as 1a2b3c4`, or, each its own (S227), `landed as
@@ -5426,12 +5524,17 @@ final class Units implements OwedLines, TeamUnits {
   /// The unit of the first line owed to member chat [chatId], [name] in
   /// its team, not told yet, a unit it holds, handed to it; null for none.
   /// A line of a unit it no longer holds, as a hold's or a land's ask to
-  /// remove its trees, isn't one.
+  /// remove its trees, isn't one; but each line owed to the team's
+  /// navigator is its work, a land's rows to check (S372;
+  /// [_navigatorLine]), so it wakes it as a hand-off wakes its member.
   TeamUnit? _lineOwed(int chatId, String name) {
+    final checks = agents.chat(chatId)?.role == navigatorRole;
     for (final line in _lines.values) {
       if (line.chatId != chatId || line.wakes) continue;
       final unit = _units[line.unitId];
-      if (unit == null || unit.handedAt == null) continue;
+      if (unit == null) continue;
+      if (checks) return unit;
+      if (unit.handedAt == null) continue;
       if (_holderOf(unit) == name) return unit;
     }
     return null;
@@ -5889,7 +5992,9 @@ final class Units implements OwedLines, TeamUnits {
   /// finds all of them or none: no file copies them (team/p7 C). Then keeps
   /// them, tells its coordinator's state of the unit (S102), and sends or
   /// gathers the lines, each after the item says it. A step but the
-  /// stall's own clears its stall, and the wake it asked ([_wake]).
+  /// stall's own clears its stall, and the wake it asked ([_wake]). What
+  /// [also] writes goes in the same transaction, and the lines it owes
+  /// with the unit's (S372: its rows).
   ///
   /// A land that waits its turn ([_waits]) with [unit] in it, which isn't
   /// passed with the patch it was called with any more, held, dropped or
@@ -5901,6 +6006,8 @@ final class Units implements OwedLines, TeamUnits {
     List<_Line> lines = const [],
     ({List<int> units, String words, bool failed})? landEnds,
     UnitLand? land,
+    Future<List<_Line>> Function(Session session, Transaction transaction)?
+    also,
   }) async {
     final at = _now().toUtc();
     final unpassed = land == null ? _unpassed(unit, at) : null;
@@ -5951,7 +6058,10 @@ final class Units implements OwedLines, TeamUnits {
           );
         }
         final owed = [
-          for (final line in owing)
+          for (final line in [
+            ...owing,
+            ...?await also?.call(session, transaction),
+          ])
             await UnitLine.db.insertRow(
               session,
               UnitLine(
@@ -6129,6 +6239,30 @@ final class Units implements OwedLines, TeamUnits {
     );
     _keep(owed);
   }
+
+  /// Writes [line], a wake owed to coordinator chat [chatId] on no unit's
+  /// step, with what [write] writes, in one transaction, and keeps it to be
+  /// told as the units' wakes go, gathered (S372: its rows; [RuleRows]).
+  Future<void> wakeWith(
+    int chatId,
+    String line,
+    Future<void> Function(Session session, Transaction transaction) write,
+  ) => _locked(() async {
+    final at = _now().toUtc();
+    final owed = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        await write(session, transaction);
+        return [
+          await UnitLine.db.insertRow(
+            session,
+            UnitLine(chatId: chatId, at: at, line: line, wakes: true),
+            transaction: transaction,
+          ),
+        ];
+      }),
+    );
+    _keep(owed);
+  });
 
   /// Keeps [owed], lines just written, until they're told: a member's due
   /// at once, and its member looked at, which wakes it while it's paused

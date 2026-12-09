@@ -63,6 +63,7 @@ import '../projects/notes_endpoint.dart' as _ihmy47b3;
 import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../reviews/reviews_endpoint.dart' as _iiv23w4j;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
+import '../rows/rows_endpoint.dart' as _ir9tvt00;
 import '../state/state_endpoint.dart' as _i13fkwog;
 import '../team/team_endpoint.dart' as _i0haph79;
 import '../terminals/terminals_endpoint.dart' as _i3zsjxqv;
@@ -180,6 +181,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'roles',
+          null,
+        ),
+      'rows': _ir9tvt00.RowsEndpoint()
+        ..initialize(
+          server,
+          'rows',
           null,
         ),
       'state': _i13fkwog.StateEndpoint()
@@ -6054,6 +6061,102 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                     params['place'],
                   ),
+        ),
+      },
+    );
+    connectors['rows'] = _is.EndpointConnector(
+      name: 'rows',
+      endpoint: endpoints['rows']!,
+      methodConnectors: {
+        'add': _is.MethodConnector(
+          name: 'add',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'doc': _is.ParameterDescription(
+              name: 'doc',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'table': _is.ParameterDescription(
+              name: 'table',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['rows'] as _ir9tvt00.RowsEndpoint).add(
+                session,
+                params['token'],
+                params['doc'],
+                params['table'],
+              ),
+        ),
+        'mark': _is.MethodConnector(
+          name: 'mark',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'row': _is.ParameterDescription(
+              name: 'row',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'status': _is.ParameterDescription(
+              name: 'status',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'evidence': _is.ParameterDescription(
+              name: 'evidence',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['rows'] as _ir9tvt00.RowsEndpoint).mark(
+                session,
+                params['token'],
+                params['row'],
+                params['status'],
+                params['evidence'],
+              ),
+        ),
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'doc': _is.ParameterDescription(
+              name: 'doc',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['rows'] as _ir9tvt00.RowsEndpoint).list(
+                session,
+                params['token'],
+                params['doc'],
+              ),
         ),
       },
     );

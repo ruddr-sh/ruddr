@@ -315,6 +315,8 @@ import 'roles/starts_fresh.dart' as _iwi6nf2z;
 import 'roles/team_template.dart' as _ipqpvh1p;
 import 'roles/team_template_agent.dart' as _ie4w1wxq;
 import 'roles/template_place.dart' as _ilkcx22a;
+import 'rows/rule_row.dart' as _im7gcnvy;
+import 'rows/rule_row_status.dart' as _i23eiuma;
 import 'state/state_block.dart' as _inzkjam3;
 import 'state/state_block_view.dart' as _ifyec8zy;
 import 'state/state_closed.dart' as _i71jmoo3;
@@ -637,6 +639,8 @@ export 'roles/starts_fresh.dart';
 export 'roles/team_template.dart';
 export 'roles/team_template_agent.dart';
 export 'roles/template_place.dart';
+export 'rows/rule_row.dart';
+export 'rows/rule_row_status.dart';
 export 'state/state_block.dart';
 export 'state/state_block_view.dart';
 export 'state/state_closed.dart';
@@ -973,6 +977,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ipqpvh1p.TeamTemplate>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent>,
           _is.getType<_ilkcx22a.TemplatePlace>,
+          _is.getType<_im7gcnvy.RuleRow>,
+          _is.getType<_i23eiuma.RuleRowStatus>,
           _is.getType<_inzkjam3.StateBlock>,
           _is.getType<_ifyec8zy.StateBlockView>,
           _is.getType<_i71jmoo3.StateClosed>,
@@ -1295,6 +1301,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ipqpvh1p.TeamTemplate?>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent?>,
           _is.getType<_ilkcx22a.TemplatePlace?>,
+          _is.getType<_im7gcnvy.RuleRow?>,
+          _is.getType<_i23eiuma.RuleRowStatus?>,
           _is.getType<_inzkjam3.StateBlock?>,
           _is.getType<_ifyec8zy.StateBlockView?>,
           _is.getType<_i71jmoo3.StateClosed?>,
@@ -1791,6 +1799,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'TeamTemplate',
           'TeamTemplateAgent',
           'TemplatePlace',
+          'RuleRow',
+          'RuleRowStatus',
           'StateBlock',
           'StateBlockView',
           'StateClosed',
@@ -5042,6 +5052,141 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'rule_row',
+      dartName: 'RuleRow',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'doc',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'section',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'rule',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'place',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'decision',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'status',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:RuleRowStatus',
+        ),
+        _isp.ColumnDefinition(
+          name: 'unit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'coordinatorChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'evidence',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'addedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toldAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'rule_row_fk_0',
+          columns: ['coordinatorChatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.setNull,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'rule_row_number_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'doc',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'sent_message',
       dartName: 'SentMessage',
       schema: 'public',
@@ -7601,6 +7746,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ilkcx22a.TemplatePlace) {
       return _ilkcx22a.TemplatePlace.fromJson(data) as T;
     }
+    if (t == _im7gcnvy.RuleRow) {
+      return _im7gcnvy.RuleRow.fromJson(data) as T;
+    }
+    if (t == _i23eiuma.RuleRowStatus) {
+      return _i23eiuma.RuleRowStatus.fromJson(data) as T;
+    }
     if (t == _inzkjam3.StateBlock) {
       return _inzkjam3.StateBlock.fromJson(data) as T;
     }
@@ -8687,6 +8838,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ilkcx22a.TemplatePlace?>()) {
       return (data != null ? _ilkcx22a.TemplatePlace.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_im7gcnvy.RuleRow?>()) {
+      return (data != null ? _im7gcnvy.RuleRow.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i23eiuma.RuleRowStatus?>()) {
+      return (data != null ? _i23eiuma.RuleRowStatus.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_inzkjam3.StateBlock?>()) {
@@ -10307,6 +10465,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _ipqpvh1p.TeamTemplate => 'TeamTemplate',
       _ie4w1wxq.TeamTemplateAgent => 'TeamTemplateAgent',
       _ilkcx22a.TemplatePlace => 'TemplatePlace',
+      _im7gcnvy.RuleRow => 'RuleRow',
+      _i23eiuma.RuleRowStatus => 'RuleRowStatus',
       _inzkjam3.StateBlock => 'StateBlock',
       _ifyec8zy.StateBlockView => 'StateBlockView',
       _i71jmoo3.StateClosed => 'StateClosed',
@@ -10904,6 +11064,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TeamTemplateAgent';
       case _ilkcx22a.TemplatePlace():
         return 'TemplatePlace';
+      case _im7gcnvy.RuleRow():
+        return 'RuleRow';
+      case _i23eiuma.RuleRowStatus():
+        return 'RuleRowStatus';
       case _inzkjam3.StateBlock():
         return 'StateBlock';
       case _ifyec8zy.StateBlockView():
@@ -11823,6 +11987,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'TemplatePlace') {
       return deserialize<_ilkcx22a.TemplatePlace>(data['data']);
     }
+    if (dataClassName == 'RuleRow') {
+      return deserialize<_im7gcnvy.RuleRow>(data['data']);
+    }
+    if (dataClassName == 'RuleRowStatus') {
+      return deserialize<_i23eiuma.RuleRowStatus>(data['data']);
+    }
     if (dataClassName == 'StateBlock') {
       return deserialize<_inzkjam3.StateBlock>(data['data']);
     }
@@ -12094,6 +12264,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ikmk48kv.ReviewedCommit.t;
       case _iuzxgfz6.WorkKept:
         return _iuzxgfz6.WorkKept.t;
+      case _im7gcnvy.RuleRow:
+        return _im7gcnvy.RuleRow.t;
       case _inzkjam3.StateBlock:
         return _inzkjam3.StateBlock.t;
       case _i71jmoo3.StateClosed:

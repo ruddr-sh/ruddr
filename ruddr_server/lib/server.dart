@@ -87,6 +87,7 @@ import 'src/machine/wsl_distro.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/reviews/review_git.dart';
 import 'src/roles/roles.dart';
+import 'src/rows/rule_rows.dart';
 import 'src/services.dart';
 import 'src/state/state_service.dart';
 import 'src/team/fresh_lines.dart';
@@ -1184,6 +1185,20 @@ Future<Serverpod> run(List<String> args) async {
     ..compactor = compactor
     ..state = state
     ..rulingOf = decisions.ruling;
+  // The settled rules as rows (S372): a brief's Builds: line names them, a
+  // land marks them, and the coordinator hears of those left open or found
+  // gaps, its wakes the units'; their clocks start at their decisions'
+  // settles.
+  final rows = RuddrServices.rows = units.rows = RuleRows(
+    withSession: withSession,
+    team: team,
+    wake: units.wakeWith,
+    decisionIn: decisions.decisionIn,
+    decisions: decisions.rowChanges,
+    log: (message) => stderr.writeln('rows: $message'),
+  );
+  // Its timer and its follow of the decisions end with the server.
+  pod.experimental.shutdownTasks.addTask('Rows', rows.close);
   // A note an agent left names its chat as the rail does (S150).
   projects.chatName = ((chatId) => chatList.rowOf(chatId)?.name);
   // A planned stop says so (S301; startup.md): each machine watch hears
@@ -1255,6 +1270,8 @@ Future<Serverpod> run(List<String> args) async {
   await units.start();
   await wakes.start();
   await decisions.start();
+  // Once the decisions are read, whose settles start the rows' clocks.
+  await rows.start();
   // Before the machine and the agents, which read them.
   await subscriptions.start();
   // A sign-in a stop left unfinished leaves no file behind (S351): once

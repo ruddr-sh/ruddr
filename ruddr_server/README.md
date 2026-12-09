@@ -642,7 +642,8 @@ not their text or patch, and tells each again as it's written (a `unit`
 event): what the app draws its Today and Next from, with no call of its
 own. A Codex
 member runs its verbs, `ruddr unit next`, `show`, `done`, `ask`, `findings`
-and `pass`, with no approval and outside its sandbox by one rule,
+and `pass`, its sends, and the navigator its `ruddr rows add`, `mark` and
+`ls` (S372), with no approval and outside its sandbox by one rule,
 `$CODEX_HOME/rules/ruddr.rules`, which the server writes beside the
 owner's rules as it starts, whole and only when it differs (S107). Codex
 reads its rules only as it starts, so a Codex launched before them is

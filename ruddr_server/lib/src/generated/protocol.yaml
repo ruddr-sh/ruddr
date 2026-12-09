@@ -232,6 +232,10 @@ roles:
   - saveTeam:
   - moveTeam:
   - saveTeamFrom:
+rows:
+  - add:
+  - mark:
+  - list:
 state:
   - setBlock:
   - item:

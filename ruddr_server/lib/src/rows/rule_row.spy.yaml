@@ -1,0 +1,56 @@
+### A settled rule as a row (S372; checks.md, 1 · A settled rule stays
+### open until it's built, and 3 · A rule for every place is checked in
+### each): its doc, section and rule in a few words, its place where the
+### rule names several, the decision it comes from, where it stands, the
+### unit that builds it and its evidence, kept by Ruddr per project. The
+### navigator writes it as a page settles and its doc is written, a brief
+### names it in its `Builds:` line, a land marks it landed, and the
+### navigator marks it built, a gap or changed on purpose. Rows stay: a
+### number is never given twice in a doc.
+class: RuleRow
+serverOnly: true
+table: rule_row
+fields:
+  ### Its place, as a decision's ([ChatPlace.place]): its team's project's
+  ### id, or, for a team in no project, its coordinator's chat's id
+  ### negated.
+  projectId: int
+  ### Its doc, as `state.md`.
+  doc: String
+  ### Its number in its doc, from 1 in the order its rows were written: its
+  ### id is `<doc>#<number>`, as `state.md#12`.
+  number: int
+  ### Its section in its doc; empty for none.
+  section: String
+  ### The rule, in a few words.
+  rule: String
+  ### Its place where the rule names several, a row each (checks.md, 3):
+  ### a device, an agent, a way in, or the server's half or the app's;
+  ### null for none.
+  place: String?
+  ### The decision it comes from, as written, its id first, as
+  ### `state-r3/p1 A`; null for none.
+  decision: String?
+  status: RuleRowStatus
+  ### The unit whose brief named it last in its `Builds:` line, by its
+  ### name in [coordinatorChatId]'s team; null for none.
+  unit: String?
+  ### The coordinator who hears of it (S372; checks.md, 1): that of the
+  ### team whose unit named it last, else of the one that wrote it; null
+  ### once its chat is deleted.
+  coordinatorChatId: int?, relation(parent=chat, onDelete=SetNull)
+  ### The commit its unit landed as, as `1a2b3c4`; null before its land,
+  ### or for a land that named none.
+  commit: String?
+  ### Built, a gap or changed on purpose: what shows it, a file:line, a
+  ### capture, or the later decision or doc that changed it.
+  evidence: String?
+  addedAt: DateTime
+  ### When its coordinator heard of it as it stands, open a day after its
+  ### decision settled or a gap, so it hears once; null while it hasn't,
+  ### and again once it stands otherwise.
+  toldAt: DateTime?
+indexes:
+  rule_row_number_idx:
+    fields: projectId, doc, number
+    unique: true

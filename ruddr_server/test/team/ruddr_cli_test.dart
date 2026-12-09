@@ -486,6 +486,60 @@ void main() {
   });
 
   group(
+    'Given a chat the server launched, and the token its agent got (S372),',
+    () {
+      late String token;
+
+      setUpAll(() async {
+        token = await launchedToken();
+      });
+
+      group(
+        "when its agent writes state.md's rows from a table whose first rule names the desktop and the phone, then lists them,",
+        () {
+          late String added;
+          late ProcessResult listed;
+
+          setUpAll(() async {
+            added = await ruddrOk(
+              ['rows', 'add', 'state.md'],
+              token: token,
+              input:
+                  '| Section | Rule | Place |\n'
+                  '|---|---|---|\n'
+                  '| Strip | Headline under the head | desktop, phone |\n'
+                  '| Read | The read line glides | |\n',
+            );
+            listed = await ruddr(['rows', 'ls', 'state.md'], token: token);
+          });
+
+          test('then the add prints its three rows.', () {
+            expect(added, 'state.md · 3 rows · #1 to #3\n');
+          });
+
+          test(
+            'then the list prints them back in their order, a row per place, and exits 0.',
+            () {
+              expect(
+                (listed.stdout, listed.exitCode),
+                (
+                  'state.md#1 · open · Strip: Headline under the head · '
+                      'desktop\n'
+                      'state.md#2 · open · Strip: Headline under the head · '
+                      'phone\n'
+                      'state.md#3 · open · Read: The read line glides\n',
+                  0,
+                ),
+                reason: '${listed.stderr}',
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a chat the server launched, with no units, and the token its agent got,',
     () {
       late String token;

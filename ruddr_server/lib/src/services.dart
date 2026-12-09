@@ -38,6 +38,7 @@ import 'terminals/chat_terminals.dart';
 import 'files/files_service.dart';
 import 'threads/thread_service.dart';
 import 'transcripts/transcript_service.dart';
+import 'rows/rule_rows.dart';
 import 'units/units.dart';
 import 'units/wakes.dart';
 
@@ -322,6 +323,15 @@ abstract final class RuddrServices {
       _wakes ?? (throw StateError('the wakes are not set up'));
 
   static set wakes(Wakes? wakes) => _wakes = wakes;
+
+  static RuleRows? _rows;
+
+  /// The settled rules as rows (S372). Throws [StateError] before `run`
+  /// set them up.
+  static RuleRows get rows =>
+      _rows ?? (throw StateError('the rows are not set up'));
+
+  static set rows(RuleRows? rows) => _rows = rows;
 
   static Subscriptions? _subscriptions;
 
