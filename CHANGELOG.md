@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.6
+<!-- at f1f44bbb -->
+
+- fix: Keeps Codex's five hours and week in Providers and the status bar when its account's read tells only its resets, as they show after a restart. <!-- 20261209065955-S403.md -->
+
 ## 0.243.5
 <!-- at 03cf873a -->
 
