@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.7
+<!-- at 05bc1695 -->
+
+- fix: Opens a localhost link on the phone at the desktop's page, through Ruddr's server, rather than at the phone's own localhost, where nothing answers. <!-- 20261208204835-A254.md -->
+
 ## 0.243.6
 <!-- at f1f44bbb -->
 
