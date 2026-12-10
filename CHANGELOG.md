@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.249.0
+<!-- at 8004848d -->
+
+- feat: Starts new chats, and moves a chat a limit stops, on the subscription with room whose week resets first, so less of a week is lost at its reset. <!-- 20261210114615-S420.md -->
+
 ## 0.248.0
 <!-- at 789acbd9 -->
 
