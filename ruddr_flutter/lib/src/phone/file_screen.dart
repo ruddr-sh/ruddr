@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../widgets/glide_column.dart';
 import '../shell/chat_threads.dart';
 import '../shell/code_layout.dart';
+import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
 import '../shell/files_state.dart';
 import '../shell/files_view.dart';
@@ -233,6 +234,9 @@ class FilesFileScreen extends HookConsumerWidget {
                 },
                 onTitle: null,
                 title: path.split('/').last,
+                // Its mark, Seti's, in the path bar's place (review.md,
+                // *File icons*).
+                titleLead: FileMark(path: path),
                 detail: [worktreeLabel(worktree), ?folder].join(' · '),
                 actions: const [CodeWrapButton(phone: true)],
               ),

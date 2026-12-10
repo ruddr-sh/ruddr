@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../model/seti_map.dart' show SetiInk, setiDark, setiLight;
+
 /// The colour tokens of `design/shell/app.css`, in its light and dark themes.
 ///
 /// Each field mirrors the custom property of the same name (`--ink-3` is
@@ -426,8 +428,7 @@ class CodeInks {
     required this.keptShadow,
     required this.typeMark,
     required this.functionMark,
-    required this.dartMark,
-    required this.yamlMark,
+    required this.seti,
     required this.blame,
   });
 
@@ -460,8 +461,7 @@ class CodeInks {
     keptShadow: Color(0x38191A1E),
     typeMark: Color(0xFFD67E00),
     functionMark: Color(0xFF8F55C8),
-    dartMark: Color(0xFF0175C2),
-    yamlMark: Color(0xFFCB4B16),
+    seti: setiLight,
     blame: Color(0xFF9C9EAA),
   );
 
@@ -494,8 +494,7 @@ class CodeInks {
     keptShadow: Color(0x99000000),
     typeMark: Color(0xFFEE9D28),
     functionMark: Color(0xFFB180D7),
-    dartMark: Color(0xFF40C4FF),
-    yamlMark: Color(0xFFE37933),
+    seti: setiDark,
     blame: Color(0xFF6E7280),
   );
 
@@ -573,10 +572,10 @@ class CodeInks {
   final Color typeMark;
   final Color functionMark;
 
-  /// The marks of a Dart file and a YAML one before their names (A243;
-  /// round 4's `--dart` and `--yaml`, its `.lg`).
-  final Color dartMark;
-  final Color yamlMark;
+  /// Seti's inks, in [SetiInk]'s order, which a file's mark is drawn in
+  /// (review.md, *File icons*): its light theme's or its dark one's, as VS
+  /// Code's map colours them.
+  final List<Color> seti;
 
   /// The blame at the cursor's line's end (A153; round 4's `--cv-blame`),
   /// past its code, as GitLens's.
@@ -584,6 +583,9 @@ class CodeInks {
 
   /// The colour of a bracket [depth] deep.
   Color bracketAt(int depth) => brackets[depth % brackets.length];
+
+  /// Seti's [ink], as this theme colours it.
+  Color setiOf(SetiInk ink) => seti[ink.index];
 
   /// Mixes two sets of inks as the theme turns.
   CodeInks lerp(CodeInks other, double t) {
@@ -619,8 +621,9 @@ class CodeInks {
       keptShadow: mix(keptShadow, other.keptShadow),
       typeMark: mix(typeMark, other.typeMark),
       functionMark: mix(functionMark, other.functionMark),
-      dartMark: mix(dartMark, other.dartMark),
-      yamlMark: mix(yamlMark, other.yamlMark),
+      seti: [
+        for (final (at, colour) in seti.indexed) mix(colour, other.seti[at]),
+      ],
       blame: mix(blame, other.blame),
     );
   }

@@ -107,7 +107,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # The fonts' licenses ship beside them (SIL Open Font License 1.1). The
+  # The fonts' licenses ship beside them (SIL Open Font License 1.1; Seti's,
+  # MIT, in VS Code's notice). The
   # folder brings the app's changes, `assets/changes.json`, which the build
   # bakes from changelog.d (design page 13); a build without it has none, as
   # a listed file that's missing fails the build.
@@ -118,9 +119,11 @@ flutter:
     - assets/fonts/literata/OFL.txt
     - assets/fonts/juliamono/OFL.txt
     - assets/fonts/jetbrains_mono/OFL.txt
+    - assets/fonts/seti/ThirdPartyNotices.txt
 
-  # app.css's three families, at the weights it sets, the chat's code, and the
-  # glyphs the agents' terminals draw that they lack (assets/fonts/README.md).
+  # app.css's three families, at the weights it sets, the chat's code, the
+  # glyphs the agents' terminals draw that they lack, and a file's marks
+  # (assets/fonts/README.md).
   fonts:
     - family: Geist
       fonts:
@@ -146,3 +149,6 @@ flutter:
     - family: JuliaMono
       fonts:
         - asset: assets/fonts/juliamono/JuliaMono-Regular.ttf
+    - family: Seti
+      fonts:
+        - asset: assets/fonts/seti/seti.ttf

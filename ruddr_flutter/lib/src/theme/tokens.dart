@@ -17,6 +17,10 @@ abstract final class Fonts {
   /// and the composer's (chat.md, *JetBrains Mono for code*).
   static const code = 'JetBrains Mono';
 
+  /// A file's mark: Seti's, VS Code's own set (review.md, *File icons*),
+  /// one glyph a mark (model/seti.dart).
+  static const seti = 'Seti';
+
   /// Where each family finds the glyphs it lacks that the agents' terminals
   /// draw, such as Claude's ❯ ⏺ ⎿ ⏵ and its spinner's ✻ ✽ ✶ ✳ ✢: in
   /// JuliaMono, whose every glyph takes one of Geist Mono's cells, so a

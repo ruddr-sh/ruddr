@@ -2,7 +2,9 @@
 
 The three families of `design/shell/app.css`, the chat's code, and the fallback
 for the glyphs the agents' terminals draw that those lack, each under the SIL
-Open Font License 1.1 (its `OFL.txt` beside it, bundled with the app).
+Open Font License 1.1 (its `OFL.txt` beside it, bundled with the app); and
+Seti, a file's mark, under the MIT license (VS Code's notice for it,
+`ThirdPartyNotices.txt`, beside it).
 
 | Family | Source | Files |
 |---|---|---|
@@ -11,6 +13,7 @@ Open Font License 1.1 (its `OFL.txt` beside it, bundled with the app).
 | Literata | `ofl/literata/Literata-Italic[opsz,wght].ttf` in google/fonts, version 3.103 | italic 400 at optical size 12.5 |
 | JetBrains Mono | `JetBrainsMono-2.304.zip` of JetBrains/JetBrainsMono's release v2.304 | `fonts/ttf/JetBrainsMono-Regular.ttf`, as released |
 | JuliaMono | `JuliaMono-ttf.tar.gz` of cormullion/juliamono's release v0.63.2 | `JuliaMono-Regular.ttf`, as released |
+| Seti | VS Code 1.122.0's `extensions/theme-seti`, seti-ui at 2d6c5e6 | `icons/seti.woff`, unpacked to `seti.ttf` |
 
 The first three are the files Google Fonts serves to the design pages, and none
 reserves a font name. Each weight is a static instance cut from the variable
@@ -37,3 +40,15 @@ screens draw glyphs Geist Mono lacks, such as ❯ ⏺ ⎿ ⏵ and the spinner's 
 a screen's columns hold where its lines use them. Its license reserves the name
 JuliaMono, so the file ships as released, not cut down.
 `test/theme/fonts_test.dart` checks it for those glyphs.
+
+Seti marks a file wherever it shows (`Fonts.seti`; `docs/features/review.md`,
+*File icons*): VS Code's own set, one glyph a mark, each in its colour. Its map,
+from names, extensions and VS Code's languages to marks and colours, comes with
+it: `tool/seti.dart` writes the font, its notice and the map
+(`lib/src/model/seti_map.dart`) from a VS Code install's `resources/app`, the
+font's tables as WOFF packs them, inflated, since Flutter doesn't read WOFF on
+every platform:
+
+```sh
+dart run tool/seti.dart '<VS Code>/resources/app'
+```

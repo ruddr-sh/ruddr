@@ -645,7 +645,7 @@ void main() {
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
-          await tester.tap(inReviewList(find.text('Lines 42–43  picker.dart')));
+          await tester.tap(inReviewList(findWords('Lines 42–43  picker.dart')));
           await letPageSettle(tester);
 
           expect(

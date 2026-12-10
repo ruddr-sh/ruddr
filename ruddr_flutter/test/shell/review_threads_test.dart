@@ -412,7 +412,7 @@ void main() {
           await letPageSettle(tester);
 
           await tester.tap(
-            inReviewList(find.text('Lines 40–110  long_list.dart')),
+            inReviewList(findWords('Lines 40–110  long_list.dart')),
           );
           await letPageSettle(tester);
 
@@ -437,7 +437,7 @@ void main() {
           await letPageSettle(tester);
 
           await tester.tap(
-            inReviewList(find.text('Lines 40–110  long_list.dart')),
+            inReviewList(findWords('Lines 40–110  long_list.dart')),
           );
           await settle(tester);
 
@@ -473,7 +473,7 @@ void main() {
               : tester.widget<ReviewCode>(longList).scroll.offset;
 
           await tester.tap(
-            inReviewList(find.text('Lines 40–110  long_list.dart')),
+            inReviewList(findWords('Lines 40–110  long_list.dart')),
           );
           final offsets = await eachFrame(tester, motionLimit, scrolled);
           await settle(tester);
@@ -688,7 +688,7 @@ void main() {
           await tester.tap(threadsKey);
           await letPageSettle(tester);
 
-          await tester.tap(inReviewList(find.text('Lines 42–43  picker.dart')));
+          await tester.tap(inReviewList(findWords('Lines 42–43  picker.dart')));
           await letPageSettle(tester);
 
           expect(
@@ -850,7 +850,7 @@ void main() {
           await tester.tap(threadsKey);
           await letPageSettle(tester);
 
-          await tester.tap(inReviewList(find.text('Lines 13–42  picker.dart')));
+          await tester.tap(inReviewList(findWords('Lines 13–42  picker.dart')));
           final flashes = await linesFlashAsFramesPass(
             tester,
             [line13, line42],

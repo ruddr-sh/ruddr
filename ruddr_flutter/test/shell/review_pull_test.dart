@@ -1208,7 +1208,7 @@ void main() {
           await tester.tap(threadsKey);
           await letPageSettle(tester);
 
-          await tester.tap(inReviewList(find.text('Lines 13–42  picker.dart')));
+          await tester.tap(inReviewList(findWords('Lines 13–42  picker.dart')));
           final flashes = await linesFlashAsFramesPass(
             tester,
             [line13, '    if (model == state) return;'],

@@ -949,7 +949,7 @@ void main() {
 
           await tester.tap(threadsKey);
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Lines 2–3  b.dart')));
+          await tester.tap(inReviewList(findWords('Lines 2–3  b.dart')));
           await letPageSettle(tester);
 
           final line = codeLine('b2();');
@@ -976,7 +976,7 @@ void main() {
           await letPageSettle(tester);
           await tester.tap(threadsKey);
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Lines 2–3  b.dart')));
+          await tester.tap(inReviewList(findWords('Lines 2–3  b.dart')));
           await letPageSettle(tester);
           final before = tester.getTopLeft(codeLine('b2();'));
 
@@ -1003,7 +1003,7 @@ void main() {
           await letPageSettle(tester);
           await tester.tap(threadsKey);
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Lines 2–3  b.dart')));
+          await tester.tap(inReviewList(findWords('Lines 2–3  b.dart')));
           await letPageSettle(tester);
           held.complete();
           await letPageSettle(tester);
@@ -1044,7 +1044,7 @@ void main() {
           await letPageSettle(tester);
           await tester.tap(threadsKey);
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Lines 2–3  b.dart')));
+          await tester.tap(inReviewList(findWords('Lines 2–3  b.dart')));
           await letPageSettle(tester);
 
           final code = tester.getRect(reviewCode);
@@ -1105,7 +1105,7 @@ void main() {
           await tester.tap(threadsKey);
           await letPageSettle(tester);
           await tester.tap(
-            inReviewList(find.text('Lines 40–110  long_list.dart')),
+            inReviewList(findWords('Lines 40–110  long_list.dart')),
           );
           await letPageSettle(tester);
 

@@ -5229,29 +5229,35 @@ class _CodeHead extends StatelessWidget {
                           ),
                       ],
                     )
-                  : Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: what.name, style: what.style),
-                          TextSpan(text: '  ${what.rest}'),
-                          if (symbol != null)
-                            TextSpan(
-                              text: '  $symbol',
-                              style: TextStyle(
-                                fontFamily: Fonts.mono,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color: palette.ink2,
+                  // A file's name after its mark, where the phone's head
+                  // stands in the path bar's place (review.md, *File
+                  // icons*).
+                  : _ledByMark(
+                      shows,
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: what.name, style: what.style),
+                            TextSpan(text: '  ${what.rest}'),
+                            if (symbol != null)
+                              TextSpan(
+                                text: '  $symbol',
+                                style: TextStyle(
+                                  fontFamily: Fonts.mono,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.ink2,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.ink3,
+                          ],
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
                       ),
                     ),
             ),
@@ -5341,3 +5347,16 @@ class _WithChat extends ConsumerWidget {
     );
   }
 }
+
+/// [words] after the mark of the file [shows] shows, when it shows one
+/// ([FileMark]); else [words] alone.
+Widget _ledByMark(ReviewShows? shows, Widget words) => switch (shows) {
+  ReviewFileShows(:final path) => Row(
+    spacing: 6,
+    children: [
+      FileMark(path: path),
+      Flexible(child: words),
+    ],
+  ),
+  _ => words,
+};

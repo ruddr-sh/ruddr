@@ -270,7 +270,7 @@ class ReviewGoTo extends HookConsumerWidget {
         final fileEntries = [
           for (final (:path, :marks) in files.take(mostFiles))
             GoToEntry(
-              lead: FileMark(path: path, size: 14),
+              lead: FileMark(path: path),
               name: _nameOf(path),
               marks: marks,
               what: '',
@@ -322,7 +322,8 @@ class ReviewGoTo extends HookConsumerWidget {
           final cut = match.text.length - match.text.trimLeft().length;
           lineEntries.add(
             GoToEntry(
-              lead: Glyph(Glyphs.file, size: 14, color: palette.ink3),
+              // Its file's mark (review.md, *File icons*).
+              lead: FileMark(path: file),
               name: text,
               marks: start < cut
                   ? const []
@@ -608,6 +609,7 @@ class ReviewGoTo extends HookConsumerWidget {
           ),
           name: [at, file, if (lines.outdated) 'outdated'].join(' · '),
           marks: [for (final each in inName) '$at · '.length + each],
+          file: (at: '$at · '.length, path: lines.file),
           nameMono: false,
           what: '',
           said: said,
@@ -707,9 +709,10 @@ String _kindWords(int kind) => switch (kind) {
 enum _Mode { names, words, keys }
 
 /// A row Go to lists: its [lead], its [name] with its [marks] in the app's
-/// gold, what it is, or what a thread [said] as its bubble reads it, and
-/// where; [pick] what it opens, none for a key's, whose [keys] stand in
-/// caps in place of its lead and name.
+/// gold, the [file] it names there after its mark, what it is, or what a
+/// thread [said] as its bubble reads it, and where; [pick] what it opens,
+/// none for a key's, whose [keys] stand in caps in place of its lead and
+/// name.
 class GoToEntry {
   const GoToEntry({
     required this.lead,
@@ -717,6 +720,7 @@ class GoToEntry {
     required this.marks,
     required this.what,
     required this.where,
+    this.file,
     this.said,
     this.whatMarks = const [],
     this.nameMono = true,
@@ -727,6 +731,10 @@ class GoToEntry {
   final Widget lead;
   final String name;
   final List<int> marks;
+
+  /// The file at [path] its [name] names from [at], its mark before it
+  /// (review.md, *File icons*): a thread's file, after its lines.
+  final ({int at, String path})? file;
   final String what;
   final List<TextSpan>? said;
   final List<int> whatMarks;
@@ -799,6 +807,16 @@ class GoToRow extends StatelessWidget {
                   child: MatchedText(
                     entry.name,
                     marks: entry.marks,
+                    inset: switch (entry.file) {
+                      (:final at, :final path) => (
+                        at: at,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 5),
+                          child: FileMark(path: path, size: 13),
+                        ),
+                      ),
+                      null => null,
+                    },
                     style: entry.nameMono
                         ? TextStyle(
                             fontFamily: Fonts.code,
@@ -855,13 +873,15 @@ class GoToRow extends StatelessWidget {
 /// [runs], or [text], on one line, cut short, the letters at [marks] of
 /// what they read together in the app's gold and strong (round 4's n38:
 /// `--hl`, the accent mixed with a third of the ink on light, the accent
-/// on dark), over each run's own style.
+/// on dark), over each run's own style; [inset]'s child among them before
+/// its letter.
 class MatchedText extends StatelessWidget {
   const MatchedText(
     String this.text, {
     super.key,
     required this.marks,
     required this.style,
+    this.inset,
   }) : runs = null;
 
   const MatchedText.runs(
@@ -869,12 +889,14 @@ class MatchedText extends StatelessWidget {
     super.key,
     required this.marks,
     required this.style,
+    this.inset,
   }) : text = null;
 
   final String? text;
   final List<TextSpan>? runs;
   final List<int> marks;
   final TextStyle style;
+  final ({int at, Widget child})? inset;
 
   /// The gold the matching letters take.
   static Color goldOf(BuildContext context) {
@@ -888,15 +910,18 @@ class MatchedText extends StatelessWidget {
   Widget build(BuildContext context) {
     final marked = marks.toSet();
     final gold = TextStyle(fontWeight: FontWeight.w600, color: goldOf(context));
-    final spans = <TextSpan>[];
+    final inset = this.inset;
+    final spans = <InlineSpan>[];
     // Where each run starts in what they read together.
     var start = 0;
     for (final run in runs ?? [TextSpan(text: text)]) {
       final words = run.text ?? '';
       var from = 0;
       for (var at = 0; at <= words.length; at++) {
+        final insetHere = inset != null && start + at == inset.at;
         final ends =
             at == words.length ||
+            insetHere ||
             marked.contains(start + at) != marked.contains(start + from);
         if (!ends) continue;
         if (at > from) {
@@ -906,6 +931,14 @@ class MatchedText extends StatelessWidget {
               style: marked.contains(start + from)
                   ? run.style?.merge(gold) ?? gold
                   : run.style,
+            ),
+          );
+        }
+        if (insetHere && at < words.length) {
+          spans.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: inset.child,
             ),
           );
         }

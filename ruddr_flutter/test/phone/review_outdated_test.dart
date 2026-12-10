@@ -27,7 +27,7 @@ Future<void> openRowOnPhone(
   await openReviewOnPhone(tester, backend);
   await tester.tap(threadsKey);
   await letPageSettle(tester);
-  await tester.tap(inReviewList(find.text(row)));
+  await tester.tap(inReviewList(findWords(row)));
   await letPageSettle(tester);
 }
 
@@ -169,7 +169,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            inReviewList(find.text('Line 44  picker.dart')),
+            inReviewList(findWords('Line 44  picker.dart')),
             findsOneWidget,
           );
         },

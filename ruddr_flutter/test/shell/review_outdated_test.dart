@@ -93,7 +93,7 @@ Future<void> showThreads(WidgetTester tester) async {
 /// read [named], and waits out what each moves.
 Future<void> clickRowInThreads(WidgetTester tester, String named) async {
   await showThreads(tester);
-  await tester.tap(inReviewList(find.text(named)));
+  await tester.tap(inReviewList(findWords(named)));
   await letPageSettle(tester);
   // The code goes on to its thread once it stands open.
   await settle(tester);
@@ -117,7 +117,7 @@ Future<void> takeListToItsFoot(WidgetTester tester, Finder list) async {
   return (
     under:
         tester.getTopLeft(inList).dy >=
-        tester.getRect(inReviewList(find.text(named))).bottom,
+        tester.getRect(inReviewList(findWords(named))).bottom,
     quoted: quotedIn(tester, inList),
   );
 }
@@ -143,7 +143,7 @@ void main() {
 
         await showThreads(tester);
 
-        expect(inReviewList(find.text('Line 41  picker.dart')), findsOneWidget);
+        expect(inReviewList(findWords('Line 41  picker.dart')), findsOneWidget);
       });
 
       testWidgets(
@@ -180,7 +180,7 @@ void main() {
           await openReviewExpanded(tester);
           await showThreads(tester);
 
-          await tester.tap(inReviewList(find.text('Line 41  picker.dart')));
+          await tester.tap(inReviewList(findWords('Line 41  picker.dart')));
           final flashes = await flashesAsFramesPass(
             tester,
             line41,
@@ -663,7 +663,7 @@ void main() {
           );
           await settle(tester);
 
-          expect(inReviewList(find.text('Line 12  picker.dart')), findsNothing);
+          expect(inReviewList(findWords('Line 12  picker.dart')), findsNothing);
         },
       );
 
@@ -727,7 +727,7 @@ void main() {
           ),
         ),
       );
-      final row = inReviewList(find.text('Line 12  picker.dart'));
+      final row = inReviewList(findWords('Line 12  picker.dart'));
       final listScroll = inReviewList(find.byType(Scrollable)).first;
       await startWithReview(tester, backend, size: short);
       await openReviewExpanded(tester);
@@ -816,13 +816,13 @@ void main() {
           expect(
             (
               named: inReviewList(
-                find.text('Line 12  picker.dart'),
+                findWords('Line 12  picker.dart'),
               ).evaluate().length,
               after:
                   tester.getTopLeft(marker).dx >=
                   tester
                       .getTopRight(
-                        inReviewList(find.text('Line 12  picker.dart')),
+                        inReviewList(findWords('Line 12  picker.dart')),
                       )
                       .dx,
               whole:

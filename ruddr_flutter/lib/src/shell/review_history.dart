@@ -18,6 +18,7 @@ import '../widgets/line_through.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
+import 'code_path.dart' show FileMark;
 import 'code_wrap.dart' show codeWrapsProvider;
 import 'files_state.dart' show FilesTree;
 import 'list_groups.dart';
@@ -1991,6 +1992,8 @@ class _CommitFiles extends HookWidget {
                 builder: (context, _) => Row(
                   spacing: 6,
                   children: [
+                    // Its mark, Seti's (review.md, *File icons*).
+                    FileMark(path: entry.path),
                     Expanded(
                       child: Text(
                         entry.name,

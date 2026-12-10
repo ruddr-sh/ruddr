@@ -103,7 +103,7 @@ void main() {
               tester.getTopLeft(card).dy >=
               tester
                   .getRect(
-                    inReviewList(find.text('Lines 5–6  model_list.dart')),
+                    inReviewList(findWords('Lines 5–6  model_list.dart')),
                   )
                   .bottom,
           quoted: quotedIn(tester, card),

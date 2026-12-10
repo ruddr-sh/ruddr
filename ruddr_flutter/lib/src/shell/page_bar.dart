@@ -1000,6 +1000,7 @@ class PagePhoneBar extends ConsumerWidget {
     required this.onList,
     required this.onTitle,
     this.title,
+    this.titleLead,
     this.detail,
     this.kept,
     this.actions = const [],
@@ -1028,6 +1029,10 @@ class PagePhoneBar extends ConsumerWidget {
   /// What its title does: go back to the chat, at the message that brought
   /// the page.
   final VoidCallback? onTitle;
+
+  /// What stands before its [title]: a file's mark (review.md, *File
+  /// icons*).
+  final Widget? titleLead;
 
   /// What it says in the page's title's place, and under it in place of
   /// its version and its chat.
@@ -1109,6 +1114,16 @@ class PagePhoneBar extends ConsumerWidget {
       if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
         titled = Tip.rich(tip, child: titled);
       }
+    }
+    if (titleLead case final lead?) {
+      titled = Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          lead,
+          Flexible(child: titled),
+        ],
+      );
     }
     return PhoneAppBar(
       // ← leaves the page from any depth, where the system's Back goes up

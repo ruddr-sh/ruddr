@@ -17,6 +17,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
+import 'code_path.dart' show FileMark;
 import 'info_run.dart' show FileName;
 import 'list_groups.dart';
 import 'message_text.dart' show messageLineSpans;
@@ -347,6 +348,7 @@ class ReviewList extends HookConsumerWidget {
       final (:added, :removed) = file?.lines ?? (added: 0, removed: 0);
       return ReviewFileRow(
         key: id,
+        path: file?.path ?? key,
         label: notCommittedHere ? '$key, $notCommitted' : key,
         lines: lines ?? const [],
         height: phone ? 40 : _treeRow,
@@ -837,7 +839,8 @@ class _ThreadRow extends StatelessWidget {
       (final first, final last, _) when first == last => 'Line $first',
       (final first, final last, _) => 'Lines $first–$last',
     };
-    final file = (named?.$3 ?? github?.path)?.split('/').last;
+    final path = named?.$3 ?? github?.path;
+    final file = path?.split('/').last;
     final open = reviewThreadOpen(thread);
     // Its first words, GitHub's first comment's, its author's before them,
     // and its latest reply's.
@@ -907,15 +910,26 @@ class _ThreadRow extends StatelessWidget {
                       color: open ? palette.ink : palette.ink4,
                     ),
                   ),
-                  if (file != null)
+                  // Its file's name after its mark (review.md, *File
+                  // icons*).
+                  if (path != null && file != null) ...[
+                    const TextSpan(text: '  '),
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FileMark(path: path, size: 13),
+                      ),
+                    ),
                     TextSpan(
-                      text: '  $file',
+                      text: file,
                       style: TextStyle(
                         fontFamily: Fonts.mono,
                         fontSize: 11,
                         color: palette.ink3,
                       ),
                     ),
+                  ],
                 ],
               ),
               maxLines: 1,
@@ -1097,13 +1111,15 @@ class ReviewFolderRow extends StatelessWidget {
 }
 
 /// A file's row in the review's list (round 4's `.tr.fl`), as a tree's
-/// rows stand ([PathTreeRow]): its mark ([ReviewFileMark]), its [name], how
+/// rows stand ([PathTreeRow]): its mark ([ReviewFileMark]), its file's at
+/// [path] (Seti's, [FileMark]; round 5's `.sfi`), its [name], how
 /// many of your open [threads] stand on its lines ([ReviewThreads]), and its
 /// counts ([ReviewFileCounts]); on the raised hover's ground once
 /// [selected].
 class ReviewFileRow extends StatelessWidget {
   const ReviewFileRow({
     super.key,
+    required this.path,
     required this.label,
     required this.lines,
     required this.height,
@@ -1117,6 +1133,7 @@ class ReviewFileRow extends StatelessWidget {
     required this.name,
   });
 
+  final String path;
   final String label;
   final List<TreeLine> lines;
   final double height;
@@ -1145,6 +1162,10 @@ class ReviewFileRow extends StatelessWidget {
           child: Row(
             spacing: 6,
             children: [
+              FileMark(
+                path: path,
+                size: FormFactor.of(context) == FormFactor.phone ? 17 : 15,
+              ),
               Flexible(child: name),
               if (threads > 0) ReviewThreads(count: threads),
             ],

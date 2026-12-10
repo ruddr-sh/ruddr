@@ -89,7 +89,7 @@ void main() {
                   tester.getBottomLeft(boxInList).dy <=
                   tester
                       .getTopLeft(
-                        inReviewList(find.text('Lines 42–43  picker.dart')),
+                        inReviewList(findWords('Lines 42–43  picker.dart')),
                       )
                       .dy,
             ),
@@ -296,7 +296,7 @@ void main() {
           await openReviewExpanded(tester);
           await tester.tap(threadsKey);
           await letPageSettle(tester);
-          final line12 = inReviewList(find.text('Line 12  picker.dart'));
+          final line12 = inReviewList(findWords('Line 12  picker.dart'));
           final before = tester.getTopLeft(line12).dy;
 
           await tester.tap(itselfRow);
@@ -494,7 +494,7 @@ void main() {
               tester.getBottomLeft(boxInList).dy <=
               tester
                   .getTopLeft(
-                    inReviewList(find.text('Lines 42–43  picker.dart')),
+                    inReviewList(findWords('Lines 42–43  picker.dart')),
                   )
                   .dy,
         ),

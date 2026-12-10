@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
+import 'package:ruddr_flutter/src/shell/code_path.dart' show FileMark;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/path_tree.dart';
 import 'package:ruddr_flutter/src/shell/review_history.dart';
@@ -42,7 +43,9 @@ List<String> _textsIn(WidgetTester tester, Finder row) => [
       in find.descendant(of: row, matching: find.byType(Text)).evaluate())
     if (element.findAncestorWidgetOfExactType<MiddleCut>() == null)
       if (switch (element.widget as Text) {
-            final text => text.data ?? text.textSpan!.toPlainText(),
+            final text =>
+              text.data ??
+                  text.textSpan!.toPlainText(includePlaceholders: false),
           }
           case final words when words.trim().isNotEmpty)
         words,
@@ -63,25 +66,37 @@ List<String> listRowOf(WidgetTester tester, String name) => _textsIn(
 );
 
 /// Each row of the review's list that stands as a tree's (A149), in its
-/// order: its first text, a step in for each step its text stands in from
+/// order: its first text, a step in for each step its words stand in from
 /// the first row's, by the tree's own steps ([TreeSizes.step]), as
-/// `  picker.dart`.
+/// `  picker.dart`. A file's words start at its mark ([FileMark]; A276),
+/// as a folder's start at its name.
 List<String> treeShown(WidgetTester tester) {
   final rows = inReviewList(find.byType(PathTreeRow));
-  final names = [
+  final shown = [
     for (var at = 0; at < rows.evaluate().length; at++)
-      find
-          .descendant(of: rows.at(at), matching: find.byType(Text))
-          .evaluate()
-          .first,
+      (
+        name: find
+            .descendant(of: rows.at(at), matching: find.byType(Text))
+            .evaluate()
+            .first,
+        start:
+            find
+                .descendant(of: rows.at(at), matching: find.byType(FileMark))
+                .evaluate()
+                .firstOrNull ??
+            find
+                .descendant(of: rows.at(at), matching: find.byType(Text))
+                .evaluate()
+                .first,
+      ),
   ];
-  if (names.isEmpty) return const [];
-  double leftOf(Element name) =>
-      (name.renderObject! as RenderBox).localToGlobal(Offset.zero).dx;
-  final top = leftOf(names.first);
+  if (shown.isEmpty) return const [];
+  double leftOf(Element element) =>
+      (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dx;
+  final top = leftOf(shown.first.start);
   return [
-    for (final name in names)
-      '${'  ' * ((leftOf(name) - top) / TreeSizes.step).round()}'
+    for (final (:name, :start) in shown)
+      '${'  ' * ((leftOf(start) - top) / TreeSizes.step).round()}'
           '${switch (name.widget as Text) {
             final text => text.data ?? text.textSpan!.toPlainText(),
           }}',

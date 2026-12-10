@@ -55,7 +55,7 @@ Future<void> openRowGivenTheWindow(WidgetTester tester, String row) async {
   await openReviewExpanded(tester);
   await tester.tap(threadsKey);
   await letPageSettle(tester);
-  await tester.tap(inReviewList(find.text(row)));
+  await tester.tap(inReviewList(findWords(row)));
   await letPageSettle(tester);
 }
 
@@ -113,7 +113,7 @@ void main() {
       await openReviewExpanded(tester);
       await tester.tap(threadsKey);
       await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('Line 12  picker.dart')));
+      await tester.tap(inReviewList(findWords('Line 12  picker.dart')));
       await letPageSettle(tester);
       backend.tellReview(
         ReviewPage.atThird(
@@ -143,7 +143,7 @@ void main() {
       await showReviewList(tester);
       await tester.tap(threadsKey);
       await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('Line 12  picker.dart')));
+      await tester.tap(inReviewList(findWords('Line 12  picker.dart')));
       await letPageSettle(tester);
       backend.tellReview(
         ReviewPage.atThird(
@@ -171,7 +171,7 @@ void main() {
       await openReviewOnPhone(tester, backend);
       await tester.tap(threadsKey);
       await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('Line 12  picker.dart')));
+      await tester.tap(inReviewList(findWords('Line 12  picker.dart')));
       await letPageSettle(tester);
       backend.tellReview(
         ReviewPage.atThird(
@@ -198,7 +198,7 @@ void main() {
       await openReviewOnPhone(tester, outdatedBackend());
       await tester.tap(threadsKey);
       await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('Line 12  picker.dart')));
+      await tester.tap(inReviewList(findWords('Line 12  picker.dart')));
       await letPageSettle(tester);
 
       final size = await captureWindow(tester, 'review-outdated-phone.light');

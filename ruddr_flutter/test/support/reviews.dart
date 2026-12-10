@@ -111,6 +111,17 @@ Finder get reviewList => inReview(find.byType(ReviewList));
 Finder inReviewList(Finder finder) =>
     find.descendant(of: reviewList, matching: finder);
 
+/// The text reading [words], as [find.text] finds it, a mark drawn among
+/// them aside: a thread's row's file's mark (A276; review.md, *File
+/// icons*), before its name.
+Finder findWords(String words) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Text &&
+      (widget.data ??
+              widget.textSpan?.toPlainText(includePlaceholders: false)) ==
+          words,
+);
+
 /// The review's code, and what [finder] finds in it.
 Finder get reviewCode => inReview(find.byType(ReviewCode));
 
@@ -321,7 +332,8 @@ List<String> reviewListed(WidgetTester tester) => [
   for (final element in inReviewList(find.byType(Text)).evaluate())
     if (element.findAncestorWidgetOfExactType<MiddleCut>() == null)
       switch (element.widget as Text) {
-        final text => text.data ?? text.textSpan!.toPlainText(),
+        final text =>
+          text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
       },
 ];
 

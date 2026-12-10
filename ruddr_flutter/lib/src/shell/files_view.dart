@@ -677,7 +677,7 @@ class FilesRow extends StatelessWidget {
       ground: chosen ? palette.hover : null,
       onTap: onTap,
       lead: switch (file) {
-        final file? => FileMark(path: file, size: phone ? 15 : 13),
+        final file? => FileMark(path: file, size: phone ? 17 : 15),
         null => Glyph(glyph!, size: phone ? 15 : 13, color: palette.ink3),
       },
       builder: (context, _) => Row(
