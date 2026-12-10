@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.250.0
+<!-- at 9e7ab90f -->
+
+- feat: On the phone, Roles and teams… in a new chat's Role opens Roles and teams as a screen of its own, with Find, a role or a team opening on its own screen and a role's instructions full screen to edit; Back returns to the new chat as it was. <!-- 20261207203508-A248.md -->
+- fix: In Roles and teams, a role whose file couldn't be read says so and reads it again on a click, instructions whose save failed go again at the next save, and a role moved before its file came still shows it. <!-- 20261207203508-A248.md -->
+- fix: A new chat sent while a change to its role is still being written starts on the role as changed. <!-- 20261207203508-A248.md -->
+
 ## 0.249.0
 <!-- at 8004848d -->
 
