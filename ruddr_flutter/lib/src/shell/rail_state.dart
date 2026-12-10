@@ -62,12 +62,18 @@ class RailState {
   int get hashCode => Object.hash(view, project, page);
 }
 
-/// The rail's view, and the project open in it. Chats shows at launch.
+/// The rail's view a window opens with, which `main` sets from what started
+/// the app: the one the window Reopen replaced showed, with its project and
+/// the view of it the chat area showed (A255), or Chats.
+final startRailProvider = Provider<RailState>((ref) => const RailState());
+
+/// The rail's view, and the project open in it. Chats shows at launch, but
+/// the view the window it replaced showed ([startRailProvider]).
 final railProvider = NotifierProvider<RailViews, RailState>(RailViews.new);
 
 class RailViews extends Notifier<RailState> {
   @override
-  RailState build() => const RailState();
+  RailState build() => ref.read(startRailProvider);
 
   /// Shows Projects, if it doesn't already, on the open chat's project, else
   /// the one open there last, else the first: on its Overview, or, with no

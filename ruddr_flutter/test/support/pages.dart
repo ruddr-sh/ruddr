@@ -850,14 +850,15 @@ Future<void> startPhoneWithPage(
 
 /// Starts the app in the window's place as `main` starts it with [args],
 /// once Reopen gave them, on [backend] in a window of [frame], its pages on
-/// [web], telling the time by the decisions page's, and lets it come up and
-/// its page settle.
+/// [web], telling the time by the decisions page's, standing for the phone
+/// as [onPhone] says ([pumpApp]), and lets it come up and its page settle.
 Future<void> startReopened(
   WidgetTester tester,
   List<String> args, {
   required FakeBackend backend,
   required WindowFrame frame,
   required FakePageWeb web,
+  bool? onPhone,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(const SizedBox());
@@ -865,6 +866,7 @@ Future<void> startReopened(
     tester,
     backend: backend,
     frame: frame,
+    onPhone: onPhone,
     clock: drawingClock(_pagesTime),
     overrides: [
       pageWebProvider.overrideWithValue(web),

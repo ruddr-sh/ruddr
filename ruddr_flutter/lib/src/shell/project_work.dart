@@ -88,17 +88,28 @@ enum CodeShows {
   final String label;
 }
 
-/// What project [ProjectId]'s Code shows, its Work until you switch, kept
+/// What each project's Code shows as a window opens, by its project, which
+/// `main` sets from what started the app: as Reopen handed it over from the
+/// window it replaced (A255), or none.
+final startCodeShowsProvider = Provider<Map<ProjectId, CodeShows>>(
+  (ref) => const {},
+);
+
+/// What project [ProjectId]'s Code shows, its Work until you switch, but
+/// what it showed as Reopen handed it over ([startCodeShowsProvider]), kept
 /// by the window while it runs.
 final codeShowsProvider =
-    NotifierProvider.family<CodeShown, CodeShows, ProjectId>(
-      (_) => CodeShown(),
-    );
+    NotifierProvider.family<CodeShown, CodeShows, ProjectId>(CodeShown.new);
 
 /// Switches what a project's Code shows.
 class CodeShown extends Notifier<CodeShows> {
+  CodeShown(this.project);
+
+  final ProjectId project;
+
   @override
-  CodeShows build() => CodeShows.work;
+  CodeShows build() =>
+      ref.read(startCodeShowsProvider)[project] ?? CodeShows.work;
 
   void show(CodeShows shows) => state = shows;
 }

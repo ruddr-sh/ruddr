@@ -25,7 +25,11 @@ import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/out_of_reach.dart';
 import 'src/shell/pc_presence.dart';
+import 'src/shell/phone_decision.dart'
+    show startPhoneDecisionProvider, startPhoneHistoryProvider;
+import 'src/shell/project_work.dart' show startCodeShowsProvider;
 import 'src/shell/rail_choices.dart';
+import 'src/shell/rail_state.dart' show startRailProvider;
 import 'src/shell/reopen.dart';
 import 'src/shell/review_state.dart' show startReviewPlacesProvider;
 import 'src/shell/side_widths.dart';
@@ -209,6 +213,10 @@ Future<void> main(List<String> args) async {
               : null,
         ),
         startChatProvider.overrideWithValue(start.chat),
+        startRailProvider.overrideWithValue(start.rail),
+        startPhoneDecisionProvider.overrideWithValue(start.decision),
+        startPhoneHistoryProvider.overrideWithValue(start.history),
+        startCodeShowsProvider.overrideWithValue(start.code),
         startPanelsProvider.overrideWithValue(start.panels),
         startReviewPlacesProvider.overrideWithValue(start.places),
         changesAtStartProvider.overrideWithValue(changes),

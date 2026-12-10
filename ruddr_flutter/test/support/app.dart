@@ -15,6 +15,10 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/phone_decision.dart'
+    show startPhoneDecisionProvider, startPhoneHistoryProvider;
+import 'package:ruddr_flutter/src/shell/project_work.dart'
+    show startCodeShowsProvider;
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
@@ -381,6 +385,10 @@ List<Override> startedWith(List<String> args) {
   final start = startViewOf(args);
   return [
     startChatProvider.overrideWithValue(start.chat),
+    startRailProvider.overrideWithValue(start.rail),
+    startPhoneDecisionProvider.overrideWithValue(start.decision),
+    startPhoneHistoryProvider.overrideWithValue(start.history),
+    startCodeShowsProvider.overrideWithValue(start.code),
     startPanelsProvider.overrideWithValue(start.panels),
     startReviewPlacesProvider.overrideWithValue(start.places),
   ];

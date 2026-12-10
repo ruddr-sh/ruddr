@@ -9,15 +9,18 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/project.dart';
 import '../model/thread.dart';
 import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
 import 'changes_state.dart';
 import 'decisions_state.dart';
-import 'project_work.dart' show CodeShows;
+import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'live_pages.dart';
 import 'open_chat.dart';
 import 'pages_state.dart';
+import 'phone_decision.dart';
+import 'rail_state.dart';
 import 'review_state.dart';
 import 'whats_new.dart';
 import 'window_frame.dart';
@@ -153,33 +156,84 @@ class InstalledApp implements Install {
 /// What Reopen starts the installed app with: the view as it stands, for
 /// its window to open to (A54): the open [chat], its side [panel] as it
 /// stands, with where its page stands, its spot, and the web page on screen
-/// beside it, by its address (L52), and each [other] chat's panel as it was left
-/// (A60), its flags named for its chat, as `--page@12=4`; and, for a review
-/// a panel holds, where you stand in it, as [places] has it by its page
-/// (A251). Each is a flag of its own, so that a build that reads some of
+/// beside it, by its address (L52), and each [other] panel as it was left,
+/// by what it belongs to: each other chat's (A60), its flags named for its
+/// chat, as `--page@12=4`, and the panel of the project's view the chat
+/// area shows, named for its project and the view, as `--review@3/code=31`
+/// (A255); for a review a panel holds, where you stand in it, as [places]
+/// has it by its page (A251); and the rail's view (A255): the [project]
+/// open in Projects, while the rail shows it, the [page] of it the chat
+/// area shows, and what its Code shows, as [code] names it; and the
+/// [decision] on its own screen, over the chat or the project's view, as
+/// the phone's frame a narrow window takes shows one, with its [history]
+/// over it, and a version over that, as navigation.md's levels stand
+/// (A255). Each is a flag of its own, so that a build that reads some of
 /// them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
+  DecisionId? decision,
+  PhoneHistory? history,
   SidePanel panel = const SidePanel(),
-  Map<ChatId, SidePanel> other = const {},
+  Map<Object?, SidePanel> other = const {},
+  ProjectId? project,
+  ProjectPage? page,
+  CodeShows code = CodeShows.work,
   Map<PageId, ReviewPlace> places = const {},
 }) => [
   if (chat != null) '--chat=${chat.value}',
+  if (decision != null) ...[
+    '--decision-screen=${decision.value}',
+    if (history case (:final id, :final version) when id == decision) ...[
+      '--decision-screen-history',
+      if (version != null) '--decision-screen-version=$version',
+    ],
+  ],
   ..._panelArgs(panel, places: places),
+  if (project != null) ...[
+    '--project=${project.value}',
+    if (page != null) '--project-page=${page.name}',
+    if (code == CodeShows.files) '--project-files',
+  ],
   for (final MapEntry(key: of, value: panel) in other.entries)
-    if (of != chat) ..._panelArgs(panel, of: of, places: places),
+    if (of is! ChatId || of != chat)
+      ..._panelArgs(panel, of: of, places: places),
 ];
 
-/// [panel]'s flags, as Reopen hands it over, each named for chat [of] when
-/// it is another's than the open chat's, where you stand in the review it
-/// holds as [places] has it: none for one that holds nothing.
+/// How a flag names [owner], what a panel belongs to: a chat by its id, as
+/// `12`, and a project's view by its project's id and the view, as
+/// `3/code`, which a build that reads chats' alone passes over.
+String _ownerKey(Object? owner) => switch (owner) {
+  (final ProjectId project, final ProjectPage page) =>
+    '${project.value}/${page.name}',
+  _ => '${(owner as ChatId).value}',
+};
+
+/// What a flag's [key] names as the owner of a panel ([_ownerKey]): a chat,
+/// or a project's view; null for a key this build can't read.
+Object? _ownerNamed(String key) {
+  if (int.tryParse(key) case final chat?) return ChatId(chat);
+  final slash = key.indexOf('/');
+  if (slash < 0) return null;
+  return switch ((
+    int.tryParse(key.substring(0, slash)),
+    ProjectPage.values.asNameMap()[key.substring(slash + 1)],
+  )) {
+    (final project?, final page?) => (ProjectId(project), page),
+    _ => null,
+  };
+}
+
+/// [panel]'s flags, as Reopen hands it over, each named for [of], what it
+/// belongs to, when it is another's than the open chat's, where you stand
+/// in the review it holds as [places] has it: none for one that holds
+/// nothing.
 List<String> _panelArgs(
   SidePanel panel, {
-  ChatId? of,
+  Object? of,
   required Map<PageId, ReviewPlace> places,
 }) {
   if (!panel.open) return const [];
-  final at = of == null ? '' : '@${of.value}';
+  final at = of == null ? '' : '@${_ownerKey(of)}';
   String flag(String name, [Object? value]) =>
       value == null ? '--$name$at' : '--$name$at=$value';
   return [
@@ -227,6 +281,9 @@ List<String> _panelArgs(
     // that asked for it answers.
     if (panel.code.of case final chat?) flag('code-of', chat.value),
     if (panel.code.shows == CodeShows.files) flag('code-files'),
+    // The chat whose Code door gave its review the window in the project's
+    // Code, where Collapse docks it again (A255).
+    if (panel.code.from case final chat?) flag('code-from', chat.value),
     if (panel.code.review case final review?) ...[
       flag('review', review.value),
       ...switch (panel.code.reviewShows) {
@@ -287,19 +344,26 @@ ReviewShows? _shownIn(String? named) {
 }
 
 /// The view a window started with [args] opens to, as Reopen handed it
-/// ([reopenArgs]): its chat, and each side panel, open, by what it belongs
-/// to: the open chat's, or none's while none is open, and each other
-/// chat's; and where you stand in each review they hold, by its page
-/// (A251). What [args] don't name, or name as this build can't read, it
-/// opens without.
+/// ([reopenArgs]): its chat; the rail's view, with the project open in
+/// Projects and the view of it the chat area shows, and what that
+/// project's Code shows (A255); each side panel, open, by what it belongs
+/// to: the open chat's, or none's while none is open, each other chat's,
+/// and the project's view's; and where you stand in each review they hold,
+/// by its page (A251); and the decision on its own screen, with what shows
+/// of its history over it (A255). What [args] don't name, or name as this
+/// build can't read, it opens without.
 ({
   ChatId? chat,
+  DecisionId? decision,
+  PhoneHistory? history,
+  RailState rail,
+  Map<ProjectId, CodeShows> code,
   Map<Object?, SidePanel> panels,
   Map<PageId, ReviewPlace> places,
 })
 startViewOf(List<String> args) {
   final named = <String, String>{};
-  final others = <ChatId, Map<String, String>>{};
+  final others = <Object?, Map<String, String>>{};
   for (final arg in args) {
     if (!arg.startsWith('--')) continue;
     final equals = arg.indexOf('=');
@@ -308,21 +372,48 @@ startViewOf(List<String> args) {
     final at = name.indexOf('@');
     if (at < 0) {
       named[name] = value;
-    } else if (int.tryParse(name.substring(at + 1)) case final chat?) {
-      (others[ChatId(chat)] ??= {})[name.substring(0, at)] = value;
+    } else if (_ownerNamed(name.substring(at + 1)) case final owner?) {
+      (others[owner] ??= {})[name.substring(0, at)] = value;
     }
   }
   final chat = switch (int.tryParse(named['chat'] ?? '')) {
     final id? => ChatId(id),
     null => null,
   };
+  final decision = switch (int.tryParse(named['decision-screen'] ?? '')) {
+    final id? => DecisionId(id),
+    null => null,
+  };
+  final project = switch (int.tryParse(named['project'] ?? '')) {
+    final id? => ProjectId(id),
+    null => null,
+  };
   final handed = [
     for (final MapEntry(key: other, value: flags) in others.entries)
-      if (other != chat) (owner: other, flags: flags, panel: _panelIn(flags)),
+      if (other is! ChatId || other != chat)
+        (owner: other, flags: flags, panel: _panelIn(flags)),
     (owner: chat, flags: named, panel: _panelIn(named)),
   ];
   return (
     chat: chat,
+    decision: decision,
+    history: decision != null && named.containsKey('decision-screen-history')
+        ? (
+            id: decision,
+            version: int.tryParse(named['decision-screen-version'] ?? ''),
+          )
+        : null,
+    rail: project == null
+        ? const RailState()
+        : RailState(
+            view: RailView.projects,
+            project: project,
+            page: ProjectPage.values.asNameMap()[named['project-page']],
+          ),
+    code: {
+      if (project != null && named.containsKey('project-files'))
+        project: CodeShows.files,
+    },
     panels: <Object?, SidePanel>{
       for (final (:owner, flags: _, :panel) in handed) owner: ?panel,
     },
@@ -382,6 +473,7 @@ SidePanel? _panelOf(
   final web = webAddressOf(named['web']);
   final webFrom = number('web-from');
   final codeOf = number('code-of');
+  final codeFrom = number('code-from');
   final review = number('review');
   final reviewNote = named['review-note'];
   final y = double.tryParse(named['page-y'] ?? '');
@@ -431,6 +523,7 @@ SidePanel? _panelOf(
           ? PageNoteShows(reviewNote)
           : const PageList(),
       reviewThreads: review != null && named.containsKey('review-threads'),
+      from: review == null || codeFrom == null ? null : ChatId(codeFrom),
     ),
   );
   return panel.open ? panel : null;
@@ -455,6 +548,16 @@ class Reopener extends Notifier<bool> {
     final chat = ref.read(openChatProvider)?.id;
     final panels = ref.read(sidePanelsProvider);
     final shows = ref.read(panelOwnerProvider);
+    // The rail's view (A255): the project open in Projects while the rail
+    // shows it, and the view of it the chat area shows, whose panel goes
+    // with the chats'.
+    final project = ref.read(railProvider).view == RailView.projects
+        ? ref.read(openProjectProvider)?.id
+        : null;
+    final view = switch (ref.read(openPageProvider)) {
+      (final project, final page) => (project.id, page),
+      null => null,
+    };
     // The panel that shows tells where its page stands now; each other,
     // where its page stood as the chat area left it.
     Future<SidePanel> handed(Object? owner) async {
@@ -464,14 +567,24 @@ class Reopener extends Notifier<bool> {
     }
 
     final panel = await handed(chat);
-    final other = {
+    final other = <Object?, SidePanel>{
       for (final owner in panels.keys)
         if (owner is ChatId && owner != chat) owner: await handed(owner),
+      ?view: await handed(view),
     };
     final args = reopenArgs(
       chat: chat,
+      // The decision on its own screen, as the phone's frame shows one,
+      // and its history and a version over it.
+      decision: ref.read(phoneDecisionProvider),
+      history: ref.read(phoneHistoryProvider),
       panel: panel,
       other: other,
+      project: project,
+      page: view?.$2,
+      code: project == null
+          ? CodeShows.work
+          : ref.read(codeShowsProvider(project)),
       // Where you stand in each review a panel holds (A251).
       places: {
         for (final review in [

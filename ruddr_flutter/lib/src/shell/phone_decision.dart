@@ -2,10 +2,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/decision.dart';
 
+/// The decision on its own screen as a window opens, which `main` sets from
+/// what started the app: as Reopen handed it over from the window it
+/// replaced, in the phone's frame a narrow window takes (A255), or none.
+final startPhoneDecisionProvider = Provider<DecisionId?>((ref) => null);
+
 /// The decision the phone shows on its own screen (decisions-app.md, A39's
 /// answers): from a row of Needs you or Not blocking on Home, over Home, or
-/// from its card's Open decision, over its chat. Null while none shows;
-/// Back closes it.
+/// from its card's Open decision, over its chat. Null while none shows, but
+/// the one Reopen handed over ([startPhoneDecisionProvider]); Back closes
+/// it.
 final phoneDecisionProvider =
     NotifierProvider<PhoneDecisionNotifier, DecisionId?>(
       PhoneDecisionNotifier.new,
@@ -13,7 +19,7 @@ final phoneDecisionProvider =
 
 class PhoneDecisionNotifier extends Notifier<DecisionId?> {
   @override
-  DecisionId? build() => null;
+  DecisionId? build() => ref.read(startPhoneDecisionProvider);
 
   /// Shows decision [id], with none's history over it.
   void open(DecisionId id) {
@@ -33,6 +39,12 @@ class PhoneDecisionNotifier extends Notifier<DecisionId?> {
 /// goes up one level at a time ([PhoneHistoryNotifier.up]).
 typedef PhoneHistory = ({DecisionId id, int? version});
 
+/// What shows of the decision's history over its screen as a window opens,
+/// which `main` sets from what started the app: as Reopen handed it over
+/// with the decision on its own screen ([startPhoneDecisionProvider];
+/// A255), or none.
+final startPhoneHistoryProvider = Provider<PhoneHistory?>((ref) => null);
+
 final phoneHistoryProvider =
     NotifierProvider<PhoneHistoryNotifier, PhoneHistory?>(
       PhoneHistoryNotifier.new,
@@ -40,7 +52,7 @@ final phoneHistoryProvider =
 
 class PhoneHistoryNotifier extends Notifier<PhoneHistory?> {
   @override
-  PhoneHistory? build() => null;
+  PhoneHistory? build() => ref.read(startPhoneHistoryProvider);
 
   /// Shows decision [id]'s history.
   void open(DecisionId id) => state = (id: id, version: null);
