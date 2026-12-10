@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.4
+<!-- at 05e0de5a -->
+
+- fix: Turns back an agent's first claude.ai doc once, as its first artifact is, so a page goes on its chat unless you asked for claude.ai by name. <!-- 20261209042341-L376.md -->
+
 ## 0.243.3
 <!-- at eb4c2d4b -->
 
