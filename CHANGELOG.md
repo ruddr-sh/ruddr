@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.11
+<!-- at 27c70d92 -->
+
+- fix: Makes Reopen open on the project's view the window showed, its page, what its Code shows and its panel with what it holds, a review given the window included, rather than on the chat, and on the decision a narrow window showed on its own screen, with its history or a version over it as they stood. <!-- 20261207235548-A255.md -->
+
 ## 0.243.10
 <!-- at dabf2c0a -->
 
