@@ -108,6 +108,30 @@ void main() {
       );
 
       test(
+        'when Claude\'s artifact hook runs as its session makes its first doc through the claude.ai Docs connector, '
+        'then it answers nothing (L376).',
+        () async {
+          final answer = await hooks.run(
+            'on-artifact.sh',
+            environment: antigravity,
+            input: {
+              'tool_name': 'mcp__claude_ai_Claude_Docs__batch',
+              'session_id': 'c0ffee00-0000-4000-8000-000000000004',
+              'tool_input': {
+                'batch': <Object?>[],
+                'container': {
+                  'kind': 'project',
+                  'create': {'name': 'Made-up article'},
+                },
+              },
+            },
+          );
+
+          expect(answer, isEmpty);
+        },
+      );
+
+      test(
         'when Claude\'s status line runs on a reading of its model, '
         'then it labels nothing itself, and hands the line to the CLI\'s status line.',
         () async {

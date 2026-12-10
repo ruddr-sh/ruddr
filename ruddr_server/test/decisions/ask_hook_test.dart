@@ -51,7 +51,7 @@ void main() {
   test(
     'Given Claude\'s settings for the agents the server launches, '
     'when their PreToolUse hooks are read, '
-    'then AskUserQuestion\'s runs on-ask.sh from the launch\'s hooks folder, within a minute, beside Artifact\'s alone (L227).',
+    'then AskUserQuestion\'s runs on-ask.sh from the launch\'s hooks folder, within a minute, beside the one on Artifact and the claude.ai Docs connector alone (L227, L376).',
     () async {
       final hook = await AskHook.withFakeCli(answer: denial);
 
@@ -61,7 +61,7 @@ void main() {
         [for (final entry in entries) entry['matcher']],
         [
           'AskUserQuestion',
-          'Artifact',
+          'Artifact|mcp__claude_ai_Claude_Docs__.*',
         ],
       );
       expect(entries.where((entry) => entry['matcher'] == 'AskUserQuestion'), [

@@ -109,24 +109,34 @@ sys.exit($exitCode)
     ];
   }
 
-  /// Runs the command of the settings' PreToolUse hook on [matcher],
-  /// AskUserQuestion's unless given, from [settings] when given, as Claude
-  /// runs it on a call of [tool], the matcher's unless given, with [input],
-  /// the call's input, in session [session], in an agent whose environment
-  /// is [environment], on a Mac's PATH with this root's `ruddr`.
+  /// The commands of the settings' PreToolUse entries, at [settings],
+  /// else the hooks folder's, that Claude runs on a call of [tool]: a
+  /// matcher of letters, digits, underscores and bars names its tools
+  /// exactly, any other is a pattern found anywhere in the name, as
+  /// Claude's hooks read a matcher.
+  List<String> commandsFor(String tool, [String? settings]) => [
+    for (final entry in preToolUseIn(settings))
+      if (entry['matcher'] case final String matcher
+          when RegExp(r'^[A-Za-z0-9_|]+$').hasMatch(matcher)
+              ? matcher.split('|').contains(tool)
+              : RegExp(matcher).hasMatch(tool))
+        for (final each in entry['hooks'] as List)
+          (each as Map)['command'] as String,
+  ];
+
+  /// Runs the command of the settings' one PreToolUse hook on [tool],
+  /// AskUserQuestion unless given, from [settings] when given, as Claude
+  /// runs it on a call of that tool with [input], the call's input, in
+  /// session [session], in an agent whose environment is [environment],
+  /// on a Mac's PATH with this root's `ruddr`.
   Future<AskHookRun> run(
     Map<String, Object?> input, {
     required Map<String, String> environment,
     String? settings,
-    String matcher = 'AskUserQuestion',
-    String? tool,
+    String tool = 'AskUserQuestion',
     String session = 's-1',
   }) async {
-    final entry = preToolUseIn(
-      settings,
-    ).singleWhere((entry) => entry['matcher'] == matcher);
-    final command =
-        ((entry['hooks'] as List).single as Map)['command'] as String;
+    final command = commandsFor(tool, settings).single;
     final process = await Process.start(
       '/bin/sh',
       ['-c', command],
@@ -143,7 +153,7 @@ sys.exit($exitCode)
       jsonEncode({
         'session_id': session,
         'hook_event_name': 'PreToolUse',
-        'tool_name': tool ?? matcher,
+        'tool_name': tool,
         'tool_input': input,
         'tool_use_id': 'toolu_1',
       }),

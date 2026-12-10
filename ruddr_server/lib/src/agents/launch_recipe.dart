@@ -313,8 +313,13 @@ final class LaunchRecipe {
   /// Claude's latest; 38 the navigator's `ruddr rows`, `add`, `mark` and
   /// `ls`, in the members' rule (S372), which changes Codex's launch alone,
   /// as 22 did: Codex reads its rule only as it starts, and the navigator
-  /// is Codex's.
-  static const version = 38;
+  /// is Codex's; 39 a claude.ai doc beside an artifact (L376; pages.md,
+  /// *Ruddr pages first*): the settings' hook turns back a doc's birth
+  /// through the claude.ai Docs connector as it does an artifact's
+  /// publish, one nudge per session for both, and the CLI's skill names
+  /// the doc, which changes Claude's launch alone, as 28 did, Codex taking
+  /// the skill's line by its taught copy, with no such connector to hook.
+  static const version = 39;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 38, the
@@ -324,7 +329,8 @@ final class LaunchRecipe {
   /// 17, 21, 23 and 24 changed only Claude's plugins and settings, and
   /// Codex's taught copy of the skills follows their hash (S45) with no
   /// relaunch, as 27 to 34, 36 and 37 do. Antigravity's is 35, its
-  /// rules' folder (S337), its first since 1. Claude's is 37, the
+  /// rules' folder (S337), its first since 1. Claude's is 39, the hook
+  /// on the claude.ai Docs connector's births (L376), 37 the
   /// coordinator role's round 3 lines (S367), 29 the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's

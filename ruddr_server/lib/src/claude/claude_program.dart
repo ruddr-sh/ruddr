@@ -58,7 +58,7 @@ final class ClaudeProgram extends AgentProgram {
   String get command => 'claude';
 
   @override
-  int get latestLaunch => 37;
+  int get latestLaunch => 39;
 
   @override
   List<String> launchArgv(LaunchAsked asked) {

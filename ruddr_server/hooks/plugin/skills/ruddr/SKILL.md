@@ -14,8 +14,8 @@ written. Each call's help says what it takes and prints: `ruddr <group> <command
 A page for the owner is a Ruddr page, on its chat, its file in `.ruddr/pages/` at the repo root
 unless the project keeps its own: Markdown for words and tables (`ruddr page open`), in the app's
 look; HTML from the kit for anything drawn (`ruddr page new`). Make another kind, a claude.ai
-artifact or a file, only when the owner asks for it by name: what a page holds stays on this
-machine.
+artifact or doc, or a file, only when the owner asks for it by name: what a page holds stays on
+this machine.
 
 ## Reviews
 

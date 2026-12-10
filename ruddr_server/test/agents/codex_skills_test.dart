@@ -12,15 +12,16 @@ import 'package:test/test.dart';
 void main() {
   /// The ruddr skill's Pages section (L227; pages.md, *Ruddr pages first*),
   /// HTML from the kit by `ruddr page new` (S208), a page's file in
-  /// `.ruddr/pages/` (S305).
+  /// `.ruddr/pages/` (S305), a claude.ai doc named beside an artifact
+  /// (L376).
   const pagesSection =
       '## Pages\n'
       '\n'
       'A page for the owner is a Ruddr page, on its chat, its file in `.ruddr/pages/` at the repo root\n'
       'unless the project keeps its own: Markdown for words and tables (`ruddr page open`), in the app\'s\n'
       'look; HTML from the kit for anything drawn (`ruddr page new`). Make another kind, a claude.ai\n'
-      'artifact or a file, only when the owner asks for it by name: what a page holds stays on this\n'
-      'machine.\n';
+      'artifact or doc, or a file, only when the owner asks for it by name: what a page holds stays on\n'
+      'this machine.\n';
 
   test(
     'Given a skill file named quiet, its description and its body, '
@@ -64,7 +65,7 @@ void main() {
 
     test(
       'when the ruddr plugin\'s skill is read as Claude loads it, '
-      'then its description leads its uses with pages, and its body says where they go (L227).',
+      'then its description leads its uses with pages, and its body says where they go, a claude.ai artifact or doc only when asked for by name (L227, L376).',
       () {
         final description = ruddrFile
             .split('\n')
