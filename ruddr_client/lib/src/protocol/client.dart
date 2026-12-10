@@ -13,6 +13,8 @@
 import 'dart:async' as _ida;
 import 'dart:typed_data' as _idt;
 import 'package:http/http.dart' as _i85jenna;
+import 'package:ruddr_client/src/protocol/account/ruddr_account.dart'
+    as _ilrcjoq0;
 import 'package:ruddr_client/src/protocol/agents/agent_descriptor.dart'
     as _is5jeps0;
 import 'package:ruddr_client/src/protocol/agents/agent_kind.dart' as _ik4xnqtv;
@@ -181,6 +183,61 @@ import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
     as _iddko62d;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
+
+/// This machine's Ruddr account (S418; payments.md, Signing in and the
+/// pass): where it stands, its sign-in through your browser, and its
+/// sign-out, for the owner alone. Errors are [AgentException]s:
+/// `unauthorized` for an agent's process.
+/// {@category Endpoint}
+class EndpointAccount extends _isc.EndpointRef {
+  EndpointAccount(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'account';
+
+  /// Where the machine stands now, then again at each change: signed out;
+  /// signing in, with its link and when that ends; or signed in, with its
+  /// account, and its pass's plan and end, or none.
+  _ida.Stream<_ilrcjoq0.RuddrAccount> watch() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ilrcjoq0.RuddrAccount>,
+        _ilrcjoq0.RuddrAccount
+      >(
+        'account',
+        'watch',
+        {},
+        {},
+      );
+
+  /// Starts signing the machine in: the link for the app to open in your
+  /// browser and show to copy. The server collects the sign-in once your
+  /// browser finished it, which [watch] tells. A sign-in under way gives
+  /// its own link again.
+  ///
+  /// Throws `invalid` while it's signed in, or when Ruddr's cloud refused
+  /// it, in its words; `unavailable` when the machine's id couldn't be
+  /// read, or the cloud couldn't be reached.
+  _ida.Future<String> signIn() => caller.callServerEndpoint<String>(
+    'account',
+    'signIn',
+    {},
+  );
+
+  /// Cancels the sign-in under way: signed out, nothing kept.
+  _ida.Future<void> cancelSignIn() => caller.callServerEndpoint<void>(
+    'account',
+    'cancelSignIn',
+    {},
+  );
+
+  /// Signs the machine out: Ruddr's cloud is told, and the server forgets
+  /// its credential and its pass, even when the cloud can't be reached.
+  _ida.Future<void> signOut() => caller.callServerEndpoint<void>(
+    'account',
+    'signOut',
+    {},
+  );
+}
 
 /// The agents of the chats (SPEC §12.3). Errors are [AgentException]s.
 /// {@category Endpoint}
@@ -5255,6 +5312,7 @@ class Client extends _isc.ServerpodClientShared {
              disconnectStreamsOnLostInternetConnection,
          httpClientOverride: httpClientOverride,
        ) {
+    account = EndpointAccount(this);
     agents = EndpointAgents(this);
     hooks = EndpointHooks(this);
     approvals = EndpointApprovals(this);
@@ -5281,6 +5339,8 @@ class Client extends _isc.ServerpodClientShared {
     units = EndpointUnits(this);
     wakes = EndpointWakes(this);
   }
+
+  late final EndpointAccount account;
 
   late final EndpointAgents agents;
 
@@ -5334,6 +5394,7 @@ class Client extends _isc.ServerpodClientShared {
 
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
+    'account': account,
     'agents': agents,
     'hooks': hooks,
     'approvals': approvals,

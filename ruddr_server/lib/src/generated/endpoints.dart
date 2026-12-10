@@ -47,6 +47,7 @@ import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
 import 'package:ruddr_server/src/generated/threads/quoted_words.dart'
     as _i4vdkbz7;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../account/account_endpoint.dart' as _it9bm8zx;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../agents/hooks_endpoint.dart' as _iz35j3qa;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
@@ -77,6 +78,12 @@ class Endpoints extends _is.EndpointDispatch {
   @override
   void initializeEndpoints(_is.Server server) {
     var endpoints = <String, _is.Endpoint>{
+      'account': _it9bm8zx.AccountEndpoint()
+        ..initialize(
+          server,
+          'account',
+          null,
+        ),
       'agents': _i8yc5wb0.AgentsEndpoint()
         ..initialize(
           server,
@@ -228,6 +235,56 @@ class Endpoints extends _is.EndpointDispatch {
           null,
         ),
     };
+    connectors['account'] = _is.EndpointConnector(
+      name: 'account',
+      endpoint: endpoints['account']!,
+      methodConnectors: {
+        'signIn': _is.MethodConnector(
+          name: 'signIn',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
+                  .signIn(session),
+        ),
+        'cancelSignIn': _is.MethodConnector(
+          name: 'cancelSignIn',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
+                  .cancelSignIn(session),
+        ),
+        'signOut': _is.MethodConnector(
+          name: 'signOut',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
+                  .signOut(session),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['account'] as _it9bm8zx.AccountEndpoint).watch(
+                session,
+              ),
+        ),
+      },
+    );
     connectors['agents'] = _is.EndpointConnector(
       name: 'agents',
       endpoint: endpoints['agents']!,

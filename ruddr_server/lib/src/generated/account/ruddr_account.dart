@@ -1,0 +1,166 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+import '../account/ruddr_account_stage.dart' as _i6v8bnpl;
+
+/// Where this machine stands with its Ruddr account (S418; payments.md,
+/// Signing in and the pass), for the app's watch: signed out; signing in,
+/// with the link its browser opens and when that ends; or signed in, to its
+/// account, with the plan and the end of the pass it holds, or with none.
+/// Never the credential the server calls the cloud with, nor the secret it
+/// collects its sign-in with.
+abstract class RuddrAccount
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  RuddrAccount._({
+    required this.stage,
+    this.link,
+    this.linkEndsAt,
+    this.account,
+    this.plan,
+    this.until,
+  });
+
+  factory RuddrAccount({
+    required _i6v8bnpl.RuddrAccountStage stage,
+    String? link,
+    DateTime? linkEndsAt,
+    _is.UuidValue? account,
+    String? plan,
+    DateTime? until,
+  }) = _RuddrAccountImpl;
+
+  factory RuddrAccount.fromJson(Map<String, dynamic> jsonSerialization) {
+    return RuddrAccount(
+      stage: _i6v8bnpl.RuddrAccountStage.fromJson(
+        (jsonSerialization['stage'] as String),
+      ),
+      link: jsonSerialization['link'] as String?,
+      linkEndsAt: jsonSerialization['linkEndsAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['linkEndsAt']),
+      account: jsonSerialization['account'] == null
+          ? null
+          : _is.UuidValueJsonExtension.fromJson(jsonSerialization['account']),
+      plan: jsonSerialization['plan'] as String?,
+      until: jsonSerialization['until'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['until']),
+    );
+  }
+
+  _i6v8bnpl.RuddrAccountStage stage;
+
+  /// Signing in: the site's sign-in page, for the app to open and to copy.
+  String? link;
+
+  /// Signing in: when its link ends, unfinished.
+  DateTime? linkEndsAt;
+
+  /// Signed in: the id of the account it is signed in to.
+  _is.UuidValue? account;
+
+  /// Signed in: the plan its pass names, as the pass words it, such as
+  /// `desk` (ruddr_pass's Plan): the raw word, so an app that doesn't know
+  /// a plan the cloud adds still reads the rest (SPEC §12.1). None while it
+  /// holds no pass.
+  String? plan;
+
+  /// Signed in: when its pass ends; none while it holds no pass.
+  DateTime? until;
+
+  /// Returns a shallow copy of this [RuddrAccount]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  RuddrAccount copyWith({
+    _i6v8bnpl.RuddrAccountStage? stage,
+    String? link,
+    DateTime? linkEndsAt = const _is.$UndefinedDateTime(),
+    _is.UuidValue? account = const _is.$UndefinedUuidValue(),
+    String? plan,
+    DateTime? until = const _is.$UndefinedDateTime(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'RuddrAccount',
+      'stage': stage.toJson(),
+      if (link != null) 'link': link,
+      if (linkEndsAt != null) 'linkEndsAt': linkEndsAt?.toJson(),
+      if (account != null) 'account': account?.toJson(),
+      if (plan != null) 'plan': plan,
+      if (until != null) 'until': until?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'RuddrAccount',
+      'stage': stage.toJson(),
+      if (link != null) 'link': link,
+      if (linkEndsAt != null) 'linkEndsAt': linkEndsAt?.toJson(),
+      if (account != null) 'account': account?.toJson(),
+      if (plan != null) 'plan': plan,
+      if (until != null) 'until': until?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _RuddrAccountImpl extends RuddrAccount {
+  _RuddrAccountImpl({
+    required _i6v8bnpl.RuddrAccountStage stage,
+    String? link,
+    DateTime? linkEndsAt,
+    _is.UuidValue? account,
+    String? plan,
+    DateTime? until,
+  }) : super._(
+         stage: stage,
+         link: link,
+         linkEndsAt: linkEndsAt,
+         account: account,
+         plan: plan,
+         until: until,
+       );
+
+  /// Returns a shallow copy of this [RuddrAccount]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  RuddrAccount copyWith({
+    _i6v8bnpl.RuddrAccountStage? stage,
+    Object? link = _Undefined,
+    DateTime? linkEndsAt = const _is.$UndefinedDateTime(),
+    _is.UuidValue? account = const _is.$UndefinedUuidValue(),
+    Object? plan = _Undefined,
+    DateTime? until = const _is.$UndefinedDateTime(),
+  }) {
+    return RuddrAccount(
+      stage: stage ?? this.stage,
+      link: link is String? ? link : this.link,
+      linkEndsAt: linkEndsAt is _is.UndefinedSentinel
+          ? this.linkEndsAt
+          : linkEndsAt,
+      account: account is _is.UndefinedSentinel ? this.account : account,
+      plan: plan is String? ? plan : this.plan,
+      until: until is _is.UndefinedSentinel ? this.until : until,
+    );
+  }
+}

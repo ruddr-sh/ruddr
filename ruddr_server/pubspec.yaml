@@ -32,6 +32,13 @@ dependencies:
   # the app serves them with too (content_types.dart).
   ruddr_client:
     path: ../ruddr_client
+  # Ruddr's cloud (S418; payments.md, Signing in and the pass): its client,
+  # which signs the machine in and renews its pass, and the pass's check,
+  # with the cloud's public keys built in.
+  ruddr_cloud_client:
+    path: ../ruddr_cloud/ruddr_cloud_client
+  ruddr_pass:
+    path: ../ruddr_cloud/ruddr_pass
   serverpod: 4.1.1
   # Opens a database migrated before the rename, before Serverpod does
   # (lib/src/former_migrations.dart): the version Serverpod runs on.

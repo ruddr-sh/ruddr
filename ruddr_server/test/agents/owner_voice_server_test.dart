@@ -18,7 +18,8 @@ import '../server_start_test.dart' show StartedServer;
 /// a project's colour (S106), a watch of a chat's live terminal, which
 /// shows whatever its agent saw (S142), and a note posted as an issue
 /// (S150), a phone's push target and a code that pairs another device
-/// (S269), and a restart from the Mac app's build (S309). Then a launch
+/// (S269), a restart from the Mac app's build (S309), and this machine's
+/// account's watch, sign-in, its cancel and sign-out (S418). Then a launch
 /// with no task and a read of the server's changes (S90), which speak for
 /// no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -144,6 +145,10 @@ Future<void> main(List<String> args) async {
     );
     await call('pairing.code', () => client.pairing.code());
     await call('machine.restart', () => client.machine.restart());
+    await call('account.watch', () => client.account.watch().first);
+    await call('account.signIn', () => client.account.signIn());
+    await call('account.cancelSignIn', () => client.account.cancelSignIn());
+    await call('account.signOut', () => client.account.signOut());
     await call(
       'agents.launch with no task',
       () => client.agents.launch(
@@ -192,6 +197,10 @@ const spoken = [
   'devices.register',
   'pairing.code',
   'machine.restart',
+  'account.watch',
+  'account.signIn',
+  'account.cancelSignIn',
+  'account.signOut',
 ];
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for
@@ -210,10 +219,20 @@ void main() {
     addTearDown(core.stop);
     // Codex is its stand-in: Reset now never reaches a real account.
     accounts = await FakeAccounts.start();
+    // Ruddr's cloud is one that answers 503 to every call (S418): your
+    // app's sign-in never reaches the real one.
+    final cloud = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => cloud.close(force: true));
+    cloud.listen((request) async {
+      await request.drain<void>();
+      request.response.statusCode = HttpStatus.serviceUnavailable;
+      await request.response.close();
+    });
     server = await StartedServer.start(
       environment: {
         'HC_SOCKET': core.socketPath,
         'RUDDR_CODEX': await accounts.codexProgram(),
+        'RUDDR_CLOUD': 'http://127.0.0.1:${cloud.port}/',
       },
     );
     addTearDown(server.stop);
@@ -413,6 +432,16 @@ void main() {
       test('then its phone\'s push target is registered.', () {
         expect(answers['devices.register'], 'ok');
       });
+
+      test(
+        'then its sign-in goes on, refused only as Ruddr\'s cloud can\'t be reached (S418).',
+        () {
+          expect(
+            answers['account.signIn'],
+            'unavailable: Ruddr\'s cloud can\'t be reached: try again',
+          );
+        },
+      );
     },
   );
 }

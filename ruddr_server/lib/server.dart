@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_client/local_server.dart';
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
+    as cloud
+    show Client;
 import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
 // Serverpod's reader of its arguments, which it doesn't export: the run
@@ -11,6 +14,8 @@ import 'package:serverpod/serverpod.dart';
 import 'package:serverpod/src/server/command_line_args.dart'
     show CommandLineArgs;
 
+import 'src/account/cloud_account.dart';
+import 'src/account/machine_id.dart';
 import 'src/agents/agent_programs.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/agent_versions.dart';
@@ -1043,6 +1048,22 @@ Future<Serverpod> run(List<String> args) async {
     pushCode: sender?.pushPairing,
     log: (message) => stderr.writeln('pairing: $message'),
   );
+  // This machine's Ruddr account (S418; payments.md, Signing in and the
+  // pass): its sign-in through your browser, and the pass it keeps and
+  // renews, read back as the server starts. Nothing is gated by it yet.
+  final account = RuddrServices.account = CloudAccount(
+    client: cloud.Client(thisMachine.cloud),
+    folder: '${thisMachine.dataFolder}/account',
+    machineId: MachineId(
+      os: thisMachine.os,
+      vm: thisMachine.vm,
+      log: (message) => stderr.writeln('account: $message'),
+    ).read,
+    name: thisMachine.host ?? 'Ruddr',
+    log: (message) => stderr.writeln('account: $message'),
+  );
+  await account.start();
+  pod.experimental.shutdownTasks.addTask('Account', account.close);
   final calls = RuddrServices.calls = CallService(
     withSession: withSession,
     agents: agents,

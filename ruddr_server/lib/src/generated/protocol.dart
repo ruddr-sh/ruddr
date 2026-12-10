@@ -54,6 +54,8 @@ import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
     as _im1p91kr;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'account/ruddr_account.dart' as _irb0gbfv;
+import 'account/ruddr_account_stage.dart' as _id8disx5;
 import 'agents/agent_can.dart' as _ifg6cgrg;
 import 'agents/agent_descriptor.dart' as _i4bf1f4d;
 import 'agents/agent_error_kind.dart' as _itog65rr;
@@ -379,6 +381,8 @@ import 'units/unit_step.dart' as _ilhkkugp;
 import 'units/unit_step_kind.dart' as _ixpy1uf2;
 import 'units/wake_ask.dart' as _ixdf9z7o;
 import 'units/wake_kind.dart' as _ikwwsa28;
+export 'account/ruddr_account.dart';
+export 'account/ruddr_account_stage.dart';
 export 'agents/agent_can.dart';
 export 'agents/agent_descriptor.dart';
 export 'agents/agent_error_kind.dart';
@@ -718,6 +722,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _is.ProtocolDeserialization.cached(
         this,
         types: const [
+          _is.getType<_irb0gbfv.RuddrAccount>,
+          _is.getType<_id8disx5.RuddrAccountStage>,
           _is.getType<_ifg6cgrg.AgentCan>,
           _is.getType<_i4bf1f4d.AgentDescriptor>,
           _is.getType<_itog65rr.AgentErrorKind>,
@@ -1043,6 +1049,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ixpy1uf2.UnitStepKind>,
           _is.getType<_ixdf9z7o.WakeAsk>,
           _is.getType<_ikwwsa28.WakeKind>,
+          _is.getType<_irb0gbfv.RuddrAccount?>,
+          _is.getType<_id8disx5.RuddrAccountStage?>,
           _is.getType<_ifg6cgrg.AgentCan?>,
           _is.getType<_i4bf1f4d.AgentDescriptor?>,
           _is.getType<_itog65rr.AgentErrorKind?>,
@@ -1545,6 +1553,8 @@ class Protocol extends _is.DatabaseSerializationManager
         ],
         modules: const [_isp.Protocol.new],
         classNames: const [
+          'RuddrAccount',
+          'RuddrAccountStage',
           'AgentCan',
           'AgentDescriptor',
           'AgentErrorKind',
@@ -7016,6 +7026,12 @@ class Protocol extends _is.DatabaseSerializationManager
       }
     }
 
+    if (t == _irb0gbfv.RuddrAccount) {
+      return _irb0gbfv.RuddrAccount.fromJson(data) as T;
+    }
+    if (t == _id8disx5.RuddrAccountStage) {
+      return _id8disx5.RuddrAccountStage.fromJson(data) as T;
+    }
     if (t == _ifg6cgrg.AgentCan) {
       return _ifg6cgrg.AgentCan.fromJson(data) as T;
     }
@@ -7990,6 +8006,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ikwwsa28.WakeKind) {
       return _ikwwsa28.WakeKind.fromJson(data) as T;
+    }
+    if (t == _is.getType<_irb0gbfv.RuddrAccount?>()) {
+      return (data != null ? _irb0gbfv.RuddrAccount.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_id8disx5.RuddrAccountStage?>()) {
+      return (data != null ? _id8disx5.RuddrAccountStage.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ifg6cgrg.AgentCan?>()) {
       return (data != null ? _ifg6cgrg.AgentCan.fromJson(data) : null) as T;
@@ -10295,6 +10318,8 @@ class Protocol extends _is.DatabaseSerializationManager
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _irb0gbfv.RuddrAccount => 'RuddrAccount',
+      _id8disx5.RuddrAccountStage => 'RuddrAccountStage',
       _ifg6cgrg.AgentCan => 'AgentCan',
       _i4bf1f4d.AgentDescriptor => 'AgentDescriptor',
       _itog65rr.AgentErrorKind => 'AgentErrorKind',
@@ -10634,6 +10659,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
 
     switch (data) {
+      case _irb0gbfv.RuddrAccount():
+        return 'RuddrAccount';
+      case _id8disx5.RuddrAccountStage():
+        return 'RuddrAccountStage';
       case _ifg6cgrg.AgentCan():
         return 'AgentCan';
       case _i4bf1f4d.AgentDescriptor():
@@ -11297,6 +11326,12 @@ class Protocol extends _is.DatabaseSerializationManager
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'RuddrAccount') {
+      return deserialize<_irb0gbfv.RuddrAccount>(data['data']);
+    }
+    if (dataClassName == 'RuddrAccountStage') {
+      return deserialize<_id8disx5.RuddrAccountStage>(data['data']);
     }
     if (dataClassName == 'AgentCan') {
       return deserialize<_ifg6cgrg.AgentCan>(data['data']);

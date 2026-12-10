@@ -1,3 +1,8 @@
+account:
+  - watch:
+  - signIn:
+  - cancelSignIn:
+  - signOut:
 agents:
   - watchFleet:
   - launch:

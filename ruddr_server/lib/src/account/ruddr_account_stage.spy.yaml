@@ -1,0 +1,10 @@
+### Where this machine stands with its Ruddr account (S418): signed out,
+### signing in through its owner's browser, or signed in.
+enum: RuddrAccountStage
+serialized: byName
+default: unknown
+values:
+  - signedOut
+  - signingIn
+  - signedIn
+  - unknown

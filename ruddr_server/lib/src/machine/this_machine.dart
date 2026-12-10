@@ -207,6 +207,7 @@ final class ThisMachine {
     this.diskName,
     this.paths = FolderPaths.exact,
     this.loginPath,
+    this.cloud = defaultCloud,
   });
 
   final MachineOs os;
@@ -290,6 +291,12 @@ final class ThisMachine {
   /// disk, else the data folder's, says.
   final FolderPaths paths;
 
+  /// The address of Ruddr's cloud (S418; payments.md, Signing in and the
+  /// pass), which the machine signs in to and renews its pass from, with
+  /// its trailing `/`: [defaultCloud] unless [cloudVariable] or the
+  /// settings file's `cloud:` names another.
+  final String cloud;
+
   /// The name the app's process runs by here ([appNameOf]).
   String get appName => appNameOf(os);
 
@@ -314,6 +321,13 @@ final class ThisMachine {
 
   /// What turns off without the agents' CLI.
   static const cliOff = 'Agents can\'t call Ruddr';
+
+  /// The variable that names Ruddr's cloud's address over everything else
+  /// (S418).
+  static const cloudVariable = 'RUDDR_CLOUD';
+
+  /// Ruddr's cloud's address, unless one is named ([cloud]).
+  static const defaultCloud = 'https://api.ruddr.sh/';
 
   /// The variable Serverpod reads the API's port from.
   static const portVariable = 'SERVERPOD_API_SERVER_PORT';
@@ -468,6 +482,11 @@ final class ThisMachine {
 
     final cli = _cliOf(environment, settings.cli, home, missing);
 
+    final cloud =
+        _cloudOf(environment[cloudVariable], cloudVariable, log) ??
+        _cloudOf(settings.cloud, settingsName, log) ??
+        defaultCloud;
+
     final languages = _languagesOf(
       dart: tools[Tool.dart],
       folders: {
@@ -486,7 +505,8 @@ final class ThisMachine {
     log?.call(
       'its data in $dataFolder, '
       '${port == null ? '$portVariable\'s port' : 'port $port'}, '
-      'your shell ${shell ?? 'unknown'}, the CLI ${cli ?? 'missing'}; '
+      'your shell ${shell ?? 'unknown'}, the CLI ${cli ?? 'missing'}, '
+      'Ruddr\'s cloud at $cloud; '
       '${[for (final MapEntry(:key, :value) in tools.entries) '${key.name} $value'].join(', ')}; '
       'languages ${[for (final language in languages.all) '${language.id} ${language.command.first}'].join(', ')}',
     );
@@ -506,6 +526,7 @@ final class ThisMachine {
       },
       languages: languages,
       loginPath: shellPath.isEmpty ? null : shellPath.join(':'),
+      cloud: cloud,
       host: Platform.localHostname,
       system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,
       vm: vmOf(on, root: root),
@@ -941,6 +962,28 @@ final class ThisMachine {
     final port? when port >= 0 && port < 65536 => port,
     _ => null,
   };
+
+  /// The cloud's address [value] names, from [source], with its trailing
+  /// `/`: an http or https address with a host. Null for none, and for
+  /// one that isn't such an address, which is logged.
+  static String? _cloudOf(
+    String? value,
+    String source,
+    void Function(String message)? log,
+  ) {
+    if (value == null || value.isEmpty) return null;
+    final address = Uri.tryParse(value);
+    if (address == null ||
+        !const {'http', 'https'}.contains(address.scheme) ||
+        address.host.isEmpty) {
+      log?.call(
+        '$source names $value for Ruddr\'s cloud, which isn\'t an http or '
+        'https address',
+      );
+      return null;
+    }
+    return address.path.endsWith('/') ? value : '$value/';
+  }
 }
 
 /// What the settings file names; nothing when there's none.
@@ -950,6 +993,7 @@ final class _Settings {
     this.proxyPort,
     this.shell,
     this.cli,
+    this.cloud,
     this.tools = const {},
     this.languages = const [],
   });
@@ -958,6 +1002,7 @@ final class _Settings {
   final int? proxyPort;
   final String? shell;
   final String? cli;
+  final String? cloud;
   final Map<Tool, String> tools;
   final List<_NamedLanguage> languages;
 
@@ -1003,6 +1048,7 @@ final class _Settings {
     int? proxyPort;
     String? shell;
     String? cli;
+    String? cloud;
     final tools = <Tool, String>{};
     final languages = <_NamedLanguage>[];
     for (final MapEntry(:key, :value) in yaml.entries) {
@@ -1015,6 +1061,8 @@ final class _Settings {
           shell = pathOf(value);
         case ('cli', _) when pathOf(value) != null:
           cli = pathOf(value);
+        case ('cloud', final String address):
+          cloud = address;
         case ('tools', final Map named):
           for (final MapEntry(:key, :value) in named.entries) {
             final tool = Tool.values.where((tool) => tool.name == key);
@@ -1047,6 +1095,7 @@ final class _Settings {
       proxyPort: proxyPort,
       shell: shell,
       cli: cli,
+      cloud: cloud,
       tools: tools,
       languages: languages,
     );

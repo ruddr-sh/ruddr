@@ -1,3 +1,4 @@
+import 'account/cloud_account.dart';
 import 'agents/agent_service.dart';
 import 'agents/found_agents.dart';
 import 'agents/model_lists.dart';
@@ -49,6 +50,15 @@ abstract final class RuddrServices {
   /// calls that do refuse an agent's process. Reads this machine's
   /// processes until `run` or a test sets another.
   static OwnerVoice ownerVoice = OwnerVoice();
+
+  static CloudAccount? _account;
+
+  /// This machine's Ruddr account (S418). Throws [StateError] before `run`
+  /// set it up.
+  static CloudAccount get account =>
+      _account ?? (throw StateError('the account is not set up'));
+
+  static set account(CloudAccount? account) => _account = account;
 
   static BakedChanges? _changes;
 

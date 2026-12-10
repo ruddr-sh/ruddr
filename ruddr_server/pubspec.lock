@@ -209,6 +209,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.1"
+  dart_jsonwebtoken:
+    dependency: transitive
+    description:
+      name: dart_jsonwebtoken
+      sha256: ad84e60181696513d04d5f2078e0bbc20365b911f46f647797317414bdc88fbe
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.4.1"
   dart_mappable:
     dependency: transitive
     description:
@@ -569,6 +577,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.0"
+  pointycastle:
+    dependency: transitive
+    description:
+      name: pointycastle
+      sha256: "92aa3841d083cc4b0f4709b5c74fd6409a3e6ba833ffc7dc6a8fee096366acf5"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.0.0"
   pool:
     dependency: "direct main"
     description:
@@ -704,11 +720,41 @@ packages:
       relative: true
     source: path
     version: "0.0.0"
+  ruddr_cloud_client:
+    dependency: "direct main"
+    description:
+      path: "../ruddr_cloud/ruddr_cloud_client"
+      relative: true
+    source: path
+    version: "0.0.0"
+  ruddr_pass:
+    dependency: "direct main"
+    description:
+      path: "../ruddr_cloud/ruddr_pass"
+      relative: true
+    source: path
+    version: "0.0.0"
   serverpod:
     dependency: "direct main"
     description:
       name: serverpod
       sha256: "2e386146d27ba3070cec67bc1541ddd6578863c6d8179245ab77fa4de2e5a307"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.1"
+  serverpod_auth_core_client:
+    dependency: transitive
+    description:
+      name: serverpod_auth_core_client
+      sha256: f1e11405306fe598d4e96b03c3297980da76b1256b27adac6b7fd643ce9afab8
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.1"
+  serverpod_auth_idp_client:
+    dependency: transitive
+    description:
+      name: serverpod_auth_idp_client
+      sha256: "8a7862dc6dad52ac30e045a102f055ef638dd238c372c2ab92bc3f0dacc5fb25"
       url: "https://pub.dev"
     source: hosted
     version: "4.1.1"

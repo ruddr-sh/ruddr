@@ -319,7 +319,67 @@ void main() {
         expect(machine.proxyPort, isNull);
       },
     );
+
+    test(
+      'when the machine is found, '
+      'then Ruddr\'s cloud is at https://api.ruddr.sh/ (S418).',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+        );
+
+        expect(machine.cloud, 'https://api.ruddr.sh/');
+      },
+    );
   });
+
+  group(
+    'Given a development run whose settings.yaml names cloud https://cloud.example.test,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await machineScratch();
+        await File(
+          '$folder/settings.yaml',
+        ).writeAsString('cloud: https://cloud.example.test\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then Ruddr\'s cloud is at https://cloud.example.test/ (S418 answer 3).',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+          );
+
+          expect(machine.cloud, 'https://cloud.example.test/');
+        },
+      );
+
+      test(
+        'when the machine is found with RUDDR_CLOUD naming http://127.0.0.1:9750, '
+        'then Ruddr\'s cloud is at http://127.0.0.1:9750/, as the variable wins (S418 answer 3).',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_CLOUD': 'http://127.0.0.1:9750',
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine.cloud, 'http://127.0.0.1:9750/');
+        },
+      );
+    },
+  );
 
   group(
     'Given a development run whose settings.yaml names proxyPort 9343,',
