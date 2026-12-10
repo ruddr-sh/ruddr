@@ -22,8 +22,10 @@ import 'support/grok_mirrors.dart' show grokKeepsAsAt, grokRest;
 /// opens. Grok stays on its sign-in once its login works again, so once
 /// its login's file is written, its try relaunches it on its session,
 /// typing nothing into its sign-in; "Continue where you stopped." goes into
-/// its new process when a turn was under way, as it does for any agent.
-/// Launched logged out, Grok made no session, so its relaunch starts one
+/// its new process at any login's stop, as it does for any agent, a stop
+/// before any turn of its own too (S384, the coordinator's answer 2: no
+/// exception for a start; S416). Launched logged out, Grok made no
+/// session, so its relaunch starts one
 /// under its session's name, never a resume, which would open Grok's own
 /// list of sessions (S318 round 1's probe).
 void main() {
@@ -211,8 +213,8 @@ void main() {
               );
               relaunch = runsFor(world, agent.chatId).last;
               await until(
-                () => world.interruptionOf(agent.chatId) == null,
-                what: 'its interruption to end',
+                () => world.typedInto(back).contains(resumeNote),
+                what: 'the resume note in its relaunch',
               );
               await until(
                 () =>
@@ -241,11 +243,14 @@ void main() {
             );
 
             test(
-              'then nothing went into its sign-in, nor into its relaunch, as no turn of its was under way.',
+              'then "Continue where you stopped." goes into its relaunch alone, and nothing into its sign-in, as at any login\'s stop (the coordinator\'s answer 2 on S384).',
               () {
                 expect(
-                  [world.typedInto(agent.agentId), world.typedInto(back)],
-                  [isEmpty, isEmpty],
+                  [world.typedInto(back), world.typedInto(agent.agentId)],
+                  [
+                    [resumeNote],
+                    isEmpty,
+                  ],
                 );
               },
             );
