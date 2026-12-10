@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.8
+<!-- at 2a419896 -->
+
+- fix: Colours the lines a review's fold opens as its changes' lines are, names and labels no longer plain. <!-- 20261209052916-S410.md -->
+
 ## 0.243.7
 <!-- at 05bc1695 -->
 
