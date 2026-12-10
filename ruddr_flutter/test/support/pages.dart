@@ -778,6 +778,10 @@ class FakePageWeb implements PageWeb {
   @override
   void warm() {}
 
+  /// Nothing to go through: its surfaces draw stills.
+  @override
+  void localhost(LocalhostProxy? proxy) {}
+
   @override
   void dispose() {}
 }
@@ -817,12 +821,13 @@ Future<void> startWithPage(
 }
 
 /// Starts the app on the phone, at its drawing's size or [size], on
-/// [backend], its pages on [web], telling the time by the decisions page's,
-/// with [overrides], and lets Home read the decisions (L56).
+/// [backend], its pages on [web], or, with none, on the app's own web side
+/// as the window makes it, telling the time by the decisions page's, with
+/// [overrides], and lets Home read the decisions (L56).
 Future<void> startPhoneWithPage(
   WidgetTester tester,
   FakeBackend backend,
-  PageWeb web, {
+  PageWeb? web, {
   Size? size,
   List<Override> overrides = const [],
 }) async {
@@ -835,7 +840,10 @@ Future<void> startPhoneWithPage(
     tester,
     backend: backend,
     clock: drawingClock(_pagesTime),
-    overrides: [pageWebProvider.overrideWithValue(web), ...overrides],
+    overrides: [
+      if (web != null) pageWebProvider.overrideWithValue(web),
+      ...overrides,
+    ],
   );
   await readDecisions(tester);
 }

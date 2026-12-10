@@ -27,6 +27,7 @@ class Machine {
     this.wslDistro,
     this.coreAnswers,
     this.windowsStopped,
+    this.proxyPort,
   });
 
   /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
@@ -97,6 +98,13 @@ class Machine {
   /// Null while it runs, off Windows, and from a server before S270.
   final String? windowsStopped;
 
+  /// The port of the server's proxy for the phone's localhost links (S375;
+  /// SPEC §14), at the server's own address, which the phone's web views
+  /// send localhost to: a desktop's localhost link then opens the
+  /// desktop's page. Null with none, as a development server's without the
+  /// setting, and from a server before S375.
+  final int? proxyPort;
+
   /// It as the app shows it after [last], the reading before it (S301;
   /// startup.md, *What the server doesn't know yet is unknown, never
   /// false*): each figure it hasn't read, null, keeps [last]'s, but those
@@ -107,7 +115,7 @@ class Machine {
   /// subscription's windows it hasn't read yet. What it says of
   /// its own state, its VM, whether hc's core answers and why Windows'
   /// figures stopped, which subscriptions there are and until when each is
-  /// out ([Subscription.readAs]), stand as given.
+  /// out ([Subscription.readAs]), and its proxy's port, stand as given.
   Machine over(Machine? last) {
     if (last == null) return this;
     final windows = windowsStopped == null;
@@ -162,13 +170,15 @@ class Machine {
       wslDistro: kept(wslDistro, last.wslDistro),
       coreAnswers: coreAnswers,
       windowsStopped: windowsStopped,
+      proxyPort: proxyPort,
     );
   }
 
   /// It with [remaining], [providers] and [subscriptions] as given, as a
   /// vendor's reading changes them alone, the distro the server runs in,
   /// [wslDistro], and whether hc's core [coreAnswers], as its start changes
-  /// it; the rest as it was, why Windows' figures stopped too.
+  /// it; the rest as it was, why Windows' figures stopped and its proxy's
+  /// port too.
   Machine copyWith({
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
@@ -193,6 +203,7 @@ class Machine {
     wslDistro: wslDistro ?? this.wslDistro,
     coreAnswers: coreAnswers ?? this.coreAnswers,
     windowsStopped: windowsStopped,
+    proxyPort: proxyPort,
   );
 }
 

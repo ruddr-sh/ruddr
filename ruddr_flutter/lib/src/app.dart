@@ -88,7 +88,8 @@ class _Frame extends ConsumerWidget {
 /// the focus, which a working avatar moves only with: the desktop window's
 /// own, and on the phone, which has none, while the app is in front. Once
 /// its first frame is drawn, it makes ready what pages wait for
-/// ([PageWeb.warm]).
+/// ([PageWeb.warm]), and has the phone's web views reach localhost through
+/// the server's proxy ([PageWeb.localhost]).
 class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
 
@@ -107,15 +108,23 @@ class AppRoot extends HookConsumerWidget {
     final lifecycle = useAppLifecycleState();
     // Once the first frame is drawn, the app's entry in Startup apps is
     // written again, for the distro kept, so an update's new path holds
-    // (platform.md, *The app sets up its own server*); and what a first
-    // page waits for is made, WebView2's environment on Windows (chat/p1 B).
+    // (platform.md, *The app sets up its own server*); what a first page
+    // waits for is made, WebView2's environment on Windows (chat/p1 B); and
+    // the phone's web views reach localhost through the server's proxy, as
+    // it comes and goes (S375).
     useEffect(() {
+      ProviderSubscription<AsyncValue<LocalhostProxy?>>? proxied;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
         ref.read(signInStartProvider)?.keep(ref.read(wslDistroProvider));
         ref.read(pageWebProvider).warm();
+        proxied = ref.listenManual(localhostProxyProvider, (_, proxy) {
+          if (proxy case AsyncData(:final value)) {
+            ref.read(pageWebProvider).localhost(value);
+          }
+        }, fireImmediately: true);
       });
-      return null;
+      return () => proxied?.close();
     }, const []);
     final theme = Theme.of(context);
     return WindowFocus(

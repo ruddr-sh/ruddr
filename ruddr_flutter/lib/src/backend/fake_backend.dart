@@ -7902,6 +7902,11 @@ class FakeBackend implements Backend {
   @override
   final ValueNotifier<AppPairing> pairing = ValueNotifier(AppPairing.paired);
 
+  /// The token this app holds from its pairing: a made-up one, as an app
+  /// already paired holds, unless a test sets another, or none.
+  @override
+  String? pairedToken = 'token-of-this-app';
+
   /// Each code [pairWith] was given, in order: each pairs the app.
   final pairedWith = <String>[];
 

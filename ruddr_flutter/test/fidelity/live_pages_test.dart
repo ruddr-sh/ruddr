@@ -348,4 +348,38 @@ void main() {
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets(
+    'Given the sync demo at localhost:5173 opened from Design pages on the phone, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      final web = await drawLivePhone(tester, Brightness.light);
+      web.siteTitles[Uri.parse('http://localhost:5173/#/uploads')] =
+          'Sync demo';
+      await openLink(tester, Uri.parse('http://localhost:5173/#/uploads'));
+      await decodeStill(tester);
+
+      final size = await captureWindow(tester, 'plive-phone-localhost.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the sync demo at localhost:5173 opened from Design pages on the phone, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      final web = await drawLivePhone(tester, Brightness.dark);
+      web.siteTitles[Uri.parse('http://localhost:5173/#/uploads')] =
+          'Sync demo';
+      await openLink(tester, Uri.parse('http://localhost:5173/#/uploads'));
+      await decodeStill(tester);
+
+      final size = await captureWindow(tester, 'plive-phone-localhost.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
 }

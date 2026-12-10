@@ -3161,6 +3161,9 @@ final class ServerBackend implements Backend {
   /// The token its calls and streams carry now; none while it holds none.
   String? _token;
 
+  @override
+  String? get pairedToken => _token;
+
   /// What this app runs on, as it claims.
   var _platform = wire.DevicePlatform.unknown;
 

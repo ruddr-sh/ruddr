@@ -198,6 +198,9 @@ abstract class PlatformViewCreation {
   /// `takeScreenshot` (L260).
   final drawCalls = <MethodCall>[];
 
+  /// Each address the views were asked to load, in turn.
+  final loadsAsked = <String>[];
+
   /// The channels the plugin tells the views' events on, each named for its
   /// view's keeping when it's kept alive, else for the view, in the order
   /// they were made.
@@ -247,6 +250,11 @@ abstract class PlatformViewCreation {
             if (drawWaits.isNotEmpty) await drawWaits.removeAt(0);
             return call.method == 'postVisualStateCallback' ? true : null;
           }
+          if (call.method == 'loadUrl') {
+            loadsAsked.add(
+              '${((call.arguments as Map)['urlRequest'] as Map)['url']}',
+            );
+          }
           if (call.method == 'evaluateJavascript' && iconAnswers.isNotEmpty) {
             final (:wait, :icon) = iconAnswers.removeAt(0);
             await wait;
@@ -289,6 +297,38 @@ abstract class PlatformViewCreation {
   /// on its own: a load's failure, as [answeredCall] or [unreachedCall].
   Future<void> tells(WidgetTester tester, MethodCall call) =>
       _tellsLast(tester, call);
+
+  /// Has the view made last ask the app for a key, as Android asks it once
+  /// [host] asks the view to sign in to [realm], the [asked]th time in a
+  /// row, as the plugin counts the asks since its page last loaded or
+  /// failed; and returns the app's answer, as the plugin takes it back:
+  /// its action, user name and password, or null for none, which leaves it
+  /// to the view.
+  Future<Map<Object?, Object?>?> asksKey(
+    WidgetTester tester, {
+    required String host,
+    required String realm,
+    required int asked,
+  }) async {
+    ByteData? reply;
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      _channels.last,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('onReceivedHttpAuthRequest', {
+          'protectionSpace': {'host': host, 'realm': realm},
+          'previousFailureCount': asked,
+        }),
+      ),
+      (answer) => reply = answer,
+    );
+    await tester.pump();
+    return switch (reply) {
+      final ByteData answer =>
+        const StandardMethodCodec().decodeEnvelope(answer)
+            as Map<Object?, Object?>?,
+      null => null,
+    };
+  }
 
   Future<void> _tellsLast(WidgetTester tester, MethodCall call) =>
       tester.binding.defaultBinaryMessenger.handlePlatformMessage(
@@ -392,6 +432,43 @@ Future<void> rendererGoesOn(WidgetTester tester, String channel) =>
       ),
       (_) {},
     );
+
+/// The plugin's proxy controller on Android, whose override every web view
+/// of the app goes through.
+const _proxyController = MethodChannel(
+  'com.pichillilorenzo/flutter_inappwebview_proxycontroller',
+);
+
+/// Answers the plugin's proxy controller on Android, as Android does once
+/// it set or took off the override, after [takes], when given, as Android
+/// takes it in its own time; keeping each call, in turn, until the test
+/// ends.
+List<MethodCall> answerProxyController({Future<void>? takes}) {
+  final calls = <MethodCall>[];
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(_proxyController, (call) async {
+    calls.add(call);
+    await takes;
+    return true;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(_proxyController, null));
+  return calls;
+}
+
+/// What [call] to the proxy controller has every web view go through: the
+/// proxies' addresses and the bypass rules, as Android takes them; null
+/// for a call that takes the override off.
+({List<Object?> proxies, List<Object?> bypass})? overrideOf(MethodCall call) {
+  if (call.method != 'setProxyOverride') return null;
+  final settings = (call.arguments as Map)['settings'] as Map;
+  return (
+    proxies: [
+      for (final rule in settings['proxyRules'] as List) (rule as Map)['url'],
+    ],
+    bypass: settings['bypassRules'] as List,
+  );
+}
 
 /// The plugin's manager on Android, which takes what is asked of every
 /// view.
@@ -508,12 +585,13 @@ class MacHeadlessRun extends PlatformHeadlessRun {
 /// its surface tells its renderer went goes to [onGone], each place a
 /// site's tells it is at to [onSite], each failure of its page's load a
 /// site's tells, and each start that ends it, to [onFailure], and what a
-/// page's tells to [onPage]. Returns the view's middle, in the window's
-/// points.
+/// page's tells to [onPage]. Its surface is [web]'s, else a web side's of
+/// its own. Returns the view's middle, in the window's points.
 Future<Offset> showPageView(
   WidgetTester tester, {
   required Size size,
   required double zoom,
+  WebPageWeb? web,
   ValueListenable<Offset>? at,
   bool site = false,
   void Function()? onGone,
@@ -524,12 +602,12 @@ Future<Offset> showPageView(
 }) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
-  final web = WebPageWeb(FakeBackend());
-  addTearDown(web.dispose);
+  final pages = web ?? WebPageWeb(FakeBackend());
+  if (web == null) addTearDown(pages.dispose);
   final Widget Function(BuildContext) build;
   final Stream<void> gone;
   if (site) {
-    final surface = web.site();
+    final surface = pages.site();
     addTearDown(surface.dispose);
     onSurface?.call(surface);
     build = surface.build;
@@ -541,7 +619,7 @@ Future<Offset> showPageView(
     );
     addTearDown(failures.cancel);
   } else {
-    final surface = web.surface();
+    final surface = pages.surface();
     addTearDown(surface.dispose);
     onSurface?.call(surface);
     build = surface.build;

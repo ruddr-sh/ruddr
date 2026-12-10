@@ -1626,8 +1626,8 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
 
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
 /// its windows as [usageWindowOf] reads it, what the server heard of each
-/// agent (S145), the subscriptions of the one that takes them, and why
-/// Windows' figures stopped (S270).
+/// agent (S145), the subscriptions of the one that takes them, why
+/// Windows' figures stopped (S270), and its proxy's port (S375).
 Machine machineOf(wire.Machine machine) => Machine(
   cpu: machine.cpu,
   ramTotal: machine.ramTotal,
@@ -1662,6 +1662,7 @@ Machine machineOf(wire.Machine machine) => Machine(
   wslDistro: machine.wslDistro,
   coreAnswers: machine.coreAnswers,
   windowsStopped: machine.windowsStopped,
+  proxyPort: machine.proxyPort,
 );
 
 /// [holder] as the Machine panel shows it, or null for one of a group or a

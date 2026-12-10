@@ -25,6 +25,8 @@ import '../backend/keyed_reads.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import 'mac_send_key.dart';
+import 'machine_state.dart' show machineProvider;
+import 'out_of_reach.dart' show serverAddressProvider;
 import 'page_script.dart';
 import '../widgets/primary_key.dart';
 
@@ -763,8 +765,39 @@ abstract class PageWeb {
   /// run's first page opens as fast as the next; nothing elsewhere.
   void warm();
 
+  /// Has every web view of the phone's reach localhost through [proxy],
+  /// the server's (S375; SPEC §14), so that a desktop's localhost link
+  /// opens the desktop's page, at its own address; or, with none, the
+  /// phone's own localhost again. Told once the server's readings say
+  /// which, and at each change: a site's load of a loopback address waits
+  /// until then, and until Android took it, never reaching the phone's own
+  /// localhost by its timing. Nothing away from Android, as the desktop's
+  /// localhost is its own.
+  void localhost(LocalhostProxy? proxy);
+
   void dispose();
 }
+
+/// Where the server's proxy for the phone's localhost links listens (S375;
+/// SPEC §14): the server's own host, at the port its readings name.
+typedef LocalhostProxy = ({String host, int port});
+
+/// The server's proxy the phone's web views reach localhost through
+/// (S375): at the server's own host, which the build names, and the port
+/// its readings name; none while they name none, and for a window whose
+/// server is this machine's, whose localhost the server shares. Loading
+/// until the server's first reading says which.
+final localhostProxyProvider = Provider<AsyncValue<LocalhostProxy?>>((ref) {
+  final server = ref.watch(serverAddressProvider);
+  if (server == null) return const AsyncData(null);
+  final (:read, :port) = ref.watch(
+    machineProvider.select(
+      (machine) => (read: machine.hasValue, port: machine.value?.proxyPort),
+    ),
+  );
+  if (!read) return const AsyncLoading();
+  return AsyncData(port == null ? null : (host: server.host, port: port));
+});
 
 /// The web side of pages the window uses: WebView2 on Windows, and each
 /// version served from the server's copy.
@@ -773,6 +806,10 @@ final pageWebProvider = Provider<PageWeb>((ref) {
   ref.onDispose(web.dispose);
   return web;
 });
+
+/// The realm the server's proxy names as it asks a web view for its key
+/// (S375; its LocalProxy.realm).
+const _proxyRealm = 'Ruddr';
 
 /// Pages on WebView2 through flutter_inappwebview (SPEC D9): served over
 /// 127.0.0.1 at a free port, started with the first page, from the
@@ -821,8 +858,15 @@ class WebPageWeb implements PageWeb {
   Future<HttpServer> _serve() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) => unawaited(_answer(request)));
+    _pagesPort = server.port;
+    // Its pages stay the phone's own, off the server's proxy, before the
+    // first loads (S375; [localhost]).
+    if (_proxy != null) await _overrideProxy();
     return server;
   }
+
+  /// The port its pages are served at, once it serves them ([_serve]).
+  int? _pagesPort;
 
   /// Answers [request] for `/p<page>/v<version>/<path>` with the file the
   /// server keeps, and for [kitAddress] with the kit the server serves
@@ -892,12 +936,13 @@ class WebPageWeb implements PageWeb {
   }
 
   @override
-  PageSurface surface() => _WebSurface(environment());
+  PageSurface surface() => _WebSurface(environment(), _keyFor);
 
   /// On WebView2 too, with its data in the same folder, so that a site's
   /// sign-in stays for the next time.
   @override
-  SiteSurface site({int? window}) => _WebSite(environment(), window);
+  SiteSurface site({int? window}) =>
+      _WebSite(environment(), _keyFor, _routed, window);
 
   @override
   Future<List<RenderedElement>> render(Uri url) {
@@ -958,6 +1003,105 @@ class WebPageWeb implements PageWeb {
     } finally {
       await headless.dispose();
     }
+  }
+
+  /// The server's proxy the phone's web views reach localhost through, as
+  /// last set ([localhost]); none while they reach their own.
+  LocalhostProxy? _proxy;
+
+  /// Each change of the proxy the web views go through, in turn: one set
+  /// after another never lands before it.
+  Future<void> _proxying = Future.value();
+
+  /// Completes once the app told whether the server has a proxy
+  /// ([localhost]).
+  final _told = Completer<void>();
+
+  /// Through the plugin's proxy override on Android, as the app forks it,
+  /// which every web view of the app takes ([_overrideProxy]); nothing
+  /// elsewhere.
+  @override
+  void localhost(LocalhostProxy? proxy) {
+    if (!_onAndroid) return;
+    if (proxy != _proxy) {
+      _proxy = proxy;
+      unawaited(_overrideProxy());
+    }
+    if (!_told.isCompleted) _told.complete();
+  }
+
+  /// Completes once a site's load of [url] goes where it should: at once
+  /// for any host but loopback's, and away from Android; for loopback's,
+  /// once the app told whether the server has a proxy ([localhost]) and
+  /// Android took what it told, as Android routes by a new override only
+  /// once it says it took it (AndroidX's ProxyController).
+  Future<void> _routed(Uri url) async {
+    if (!_onAndroid || !_isLoopback(url.host)) return;
+    await _told.future;
+    await _proxying;
+  }
+
+  /// Whether [host] is loopback's, as Chromium's own rule reads it:
+  /// `localhost`, a name under it, or a loopback address.
+  static bool _isLoopback(String host) =>
+      host == 'localhost' ||
+      host.endsWith('.localhost') ||
+      (InternetAddress.tryParse(host)?.isLoopback ?? false);
+
+  static bool get _onAndroid =>
+      InAppWebViewPlatform.instance is AndroidInAppWebViewPlatform;
+
+  /// Has every web view go through [_proxy] as it stands now, after the
+  /// change before it: only loopback's hosts, as `localhost` and
+  /// `127.0.0.1`, go to the server's proxy, and every other host goes
+  /// direct, as before, and so do the app's own pages, once it serves them
+  /// on the phone's own 127.0.0.1 ([_pagesPort]). The bypass rules are
+  /// Chromium's, the last that matches deciding: every host, `*`, but
+  /// loopback's, but the pages' port. With no proxy, it takes the
+  /// override off. A web view that can't take one keeps its own localhost.
+  Future<void> _overrideProxy() => _proxying = _proxying
+      .then((_) async {
+        final proxy = _proxy;
+        final override = PlatformProxyController(
+          const PlatformProxyControllerCreationParams(),
+        );
+        if (proxy == null) return override.clearProxyOverride();
+        await override.setProxyOverride(
+          settings: ProxySettings(
+            proxyRules: [ProxyRule(url: 'http://${proxy.host}:${proxy.port}')],
+            bypassRules: [
+              '*',
+              '<-loopback>',
+              if (_pagesPort case final port?) '127.0.0.1:$port',
+            ],
+          ),
+        );
+      })
+      .catchError((Object _) {});
+
+  /// The paired token, as the key the server's proxy asks a phone's web
+  /// view for (S375): only for the proxy's own ask, at its host and in its
+  /// realm, once in a row, as the plugin counts the asks since the view's
+  /// page last loaded or failed, so that a token it refused isn't sent
+  /// again and again; none to give without one. Null for another's ask, as
+  /// a site's own sign-in, which the view answers as it did.
+  HttpAuthResponse? _keyFor(HttpAuthenticationChallenge challenge) {
+    final proxy = _proxy;
+    final space = challenge.protectionSpace;
+    if (proxy == null ||
+        space.host != proxy.host ||
+        space.realm != _proxyRealm) {
+      return null;
+    }
+    final token = backend.pairedToken;
+    if (token == null || challenge.previousFailureCount > 1) {
+      return HttpAuthResponse(action: HttpAuthResponseAction.CANCEL);
+    }
+    return HttpAuthResponse(
+      username: 'ruddr',
+      password: token,
+      action: HttpAuthResponseAction.PROCEED,
+    );
   }
 
   /// Through the plugin on Android, as the app forks it; nothing
@@ -1041,9 +1185,13 @@ class PlacesOnFrames {
 /// InAppWebViewKeepAlive, so that a pane that takes it after another shows
 /// the page as that one left it, and goes as the surface does (L192).
 class _WebSurface implements PageSurface {
-  _WebSurface(this._environment);
+  _WebSurface(this._environment, this._proxyKey);
 
   final Future<PlatformWebViewEnvironment?> _environment;
+
+  /// What its view answers the server's proxy with ([WebPageWeb._keyFor]).
+  final ProxyKey _proxyKey;
+
   final _events = StreamController<PageEvent>.broadcast();
   final _gone = StreamController<void>.broadcast();
   final _keepAlive = InAppWebViewKeepAlive();
@@ -1140,6 +1288,7 @@ class _WebSurface implements PageSurface {
             onPan: _pans.add,
             onGone: _lost,
             onFailed: _failedNow,
+            proxyKey: _proxyKey,
           );
         },
       );
@@ -1577,8 +1726,9 @@ Future<void> drawnIn(
   }
 }
 
-/// What a read of a web page's view is for ([_WebSite._reads]).
-enum _SiteRead { address, title, icon, pan }
+/// What a read of a web page's view is for, or a move the app asks of it
+/// ([_WebSite._reads]).
+enum _SiteRead { address, title, icon, pan, go }
 
 /// A web page by its address on WebView2, with no script of the app's in
 /// it but the head's keys ([siteKeys]): what it tells is its view's, its
@@ -1589,9 +1739,15 @@ enum _SiteRead { address, title, icon, pan }
 /// place. Its view is kept alive between one build and the next, through
 /// the plugin's InAppWebViewKeepAlive, and goes as the surface does (L105).
 class _WebSite implements SiteSurface {
-  _WebSite(this._environment, [this._window]);
+  _WebSite(this._environment, this._proxyKey, this._routed, [this._window]);
 
   final Future<PlatformWebViewEnvironment?> _environment;
+
+  /// What its view answers the server's proxy with ([WebPageWeb._keyFor]).
+  final ProxyKey _proxyKey;
+
+  /// What a load waits for, to go where it should ([WebPageWeb._routed]).
+  final Future<void> Function(Uri url) _routed;
 
   /// The window a page asked for, which its view becomes as it's first
   /// made.
@@ -1628,11 +1784,12 @@ class _WebSite implements SiteSurface {
   /// loaded, and its icon, each landing only as its kind's newest, so that
   /// an older page's never takes a newer one's place, the title and the
   /// icon only while the view still shows the page they were read on
-  /// ([_visits]); and where a pan's scrollers are, only while the gesture
-  /// it was for goes on.
+  /// ([_visits]); where a pan's scrollers are, only while the gesture it
+  /// was for goes on; and a load waiting for its route ([load]), only while
+  /// it's still the last move the app asked of the view.
   late final _reads = KeyedReads<_SiteRead>(
     (read) => switch (read) {
-      _SiteRead.address => null,
+      _SiteRead.address || _SiteRead.go => null,
       _SiteRead.title || _SiteRead.icon => _visits,
       _SiteRead.pan => _gesture,
     },
@@ -1715,6 +1872,7 @@ class _WebSite implements SiteSurface {
             onFailed: (failed) {
               if (!_failures.isClosed) _failures.add(failed);
             },
+            proxyKey: _proxyKey,
           );
         },
       );
@@ -1875,11 +2033,24 @@ class _WebSite implements SiteSurface {
     }
   }
 
+  /// On the phone, a loopback address once Android routes it through the
+  /// server's proxy, as it stands ([WebPageWeb._routed]); and none once
+  /// the app asked the view for another move meanwhile, a load, Back or
+  /// Forward, as you entered another address while it waited, which an
+  /// older load never takes the place of. Reload keeps it ([reload]).
   @override
   Future<void> load(Uri url) async {
+    final asked = _reads.begin(_SiteRead.go);
     final controller = await _controller;
+    await _routed(url);
+    if (!asked.lands) return;
+    asked.end();
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
   }
+
+  /// A move the app asks of the view now, Back or Forward: a load still
+  /// waiting for its route no longer goes ([load]).
+  void _moved() => _reads.begin(_SiteRead.go).end();
 
   /// Once its view shows what the page draws now, each platform by its own
   /// signal, as a page's ([_WebSurface], [drawnIn]).
@@ -1889,13 +2060,24 @@ class _WebSite implements SiteSurface {
   }) async => drawnIn(await _controller, within: within);
 
   @override
-  Future<void> back() async => (await _controller).goBack();
+  Future<void> back() async {
+    _moved();
+    await (await _controller).goBack();
+  }
 
   @override
-  Future<void> forward() async => (await _controller).goForward();
+  Future<void> forward() async {
+    _moved();
+    await (await _controller).goForward();
+  }
 
+  /// While a load waits for its route ([load]), that load is the reload:
+  /// what it brings has yet to show, and it goes once routed.
   @override
-  Future<void> reload() async => (await _controller).reload();
+  Future<void> reload() async {
+    if (_reads.reading(_SiteRead.go)) return;
+    await (await _controller).reload();
+  }
 
   /// At once, while the view it hides is still built: once its build
   /// goes, its controller speaks no more, and the next one's creation
@@ -2223,6 +2405,7 @@ class _WebView extends StatefulWidget {
     this.answers = true,
     this.window,
     this.onWindow,
+    this.proxyKey,
   });
 
   final PlatformWebViewEnvironment? environment;
@@ -2258,9 +2441,18 @@ class _WebView extends StatefulWidget {
   /// id ([window]), rather than have the plugin load it in place.
   final bool Function(Uri url, int window)? onWindow;
 
+  /// What it answers the server's proxy with as it asks for a key, on the
+  /// phone, whose localhost the proxy reaches (S375); null for none.
+  final ProxyKey? proxyKey;
+
   @override
   State<_WebView> createState() => _WebViewState();
 }
+
+/// The answer to a web view asked for a key ([HttpAuthResponse]): null for
+/// the view's own, as with no answer of the app's.
+typedef ProxyKey =
+    HttpAuthResponse? Function(HttpAuthenticationChallenge challenge);
 
 class _WebViewState extends State<_WebView> {
   late final PlatformInAppWebViewWidget _view = PlatformInAppWebViewWidget(
@@ -2335,6 +2527,12 @@ class _WebViewState extends State<_WebView> {
                 LoadFailed.answered(request, response.statusCode),
               );
             },
+      // Only the phone's views reach localhost through the server's proxy,
+      // which asks them for the paired token (S375): a desktop's view answers
+      // a sign-in as it did.
+      onReceivedHttpAuthRequest: _onAndroid && widget.proxyKey != null
+          ? (_, challenge) async => widget.proxyKey!(challenge)
+          : null,
       onRenderProcessGone: (_, _) => widget.onGone(),
       onWebContentProcessDidTerminate: (_) => widget.onGone(),
       // Android asks for none without `supportMultipleWindows`, left off:

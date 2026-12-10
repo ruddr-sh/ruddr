@@ -616,6 +616,16 @@ void main() {
     });
 
     test(
+      "when a reading comes with the server's proxy for localhost links at 8743, "
+      "then the machine names the proxy's port.",
+      () async {
+        await api.tellMachine(reading(wire.Machine(proxyPort: 8743)));
+
+        expect(machines.said.single.proxyPort, 8743);
+      },
+    );
+
+    test(
       "when a reading comes with a holder of a group the app doesn't know, one of a kind it doesn't know, and an agent with no chat, "
       'then the machine leaves the three out.',
       () async {

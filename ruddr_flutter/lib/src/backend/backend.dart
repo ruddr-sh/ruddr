@@ -1321,6 +1321,11 @@ abstract interface class Backend {
   /// the token it was given at pairing.
   ValueListenable<AppPairing> get pairing;
 
+  /// The token this app was given at pairing, which its calls and streams
+  /// carry (S269), and which the server's proxy for the phone's localhost
+  /// links asks its web views for (S375); none while it holds none.
+  String? get pairedToken;
+
   /// Pairs this app with [code], the one its server pushed to the phone
   /// (S269). A code the server refuses is [Refused].
   Future<void> pairWith(String code);
