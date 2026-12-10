@@ -20,6 +20,20 @@ import 'motion.dart';
 // Starting from templates (A90): New team's sheet and its rows, and Roles
 // and teams, as the tests find and drive them.
 
+/// What the app reports failing while [action] runs, as a call to the
+/// server that fails is reported, kept from failing the test.
+Future<List<Object>> reportedBy(Future<void> Function() action) async {
+  final errors = <Object>[];
+  final report = FlutterError.onError;
+  FlutterError.onError = (details) => errors.add(details.exception);
+  try {
+    await action();
+  } finally {
+    FlutterError.onError = report;
+  }
+  return errors;
+}
+
 /// The chat open in the window, if any.
 ChatId? openChatOf(WidgetTester tester) => ProviderScope.containerOf(
   tester.element(find.byType(RuddrApp)),

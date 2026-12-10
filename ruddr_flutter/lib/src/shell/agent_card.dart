@@ -434,11 +434,14 @@ class AgentCard extends ConsumerWidget {
               onChosen: (picked) =>
                   ref.read(keptRolesProvider.notifier).give(chat, picked),
               // At the chat's project, whose roles these are, the card
-              // folding away as the view comes (L374).
-              onRolesAndTeams: () {
-                close();
-                ref.read(rolesViewProvider.notifier).openFor(row);
-              },
+              // folding away as the view comes (L374); on the phone a new
+              // chat's Role alone offers it (agents.md, *On the phone*).
+              onRolesAndTeams: FormFactor.of(context) == FormFactor.phone
+                  ? null
+                  : () {
+                      close();
+                      ref.read(rolesViewProvider.notifier).openFor(row);
+                    },
             ),
       // Its models and efforts while it runs on one the server names.
       lists: shown == null ? null : lists,
@@ -1396,15 +1399,13 @@ class _RoleValueState extends ConsumerState<RoleValue> {
             close();
             role.onTeam?.call(team);
           },
-          // The phone has no Roles and teams' screen yet (A248), so its
-          // sheet leaves it out (shell.md, *Only what the app can do*); a
-          // team's member's role offers none.
+          // A team's member's role offers none.
           onRolesAndTeams: switch (role.onRolesAndTeams) {
-            final open? when FormFactor.of(context) != FormFactor.phone => () {
+            final open? => () {
               close();
               open();
             },
-            _ => null,
+            null => null,
           },
         ),
       ),
@@ -1629,11 +1630,19 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
           _team.ask();
         },
         // At the project its chip chose, whose roles these are, the card
-        // folding away as the view takes its place (L374).
-        onRolesAndTeams: () {
-          widget.close();
-          ref.read(rolesViewProvider.notifier).openAt(draft.project);
-        },
+        // folding away as the view takes its place (L374): the chat area's
+        // on the desktop, leaving the new chat; on the phone a screen of
+        // its own over it, which Back takes off, its Role as it was
+        // (agents.md, *On the phone*).
+        onRolesAndTeams: FormFactor.of(context) == FormFactor.phone
+            ? () {
+                widget.close();
+                ref.read(rolesViewProvider.notifier).openOver(draft.project);
+              }
+            : () {
+                widget.close();
+                ref.read(rolesViewProvider.notifier).openAt(draft.project);
+              },
       ),
       lists: lists,
       model: draft.modelOf(lists),

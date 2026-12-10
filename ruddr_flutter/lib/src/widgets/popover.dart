@@ -2477,11 +2477,22 @@ class SheetGrab extends StatelessWidget {
 /// What scrolls in a phone's sheet, [child], fading out at its foot while
 /// more of it stands below, the fade shorter as less does (phone.md, *A
 /// sheet pulls up*; page 21's `.sh-list.fade`), [on] the phone's sheet;
-/// elsewhere, as on the desktop, as it is.
+/// elsewhere, as on the desktop, as it is. What stands on another [ground]
+/// than the sheet's fades into that, as a role's instructions on their
+/// well (page 68's `.instr`).
 class SheetFade extends StatefulWidget {
-  const SheetFade({super.key, this.on = true, required this.child});
+  const SheetFade({
+    super.key,
+    this.on = true,
+    this.ground,
+    required this.child,
+  });
 
   final bool on;
+
+  /// What it stands on: the sheet's surface unless given.
+  final Color? ground;
+
   final Widget child;
 
   /// How far up from its foot it fades.
@@ -2510,7 +2521,7 @@ class _SheetFadeState extends State<SheetFade> {
   Widget build(BuildContext context) {
     if (!widget.on) return widget.child;
     final fade = _fade;
-    final ground = Palette.of(context).surface;
+    final ground = widget.ground ?? Palette.of(context).surface;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) =>
           _heard(notification.metrics, notification.depth),

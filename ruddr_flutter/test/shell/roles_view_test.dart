@@ -32,6 +32,9 @@ import 'lists_glide_test.dart' show scrolledAt, scrolledIn, shortWindow;
 /// The instructions' field of the role picked.
 Finder get instructions => inRolesView(find.byType(TextField));
 
+/// The server unable to reach hc, as a read it refuses.
+const _hcAway = Refused('hc is unavailable', passes: true);
+
 /// herdr's twelve helpers, roles of its own, each on Claude.
 final twelveHelpers = [
   for (var n = 1; n <= 12; n++)
@@ -114,6 +117,58 @@ void main() {
             'Small team',
             '3',
           ]);
+        },
+      );
+
+      testWidgets(
+        "when you open Roles and teams from a new chat's Role while herdr's reviewer's file can't be read, "
+        'then its pane says "Couldn\'t read its file" where its instructions would be, which reports it.',
+        (tester) async {
+          final reading = Completer<void>();
+          await show(tester);
+          backend.roleFilesWait.add(reading.future);
+
+          final reported = await reportedBy(() async {
+            await openRolesAndTeams(tester);
+            await settle(tester);
+            reading.completeError(_hcAway);
+            await settle(tester);
+          });
+
+          expect(
+            (
+              reported: reported.single,
+              says: inRolesView(
+                find.text("Couldn't read its file"),
+              ).evaluate().length,
+              instructions: instructions.evaluate().length,
+            ),
+            (reported: _hcAway, says: 1, instructions: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you open Roles and teams from a new chat's Role while herdr's reviewer's file can't be read, and \"Couldn't read its file\" is clicked once it can, "
+        "then its pane shows herdr's reviewer's instructions.",
+        (tester) async {
+          final reading = Completer<void>();
+          await show(tester);
+          backend.roleFilesWait.add(reading.future);
+          await reportedBy(() async {
+            await openRolesAndTeams(tester);
+            await settle(tester);
+            reading.completeError(_hcAway);
+            await settle(tester);
+          });
+
+          await tester.tap(inRolesView(find.text("Couldn't read its file")));
+          await settle(tester);
+
+          expect(
+            tester.widget<TextField>(instructions).controller!.text,
+            TemplatesPage.reviewerBody,
+          );
         },
       );
 

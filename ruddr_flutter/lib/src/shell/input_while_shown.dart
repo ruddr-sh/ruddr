@@ -9,6 +9,7 @@ import 'new_chat.dart';
 import 'open_chat.dart';
 import 'phone_decision.dart';
 import 'rail_state.dart';
+import 'roles_view.dart' show rolesViewProvider;
 
 /// Whether the chat area shows the view of the chat known by [known], the
 /// key its new chat had or its id: its thread, which a new chat's composer
@@ -17,8 +18,11 @@ import 'rail_state.dart';
 /// screen each ask it for themselves, from what decides what the chat area
 /// shows.
 bool chatAreaShows(WidgetRef ref, Object? known, {bool screen = false}) {
-  // A project's view shows over the chat it leaves open.
+  // A project's view shows over the chat it leaves open, and Roles and
+  // teams over the new chat whose Role opened it on the phone, in the chat
+  // area's place on the desktop.
   if (ref.read(openPageProvider) != null) return false;
+  if (ref.read(rolesViewProvider) != null) return false;
   if (ref.read(newChatProvider) case final draft?) {
     return !screen && draft.key == known;
   }

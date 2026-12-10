@@ -27,6 +27,7 @@ import '../shell/project_work.dart' show CodeShows, codeShowsProvider;
 import '../shell/phone_decision.dart';
 import '../shell/quick_note.dart';
 import '../shell/rail_state.dart';
+import '../shell/roles_view.dart' show RolesAndTeams, rolesViewProvider;
 import '../shell/thread_state.dart';
 import '../shell/title_bar.dart';
 import '../shell/window_frame.dart';
@@ -50,6 +51,7 @@ import 'page_screen.dart';
 import 'threads_screen.dart';
 import 'phone_page.dart';
 import 'project_screen.dart';
+import 'roles_screen.dart';
 
 /// The window's content on the phone: Home, and the chat open over it, between
 /// Android's status and navigation bars, on the page's ground, which runs
@@ -103,6 +105,13 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   /// Bring in, over Home (design page 17's phone).
   static const _bringIn = ValueKey(BringInScreen);
+
+  /// Roles and teams over the new chat whose Role opened it, what it picks
+  /// over it, and a role's instructions full screen over that (agents.md,
+  /// *On the phone*).
+  static const _roles = ValueKey(RolesScreen);
+  static const _template = ValueKey(TemplateScreen);
+  static const _instructions = ValueKey(RoleInstructionsScreen);
 
   /// A chat's pages, and a page full screen, over what opened them (L56);
   /// the pages from the chat's app bar's Pages.
@@ -316,6 +325,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final bringing = ref.watch(
       bringInProvider.select((shown) => shown != null),
     );
+    // Roles and teams, and how deep in it you are.
+    final roles = ref.watch(rolesViewProvider.select(_rolesLevel));
     final panel = ref.watch(sidePanelProvider);
     final page = panel.pageShown;
     final web = panel.webShown;
@@ -402,6 +413,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // pages, a page or a decision. A member's chat covers its
     // coordinator's.
     final chatCovered =
+        roles != null ||
         screenOver ||
         view != null ||
         pages != null ||
@@ -533,6 +545,57 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                       ?openPage,
                       // Those Back took off, sliding out over what shows.
                       ..._going.values,
+                      if (roles != null)
+                        PhonePage(
+                          key: _roles,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while what it picked or a decision is over
+                            // it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  _rolesLevel(ref.read(rolesViewProvider)) ==
+                                      _RolesLevel.lists,
+                              child: const RolesScreen(),
+                            ),
+                          ),
+                        ),
+                      if (roles == _RolesLevel.picked ||
+                          roles == _RolesLevel.instructions)
+                        PhonePage(
+                          key: _template,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or while its instructions or a decision are
+                            // over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  _rolesLevel(ref.read(rolesViewProvider)) ==
+                                      _RolesLevel.picked,
+                              child: const TemplateScreen(),
+                            ),
+                          ),
+                        ),
+                      if (roles == _RolesLevel.instructions)
+                        PhonePage(
+                          key: _instructions,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back or
+                            // Done, or while a decision is over it.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  undecided(ref) &&
+                                  _rolesLevel(ref.read(rolesViewProvider)) ==
+                                      _RolesLevel.instructions,
+                              child: const RoleInstructionsScreen(),
+                            ),
+                          ),
+                        ),
                       if (chat != null && screenOver)
                         PhonePage(
                           key: _screen,
@@ -856,6 +919,18 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       ref.read(bringInProvider.notifier).leave();
       return;
     }
+    if (page.key == _roles) {
+      ref.read(rolesViewProvider.notifier).leave();
+      return;
+    }
+    if (page.key == _template) {
+      ref.read(rolesViewProvider.notifier).up();
+      return;
+    }
+    if (page.key == _instructions) {
+      ref.read(rolesViewProvider.notifier).stopEditing();
+      return;
+    }
     if (page.key == _history || page.key == _version) {
       ref.read(phoneHistoryProvider.notifier).up();
       return;
@@ -930,6 +1005,18 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     }
   }
 }
+
+/// How deep in Roles and teams the phone is, as [shown] holds it: its
+/// lists, what they picked over them, or a role's instructions over that;
+/// none while it's closed.
+enum _RolesLevel { lists, picked, instructions }
+
+_RolesLevel? _rolesLevel(RolesAndTeams? shown) => switch (shown) {
+  null => null,
+  RolesAndTeams(picked: null) => _RolesLevel.lists,
+  RolesAndTeams(editing: true) => _RolesLevel.instructions,
+  _ => _RolesLevel.picked,
+};
 
 /// Whether [files] show a file over their tree (A118), as read when
 /// asked: the project's Code's while it shows its Files, or a chat's Code

@@ -28,8 +28,7 @@ import 'save_template_test.dart' show openSaveFromRow, tapSave;
 // your team templates under the roles, each with how many agents it starts,
 // and one picked opens New team's sheet on it, in the chat's project,
 // growing from it. Roles and teams… stays at its foot. The phone's lists
-// them too (A247; doors/p2 A), its Roles and teams… waiting for its screen
-// (A248).
+// them too, Roles and teams… at its foot as well (A247, A248; doors/p2 A).
 
 /// The team, or the role, that reads [label] in the open Role.
 Finder inRole(String label) =>
@@ -740,7 +739,7 @@ void main() {
   testWidgets(
     "Given the phone at Home, with page 17's roles and team templates, "
     "when the roles on a new chat's card in pebble_sync open, "
-    "then they list No role, checked, your roles, then your Small team, saying it starts 3 agents, and Empty, with no Roles and teams…, which waits for its screen (plus/p1 B, doors/p2 A).",
+    "then they list No role, checked, your roles, then your Small team, saying it starts 3 agents, Empty, and Roles and teams… at their foot (plus/p1 B, doors/p2 A).",
     (tester) async {
       await showAgentsPageOnPhone(tester, TemplatesPage.backend());
       await chooseNewChat(tester);
@@ -763,7 +762,7 @@ void main() {
         (
           roles:
               'No role ✓, Coordinator, Implementer, Navigator, Reviewer, '
-              'Small team, Empty',
+              'Small team, Empty, Roles and teams…',
           small: 1,
         ),
       );

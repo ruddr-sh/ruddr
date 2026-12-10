@@ -333,6 +333,14 @@ class NewChatNotifier extends Notifier<NewChat?> {
   NewChat? build() {
     // Once its chat is in the list, the chat takes its place.
     ref.listen(chatsProvider, (_, chats) => _settle(chats.value));
+    // Its roles again as a write of Roles and teams is asked, read once it
+    // lands, as its Role's teams are (A234): on the phone it stays under
+    // Roles and teams, and what was made, moved or changed there is in its
+    // Role as Back comes to it, and in what its first message starts on,
+    // though it's sent before the write lands ([_launch]).
+    ref.listen(templateWritesProvider, (_, _) {
+      if (state case final draft?) _rolesRead = _readRoles(draft.project?.id);
+    });
     return null;
   }
 
