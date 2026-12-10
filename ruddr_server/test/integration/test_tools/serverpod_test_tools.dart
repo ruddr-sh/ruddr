@@ -173,6 +173,8 @@ import 'package:ruddr_server/src/generated/terminals/terminals_event.dart'
     as _iupxkjga;
 import 'package:ruddr_server/src/generated/threads/chat_thread.dart'
     as _ism7id8u;
+import 'package:ruddr_server/src/generated/threads/quoted_words.dart'
+    as _i4vdkbz7;
 import 'package:ruddr_server/src/generated/threads/thread_event.dart'
     as _ict4g0a8;
 import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
@@ -3523,6 +3525,7 @@ class _DecisionsEndpoint {
     String? address,
     int? pageVersion,
     List<_iq5rt0mt.ChatImage>? images,
+    _i4vdkbz7.QuotedWords? words,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -3545,6 +3548,7 @@ class _DecisionsEndpoint {
             'address': address,
             'pageVersion': pageVersion,
             'images': images,
+            'words': words,
           }),
           serializationManager: _serializationManager,
         );
@@ -5627,6 +5631,7 @@ class _PagesEndpoint {
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
+    _i4vdkbz7.QuotedWords? words,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5648,6 +5653,7 @@ class _PagesEndpoint {
             'text': text,
             'images': images,
             'chips': chips,
+            'words': words,
           }),
           serializationManager: _serializationManager,
         );
@@ -9925,6 +9931,7 @@ class _ThreadsEndpoint {
     String? fromItem,
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
+    _i4vdkbz7.QuotedWords? words,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9944,6 +9951,7 @@ class _ThreadsEndpoint {
             'fromItem': fromItem,
             'images': images,
             'chips': chips,
+            'words': words,
           }),
           serializationManager: _serializationManager,
         );

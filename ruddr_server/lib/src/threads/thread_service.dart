@@ -2,7 +2,6 @@ import 'dart:async';
 
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart';
-import '../agents/message_chips.dart';
 import '../agents/send_once.dart' show SendAttempt;
 import '../chats/chat_list.dart';
 import '../decisions/code_lines.dart' show linesShown;
@@ -14,6 +13,7 @@ import '../transcripts/adapter.dart' show oneLine;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/thread_routing.dart';
 import '../transcripts/transcript_service.dart';
+import 'words_quoted.dart';
 import '../serial.dart';
 
 /// The place Files' note on lines is on (S132): its worktree, by its full
@@ -40,7 +40,8 @@ typedef ThreadPlace = ({
 /// words (SPEC §6). Its agent's messages through `ruddr thread`, which no
 /// transcript holds as its words, are in the server's data directory,
 /// `threads/<chat>/t<number>.jsonl`: a JSON line for each, as a page's
-/// thread is kept.
+/// thread is kept, after the words of its message it started on, when you
+/// selected some (S409): a message's words, never the database's either.
 ///
 /// The chat shows a thread's line alone ([chatLinesOf]); its pages leave
 /// its lines out, and [page] reads them. Its row says whether it waits on
@@ -88,6 +89,11 @@ final class ThreadService implements ThreadIndex {
   /// Each chat's threads' spans.
   final _spans = <int, List<ThreadSpan>>{};
 
+  /// The words of its message each thread started on (S409), by its row's
+  /// id, as its file keeps them: none for one started from a whole
+  /// message or from nothing.
+  final _words = <int, QuotedWords>{};
+
   final _changes =
       StreamController<({int chatId, ChatThread thread})>.broadcast(
         sync: true,
@@ -119,6 +125,7 @@ final class ThreadService implements ThreadIndex {
     for (final span in spans) {
       (_spans[span.chatId] ??= []).add(span);
     }
+    await _readWords(rows);
     if (!_read.isCompleted) _read.complete();
     transcripts.threads = this;
     agents.threads = this;
@@ -152,6 +159,7 @@ final class ThreadService implements ThreadIndex {
       for (final thread in _threads.values)
         if (ids.contains(thread.chatId)) ?thread.folder,
     };
+    _words.removeWhere((id, _) => ids.contains(_threads[id]?.chatId));
     _threads.removeWhere((_, thread) => ids.contains(thread.chatId));
     _ids.removeWhere((key, _) => ids.contains(key.chatId));
     _spans.removeWhere((chatId, _) => ids.contains(chatId));
@@ -363,7 +371,10 @@ final class ThreadService implements ThreadIndex {
   /// Starts a thread in chat [chatId] with your [text] and its [images],
   /// sent to its agent tagged with it (threads.start): from the chat's
   /// message [fromItem], by its item's id, or from nothing; titled
-  /// [topic], else by your first words. On [place], a file's lines, as
+  /// [topic], else by your first words. On the [words] you selected in
+  /// that message (S409; docs.md, A note on words), its file keeps them,
+  /// its row carries them, and its agent is told them after your words:
+  /// `on the words “…”`. On [place], a file's lines, as
   /// Files' note is (S132), its row keeps them, and its agent is told
   /// them after your words: `on <file>:<first>-<last> in <worktree>:`,
   /// then the lines numbered, as a review's note shows them
@@ -377,14 +388,15 @@ final class ThreadService implements ThreadIndex {
     String text, {
     String? topic,
     String? fromItem,
+    QuotedWords? words,
     List<ChatImage> images = const [],
     ThreadPlace? place,
     List<MessageChip> chips = const [],
   }) async {
     await _read.future;
     if (agents.chat(chatId) == null) throw _notFound('no chat $chatId');
-    final words = text.trim();
-    if (words.isEmpty && images.isEmpty) {
+    final said = text.trim();
+    if (said.isEmpty && images.isEmpty) {
       throw _invalid('a thread starts with your words');
     }
     return _write(() async {
@@ -398,7 +410,7 @@ final class ThreadService implements ThreadIndex {
         ChatThread(
           chatId: chatId,
           number: _nextNumber(chatId),
-          topic: title.isNotEmpty ? title : _firstWords(words),
+          topic: title.isNotEmpty ? title : _firstWords(said),
           fromItem: fromItem,
           fromAt: from?.at,
           byAgent: false,
@@ -415,13 +427,19 @@ final class ThreadService implements ThreadIndex {
         ),
       );
       try {
+        if (words != null) await _keepWords(row, words);
         final tag = threadTag(row.number, row.topic);
+        // Its tag, and the lines or the words it's on, are the server's,
+        // never yours: an @ there, as in a title taken from the message,
+        // names no member (S409).
         await agents.sendToChat(
           chatId,
-          '$tag$text${_placed(place)}',
+          text,
+          before: tag,
+          after: '${_placed(place)}${_quoted(words)}',
           images: images,
           keepsDraft: true,
-          chips: MessageChips.after(tag, chips),
+          chips: chips,
         );
       } on Object {
         await _forget(row);
@@ -506,13 +524,15 @@ final class ThreadService implements ThreadIndex {
         ),
       );
       try {
-        final tag = threadTag(row.number, row.topic);
+        // Its tag is the server's, never yours: an @ in its title names
+        // no member (S409).
         await agents.sendToChat(
           row.chatId,
-          '$tag$text',
+          text,
+          before: threadTag(row.number, row.topic),
           images: images,
           keepsDraft: true,
-          chips: MessageChips.after(tag, chips),
+          chips: chips,
           attempt: attempt,
         );
       } on Object {
@@ -879,6 +899,11 @@ final class ThreadService implements ThreadIndex {
     return '\n\non $named in $folder:${linesShown(first, lines)}';
   }
 
+  /// [words], the words of its message a thread starts on (S409), as its
+  /// agent is told them after yours: `on the words “…”`.
+  static String _quoted(QuotedWords? words) =>
+      words == null ? '' : '\n\non ${wordsQuoted(words)}';
+
   /// A thread's topic from your words: their first line's start.
   static String _firstWords(String words) {
     final line = oneLine(words, max: 80);
@@ -889,8 +914,9 @@ final class ThreadService implements ThreadIndex {
   /// it waits on you, open with your word in it and its agent's the last,
   /// unread (threads.md, *The panel is a page's margin*; L163): read, it's
   /// answered, open until resolved, and its agent's next reply makes it
-  /// wait again.
-  static ChatThread _view(ChatThread row) {
+  /// wait again. With the words of its message it started on (S409), from
+  /// its file.
+  ChatThread _view(ChatThread row) {
     final unread =
         row.agentAt != null &&
         (row.readAt == null || row.agentAt!.isAfter(row.readAt!));
@@ -898,6 +924,7 @@ final class ThreadService implements ThreadIndex {
       waitsOnYou:
           row.resolvedAt == null && row.yoursIn && row.lastByAgent && unread,
       unread: unread,
+      words: _words[row.id],
     );
   }
 
@@ -981,11 +1008,54 @@ final class ThreadService implements ThreadIndex {
     return written;
   }
 
-  /// Forgets [row], whose first message its agent never took.
+  /// Forgets [row], whose first message its agent never took, and its
+  /// file, which holds its words alone ([_keepWords]), so a thread that
+  /// takes its number next starts with none.
   Future<void> _forget(ChatThread row) async {
     await withSession((session) => ChatThread.db.deleteRow(session, row));
     _threads.remove(row.id);
     _ids.remove((chatId: row.chatId, number: row.number));
+    if (_words.remove(row.id) != null) await _fileOf(row).delete();
+  }
+
+  /// Keeps [words], those of its message [row] starts on (S409), first in
+  /// its file, before any message of its agent's, marked with [row]'s id: a
+  /// file another thread of its number left, one forgotten as a stop cut
+  /// its forget short, goes first, and is never taken for [row]'s.
+  Future<void> _keepWords(ChatThread row, QuotedWords words) async {
+    final file = _fileOf(row);
+    await file.delete();
+    await file.add({
+      'kind': 'words',
+      'thread': row.id,
+      'words': wordsKept(words),
+    }, _now());
+    _words[row.id!] = words;
+  }
+
+  /// Reads the words each of [rows] started on (S409) from its file's
+  /// first line alone, its own as its id marks it: only one started from a
+  /// message can have them. A file that can't be read gives none, logged,
+  /// and the threads start all the same.
+  Future<void> _readWords(List<ChatThread> rows) async {
+    Future<void> readOf(ChatThread row) async {
+      try {
+        final first = await _fileOf(row).first();
+        if (first case {
+          'kind': 'words',
+          'thread': final int id,
+        } when id == row.id) {
+          if (wordsIn(first) case final words?) _words[row.id!] = words;
+        }
+      } on Exception catch (error) {
+        _log('could not read the words of thread ${row.id}: $error');
+      }
+    }
+
+    await Future.wait([
+      for (final row in rows)
+        if (row.fromItem != null) readOf(row),
+    ]);
   }
 
   /// Writes [span], new or changed, by its thread and where it starts.
@@ -1014,15 +1084,29 @@ final class ThreadService implements ThreadIndex {
 
   /// [row]'s agent's messages through `ruddr thread`, as its pages draw
   /// them: each its agent's words, marked with it, numbered from 1 in the
-  /// order they came.
+  /// order they came, after the words it started on (S409), which are no
+  /// message.
   Future<List<ChatItem>> _messagesOf(ChatThread row) async {
-    final entries = await _fileOf(row).read();
+    final messages = _messagesIn(await _fileOf(row).read());
     return [
-      for (final (index, entry) in entries.indexed)
-        if (entry case {'text': final String text, 'at': final String at})
-          _message(row, index + 1, text, DateTime.parse(at).toUtc()),
+      for (final (index, (:text, :at)) in messages.indexed)
+        _message(row, index + 1, text, at),
     ];
   }
+
+  /// The messages of [entries], a thread's file's: its agent's, each its
+  /// words and when it came.
+  static List<({String text, DateTime at})> _messagesIn(
+    List<Map<String, Object?>> entries,
+  ) => [
+    for (final entry in entries)
+      if (entry case {
+        'kind': 'message',
+        'text': final String text,
+        'at': final String at,
+      })
+        (text: text, at: DateTime.parse(at).toUtc()),
+  ];
 
   static ChatItem _message(
     ChatThread row,
@@ -1043,7 +1127,7 @@ final class ThreadService implements ThreadIndex {
   /// Adds [text] at [at] to [row]'s file, and tells its chat's live stream.
   Future<void> _addMessage(ChatThread row, String text, DateTime at) async {
     final file = _fileOf(row);
-    final number = (await file.read()).length + 1;
+    final number = _messagesIn(await file.read()).length + 1;
     await file.add({'kind': 'message', 'text': text}, at);
     if (!_chatLines.isClosed) {
       _chatLines.add((

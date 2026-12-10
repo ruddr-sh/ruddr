@@ -23,6 +23,32 @@ final class ThreadFile {
     },
   );
 
+  /// Its first entry, read alone, its other lines never parsed; null
+  /// before its first.
+  ///
+  /// Throws [FormatException] for a first line that isn't an entry.
+  Future<Map<String, Object?>?> first() =>
+      CallTiming.timed(CallPart.files, () async {
+        final file = File(path);
+        if (!await file.exists()) return null;
+        final lines = file
+            .openRead()
+            .transform(utf8.decoder)
+            .transform(const LineSplitter());
+        await for (final line in lines) {
+          if (line.trim().isEmpty) continue;
+          return jsonDecode(line) as Map<String, Object?>;
+        }
+        return null;
+      });
+
+  /// Deletes it with its entries; none is left to delete when it never
+  /// had one.
+  Future<void> delete() async {
+    final file = File(path);
+    if (await file.exists()) await file.delete();
+  }
+
   /// Adds [entry], its kind first and stamped [at] unless it carries a time
   /// of its own, the file written whole; returns it as written.
   Future<Map<String, Object?>> add(

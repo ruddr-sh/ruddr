@@ -183,10 +183,11 @@ class DecisionsEndpoint extends Endpoint {
   /// [version], the version you saw, or a capture's name). From a page's
   /// question's element, with that element: the one [path] finds on
   /// [pageVersion], the version of the page you saw, showing [element], at
-  /// the page's [address] with its state. An app built before S64 calls
-  /// without them. Your [text]'s [images] are kept with the decision's
-  /// chat's, as a message's are (S84); an app built before S84 calls
-  /// without them. Returns its entry. An agent's process is refused (§20,
+  /// the page's [address] with its state, and the [words] you selected in
+  /// it (S409), null for the whole element. An app built before S64 calls
+  /// without them, and one before S409 without [words]. Your [text]'s
+  /// [images] are kept with the decision's chat's, as a message's are
+  /// (S84); an app built before S84 calls without them. Returns its entry. An agent's process is refused (§20,
   /// Only the app speaks for you).
   Future<DecisionEntry> note(
     Session session,
@@ -199,6 +200,7 @@ class DecisionsEndpoint extends Endpoint {
     String? address,
     int? pageVersion,
     List<ChatImage>? images,
+    QuotedWords? words,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.decisions.note(
       decisionId,
@@ -209,6 +211,7 @@ class DecisionsEndpoint extends Endpoint {
       element: element,
       address: address,
       pageVersion: pageVersion,
+      words: words,
       images: images ?? const [],
     );
   });

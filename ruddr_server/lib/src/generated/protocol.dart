@@ -342,6 +342,7 @@ import 'terminals/chat_terminal.dart' as _ifonk1qt;
 import 'terminals/terminals_event.dart' as _i7usbpmn;
 import 'terminals/terminals_event_kind.dart' as _i1nm3kow;
 import 'threads/chat_thread.dart' as _i57mmuz2;
+import 'threads/quoted_words.dart' as _ioe601xb;
 import 'threads/thread_event.dart' as _ibld1vu0;
 import 'threads/thread_event_kind.dart' as _i5eujt25;
 import 'threads/thread_span.dart' as _iyrddyu2;
@@ -666,6 +667,7 @@ export 'terminals/chat_terminal.dart';
 export 'terminals/terminals_event.dart';
 export 'terminals/terminals_event_kind.dart';
 export 'threads/chat_thread.dart';
+export 'threads/quoted_words.dart';
 export 'threads/thread_event.dart';
 export 'threads/thread_event_kind.dart';
 export 'threads/thread_span.dart';
@@ -1004,6 +1006,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i7usbpmn.TerminalsEvent>,
           _is.getType<_i1nm3kow.TerminalsEventKind>,
           _is.getType<_i57mmuz2.ChatThread>,
+          _is.getType<_ioe601xb.QuotedWords>,
           _is.getType<_ibld1vu0.ThreadEvent>,
           _is.getType<_i5eujt25.ThreadEventKind>,
           _is.getType<_iyrddyu2.ThreadSpan>,
@@ -1328,6 +1331,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i7usbpmn.TerminalsEvent?>,
           _is.getType<_i1nm3kow.TerminalsEventKind?>,
           _is.getType<_i57mmuz2.ChatThread?>,
+          _is.getType<_ioe601xb.QuotedWords?>,
           _is.getType<_ibld1vu0.ThreadEvent?>,
           _is.getType<_i5eujt25.ThreadEventKind?>,
           _is.getType<_iyrddyu2.ThreadSpan?>,
@@ -1829,6 +1833,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'TerminalsEvent',
           'TerminalsEventKind',
           'ChatThread',
+          'QuotedWords',
           'ThreadEvent',
           'ThreadEventKind',
           'ThreadSpan',
@@ -7875,6 +7880,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i57mmuz2.ChatThread) {
       return _i57mmuz2.ChatThread.fromJson(data) as T;
     }
+    if (t == _ioe601xb.QuotedWords) {
+      return _ioe601xb.QuotedWords.fromJson(data) as T;
+    }
     if (t == _ibld1vu0.ThreadEvent) {
       return _ibld1vu0.ThreadEvent.fromJson(data) as T;
     }
@@ -8977,6 +8985,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i57mmuz2.ChatThread?>()) {
       return (data != null ? _i57mmuz2.ChatThread.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ioe601xb.QuotedWords?>()) {
+      return (data != null ? _ioe601xb.QuotedWords.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ibld1vu0.ThreadEvent?>()) {
       return (data != null ? _ibld1vu0.ThreadEvent.fromJson(data) : null) as T;
@@ -10572,6 +10583,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i7usbpmn.TerminalsEvent => 'TerminalsEvent',
       _i1nm3kow.TerminalsEventKind => 'TerminalsEventKind',
       _i57mmuz2.ChatThread => 'ChatThread',
+      _ioe601xb.QuotedWords => 'QuotedWords',
       _ibld1vu0.ThreadEvent => 'ThreadEvent',
       _i5eujt25.ThreadEventKind => 'ThreadEventKind',
       _iyrddyu2.ThreadSpan => 'ThreadSpan',
@@ -11198,6 +11210,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TerminalsEventKind';
       case _i57mmuz2.ChatThread():
         return 'ChatThread';
+      case _ioe601xb.QuotedWords():
+        return 'QuotedWords';
       case _ibld1vu0.ThreadEvent():
         return 'ThreadEvent';
       case _i5eujt25.ThreadEventKind():
@@ -12147,6 +12161,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatThread') {
       return deserialize<_i57mmuz2.ChatThread>(data['data']);
+    }
+    if (dataClassName == 'QuotedWords') {
+      return deserialize<_ioe601xb.QuotedWords>(data['data']);
     }
     if (dataClassName == 'ThreadEvent') {
       return deserialize<_ibld1vu0.ThreadEvent>(data['data']);

@@ -165,6 +165,8 @@ import 'package:ruddr_client/src/protocol/terminals/terminals_event.dart'
     as _ixcjudou;
 import 'package:ruddr_client/src/protocol/threads/chat_thread.dart'
     as _imjp6pcz;
+import 'package:ruddr_client/src/protocol/threads/quoted_words.dart'
+    as _ix4mayzx;
 import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
     as _ijywb9rf;
 import 'package:ruddr_client/src/protocol/transcripts/artifact_link.dart'
@@ -1619,10 +1621,11 @@ class EndpointDecisions extends _isc.EndpointRef {
   /// [version], the version you saw, or a capture's name). From a page's
   /// question's element, with that element: the one [path] finds on
   /// [pageVersion], the version of the page you saw, showing [element], at
-  /// the page's [address] with its state. An app built before S64 calls
-  /// without them. Your [text]'s [images] are kept with the decision's
-  /// chat's, as a message's are (S84); an app built before S84 calls
-  /// without them. Returns its entry. An agent's process is refused (§20,
+  /// the page's [address] with its state, and the [words] you selected in
+  /// it (S409), null for the whole element. An app built before S64 calls
+  /// without them, and one before S409 without [words]. Your [text]'s
+  /// [images] are kept with the decision's chat's, as a message's are
+  /// (S84); an app built before S84 calls without them. Returns its entry. An agent's process is refused (§20,
   /// Only the app speaks for you).
   _ida.Future<_ieyncbfw.DecisionEntry> note(
     int decisionId,
@@ -1634,6 +1637,7 @@ class EndpointDecisions extends _isc.EndpointRef {
     String? address,
     int? pageVersion,
     List<_invvmr0o.ChatImage>? images,
+    _ix4mayzx.QuotedWords? words,
   }) => caller.callServerEndpoint<_ieyncbfw.DecisionEntry>(
     'decisions',
     'note',
@@ -1647,6 +1651,7 @@ class EndpointDecisions extends _isc.EndpointRef {
       'address': address,
       'pageVersion': pageVersion,
       'images': images,
+      'words': words,
     },
   );
 
@@ -2682,8 +2687,10 @@ class EndpointPages extends _isc.EndpointRef {
   /// [images], kept with the page's chat's, as a message's are (S84); an
   /// app built before S84 calls without them. Its [chips], the skills and
   /// files you picked in [text], reach the page's agent in its own form
-  /// (S230). Returns its entry. An agent's process is refused (§20, Only
-  /// the app speaks for you).
+  /// (S230). On the [words] you selected in the element (S409; docs.md, A
+  /// note on words), its agent's line quotes them; null for the whole
+  /// element, as an app built before S409 calls. Returns its entry. An
+  /// agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
@@ -2693,6 +2700,7 @@ class EndpointPages extends _isc.EndpointRef {
     String text, {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
+    _ix4mayzx.QuotedWords? words,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'note',
@@ -2705,6 +2713,7 @@ class EndpointPages extends _isc.EndpointRef {
       'text': text,
       'images': images,
       'chips': chips,
+      'words': words,
     },
   );
 
@@ -4740,6 +4749,9 @@ class EndpointThreads extends _isc.EndpointRef {
   /// titled [topic], else by your first words. Returns the thread. An
   /// agent's process is refused (§20, Only the app speaks for you). Its
   /// [chips] reach the agent in its own form (S230), as a message's do.
+  /// On the [words] you selected in [fromItem] (S409; docs.md, A note on
+  /// words), the thread keeps them and its agent is told them; null for
+  /// the whole message, as an app built before S409 calls.
   _ida.Future<_imjp6pcz.ChatThread> start(
     int chatId,
     String text, {
@@ -4747,6 +4759,7 @@ class EndpointThreads extends _isc.EndpointRef {
     String? fromItem,
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
+    _ix4mayzx.QuotedWords? words,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'threads',
     'start',
@@ -4757,6 +4770,7 @@ class EndpointThreads extends _isc.EndpointRef {
       'fromItem': fromItem,
       'images': images,
       'chips': chips,
+      'words': words,
     },
   );
 

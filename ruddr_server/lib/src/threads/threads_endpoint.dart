@@ -28,6 +28,9 @@ class ThreadsEndpoint extends Endpoint {
   /// titled [topic], else by your first words. Returns the thread. An
   /// agent's process is refused (§20, Only the app speaks for you). Its
   /// [chips] reach the agent in its own form (S230), as a message's do.
+  /// On the [words] you selected in [fromItem] (S409; docs.md, A note on
+  /// words), the thread keeps them and its agent is told them; null for
+  /// the whole message, as an app built before S409 calls.
   Future<ChatThread> start(
     Session session,
     int chatId,
@@ -36,12 +39,14 @@ class ThreadsEndpoint extends Endpoint {
     String? fromItem,
     List<ChatImage>? images,
     List<MessageChip>? chips,
+    QuotedWords? words,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.begin(
       chatId,
       text,
       topic: topic,
       fromItem: fromItem,
+      words: words,
       images: images ?? const [],
       chips: chips ?? const [],
     );

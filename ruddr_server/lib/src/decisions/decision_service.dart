@@ -46,6 +46,7 @@ import 'owed_lines.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
 import '../transcripts/chat_work.dart';
+import '../threads/words_quoted.dart';
 import 'asked_questions.dart';
 import 'code_lines.dart';
 import 'decision_markdown.dart';
@@ -2215,7 +2216,8 @@ final class DecisionService {
   /// clicked, as a page's note does ([PageService.note]): the one [path]
   /// finds on [pageVersion], the version of its topic's page you saw,
   /// showing [element], at the page's [address] with its state, null for
-  /// none. A note with no [path] has none.
+  /// none, and the [words] you selected in it (S409; docs.md, A note on
+  /// words), null for the whole element. A note with no [path] has none.
   ///
   /// Its [images] are kept with the decision's chat's (S84), as a
   /// message's are: [text] holds `[image 1]` where each stood, and its
@@ -2235,10 +2237,11 @@ final class DecisionService {
     String? element,
     String? address,
     int? pageVersion,
+    QuotedWords? words,
     List<ChatImage> images = const [],
   }) async {
-    final words = text.trim();
-    if (words.isEmpty && images.isEmpty) {
+    final said = text.trim();
+    if (said.isEmpty && images.isEmpty) {
       throw _invalid('a note needs its text');
     }
     _checkImages(images);
@@ -2279,8 +2282,9 @@ final class DecisionService {
           'element': element ?? '',
           if (address != null && address.isNotEmpty) 'address': address,
           'pageVersion': pageVersion,
+          'words': ?wordsKept(words),
         },
-        'text': words,
+        'text': said,
       });
       await _toldAfter(row.id!, ifMoved: true);
       return added;
@@ -2875,7 +2879,8 @@ final class DecisionService {
   /// [entry], a note or an answer on [row], as a watch prints it. A note
   /// from a page's question's element (S64) names it as a page's note
   /// does: `state/p4 note n1 on the question, at #flags > div “Flags 2” in
-  /// #d-anew · “…”`.
+  /// #d-anew · “…”`, and on words in it (S409), `…, at the words “Flags”
+  /// in #flags > div “Flags 2” in #d-anew · “…”`.
   static String _watchedLineOf(Decision row, Map<String, Object?> entry) {
     final version = entry['version'] as int;
     final seen = version < row.latestVersion ? ' at v$version' : '';
@@ -3402,6 +3407,7 @@ final class DecisionService {
     element: line['element'] as String?,
     address: line['address'] as String?,
     pageVersion: line['pageVersion'] as int?,
+    words: wordsIn(line),
     version: line['version'] as int?,
     text: line['text'] as String?,
     images: (line['images'] as List?)?.cast<String>(),

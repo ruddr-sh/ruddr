@@ -4,8 +4,9 @@
 ### (`[thread t4 · <topic>]` before your words), the turns they start, and
 ### its agent's replies through `ruddr thread`. This row points at them and
 ### never holds their words (SPEC §6): its lines are its spans in the chat's
-### transcripts ([ThreadSpan]), its agent's replies its file in the server's
-### data directory, `threads/<chat>/t<number>.jsonl`.
+### transcripts ([ThreadSpan]), its agent's replies, and the words of its
+### message it started on ([words]), its file in the server's data
+### directory, `threads/<chat>/t<number>.jsonl`.
 class: ChatThread
 table: chat_thread
 fields:
@@ -23,6 +24,14 @@ fields:
   ### When that item came: its line in the chat stands under it there.
   ### Null for one started from nothing, whose line stands at [openedAt].
   fromAt: DateTime?
+  ### The words you selected in that item that it started on (S409;
+  ### docs.md, A note on words): its card's head quotes them, and its
+  ### first message to its agent did. Null for one started from a whole
+  ### message or from nothing, and for one started before S409. They are
+  ### the message's words, which the database never holds (SPEC §6): they
+  ### are kept in its file, `threads/<chat>/t<number>.jsonl`, and read
+  ### from there into the row each time it is sent.
+  words: QuotedWords?, !persist
   ### Whether its agent started it (`ruddr thread open`), else you did.
   byAgent: bool
   ### When it was started, in UTC.

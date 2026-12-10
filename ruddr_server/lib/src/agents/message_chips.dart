@@ -87,16 +87,6 @@ abstract final class MessageChips {
     );
   }
 
-  /// [chips] as they fall in a message whose text has [before] put ahead of
-  /// it, as a thread's tag.
-  static List<MessageChip> after(String before, List<MessageChip> chips) => [
-    for (final chip in chips)
-      chip.copyWith(
-        start: chip.start + before.length,
-        end: chip.end + before.length,
-      ),
-  ];
-
   /// The command [text] starts with, typed whole, by its name, as
   /// [program] takes one at a message's start: `/config` and
   /// `/model opus`' `config` and `model`; null for a message that starts

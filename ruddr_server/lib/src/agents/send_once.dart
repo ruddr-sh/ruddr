@@ -545,20 +545,34 @@ final class SendOnce {
 
 /// What a message of yours gives its agent, as the server saved it once
 /// it took it (S307; [SentMessage.given]): your words as you wrote them,
-/// its [chips], and the paths of its [images] saved in the chat's folder.
+/// what the server put ahead of them and after them ([before], [after];
+/// S409), its [chips], in your words, and the paths of its [images] saved
+/// in the chat's folder.
 final class SendGiven {
   const SendGiven({
     required this.text,
+    this.before = '',
+    this.after = '',
     this.chips = const [],
     this.images = const [],
   });
 
   final String text;
+
+  /// What the server put ahead of [text], never your words, as a thread's
+  /// tag: none for one saved before S409, whose [text] held it.
+  final String before;
+
+  /// What the server added after [text], never your words, as a
+  /// thread's sends add the words it's on: none for one saved before S409.
+  final String after;
   final List<MessageChip> chips;
   final List<String> images;
 
   Map<String, Object?> toJson() => {
     'text': text,
+    if (before.isNotEmpty) 'before': before,
+    if (after.isNotEmpty) 'after': after,
     if (chips.isNotEmpty) 'chips': [for (final chip in chips) chip.toJson()],
     if (images.isNotEmpty) 'images': images,
   };
@@ -571,6 +585,8 @@ final class SendGiven {
       final json = (jsonDecode(given) as Map).cast<String, Object?>();
       return SendGiven(
         text: json['text']! as String,
+        before: json['before'] as String? ?? '',
+        after: json['after'] as String? ?? '',
         chips: [
           for (final chip in (json['chips'] as List?) ?? const <Object?>[])
             MessageChip.fromJson((chip! as Map).cast()),

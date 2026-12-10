@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -16,11 +17,12 @@ const tryIt =
 /// inside the question's element on its page notes on the question, with
 /// the element clicked, as a page's note keeps it, and the watch prints it
 /// as a page's note's line does. A note from the Decisions view, with no
-/// element, prints as before.
+/// element, prints as before. One on words you selected in that element
+/// keeps them, and its line quotes them (S409).
 void main() {
   withServerpod(
     'A note on a page\'s question keeps the element you clicked',
-    (sessionBuilder, _) {
+    (sessionBuilder, endpoints) {
       group(
         'Given design/p1 "Where does Try it open?", a question on the page on "design" at "#d-anew" on "#flags", waited for, its page taking your notes at once,',
         () {
@@ -150,6 +152,58 @@ void main() {
                     'design/p1 note n1 on the question, '
                     'at #flags > div:nth-of-type(2) “Flags 2” in #d-anew · '
                     '“What opens when clicking here?”',
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'when you note "What opens when clicking here?" on the question at v1 on the words "2", at 6 of "Flags 2", clicked on "#flags > div:nth-of-type(2)" at "#d-anew" on the page\'s v1,',
+            () {
+              late String watched;
+              late DecisionViewEvent after;
+
+              setUp(() async {
+                RuddrServices.decisions = world.decisions;
+                addTearDown(() => RuddrServices.decisions = null);
+                await endpoints.decisions.note(
+                  sessionBuilder,
+                  decisionId,
+                  1,
+                  'q',
+                  'What opens when clicking here?',
+                  path: '#flags > div:nth-of-type(2)',
+                  element: 'Flags 2',
+                  address: '#d-anew',
+                  pageVersion: 1,
+                  words: QuotedWords(text: '2', start: 6),
+                );
+                watched = await world.nextWatch(coordinator);
+                after = (await world.viewing(decisionId)).first;
+              });
+
+              test(
+                'then its agent is given "design/p1 note n1 on the question, at the words “2” in #flags > div:nth-of-type(2) “Flags 2” in #d-anew · “What opens when clicking here?”".',
+                () {
+                  expect(
+                    watched,
+                    'design/p1 note n1 on the question, '
+                    'at the words “2” in #flags > div:nth-of-type(2) “Flags 2” '
+                    'in #d-anew · “What opens when clicking here?”',
+                  );
+                },
+              );
+
+              test(
+                'then the decision\'s snapshot keeps those words on n1, at 6.',
+                () {
+                  expect(
+                    [
+                      for (final entry in after.thread!)
+                        (entry.id, entry.words?.text, entry.words?.start),
+                    ],
+                    [('n1', '2', 6)],
                   );
                 },
               );

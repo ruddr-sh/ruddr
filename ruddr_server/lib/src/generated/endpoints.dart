@@ -44,6 +44,8 @@ import 'package:ruddr_server/src/generated/roles/template_place.dart'
     as _ivikbtwv;
 import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
     as _imc3iblo;
+import 'package:ruddr_server/src/generated/threads/quoted_words.dart'
+    as _i4vdkbz7;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
 import '../agents/hooks_endpoint.dart' as _iz35j3qa;
@@ -2328,6 +2330,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<_i4vdkbz7.QuotedWords?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2345,6 +2352,7 @@ class Endpoints extends _is.EndpointDispatch {
                     address: params['address'],
                     pageVersion: params['pageVersion'],
                     images: params['images'],
+                    words: params['words'],
                   ),
         ),
         'answer': _is.MethodConnector(
@@ -4005,6 +4013,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
               nullable: true,
             ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<_i4vdkbz7.QuotedWords?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4020,6 +4033,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['text'],
                 images: params['images'],
                 chips: params['chips'],
+                words: params['words'],
               ),
         ),
         'write': _is.MethodConnector(
@@ -7395,6 +7409,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
               nullable: true,
             ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<_i4vdkbz7.QuotedWords?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7409,6 +7428,7 @@ class Endpoints extends _is.EndpointDispatch {
                     fromItem: params['fromItem'],
                     images: params['images'],
                     chips: params['chips'],
+                    words: params['words'],
                   ),
         ),
         'write': _is.MethodConnector(

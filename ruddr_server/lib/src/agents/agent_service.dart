@@ -842,7 +842,9 @@ final class AgentService {
             form: _sentForm(
               chatId,
               ChatImages.messageWith(
-                withChips(chatId, given.text, given.chips),
+                given.before +
+                    withChips(chatId, given.text, given.chips) +
+                    given.after,
                 given.images,
               ),
             ),
@@ -926,6 +928,8 @@ final class AgentService {
           return _give(
             chatId,
             given.text,
+            before: given.before,
+            after: given.after,
             chips: given.chips,
             saved: given.images,
             keepsDraft: true,
@@ -2988,7 +2992,9 @@ final class AgentService {
       final String message;
       try {
         message = ChatImages.messageWith(
-          withChips(row.chatId, given.text, given.chips),
+          given.before +
+              withChips(row.chatId, given.text, given.chips) +
+              given.after,
           given.images,
         );
       } on Object {
@@ -6326,10 +6332,14 @@ final class AgentService {
   /// the agent's own form first ([withChips]); and yours that starts with a
   /// command its agent's terminal keeps is refused, `invalid`, and never
   /// reaches it (shortcuts/p2 A). An @ is a member's name only in your
-  /// words: a chip names none, as Claude's `@` before a file.
+  /// words: a chip names none, as Claude's `@` before a file, and neither
+  /// do [before] and [after], what the server puts around them
+  /// ([sendToChat]).
   Future<bool> _give(
     int chatId,
     String given, {
+    String before = '',
+    String after = '',
     String? caller,
     List<ChatImage> images = const [],
     List<String>? saved,
@@ -6342,7 +6352,7 @@ final class AgentService {
     final yours = caller == null;
     // When the server took it, whatever hc's answer waits for (S292).
     final took = _now();
-    final text = withChips(chatId, given, chips);
+    final text = before + withChips(chatId, given, chips) + after;
     if (yours) {
       if (_programOf(chatId) case final program?) {
         MessageChips.refuseKept(
@@ -6403,7 +6413,13 @@ final class AgentService {
     try {
       // Taken: kept before it goes, to go again after a restart (S307).
       await tried.save(
-        SendGiven(text: given, chips: chips, images: paths),
+        SendGiven(
+          text: given,
+          before: before,
+          after: after,
+          chips: chips,
+          images: paths,
+        ),
       );
       final bool waits;
       if (named.isNotEmpty) {
@@ -10178,9 +10194,18 @@ final class AgentService {
   /// [SendOnce]): a send of an id sent before types nothing, and answers
   /// whether the first waits. A send of another's, as a thread's write,
   /// tells its [attempt] whether the message may have been typed.
+  ///
+  /// [before] goes to the agent right ahead of [text], and [after] right
+  /// after it, before its images' paths: what the server puts around your
+  /// words, as a thread's tag ahead of them, and the lines a note on a
+  /// file is on or the words a thread is on after them (S409). Neither is
+  /// your words: an @ in them names no member, and wakes none. Your
+  /// [chips] fall in [text] alone.
   Future<bool> sendToChat(
     int chatId,
     String text, {
+    String before = '',
+    String after = '',
     String? caller,
     List<ChatImage> images = const [],
     bool keepsDraft = false,
@@ -10203,6 +10228,8 @@ final class AgentService {
       return _give(
         chatId,
         text,
+        before: before,
+        after: after,
         caller: caller,
         images: images,
         keepsDraft: keepsDraft,

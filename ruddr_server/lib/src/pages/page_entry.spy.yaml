@@ -30,6 +30,10 @@ fields:
   ### A review's note's commit, the one it was written on, and a commit's
   ### (S115).
   address: String?
+  ### A note's words you selected in its element (S409; docs.md, A note on
+  ### words), its line to its agent quoting them; null for a note on the
+  ### whole element, and for one written before S409.
+  words: QuotedWords?
   ### Your words in a note or a write, as you wrote them, or a reply's
   ### Markdown. A close's (S291): how its review closed, `merged` or
   ### `closed` (ReviewClose).

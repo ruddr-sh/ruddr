@@ -11,7 +11,9 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../threads/quoted_words.dart' as _ie4r0r7s;
 
 /// A thread of a chat's (S94; docs/features/threads.md): a topic, started
 /// from one of its messages or from nothing, by you or its agent. Its
@@ -19,8 +21,9 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// (`[thread t4 · <topic>]` before your words), the turns they start, and
 /// its agent's replies through `ruddr thread`. This row points at them and
 /// never holds their words (SPEC §6): its lines are its spans in the chat's
-/// transcripts ([ThreadSpan]), its agent's replies its file in the server's
-/// data directory, `threads/<chat>/t<number>.jsonl`.
+/// transcripts ([ThreadSpan]), its agent's replies, and the words of its
+/// message it started on ([words]), its file in the server's data
+/// directory, `threads/<chat>/t<number>.jsonl`.
 abstract class ChatThread
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   ChatThread._({
@@ -30,6 +33,7 @@ abstract class ChatThread
     required this.topic,
     this.fromItem,
     this.fromAt,
+    this.words,
     required this.byAgent,
     required this.openedAt,
     int? replies,
@@ -57,6 +61,7 @@ abstract class ChatThread
     required String topic,
     String? fromItem,
     DateTime? fromAt,
+    _ie4r0r7s.QuotedWords? words,
     required bool byAgent,
     required DateTime openedAt,
     int? replies,
@@ -85,6 +90,11 @@ abstract class ChatThread
       fromAt: jsonSerialization['fromAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['fromAt']),
+      words: jsonSerialization['words'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ie4r0r7s.QuotedWords>(
+              jsonSerialization['words'],
+            ),
       byAgent: _is.BoolJsonExtension.fromJson(jsonSerialization['byAgent']),
       openedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['openedAt'],
@@ -151,6 +161,15 @@ abstract class ChatThread
   /// When that item came: its line in the chat stands under it there.
   /// Null for one started from nothing, whose line stands at [openedAt].
   DateTime? fromAt;
+
+  /// The words you selected in that item that it started on (S409;
+  /// docs.md, A note on words): its card's head quotes them, and its
+  /// first message to its agent did. Null for one started from a whole
+  /// message or from nothing, and for one started before S409. They are
+  /// the message's words, which the database never holds (SPEC §6): they
+  /// are kept in its file, `threads/<chat>/t<number>.jsonl`, and read
+  /// from there into the row each time it is sent.
+  _ie4r0r7s.QuotedWords? words;
 
   /// Whether its agent started it (`ruddr thread open`), else you did.
   bool byAgent;
@@ -220,6 +239,7 @@ abstract class ChatThread
     String? topic,
     String? fromItem,
     DateTime? fromAt = const _is.$UndefinedDateTime(),
+    _ie4r0r7s.QuotedWords? words = const _UndefinedChatThread$words(),
     bool? byAgent,
     DateTime? openedAt,
     int? replies,
@@ -247,6 +267,7 @@ abstract class ChatThread
       'topic': topic,
       if (fromItem != null) 'fromItem': fromItem,
       if (fromAt != null) 'fromAt': fromAt?.toJson(),
+      if (words != null) 'words': words?.toJson(),
       'byAgent': byAgent,
       'openedAt': openedAt.toJson(),
       'replies': replies,
@@ -276,6 +297,7 @@ abstract class ChatThread
       'topic': topic,
       if (fromItem != null) 'fromItem': fromItem,
       if (fromAt != null) 'fromAt': fromAt?.toJson(),
+      if (words != null) 'words': words?.toJsonForProtocol(),
       'byAgent': byAgent,
       'openedAt': openedAt.toJson(),
       'replies': replies,
@@ -325,6 +347,11 @@ abstract class ChatThread
 
 class _Undefined {}
 
+class _UndefinedChatThread$words extends _is.UndefinedSentinel
+    implements _ie4r0r7s.QuotedWords {
+  const _UndefinedChatThread$words();
+}
+
 class _ChatThreadImpl extends ChatThread {
   _ChatThreadImpl({
     int? id,
@@ -333,6 +360,7 @@ class _ChatThreadImpl extends ChatThread {
     required String topic,
     String? fromItem,
     DateTime? fromAt,
+    _ie4r0r7s.QuotedWords? words,
     required bool byAgent,
     required DateTime openedAt,
     int? replies,
@@ -356,6 +384,7 @@ class _ChatThreadImpl extends ChatThread {
          topic: topic,
          fromItem: fromItem,
          fromAt: fromAt,
+         words: words,
          byAgent: byAgent,
          openedAt: openedAt,
          replies: replies,
@@ -385,6 +414,7 @@ class _ChatThreadImpl extends ChatThread {
     String? topic,
     Object? fromItem = _Undefined,
     DateTime? fromAt = const _is.$UndefinedDateTime(),
+    _ie4r0r7s.QuotedWords? words = const _UndefinedChatThread$words(),
     bool? byAgent,
     DateTime? openedAt,
     int? replies,
@@ -409,6 +439,7 @@ class _ChatThreadImpl extends ChatThread {
       topic: topic ?? this.topic,
       fromItem: fromItem is String? ? fromItem : this.fromItem,
       fromAt: fromAt is _is.UndefinedSentinel ? this.fromAt : fromAt,
+      words: words is _is.UndefinedSentinel ? this.words?.copyWith() : words,
       byAgent: byAgent ?? this.byAgent,
       openedAt: openedAt ?? this.openedAt,
       replies: replies ?? this.replies,

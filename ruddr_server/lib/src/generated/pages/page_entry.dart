@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../pages/page_entry_kind.dart' as _isn2ijo8;
+import '../threads/quoted_words.dart' as _ie4r0r7s;
 
 /// One entry of a page's thread, `thread.jsonl` in its folder, in the
 /// order the server took them (decisions.md, A page in the app).
@@ -30,6 +31,7 @@ abstract class PageEntry
     this.path,
     this.element,
     this.address,
+    this.words,
     this.text,
     this.chips,
     this.images,
@@ -60,6 +62,7 @@ abstract class PageEntry
     String? path,
     String? element,
     String? address,
+    _ie4r0r7s.QuotedWords? words,
     String? text,
     List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
@@ -93,6 +96,11 @@ abstract class PageEntry
       path: jsonSerialization['path'] as String?,
       element: jsonSerialization['element'] as String?,
       address: jsonSerialization['address'] as String?,
+      words: jsonSerialization['words'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ie4r0r7s.QuotedWords>(
+              jsonSerialization['words'],
+            ),
       text: jsonSerialization['text'] as String?,
       chips: jsonSerialization['chips'] == null
           ? null
@@ -174,6 +182,11 @@ abstract class PageEntry
   /// A review's note's commit, the one it was written on, and a commit's
   /// (S115).
   String? address;
+
+  /// A note's words you selected in its element (S409; docs.md, A note on
+  /// words), its line to its agent quoting them; null for a note on the
+  /// whole element, and for one written before S409.
+  _ie4r0r7s.QuotedWords? words;
 
   /// Your words in a note or a write, as you wrote them, or a reply's
   /// Markdown. A close's (S291): how its review closed, `merged` or
@@ -267,6 +280,7 @@ abstract class PageEntry
     String? path,
     String? element,
     String? address,
+    _ie4r0r7s.QuotedWords? words = const _UndefinedPageEntry$words(),
     String? text,
     List<_ilm8ku4h.MessageChip>? chips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
@@ -300,6 +314,7 @@ abstract class PageEntry
       if (path != null) 'path': path,
       if (element != null) 'element': element,
       if (address != null) 'address': address,
+      if (words != null) 'words': words?.toJson(),
       if (text != null) 'text': text,
       if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (images != null) 'images': images?.toJson(),
@@ -334,6 +349,7 @@ abstract class PageEntry
       if (path != null) 'path': path,
       if (element != null) 'element': element,
       if (address != null) 'address': address,
+      if (words != null) 'words': words?.toJsonForProtocol(),
       if (text != null) 'text': text,
       if (chips != null)
         'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -363,6 +379,11 @@ abstract class PageEntry
 
 class _Undefined {}
 
+class _UndefinedPageEntry$words extends _is.UndefinedSentinel
+    implements _ie4r0r7s.QuotedWords {
+  const _UndefinedPageEntry$words();
+}
+
 class _PageEntryImpl extends PageEntry {
   _PageEntryImpl({
     String? id,
@@ -375,6 +396,7 @@ class _PageEntryImpl extends PageEntry {
     String? path,
     String? element,
     String? address,
+    _ie4r0r7s.QuotedWords? words,
     String? text,
     List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
@@ -403,6 +425,7 @@ class _PageEntryImpl extends PageEntry {
          path: path,
          element: element,
          address: address,
+         words: words,
          text: text,
          chips: chips,
          images: images,
@@ -437,6 +460,7 @@ class _PageEntryImpl extends PageEntry {
     Object? path = _Undefined,
     Object? element = _Undefined,
     Object? address = _Undefined,
+    _ie4r0r7s.QuotedWords? words = const _UndefinedPageEntry$words(),
     Object? text = _Undefined,
     List<_ilm8ku4h.MessageChip>? chips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
@@ -467,6 +491,7 @@ class _PageEntryImpl extends PageEntry {
       path: path is String? ? path : this.path,
       element: element is String? ? element : this.element,
       address: address is String? ? address : this.address,
+      words: words is _is.UndefinedSentinel ? this.words?.copyWith() : words,
       text: text is String? ? text : this.text,
       chips: chips is _is.UndefinedSentinel
           ? this.chips?.map((e0) => e0.copyWith()).toList()

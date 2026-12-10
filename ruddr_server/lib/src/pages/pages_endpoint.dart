@@ -208,8 +208,10 @@ class PagesEndpoint extends Endpoint {
   /// [images], kept with the page's chat's, as a message's are (S84); an
   /// app built before S84 calls without them. Its [chips], the skills and
   /// files you picked in [text], reach the page's agent in its own form
-  /// (S230). Returns its entry. An agent's process is refused (§20, Only
-  /// the app speaks for you).
+  /// (S230). On the [words] you selected in the element (S409; docs.md, A
+  /// note on words), its agent's line quotes them; null for the whole
+  /// element, as an app built before S409 calls. Returns its entry. An
+  /// agent's process is refused (§20, Only the app speaks for you).
   Future<PageEntry> note(
     Session session,
     int pageId,
@@ -220,6 +222,7 @@ class PagesEndpoint extends Endpoint {
     String text, {
     List<ChatImage>? images,
     List<MessageChip>? chips,
+    QuotedWords? words,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.note(
       pageId,
@@ -227,6 +230,7 @@ class PagesEndpoint extends Endpoint {
       path: path,
       element: element,
       address: address,
+      words: words,
       text: text,
       images: images ?? const [],
       chips: chips ?? const [],

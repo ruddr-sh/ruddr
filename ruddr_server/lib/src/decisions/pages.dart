@@ -1591,7 +1591,9 @@ final class PageService {
 
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's
-  /// [address] with its state, null for none; your [text], with its
+  /// [address] with its state, null for none, on the [words] you selected
+  /// in it (S409; docs.md, A note on words), null for the whole element;
+  /// your [text], with its
   /// [images], kept with the page's chat's as a message's are (S84): [text]
   /// holds `[image 1]` where each stood, and its agent gets each one's
   /// path after the words. It takes the page's next id, as `n3`, starts
@@ -1620,6 +1622,7 @@ final class PageService {
     required String path,
     required String element,
     String? address,
+    QuotedWords? words,
     required String text,
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
@@ -1661,6 +1664,7 @@ final class PageService {
         'path': path,
         'element': element,
         if (address != null && address.isNotEmpty) 'address': address,
+        'words': ?wordsKept(words),
         ...yours,
       });
     });
@@ -2594,7 +2598,9 @@ final class PageService {
   /// `decisions page note n3 on #rules > li:nth-of-type(7) “Try it opens…”
   /// in #d-card · “…”`, its element's path, then its text, at most 60
   /// characters, with `at v1` when you saw an older version than the
-  /// latest; or `decisions page note n5 in n3 · “…”`. One of images alone
+  /// latest, the words you selected in it first (S409), `decisions page
+  /// note n3 on the words “opens” in #rules > li:nth-of-type(7) “Try it
+  /// opens…” in #d-card · “…”`; or `decisions page note n5 in n3 · “…”`. One of images alone
   /// has no words (S84). A review's note (S115) names its file and lines
   /// and its commit, `review-picker page note n3 on lib/picker.dart:58-60
   /// at 74271bd · “…”`, then those lines' text there, a line each; one on
@@ -2648,7 +2654,10 @@ final class PageService {
   /// The element a note in [entry] was clicked on, as a watch prints it:
   /// its path, its text, at most 60 characters, and its page's address, as
   /// `#rules > li:nth-of-type(7) “Try it opens…” in #d-card`. A page's
-  /// question's note from its page has it too (S64).
+  /// question's note from its page has it too (S64). One on words you
+  /// selected in it (S409; docs.md, A note on words) quotes them first,
+  /// whole: `the words “opens” in #rules > li:nth-of-type(7) “Try it
+  /// opens…” in #d-card`.
   static String _clickedOf(Map<String, Object?> entry) {
     final element = _oneLine('${entry['element'] ?? ''}');
     final quoted = element.isEmpty
@@ -2658,7 +2667,11 @@ final class PageService {
       final String address when address.isNotEmpty => ' in $address',
       _ => '',
     };
-    return '${entry['path']}$quoted$address';
+    final words = switch (wordsIn(entry)) {
+      final words? => '${wordsQuoted(words)} in ',
+      null => '',
+    };
+    return '$words${entry['path']}$quoted$address';
   }
 
   static String _oneLine(String text) =>
@@ -2908,6 +2921,7 @@ final class PageService {
     path: line['path'] as String?,
     element: line['element'] as String?,
     address: line['address'] as String?,
+    words: wordsIn(line),
     text: line['text'] as String?,
     chips: _chipsIn(line),
     images: (line['images'] as List?)?.cast<String>(),

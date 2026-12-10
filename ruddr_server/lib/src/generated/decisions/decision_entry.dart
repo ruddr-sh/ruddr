@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../decisions/check_answer.dart' as _i0ul7enu;
 import '../decisions/decision_entry_kind.dart' as _ifkv3swy;
+import '../threads/quoted_words.dart' as _ie4r0r7s;
 
 /// One entry of a decision's thread, `thread.jsonl` in its folder
 /// (decisions.md, One thread, each note pinned), in the order the server
@@ -29,6 +30,7 @@ abstract class DecisionEntry
     this.element,
     this.address,
     this.pageVersion,
+    this.words,
     this.version,
     this.text,
     this.images,
@@ -51,6 +53,7 @@ abstract class DecisionEntry
     String? element,
     String? address,
     int? pageVersion,
+    _ie4r0r7s.QuotedWords? words,
     int? version,
     String? text,
     List<String>? images,
@@ -76,6 +79,11 @@ abstract class DecisionEntry
       element: jsonSerialization['element'] as String?,
       address: jsonSerialization['address'] as String?,
       pageVersion: jsonSerialization['pageVersion'] as int?,
+      words: jsonSerialization['words'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ie4r0r7s.QuotedWords>(
+              jsonSerialization['words'],
+            ),
       version: jsonSerialization['version'] as int?,
       text: jsonSerialization['text'] as String?,
       images: jsonSerialization['images'] == null
@@ -135,6 +143,12 @@ abstract class DecisionEntry
   /// That page's version you saw when you clicked it.
   int? pageVersion;
 
+  /// The words you selected in that element (S409; docs.md, A note on
+  /// words), its line to its agent quoting them, as a page's note's does;
+  /// null for a note on the whole element, and for one written before
+  /// S409.
+  _ie4r0r7s.QuotedWords? words;
+
   /// A note's or an answer's version: the one you saw when you wrote it,
   /// so a patch that lands first never changes what it meant. A patch's:
   /// the version it made.
@@ -193,6 +207,7 @@ abstract class DecisionEntry
     String? element,
     String? address,
     int? pageVersion,
+    _ie4r0r7s.QuotedWords? words = const _UndefinedDecisionEntry$words(),
     int? version,
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
@@ -217,6 +232,7 @@ abstract class DecisionEntry
       if (element != null) 'element': element,
       if (address != null) 'address': address,
       if (pageVersion != null) 'pageVersion': pageVersion,
+      if (words != null) 'words': words?.toJson(),
       if (version != null) 'version': version,
       if (text != null) 'text': text,
       if (images != null) 'images': images?.toJson(),
@@ -243,6 +259,7 @@ abstract class DecisionEntry
       if (element != null) 'element': element,
       if (address != null) 'address': address,
       if (pageVersion != null) 'pageVersion': pageVersion,
+      if (words != null) 'words': words?.toJsonForProtocol(),
       if (version != null) 'version': version,
       if (text != null) 'text': text,
       if (images != null) 'images': images?.toJson(),
@@ -265,6 +282,11 @@ abstract class DecisionEntry
 
 class _Undefined {}
 
+class _UndefinedDecisionEntry$words extends _is.UndefinedSentinel
+    implements _ie4r0r7s.QuotedWords {
+  const _UndefinedDecisionEntry$words();
+}
+
 class _DecisionEntryImpl extends DecisionEntry {
   _DecisionEntryImpl({
     String? id,
@@ -275,6 +297,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     String? element,
     String? address,
     int? pageVersion,
+    _ie4r0r7s.QuotedWords? words,
     int? version,
     String? text,
     List<String>? images,
@@ -295,6 +318,7 @@ class _DecisionEntryImpl extends DecisionEntry {
          element: element,
          address: address,
          pageVersion: pageVersion,
+         words: words,
          version: version,
          text: text,
          images: images,
@@ -321,6 +345,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     Object? element = _Undefined,
     Object? address = _Undefined,
     Object? pageVersion = _Undefined,
+    _ie4r0r7s.QuotedWords? words = const _UndefinedDecisionEntry$words(),
     Object? version = _Undefined,
     Object? text = _Undefined,
     List<String>? images = const _is.$UndefinedList<String>(),
@@ -342,6 +367,7 @@ class _DecisionEntryImpl extends DecisionEntry {
       element: element is String? ? element : this.element,
       address: address is String? ? address : this.address,
       pageVersion: pageVersion is int? ? pageVersion : this.pageVersion,
+      words: words is _is.UndefinedSentinel ? this.words?.copyWith() : words,
       version: version is int? ? version : this.version,
       text: text is String? ? text : this.text,
       images: images is _is.UndefinedSentinel
