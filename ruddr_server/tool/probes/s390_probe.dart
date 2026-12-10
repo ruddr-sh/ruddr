@@ -30,7 +30,11 @@
 //    "extra"?: […]}                        a chat's launch; its terminal
 //   {"op": "settle", "t": …}               until it rests at its start
 //   {"op": "send", "t": …, "text": …, "force"?: true}
-//   {"op": "keys", "t": …, "keys": […]}
+//   {"op": "keys", "t": …, "keys": […], "picks"?: …}
+//                                          with "picks", keys that pick in
+//                                          a `/model` or `/effort` menu: the
+//                                          value they pick, as Claude writes
+//                                          it, null for the menu's default
 //   {"op": "screen", "t": …, "save"?: …}   its screen, kept as screen-<save>.txt
 //   {"op": "get", "t": …}                  hc's terminal.get
 //   {"op": "rest", "t": …, "since"?: …, "within"?: <s>, "allow"?: true}
@@ -200,11 +204,6 @@ final class Probe {
   /// (OwnerSettings); null for any other run.
   final OwnerSettings? _settings;
 
-  /// Once its agent rested, a pick typed without its choice
-  /// ([OwnerSettings.typing]), answered by `keys` in its menu, picked what
-  /// its key holds ([OwnerSettings.picked]).
-  void _picked() => _settings?.picked();
-
   /// Puts back what the probe's picks wrote, as its session ends.
   void _restore() {
     for (final line in _settings?.restore() ?? const <String>[]) {
@@ -316,10 +315,15 @@ final class Probe {
         return core.get(t);
       case 'send':
         final text = op['text']! as String;
-        _settings?.typing(text);
+        _settings?.typing(text, at: t!);
         await core.send(t!, text, force: op['force'] == true);
         return null;
       case 'keys':
+        // Keys that pick in a pick's menu claim the value the op names
+        // they pick, in the menu of their terminal (S402).
+        if (op.containsKey('picks')) {
+          _settings?.choosing(op['picks'] as String?, at: t!);
+        }
         await core.keys(t!, (op['keys']! as List).cast<String>());
         return null;
       case 'screen':
@@ -342,7 +346,6 @@ final class Probe {
               : null,
           within: Duration(seconds: op['within'] as int? ?? 180),
         );
-        _picked();
         return core.get(t);
       case 'kill':
         await core.kill(t!);
