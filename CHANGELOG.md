@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.9
+<!-- at e7e589b3 -->
+
+- fix: Sets the email field and Send me a code of ruddr.sh's sign-in page in one row again on a computer, as they stood before the landing's field widened. <!-- 20261210033734-C25.md -->
+
 ## 0.243.8
 <!-- at 2a419896 -->
 
