@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.252.0
+<!-- at b5fc3592 -->
+
+- fix: Effort's first and last words stand whole at the slider's ends on an agent's card, xhigh and max no longer cut at its edge <!-- 20261209184200-L380.md -->
+- feat: Opens Apple Pay in ruddr.sh's checkout itself, in Safari, once Paddle has verified the site, in place of Paddle's popup. <!-- 20261210205512-C27.md -->
+
 ## 0.251.0
 <!-- at 9fea659e -->
 
