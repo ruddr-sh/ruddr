@@ -948,10 +948,11 @@ void main() {
 
       group(
         'Given the probe\'s rollout to `sleep 15; echo probe-done`\'s output (lines 1 to 20), its command left running, read by its reader, '
-        'and a live tail on that reader,',
+        'and a live tail on that reader, whose reads can be held,',
         () {
           late String path;
           late CodexCommands reader;
+          late HeldReads tailReads;
           late List<TailEvent> events;
 
           setUpAll(() async {
@@ -959,34 +960,46 @@ void main() {
             path = '${(await scratchFolder()).path}/rollout.jsonl';
             await writeLines(path, probeLines(1, 20));
             reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
-            final tail = ChatTail(
-              adapter: const CodexAdapter(),
-              key: 'codex',
-              path: path,
-              ledgerOf: (_) => reader.ledger(),
+            tailReads = HeldReads(path);
+            final tail = tailReads.run(
+              () => ChatTail(
+                adapter: const CodexAdapter(),
+                key: 'codex',
+                path: path,
+                ledgerOf: (_) => reader.ledger(),
+              ),
             );
             addTearDown(tail.close);
+            addTearDown(tailReads.release);
             events = tailEventsOf(tail);
             await tail.ready;
           });
 
           group(
-            'when lines 21 to 29 are written, and the tail takes them while its reader\'s read of them waits,',
+            'when lines 21 to 29 are written, its reader\'s read of them comes first, and the tail takes them while that read waits,',
             () {
               late List<BackgroundCommand> running;
               late KeptScan kept;
 
               setUpAll(() async {
+                // The tail's read waits until the reader's has read the
+                // lines, so the tail never takes them before it (L378).
+                tailReads.hold();
                 await appendLines(path, probeLines(21, 29));
                 final held = HeldReads(path)..holdNext();
+                addTearDown(held.release);
                 final read = held.run(reader.running);
-                await held.held;
+                await untilDone(
+                  held.held,
+                  'the reader\'s read of lines 21 to 29 to wait',
+                );
+                tailReads.release();
                 await until(
                   () => events.whereType<TailWrote>().isNotEmpty,
                   what: 'the tail to take lines 21 to 29',
                 );
                 held.release();
-                running = await read;
+                running = await untilDone(read, 'the reader\'s read to end');
                 kept = reader.kept()!;
               });
 
