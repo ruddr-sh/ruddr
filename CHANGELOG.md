@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.247.0
+<!-- at 6e199a66 -->
+
+- feat: Shows Grok's subscriptions in Providers as Claude's are, each with its own month and when it was read, and on a Grok chat's card the subscription it runs on, where a click moves it to another. <!-- 20261208060303-S383.md -->
+- feat: Adds your plan's page on ruddr.sh, which Manage your plan opens signed in: the plan with its state, next charge and card; Change plan with what the move charges before you confirm it; Update card in Paddle's own frame; invoices with their PDFs; and Cancel, which says first what you'd lose, with Keep my plan first and undone until the period ends. <!-- 20261210105216-C23.md -->
+
 ## 0.246.0
 <!-- at f75a89f1 -->
 
