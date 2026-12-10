@@ -882,12 +882,12 @@ $out.Flush()
   List<Future<void>> _readIdle({required bool unread}) {
     final reads = tokenReads;
     if (reads == null || _closed) return const [];
-    final chats = _chatsOn(subscribedAgent);
+    final chats = _chatsOn(tokenAgent);
     return [
       for (final row
-          in subscriptions?.of(subscribedAgent) ?? const <AgentSubscription>[])
+          in subscriptions?.of(tokenAgent) ?? const <AgentSubscription>[])
         if ((chats[row.id] ?? 0) == 0 &&
-            !(unread && _subscribedOf(subscribedAgent, row.id) != null))
+            !(unread && _subscribedOf(tokenAgent, row.id) != null))
           reads.read(row.id!),
     ];
   }
@@ -1340,14 +1340,22 @@ $out.Flush()
       used: ramUsed,
       held: held,
     );
-    final subscribed = _subscriptionsAt(subscribedAgent, now);
+    // Each agent's subscriptions, for one that has them (S383), Claude's
+    // and Grok's.
+    final subscribed = {
+      for (final program in agentPrograms)
+        if (_subscribes(program))
+          program.kind: _subscriptionsAt(program.kind, now),
+    };
     _keep();
-    final starts = subscribed.firstWhere((each) => each.startsNew ?? false);
-    // Each agent's windows: the subscription's new chats start on, for the
-    // agent that has them.
+    // Each agent's windows: the subscription's its new chats start on, for
+    // one that has them; else its own.
     final readings = {
       for (final AgentProgram(:kind) in agentPrograms)
-        kind: _windowsOf(kind, kind == subscribedAgent ? starts.id : null),
+        kind: _windowsOf(
+          kind,
+          subscribed[kind]?.firstWhere((each) => each.startsNew ?? false).id,
+        ),
     };
     final machine = Machine(
       at: inVm ? windows?.at : (reading == null ? null : now),
@@ -1371,7 +1379,11 @@ $out.Flush()
       ],
       providers: [
         for (final program in agentPrograms)
-          ?_providerOf(program, readings[program.kind], subscribed),
+          ?_providerOf(
+            program,
+            readings[program.kind],
+            subscribed[program.kind],
+          ),
       ],
       missing: missing,
       host: host,
@@ -1715,21 +1727,29 @@ $out.Flush()
   UsageReading? _subscribedOf(AgentKind vendor, int? id) =>
       _windowsOf(vendor, id);
 
+  /// Whether [program]'s subscriptions show (S383): every agent's that
+  /// takes them ([takesSubscriptions]), as Claude's and Grok's, while the
+  /// store is kept.
+  bool _subscribes(AgentProgram program) =>
+      takesSubscriptions(program.kind) && subscriptions != null;
+
   /// [program]'s row in Providers, with its [reading]: its subscriptions'
-  /// [rows] for the agent that has them, as Claude's, and its account's
-  /// resets for one that has them, as Codex's, with when the first expires
-  /// (S363), as kept, before this start too (S381; [_keptResets]); and
-  /// how its usage stands (S285): not on this machine when its
-  /// start didn't find its command, else failed, with why and when (S286),
-  /// while its account's last read failed, else read once it has windows
-  /// or resets. None while it has neither windows, subscriptions, resets
-  /// nor a state: not read yet.
+  /// [rows] for an agent that has them ([_subscribes]), tokens' as
+  /// Claude's, login files' apart as Grok's (S383;
+  /// ProviderReading.loginSubscriptions), and its account's resets for one
+  /// that has them, as Codex's, with when the first expires (S363), as
+  /// kept, before this start too (S381; [_keptResets]); and how its usage
+  /// stands (S285): not on this machine when its start didn't find its
+  /// command, else failed, with why and when (S286), while its account's
+  /// last read failed, else read once it has windows or resets. None while
+  /// it has neither windows, subscriptions, resets nor a state: not read
+  /// yet.
   ProviderReading? _providerOf(
     AgentProgram program,
     UsageReading? reading,
-    List<ProviderSubscription> rows,
+    List<ProviderSubscription>? rows,
   ) {
-    final subscribes = program.kind == subscribedAgent && subscriptions != null;
+    final subscribes = rows != null;
     final account = program.can.contains(AgentCan.resets)
         ? _keptResets[program.kind]
         : null;
@@ -1749,7 +1769,10 @@ $out.Flush()
     return ProviderReading(
       vendor: program.kind,
       readAt: readAt,
-      subscriptions: subscribes ? rows : null,
+      subscriptions: program.can.contains(AgentCan.subscriptions) ? rows : null,
+      loginSubscriptions: program.can.contains(AgentCan.loginSubscriptions)
+          ? rows
+          : null,
       resetsLeft: resets,
       firstResetExpiresAt: account?.firstResetExpiresAt,
       state: state,
@@ -1794,7 +1817,7 @@ $out.Flush()
         null,
         Subscriptions.main,
         null,
-        vendor == subscribedAgent ? _mainPlan : null,
+        vendor == tokenAgent ? _mainPlan : null,
       ),
       for (final row
           in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
@@ -1973,7 +1996,7 @@ $out.Flush()
     (_labelled[program.kind] ??= {})[on] = reading;
     _windowsRead(program.kind, on, reading);
     if (on != null &&
-        program.kind == subscribedAgent &&
+        program.kind == tokenAgent &&
         !_subscriptionReads.isClosed) {
       _subscriptionReads.add((
         subscriptionId: on,

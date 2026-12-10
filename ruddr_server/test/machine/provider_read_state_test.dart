@@ -519,7 +519,7 @@ void main() {
     'How each agent\'s usage stands in Providers',
     (builder, _) {
       group(
-        'Given Claude\'s subscriptions kept, Main alone, and no agent read yet,',
+        'Given the subscriptions kept, each agent\'s Main alone, and no agent read yet,',
         () {
           late MachineWorld world;
 
@@ -532,13 +532,14 @@ void main() {
 
           test(
             'when the app watches the machine, '
-            'then Claude alone has a row, for its subscriptions, with no reading and no state, as before.',
+            'then Claude and Grok, which take subscriptions, each have a row, for its subscriptions, with no reading and no state (S383).',
             () async {
               final events = world.watching();
               await until(() => events.isNotEmpty);
 
               expect(statesOf(events.last.machine!.providers!), [
                 [AgentKind.claude, null, null, null],
+                [AgentKind.grok, null, null, null],
               ]);
             },
           );

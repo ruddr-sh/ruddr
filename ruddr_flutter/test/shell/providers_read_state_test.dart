@@ -471,7 +471,11 @@ void main() {
             ),
             subscriptions: [
               main,
-              const Subscription(name: 'Second', id: 1),
+              const Subscription(
+                vendor: AgentKind.claude,
+                name: 'Second',
+                id: 1,
+              ),
             ],
             windows: main.windows,
           ),
@@ -649,6 +653,7 @@ void main() {
             ),
             subscriptions: [
               Subscription(
+                vendor: AgentKind.claude,
                 name: 'Main',
                 login: true,
                 readAt: mainAt,
@@ -657,6 +662,7 @@ void main() {
                 startsNew: true,
               ),
               Subscription(
+                vendor: AgentKind.claude,
                 name: 'Second',
                 id: 1,
                 readAt: secondAt,

@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
+import '../model/chat.dart' show AgentKind;
 import '../model/machine.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -57,26 +58,30 @@ class ProvidersPanel extends HookConsumerWidget {
       ref.read(backendProvider).readProviders().ignore();
       return null;
     }, const []);
-    // Claude's combined row opened per subscription, and Add a
-    // subscription in the panel's place (subscriptions.md, *Providers*).
-    final opened = useState(false);
-    final adding = useState(false);
+    // The agents whose combined row is opened per subscription, and the
+    // one whose Add a subscription stands in the panel's place
+    // (subscriptions.md, *Providers*).
+    final opened = useState(const <AgentKind>{});
+    final adding = useState<AgentDescriptor?>(null);
+    final addingTo = adding.value;
     return BarPanel(
-      title: adding.value ? 'Add a Claude subscription' : 'Providers',
+      title: addingTo == null
+          ? 'Providers'
+          : 'Add a ${addingTo.name} subscription',
       width: width,
       left: true,
-      onBack: adding.value ? () => adding.value = false : null,
+      onBack: addingTo != null ? () => adding.value = null : null,
       onClose: onClose,
       // Add a subscription comes as another view, rising from below, and
       // its ‹ brings Providers back from above (motion.md).
       children: [
         ViewSwap(
-          rise: adding.value ? viewRise : -viewRise,
+          rise: addingTo != null ? viewRise : -viewRise,
           expand: false,
-          child: adding.value
+          child: addingTo != null
               ? AddSubscription(
                   key: const ValueKey(AddSubscription),
-                  onDone: () => adding.value = false,
+                  onDone: () => adding.value = null,
                 )
               // Its vendors read the machine themselves, so that what
               // builds the panel again, as the status bar does at each of
@@ -84,8 +89,11 @@ class ProvidersPanel extends HookConsumerWidget {
               : _Vendors(
                   key: const ValueKey(_Vendors),
                   opened: opened.value,
-                  onOpen: () => opened.value = !opened.value,
-                  onAdd: () => adding.value = true,
+                  onOpen: (kind) => opened.value = {
+                    ...opened.value.where((each) => each != kind),
+                    if (!opened.value.contains(kind)) kind,
+                  },
+                  onAdd: (vendor) => adding.value = vendor,
                 ),
         ),
       ],
@@ -104,14 +112,15 @@ class _Vendors extends HookConsumerWidget {
     required this.onAdd,
   });
 
-  /// Whether Claude's combined row is opened per subscription.
-  final bool opened;
+  /// The agents whose combined row is opened per subscription.
+  final Set<AgentKind> opened;
 
-  /// What a click on its head does: it opens it, or closes it again.
-  final VoidCallback onOpen;
+  /// What a click on an agent's combined head does: it opens it, or closes
+  /// it again.
+  final ValueChanged<AgentKind> onOpen;
 
-  /// What Add a subscription does.
-  final VoidCallback onAdd;
+  /// What an agent's Add a subscription does.
+  final ValueChanged<AgentDescriptor> onAdd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -137,9 +146,9 @@ class _Vendors extends HookConsumerWidget {
             machine: machine,
             now: now,
             first: index == 0,
-            opened: opened,
-            onOpen: onOpen,
-            onAdd: onAdd,
+            opened: opened.contains(vendor),
+            onOpen: () => onOpen(vendor),
+            onAdd: () => onAdd(agents.of(vendor)),
           ),
       ],
     );
@@ -192,11 +201,13 @@ const readShown = Duration(minutes: 10);
 
 /// An agent in Providers (design page 24's `.pv`; design page 28's
 /// `#usage`): its head, with its mark, its name and when it was read, and
-/// for the agent that takes subscriptions, Claude, + to add one (the
-/// providers page's `#plus`); then one row for each of its windows, each
-/// with its eye, and for one whose account holds resets, as Codex's, those
-/// once its account was read; past a line under the agent before it. Its
-/// rows come and go in place (motion.md).
+/// for an agent whose subscriptions are added with a token, Claude, + to
+/// add one (the providers page's `#plus`); then one row for each of its
+/// windows, each with its eye, combined across its subscriptions on plans,
+/// as Claude's, or each subscription's apart, with its own, as Grok's
+/// (S383); and for one whose account holds resets, as Codex's, those once
+/// its account was read; past a line under the agent before it. Its rows
+/// come and go in place (motion.md).
 class _Vendor extends HookConsumerWidget {
   const _Vendor({
     super.key,
@@ -241,14 +252,18 @@ class _Vendor extends HookConsumerWidget {
     final resets = resetting && !unreported
         ? providerOf(machine, kind)?.resetsLeft
         : null;
-    final subscribing = subscribes(vendor);
+    // Tokens are added by pasting one, and each is on a plan; login files
+    // are neither (S383).
+    final tokens = vendor.can.contains(AgentCan.subscriptions);
     final combined = combines(machine, vendor);
+    final eachApart = apart(machine, vendor);
+    final subscriptions = machine.subscriptionsOf(kind);
     final read = readLabel(machine, vendor, now, read: bar);
     // While its read failed, its head's tip says why, whether or not a
     // window was read since, on the phone too, where a long press shows it
     // (A198).
     final why = readFailureOf(machine, kind);
-    final count = machine.subscriptions.length;
+    final count = subscriptions.length;
     // Its windows move by your Reset now, where its account holds resets;
     // any other reading came on its own (A135's ruling).
     final cause = useShareCause(
@@ -277,7 +292,7 @@ class _Vendor extends HookConsumerWidget {
     }
 
     final readWords = Text(
-      combined ? '$count subscriptions · $read' : read,
+      combined || eachApart ? '$count subscriptions · $read' : read,
       textAlign: TextAlign.right,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -307,7 +322,7 @@ class _Vendor extends HookConsumerWidget {
         ),
         // Add a subscription, its words in its tip (the providers page's
         // `#plus`), as every icon button's label is (L270).
-        if (subscribing)
+        if (tokens)
           IconButtonGhost(
             glyph: Glyphs.plus,
             label: 'Add a subscription',
@@ -346,16 +361,20 @@ class _Vendor extends HookConsumerWidget {
         ),
         GlideColumn(
           children: [
-            if (combined && opened)
-              for (final (index, subscription) in machine.subscriptions.indexed)
+            if ((combined && opened) || eachApart)
+              for (final (index, subscription) in subscriptions.indexed)
                 _SubscriptionBlock(
                   key: ValueKey(('subscription', subscription.name)),
                   subscription: subscription,
+                  plans: tokens,
+                  // Apart, the one new chats start on holds the eyes, as
+                  // its windows are those the status bar shows (S383).
+                  eyeOf: eachApart && subscription.startsNew ? eyeOf : null,
                   now: now,
                   first: index == 0,
                 )
             else if (combined) ...[
-              for (final window in combinedOf(machine))
+              for (final window in combinedOf(machine, kind))
                 _Window(
                   key: ValueKey(('combined', window.name)),
                   name: window.name,
@@ -365,7 +384,11 @@ class _Vendor extends HookConsumerWidget {
                   now: now,
                   cause: cause,
                 ),
-              _Runs(key: const ValueKey(_Runs), machine: machine, now: now),
+              _Runs(
+                key: const ValueKey(_Runs),
+                subscriptions: subscriptions,
+                now: now,
+              ),
             ] else
               for (final (name, window) in windowsOf(machine, kind))
                 _Window(
@@ -430,8 +453,9 @@ class _Window extends HookWidget {
 
   /// Its eye, muted after its words: open while its figure [shown] on the
   /// status bar, crossed while it's kept off, a click on it turning it
-  /// ([onToggle]); none in a subscription's own windows, and in the phone's
-  /// sheet.
+  /// ([onToggle]); none in a combined row's subscriptions opened, nor in
+  /// an agent's apart but the one whose windows the status bar shows
+  /// (S383), and none in the phone's sheet.
   final ({bool shown, VoidCallback onToggle})? eye;
 
   /// Which window, by its name ([windowNameOf]), as 5 h, Week or Fable ·
@@ -702,9 +726,10 @@ class _Words extends StatelessWidget {
 /// stands a little further from the last bar than the bars stand apart
 /// (design page 66's n2).
 class _Runs extends StatelessWidget {
-  const _Runs({super.key, required this.machine, required this.now});
+  const _Runs({super.key, required this.subscriptions, required this.now});
 
-  final Machine machine;
+  /// Its agent's subscriptions, Main first.
+  final List<Subscription> subscriptions;
   final DateTime now;
 
   /// How tall its line is, and the room over it in the phone's sheet.
@@ -715,7 +740,6 @@ class _Runs extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
-    final subscriptions = machine.subscriptions;
     return Container(
       height: _height + (sheet ? _sheetOver : 0),
       padding: EdgeInsets.only(top: sheet ? _sheetOver : 0),
@@ -761,23 +785,37 @@ class _Runs extends StatelessWidget {
   }
 }
 
-/// One of Claude's subscriptions as its combined row opens (the providers
-/// page's `#open`), apart from the one before by space alone (p2 A): its
-/// head, with its name and its plan, a token's a chip that changes it and
-/// Main's as its login names it; its token's end within its last 30 days,
+/// One of an agent's subscriptions as its combined row opens (the providers
+/// page's `#open`), or as each of an agent's on no plan stands apart, as
+/// Grok's (S383), apart from the one before by space alone (p2 A): its
+/// head, with its name and, on plans, its plan, a token's a chip that
+/// changes it and Main's as its login names it; its token's end within its
+/// last 30 days,
 /// in the warning's ink in its last week, and when it was read once that's
 /// over 10 minutes ago; and how many chats run on it, or until when none
 /// can, while it has no room (p3 A). Then its own windows, muted while it
-/// has no room.
+/// has no room, each with its eye where it's given one ([eyeOf]).
 class _SubscriptionBlock extends StatelessWidget {
   const _SubscriptionBlock({
     super.key,
     required this.subscription,
+    required this.plans,
     required this.now,
     required this.first,
+    this.eyeOf,
   });
 
   final Subscription subscription;
+
+  /// Whether its agent's subscriptions are on plans, as tokens are
+  /// ([AgentCan.subscriptions]), which its head names.
+  final bool plans;
+
+  /// The eye of each of its windows, by its name, as its agent's row gives
+  /// it: the subscription's whose windows the status bar shows, of an
+  /// agent whose subscriptions stand apart (S383); none in a combined row
+  /// opened, whose eyes are on its row closed.
+  final ({bool shown, VoidCallback onToggle})? Function(String name)? eyeOf;
   final DateTime now;
 
   /// Whether it is the first, with no room over it.
@@ -838,7 +876,7 @@ class _SubscriptionBlock extends StatelessWidget {
                 // Main's is its login's. The chip's ground reaches into
                 // the room before it, so that its words stand where
                 // Main's do (page 66's `.pc.gh`).
-                if (!subscription.login && id != null)
+                if (plans && !subscription.login && id != null)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 8 - HeaderChip.bareInset,
@@ -849,7 +887,7 @@ class _SubscriptionBlock extends StatelessWidget {
                   )
                 else ...[
                   name,
-                  if (plan != null)
+                  if (plans && plan != null)
                     Text(
                       plan.label,
                       style: TextStyle(fontSize: small, color: palette.ink3),
@@ -892,6 +930,7 @@ class _SubscriptionBlock extends StatelessWidget {
               cause: ShareCause.itsOwn,
               out: out != null,
               muted: out != null,
+              eye: eyeOf?.call(name),
             ),
         ],
       ),

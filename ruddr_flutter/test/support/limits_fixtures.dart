@@ -21,6 +21,7 @@ abstract final class LimitsPin {
 
   /// Main, the stored login, with no week left until [mainBack].
   static final mainOut = Subscription(
+    vendor: AgentKind.claude,
     name: 'Main',
     login: true,
     outUntil: mainBack,
@@ -28,10 +29,18 @@ abstract final class LimitsPin {
   );
 
   /// Main, with room.
-  static const main = Subscription(name: 'Main', login: true);
+  static const main = Subscription(
+    vendor: AgentKind.claude,
+    name: 'Main',
+    login: true,
+  );
 
   /// Second, a token, with room.
-  static const second = Subscription(name: 'Second', id: 2);
+  static const second = Subscription(
+    vendor: AgentKind.claude,
+    name: 'Second',
+    id: 2,
+  );
 
   /// Design pages at rest on [subscription].
   static Chat designPagesOn(String subscription) =>

@@ -28,3 +28,7 @@ fields:
   skillMark: String?
   commandMark: String?
   fileMark: String?
+  ### The window whose use leaves one of its subscriptions no room, as its
+  ### card names one out of it (S221, S383): Claude's week, Grok's month;
+  ### null for an agent that takes none ([AgentCan.subscriptions]).
+  roomWindow: String?

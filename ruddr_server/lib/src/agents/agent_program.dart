@@ -2,7 +2,6 @@ import 'package:meta/meta.dart';
 
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
-import 'agent_programs.dart' show subscribedAgent;
 import 'model_part.dart';
 import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
@@ -64,9 +63,9 @@ abstract base class AgentProgram {
   /// does it says, there or not: its Allow? hook ([hasAllowHook]), its
   /// permission hook's asks while it works ([hasPermissionHook]), its
   /// questions ([asksQuestions]), its limit's question ([limitQuestion]),
-  /// its subscriptions as the app shows them ([credentialVariable]), those
-  /// of [subscribedAgent] alone until the app reads each agent's (S319),
-  /// its account's resets
+  /// its subscriptions, every agent's that takes a credential by process
+  /// ([credentialVariable]; S383): tokens you paste, or login files where
+  /// that's its credential ([credentialIsFile]), its account's resets
   /// (AccountPart.resets), its warm cache ([cacheLife]), its history's
   /// expiry ([historyRule]), its queue's pull ([queuePull]), its lists
   /// ([shortcuts]), and each of a role's keys its launch leaves out what
@@ -77,8 +76,8 @@ abstract base class AgentProgram {
     if (hasPermissionHook) AgentCan.permissionHook,
     if (asksQuestions) AgentCan.questions,
     if (limitQuestion != null) AgentCan.limitQuestion,
-    if (credentialVariable != null && kind == subscribedAgent)
-      AgentCan.subscriptions,
+    if (credentialVariable != null)
+      credentialIsFile ? AgentCan.loginSubscriptions : AgentCan.subscriptions,
     if (account?.resets != null) AgentCan.resets,
     if (cacheLife != null) AgentCan.warmCache,
     if (historyRule != null) AgentCan.historyExpiry,
@@ -112,6 +111,9 @@ abstract base class AgentProgram {
     skillMark: shortcuts == null ? null : skillMark,
     commandMark: shortcuts == null ? null : commandMark,
     fileMark: fileMark,
+    roomWindow: credentialVariable == null
+        ? null
+        : account?.roomWindowName ?? AccountPart.weekName,
   );
 
   // 1. Launch and resume.

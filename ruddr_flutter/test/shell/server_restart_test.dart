@@ -197,12 +197,14 @@ void main() {
           providers: [ProviderReading(vendor: AgentKind.claude, readAt: at)],
           subscriptions: [
             Subscription(
+              vendor: AgentKind.claude,
               name: 'Main',
               login: true,
               windows: const [week],
               readAt: at,
             ),
             Subscription(
+              vendor: AgentKind.claude,
               name: 'Backup',
               id: 7,
               windows: const [week],
@@ -221,8 +223,8 @@ void main() {
         coreAnswers: true,
         providers: [ProviderReading(vendor: AgentKind.claude)],
         subscriptions: [
-          Subscription(name: 'Main', login: true),
-          Subscription(name: 'Backup', id: 7),
+          Subscription(vendor: AgentKind.claude, name: 'Main', login: true),
+          Subscription(vendor: AgentKind.claude, name: 'Backup', id: 7),
         ],
       );
       await pumpEventQueue();
@@ -238,6 +240,83 @@ void main() {
           'Claude read at $at',
           'Main at 42%, read at $at',
           'Backup at 42%, read at $at',
+        ],
+      );
+    },
+  );
+
+  test(
+    "Given Claude's Main at 42% of its week and Grok's Main at 70% of its month, each read at 09:00, "
+    'when the server, back from a restart, reads the machine with both listed, none of their windows read yet, '
+    "then each Main keeps its own reading: Claude's its week's 42%, Grok's its month's 70% (S383).",
+    () async {
+      final at = DateTime.utc(2026, 12, 8, 9);
+      const grok = AgentKind('grok');
+      const week = UsageWindow(
+        vendor: AgentKind.claude,
+        kind: UsageWindowKind.week,
+        usedPercent: 42,
+      );
+      const month = UsageWindow(
+        vendor: grok,
+        kind: UsageWindowKind.other,
+        usedPercent: 70,
+        minutes: 30 * 24 * 60,
+      );
+      final backend = FakeBackend(
+        machine: Machine(
+          coreAnswers: true,
+          remaining: const [week, month],
+          providers: [
+            ProviderReading(vendor: AgentKind.claude, readAt: at),
+            ProviderReading(vendor: grok, readAt: at),
+          ],
+          subscriptions: [
+            Subscription(
+              vendor: AgentKind.claude,
+              name: 'Main',
+              login: true,
+              windows: const [week],
+              readAt: at,
+            ),
+            Subscription(
+              vendor: grok,
+              name: 'Main',
+              login: true,
+              windows: const [month],
+              readAt: at,
+            ),
+          ],
+        ),
+      );
+      final container = ProviderContainer.test(
+        overrides: [backendProvider.overrideWithValue(backend)],
+      );
+      final machines = container.listen(machineProvider, (_, _) {});
+      await pumpEventQueue();
+
+      backend.machine = const Machine(
+        coreAnswers: true,
+        providers: [
+          ProviderReading(vendor: AgentKind.claude),
+          ProviderReading(vendor: grok),
+        ],
+        subscriptions: [
+          Subscription(vendor: AgentKind.claude, name: 'Main', login: true),
+          Subscription(vendor: grok, name: 'Main', login: true),
+        ],
+      );
+      await pumpEventQueue();
+
+      final machine = machines.read().requireValue;
+      expect(
+        [
+          for (final row in machine.subscriptions)
+            '${row.vendor.name}\'s ${row.name} at ${row.windows.firstOrNull?.usedPercent.round()}%, read at ${row.readAt}',
+        ],
+        [
+          "claude's Main at 42%, read at $at",
+          "grok's Main at 70%, read at $at",
         ],
       );
     },
@@ -330,6 +409,7 @@ void main() {
           coreAnswers: true,
           subscriptions: [
             Subscription(
+              vendor: AgentKind.claude,
               name: 'Backup',
               id: 7,
               windows: const [week],
@@ -348,6 +428,7 @@ void main() {
         coreAnswers: true,
         subscriptions: [
           Subscription(
+            vendor: AgentKind.claude,
             name: 'Backup',
             id: 7,
             outUntil: friday,

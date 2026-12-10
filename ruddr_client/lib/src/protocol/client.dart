@@ -2384,9 +2384,10 @@ class EndpointMachine extends _isc.EndpointRef {
     },
   );
 
-  /// Removes Claude's subscription [id] (S203), for the owner alone: its
-  /// chats launch on Main from their next launch, and those running keep
-  /// their process until then.
+  /// Removes subscription [id] (S203), whichever agent's (S319), for the
+  /// owner alone: its credential goes, a token or a login file with its
+  /// folder, its chats launch on Main from their next launch, and those
+  /// running keep their process until then.
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `notFound` for no such subscription.

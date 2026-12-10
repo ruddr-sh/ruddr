@@ -696,7 +696,7 @@ Future<Serverpod> run(List<String> args) async {
   // and Grok's (S319), each a login file, which goes with its folder.
   final subscriptions = RuddrServices.subscriptions = Subscriptions(
     withSession: withSession,
-    check: (token) => accounts.checkToken(subscribedAgent, token),
+    check: (token) => accounts.checkToken(tokenAgent, token),
     logins: logins,
     log: (message) => stderr.writeln('subscriptions: $message'),
   );
@@ -768,7 +768,7 @@ Future<Serverpod> run(List<String> args) async {
     limits: SubscriptionLimits(withSession: withSession),
     // Main's plan, as its login names it (S222).
     loginPlan: () async =>
-        programOf(subscribedAgent)?.loginPlanIn(environment, home),
+        programOf(tokenAgent)?.loginPlanIn(environment, home),
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
     host: thisMachine.host,

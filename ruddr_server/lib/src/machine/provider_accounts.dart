@@ -131,7 +131,10 @@ abstract base class AccountPart {
   /// subscriptions no room, as a refused pick names it (S221, S319): a
   /// limit's of no known window, which Claude's week holds; Grok's month. A
   /// week out is named by its kind, "week" (S414).
-  String get roomWindowName => 'week';
+  String get roomWindowName => weekName;
+
+  /// The week's name, as [roomWindowName] gives it.
+  static const weekName = 'week';
 }
 
 /// Each agent's account, read through its own program (S145; machine.md,

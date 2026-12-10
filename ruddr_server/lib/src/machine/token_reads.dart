@@ -146,7 +146,7 @@ final class TokenReads {
   /// Completes once the read ended, its terminal stopped and removed; at
   /// once for none. Never throws: what fails is logged.
   Future<void> read(int id) {
-    final row = subscriptions.ofAgent(subscribedAgent, id);
+    final row = subscriptions.ofAgent(tokenAgent, id);
     final now = _now();
     final last = _started[id];
     if (_closing.isCompleted ||
@@ -175,7 +175,7 @@ final class TokenReads {
     AgentSubscription row, {
     required DateTime started,
   }) async {
-    final program = programOf(subscribedAgent);
+    final program = programOf(tokenAgent);
     final flags = program?.account?.windowsFlags;
     final variable = program?.credentialVariable;
     if (program == null || flags == null || variable == null) return;

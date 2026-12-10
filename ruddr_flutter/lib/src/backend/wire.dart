@@ -1649,7 +1649,7 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
 
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
 /// its windows as [usageWindowOf] reads it, what the server heard of each
-/// agent (S145), the subscriptions of the one that takes them, why
+/// agent (S145), the subscriptions of each that takes them (S383), why
 /// Windows' figures stopped (S270), and its proxy's port (S375).
 Machine machineOf(wire.Machine machine) => Machine(
   cpu: machine.cpu,
@@ -1669,9 +1669,19 @@ Machine machineOf(wire.Machine machine) => Machine(
   ]),
   subscriptions: List.unmodifiable([
     for (final reading in machine.providers ?? const <wire.ProviderReading>[])
-      for (final subscription
-          in reading.subscriptions ?? const <wire.ProviderSubscription>[])
-        ?subscriptionOf(subscription),
+      if (reading.vendor case final vendor?) ...[
+        for (final subscription
+            in reading.subscriptions ?? const <wire.ProviderSubscription>[])
+          ?subscriptionOf(subscription, vendor: kindOf(vendor)),
+        for (final subscription
+            in reading.loginSubscriptions ??
+                const <wire.ProviderSubscription>[])
+          ?subscriptionOf(
+            subscription,
+            vendor: kindOf(vendor),
+            readApart: subscription.id != null,
+          ),
+      ],
   ]),
   host: machine.host,
   os: machine.os,
@@ -1841,16 +1851,23 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
       null => null,
     };
 
-/// Claude's [subscription] as Providers shows it (S203), or null for one
-/// with no name: Main, the stored login, the one with no id; its windows as
-/// [usageWindowOf] reads them.
-Subscription? subscriptionOf(wire.ProviderSubscription subscription) {
+/// [vendor]'s [subscription] as Providers shows it (S203, S383), or null
+/// for one with no name: Main, the stored login, the one with no id; its
+/// windows as [usageWindowOf] reads them; [readApart] for one read under
+/// its own login file, apart from its agent's account (S319).
+Subscription? subscriptionOf(
+  wire.ProviderSubscription subscription, {
+  required AgentKind vendor,
+  bool readApart = false,
+}) {
   final name = subscription.name;
   if (name == null) return null;
   return Subscription(
+    vendor: vendor,
     name: name,
     id: subscription.id,
     login: subscription.id == null,
+    readApart: readApart,
     windows: List.unmodifiable([
       for (final window in subscription.windows ?? const <wire.UsageWindow>[])
         ?usageWindowOf(window),
@@ -1935,6 +1952,9 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
           skillMark: descriptor.skillMark,
           commandMark: descriptor.commandMark,
           fileMark: descriptor.fileMark,
+          // None from a server before S383, whose subscriptions shown were
+          // Claude's alone, out of their week.
+          roomWindow: descriptor.roomWindow ?? AgentDescriptor.week,
         ),
   ]),
 );
@@ -1954,6 +1974,7 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.historyExpiry => AgentCan.historyExpiry,
   wire.AgentCan.queuePull => AgentCan.queuePull,
   wire.AgentCan.lists => AgentCan.lists,
+  wire.AgentCan.loginSubscriptions => AgentCan.loginSubscriptions,
   wire.AgentCan.skillsOff ||
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||

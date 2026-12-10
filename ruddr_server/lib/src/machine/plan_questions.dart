@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import '../agents/agent_programs.dart' show subscribedAgent;
+import '../agents/agent_programs.dart' show tokenAgent;
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
@@ -103,7 +103,7 @@ final class PlanQuestions {
   Future<void> _onRead(SubscriptionRead read) async {
     await _started.future;
     // The plans asked are those of the subscriptions added with a token.
-    final row = subscriptions.ofAgent(subscribedAgent, read.subscriptionId);
+    final row = subscriptions.ofAgent(tokenAgent, read.subscriptionId);
     final chatId = read.chatId;
     if (row == null || chatId == null || row.planQuestionId != null) return;
     // Unset and never asked: asked once, with nothing picked.
@@ -128,7 +128,7 @@ final class PlanQuestions {
 
   Future<void> _answered(ServerAnswer answer) async {
     final row = subscriptions
-        .of(subscribedAgent)
+        .of(tokenAgent)
         .where((each) => each.planQuestionId == answer.id)
         .firstOrNull;
     if (row == null || answer.options.length != 1) return;

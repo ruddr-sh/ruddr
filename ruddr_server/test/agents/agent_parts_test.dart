@@ -48,8 +48,8 @@ void main() {
     'when the agent they belong to is read, '
     'then it is Claude, whose program takes a credential by process.',
     () {
-      expect(subscribedAgent, AgentKind.claude);
-      expect(programOf(subscribedAgent)!.credentialVariable, isNotNull);
+      expect(tokenAgent, AgentKind.claude);
+      expect(programOf(tokenAgent)!.credentialVariable, isNotNull);
     },
   );
 }

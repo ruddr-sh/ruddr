@@ -8773,22 +8773,20 @@ final class AgentService {
   }
 
   /// The name of the subscription chat [chatId]'s process runs on, as its
-  /// row shows it (S221; ChatListRow.subscription); null for an agent that
-  /// takes none, or whose subscriptions the app doesn't show yet (S319;
-  /// AgentCan.subscriptions), as its card reads the shown agent's.
+  /// row shows it (S221; ChatListRow.subscription), whatever its agent
+  /// (S383): Claude's or Grok's; null for an agent that takes none
+  /// ([takesSubscriptions]), as Codex.
   String? subscriptionNameOf(int chatId) {
     final chat = _chats[chatId];
-    if (chat == null || !agentCan(chat.agentKind, AgentCan.subscriptions)) {
-      return null;
-    }
+    if (chat == null || !takesSubscriptions(chat.agentKind)) return null;
     return _runningName(chat);
   }
 
   /// The name of the subscription picked for chat [chatId] that waits, as
   /// its row shows it (S221; ChatListRow.subscriptionPick); null for none,
-  /// and for an agent whose subscriptions the app doesn't show (S319).
+  /// and for an agent that takes none ([takesSubscriptions]).
   String? subscriptionPickOf(int chatId) => switch (_chats[chatId]) {
-    final chat? when agentCan(chat.agentKind, AgentCan.subscriptions) =>
+    final chat? when takesSubscriptions(chat.agentKind) =>
       subscriptionPickWaiting(chatId)?.name,
     _ => null,
   };

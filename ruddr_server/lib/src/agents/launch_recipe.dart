@@ -208,10 +208,10 @@ final class LaunchRecipe {
 
   /// The variable the token of a launch on another subscription goes in
   /// (S203; LoginShell.credential): that of the agent whose subscriptions
-  /// Ruddr keeps ([subscribedAgent]: Claude's), by the name it had before
+  /// are tokens ([tokenAgent]: Claude's), by the name it had before
   /// each agent said its own (S180), as S179's contract suite reads it.
   static String get credentialVariable =>
-      programOf(subscribedAgent)!.credentialVariable!;
+      programOf(tokenAgent)!.credentialVariable!;
 
   /// The label that carries the version of the agent's program installed
   /// as its terminal was launched (S147): what it runs until its

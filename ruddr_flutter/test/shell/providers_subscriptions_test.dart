@@ -209,6 +209,7 @@ void main() {
           machine: ProvidersDrawn.machine.copyWith(
             subscriptions: [
               Subscription(
+                vendor: AgentKind.claude,
                 name: 'Main',
                 login: true,
                 windows: [
@@ -225,6 +226,7 @@ void main() {
                 startsNew: true,
               ),
               Subscription(
+                vendor: AgentKind.claude,
                 name: 'Second',
                 windows: [
                   UsageWindow(
@@ -434,6 +436,7 @@ void main() {
           machine: ProvidersDrawn.machine.copyWith(
             subscriptions: [
               Subscription(
+                vendor: AgentKind.claude,
                 name: 'Main',
                 login: true,
                 windows: [

@@ -7767,9 +7767,9 @@ class FakeBackend implements Backend {
   Refused? subscriptionRefusal;
 
   /// Adds the subscription after Claude's others, on its plan, with the id
-  /// after theirs, no chat on it yet and its token ending a year on, as each
-  /// watch of the machine is told; with none before, Main comes first, the
-  /// stored login. One refused adds none.
+  /// after every agent's, no chat on it yet and its token ending a year on,
+  /// as each watch of the machine is told; with none before, Main comes
+  /// first, the stored login. One refused adds none.
   @override
   Future<void> addSubscription({
     required String name,
@@ -7779,11 +7779,14 @@ class FakeBackend implements Backend {
     if (subscriptionHeld case final held?) await held;
     if (subscriptionRefusal case final refusal?) throw refusal;
     addedSubscriptions.add((name: name, token: token, plan: plan));
-    final subscriptions = _machine.subscriptions;
+    final subscriptions = _machine.subscriptionsOf(AgentKind.claude);
     machine = _machine.copyWith(
       subscriptions: [
+        for (final each in _machine.subscriptions)
+          if (each.vendor != AgentKind.claude) each,
         if (subscriptions.isEmpty)
           Subscription(
+            vendor: AgentKind.claude,
             name: 'Main',
             login: true,
             windows: [
@@ -7797,9 +7800,12 @@ class FakeBackend implements Backend {
           ),
         ...subscriptions,
         Subscription(
+          vendor: AgentKind.claude,
           name: name,
           id:
-              [for (final each in subscriptions) ?each.id].fold(0, math.max) +
+              [
+                for (final each in _machine.subscriptions) ?each.id,
+              ].fold(0, math.max) +
               1,
           tokenEnds: _clock.now().add(const Duration(days: 365)),
           plan: plan,
@@ -7825,6 +7831,7 @@ class FakeBackend implements Backend {
         for (final each in _machine.subscriptions)
           if (each.id == id)
             Subscription(
+              vendor: each.vendor,
               name: each.name,
               id: each.id,
               login: each.login,
@@ -8012,9 +8019,10 @@ Set<String> generatedChangesOf(Iterable<ReviewFile> files) => {
 
 /// The agents the fake's server describes, as the server's registry does
 /// (S180, L238; A147): Claude with all it can do of what an agent may
-/// lack but resets, and Codex with resets and its lists, each with its own
-/// mark, the server's SVG, and the marks its messages take before a skill,
-/// a command and a file (S230).
+/// lack but resets, its subscriptions tokens on plans (S383), and Codex
+/// with resets and its lists, each with its own mark, the server's SVG, and
+/// the marks its messages take before a skill, a command and a file
+/// (S230).
 abstract final class FakeAgents {
   static const claude = AgentDescriptor(
     kind: AgentKind.claude,
@@ -8066,7 +8074,42 @@ abstract final class FakeAgents {
 
   /// Claude, Codex and Antigravity, in the registry's order.
   static const withAntigravity = Agents([claude, codex, antigravity]);
+
+  /// Grok's agent, as the server's registry describes it (S318, S383),
+  /// which the fake describes where it's given: its own dialog's Allow?,
+  /// its subscriptions, login files on no plan, each out of its month, and
+  /// its lists, its own mark, the server's SVG, and `/`, `/` and `@` before
+  /// a skill, a command and a file.
+  static const grok = AgentDescriptor(
+    kind: AgentKind('grok'),
+    name: 'Grok',
+    program: 'Grok Build',
+    mark: _grokMark,
+    can: {AgentCan.allowHook, AgentCan.loginSubscriptions, AgentCan.lists},
+    skillMark: '/',
+    commandMark: '/',
+    fileMark: '@',
+    roomWindow: 'month',
+  );
+
+  /// Claude, Codex and Grok, in the registry's order.
+  static const withGrok = Agents([claude, codex, grok]);
 }
+
+/// Grok's own mark, LobeHub Icons' (MIT, © LobeHub), as the server's
+/// registry sends it.
+const _grokMark =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path '
+    'fill-rule="evenodd" d="'
+    'M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 '
+    '5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 '
+    '2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007'
+    'c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 '
+    '3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 '
+    '1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1'
+    'A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 '
+    '2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815'
+    '"/></svg>';
 
 /// Antigravity's own mark, as the server's registry sends it.
 const _antigravityMark =

@@ -1,6 +1,7 @@
-### One of an agent's subscriptions, as Providers shows it (S203;
-### subscriptions.md, Providers): Claude's Main, the stored login, and each
-### other one added with its token, in the order they were added.
+### One of an agent's subscriptions, as Providers shows it (S203, S383;
+### subscriptions.md, Providers): its Main, the stored login, and each
+### other one added, Claude's with its token and Grok's with its login
+### file, in the order they were added.
 class: ProviderSubscription
 fields:
   ### Its id in the store; null for Main.
@@ -8,16 +9,17 @@ fields:
   ### Its name: Main, or the one you gave it.
   name: String?
   ### Its windows as last read: Main's from its account and its chats'
-  ### status lines, another's from its chats' status lines alone (its
-  ### account's read answers none under a token); none until one of its
-  ### chats reported them.
+  ### status lines, a token's from its chats' status lines alone (its
+  ### account's read answers none under a token), a login file's from its
+  ### account too (S319); none until one was read.
   windows: List<UsageWindow>?
   ### When its newest windows were read; null for none read yet, as for a
   ### subscription no chat ran on yet.
   readAt: DateTime?
   ### How many of the app's chats run on it now.
   chats: int?
-  ### When its token ends; null for Main.
+  ### When its token ends; null for Main, and a login file's, which its
+  ### agent refreshes itself.
   tokenEndsAt: DateTime?
   ### Until when it has no room, which counts nothing of it until then:
   ### the latest of its week's, its five hours' and a limit's of no known

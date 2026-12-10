@@ -259,8 +259,10 @@ abstract interface class Backend {
 
   /// Each agent Ruddr runs, as the server's registry describes it, in its
   /// order (S180's agents.descriptors; A147): its name, its program, its
-  /// mark and what it can do, read once as the app starts. The chat list
-  /// waits for it, as each chat's stop reads what its agent can do.
+  /// mark and what it can do, read once as the app starts, and once again
+  /// after the server is back from a drop ([Reach.heardAgain]), as from
+  /// its update's restart. The chat list waits for it, as each chat's stop
+  /// reads what its agent can do.
   Future<Agents> agents();
 
   /// Has [chat]'s agent run on [runsOn] (S85's agents.pick, your voice
@@ -1372,10 +1374,18 @@ final backendProvider = Provider<Backend>(
 
 /// Each agent Ruddr runs, as the server's registry describes it
 /// ([Backend.agents]): none described until it is read, and while the
-/// server can't be reached, read again as Riverpod retries it.
-final agentsProvider = FutureProvider<Agents>(
-  (ref) => ref.watch(backendProvider).agents(),
-);
+/// server can't be reached, read again as Riverpod retries it. Read again
+/// as the server is back after a drop ([Reach.heardAgain]), as from its
+/// update's restart, whose registry may describe its agents anew, as one
+/// with S383 describes Grok's subscriptions; the last read stands until
+/// then (startup.md, *A server restart is invisible unless it fails*).
+final agentsProvider = FutureProvider<Agents>((ref) {
+  final backend = ref.watch(backendProvider);
+  final heardAgain = backend.reach.heardAgain;
+  heardAgain.addListener(ref.invalidateSelf);
+  ref.onDispose(() => heardAgain.removeListener(ref.invalidateSelf));
+  return backend.agents();
+});
 
 /// The agent to start on for [chosen] (A147's ruling; [agentOn]), once the
 /// registry has come, whatever was chosen, as every start waits for it:

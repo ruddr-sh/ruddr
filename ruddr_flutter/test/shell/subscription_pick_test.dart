@@ -199,6 +199,7 @@ void main() {
         subscriptions: [
           LimitsPin.main,
           Subscription(
+            vendor: AgentKind.claude,
             name: 'Second',
             id: 2,
             outUntil: DateTime(2026, 11, 27, 13),

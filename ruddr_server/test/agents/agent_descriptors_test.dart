@@ -81,14 +81,25 @@ void main() {
       );
 
       test(
-        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, and leave out tools and its connectors (S386).',
+        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), and run on its subscriptions, which are login files (S383).',
         () {
           expect(descriptors[3].can, [
             AgentCan.allowHook,
             AgentCan.lists,
             AgentCan.toolsOff,
             AgentCan.connectorsOff,
+            AgentCan.loginSubscriptions,
           ]);
+        },
+      );
+
+      test(
+        'then Claude\'s subscriptions run out of their week and Grok\'s of their month, and Codex and Antigravity take none (S383).',
+        () {
+          expect(
+            [for (final descriptor in descriptors) descriptor.roomWindow],
+            ['week', null, null, 'month'],
+          );
         },
       );
 

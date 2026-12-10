@@ -126,7 +126,14 @@ final class ServerBackend implements Backend {
   /// Each agent as the server's registry describes it, once read (A147):
   /// the chat list waits for it too, as a chat's stop reads what its agent
   /// can do, and no agent shows by a name it then loses. Null until then.
+  /// It stands until a read after the server was back ([_agentsHeard])
+  /// replaces it.
   Agents? _agents;
+
+  /// How many times the server was heard again ([Reach.heardAgain]) when
+  /// [_agents] was read: a server back since may describe them anew, as
+  /// from its update's restart (S383).
+  var _agentsHeard = 0;
 
   /// The registry's read under way: asked again after one that failed.
   Future<List<wire.AgentDescriptor>>? _readingAgents;
@@ -1468,16 +1475,27 @@ final class ServerBackend implements Backend {
     listener.onCancel = changes.cancel;
   });
 
-  /// Read once: a read that fails is asked again, by the chat list as it
-  /// changes and as Riverpod retries [agentsProvider].
+  /// Read once, and once again after the server is back from a drop: a
+  /// first read that fails is asked again, by the chat list as it changes
+  /// and as Riverpod retries [agentsProvider]; a read again that fails
+  /// leaves the last one standing, until the server is back again.
   @override
   Future<Agents> agents() async {
-    if (_agents case final agents?) return agents;
-    final read = await (_readingAgents ??= _api.descriptors().whenComplete(
-      () => _readingAgents = null,
-    ));
-    if (_agents case final agents?) return agents;
+    final heard = reach.heardAgain.value;
+    final kept = _agents;
+    if (kept != null && _agentsHeard == heard) return kept;
+    final List<wire.AgentDescriptor> read;
+    try {
+      read = await (_readingAgents ??= _api.descriptors().whenComplete(
+        () => _readingAgents = null,
+      ));
+    } on Object {
+      if (kept == null) rethrow;
+      return kept;
+    }
+    if (_agents case final agents? when _agentsHeard == heard) return agents;
     final agents = _agents = agentsOf(read);
+    _agentsHeard = heard;
     _agentsRead.add(null);
     return agents;
   }

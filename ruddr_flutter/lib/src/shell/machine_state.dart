@@ -29,28 +29,42 @@ final machineProvider = StreamProvider<Machine>((ref) {
 /// Providers, on the status bar or on the phone's foot; and it reads as
 /// read when the newest of them was (machine.md, *Providers*), never when
 /// one it hides was. A subscription keeps the others apart, as [stale],
-/// for the windows it has. The server keeps them with their time, as it
-/// read them.
+/// for the windows it has, but one read under its own login file, as
+/// Grok's other than Main, which its agent's account's read speaks not
+/// for (S383; [Subscription.readApart]); and so do the status bar's
+/// windows of an agent whose new chats start on one of those, which are
+/// that one's. The server keeps them with their time, as it read them.
 Machine standing(Machine machine) {
   final failedAt = _failedAt(machine);
   if (failedAt.isEmpty) return machine;
   bool stands(UsageWindow window) => _stands(failedAt, window);
+  // The agents whose status bar shows a subscription read apart, its new
+  // chats' (S383).
+  final barApart = {
+    for (final subscription in machine.subscriptions)
+      if (subscription.startsNew && subscription.readApart) subscription.vendor,
+  };
   final remaining = [
     for (final window in machine.remaining)
-      if (stands(window)) window,
+      if (barApart.contains(window.vendor) || stands(window)) window,
   ];
   final subscriptions = [
     for (final subscription in machine.subscriptions)
-      subscription.withWindows(
-        [
-          for (final window in subscription.windows)
-            if (stands(window)) window,
-        ],
-        stale: [
-          for (final window in subscription.windows)
-            if (!stands(window)) window,
-        ],
-      ),
+      // One read under its own login stands apart from its agent's
+      // account's (S383).
+      if (subscription.readApart)
+        subscription
+      else
+        subscription.withWindows(
+          [
+            for (final window in subscription.windows)
+              if (stands(window)) window,
+          ],
+          stale: [
+            for (final window in subscription.windows)
+              if (!stands(window)) window,
+          ],
+        ),
   ];
   DateTime? newestOf(AgentKind vendor) =>
       [
@@ -286,31 +300,49 @@ List<(String, UsageWindow)> _named(Iterable<UsageWindow> windows) {
   ];
 }
 
-/// Whether [agent] takes subscriptions, as its descriptor says
-/// ([AgentCan.subscriptions]): the machine's [Machine.subscriptions] are
-/// its.
+/// Whether [agent] takes subscriptions, as its descriptor says: tokens,
+/// as Claude's ([AgentCan.subscriptions]), or login files, as Grok's
+/// ([AgentCan.loginSubscriptions]; S383), each with its own
+/// ([Machine.subscriptionsOf]).
 bool subscribes(AgentDescriptor agent) =>
-    agent.can.contains(AgentCan.subscriptions);
+    agent.can.contains(AgentCan.subscriptions) ||
+    agent.can.contains(AgentCan.loginSubscriptions);
 
 /// Whether Providers shows [agent] combined (subscriptions.md,
-/// *Providers*, p2 A): it takes subscriptions, and has one beside Main.
+/// *Providers*, p2 A): its subscriptions are tokens on plans, whose weeks
+/// weigh their parts of its bars ([AgentCan.subscriptions]), and it has
+/// one beside Main.
 bool combines(Machine machine, AgentDescriptor agent) =>
-    subscribes(agent) && machine.subscriptions.length > 1;
+    agent.can.contains(AgentCan.subscriptions) &&
+    machine.subscriptionsOf(agent.kind).length > 1;
+
+/// Whether Providers shows each of [agent]'s subscriptions apart, with its
+/// own bars (S383): they're login files ([AgentCan.loginSubscriptions]),
+/// on no plan that could weigh them in one bar, as Grok's, whose usage
+/// gives a share alone, and it has one beside Main.
+bool apart(Machine machine, AgentDescriptor agent) =>
+    agent.can.contains(AgentCan.loginSubscriptions) &&
+    machine.subscriptionsOf(agent.kind).length > 1;
 
 /// Whether [agent]'s own windows ([windowsOf]), as Providers lists them
 /// uncombined, are those of a subscription that's out (design page 66):
-/// Claude's, with its one subscription out until a time.
-bool ownOut(Machine machine, AgentDescriptor agent) =>
-    subscribes(agent) &&
-    machine.subscriptions.length == 1 &&
-    machine.subscriptions.single.outUntil != null;
+/// with its one subscription out until a time.
+bool ownOut(Machine machine, AgentDescriptor agent) {
+  final subscriptions = machine.subscriptionsOf(agent.kind);
+  return subscribes(agent) &&
+      subscriptions.length == 1 &&
+      subscriptions.single.outUntil != null;
+}
 
-/// The subscription new chats start on, once there are two or more
-/// (subscriptions.md, *Providers*), whose pace mark the combined bars show;
-/// none with one.
-Subscription? newChatsOn(Machine machine) => machine.subscriptions.length > 1
-    ? machine.subscriptions.where((each) => each.startsNew).firstOrNull
-    : null;
+/// The subscription of [vendor]'s new chats start on, once it has two or
+/// more (subscriptions.md, *Providers*), whose pace mark the combined bars
+/// show; none with one.
+Subscription? newChatsOn(Machine machine, AgentKind vendor) {
+  final subscriptions = machine.subscriptionsOf(vendor);
+  return subscriptions.length > 1
+      ? subscriptions.where((each) => each.startsNew).firstOrNull
+      : null;
+}
 
 /// What Providers and the status bar's vendors draw of the machine's
 /// reading: each vendor's windows, its subscriptions, and what the server
@@ -405,7 +437,7 @@ BarReading barReadingOf(Machine machine, AgentDescriptor agent) {
   if (combines(machine, agent)) {
     return BarReading(
       _leading([
-        for (final row in combinedOf(machine))
+        for (final row in combinedOf(machine, agent.kind))
           (
             BarWindow(
               name: row.name,
@@ -479,8 +511,9 @@ DateTime? barResetChange(Machine machine, DateTime now) => _nextMinuteChange([
 List<(String, UsageWindow)> windowsOfSubscription(Subscription subscription) =>
     _named(subscription.windows);
 
-/// One of an agent's windows across its subscriptions, Claude's
-/// (subscriptions.md, *Providers*, p2 A): each one's room, one after the
+/// One of an agent's windows across its subscriptions on plans
+/// (subscriptions.md, *Providers*, p2 A; [combines]), as Claude's: each
+/// one's room, one after the
 /// other from the left,
 /// as shares of the bar, each subscription's part its plan's week, and
 /// what's left in all, with the pace mark of the subscription new chats
@@ -648,8 +681,8 @@ class CombinedWindow {
 /// read it, unless its account's last read failed, which says it's not
 /// reported ([notReported]). One that hasn't read a window stands out of
 /// it.
-List<CombinedWindow> combinedOf(Machine machine) {
-  final subscriptions = machine.subscriptions;
+List<CombinedWindow> combinedOf(Machine machine, AgentKind vendor) {
+  final subscriptions = machine.subscriptionsOf(vendor);
   bool hasWeek(Subscription each) => each.weekOutUntil == null;
   UsageWindow? windowOf(Subscription each, String name) =>
       windowsOfSubscription(
@@ -671,7 +704,7 @@ List<CombinedWindow> combinedOf(Machine machine) {
   }
   bool ofKind(UsageWindow window, UsageWindowKind kind) => window.kind == kind;
   final withWeek = subscriptions.where(hasWeek);
-  final on = newChatsOn(machine);
+  final on = newChatsOn(machine, vendor);
   CombinedWindow combine(
     String name,
     UsageWindow first, {
@@ -1050,11 +1083,12 @@ String combinedTip(
   final week = read.lead?.left.shown;
   // The combined week's, as Providers' week names them.
   final whens = [
-    for (final row in combinedOf(machine))
+    for (final row in combinedOf(machine, vendor.kind))
       if (row.kind == UsageWindowKind.week) ...row.resetsNamed(now),
   ];
+  final count = machine.subscriptionsOf(vendor.kind).length;
   return [
-    '${vendor.name}, ${countLabel(machine.subscriptions.length, 'subscription')}: '
+    '${vendor.name}, ${countLabel(count, 'subscription')}: '
         '${week == null ? 'no reading yet' : '$week% of the week left in all'}',
     if (whens.isNotEmpty) whens.join(', '),
   ].join(' · ');

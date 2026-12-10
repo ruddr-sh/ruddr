@@ -374,6 +374,7 @@ void main() {
           PlansDrawn.mainWith(weekUsed: 99),
           PlansDrawn.secondWith(hoursUsed: 0, weekUsed: 3, plan: null),
         ]),
+        AgentKind.claude,
       );
 
       expect(
@@ -391,6 +392,7 @@ void main() {
       final folded = combinedOf(
         PlansDrawn.machineWith([
           Subscription(
+            vendor: AgentKind.claude,
             name: 'Main',
             login: true,
             plan: SubscriptionPlan.pro,
@@ -404,6 +406,7 @@ void main() {
             ],
           ),
           Subscription(
+            vendor: AgentKind.claude,
             name: 'Second',
             id: 1,
             plan: SubscriptionPlan.max,
@@ -418,6 +421,7 @@ void main() {
             outUntil: PlansDrawn.hoursReset,
           ),
         ]),
+        AgentKind.claude,
       );
 
       expect(
@@ -436,6 +440,7 @@ void main() {
       final folded = combinedOf(
         PlansDrawn.machineWith([
           Subscription(
+            vendor: AgentKind.claude,
             name: 'Main',
             login: true,
             plan: SubscriptionPlan.ultra,
@@ -456,6 +461,7 @@ void main() {
           ),
           PlansDrawn.secondWith(hoursUsed: 30, weekUsed: 40),
         ]),
+        AgentKind.claude,
       );
 
       expect(
@@ -474,6 +480,7 @@ void main() {
         PlansDrawn.machineWith([
           PlansDrawn.mainWith(weekUsed: 50),
           Subscription(
+            vendor: AgentKind.claude,
             name: 'Second',
             id: 1,
             plan: SubscriptionPlan.max,
@@ -493,6 +500,7 @@ void main() {
             ],
           ),
         ]),
+        AgentKind.claude,
       );
 
       expect(

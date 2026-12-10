@@ -177,7 +177,7 @@ class AgentCardAsks extends Notifier<Map<ChatId, int>> {
   void ask(ChatId chat) => state = {...state, chat: (state[chat] ?? 0) + 1};
 }
 
-/// The subscriptions the machine lists, compared by what an agent's card
+/// An agent's subscriptions the machine lists, compared by what its card
 /// shows of them alone, each one's name, its id and its week's end, so
 /// that a reading of their usage, their chats or when they were read
 /// rebuilds no card.
@@ -206,22 +206,24 @@ class _Subscriptions {
 /// once"; [pinned], what the pin holds, "Pinned to Second: each of
 /// Second's limits waits for its reset"; else where it runs, [runsOn],
 /// "It runs on Second". Whichever it says, then each of [subscriptions]
-/// whose week is out, until when at [now], its five hours apart, "Main has
-/// no week left until Mon 11:00", on the phone as on the desktop. Null
-/// where it runs, unpinned with no pick waiting, with no week out: the
-/// model's words stay.
+/// whose [window] is out, its agent's week or month (S383), until when at
+/// [now], its five hours apart, "Main has no week left until Mon 11:00",
+/// on the phone as on the desktop. Null where it runs, unpinned with no
+/// pick waiting, with none out: the model's words stay.
 String? subscriptionFoot({
   required String runsOn,
   required String? movesTo,
   required bool pinned,
   required bool paused,
   required List<Subscription> subscriptions,
+  required String window,
   required DateTime now,
 }) {
   final out = [
     for (final subscription in subscriptions)
       if (subscription.weekOutUntil case final until?)
-        '${subscription.name} has no week left until ${tryLabel(until, now)}.',
+        '${subscription.name} has no $window left until '
+            '${tryLabel(until, now)}.',
   ];
   final says = switch ((movesTo, pinned)) {
     (final to?, _) =>
@@ -371,18 +373,31 @@ class AgentCard extends ConsumerWidget {
     // When a pick counts (picker.md, When a pick applies).
     final when = (row?.paused ?? false) ? 'its resume' : 'its next turn';
     final sheet = Popover.inSheet(context);
-    // The subscription it runs on, among those it can move to, shown only
-    // with two or more, for an agent that takes one (the limits page's
-    // `#pin`, pin 1): the one you picked marked while it waits, and its
-    // pin, as you clicked them until the server answers.
+    // The subscription it runs on, among its agent's it can move to, shown
+    // only with two or more, for an agent that takes one, Claude or Grok
+    // (the limits page's `#pin`, pin 1; S383): the one you picked marked
+    // while it waits, and its pin, as you clicked them until the server
+    // answers. One out of the window that holds it, its agent's week or
+    // month, says so.
+    final kind = row?.kind;
     final subscriptions = ref
         .watch(
           machineProvider.select(
-            (machine) =>
-                _Subscriptions(machine.value?.subscriptions ?? const []),
+            (machine) => _Subscriptions(
+              kind == null
+                  ? const []
+                  : machine.value?.subscriptionsOf(kind) ?? const [],
+            ),
           ),
         )
         .all;
+    final roomWindow = kind == null
+        ? AgentDescriptor.week
+        : ref.watch(
+            agentsProvider.select(
+              (agents) => (agents.value ?? Agents.none).of(kind).roomWindow,
+            ),
+          );
     final runsOnSubscription = row?.subscription;
     final keptSubscription = ref.watch(
       keptSubscriptionsProvider.select((kept) => kept[chat]),
@@ -402,6 +417,7 @@ class AgentCard extends ConsumerWidget {
             pinned: pinned,
             paused: row.paused,
             subscriptions: subscriptions,
+            window: roomWindow,
             now: ref.watch(clockProvider).now(),
           )
         : null;
@@ -440,6 +456,7 @@ class AgentCard extends ConsumerWidget {
       subscription: subscriptionRow
           ? SubscriptionRow(
               subscriptions: subscriptions,
+              window: roomWindow,
               chosen: movesTo ?? runsOnSubscription,
               runsOn: runsOnSubscription,
               pinned: pinned,
@@ -1399,14 +1416,16 @@ class _RoleValueState extends ConsumerState<RoleValue> {
 /// A166), named at its start as the card's other rows are ([RunsOnCard]):
 /// the [subscriptions] it can run on, [chosen] marked, where it runs or the
 /// one picked for it; a click on another moves it there at its next rest
-/// ([onChosen]). One whose week is out is grayed and takes no pick, its
-/// five hours apart, and resting on it says when it resets, at [now]. After
+/// ([onChosen]). One whose [window] is out, its agent's week or month
+/// (S383), is grayed and takes no pick, its five hours apart, and resting
+/// on it says when it resets, at [now]. After
 /// them, the pin, on while [pinned], holds it on [runsOn] through every
 /// limit; a click turns it on or off ([onPin]).
 class SubscriptionRow extends StatelessWidget {
   const SubscriptionRow({
     super.key,
     required this.subscriptions,
+    required this.window,
     required this.chosen,
     required this.runsOn,
     required this.pinned,
@@ -1416,6 +1435,10 @@ class SubscriptionRow extends StatelessWidget {
   });
 
   final List<Subscription> subscriptions;
+
+  /// The window whose use leaves a subscription no room, as its agent
+  /// names it ([AgentDescriptor.roomWindow]): week, or month.
+  final String window;
 
   /// The subscription marked, by its name.
   final String chosen;
@@ -1451,7 +1474,8 @@ class SubscriptionRow extends StatelessWidget {
               labelOf: (name) => name!,
               takes: (name) => byName[name]?.weekOutUntil == null,
               tipOf: (name) => switch (byName[name]?.weekOutUntil) {
-                final until? => 'No week left · resets ${tryLabel(until, now)}',
+                final until? =>
+                  'No $window left · resets ${tryLabel(until, now)}',
                 null => null,
               },
               onChosen: (picked) {

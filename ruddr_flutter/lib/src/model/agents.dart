@@ -16,7 +16,10 @@ enum AgentCan {
   /// on.
   limitQuestion,
 
-  /// Its subscriptions: a credential per process.
+  /// Its subscriptions are tokens you paste, a credential per process
+  /// (S203; subscriptions.md, *Providers*): Claude's, from `claude
+  /// setup-token`, each on a plan (S222). Providers adds one by its token
+  /// and weighs them by plan in one bar.
   subscriptions,
 
   /// Resets its account holds, which you can spend on a window.
@@ -35,6 +38,11 @@ enum AgentCan {
   /// It lists its skills and commands, for a box's `$` and `/` (S230;
   /// shortcuts.md, *Each agent lists its own*).
   lists,
+
+  /// Its subscriptions are login files its own login writes, a credential
+  /// per process, each read on its own (S319, S383): Grok's. Providers
+  /// shows each apart, with its own bars, and adds none by a token.
+  loginSubscriptions,
 }
 
 /// An agent Ruddr runs, as the server's registry describes it (S180, A147;
@@ -52,6 +60,7 @@ class AgentDescriptor {
     this.skillMark,
     this.commandMark,
     this.fileMark,
+    this.roomWindow = week,
   });
 
   /// What the app shows for [kind] when no descriptor describes it (A147):
@@ -65,7 +74,8 @@ class AgentDescriptor {
       compactsWhenIdle = false,
       skillMark = null,
       commandMark = null,
-      fileMark = null;
+      fileMark = null,
+      roomWindow = week;
 
   final AgentKind kind;
 
@@ -97,6 +107,13 @@ class AgentDescriptor {
   final String? commandMark;
   final String? fileMark;
 
+  /// The window whose use leaves one of its subscriptions no room, as its
+  /// card names one out of it (S221, S383): Claude's week, Grok's month.
+  final String roomWindow;
+
+  /// The week's name, as [roomWindow] gives it.
+  static const week = 'week';
+
   @override
   bool operator ==(Object other) =>
       other is AgentDescriptor &&
@@ -108,7 +125,8 @@ class AgentDescriptor {
       other.compactsWhenIdle == compactsWhenIdle &&
       other.skillMark == skillMark &&
       other.commandMark == commandMark &&
-      other.fileMark == fileMark;
+      other.fileMark == fileMark &&
+      other.roomWindow == roomWindow;
 
   @override
   int get hashCode => Object.hash(
@@ -121,6 +139,7 @@ class AgentDescriptor {
     skillMark,
     commandMark,
     fileMark,
+    roomWindow,
   );
 
   @override

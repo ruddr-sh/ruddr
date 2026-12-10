@@ -62,9 +62,16 @@ class Machine {
   /// holds (S145; machine.md, *Providers*): none for a vendor not read yet.
   final List<ProviderReading> providers;
 
-  /// Claude's subscriptions (subscriptions.md), Main first: none while
-  /// there is only the stored login, whose windows [remaining] holds.
+  /// Each agent's subscriptions that takes them (subscriptions.md, S383),
+  /// Claude's and Grok's, each agent's Main first ([subscriptionsOf]).
   final List<Subscription> subscriptions;
+
+  /// [vendor]'s subscriptions, Main first; none for an agent that takes
+  /// none.
+  List<Subscription> subscriptionsOf(AgentKind vendor) => [
+    for (final subscription in subscriptions)
+      if (subscription.vendor == vendor) subscription,
+  ];
 
   /// The machine's name, as the network knows it (S143; machine.md, *Its
   /// head*).
@@ -155,7 +162,11 @@ class Machine {
       subscriptions: [
         for (final subscription in subscriptions)
           switch (last.subscriptions
-              .where((each) => each.id == subscription.id)
+              .where(
+                (each) =>
+                    each.vendor == subscription.vendor &&
+                    each.id == subscription.id,
+              )
               .firstOrNull) {
             final was? when subscription.readAt == null => subscription.readAs(
               was,
@@ -302,16 +313,19 @@ enum SubscriptionPlan {
   final int weeks;
 }
 
-/// One of Claude's subscriptions (subscriptions.md, *One setup*): Main, the
-/// stored login, or another by its token from `claude setup-token`; with
-/// its windows, how many chats run on it, until when it has no room, until
-/// when its week is out, and its plan.
+/// One of an agent's subscriptions (subscriptions.md, *One setup*; S383):
+/// Main, the stored login, or another, Claude's by its token from `claude
+/// setup-token`, Grok's by its login file; with its windows, how many chats
+/// run on it, until when it has no room, until when its week is out, and
+/// its plan.
 @immutable
 class Subscription {
   const Subscription({
+    required this.vendor,
     required this.name,
     this.id,
     this.login = false,
+    this.readApart = false,
     this.windows = const [],
     this.readAt,
     this.chats = 0,
@@ -323,7 +337,10 @@ class Subscription {
     this.stale = const [],
   });
 
-  /// Its name, as Main or Second.
+  /// Its agent, whose subscription it is, as Claude.
+  final AgentKind vendor;
+
+  /// Its name, as Main or Second, one of its agent's own.
   final String name;
 
   /// Its id in the server's store, by which a chat is moved to it (S221);
@@ -332,6 +349,11 @@ class Subscription {
 
   /// Whether it is the stored login, Main, rather than a token.
   final bool login;
+
+  /// Whether it is read on its own, under its own login file (S319, S383),
+  /// as Grok's other than Main: its agent's account's failed read leaves
+  /// its windows standing ([standing]).
+  final bool readApart;
 
   /// Its windows, as last read: Main's through `get_usage`, another's from
   /// its chats' status lines; none before any was read.
@@ -348,9 +370,11 @@ class Subscription {
   /// its own records, so one it no longer sends has ended, never unread
   /// (A220).
   Subscription readAs(Subscription was) => Subscription(
+    vendor: vendor,
     name: name,
     id: id,
     login: login,
+    readApart: readApart,
     windows: windows.isEmpty ? was.windows : windows,
     readAt: readAt ?? was.readAt,
     chats: chats,
@@ -401,9 +425,11 @@ class Subscription {
     List<UsageWindow> windows, {
     List<UsageWindow> stale = const [],
   }) => Subscription(
+    vendor: vendor,
     name: name,
     id: id,
     login: login,
+    readApart: readApart,
     windows: windows,
     readAt: readAt,
     chats: chats,
@@ -418,11 +444,13 @@ class Subscription {
   @override
   bool operator ==(Object other) =>
       other is Subscription &&
+      other.vendor == vendor &&
       other.startsNew == startsNew &&
       other.plan == plan &&
       other.name == name &&
       other.id == id &&
       other.login == login &&
+      other.readApart == readApart &&
       listEquals(other.windows, windows) &&
       other.readAt == readAt &&
       other.chats == chats &&
@@ -433,9 +461,11 @@ class Subscription {
 
   @override
   int get hashCode => Object.hash(
+    vendor,
     name,
     id,
     login,
+    readApart,
     Object.hashAll(windows),
     readAt,
     chats,

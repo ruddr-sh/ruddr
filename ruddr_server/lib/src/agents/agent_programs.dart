@@ -48,16 +48,24 @@ String get agentNames {
 bool agentCan(AgentKind kind, AgentCan what) =>
     programOf(kind)?.can.contains(what) ?? false;
 
-/// The agent whose subscriptions the app shows (S203; Providers, a chat's
-/// card, [AgentCan.subscriptions]) and adds with a token
-/// (Subscriptions.add): Claude, whose rows held no agent of their own
-/// before S319, so a row from then is its. It is named, never found by the
-/// registry's order. Every agent whose program takes a credential
+/// Whether [kind]'s agent runs on subscriptions (S203, S383): tokens you
+/// paste, as Claude's ([AgentCan.subscriptions]), or login files its own
+/// login writes, as Grok's ([AgentCan.loginSubscriptions]).
+bool takesSubscriptions(AgentKind kind) =>
+    agentCan(kind, AgentCan.subscriptions) ||
+    agentCan(kind, AgentCan.loginSubscriptions);
+
+/// The agent whose subscriptions are tokens (S203): Claude's, each added
+/// with the token `claude setup-token` gave (Subscriptions.add), checked as
+/// it's added, read with no message while no chat runs on it (TokenReads),
+/// and on a plan the server reads from its login and asks of the others
+/// (S222; PlanQuestions). It is named, never found by the registry's
+/// order. Every agent whose program takes a credential
 /// (AgentProgram.credentialVariable) keeps subscriptions in the store, each
-/// row its agent's (S319; AgentSubscription.agentKind), Grok's login files
-/// among them, and launches, moves and switches on them alike; the app
-/// shows this one's alone until it reads each agent's.
-const AgentKind subscribedAgent = AgentKind.claude;
+/// row its agent's (S319; AgentSubscription.agentKind), and the app shows
+/// each one's (S383; [takesSubscriptions]): Grok's are login files its own
+/// login writes (Subscriptions.addLogin; SignIns).
+const AgentKind tokenAgent = AgentKind.claude;
 
 /// The program of the agent a terminal's [labels] name, its `ruddr.agent`
 /// (LaunchRecipe.forAgent); null for none, and for a name the server

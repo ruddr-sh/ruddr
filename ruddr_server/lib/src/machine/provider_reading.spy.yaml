@@ -16,8 +16,9 @@ fields:
   ### Claude, before Codex's account was read, and from a server before
   ### S363.
   firstResetExpiresAt: DateTime?
-  ### Its subscriptions (S203), Main's first: Claude's, each with its own
-  ### windows; null for an agent that takes none, as Codex.
+  ### Its subscriptions (S203), Main's first, each with its own windows,
+  ### for an agent whose subscriptions are tokens (AgentCan.subscriptions),
+  ### as Claude's; null for any other, as Codex and Grok.
   subscriptions: List<ProviderSubscription>?
   ### How its usage stands (S285; other-agents.md, Usage, read alike): read,
   ### its readAt when; failed, why in [failure]; or not on this machine.
@@ -32,3 +33,9 @@ fields:
   ### [failure]. It tells the windows read since it from those read before.
   ### Null otherwise.
   failedAt: DateTime?
+  ### Its subscriptions, Main's first, each with its own windows, for an
+  ### agent whose subscriptions are login files (S383;
+  ### AgentCan.loginSubscriptions), as Grok's; null for any other. Apart
+  ### from [subscriptions], which an app from before S383 reads as
+  ### Claude's.
+  loginSubscriptions: List<ProviderSubscription>?

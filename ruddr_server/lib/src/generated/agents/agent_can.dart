@@ -32,8 +32,11 @@ enum AgentCan implements _is.SerializableModel {
   /// on; without it, Ruddr tries it again at the reset.
   limitQuestion,
 
-  /// Its subscriptions: a credential per process, so a chat goes on with
-  /// another (subscriptions.md).
+  /// Its subscriptions are tokens you paste, a credential per process, so
+  /// a chat goes on with another (subscriptions.md): Claude's, from
+  /// `claude setup-token`, each on a plan (S222). Providers adds one by its
+  /// token and weighs them by plan in one bar. An app from before S383
+  /// reads every subscription it's sent as this agent's.
   subscriptions,
 
   /// Resets its account holds, which you can spend on a window.
@@ -70,6 +73,13 @@ enum AgentCan implements _is.SerializableModel {
   /// It starts without the features a role's `features-off:` names
   /// (S124): Codex's alone.
   featuresOff,
+
+  /// Its subscriptions are login files its own login writes, a credential
+  /// per process, each read on its own (S319, S351): Grok's. Providers
+  /// shows each apart, with its own bars, and adds none by a token; a
+  /// chat's card moves it between them (S383). Apart from [subscriptions],
+  /// which an app from before S383 reads as Claude's.
+  loginSubscriptions,
   unknown;
 
   static AgentCan fromJson(String name) {
@@ -102,6 +112,8 @@ enum AgentCan implements _is.SerializableModel {
         return AgentCan.connectorsOff;
       case 'featuresOff':
         return AgentCan.featuresOff;
+      case 'loginSubscriptions':
+        return AgentCan.loginSubscriptions;
       case 'unknown':
         return AgentCan.unknown;
       default:

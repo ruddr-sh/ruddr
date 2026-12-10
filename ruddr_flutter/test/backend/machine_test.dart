@@ -161,6 +161,48 @@ void main() {
     );
 
     test(
+      "when a reading comes with Claude's Main and Second, its tokens, and Grok's Main and Spare, its login files, "
+      'then the machine has all four, each named by its own agent, and Spare read apart from its agent\'s account (S383).',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.claude,
+                  subscriptions: [
+                    wire.ProviderSubscription(name: 'Main'),
+                    wire.ProviderSubscription(id: 1, name: 'Second'),
+                  ],
+                ),
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.grok,
+                  loginSubscriptions: [
+                    wire.ProviderSubscription(name: 'Main'),
+                    wire.ProviderSubscription(id: 2, name: 'Spare'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions)
+              (each.vendor, each.name, each.readApart),
+          ],
+          [
+            (AgentKind.claude, 'Main', false),
+            (AgentKind.claude, 'Second', false),
+            (const AgentKind('grok'), 'Main', false),
+            (const AgentKind('grok'), 'Spare', true),
+          ],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Claude's Main, out of its week until Mon 09:00, and Second, a token with its week 19% used and 8 chats on it, "
       'then the machine has both in order, Main the stored login, each with its windows, its chats, its token\'s end and when it is out until.',
       () async {

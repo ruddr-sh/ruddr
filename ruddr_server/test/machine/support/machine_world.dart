@@ -2,8 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
-import 'package:ruddr_server/src/agents/agent_programs.dart'
-    show subscribedAgent;
+import 'package:ruddr_server/src/agents/agent_programs.dart' show tokenAgent;
 import 'package:ruddr_server/src/agents/credential_files.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -744,9 +743,9 @@ String distroIs(String name) => '\$distro = ${_quoted(name)}\n';
 
 String _quoted(String text) => "'${text.replaceAll("'", "''")}'";
 
-/// The machine's room of the subscriptions the app shows, Claude's
-/// ([subscribedAgent]), as each agent's room is the machine's per agent
+/// The machine's room of Claude's subscriptions, the tokens'
+/// ([tokenAgent]), as each agent's room is the machine's per agent
 /// since S319 (mechanics only).
 extension SubscribedRoom on MachineService {
-  SubscriptionRoom get room => of(subscribedAgent)!;
+  SubscriptionRoom get room => of(tokenAgent)!;
 }

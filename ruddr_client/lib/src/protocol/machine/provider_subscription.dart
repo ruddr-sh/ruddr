@@ -15,9 +15,10 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../machine/subscription_plan.dart' as _idjx4ap3;
 import '../machine/usage_window.dart' as _iig8yivk;
 
-/// One of an agent's subscriptions, as Providers shows it (S203;
-/// subscriptions.md, Providers): Claude's Main, the stored login, and each
-/// other one added with its token, in the order they were added.
+/// One of an agent's subscriptions, as Providers shows it (S203, S383;
+/// subscriptions.md, Providers): its Main, the stored login, and each
+/// other one added, Claude's with its token and Grok's with its login
+/// file, in the order they were added.
 abstract class ProviderSubscription
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ProviderSubscription._({
@@ -92,9 +93,9 @@ abstract class ProviderSubscription
   String? name;
 
   /// Its windows as last read: Main's from its account and its chats'
-  /// status lines, another's from its chats' status lines alone (its
-  /// account's read answers none under a token); none until one of its
-  /// chats reported them.
+  /// status lines, a token's from its chats' status lines alone (its
+  /// account's read answers none under a token), a login file's from its
+  /// account too (S319); none until one was read.
   List<_iig8yivk.UsageWindow>? windows;
 
   /// When its newest windows were read; null for none read yet, as for a
@@ -104,7 +105,8 @@ abstract class ProviderSubscription
   /// How many of the app's chats run on it now.
   int? chats;
 
-  /// When its token ends; null for Main.
+  /// When its token ends; null for Main, and a login file's, which its
+  /// agent refreshes itself.
   DateTime? tokenEndsAt;
 
   /// Until when it has no room, which counts nothing of it until then:

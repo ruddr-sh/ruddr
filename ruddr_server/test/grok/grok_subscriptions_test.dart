@@ -98,9 +98,15 @@ void main() {
             });
 
             test(
-              'then its row names no subscription, as the app shows Claude\'s alone.',
+              'then its row names Second, the subscription it runs on, with no pick waiting, as a Claude chat\'s names its own (S383).',
               () {
-                expect((row.subscription, row.subscriptionPick), (null, null));
+                expect(
+                  (row.subscription, row.subscriptionPick),
+                  (
+                    'Second',
+                    null,
+                  ),
+                );
               },
             );
           });

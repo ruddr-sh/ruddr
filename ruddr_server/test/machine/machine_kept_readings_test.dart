@@ -9,6 +9,7 @@ import 'support/machine_world.dart';
 import 'support/subscriptions.dart';
 
 /// Every agent's last reading, kept across a restart (S381; other-agents.md,
+/// Every agent's last reading, kept across a restart (S381; other-agents.md,
 /// Kept across a restart), as Claude's is (S315): Codex's, Grok's and
 /// Antigravity's Main windows, kept as they're read, with when, and read
 /// back by the machine's next start, so Providers shows them with their age
@@ -749,9 +750,12 @@ void main() {
                 machine = again.machine.machine;
               });
 
-              test('then Grok, never read, has no reading in Providers.', () {
-                expect(shownOf(machine, AgentKind.grok), isNull);
-              });
+              test(
+                'then Grok, never read, shows no window and no time it was read in Providers.',
+                () {
+                  expect(shownOf(machine, AgentKind.grok), [<Object?>[], null]);
+                },
+              );
             },
           );
         },

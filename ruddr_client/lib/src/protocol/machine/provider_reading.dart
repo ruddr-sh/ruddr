@@ -31,6 +31,7 @@ abstract class ProviderReading
     this.state,
     this.failure,
     this.failedAt,
+    this.loginSubscriptions,
   });
 
   factory ProviderReading({
@@ -42,6 +43,7 @@ abstract class ProviderReading
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
     DateTime? failedAt,
+    List<_iueqhv92.ProviderSubscription>? loginSubscriptions,
   }) = _ProviderReadingImpl;
 
   factory ProviderReading.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -75,6 +77,12 @@ abstract class ProviderReading
       failedAt: jsonSerialization['failedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['failedAt']),
+      loginSubscriptions: jsonSerialization['loginSubscriptions'] == null
+          ? null
+          : _iiuo4gst.Protocol()
+                .deserialize<List<_iueqhv92.ProviderSubscription>>(
+                  jsonSerialization['loginSubscriptions'],
+                ),
     );
   }
 
@@ -94,8 +102,9 @@ abstract class ProviderReading
   /// S363.
   DateTime? firstResetExpiresAt;
 
-  /// Its subscriptions (S203), Main's first: Claude's, each with its own
-  /// windows; null for an agent that takes none, as Codex.
+  /// Its subscriptions (S203), Main's first, each with its own windows,
+  /// for an agent whose subscriptions are tokens (AgentCan.subscriptions),
+  /// as Claude's; null for any other, as Codex and Grok.
   List<_iueqhv92.ProviderSubscription>? subscriptions;
 
   /// How its usage stands (S285; other-agents.md, Usage, read alike): read,
@@ -114,6 +123,13 @@ abstract class ProviderReading
   /// Null otherwise.
   DateTime? failedAt;
 
+  /// Its subscriptions, Main's first, each with its own windows, for an
+  /// agent whose subscriptions are login files (S383;
+  /// AgentCan.loginSubscriptions), as Grok's; null for any other. Apart
+  /// from [subscriptions], which an app from before S383 reads as
+  /// Claude's.
+  List<_iueqhv92.ProviderSubscription>? loginSubscriptions;
+
   /// Returns a shallow copy of this [ProviderReading]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -127,6 +143,8 @@ abstract class ProviderReading
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
     DateTime? failedAt = const _isc.$UndefinedDateTime(),
+    List<_iueqhv92.ProviderSubscription>? loginSubscriptions =
+        const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -142,6 +160,10 @@ abstract class ProviderReading
       if (state != null) 'state': state?.toJson(),
       if (failure != null) 'failure': failure,
       if (failedAt != null) 'failedAt': failedAt?.toJson(),
+      if (loginSubscriptions != null)
+        'loginSubscriptions': loginSubscriptions?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
     };
   }
 
@@ -161,6 +183,10 @@ abstract class ProviderReading
       if (state != null) 'state': state?.toJson(),
       if (failure != null) 'failure': failure,
       if (failedAt != null) 'failedAt': failedAt?.toJson(),
+      if (loginSubscriptions != null)
+        'loginSubscriptions': loginSubscriptions?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
     };
   }
 
@@ -182,6 +208,7 @@ class _ProviderReadingImpl extends ProviderReading {
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
     DateTime? failedAt,
+    List<_iueqhv92.ProviderSubscription>? loginSubscriptions,
   }) : super._(
          vendor: vendor,
          readAt: readAt,
@@ -191,6 +218,7 @@ class _ProviderReadingImpl extends ProviderReading {
          state: state,
          failure: failure,
          failedAt: failedAt,
+         loginSubscriptions: loginSubscriptions,
        );
 
   /// Returns a shallow copy of this [ProviderReading]
@@ -207,6 +235,8 @@ class _ProviderReadingImpl extends ProviderReading {
     Object? state = _Undefined,
     Object? failure = _Undefined,
     DateTime? failedAt = const _isc.$UndefinedDateTime(),
+    List<_iueqhv92.ProviderSubscription>? loginSubscriptions =
+        const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
   }) {
     return ProviderReading(
       vendor: vendor is _i36msw6e.AgentKind? ? vendor : this.vendor,
@@ -221,6 +251,9 @@ class _ProviderReadingImpl extends ProviderReading {
       state: state is _ibsgd9lj.ProviderReadState? ? state : this.state,
       failure: failure is String? ? failure : this.failure,
       failedAt: failedAt is _isc.UndefinedSentinel ? this.failedAt : failedAt,
+      loginSubscriptions: loginSubscriptions is _isc.UndefinedSentinel
+          ? this.loginSubscriptions?.map((e0) => e0.copyWith()).toList()
+          : loginSubscriptions,
     );
   }
 }

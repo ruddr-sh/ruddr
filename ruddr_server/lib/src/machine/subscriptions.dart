@@ -13,7 +13,7 @@ import 'usage_reading.dart';
 /// The agents' subscriptions (S203, S319; subscriptions.md, One setup):
 /// each agent's Main, its stored login, which has no row, and each other
 /// one added with its name and its credential, each row its agent's: one
-/// of Claude's ([subscribedAgent]) with the token `claude setup-token`
+/// of Claude's ([tokenAgent]) with the token `claude setup-token`
 /// gave as it signed in as that account ([add]), and its plan, unset until
 /// given (S222); one of Grok's with the login file its own login wrote
 /// ([addLogin]). Every agent reads its one home whichever it runs on, as
@@ -250,7 +250,7 @@ final class Subscriptions {
 
   Future<void> close() => _changes.close();
 
-  /// Adds [subscribedAgent]'s subscription [name] of [token], once [check]
+  /// Adds [tokenAgent]'s subscription [name] of [token], once [check]
   /// took the token, its end a year from now ([tokenLasts]), on [plan]
   /// (S222): none leaves it unset, as an app from before S222 adds one, and
   /// the server asks it at its first reading (PlanQuestions). Add guesses
@@ -264,7 +264,7 @@ final class Subscriptions {
     String token, {
     SubscriptionPlan? plan,
   }) async {
-    const kind = subscribedAgent;
+    const kind = tokenAgent;
     final named = name.trim();
     final given = token.trim();
     if (named.isEmpty) throw _invalid('a subscription needs a name');

@@ -328,6 +328,7 @@ abstract final class SubscriptionsDrawn {
 
   /// Main: its week all used, and Fable's own with 72% left.
   static final main = Subscription(
+    vendor: AgentKind.claude,
     name: 'Main',
     login: true,
     windows: [
@@ -342,6 +343,7 @@ abstract final class SubscriptionsDrawn {
   /// Second, with [tokenEnds] as given: its week with 81% left and Fable's
   /// own with 64%, 8 chats on it, and new chats starting on it.
   static Subscription secondWith({DateTime? tokenEnds}) => Subscription(
+    vendor: AgentKind.claude,
     name: 'Second',
     windows: [
       _window(UsageWindowKind.week, 19, secondResets, secondReadAt),
@@ -422,6 +424,7 @@ abstract final class PlansDrawn {
     bool out = false,
     bool? on,
   }) => Subscription(
+    vendor: AgentKind.claude,
     name: 'Main',
     login: true,
     plan: SubscriptionPlan.ultra,
@@ -440,6 +443,7 @@ abstract final class PlansDrawn {
   /// resets, Sun 02:31, its five hours all left, as design page 66 draws
   /// it: no chat on it.
   static final secondOut = Subscription(
+    vendor: AgentKind.claude,
     name: 'Second',
     id: 1,
     plan: SubscriptionPlan.max,
@@ -489,6 +493,7 @@ abstract final class PlansDrawn {
     DateTime? readAt,
     bool on = true,
   }) => Subscription(
+    vendor: AgentKind.claude,
     name: 'Second',
     id: 1,
     plan: plan,
@@ -505,6 +510,7 @@ abstract final class PlansDrawn {
   /// Main, the stored login on Ultra, with no reading of any window yet,
   /// new chats starting on it (A220).
   static const mainUnread = Subscription(
+    vendor: AgentKind.claude,
     name: 'Main',
     login: true,
     plan: SubscriptionPlan.ultra,
@@ -519,6 +525,7 @@ abstract final class PlansDrawn {
     required DateTime? back,
     required List<UsageWindow> windows,
   }) => Subscription(
+    vendor: AgentKind.claude,
     name: 'Second',
     id: 1,
     plan: plan,

@@ -10,11 +10,14 @@ import 'package:ruddr_flutter/src/model/agents.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/found.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
+import 'package:ruddr_flutter/src/shell/machine_state.dart'
+    show machineProvider;
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 
 import '../support/fake_api.dart';
 import '../support/wire_fixtures.dart';
 import 'bring_in_wire_test.dart' show designPagesOnTheWire;
+import 'machine_test.dart' show reading;
 import 'server_backend_test.dart' show backendOver, heard, snapshotOf;
 
 // Each agent as the server's registry describes it (S180, L238; A147): the
@@ -28,6 +31,60 @@ const _square =
     '<path d="M4 4h16v16H4Z"/></svg>';
 
 void main() {
+  group(
+    "Given an app that read a server's registry describing Grok with no subscriptions, its machine watched,",
+    () {
+      late FakeApi api;
+      late ProviderContainer container;
+      final grokThen = wire.AgentDescriptor(
+        kind: wire.AgentKind.grok,
+        name: 'Grok',
+        program: 'Grok Build',
+        mark: _square,
+        can: [wire.AgentCan.allowHook, wire.AgentCan.lists],
+        compactsWhenIdle: false,
+      );
+
+      setUp(() async {
+        api = FakeApi()..agentDescriptors = [grokThen];
+        container = ProviderContainer.test(
+          overrides: [backendProvider.overrideWithValue(backendOver(api))],
+        );
+        final opened = api.machineOpened;
+        container.listen(machineProvider, (_, _) {});
+        await opened;
+        await container.read(agentsProvider.future);
+      });
+
+      test(
+        'when the server restarts into one describing Grok\'s login subscriptions, and its machine comes back, '
+        'then the app reads Grok as taking login subscriptions (S383).',
+        () async {
+          api.agentDescriptors = [
+            grokThen.copyWith(
+              can: [
+                wire.AgentCan.allowHook,
+                wire.AgentCan.lists,
+                wire.AgentCan.loginSubscriptions,
+              ],
+            ),
+          ];
+          final reopened = api.machineOpened;
+          await api.machines.single.close();
+          await reopened;
+          await api.tellMachine(reading(wire.Machine()));
+
+          final agents = await container.read(agentsProvider.future);
+          expect(agents.of(const AgentKind('grok')).can, {
+            AgentCan.allowHook,
+            AgentCan.lists,
+            AgentCan.loginSubscriptions,
+          });
+        },
+      );
+    },
+  );
+
   test(
     "Given the server's registry, Claude with its Allow? hook and a warm cache, compacting when idle, then Codex with resets, "
     'when the app reads it, '
