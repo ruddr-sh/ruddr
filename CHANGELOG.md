@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.243.3
+<!-- at eb4c2d4b -->
+
+- fix: Takes a chat out of Focus's Working and the phone's working count as soon as you pause it, a coordinator's members with it, while its turn goes on to its end. <!-- 20261208062231-S379.md -->
+- fix: Keeps a message you send while a chat ends its turn before pausing under that turn's line, which goes on showing how long the turn has run. <!-- 20261208062231-S379.md -->
+
 ## 0.243.2
 <!-- at 9b8c9b8e -->
 
