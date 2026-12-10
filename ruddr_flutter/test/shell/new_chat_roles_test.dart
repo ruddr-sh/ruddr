@@ -19,7 +19,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
-import '../support/templates.dart' show inRolesView;
+import '../support/templates.dart' show inRolesView, rolesView;
 import 'agent_card_test.dart' as card show openRoles, roleMenu;
 import 'agent_card_test.dart' show agentValue, chooseAgent, roleValueOf;
 import 'new_chat_test.dart' as fresh;
@@ -1040,6 +1040,45 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
     }
+
+    testWidgets(
+      'when you click Roles and teams… in the roles on its card on the desktop and what moves ends, '
+      'then Roles and teams takes the chat area with no card left over it (L374).',
+      (tester) async {
+        await onDesktop(tester, Brightness.light);
+        await openRoles(tester);
+
+        await tester.tap(fresh.item('Roles and teams…'));
+        await settle(tester);
+
+        expect(
+          (
+            view: rolesView.evaluate().length,
+            card: find
+                .byType(RunsOnCard, skipOffstage: false)
+                .evaluate()
+                .length,
+          ),
+          (view: 1, card: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Roles and teams… in the roles on its card on the desktop and half a short motion passes, '
+      'then its card is folding back into its avatar (L374).',
+      (tester) async {
+        await onDesktop(tester, Brightness.light);
+        await openRoles(tester);
+
+        await tester.tap(fresh.item('Roles and teams…'));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final grown = grownOf(tester, find.byType(NewChatCard));
+
+        expect(grown > 0 && grown < 1, isTrue);
+      },
+    );
 
     testWidgets('when it is captured on the desktop in the light theme, '
         'then the capture is the size of a desktop drawing.', (tester) async {

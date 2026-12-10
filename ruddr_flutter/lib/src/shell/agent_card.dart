@@ -274,7 +274,7 @@ class AgentAvatar extends ConsumerWidget {
     return CardDoor(
       label: agentTip(chat, ref.watch(agentProvider(chat.kind))),
       openOn: ref.watch(agentCardAsksProvider.select((asks) => asks[chat.id])),
-      card: (context) => AgentCard(chat: chat.id),
+      card: (context, close) => AgentCard(chat: chat.id, close: close),
       child: avatar,
     );
   }
@@ -297,7 +297,9 @@ class CardDoor extends StatelessWidget {
   /// What a screen reader names it, and its tip ([AvatarButton]).
   final String label;
 
-  final WidgetBuilder card;
+  /// Its card, given what closes it, as Roles and teams… does as it
+  /// opens the view the card would stand over (L374).
+  final Widget Function(BuildContext context, VoidCallback close) card;
   final Widget child;
 
   /// Opens its card each time it changes, as an ask from its chat's box
@@ -327,7 +329,7 @@ class CardDoor extends StatelessWidget {
       },
       child: child,
     ),
-    panel: (context, close) => card(context),
+    panel: (context, close) => card(context, close),
   );
 }
 
@@ -336,11 +338,15 @@ class CardDoor extends StatelessWidget {
 /// efforts, and with two subscriptions or more its subscription; the ones
 /// it runs on marked, or the pick that waits. A click on any picks it, and
 /// the card stays open for the others (picker.md). Its foot says when a
-/// pick counts.
+/// pick counts. Roles and teams… leaves it: it [close]s, then the view
+/// opens (L374).
 class AgentCard extends ConsumerWidget {
-  const AgentCard({super.key, required this.chat});
+  const AgentCard({super.key, required this.chat, required this.close});
 
   final ChatId chat;
+
+  /// Closes it, folding back into its avatar.
+  final VoidCallback close;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -411,9 +417,12 @@ class AgentCard extends ConsumerWidget {
               chosen: role,
               onChosen: (picked) =>
                   ref.read(keptRolesProvider.notifier).give(chat, picked),
-              // At the chat's project, whose roles these are.
-              onRolesAndTeams: () =>
-                  ref.read(rolesViewProvider.notifier).openFor(row),
+              // At the chat's project, whose roles these are, the card
+              // folding away as the view comes (L374).
+              onRolesAndTeams: () {
+                close();
+                ref.read(rolesViewProvider.notifier).openFor(row);
+              },
             ),
       // Its models and efforts while it runs on one the server names.
       lists: shown == null ? null : lists,
@@ -1538,9 +1547,13 @@ String newChatTip(WidgetRef ref, NewChat draft) {
 /// desktop (navigation.md, *One + per page*; the coordinator's ruling on
 /// A234), rising over the card on the phone (agents.md, *On the phone*).
 /// It reads what it shows itself, and keeps it while it goes with the chat
-/// that started.
+/// that started. Roles and teams… leaves it: it [close]s, then the view
+/// takes the chat area (L374).
 class NewChatCard extends ConsumerStatefulWidget {
-  const NewChatCard({super.key});
+  const NewChatCard({super.key, required this.close});
+
+  /// Closes it, folding back into its avatar.
+  final VoidCallback close;
 
   @override
   ConsumerState<NewChatCard> createState() => _NewChatCardState();
@@ -1591,9 +1604,12 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
               .openOn(team, project: project, folder: draft.folder);
           _team.ask();
         },
-        // At the project its chip chose, whose roles these are.
-        onRolesAndTeams: () =>
-            ref.read(rolesViewProvider.notifier).openAt(draft.project),
+        // At the project its chip chose, whose roles these are, the card
+        // folding away as the view takes its place (L374).
+        onRolesAndTeams: () {
+          widget.close();
+          ref.read(rolesViewProvider.notifier).openAt(draft.project);
+        },
       ),
       lists: lists,
       model: draft.modelOf(lists),

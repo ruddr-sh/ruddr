@@ -21,6 +21,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/picker_fixtures.dart';
 import '../support/system.dart';
+import '../support/templates.dart' show itemSaying, rolesView;
 import 'compaction_test.dart' show restOn;
 
 // The agent's card (picker.md; design page 12): nothing names the model at
@@ -673,6 +674,50 @@ void main() {
         rolesOf(tester),
         'No role, Reviewer, Coordinator ✓, Roles and teams…',
       );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open at rest, its card open on the desktop with its roles dropped down, '
+    'when Roles and teams… is clicked and what moves ends, '
+    'then Roles and teams shows with no card left over it (L374).',
+    (tester) async {
+      await openDesignPages(tester, PickerPage.backend(PickerPage.designPages));
+      await openCard(tester);
+      await openRoles(tester);
+
+      await tester.tap(
+        find.descendant(of: roleMenu, matching: itemSaying('Roles and teams…')),
+      );
+      await settle(tester);
+
+      expect(
+        (
+          view: rolesView.evaluate().length,
+          card: find.byType(RunsOnCard, skipOffstage: false).evaluate().length,
+        ),
+        (view: 1, card: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open at rest, its card open on the desktop with its roles dropped down, '
+    'when Roles and teams… is clicked and half a short motion passes, '
+    'then the card is folding back into its avatar (L374).',
+    (tester) async {
+      await openDesignPages(tester, PickerPage.backend(PickerPage.designPages));
+      await openCard(tester);
+      await openRoles(tester);
+
+      await tester.tap(
+        find.descendant(of: roleMenu, matching: itemSaying('Roles and teams…')),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+      final grown = grownOf(tester, find.byType(AgentCard));
+
+      expect(grown > 0 && grown < 1, isTrue);
     },
   );
 

@@ -76,7 +76,7 @@ class _NewChatFaceState extends ConsumerState<NewChatFace> {
             openOn: ref.watch(
               agentCardAsksProvider.select((asks) => asks[NewChat.id]),
             ),
-            card: (context) => const NewChatCard(),
+            card: (context, close) => NewChatCard(close: close),
             child: face,
           ),
         ),
