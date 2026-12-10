@@ -9,9 +9,9 @@ import 'support/subscriptions.dart';
 /// Where a new Grok chat starts (S319; subscriptions.md, One machine for
 /// every agent): a Grok subscription has room while its month, its one
 /// window, isn't used up, Main's read on Grok's own login and each other's
-/// under its login file; new chats start on Main while it has room, then
-/// on the next with room, as Claude's do, each agent's subscriptions its
-/// own.
+/// under its login file; new chats start on the one with room whose week
+/// resets first, Providers' order on a tie (limits/p2 A), as Claude's do,
+/// each agent's subscriptions its own.
 void main() {
   final now = DateTime.utc(2026, 12, 6, 9);
   final read = DateTime.utc(2026, 12, 6, 8, 50);
@@ -104,6 +104,50 @@ void main() {
               final starts = await world.machine.startsOn(AgentKind.grok);
 
               expect(starts, isNull);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Grok\'s Main reading its week 30% used, resetting Dec 12, and Grok\'s Second, its login file reading its week 60% used, resetting Dec 9, before Main\'s,',
+        () {
+          late MachineWorld world;
+          late int second;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.addLogin(
+              AgentKind.grok,
+              'Second',
+              login,
+            )).id!;
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts:
+                  GivenAccounts(
+                      grok: [
+                        weekWindow(
+                          used: 30,
+                          resetsAt: DateTime.utc(2026, 12, 12),
+                        ),
+                      ],
+                      at: () => read,
+                    )
+                    ..logins[login] = [
+                      weekWindow(used: 60, resetsAt: DateTime.utc(2026, 12, 9)),
+                    ],
+            );
+          });
+
+          test(
+            'when a new Grok chat asks which it starts on, '
+            'then it\'s Second, whose week resets first (limits/p2 A).',
+            () async {
+              final starts = await world.machine.startsOn(AgentKind.grok);
+
+              expect(starts, second);
             },
           );
         },

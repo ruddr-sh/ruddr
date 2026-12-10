@@ -5,9 +5,10 @@ import 'package:test/test.dart';
 
 /// The rules of a chat a usage limit holds (S219; subscriptions.md, The
 /// switch, at the limit; the limits page's `#rules`): X is where it runs,
-/// Y the first other subscription that takes it, in Providers' order. Main
-/// has no five-hour window, as the owner's account reads; Second has both,
-/// as on 2026-11-27.
+/// Y the first other subscription that takes it, in the order its rooms
+/// come, the one whose week resets first first (limits/p2 A). Main has no
+/// five-hour window, as the owner's account reads; Second has both, as on
+/// 2026-11-27.
 void main() {
   final fiveHoursBack = DateTime.utc(2026, 11, 27, 14);
   final weekBack = DateTime.utc(2026, 11, 30, 14);

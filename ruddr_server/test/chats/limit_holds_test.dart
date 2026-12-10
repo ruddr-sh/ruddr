@@ -18,8 +18,9 @@ import 'support/resume_world.dart' show claudeApiError;
 
 /// A usage limit waits or moves by the owner's rules (S219; subscriptions.md,
 /// The switch, at the limit; the limits page's `#rules`, limits/p1 B): X is
-/// where a chat runs, Y the first other subscription that takes it, in
-/// Providers' order. Main reads no five-hour window, as the owner's account
+/// where a chat runs, Y the first other subscription that takes it, the one
+/// whose week resets first first (limits/p2 A), Providers' order on a tie.
+/// Main reads no five-hour window, as the owner's account
 /// does; Second reads both, as on 2026-11-27. Claude's lines label the
 /// window that ran out, as 2.1.332 writes them.
 void main() {
@@ -27,6 +28,7 @@ void main() {
   final fiveHoursBack = DateTime.utc(2026, 11, 27, 14);
   final mainWeekBack = DateTime.utc(2026, 11, 30, 14);
   final secondWeekBack = DateTime.utc(2026, 11, 29, 4);
+  final thirdWeekBack = DateTime.utc(2026, 11, 28, 4);
 
   /// Main's account: its week 50% used, and no five-hour window.
   final mainWeekOnly = [weekWindow(used: 50, resetsAt: mainWeekBack)];
@@ -393,6 +395,321 @@ void main() {
               );
             });
           });
+        },
+      );
+
+      group(
+        'Given Second and Third with room, Third\'s week resetting Nov 28 at 04:00, before Second\'s, and a Claude chat on Main,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: mainWeekOnly,
+              others: {
+                'Second': bothWithRoom,
+                'Third': [
+                  fiveHoursWindow(used: 30, resetsAt: fiveHoursBack),
+                  weekWindow(used: 20, resetsAt: thirdWeekBack),
+                ],
+              },
+            );
+            agent = await world.chatOn('Main', 's420-week-third');
+          });
+
+          test(
+            'when its turn stops on Main\'s week, '
+            'then it moves to Third at once, its process restarted on Third\'s token (limits/p2 A).',
+            () async {
+              final told = await world.limitOf(
+                agent,
+                id: 'limit',
+                at: at,
+                resetsAt: mainWeekBack,
+                rateLimitType: 'seven_day',
+              );
+              await untilRun(world, agent.chatId, 2);
+
+              expect(
+                [told.switchingTo, launchedOn(world, agent.chatId)],
+                ['Third', '${world.idOf('Third')}'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second and Third with their weeks left and their five hours all used, Second\'s until 14:00 and Third\'s until 15:00, Third\'s week resetting Nov 28 at 04:00, before Second\'s, and a Claude chat on Main,',
+        () {
+          final thirdFiveHoursBack = DateTime.utc(2026, 11, 27, 15);
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: mainWeekOnly,
+              others: {
+                'Second': [
+                  fiveHoursWindow(used: 100, resetsAt: fiveHoursBack),
+                  weekWindow(used: 20, resetsAt: secondWeekBack),
+                ],
+                'Third': [
+                  fiveHoursWindow(used: 100, resetsAt: thirdFiveHoursBack),
+                  weekWindow(used: 20, resetsAt: thirdWeekBack),
+                ],
+              },
+            );
+            agent = await world.chatOn('Main', 's420-move-at-third');
+          });
+
+          test(
+            'when its turn stops on Main\'s week, '
+            'then it waits to move to Third as Third\'s five hours reset, at 15:00, though Second\'s reset sooner (limits/p2 A).',
+            () async {
+              final told = await world.limitOf(
+                agent,
+                id: 'limit',
+                at: at,
+                resetsAt: mainWeekBack,
+                rateLimitType: 'seven_day',
+              );
+
+              expect(
+                [
+                  told.switchingTo,
+                  told.waitsFor,
+                  told.waitsOn,
+                  told.goesOnAt,
+                ],
+                [null, LimitWait.moveAt, 'Third', thirdFiveHoursBack],
+              );
+            },
+          );
+
+          test(
+            'when its turn stops on Main\'s week and the clock comes to 15:01, '
+            'then it moves to Third, its process restarted on Third\'s token (limits/p2 A).',
+            () async {
+              await world.limitOf(
+                agent,
+                id: 'limit',
+                at: at,
+                resetsAt: mainWeekBack,
+                rateLimitType: 'seven_day',
+              );
+              world.clock.moveTo(
+                thirdFiveHoursBack.add(const Duration(minutes: 1)),
+              );
+              await untilRun(world, agent.chatId, 2);
+
+              expect(launchedOn(world, agent.chatId), '${world.idOf('Third')}');
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main with room and no five-hour window, its week resetting Nov 30 at 14:00, Third with room and a five-hour window, its week resetting Nov 28 at 04:00, before Main\'s, and a Claude chat on Second,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: mainWeekOnly,
+              others: {
+                'Second': bothWithRoom,
+                'Third': [
+                  fiveHoursWindow(used: 30, resetsAt: fiveHoursBack),
+                  weekWindow(used: 20, resetsAt: thirdWeekBack),
+                ],
+              },
+            );
+            agent = await world.chatOn('Second', 's420-five-hours-main');
+          });
+
+          test(
+            'when its turn stops on Second\'s five hours, '
+            'then it moves to Main at once, Third skipped for its five-hour window (rule 3; limits/p2 A).',
+            () async {
+              final told = await world.limitOf(
+                agent,
+                id: 'limit',
+                at: at,
+                resetsAt: fiveHoursBack,
+                rateLimitType: 'five_hour',
+              );
+              await untilRun(world, agent.chatId, 2);
+
+              expect(
+                [told.switchingTo, launchedOn(world, agent.chatId)],
+                ['Main', null],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main and Third with room and no five-hour window, Third\'s week resetting Nov 28 at 04:00, before Main\'s on Nov 30 at 14:00, and a Claude chat on Second,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: mainWeekOnly,
+              others: {
+                'Second': bothWithRoom,
+                'Third': [weekWindow(used: 20, resetsAt: thirdWeekBack)],
+              },
+            );
+            agent = await world.chatOn('Second', 's420-five-hours-third');
+          });
+
+          test(
+            'when its turn stops on Second\'s five hours, '
+            'then it moves to Third at once, ahead of Main in Providers (rule 3; limits/p2 A).',
+            () async {
+              final told = await world.limitOf(
+                agent,
+                id: 'limit',
+                at: at,
+                resetsAt: fiveHoursBack,
+                rateLimitType: 'five_hour',
+              );
+              await untilRun(world, agent.chatId, 2);
+
+              expect(
+                [told.switchingTo, launchedOn(world, agent.chatId)],
+                ['Third', '${world.idOf('Third')}'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main and Third out of their five hours, until 13:00 and 14:00, Third\'s week resetting Nov 29 at 04:00 and Main\'s not read, and a Claude chat on Second whose week ran out, waiting to move to Third as its five hours reset,',
+        () {
+          final mainFiveHoursBack = DateTime.utc(2026, 11, 27, 13);
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+          late Interruption waiting;
+
+          setUp(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: [fiveHoursWindow(used: 100, resetsAt: mainFiveHoursBack)],
+              others: {
+                'Second': [weekWindow(used: 50, resetsAt: mainWeekBack)],
+                'Third': [
+                  fiveHoursWindow(used: 100, resetsAt: fiveHoursBack),
+                  weekWindow(used: 20, resetsAt: secondWeekBack),
+                ],
+              },
+            );
+            agent = await world.chatOn('Second', 's420-reordered');
+            waiting = await world.limitOf(
+              agent,
+              id: 'limit',
+              at: at,
+              resetsAt: mainWeekBack,
+              rateLimitType: 'seven_day',
+            );
+          });
+
+          test(
+            'when Providers reads Main\'s week, 20% used and resetting Nov 28 at 04:00, before Third\'s, '
+            'then its wait is decided again, to move to Main as Main\'s five hours reset, at 13:00 (limits/p2 A).',
+            () async {
+              await world.readMain([
+                fiveHoursWindow(used: 100, resetsAt: mainFiveHoursBack),
+                weekWindow(used: 20, resetsAt: thirdWeekBack),
+              ]);
+              await until(
+                () =>
+                    world.chats.interruptionOf(agent.chatId)?.waitsOn !=
+                    waiting.waitsOn,
+                what: 'its wait decided again',
+              );
+              final told = world.chats.interruptionOf(agent.chatId)!;
+
+              expect(
+                [
+                  waiting.waitsOn,
+                  told.waitsFor,
+                  told.waitsOn,
+                  told.goesOnAt,
+                ],
+                ['Third', LimitWait.moveAt, 'Main', mainFiveHoursBack],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main with room, its week resetting Nov 30 at 14:00, Second with its week all used until Nov 28 at 04:00, and a Claude chat on Main,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          final secondBack = DateTime.utc(2026, 11, 28, 4);
+
+          setUp(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: mainWeekOnly,
+              others: {
+                'Second': [weekWindow(used: 100, resetsAt: secondBack)],
+              },
+            );
+            agent = await world.chatOn('Main', 's420-reset-stays');
+          });
+
+          test(
+            'when the clock comes to Nov 28 at 04:01 and Second has its week again, '
+            'then the chat stays on Main, its process never restarted (limits/p2 A).',
+            () async {
+              world.clock.moveTo(secondBack.add(const Duration(minutes: 1)));
+              await until(
+                () =>
+                    world.machine.machine.machine.providers
+                        ?.singleWhere(
+                          (provider) => provider.vendor == AgentKind.claude,
+                        )
+                        .subscriptions
+                        ?.any(
+                          (row) =>
+                              row.id == world.idOf('Second') &&
+                              row.weekOutUntil == null,
+                        ) ??
+                    false,
+                what: 'Second\'s week again',
+              );
+
+              expect(
+                [
+                  world.subscriptionOf(agent.chatId),
+                  runsFor(world, agent.chatId).length,
+                ],
+                ['Main', 1],
+              );
+            },
+          );
         },
       );
 

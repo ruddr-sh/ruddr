@@ -9,6 +9,7 @@ final class Room {
     required this.id,
     required this.name,
     this.weekOutUntil,
+    this.weekResetsAt,
     this.fiveHoursOutUntil,
     this.outUntil,
     this.fiveHourWindow,
@@ -20,6 +21,13 @@ final class Room {
 
   /// Until when its week is out; null while it has room.
   final DateTime? weekOutUntil;
+
+  /// When its week resets, as its reading of its week window reads it,
+  /// at whatever share used, while its week has room too
+  /// (SubscriptionRoom.windowResetOf): what [resetFirst] orders rooms by.
+  /// Null while none is read, and once the one read has passed, as a new
+  /// week whose reset isn't known yet.
+  final DateTime? weekResetsAt;
 
   /// Until when its five hours are out; null while they have room.
   final DateTime? fiveHoursOutUntil;
@@ -63,6 +71,30 @@ final class Room {
   String toString() =>
       'Room($name, week $weekOutUntil, 5h $fiveHoursOutUntil, '
       'all $outUntil, has 5h $fiveHourWindow)';
+}
+
+/// [rooms], given in Providers' order, Main first, then each in the order
+/// it was added, in the order chats take them (limits/p2 A;
+/// subscriptions.md, The room that resets first goes first): the one whose
+/// week resets first first, by each one's [Room.weekResetsAt], as what a
+/// week has left at its reset is lost; those whose week's reset isn't read
+/// after those read. Providers' order breaks a tie, and orders those not
+/// read. New chats start on the first with room (MachineService.startsOn),
+/// and a chat a limit moves takes the first other that takes it
+/// (decideLimit).
+List<Room> resetFirst(List<Room> rooms) {
+  final placed = rooms.indexed.toList()
+    ..sort((a, b) {
+      final (aAt, bAt) = (a.$2.weekResetsAt, b.$2.weekResetsAt);
+      final byReset = switch ((aAt, bAt)) {
+        (final aAt?, final bAt?) => aAt.compareTo(bAt),
+        (_?, null) => -1,
+        (null, _?) => 1,
+        (null, null) => 0,
+      };
+      return byReset != 0 ? byReset : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, room) in placed) room];
 }
 
 /// A chat's report of a usage limit it met ([SubscriptionRoom.ranOut]), by
@@ -121,10 +153,10 @@ abstract interface class SubscriptionRoom {
   /// the week when both do; null for none.
   UsageWindowKind? windowOf(int? id, DateTime? resetsAt);
 
-  /// Each of the agent's subscriptions' room now, in Providers' order: Main
-  /// first, then each in the order it was added. Main's account is read
-  /// first when nothing of it is known, and so is each login file's not
-  /// read yet (S319).
+  /// Each of the agent's subscriptions' room now, in the order chats take
+  /// them ([resetFirst]; limits/p2 A): the one whose week resets first
+  /// first. Main's account is read first when nothing of it is known, and
+  /// so is each login file's not read yet (S319).
   Future<List<Room>> rooms();
 
   /// Subscription [id]'s room now, as kept and read so far; Main's for
@@ -140,6 +172,7 @@ abstract interface class SubscriptionRooms {
   SubscriptionRoom? of(AgentKind kind);
 
   /// Tells that any agent's room may have changed: a limit kept, a
-  /// subscription added or removed, a newer reading.
+  /// subscription added or removed, a newer reading, or the order chats
+  /// take them in ([SubscriptionRoom.rooms]; limits/p2 A).
   Stream<void> get changes;
 }

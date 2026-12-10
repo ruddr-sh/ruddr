@@ -245,7 +245,8 @@ abstract class Chat
   /// relaunch as the first; null for
   /// Main, the stored login, as every chat from before it, and for one
   /// whose subscription was removed since, which launches on Main. Set as
-  /// the chat is made: Main while it has room, else the next with room.
+  /// the chat is made: the first with room in the order chats take them,
+  /// the one whose week resets first (limits/p2 A), else Main.
   /// Last, as a migration adds its column.
   int? subscriptionId;
 

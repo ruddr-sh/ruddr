@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/pause_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/given_accounts.dart';
+import '../hc/support/waits.dart';
 import '../machine/support/machine_world.dart';
 import '../machine/support/subscriptions.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
@@ -16,8 +18,9 @@ import '../transcripts/support/fixtures.dart' show scratchFolder;
 /// a subscription other than Main launches with its token, which its
 /// launch's shell reads from a file of the server's own and removes, so
 /// it's never in the command line or hc's records; one on Main launches
-/// as before. A new chat starts on Main while it has room, then on the next
-/// with room, and a resume keeps the chat's.
+/// as before. A new chat starts on the one with room whose week resets
+/// first, Providers' order on a tie (limits/p2 A), and a resume keeps
+/// the chat's.
 void main() {
   const token = 'sk-ant-oat01-second-made-up';
 
@@ -32,6 +35,60 @@ void main() {
               (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
             params,
       ];
+
+      /// The machine's clock where it reads the windows tests give it.
+      final now = DateTime.utc(2026, 11, 25, 9);
+
+      /// Claude's subscriptions in [machine], as Providers reads them.
+      List<ProviderSubscription> claudeIn(Machine machine) => machine.providers!
+          .singleWhere((provider) => provider.vendor == AgentKind.claude)
+          .subscriptions!;
+
+      /// A machine at [now] on [subscriptions], Main's account reading
+      /// [main], and each subscription in [others], by its id, read with
+      /// no message as the server starts, its status line labelling the
+      /// windows given (S223): once Providers shows those read. One not in
+      /// [others] reads none.
+      Future<MachineWorld> machineReading(
+        Subscriptions subscriptions, {
+        required List<UsageWindow> main,
+        Map<int, List<UsageWindow>> others = const {},
+      }) async {
+        final machine = await MachineWorld.start(
+          subscriptions: subscriptions,
+          now: () => now,
+          accounts: GivenAccounts(claude: main, at: () => now),
+          readsShow: others.isEmpty
+              ? null
+              : (id) => switch (others[id]) {
+                  final windows? => limitsLabelOf(windows, at: now),
+                  null => null,
+                },
+        );
+        await machine.machine.readUnread();
+        await until(
+          () => others.keys.every(
+            (id) =>
+                machine.machine.machine.providers?.any(
+                  (provider) =>
+                      provider.subscriptions?.any(
+                        (row) => row.id == id && row.readAt != null,
+                      ) ??
+                      false,
+                ) ??
+                false,
+          ),
+          what: 'each one\'s windows',
+        );
+        return machine;
+      }
+
+      /// The subscription chat [chatId]'s launch in [world] ran on, by its
+      /// id's label: null for Main's.
+      String? launchedOn(PauseWorld world, int chatId) =>
+          (runsFor(world, chatId).single['labels']!
+                  as Map)[LaunchRecipe.subscriptionLabel]
+              as String?;
 
       /// The file a launch's shell reads its token from: the word after the
       /// shell's own.
@@ -552,6 +609,320 @@ void main() {
                   File(fileOf(run)).readAsStringSync(),
                 ],
                 [second, token],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s week 40% used, resetting Nov 30, and Second kept, its week 30% used, resetting Nov 28, before Main\'s, both with room,',
+        () {
+          late MachineWorld machine;
+          late PauseWorld world;
+          late int second;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.add('Second', token)).id!;
+            machine = await machineReading(
+              subscriptions,
+              main: [
+                weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 30)),
+              ],
+              others: {
+                second: [
+                  fiveHoursWindow(
+                    used: 10,
+                    resetsAt: DateTime.utc(2026, 11, 25, 12),
+                  ),
+                  weekWindow(used: 30, resetsAt: DateTime.utc(2026, 11, 28)),
+                ],
+              },
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () => machine.machine.startsOn(AgentKind.claude),
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it starts on Second, its launch labelled with Second (limits/p2 A).',
+            () async {
+              final launched = await world.launch();
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  launchedOn(world, launched.chatId),
+                ],
+                [second, '$second'],
+              );
+            },
+          );
+
+          test(
+            'when Providers opens, '
+            'then it marks Second as where new chats start, and Main not (limits/p2 A).',
+            () async {
+              await machine.machine.readProviders();
+
+              expect(
+                [
+                  for (final row in claudeIn(machine.machine.machine))
+                    (row.name, row.startsNew),
+                ],
+                [('Main', false), ('Second', true)],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s week 40% used, resetting Nov 28, and Second kept, its week 30% used, resetting Nov 30, after Main\'s, both with room,',
+        () {
+          late PauseWorld world;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final machine = await machineReading(
+              subscriptions,
+              main: [
+                weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 28)),
+              ],
+              others: {
+                second: [
+                  fiveHoursWindow(
+                    used: 10,
+                    resetsAt: DateTime.utc(2026, 11, 25, 12),
+                  ),
+                  weekWindow(used: 30, resetsAt: DateTime.utc(2026, 11, 30)),
+                ],
+              },
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () => machine.machine.startsOn(AgentKind.claude),
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it starts on Main, with no label of a subscription (limits/p2 A).',
+            () async {
+              final launched = await world.launch();
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  launchedOn(world, launched.chatId),
+                ],
+                [isNull, isNull],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s week 40% used, resetting Nov 30, and Second kept, its week 30% used, resetting Nov 28, before Main\'s, but its five hours all used until 12:00,',
+        () {
+          late PauseWorld world;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final machine = await machineReading(
+              subscriptions,
+              main: [
+                weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 30)),
+              ],
+              others: {
+                second: [
+                  fiveHoursWindow(
+                    used: 100,
+                    resetsAt: DateTime.utc(2026, 11, 25, 12),
+                  ),
+                  weekWindow(used: 30, resetsAt: DateTime.utc(2026, 11, 28)),
+                ],
+              },
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () => machine.machine.startsOn(AgentKind.claude),
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it starts on Main, the one with room now (limits/p2 A).',
+            () async {
+              final launched = await world.launch();
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  launchedOn(world, launched.chatId),
+                ],
+                [isNull, isNull],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s week 40% used and Second kept, its week 30% used, both with room and resetting at once, Nov 28 at 00:00,',
+        () {
+          late PauseWorld world;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final machine = await machineReading(
+              subscriptions,
+              main: [
+                weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 28)),
+              ],
+              others: {
+                second: [
+                  fiveHoursWindow(
+                    used: 10,
+                    resetsAt: DateTime.utc(2026, 11, 25, 12),
+                  ),
+                  weekWindow(used: 30, resetsAt: DateTime.utc(2026, 11, 28)),
+                ],
+              },
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () => machine.machine.startsOn(AgentKind.claude),
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it starts on Main, first in Providers (limits/p2 A).',
+            () async {
+              final launched = await world.launch();
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  launchedOn(world, launched.chatId),
+                ],
+                [isNull, isNull],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s week 40% used, resetting Nov 30, and Second kept, with room, whose week no read gave yet,',
+        () {
+          late PauseWorld world;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            await subscriptions.add('Second', token);
+            final machine = await machineReading(
+              subscriptions,
+              main: [
+                weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 30)),
+              ],
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () => machine.machine.startsOn(AgentKind.claude),
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it starts on Main, whose week\'s reset is read (limits/p2 A).',
+            () async {
+              final launched = await world.launch();
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  launchedOn(world, launched.chatId),
+                ],
+                [isNull, isNull],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s week 40% used, resetting Nov 30, and Second kept, with room, its week last read resetting today at 08:00, an hour ago, so its new week\'s reset isn\'t read yet,',
+        () {
+          late PauseWorld world;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            final second = (await subscriptions.add('Second', token)).id!;
+            final machine = await machineReading(
+              subscriptions,
+              main: [
+                weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 30)),
+              ],
+              others: {
+                second: [
+                  weekWindow(
+                    used: 30,
+                    resetsAt: DateTime.utc(2026, 11, 25, 8),
+                  ),
+                ],
+              },
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () => machine.machine.startsOn(AgentKind.claude),
+            );
+          });
+
+          test(
+            'when a Claude chat launches, '
+            'then it starts on Main, whose week\'s reset is read (limits/p2 A).',
+            () async {
+              final launched = await world.launch();
+
+              expect(
+                [
+                  world.chatOf(launched.chatId).subscriptionId,
+                  launchedOn(world, launched.chatId),
+                ],
+                [isNull, isNull],
               );
             },
           );

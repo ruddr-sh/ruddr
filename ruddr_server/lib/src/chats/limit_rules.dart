@@ -98,8 +98,10 @@ final class WaitsForRoom extends LimitHold {
 
 /// What a chat does whose [window] ran out on subscription [on], where its
 /// process runs, which resets at [reset] when known, as [rooms] stand now,
-/// in Providers' order (S219; the limits page's `#rules`, limits/p1 B). Y
-/// is the first other subscription that takes it:
+/// in the order chats take them, the one whose week resets first first
+/// ([resetFirst]; SubscriptionRoom.rooms; the limits page's `#rules`,
+/// limits/p1 B, limits/p2 A). Y is the first other subscription that takes
+/// it:
 ///
 /// - **A subscription [picked] for it that waits** (S221; subscriptions.md,
 ///   Pin a subscription): it moves there now, as you or its coordinator

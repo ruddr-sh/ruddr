@@ -149,6 +149,61 @@ void main() {
       );
 
       group(
+        'Given Grok\'s Main reading its week 30% used, resetting Dec 12, and Grok\'s Second kept, its login file at /srv/ruddr/logins/second/auth.json reading its week 60% used, resetting Dec 9, before Main\'s,',
+        () {
+          late PauseWorld world;
+          late int second;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.addLogin(
+              AgentKind.grok,
+              'Second',
+              login,
+            )).id!;
+            final machine = await MachineWorld.start(
+              now: () => DateTime.utc(2026, 12, 6, 9),
+              subscriptions: subscriptions,
+              accounts:
+                  GivenAccounts(
+                      grok: [
+                        weekWindow(
+                          used: 30,
+                          resetsAt: DateTime.utc(2026, 12, 12),
+                        ),
+                      ],
+                    )
+                    ..logins[login] = [
+                      weekWindow(used: 60, resetsAt: DateTime.utc(2026, 12, 9)),
+                    ],
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: machine.core,
+              terminals: machine.terminals,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () => machine.machine.startsOn(AgentKind.grok),
+            );
+          });
+
+          test(
+            'when a Grok chat launches, '
+            'then it runs on Second, its login file in GROK_AUTH_PATH (limits/p2 A).',
+            () async {
+              final launched = await world.launch(kind: AgentKind.grok);
+              final run = runOf(world.core, launched.chatId);
+
+              expect(
+                [world.chatOf(launched.chatId).subscriptionId, loginIn(run)],
+                [second, login],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given Grok\'s Second kept, its login file at /srv/ruddr/logins/second/auth.json, a Grok chat launched on it, reporting session c0ffee00-0000-4000-8000-000000000319, its turn ended, paused, and new chats starting on Main since,',
         () {
           late PauseWorld world;

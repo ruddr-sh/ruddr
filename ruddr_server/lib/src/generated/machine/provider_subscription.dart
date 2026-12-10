@@ -122,8 +122,9 @@ abstract class ProviderSubscription
   /// takes no move to it until then.
   DateTime? weekOutUntil;
 
-  /// Whether a new chat starts on it now (p1 A): Main while it has room,
-  /// then the next with room, Main when none has.
+  /// Whether a new chat starts on it now (p1 A, limits/p2 A): the first
+  /// with room in the order chats take them, the one whose week resets
+  /// first, Providers' order on a tie; Main when none has.
   bool? startsNew;
 
   /// Its plan (S222): Main's as its login names it, another's as you gave

@@ -32,8 +32,9 @@ fields:
   ### week has room, its five hours out or not. A chat's card grays it and
   ### takes no move to it until then.
   weekOutUntil: DateTime?
-  ### Whether a new chat starts on it now (p1 A): Main while it has room,
-  ### then the next with room, Main when none has.
+  ### Whether a new chat starts on it now (p1 A, limits/p2 A): the first
+  ### with room in the order chats take them, the one whose week resets
+  ### first, Providers' order on a tie; Main when none has.
   startsNew: bool?
   ### Its plan (S222): Main's as its login names it, another's as you gave
   ### it; null while unset or unknown. The app weighs its week by it.

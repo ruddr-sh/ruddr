@@ -4596,8 +4596,8 @@ final class AgentService {
         : _waitOf(member: member, run: fresh.run, open: fresh.open);
     final Chat chat;
     try {
-      // The subscription it runs on (S203): Main while it has room, then
-      // the next with room, for an agent that takes one.
+      // The subscription it runs on (S203): the first with room, the one
+      // whose week resets first (limits/p2 A), for an agent that takes one.
       final subscription = LaunchRecipe.takesCredential(request.kind)
           ? await startsOn(request.kind)
           : null;

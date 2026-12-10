@@ -96,9 +96,9 @@ import 'wsl_distro.dart';
 ///   a restart shows what showed before it. Each says
 ///   how many chats run on it, when its token ends, until when it's out,
 ///   and its plan: Main's as its login names it ([loginPlan]), another's
-///   as kept. New chats start on Main while it has room, then on the next
-///   one with room ([startsOn]), and the status bar's Claude windows
-///   ([Machine.remaining]) are that one's.
+///   as kept. New chats start on the one with room whose week resets
+///   first, Providers' order on a tie ([startsOn]; limits/p2 A), and the
+///   status bar's Claude windows ([Machine.remaining]) are that one's.
 /// - Room (S204, S219): none of a subscription's week and five hours all
 ///   used before its reset, and no usage limit a chat of its met holding
 ///   that window out ([ranOut]), kept in [limits] so a restart reads it
@@ -1429,8 +1429,9 @@ $out.Flush()
   }
 
   /// The subscription a new chat of [vendor]'s starts on now (S203, S319;
-  /// p1 A): Main while it has room, its week not out, then the next one
-  /// added with room, Main when none has, and Main for an agent that takes
+  /// p1 A, limits/p2 A): the first with room, its week and its five hours,
+  /// in the order chats take them ([resetFirst]), the one whose week
+  /// resets first; Main when none has, and Main for an agent that takes
   /// none. Its id; null for Main. With another kept and no window of
   /// Main's known, as when the server just started with no chat of its, or
   /// a read before answered none, its account is read first, a read under
@@ -1576,14 +1577,17 @@ $out.Flush()
 
   Future<List<Room>> _roomsOf(AgentKind vendor) async {
     await _knowRooms(vendor);
-    final now = _now().toUtc();
-    return [
-      _roomAt(vendor, null, now),
-      for (final row
-          in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
-        _roomAt(vendor, row.id, now),
-    ];
+    return _roomsAt(vendor, _now().toUtc());
   }
+
+  /// [vendor]'s subscriptions' room at [now], in the order chats take them
+  /// ([resetFirst]; limits/p2 A): what new chats and a limit's move both
+  /// read.
+  List<Room> _roomsAt(AgentKind vendor, DateTime now) => resetFirst([
+    _roomAt(vendor, null, now),
+    for (final row in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
+      _roomAt(vendor, row.id, now),
+  ]);
 
   /// [vendor]'s subscription [id]'s room at [now].
   Room _roomAt(AgentKind vendor, int? id, DateTime now) {
@@ -1593,6 +1597,11 @@ $out.Flush()
       id: id,
       name: _nameOf(vendor, id),
       weekOutUntil: _outOf(vendor, id, UsageWindowKind.week, now),
+      // A reset passed is a new week's, its reset not known ([_asOf]).
+      weekResetsAt: switch (_windowResetOf(vendor, id, UsageWindowKind.week)) {
+        final at? when now.isBefore(at) => at,
+        _ => null,
+      },
       fiveHoursOutUntil: _outOf(vendor, id, UsageWindowKind.fiveHours, now),
       outUntil: _outOf(vendor, id, null, now),
       // Each source leaves the five hours out for an account with none:
@@ -1652,18 +1661,15 @@ $out.Flush()
   Stream<void> get changes => _roomChanges.stream;
 
   /// Tells [changes] when any agent's subscription's room differs from the
-  /// last told.
+  /// last told, or the order chats take them in does ([_roomsAt];
+  /// limits/p2 A): a wait for one of them is decided by that order too, so
+  /// a week's reset read that puts another first decides it again.
   void _tellRoom() {
     if (_roomChanges.isClosed) return;
     final now = _now().toUtc();
     final sign = [
       for (final AgentProgram(:kind) in agentPrograms)
-        if (LaunchRecipe.takesCredential(kind)) ...[
-          _roomAt(kind, null, now),
-          for (final row
-              in subscriptions?.of(kind) ?? const <AgentSubscription>[])
-            _roomAt(kind, row.id, now),
-        ],
+        if (LaunchRecipe.takesCredential(kind)) ..._roomsAt(kind, now),
     ].join(';');
     if (sign == _roomSent) return;
     _roomSent = sign;
@@ -1784,7 +1790,7 @@ $out.Flush()
   /// [vendor]'s subscriptions as of [now], Main first, then the others in
   /// the order they were added: each one's windows, its chats, its
   /// token's end, until when it's out of its week, and whether new chats
-  /// start on it. Main alone without [subscriptions].
+  /// start on it ([startsOn]). Main alone without [subscriptions].
   List<ProviderSubscription> _subscriptionsAt(AgentKind vendor, DateTime now) {
     final chats = _chatsOn(vendor);
     ProviderSubscription rowOf(
@@ -1823,8 +1829,13 @@ $out.Flush()
           in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
         rowOf(row.id, row.name, row.tokenEndsAt, row.plan),
     ];
-    // Main while it has room, then the next with room; Main when none has.
-    final starts = max(0, made.indexWhere((each) => each.outUntil == null));
+    // The first with room in the order chats take them, the one whose week
+    // resets first (limits/p2 A); Main, of id null, when none has.
+    final first = _roomsAt(
+      vendor,
+      now,
+    ).where((room) => room.hasRoom).firstOrNull?.id;
+    final starts = max(0, made.indexWhere((each) => each.id == first));
     made[starts] = made[starts].copyWith(startsNew: true);
     return made;
   }
