@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.245.0
+<!-- at 022c89e3 -->
+
+- fix: Draws the command a poll waits on, and one left running after a turn, as code on the live line, as a call's command is. <!-- 20261209044029-L377.md -->
+- fix: Reads Grok's usage again now that its account counts a week, so Providers and the status bar show Grok's week like any agent's, and a refused pick says it has no week left. <!-- 20261209180959-S414.md -->
+- feat: Adds the checkout on ruddr.sh: a sign-in started from the paywall goes on to the card once the account is in, with the plan beside Paddle's own frame, the 7 days and the first charge as Paddle gives them, and Change plan in place; Renew opens it signed in with no trial; and an account that already holds a plan comes straight back. <!-- 20261210080200-C24.md -->
+
 ## 0.244.0
 <!-- at a4d99a8e -->
 
