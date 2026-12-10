@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.10
+<!-- at dabf2c0a -->
+
+- fix: Shows a peek that finds no definition, usages or implementations under Ruddr's still face, as a failed one shows, with nothing to try again. <!-- 20261209041524-L373.md -->
+
 ## 0.243.9
 <!-- at e7e589b3 -->
 
