@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.246.0
+<!-- at f75a89f1 -->
+
+- feat: Shows VS Code's own file icons, Seti's, by each file's language, wherever a file is listed: Files' tree and the review's, the path bar and its menus, Go to, a thread's row and a commit's files. <!-- 20261209062704-A276.md -->
+
 ## 0.245.0
 <!-- at 022c89e3 -->
 
