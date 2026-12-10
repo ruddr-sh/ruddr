@@ -138,7 +138,8 @@ final class ChatList {
   final _restored = <int, ChatRowRead>{};
 
   /// Where each row's last read reached in its transcripts, newest last:
-  /// the kept one's, then each read's after it. The next reads past it.
+  /// the kept one's, then each read's after it that found words (S401).
+  /// The next reads past it.
   final _marks = <int, List<TranscriptMark>>{};
 
   /// Whether each chat's session's transcript ends at rest (S233), for the
@@ -392,10 +393,9 @@ final class ChatList {
     return ChatRowRead(
       chatId: chatId,
       // Where its reads reached, kept only with the words they found
-      // (S380): a read that found none, as one its budget stopped short
-      // of them, keeps nothing it didn't read, so the next start reads
-      // again, the latest message the last server kept standing for them
-      // meanwhile ([_lineOf]).
+      // (S380, S401; [_summarize]): with no words known, none, so the next
+      // start reads again, the latest message the last server kept
+      // standing for them meanwhile ([_lineOf]).
       readFrom: _words[chatId] == null ? const [] : _reachOf(chatId),
       latestMessage: row.latestMessage,
       latestMessageAt: row.latestMessageAt,
@@ -2046,15 +2046,26 @@ final class ChatList {
       final row = _rows[chat.id];
       if (row == null || _closed) return;
       _readFrom[chat.id!] = mark;
-      _marks[chat.id!] = [
-        for (final stat in stats)
-          if (stat.size case final size?)
-            TranscriptMark(
-              path: stat.path,
-              size: size,
-              readTo: summary.readTo[stat.path] ?? floors[stat.path] ?? 0,
-            ),
-      ];
+      // Where it reached, only with words it found (S380, S401): one that
+      // found none, as one its budget stopped short of them, keeps where
+      // the read before it reached in each transcript it read from there
+      // ([floors]), so the next reads that part again. One that shrank
+      // since, as one written anew, keeps none, read from its end next as
+      // ever, so its old mark never stands over what it grows back to.
+      _marks[chat.id!] = summary.latestWords != null
+          ? [
+              for (final stat in stats)
+                if (stat.size case final size?)
+                  TranscriptMark(
+                    path: stat.path,
+                    size: size,
+                    readTo: summary.readTo[stat.path] ?? floors[stat.path] ?? 0,
+                  ),
+            ]
+          : [
+              for (final mark in _marks[chat.id!] ?? const <TranscriptMark>[])
+                if (floors.containsKey(mark.path)) mark,
+            ];
       if (version != null) {
         agents.tellVersion(chat.id!, version.version, at: version.at);
       }

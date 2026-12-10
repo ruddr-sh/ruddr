@@ -948,6 +948,198 @@ void main() {
       );
 
       group(
+        'Given a live Claude chat whose row read its agent\'s "Done with the parser." at 09:03, kept with those words and where its read reached, '
+        'and, written while the server was stopped, your "Go on with round 2." and its answer "Round 2 is in." at 09:04, then 5 MiB of its calls at 09:05, no words among them, more than a read of its transcript\'s end reads,',
+        () {
+          final parsed = DateTime.utc(2026, 12, 2, 9, 3);
+          final round2 = DateTime.utc(2026, 12, 2, 9, 4);
+          late ChatWorld before;
+          late AgentView agent;
+          late String path;
+          late int stoppedEnd;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder, keepsReads: true);
+            agent = await before.launch();
+            path = await before.recordFor(agent, [
+              claudePrompt('p1', 'Fix the parser.', parsed),
+              claudeReply('r1', 'Done with the parser.', parsed, tokens: 1000),
+              claudeTurnEnd('e1', parsed),
+            ], session: 's401-bounded');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Done with the parser.',
+            );
+            // Its tail read its transcript through and its read is kept
+            // before the server stops, which then changes nothing of it.
+            await before.list.readToEnd(agent.chatId);
+            await before.list.keepNow();
+            await before.close();
+            stoppedEnd = await File(path).length();
+            await appendLines(path, [
+              claudePrompt('p2', 'Go on with round 2.', round2),
+              claudeReply('r2', 'Round 2 is in.', round2, tokens: 1000),
+              for (var call = 0; call < 160; call++)
+                ...claudeWork(
+                  'bounded-$call',
+                  DateTime.utc(2026, 12, 2, 9, 5),
+                  size: 32 * 1024,
+                ),
+            ]);
+          });
+
+          group(
+            'when the server starts again and reads its transcripts\' end, finding no words,',
+            () {
+              late ChatRowRead? kept;
+
+              setUpAll(() async {
+                final after = await ChatWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  keepsReads: true,
+                );
+                await untilDone(
+                  after.list.summarized,
+                  'its transcripts\' end read',
+                );
+                await after.list.keepNow();
+                kept = await ChatRowRead.db.findFirstRow(
+                  builder.build(),
+                  where: (t) => t.chatId.equals(agent.chatId),
+                );
+              });
+
+              test(
+                'then its kept read keeps "Done with the parser." as its words, and its cursor at its transcript\'s end as the last server left it, so the next start reads what came after again (S401).',
+                () {
+                  expect(
+                    [
+                      kept?.latestWords?.text,
+                      [
+                        for (final mark in kept!.readFrom)
+                          (mark.path, mark.size, mark.readTo),
+                      ],
+                    ],
+                    [
+                      'Done with the parser.',
+                      [(path, stoppedEnd, stoppedEnd)],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose row read its agent\'s "Done with the parser." at 09:03, after 32 KiB of its calls, kept with those words and where its read reached, its agent gone and the server stopped, '
+        'and its transcript emptied while it was stopped, then read empty by a start of the server, stopped again,',
+        () {
+          final parsed = DateTime.utc(2026, 12, 2, 9, 3);
+          late ChatWorld emptied;
+          late AgentView agent;
+          late String path;
+          late int stoppedEnd;
+
+          setUpAll(() async {
+            final before = await ChatWorld.start(builder, keepsReads: true);
+            agent = await before.launch();
+            path = await before.recordFor(agent, [
+              claudePrompt('p1', 'Fix the parser.', parsed),
+              ...claudeWork('old-call', parsed, size: 32 * 1024),
+              claudeReply('r1', 'Done with the parser.', parsed, tokens: 1000),
+              claudeTurnEnd('e1', parsed),
+            ], session: 's401-emptied');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Done with the parser.',
+            );
+            await before.list.readToEnd(agent.chatId);
+            await before.list.keepNow();
+            before.terminals.exit(agent.id);
+            await until(() => !before.list.follows(agent.chatId));
+            await before.close();
+            stoppedEnd = await File(path).length();
+            await File(path).writeAsString('');
+            emptied = await ChatWorld.start(
+              builder,
+              core: before.core,
+              terminals: before.terminals,
+              keepsReads: true,
+            );
+            await untilDone(
+              emptied.list.summarized,
+              'its emptied transcript\'s read',
+            );
+            await emptied.list.keepNow();
+            await emptied.close();
+          });
+
+          group(
+            'when your "Go on with round 2." and its answer "Round 2 is in." at 09:04 are written to it, ending before where its old read reached, then 64 KiB of its calls at 09:05, past there, and the server starts again,',
+            () {
+              late int answerEnd;
+              late int grownTo;
+              late ChatRowRead? kept;
+
+              setUpAll(() async {
+                final round2 = DateTime.utc(2026, 12, 2, 9, 4);
+                await appendLines(path, [
+                  claudePrompt('p2', 'Go on with round 2.', round2),
+                  claudeReply('r2', 'Round 2 is in.', round2, tokens: 1000),
+                  claudeTurnEnd('e2', round2),
+                ]);
+                answerEnd = await File(path).length();
+                await appendLines(
+                  path,
+                  claudeWork(
+                    'new-call',
+                    DateTime.utc(2026, 12, 2, 9, 5),
+                    size: 64 * 1024,
+                  ),
+                );
+                grownTo = await File(path).length();
+                final again = await ChatWorld.start(
+                  builder,
+                  core: emptied.core,
+                  terminals: emptied.terminals,
+                  keepsReads: true,
+                );
+                await untilDone(
+                  again.list.summarized,
+                  'its transcript\'s end read',
+                );
+                await again.list.keepNow();
+                kept = await ChatRowRead.db.findFirstRow(
+                  builder.build(),
+                  where: (t) => t.chatId.equals(agent.chatId),
+                );
+              });
+
+              test(
+                'then its kept read holds "Round 2 is in.", its old cursor never standing over what the transcript grew back to (S401).',
+                () {
+                  expect(
+                    [
+                      answerEnd < stoppedEnd,
+                      grownTo > stoppedEnd,
+                      kept?.latestWords?.text,
+                    ],
+                    [true, true, 'Round 2 is in.'],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat whose row read its agent\'s "Done with the parser." at 09:03, kept as a server before S380 kept it, its migration having taken its words and its marks, '
         'and a switch of its to Second at 09:05, newer than that answer, and the server stopped, its transcript gone since,',
         () {
