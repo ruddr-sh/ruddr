@@ -99,6 +99,10 @@ import 'package:ruddr_server/src/generated/machine/machine_event.dart'
     as _i5943jan;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
     as _ifbwupbm;
+import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
+    as _i5yo7ogr;
+import 'package:ruddr_server/src/generated/pages/markdown_saved.dart'
+    as _i6pploc9;
 import 'package:ruddr_server/src/generated/pages/page.dart' as _i6jhwx2h;
 import 'package:ruddr_server/src/generated/pages/page_entry.dart' as _imjfxj41;
 import 'package:ruddr_server/src/generated/pages/page_event.dart' as _iln3vrjj;
@@ -4594,6 +4598,47 @@ class _FilesEndpoint {
     });
   }
 
+  _ida.Future<_i6pploc9.MarkdownSaved> save(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    String opened,
+    List<_i5yo7ogr.MarkdownChange> changes,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'save',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'save',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'opened': opened,
+            'changes': changes,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i6pploc9.MarkdownSaved>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_ict4g0a8.ThreadEvent> notes(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -5749,6 +5794,82 @@ class _PagesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String?> block(
+    _ist.TestSessionBuilder sessionBuilder,
+    String markdown,
+    int from,
+    int to,
+    bool item,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'block',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'block',
+          parameters: _ist.testObjectToJson({
+            'markdown': markdown,
+            'from': from,
+            'to': to,
+            'item': item,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i6pploc9.MarkdownSaved> save(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    int version,
+    List<_i5yo7ogr.MarkdownChange> changes,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'save',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'save',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'version': version,
+            'changes': changes,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i6pploc9.MarkdownSaved>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

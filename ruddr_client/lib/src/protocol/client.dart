@@ -93,6 +93,10 @@ import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
 import 'package:ruddr_client/src/protocol/machine/subscription_plan.dart'
     as _i3i4jac7;
+import 'package:ruddr_client/src/protocol/pages/markdown_change.dart'
+    as _is8424n4;
+import 'package:ruddr_client/src/protocol/pages/markdown_saved.dart'
+    as _i7ja8knw;
 import 'package:ruddr_client/src/protocol/pages/page.dart' as _i2vynv2w;
 import 'package:ruddr_client/src/protocol/pages/page_entry.dart' as _ie1o6zhp;
 import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
@@ -2158,6 +2162,30 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// Saves your [changes] to the Markdown file at [path] of [worktree],
+  /// made on [opened], its text as you opened it (S408; docs.md, A
+  /// Markdown file in Files): it's written in that folder, a change whose
+  /// lines its agent changed since left out, and the chat working there is
+  /// told. Returns the changes that saved and those that didn't. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  _ida.Future<_i7ja8knw.MarkdownSaved> save(
+    int projectId,
+    String worktree,
+    String path,
+    String opened,
+    List<_is8424n4.MarkdownChange> changes,
+  ) => caller.callServerEndpoint<_i7ja8knw.MarkdownSaved>(
+    'files',
+    'save',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'opened': opened,
+      'changes': changes,
+    },
+  );
+
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.
   _ida.Stream<_ijywb9rf.ThreadEvent> notes(
@@ -2735,6 +2763,50 @@ class EndpointPages extends _isc.EndpointRef {
     {
       'phone': phone,
       'style': style,
+    },
+  );
+
+  /// A block of a Markdown page drawn again as the page draws it (S408;
+  /// docs.md, Read, Edit, Markdown): [markdown], the page's whole file with
+  /// your changes, and of it what your block's lines, [from] to [to], from
+  /// 1, became, naming their lines: each block starting among them; a list
+  /// among them whole, but for an [item] you edited, a list's item, whose
+  /// list stands as its items, as where a list starts before them or goes
+  /// on past them; null for none there. For a block closed after an edit
+  /// to stand in its place.
+  _ida.Future<String?> block(
+    String markdown,
+    int from,
+    int to,
+    bool item,
+  ) => caller.callServerEndpoint<String?>(
+    'pages',
+    'block',
+    {
+      'markdown': markdown,
+      'from': from,
+      'to': to,
+      'item': item,
+    },
+  );
+
+  /// Saves your [changes] to page [pageId]'s Markdown file, made on its
+  /// version [version], as Save does where you read it (S408): its file
+  /// written once as the page's next version, a change whose lines its
+  /// agent changed since left out, and its chat's agent told. Returns the
+  /// version, and the changes that saved and those that didn't. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  _ida.Future<_i7ja8knw.MarkdownSaved> save(
+    int pageId,
+    int version,
+    List<_is8424n4.MarkdownChange> changes,
+  ) => caller.callServerEndpoint<_i7ja8knw.MarkdownSaved>(
+    'pages',
+    'save',
+    {
+      'pageId': pageId,
+      'version': version,
+      'changes': changes,
     },
   );
 

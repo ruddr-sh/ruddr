@@ -120,6 +120,7 @@ import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/units/units.dart';
 import 'src/units/wakes.dart';
+import 'src/pages/save_lines.dart';
 import 'src/agents/model_reads.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
@@ -563,6 +564,9 @@ Future<Serverpod> run(List<String> args) async {
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     log: (message) => stderr.writeln('skills: $message'),
   );
+  // The lines your saves of a Markdown file owe its chat (S408), kept
+  // until typed in at its agent's rest, as a wake's fires.
+  final saves = SaveLines(withSession: withSession, agents: agents);
   // The files the chats' models read at once, at most, the decisions' and
   // the state's together (S352): one bound for the server.
   final files = filesBound();
@@ -584,6 +588,8 @@ Future<Serverpod> run(List<String> args) async {
     wakes: wakes,
     // A skill changed since a session loaded it (S289).
     skills: skillLines,
+    // Your saves of a Markdown page, told its chat (S408).
+    saves: saves,
     // Your notes' images, with their chat's (S84).
     images: images,
     // A review's git runs as yours does too (S303), its worktrees' and
@@ -977,6 +983,8 @@ Future<Serverpod> run(List<String> args) async {
     teamUnits: units,
     // Find in a review's code, by its folder's key (S209).
     reviewFolder: decisions.reviews.codeFolderOf,
+    // Your saves of a Markdown file, told the chat working there (S408).
+    saves: saves,
     git: reviewGit,
     log: (message) => stderr.writeln('files: $message'),
   );
@@ -1161,6 +1169,7 @@ Future<Serverpod> run(List<String> args) async {
     units: units,
     asks: asks,
     wakes: wakes,
+    saves: saves,
     decisions: decisions,
   );
   // Your housekeeping, done by an agent on your ask (S358): the app's own
@@ -1295,6 +1304,7 @@ Future<Serverpod> run(List<String> args) async {
   // Before the decisions, which give its lines.
   await units.start();
   await wakes.start();
+  await saves.start();
   await decisions.start();
   // Once the decisions are read, whose settles start the rows' clocks.
   await rows.start();
@@ -1419,6 +1429,7 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(machine.readUnread());
   unawaited(units.follow());
   unawaited(wakes.follow());
+  unawaited(saves.follow());
   // Each phone no paired app registered, as yours from before pairing,
   // is pushed a fresh code (S269).
   unawaited(pairing.pushCodes());

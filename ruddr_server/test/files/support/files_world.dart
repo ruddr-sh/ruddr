@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/chats/chat_images.dart';
@@ -5,6 +6,7 @@ import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/languages/language_server.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/pages/save_lines.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
@@ -32,6 +34,7 @@ final class FilesWorld {
     this.timers,
     this.serverTimers,
     this.images,
+    this.saves,
   );
 
   final ChatWorld chats;
@@ -46,6 +49,10 @@ final class FilesWorld {
 
   /// The folder your messages' images are kept in.
   final String images;
+
+  /// The lines your saves of a Markdown file owe the chats working where
+  /// it is (S408).
+  final SaveLines saves;
 
   /// What Files logged.
   final logLines = <String>[];
@@ -103,6 +110,13 @@ final class FilesWorld {
       serve: serve == null ? null : (language, root) => serve(language, [root]),
     );
     addTearDown(servers.close);
+    final saves = SaveLines(
+      withSession: chats.withSession,
+      agents: chats.agents,
+    );
+    await saves.start();
+    unawaited(saves.follow());
+    addTearDown(saves.close);
     late final FilesWorld world;
     final files = FilesService(
       projects: projects,
@@ -112,6 +126,7 @@ final class FilesWorld {
       servers: servers,
       chatWork: chats.transcripts.work,
       wslDistro: wslDistro,
+      saves: saves,
       git: ReviewGit(
         git: git,
         environment: {...scratchGit, ...gitEnvironment},
@@ -127,6 +142,7 @@ final class FilesWorld {
       timers,
       serverTimers,
       images,
+      saves,
     );
   }
 

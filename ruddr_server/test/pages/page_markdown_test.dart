@@ -109,7 +109,7 @@ void main() {
                 drawn,
                 allOf(
                   contains(
-                    '<li><strong>A thread starts</strong> from a message.</li>',
+                    '<li data-lines="5-5"><strong>A thread starts</strong> from a message.</li>',
                   ),
                   contains(
                     '<span class="ln">ruddr thread open --topic T</span>'
@@ -184,7 +184,10 @@ void main() {
             });
 
             test('then v2\'s page is drawn from the file as it is now.', () {
-              expect(drawn, contains('<li>A thread resolves.</li>'));
+              expect(
+                drawn,
+                contains('<li data-lines="7-7">A thread resolves.</li>'),
+              );
             });
           },
         );

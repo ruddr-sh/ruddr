@@ -232,6 +232,29 @@ class FilesEndpoint extends Endpoint {
     );
   });
 
+  /// Saves your [changes] to the Markdown file at [path] of [worktree],
+  /// made on [opened], its text as you opened it (S408; docs.md, A
+  /// Markdown file in Files): it's written in that folder, a change whose
+  /// lines its agent changed since left out, and the chat working there is
+  /// told. Returns the changes that saved and those that didn't. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  Future<MarkdownSaved> save(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    String opened,
+    List<MarkdownChange> changes,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.files.save(
+      projectId,
+      worktree,
+      path,
+      opened,
+      changes,
+    );
+  });
+
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.
   Stream<ThreadEvent> notes(

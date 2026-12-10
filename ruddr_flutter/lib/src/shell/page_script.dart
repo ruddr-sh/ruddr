@@ -635,9 +635,11 @@ const _script = r'''
     for (const n of el.childNodes) if (n.nodeType === 3) t += n.nodeValue;
     return norm(t);
   }
+  // Its attributes but its style, and a Markdown block's lines (S408):
+  // where it sits in its file, never what it says.
   function attrs(el) {
     const a = [];
-    for (const at of el.attributes) if (at.name !== 'style') a.push(at.name + '=' + at.value);
+    for (const at of el.attributes) if (at.name !== 'style' && at.name !== 'data-lines') a.push(at.name + '=' + at.value);
     return a.sort().join('&');
   }
 

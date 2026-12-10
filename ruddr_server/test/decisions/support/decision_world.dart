@@ -8,6 +8,7 @@ import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/compactions.dart' show Compactor;
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
@@ -20,6 +21,7 @@ import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:ruddr_server/src/pages/page_pictures.dart';
+import 'package:ruddr_server/src/pages/save_lines.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -34,12 +36,15 @@ import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
 import '../../chats/support/chat_world.dart';
+import '../../chats/support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../projects/support/folders.dart';
 import '../../support/tools_here.dart';
 import '../../team/support/team_support.dart';
+import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
 
 /// The decisions as `run` wires them, on a chat world whose chats join
 /// projects, with a data directory of their own: the chats' pages take
@@ -231,6 +236,10 @@ final class DecisionWorld {
   /// The decisions now: the latest [restart]'s.
   late DecisionService decisions;
 
+  /// The lines your saves of a Markdown file owe their chats (S408), typed
+  /// in as the decisions type a wake's, read again at each [restart].
+  late SaveLines saves;
+
   final TestSessionBuilder _sessionBuilder;
   final DateTime Function()? _now;
   final bool _typesNotes;
@@ -267,12 +276,21 @@ final class DecisionWorld {
   );
 
   Future<DecisionService> _decisionsOn(WithSession withSession) async {
+    final saves = this.saves = SaveLines(
+      withSession: withSession,
+      agents: chats.agents,
+      now: _now,
+    );
+    await saves.start();
+    unawaited(saves.follow());
+    addTearDown(saves.close);
     final decisions = DecisionService(
       directory: directory,
       withSession: withSession,
       team: chats.team,
       agents: _typesNotes ? chats.agents : null,
       asks: chats.asks,
+      saves: saves,
       images: images,
       pictures: _pictures?.call(),
       teamUnits: _teamUnits,
@@ -318,6 +336,62 @@ final class DecisionWorld {
       <T>(action) => action(_sessionBuilder.build()),
     );
   }
+
+  /// Has [chat]'s agent rest, as Claude does once its turn ends: its
+  /// transcript, a scratch file of its session [session], holds one turn
+  /// ended now, and hc says it's idle; waits for its record to read rest
+  /// ([Compactor.settledIn]). Returns the transcript's path (mechanics
+  /// only).
+  Future<String> resting(Teammate chat, {required String session}) async {
+    final path = '${await scratchFolder('record')}/$session.jsonl';
+    final at = DateTime.now().toUtc();
+    await writeLines(path, [
+      claudeReply('reply-$session', 'Ready.', at, tokens: 20000),
+      claudeTurnEnd('end-$session', at),
+    ]);
+    await chats.labelSession(chat.agent.id, sessionId: session, path: path);
+    await chats.report(chat.agent.id, 'idle');
+    await until(
+      () => _rests(chat),
+      what: 'chat ${chat.chatId}\'s agent at rest',
+    );
+    return path;
+  }
+
+  /// Has [chat]'s agent take [text] into a turn, as Claude does: its line
+  /// in its transcript at [path], and hc says it works; waits for its
+  /// record to read it at work (mechanics only).
+  Future<void> working(Teammate chat, String path, String text) async {
+    await appendLines(path, [
+      claudePrompt('prompt-${path.hashCode}', text, DateTime.now().toUtc()),
+    ]);
+    await chats.report(chat.agent.id, 'working');
+    await until(() => !_rests(chat), what: 'chat ${chat.chatId} at work');
+  }
+
+  /// Ends [chat]'s turn as Claude does, its transcript at [path] marking it
+  /// after all it was typed, and hc saying it's idle; waits for its record
+  /// to read rest (mechanics only).
+  Future<void> turnEnds(Teammate chat, String path) async {
+    final at = DateTime.now().toUtc();
+    await appendLines(path, [
+      claudeReply(
+        'reply-${at.microsecondsSinceEpoch}',
+        'Done.',
+        at,
+        tokens: 20000,
+      ),
+      claudeTurnEnd('end-${at.microsecondsSinceEpoch}', at),
+    ]);
+    await chats.report(chat.agent.id, 'idle');
+    await until(() => _rests(chat), what: 'chat ${chat.chatId} at rest');
+  }
+
+  /// Whether [chat]'s agent rests, as its record reads it.
+  bool _rests(Teammate chat) => switch (chats.agents.recordOf(chat.chatId)) {
+    final record? => Compactor.settledIn(record),
+    null => false,
+  };
 
   /// A coordinator in a folder named [name] of its own, outside git, so
   /// its chat is in a project of that folder's.
@@ -543,6 +617,10 @@ final class DecisionWorld {
       agents: chats.agents,
       threads: threads,
       reviewFolder: reviews.codeFolderOf,
+      // Who works in a worktree, from the chats' transcripts (S130), and
+      // the lines your saves there owe them (S408).
+      chatWork: chats.transcripts.work,
+      saves: saves,
       git: ReviewGit(
         git: _git,
         environment: {...scratchGit, ..._gitEnvironment},

@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import 'markdown_page.dart';
 
 /// The pages (SPEC §25; decisions.md, A page in the app): the agents' CLI
 /// opens and publishes them and answers and resolves your notes, each call
@@ -201,6 +202,41 @@ class PagesEndpoint extends Endpoint {
   /// the desktop (S93), through a restart.
   Future<void> setStyle(Session session, bool phone, PagesStyle style) =>
       RuddrServices.pages.setStyle(phone: phone, style: style);
+
+  /// A block of a Markdown page drawn again as the page draws it (S408;
+  /// docs.md, Read, Edit, Markdown): [markdown], the page's whole file with
+  /// your changes, and of it what your block's lines, [from] to [to], from
+  /// 1, became, naming their lines: each block starting among them; a list
+  /// among them whole, but for an [item] you edited, a list's item, whose
+  /// list stands as its items, as where a list starts before them or goes
+  /// on past them; null for none there. For a block closed after an edit
+  /// to stand in its place.
+  Future<String?> block(
+    Session session,
+    String markdown,
+    int from,
+    int to,
+    bool item,
+  ) async => markdownBlock(markdown, from: from, to: to, item: item);
+
+  /// Saves your [changes] to page [pageId]'s Markdown file, made on its
+  /// version [version], as Save does where you read it (S408): its file
+  /// written once as the page's next version, a change whose lines its
+  /// agent changed since left out, and its chat's agent told. Returns the
+  /// version, and the changes that saved and those that didn't. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  Future<MarkdownSaved> save(
+    Session session,
+    int pageId,
+    int version,
+    List<MarkdownChange> changes,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.pages.save(
+      pageId,
+      version: version,
+      changes: changes,
+    );
+  });
 
   /// Your note on page [pageId]'s element: the one [path] finds on
   /// [version], the version you saw, showing [element], at the page's

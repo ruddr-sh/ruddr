@@ -27,6 +27,8 @@ import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
 import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
 import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
+import 'package:ruddr_client/src/protocol/pages/markdown_change.dart'
+    as _is8424n4;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
@@ -202,6 +204,8 @@ import 'machine/subscription_plan.dart' as _im21a5qh;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
+import 'pages/markdown_change.dart' as _i5h3fpey;
+import 'pages/markdown_saved.dart' as _i4cbbxtw;
 import 'pages/page.dart' as _ig0e5iww;
 import 'pages/page_entry.dart' as _i9jqdasl;
 import 'pages/page_entry_kind.dart' as _iepgrjnw;
@@ -493,6 +497,8 @@ export 'machine/subscription_plan.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
+export 'pages/markdown_change.dart';
+export 'pages/markdown_saved.dart';
 export 'pages/page.dart';
 export 'pages/page_entry.dart';
 export 'pages/page_entry_kind.dart';
@@ -799,6 +805,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i8oxjd3o.UsageWindow>,
           _isc.getType<_ipmz32v8.UsageWindowKind>,
           _isc.getType<_izod2o0p.WorktreeDisk>,
+          _isc.getType<_i5h3fpey.MarkdownChange>,
+          _isc.getType<_i4cbbxtw.MarkdownSaved>,
           _isc.getType<_ig0e5iww.Page>,
           _isc.getType<_i9jqdasl.PageEntry>,
           _isc.getType<_iepgrjnw.PageEntryKind>,
@@ -1090,6 +1098,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i8oxjd3o.UsageWindow?>,
           _isc.getType<_ipmz32v8.UsageWindowKind?>,
           _isc.getType<_izod2o0p.WorktreeDisk?>,
+          _isc.getType<_i5h3fpey.MarkdownChange?>,
+          _isc.getType<_i4cbbxtw.MarkdownSaved?>,
           _isc.getType<_ig0e5iww.Page?>,
           _isc.getType<_i9jqdasl.PageEntry?>,
           _isc.getType<_iepgrjnw.PageEntryKind?>,
@@ -1307,6 +1317,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i1pfxwxd.AgentSessions>?>,
           _isc.getType<List<_i1vr4tis.ProviderSubscription>>,
           _isc.getType<List<_i1vr4tis.ProviderSubscription>?>,
+          _isc.getType<List<_i5h3fpey.MarkdownChange>>,
+          _isc.getType<List<_i5h3fpey.MarkdownChange>?>,
           _isc.getType<List<_ig0e5iww.Page>>,
           _isc.getType<List<_ig0e5iww.Page>?>,
           _isc.getType<List<_i9jqdasl.PageEntry>?>,
@@ -1376,6 +1388,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i7wgx76o.ReviewSymbolPlace>>,
           _isc.getType<List<_i7xydf8l.ReviewFoundSymbol>>,
           _isc.getType<List<_icxckvz5.ReviewPlace>>,
+          _isc.getType<List<_is8424n4.MarkdownChange>>,
           _isc.getType<List<_i0459iad.NoteView>>,
           _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_i5uuxpii.ArtifactLink>>,
@@ -1539,6 +1552,8 @@ class Protocol extends _isc.SerializationManager
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
+          'MarkdownChange',
+          'MarkdownSaved',
           'Page',
           'PageEntry',
           'PageEntryKind',
@@ -2156,6 +2171,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _izod2o0p.WorktreeDisk) {
       return _izod2o0p.WorktreeDisk.fromJson(data) as T;
+    }
+    if (t == _i5h3fpey.MarkdownChange) {
+      return _i5h3fpey.MarkdownChange.fromJson(data) as T;
+    }
+    if (t == _i4cbbxtw.MarkdownSaved) {
+      return _i4cbbxtw.MarkdownSaved.fromJson(data) as T;
     }
     if (t == _ig0e5iww.Page) {
       return _ig0e5iww.Page.fromJson(data) as T;
@@ -3098,6 +3119,14 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_izod2o0p.WorktreeDisk?>()) {
       return (data != null ? _izod2o0p.WorktreeDisk.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i5h3fpey.MarkdownChange?>()) {
+      return (data != null ? _i5h3fpey.MarkdownChange.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i4cbbxtw.MarkdownSaved?>()) {
+      return (data != null ? _i4cbbxtw.MarkdownSaved.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_ig0e5iww.Page?>()) {
       return (data != null ? _ig0e5iww.Page.fromJson(data) : null) as T;
@@ -4097,6 +4126,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i5h3fpey.MarkdownChange>) {
+      return (data as List)
+              .map((e) => deserialize<_i5h3fpey.MarkdownChange>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i5h3fpey.MarkdownChange>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i5h3fpey.MarkdownChange>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ig0e5iww.Page>) {
       return (data as List).map((e) => deserialize<_ig0e5iww.Page>(e)).toList()
           as T;
@@ -4545,6 +4588,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_is8424n4.MarkdownChange>) {
+      return (data as List)
+              .map((e) => deserialize<_is8424n4.MarkdownChange>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i0459iad.NoteView>) {
       return (data as List)
               .map((e) => deserialize<_i0459iad.NoteView>(e))
@@ -4760,6 +4809,8 @@ class Protocol extends _isc.SerializationManager
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
+      _i5h3fpey.MarkdownChange => 'MarkdownChange',
+      _i4cbbxtw.MarkdownSaved => 'MarkdownSaved',
       _ig0e5iww.Page => 'Page',
       _i9jqdasl.PageEntry => 'PageEntry',
       _iepgrjnw.PageEntryKind => 'PageEntryKind',
@@ -5215,6 +5266,10 @@ class Protocol extends _isc.SerializationManager
         return 'UsageWindowKind';
       case _izod2o0p.WorktreeDisk():
         return 'WorktreeDisk';
+      case _i5h3fpey.MarkdownChange():
+        return 'MarkdownChange';
+      case _i4cbbxtw.MarkdownSaved():
+        return 'MarkdownSaved';
       case _ig0e5iww.Page():
         return 'Page';
       case _i9jqdasl.PageEntry():
@@ -5956,6 +6011,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'WorktreeDisk') {
       return deserialize<_izod2o0p.WorktreeDisk>(data['data']);
+    }
+    if (dataClassName == 'MarkdownChange') {
+      return deserialize<_i5h3fpey.MarkdownChange>(data['data']);
+    }
+    if (dataClassName == 'MarkdownSaved') {
+      return deserialize<_i4cbbxtw.MarkdownSaved>(data['data']);
     }
     if (dataClassName == 'Page') {
       return deserialize<_ig0e5iww.Page>(data['data']);

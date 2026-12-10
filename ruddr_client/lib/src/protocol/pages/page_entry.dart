@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../pages/markdown_change.dart' as _i721k7ri;
 import '../pages/page_entry_kind.dart' as _isn2ijo8;
 import '../threads/quoted_words.dart' as _ie4r0r7s;
 
@@ -49,6 +50,7 @@ abstract class PageEntry
     this.github,
     this.url,
     this.sent,
+    this.changes,
   });
 
   factory PageEntry({
@@ -80,6 +82,7 @@ abstract class PageEntry
     int? github,
     String? url,
     String? sent,
+    List<_i721k7ri.MarkdownChange>? changes,
   }) = _PageEntryImpl;
 
   factory PageEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -142,6 +145,11 @@ abstract class PageEntry
       github: jsonSerialization['github'] as int?,
       url: jsonSerialization['url'] as String?,
       sent: jsonSerialization['sent'] as String?,
+      changes: jsonSerialization['changes'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_i721k7ri.MarkdownChange>>(
+              jsonSerialization['changes'],
+            ),
     );
   }
 
@@ -227,7 +235,8 @@ abstract class PageEntry
 
   /// A resolve's: true for yours, from its card's head in the app (L117),
   /// which closes every word of yours in its thread; null for its agent's
-  /// (`ruddr note resolve`).
+  /// (`ruddr note resolve`). A version's: true for one you saved where you
+  /// read it (S408), with its [changes]; null for one its agent published.
   bool? yours;
 
   /// A move's (S114): the chat it left, whose line there says to which
@@ -266,6 +275,13 @@ abstract class PageEntry
   /// in its note's thread while it went stays the thread's draft.
   String? sent;
 
+  /// A version's that you saved where you read it, the version you edited
+  /// taking your changes (S408; docs.md, Read, Edit, Markdown): each change
+  /// that saved, with the lines it took the place of and where its lines
+  /// start in the file as saved, which the page outlines; null for one its
+  /// agent published.
+  List<_i721k7ri.MarkdownChange>? changes;
+
   /// Returns a shallow copy of this [PageEntry]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -299,6 +315,8 @@ abstract class PageEntry
     int? github,
     String? url,
     String? sent,
+    List<_i721k7ri.MarkdownChange>? changes =
+        const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -332,6 +350,8 @@ abstract class PageEntry
       if (github != null) 'github': github,
       if (url != null) 'url': url,
       if (sent != null) 'sent': sent,
+      if (changes != null)
+        'changes': changes?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -368,6 +388,8 @@ abstract class PageEntry
       if (github != null) 'github': github,
       if (url != null) 'url': url,
       if (sent != null) 'sent': sent,
+      if (changes != null)
+        'changes': changes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -414,6 +436,7 @@ class _PageEntryImpl extends PageEntry {
     int? github,
     String? url,
     String? sent,
+    List<_i721k7ri.MarkdownChange>? changes,
   }) : super._(
          id: id,
          kind: kind,
@@ -443,6 +466,7 @@ class _PageEntryImpl extends PageEntry {
          github: github,
          url: url,
          sent: sent,
+         changes: changes,
        );
 
   /// Returns a shallow copy of this [PageEntry]
@@ -479,6 +503,8 @@ class _PageEntryImpl extends PageEntry {
     Object? github = _Undefined,
     Object? url = _Undefined,
     Object? sent = _Undefined,
+    List<_i721k7ri.MarkdownChange>? changes =
+        const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
   }) {
     return PageEntry(
       id: id is String? ? id : this.id,
@@ -519,6 +545,9 @@ class _PageEntryImpl extends PageEntry {
       github: github is int? ? github : this.github,
       url: url is String? ? url : this.url,
       sent: sent is String? ? sent : this.sent,
+      changes: changes is _isc.UndefinedSentinel
+          ? this.changes?.map((e0) => e0.copyWith()).toList()
+          : changes,
     );
   }
 }

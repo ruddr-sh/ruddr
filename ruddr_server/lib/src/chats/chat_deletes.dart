@@ -1,6 +1,7 @@
 import '../agents/agent_service.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../pages/save_lines.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../threads/thread_service.dart';
@@ -19,8 +20,8 @@ import 'chat_list.dart';
 /// Each service that keeps something of a chat forgets it, in turn: the
 /// agents first, which end its agent, keep its row as its id's alone and
 /// drop what goes with it, its images but its decisions' and pages', then
-/// the rail's row, its transcripts, threads, state, units, asks and asks
-/// to be woken. A
+/// the rail's row, its transcripts, threads, state, units, asks, asks
+/// to be woken and the lines your saves owe it (S408). A
 /// service this server doesn't run keeps nothing to forget.
 final class ChatDeletes {
   ChatDeletes({
@@ -33,6 +34,7 @@ final class ChatDeletes {
     this.units,
     this.asks,
     this.wakes,
+    this.saves,
   });
 
   final AgentService agents;
@@ -47,6 +49,7 @@ final class ChatDeletes {
   final Units? units;
   final MemberAsks? asks;
   final Wakes? wakes;
+  final SaveLines? saves;
 
   /// Deletes chat [chatId], a coordinator's members first, as Delete does.
   /// Completes once each service has forgotten them. Returns the chats it
@@ -81,6 +84,7 @@ final class ChatDeletes {
     await units?.forgetChats(ids);
     await asks?.forgetChats(ids);
     await wakes?.forgetChats(ids);
+    await saves?.forgetChats(ids);
     return ids;
   }
 }

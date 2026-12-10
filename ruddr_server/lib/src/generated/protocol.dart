@@ -27,6 +27,8 @@ import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
 import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
 import 'package:ruddr_server/src/generated/files/files_worktree.dart'
     as _ibbbyx05;
+import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
+    as _i5yo7ogr;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/projects/project_folder.dart'
@@ -215,6 +217,8 @@ import 'machine/subscription_plan.dart' as _im21a5qh;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
+import 'pages/markdown_change.dart' as _i5h3fpey;
+import 'pages/markdown_saved.dart' as _i4cbbxtw;
 import 'pages/page.dart' as _ig0e5iww;
 import 'pages/page_entry.dart' as _i9jqdasl;
 import 'pages/page_entry_kind.dart' as _iepgrjnw;
@@ -227,6 +231,7 @@ import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'pages/pages_style.dart' as _iv05v7cv;
 import 'pages/pages_style_choice.dart' as _ixninb5k;
+import 'pages/save_line.dart' as _idqlo371;
 import 'pairing/paired_device.dart' as _irn7o6bo;
 import 'pairing/pairing_code.dart' as _iohucy14;
 import 'pairing/pairing_stand.dart' as _i9k9qys9;
@@ -542,6 +547,8 @@ export 'machine/subscription_plan.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
+export 'pages/markdown_change.dart';
+export 'pages/markdown_saved.dart';
 export 'pages/page.dart';
 export 'pages/page_entry.dart';
 export 'pages/page_entry_kind.dart';
@@ -554,6 +561,7 @@ export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
 export 'pages/pages_style.dart';
 export 'pages/pages_style_choice.dart';
+export 'pages/save_line.dart';
 export 'pairing/paired_device.dart';
 export 'pairing/pairing_code.dart';
 export 'pairing/pairing_stand.dart';
@@ -883,6 +891,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i8oxjd3o.UsageWindow>,
           _is.getType<_ipmz32v8.UsageWindowKind>,
           _is.getType<_izod2o0p.WorktreeDisk>,
+          _is.getType<_i5h3fpey.MarkdownChange>,
+          _is.getType<_i4cbbxtw.MarkdownSaved>,
           _is.getType<_ig0e5iww.Page>,
           _is.getType<_i9jqdasl.PageEntry>,
           _is.getType<_iepgrjnw.PageEntryKind>,
@@ -895,6 +905,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind>,
           _is.getType<_iv05v7cv.PagesStyle>,
           _is.getType<_ixninb5k.PagesStyleChoice>,
+          _is.getType<_idqlo371.SaveLine>,
           _is.getType<_irn7o6bo.PairedDevice>,
           _is.getType<_iohucy14.PairingCode>,
           _is.getType<_i9k9qys9.PairingStand>,
@@ -1210,6 +1221,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i8oxjd3o.UsageWindow?>,
           _is.getType<_ipmz32v8.UsageWindowKind?>,
           _is.getType<_izod2o0p.WorktreeDisk?>,
+          _is.getType<_i5h3fpey.MarkdownChange?>,
+          _is.getType<_i4cbbxtw.MarkdownSaved?>,
           _is.getType<_ig0e5iww.Page?>,
           _is.getType<_i9jqdasl.PageEntry?>,
           _is.getType<_iepgrjnw.PageEntryKind?>,
@@ -1222,6 +1235,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind?>,
           _is.getType<_iv05v7cv.PagesStyle?>,
           _is.getType<_ixninb5k.PagesStyleChoice?>,
+          _is.getType<_idqlo371.SaveLine?>,
           _is.getType<_irn7o6bo.PairedDevice?>,
           _is.getType<_iohucy14.PairingCode?>,
           _is.getType<_i9k9qys9.PairingStand?>,
@@ -1457,6 +1471,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i1pfxwxd.AgentSessions>?>,
           _is.getType<List<_i1vr4tis.ProviderSubscription>>,
           _is.getType<List<_i1vr4tis.ProviderSubscription>?>,
+          _is.getType<List<_i5h3fpey.MarkdownChange>>,
+          _is.getType<List<_i5h3fpey.MarkdownChange>?>,
           _is.getType<List<_ig0e5iww.Page>>,
           _is.getType<List<_ig0e5iww.Page>?>,
           _is.getType<List<_i9jqdasl.PageEntry>?>,
@@ -1540,6 +1556,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_inetmwt8.ReviewSymbolPlace>>,
           _is.getType<List<_i10q24wr.ReviewFoundSymbol>>,
           _is.getType<List<_ii08vbso.ReviewPlace>>,
+          _is.getType<List<_i5yo7ogr.MarkdownChange>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_im1p91kr.ArtifactLink>>,
@@ -1714,6 +1731,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
+          'MarkdownChange',
+          'MarkdownSaved',
           'Page',
           'PageEntry',
           'PageEntryKind',
@@ -1726,6 +1745,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PageViewEventKind',
           'PagesStyle',
           'PagesStyleChoice',
+          'SaveLine',
           'PairedDevice',
           'PairingCode',
           'PairingStand',
@@ -5250,6 +5270,73 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'save_line',
+      dartName: 'SaveLine',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'line',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'toldAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'save_line_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'save_line_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'sent_message',
       dartName: 'SentMessage',
       schema: 'public',
@@ -7509,6 +7596,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _izod2o0p.WorktreeDisk) {
       return _izod2o0p.WorktreeDisk.fromJson(data) as T;
     }
+    if (t == _i5h3fpey.MarkdownChange) {
+      return _i5h3fpey.MarkdownChange.fromJson(data) as T;
+    }
+    if (t == _i4cbbxtw.MarkdownSaved) {
+      return _i4cbbxtw.MarkdownSaved.fromJson(data) as T;
+    }
     if (t == _ig0e5iww.Page) {
       return _ig0e5iww.Page.fromJson(data) as T;
     }
@@ -7544,6 +7637,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ixninb5k.PagesStyleChoice) {
       return _ixninb5k.PagesStyleChoice.fromJson(data) as T;
+    }
+    if (t == _idqlo371.SaveLine) {
+      return _idqlo371.SaveLine.fromJson(data) as T;
     }
     if (t == _irn7o6bo.PairedDevice) {
       return _irn7o6bo.PairedDevice.fromJson(data) as T;
@@ -8565,6 +8661,14 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_izod2o0p.WorktreeDisk?>()) {
       return (data != null ? _izod2o0p.WorktreeDisk.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i5h3fpey.MarkdownChange?>()) {
+      return (data != null ? _i5h3fpey.MarkdownChange.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i4cbbxtw.MarkdownSaved?>()) {
+      return (data != null ? _i4cbbxtw.MarkdownSaved.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_ig0e5iww.Page?>()) {
       return (data != null ? _ig0e5iww.Page.fromJson(data) : null) as T;
     }
@@ -8605,6 +8709,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ixninb5k.PagesStyleChoice?>()) {
       return (data != null ? _ixninb5k.PagesStyleChoice.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_idqlo371.SaveLine?>()) {
+      return (data != null ? _idqlo371.SaveLine.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_irn7o6bo.PairedDevice?>()) {
       return (data != null ? _irn7o6bo.PairedDevice.fromJson(data) : null) as T;
@@ -9683,6 +9790,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i5h3fpey.MarkdownChange>) {
+      return (data as List)
+              .map((e) => deserialize<_i5h3fpey.MarkdownChange>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i5h3fpey.MarkdownChange>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i5h3fpey.MarkdownChange>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ig0e5iww.Page>) {
       return (data as List).map((e) => deserialize<_ig0e5iww.Page>(e)).toList()
           as T;
@@ -10243,6 +10364,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i5yo7ogr.MarkdownChange>) {
+      return (data as List)
+              .map((e) => deserialize<_i5yo7ogr.MarkdownChange>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i0g739lz.NoteView>) {
       return (data as List)
               .map((e) => deserialize<_i0g739lz.NoteView>(e))
@@ -10479,6 +10606,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
+      _i5h3fpey.MarkdownChange => 'MarkdownChange',
+      _i4cbbxtw.MarkdownSaved => 'MarkdownSaved',
       _ig0e5iww.Page => 'Page',
       _i9jqdasl.PageEntry => 'PageEntry',
       _iepgrjnw.PageEntryKind => 'PageEntryKind',
@@ -10491,6 +10620,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iv05v7cv.PagesStyle => 'PagesStyle',
       _ixninb5k.PagesStyleChoice => 'PagesStyleChoice',
+      _idqlo371.SaveLine => 'SaveLine',
       _irn7o6bo.PairedDevice => 'PairedDevice',
       _iohucy14.PairingCode => 'PairingCode',
       _i9k9qys9.PairingStand => 'PairingStand',
@@ -10981,6 +11111,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'UsageWindowKind';
       case _izod2o0p.WorktreeDisk():
         return 'WorktreeDisk';
+      case _i5h3fpey.MarkdownChange():
+        return 'MarkdownChange';
+      case _i4cbbxtw.MarkdownSaved():
+        return 'MarkdownSaved';
       case _ig0e5iww.Page():
         return 'Page';
       case _i9jqdasl.PageEntry():
@@ -11005,6 +11139,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PagesStyle';
       case _ixninb5k.PagesStyleChoice():
         return 'PagesStyleChoice';
+      case _idqlo371.SaveLine():
+        return 'SaveLine';
       case _irn7o6bo.PairedDevice():
         return 'PairedDevice';
       case _iohucy14.PairingCode():
@@ -11810,6 +11946,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'WorktreeDisk') {
       return deserialize<_izod2o0p.WorktreeDisk>(data['data']);
     }
+    if (dataClassName == 'MarkdownChange') {
+      return deserialize<_i5h3fpey.MarkdownChange>(data['data']);
+    }
+    if (dataClassName == 'MarkdownSaved') {
+      return deserialize<_i4cbbxtw.MarkdownSaved>(data['data']);
+    }
     if (dataClassName == 'Page') {
       return deserialize<_ig0e5iww.Page>(data['data']);
     }
@@ -11845,6 +11987,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PagesStyleChoice') {
       return deserialize<_ixninb5k.PagesStyleChoice>(data['data']);
+    }
+    if (dataClassName == 'SaveLine') {
+      return deserialize<_idqlo371.SaveLine>(data['data']);
     }
     if (dataClassName == 'PairedDevice') {
       return deserialize<_irn7o6bo.PairedDevice>(data['data']);
@@ -12372,6 +12517,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ig0e5iww.Page.t;
       case _ixninb5k.PagesStyleChoice:
         return _ixninb5k.PagesStyleChoice.t;
+      case _idqlo371.SaveLine:
+        return _idqlo371.SaveLine.t;
       case _irn7o6bo.PairedDevice:
         return _irn7o6bo.PairedDevice.t;
       case _iohucy14.PairingCode:

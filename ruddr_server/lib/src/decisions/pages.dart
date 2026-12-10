@@ -883,6 +883,135 @@ final class PageService {
     });
   }
 
+  /// Saves your [changes] to page [pageId]'s Markdown file, made on its
+  /// version [version], as Save does where you read it (S408; docs.md,
+  /// Read, Edit, Markdown): a block's lines, or the hunks of the whole
+  /// file's, each in place of lines of that version. The file in its
+  /// chat's folder, as [publish] reads it, is written once, the lines you
+  /// didn't change as it stands now, so what its agent wrote elsewhere
+  /// since stays; a change whose lines its agent changed since doesn't
+  /// save, and the rest do ([savedOn]): nothing is overwritten (docs.md,
+  /// Build notes), one save of the file at a time, a page's or Files'
+  /// ([fileSaves]). Then, as [publish] makes one, the page's next version,
+  /// whose entry is marked yours with the changes that saved, which the
+  /// page outlines; and its chat's agent is owed a line naming the file,
+  /// the version and each change's lines, old and new ([savedLine]), typed
+  /// in at its next rest, never held with your notes ([SaveLines]). With
+  /// none saved, nothing is written. Returns the version, and the changes
+  /// that saved and those that didn't.
+  ///
+  /// Throws [AgentException]: `notFound` for no such page or version, or
+  /// a file gone from its chat's folder; `invalid` for a review, an HTML
+  /// page, a page its agent dropped, or [changes] that aren't lines of
+  /// [version], in order and none inside another.
+  Future<MarkdownSaved> save(
+    int pageId, {
+    required int version,
+    required List<MarkdownChange> changes,
+  }) => _decisions._write(() async {
+    final row = _undropped(await _pageById(pageId));
+    if (row.kind == PageKind.review) {
+      throw DecisionService._invalid(
+        '${row.topic} is a review: it has no file of yours to save',
+      );
+    }
+    if (!isMarkdownFile(row.file)) {
+      throw DecisionService._invalid(
+        '${row.topic}\'s page is ${row.file}: a Markdown page saves your '
+        'changes',
+      );
+    }
+    if (version < 1 || version > row.latestVersion) {
+      throw DecisionService._notFound('${row.topic} has no v$version');
+    }
+    final kept = File('$_directory/${row.folder}/v$version/files/${row.file}');
+    final folder = _decisions.team.agents.chat(row.chatId)?.cwd;
+    if (folder == null || !await kept.exists()) {
+      throw DecisionService._notFound(
+        '${row.topic}\'s v$version has no ${row.file} to save',
+      );
+    }
+    final (:root, gitDir: _, words: _) = await _rootOf(folder);
+    final file = File('$root/${row.file}');
+    if (!await file.exists()) {
+      throw DecisionService._notFound(
+        'no file ${row.file} in its chat\'s folder',
+      );
+    }
+    final edited = await kept.readAsString();
+    // Read, written and kept as a version before another save of the same
+    // file, a page's or Files', reads it.
+    final written = await fileSaves.run(
+      await file.resolveSymbolicLinks(),
+      () async {
+        final ({
+          String text,
+          List<MarkdownChange> saved,
+          List<MarkdownChange> refused,
+        })
+        merged;
+        try {
+          merged = savedOn(
+            edited: edited,
+            now: await file.readAsString(),
+            changes: changes,
+          );
+        } on FormatException catch (error) {
+          throw DecisionService._invalid(error.message);
+        }
+        if (merged.saved.isEmpty) return (merged: merged, made: null);
+        await file.writeAsString(merged.text, flush: true);
+        final made = await _snapshot(
+          root: root,
+          path: row.file,
+          folder: row.folder,
+          number: await _nextVersion(row.folder, row.latestVersion),
+        );
+        return (merged: merged, made: made);
+      },
+    );
+    final (merged: (text: _, :saved, :refused), :made) = written;
+    if (made == null) {
+      return MarkdownSaved(saved: const [], refused: refused);
+    }
+    _picture(row.folder, made.version, row.file);
+    await _addToThread(row, {
+      'kind': 'version',
+      'version': made.version,
+      'answers': const <String>[],
+      'questions': const <String>[],
+      'missing': made.missing,
+      'upTo': row.watchedUpTo,
+      'yours': true,
+      'changes': [for (final change in saved) change.toJson()],
+    });
+    final published = await _update(
+      row.copyWith(latestVersion: made.version),
+      (t) => [t.latestVersion],
+    );
+    _tell(
+      published,
+      PageViewEvent(
+        kind: PageViewEventKind.version,
+        version: made.copyWith(pageId: published.id!),
+      ),
+    );
+    await _decisions.saves?.owe(
+      published.chatId,
+      savedLine(
+        '${row.topic} page v${made.version} · the owner saved ${row.file} '
+        'where they read it:',
+        saved,
+        edited: 'v$version',
+      ),
+    );
+    return MarkdownSaved(
+      version: made.version,
+      saved: saved,
+      refused: refused,
+    );
+  });
+
   /// Takes the caller's page on [topic], opened by mistake, off its chat,
   /// as `ruddr page drop` does (S83): each of its open questions withdrawn,
   /// with no reason, as `ruddr decision withdraw` withdraws one
@@ -1521,7 +1650,10 @@ final class PageService {
   }
 
   /// The bytes of [path], one of the files version [version] of page
-  /// [pageId] keeps, as the app serves it to the page.
+  /// [pageId] keeps, as the app serves it to the page. A Markdown page's
+  /// drawn page is drawn from the file its version keeps as it's asked for
+  /// ([markdownPage]; S408), so one drawn before its blocks named their
+  /// lines names them too, for Edit.
   ///
   /// Throws [AgentException] `notFound` for no such page, version or file
   /// of it.
@@ -1533,9 +1665,17 @@ final class PageService {
         '${row.topic} v$version keeps no file $path',
       );
     }
-    final bytes = await File(
-      '$_directory/${row.folder}/v$version/files/$path',
-    ).readAsBytes();
+    final files = '$_directory/${row.folder}/v$version/files';
+    if (row.kind != PageKind.review &&
+        path != row.file &&
+        path == _openedAs(row.file) &&
+        kept.files.contains(row.file)) {
+      final drawn = markdownPage(
+        await File('$files/${row.file}').readAsString(),
+      );
+      return ByteData.sublistView(utf8.encode(drawn));
+    }
+    final bytes = await File('$files/$path').readAsBytes();
     return ByteData.sublistView(bytes);
   }
 
@@ -2460,9 +2600,12 @@ final class PageService {
     return entry;
   }
 
-  /// When [thread]'s last version was published; null for none.
+  /// When [thread]'s last version its agent published was; null for none.
+  /// One you saved (S408) opened none of its questions.
   static DateTime? _lastVersionAt(List<Map<String, Object?>> thread) {
-    final last = thread.where((entry) => entry['kind'] == 'version').lastOrNull;
+    final last = thread
+        .where((entry) => entry['kind'] == 'version' && entry['yours'] != true)
+        .lastOrNull;
     return switch (last?['at']) {
       final String at => DateTime.parse(at),
       _ => null,
@@ -2939,6 +3082,13 @@ final class PageService {
     github: line['github'] as int?,
     url: line['url'] as String?,
     sent: line['sent'] as String?,
+    changes: switch (line['changes']) {
+      final List<Object?> changes => [
+        for (final change in changes)
+          MarkdownChange.fromJson(change! as Map<String, dynamic>),
+      ],
+      _ => null,
+    },
   );
 
   /// Writes [row]'s [columns], keeps it, and tells the watchers.

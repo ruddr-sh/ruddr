@@ -1,0 +1,19 @@
+### The line a save of your changes to a Markdown file owes its chat
+### (S408; docs.md, Read, Edit, Markdown): the chat holding the page, or
+### the one whose worktree holds the file in Files. It goes once, typed in
+### as a line of the `<ruddr-watch>` message, as a wake's does, never held
+### with your notes: the file changed on disk already.
+class: SaveLine
+serverOnly: true
+table: save_line
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  at: DateTime
+  ### The line, its first line naming the file, and each change's lines
+  ### under it.
+  line: String
+  ### When it went in: typed in and taken by hc. Null while it's owed.
+  toldAt: DateTime?
+indexes:
+  save_line_chat_idx:
+    fields: chatId

@@ -28,6 +28,8 @@ import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
     as _ifbwupbm;
+import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
+    as _i5yo7ogr;
 import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -3239,6 +3241,48 @@ class Endpoints extends _is.EndpointDispatch {
                 chips: params['chips'],
               ),
         ),
+        'save': _is.MethodConnector(
+          name: 'save',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'opened': _is.ParameterDescription(
+              name: 'opened',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'changes': _is.ParameterDescription(
+              name: 'changes',
+              type: _is.getType<List<_i5yo7ogr.MarkdownChange>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).save(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+                params['opened'],
+                params['changes'],
+              ),
+        ),
         'watchFilesTree': _is.MethodStreamConnector(
           name: 'watchFilesTree',
           params: {
@@ -4026,6 +4070,72 @@ class Endpoints extends _is.EndpointDispatch {
                     params['phone'],
                     params['style'],
                   ),
+        ),
+        'block': _is.MethodConnector(
+          name: 'block',
+          params: {
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'to': _is.ParameterDescription(
+              name: 'to',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'item': _is.ParameterDescription(
+              name: 'item',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).block(
+                session,
+                params['markdown'],
+                params['from'],
+                params['to'],
+                params['item'],
+              ),
+        ),
+        'save': _is.MethodConnector(
+          name: 'save',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'changes': _is.ParameterDescription(
+              name: 'changes',
+              type: _is.getType<List<_i5yo7ogr.MarkdownChange>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).save(
+                session,
+                params['pageId'],
+                params['version'],
+                params['changes'],
+              ),
         ),
         'note': _is.MethodConnector(
           name: 'note',

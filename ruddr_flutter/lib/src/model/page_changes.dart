@@ -7,8 +7,9 @@ import 'package:ruddr_client/word_edits.dart' show diffOf;
 
 /// An element of a page as rendered, in document order, as the app's script
 /// reads it: how deep it is, where it is by the index of each element on
-/// its way down, its tag, a hash of its attributes but `style`, a hash of
-/// its own text, and the start of that text.
+/// its way down, its tag, a hash of its attributes but `style` and a
+/// Markdown block's lines (`data-lines`; S408), a hash of its own text, and
+/// the start of that text.
 @immutable
 class RenderedElement {
   const RenderedElement({
@@ -39,7 +40,7 @@ class RenderedElement {
 
   final String tag;
 
-  /// A hash of its attributes, `style` left out.
+  /// A hash of its attributes, `style` and `data-lines` left out.
   final String attributes;
 
   /// A hash of its own text, that of its text nodes alone.

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 
 import '../agents/agent_service.dart';
 import '../keyed_reads.dart';
@@ -12,6 +13,8 @@ import '../decisions/ref_follow.dart';
 import '../generated/protocol.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
+import '../pages/markdown_save.dart';
+import '../pages/save_lines.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import '../reviews/review_blame.dart';
@@ -67,6 +70,7 @@ final class FilesService {
     this.wslDistro,
     this.teamUnits,
     this.reviewFolder,
+    this.saves,
     ReviewGit? git,
     this.quiet = const Duration(minutes: 10),
     Timer Function(Duration after, void Function() then)? timer,
@@ -115,6 +119,10 @@ final class FilesService {
   /// worktree: a chat's, a team's or a PR's, its clone's worktree at its
   /// head. Null where there are no reviews, whose folders are refused.
   final Future<String> Function(int pageId, String folder)? reviewFolder;
+
+  /// The lines your saves of a Markdown file owe the chat working where
+  /// it is (S408); none without it.
+  final SaveLines? saves;
 
   final ReviewGit _git;
 
@@ -912,6 +920,90 @@ final class FilesService {
         lines: lines.sublist(first - 1, end),
       ),
     );
+  }
+
+  /// Saves your [changes] to the Markdown file at [path] of [worktree],
+  /// made on [opened], its text as you opened it, which stands for the
+  /// version you edited (S408; docs.md, A Markdown file in Files): each a
+  /// block's lines, or a hunk of the whole file's, in place of lines of
+  /// [opened]. The file is written once in the folder you picked, the
+  /// lines you didn't change as it stands now; a change whose lines its
+  /// agent changed since doesn't save, and the rest do ([savedOn]), one
+  /// save of the file at a time ([fileSaves]). Then the chat working in
+  /// that worktree, the one whose agent last wrote there, as a note on its
+  /// lines goes to ([FilesWorktree.answers]), else the latest that started
+  /// or worked there ([FilesWorktree.chats]), is owed a line naming the
+  /// file and each change's lines, old and new ([savedLine]), typed in at
+  /// its agent's next rest ([SaveLines]); no chat, in a worktree no chat
+  /// works in. With none saved, nothing is written. Returns the changes
+  /// that saved and those that didn't, and no version: a file in Files has
+  /// none.
+  ///
+  /// Throws [AgentException]: as [file] does; `invalid` for a file that
+  /// isn't Markdown, which Ruddr reads but doesn't edit (BRIEF §3), or
+  /// one of no text, or [changes] that aren't lines of [opened], in order
+  /// and none inside another.
+  Future<MarkdownSaved> save(
+    int projectId,
+    String worktree,
+    String path,
+    String opened,
+    List<MarkdownChange> changes,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final local = _local(path);
+    if (!isMarkdownFile(local)) {
+      throw _invalid(
+        '$local is no Markdown file: Ruddr edits a doc, and leaves code to '
+        'your editor',
+      );
+    }
+    if ((await _read(top, local)).text == null) {
+      throw _invalid('$local has no text to save');
+    }
+    final file = File('$top/$local');
+    // Read and written before another save of the same file, Files' or a
+    // page's, reads it.
+    final (text: _, :saved, :refused) = await fileSaves.run(
+      await file.resolveSymbolicLinks(),
+      () async {
+        final ({
+          String text,
+          List<MarkdownChange> saved,
+          List<MarkdownChange> refused,
+        })
+        merged;
+        try {
+          merged = savedOn(
+            edited: opened,
+            now: await file.readAsString(),
+            changes: changes,
+          );
+        } on FormatException catch (error) {
+          throw _invalid(error.message);
+        }
+        if (merged.saved.isNotEmpty) {
+          await file.writeAsString(merged.text, flush: true);
+        }
+        return merged;
+      },
+    );
+    if (saved.isEmpty) return MarkdownSaved(saved: const [], refused: refused);
+    // The chat working there: the one whose agent last wrote there, else
+    // the latest that started or worked there (FilesWorktree.chats).
+    final listed = (await worktrees(
+      projectId,
+    )).where((each) => each.path == top).firstOrNull;
+    if (listed?.answers ?? listed?.chats.firstOrNull case final chatId?) {
+      await saves?.owe(
+        chatId,
+        savedLine(
+          'the owner saved $top/$local where they read it in Files:',
+          saved,
+        ),
+      );
+    }
+    return MarkdownSaved(saved: saved, refused: refused);
   }
 
   /// The threads on lines of [worktree]'s files, each chat's (Files'

@@ -1,0 +1,18 @@
+### A change to a Markdown file you edited where you read it (S408;
+### docs.md, Read, Edit, Markdown): lines `from` to `to`, from 1, of the
+### text you edited, a page's version or a file in Files as you opened it,
+### whose place `lines` take: a block's lines, or a hunk of the whole
+### file's. One that only adds lines has `to` one less than `from`, its
+### lines going before line `from`; one that only takes lines out has no
+### `lines`.
+class: MarkdownChange
+fields:
+  from: int
+  to: int
+  lines: List<String>
+  ### The lines it takes the place of, as the text you edited has them: the
+  ### server's, in what it answers and keeps; null in what you send.
+  was: List<String>?
+  ### Where its lines start in the file as saved, from 1: the server's, for
+  ### one that saved; null otherwise.
+  at: int?

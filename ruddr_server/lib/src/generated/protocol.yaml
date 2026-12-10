@@ -123,6 +123,7 @@ files:
   - findByNameInReview:
   - findWordsInReview:
   - note:
+  - save:
   - notes:
 machine:
   - watch:
@@ -159,6 +160,8 @@ pages:
   - picture:
   - style:
   - setStyle:
+  - block:
+  - save:
   - note:
   - write:
   - setNotes:

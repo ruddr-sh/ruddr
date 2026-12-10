@@ -27,8 +27,10 @@ import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../pages/markdown_page.dart';
+import '../pages/markdown_save.dart';
 import '../pages/page_pictures.dart';
 import '../pages/page_shot.dart';
+import '../pages/save_lines.dart';
 import '../kept_by_size.dart';
 import '../reviews/blob_texts.dart';
 import '../reviews/review_blame.dart';
@@ -111,6 +113,7 @@ final class DecisionService {
     this.freshes,
     this.wakes,
     this.skills,
+    this.saves,
     this.images,
     this.pictures,
     this.git = 'git',
@@ -182,14 +185,19 @@ final class DecisionService {
   /// them (S289; SkillLines), as your notes are; none without it.
   final OwedLines? skills;
 
+  /// The lines your saves of a Markdown page owe its chat (S408), as a
+  /// wake's are, never held with your notes; none without it.
+  final SaveLines? saves;
+
   /// The sources of lines owed beside your notes: [asks], [units],
-  /// [freshes], [wakes] and [skills].
+  /// [freshes], [wakes], [skills] and [saves].
   late final List<OwedLines> _lineSources = [
     ?asks,
     ?units,
     ?freshes,
     ?wakes,
     ?skills,
+    ?saves,
   ];
 
   /// The chats' images (S72): your notes' and answers' images, and your

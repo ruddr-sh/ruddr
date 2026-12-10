@@ -66,7 +66,8 @@ fields:
   upTo: int?
   ### A resolve's: true for yours, from its card's head in the app (L117),
   ### which closes every word of yours in its thread; null for its agent's
-  ### (`ruddr note resolve`).
+  ### (`ruddr note resolve`). A version's: true for one you saved where you
+  ### read it (S408), with its [changes]; null for one its agent published.
   yours: bool?
   ### A move's (S114): the chat it left, whose line there says to which
   ### chat it went.
@@ -95,3 +96,9 @@ fields:
   ### A posted's (S258): the id of the draft it sent, so a draft written
   ### in its note's thread while it went stays the thread's draft.
   sent: String?
+  ### A version's that you saved where you read it, the version you edited
+  ### taking your changes (S408; docs.md, Read, Edit, Markdown): each change
+  ### that saved, with the lines it took the place of and where its lines
+  ### start in the file as saved, which the page outlines; null for one its
+  ### agent published.
+  changes: List<MarkdownChange>?

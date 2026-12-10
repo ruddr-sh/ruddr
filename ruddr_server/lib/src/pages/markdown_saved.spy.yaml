@@ -1,0 +1,10 @@
+### What a save of your changes to a Markdown file did (S408; docs.md,
+### Read, Edit, Markdown): the page's version it wrote, null for a file in
+### Files, which has none, or when none saved; the changes that saved, and
+### those that didn't, whose lines its agent changed since the text you
+### edited (docs.md, Build notes): nothing is overwritten.
+class: MarkdownSaved
+fields:
+  version: int?
+  saved: List<MarkdownChange>
+  refused: List<MarkdownChange>
