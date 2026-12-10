@@ -420,6 +420,9 @@ class Tabs<T> extends StatelessWidget {
                     ],
                   );
                 }
+                // Short of room, their sides narrow alike, each tab still
+                // as wide, so that the widest stays whole (look.md, *Tabs*).
+                final sides = _sidesEach(context, width);
                 final at = held ?? values.indexOf(chosen).toDouble();
                 return SizedBox(
                   height: height,
@@ -443,7 +446,12 @@ class Tabs<T> extends StatelessWidget {
                           for (final value in values)
                             SizedBox(
                               width: width,
-                              child: _tab(context, value, raised: false),
+                              child: _tab(
+                                context,
+                                value,
+                                raised: false,
+                                sides: sides,
+                              ),
                             ),
                           if (end != null)
                             SizedBox(width: endWidth, child: end),
@@ -467,6 +475,23 @@ class Tabs<T> extends StatelessWidget {
               ],
             ),
     );
+  }
+
+  /// The room at its tabs' labels' sides as they fill their row, each tab
+  /// [width] wide: [_sides], or, where the widest label can't stand whole
+  /// with that, as little less as it takes, down to [_narrowest], alike
+  /// for each (look.md, *Tabs*: a picker short of room narrows its tabs'
+  /// sides), as Grok's Composer in an agent's card (L383).
+  double _sidesEach(BuildContext context, double width) {
+    if (!width.isFinite) return _sides;
+    var widest = 0.0;
+    for (final value in values) {
+      widest = math.max(widest, _wordsWidthOf(context, value));
+    }
+    final fits = (width - widest) / 2;
+    if (fits >= _sides) return _sides;
+    // A tenth under, so that the words' width, measured apart, still fits.
+    return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
   }
 
   /// [value]'s tile, [child], chosen by a click or a tap anywhere on it.

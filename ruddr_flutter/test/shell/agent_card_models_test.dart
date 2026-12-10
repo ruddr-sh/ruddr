@@ -1,7 +1,9 @@
 import 'dart:ui' show SemanticsAction;
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show EditableText, SizeTransition;
+import 'package:flutter/widgets.dart'
+    show Container, EdgeInsets, EditableText, SizeTransition;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -15,6 +17,7 @@ import 'package:ruddr_flutter/src/widgets/section_label.dart';
 
 import '../phone/agent_sheet_test.dart' show openSheet;
 import '../phone/compaction_test.dart' show openOnPhone;
+import '../support/agents.dart' show withGrok;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -45,6 +48,77 @@ const claudeBeyondItsTabs = AgentModels(
     ListedModel('Haiku 4.5', []),
   ],
 );
+
+/// Grok's lists (L383): its tabs, as the shipped models.yaml names them,
+/// Composer, which takes no effort, then Grok 4.6 and Grok 4.7 at low to
+/// xhigh; and beyond them Auto and GPT-6 Luna.
+const grokBeyondItsTabs = AgentModels(
+  agent: AgentKind('grok'),
+  models: ['Composer', 'Grok 4.6', 'Grok 4.7'],
+  efforts: ['low', 'medium', 'high', 'xhigh'],
+  listed: [
+    ListedModel('Auto', []),
+    ListedModel('Grok 4.7', ['low', 'medium', 'high', 'xhigh']),
+    ListedModel('Grok 4.6', ['low', 'medium', 'high', 'xhigh']),
+    ListedModel('Composer', []),
+    ListedModel('GPT-6 Luna', ['none', 'low', 'medium', 'high', 'xhigh']),
+  ],
+);
+
+/// Codex's lists: its tabs, as the shipped models.yaml names them, luna,
+/// terra, sol and astra at low to xhigh; and beyond them gpt-5.5.
+const codexBeyondItsTabs = AgentModels(
+  agent: AgentKind.codex,
+  models: ['luna', 'terra', 'sol', 'astra'],
+  efforts: ['low', 'medium', 'high', 'xhigh'],
+  listed: [
+    ListedModel('luna', ['low', 'medium', 'high', 'xhigh']),
+    ListedModel('terra', ['low', 'medium', 'high', 'xhigh']),
+    ListedModel('sol', ['low', 'medium', 'high', 'xhigh']),
+    ListedModel('astra', ['low', 'medium', 'high', 'xhigh']),
+    ListedModel('gpt-5.5', ['low', 'medium', 'high']),
+  ],
+);
+
+/// Antigravity's lists: its tab, as the shipped models.yaml names it,
+/// Hydrogen at low and high; and beyond it Neon.
+const antigravityBeyondItsTab = AgentModels(
+  agent: AgentKind('antigravity'),
+  models: ['Hydrogen'],
+  efforts: ['low', 'high'],
+  listed: [
+    ListedModel('Hydrogen', ['low', 'high']),
+    ListedModel('Neon', ['low', 'high']),
+  ],
+);
+
+/// A backend with [chat], Design pages on its agent, in its place among
+/// the rail's rows, its server describing Claude, Codex, Antigravity and
+/// Grok and listing [models].
+FakeBackend backendOn(Chat chat, List<AgentModels> models) => FakeBackend(
+  chats: [chat, ...PickerPage.others],
+  threads: {chat.id: PickerPage.thread},
+  clock: drawingClock(PickerPage.now),
+  described: withGrok,
+)..models = models;
+
+/// The room at each side of the words of the card's tabs that read
+/// [labels], in their order.
+List<double> sidesOf(WidgetTester tester, List<String> labels) => [
+  for (final label in labels)
+    (tester
+                .widget<Container>(
+                  find
+                      .ancestor(
+                        of: tabOf(label),
+                        matching: find.byType(Container),
+                      )
+                      .first,
+                )
+                .padding!
+            as EdgeInsets)
+        .left,
+];
 
 /// ⋯ at the end of the card's tabs, More models.
 Finder get moreModels => inCard(
@@ -477,6 +551,182 @@ void main() {
           (tabs: true, search: true),
         );
       });
+    },
+  );
+
+  group(
+    'Given Design pages open at rest on Grok 4.7 · high, Grok listing Auto and GPT-6 Luna beyond its tabs, on the desktop,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = backendOn(PickerPage.onGrok, const [grokBeyondItsTabs]),
+      );
+
+      testWidgets(
+        'when its avatar is clicked, '
+        'then its Model row holds Composer, Grok 4.6 and Grok 4.7, Grok 4.7 marked, then ⋯ (L383).',
+        (tester) async {
+          await openDesignPages(tester, backend);
+
+          await openCard(tester);
+
+          final models = rowsOf(tester).first;
+          expect(
+            [
+              models.values,
+              models.chosen,
+              tester.getRect(moreModels).left >
+                  tester.getRect(tabOf('Grok 4.7')).right,
+            ],
+            [
+              ['Composer', 'Grok 4.6', 'Grok 4.7'],
+              'Grok 4.7',
+              true,
+            ],
+          );
+        },
+      );
+
+      testWidgets('when its avatar is clicked, '
+          'then each tab reads its model whole, in order, inside the card.', (
+        tester,
+      ) async {
+        await openDesignPages(tester, backend);
+
+        await openCard(tester);
+
+        final card = tester.getRect(find.byType(RunsOnCard));
+        final tabs = [
+          for (final model in ['Composer', 'Grok 4.6', 'Grok 4.7'])
+            tabOf(model),
+        ];
+        final rects = [for (final tab in tabs) tester.getRect(tab)];
+        expect(
+          [
+            [
+              for (final tab in tabs)
+                tester.renderObject<RenderParagraph>(tab).didExceedMaxLines,
+            ],
+            rects[0].right < rects[1].left && rects[1].right < rects[2].left,
+            rects.every(
+              (rect) => rect.left > card.left && rect.right < card.right,
+            ),
+          ],
+          [
+            [false, false, false],
+            true,
+            true,
+          ],
+        );
+      });
+
+      testWidgets(
+        'when its avatar is clicked, '
+        "then its tabs' sides narrow alike, under a card's 10, down to 4 at the least, as Composer needs (L383).",
+        (tester) async {
+          await openDesignPages(tester, backend);
+
+          await openCard(tester);
+
+          final sides = sidesOf(tester, ['Composer', 'Grok 4.6', 'Grok 4.7']);
+          expect(
+            [sides.toSet().length, sides.first < 10, sides.first >= 4],
+            [1, true, true],
+          );
+        },
+      );
+
+      testWidgets(
+        'when ⋯ is clicked, '
+        "then Grok's models drop down: Latest, its tabs, Grok 4.7 checked, then Others, Auto and GPT-6 Luna.",
+        (tester) async {
+          await openDesignPages(tester, backend);
+          await openCard(tester);
+
+          await searchModels(tester);
+
+          expect(
+            droppedOf(tester),
+            'Latest: Composer, Grok 4.6, Grok 4.7 ✓ · Others: Auto, GPT-6 Luna',
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open at rest on Opus · max, Claude listing its shipped tabs, Haiku, Sonnet, Opus and Fable, on the desktop, "
+    'when its avatar is clicked, '
+    "then its tabs' sides narrow alike, under a card's 10, as Sonnet needs, and Sonnet reads whole (L383).",
+    (tester) async {
+      await openDesignPages(
+        tester,
+        backendOn(
+          PickerPage.on(AgentKind.claude, const RunsOn('Opus', 'max')),
+          const [claudeBeyondItsTabs],
+        ),
+      );
+
+      await openCard(tester);
+
+      final sides = sidesOf(tester, ['Haiku', 'Sonnet', 'Opus', 'Fable']);
+      expect(
+        [
+          sides.toSet().length,
+          sides.first < 10 && sides.first >= 4,
+          tester
+              .renderObject<RenderParagraph>(tabOf('Sonnet'))
+              .didExceedMaxLines,
+        ],
+        [1, true, false],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open at rest on terra · high, Codex listing its shipped tabs, luna, terra, sol and astra, on the desktop, "
+    'when its avatar is clicked, '
+    "then its tabs keep a card's 10 at their sides, their words whole (L383).",
+    (tester) async {
+      await openDesignPages(
+        tester,
+        backendOn(
+          PickerPage.on(AgentKind.codex, const RunsOn('terra', 'high')),
+          const [codexBeyondItsTabs],
+        ),
+      );
+
+      await openCard(tester);
+
+      expect(sidesOf(tester, ['luna', 'terra', 'sol', 'astra']), [
+        10,
+        10,
+        10,
+        10,
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open at rest on Hydrogen · high, Antigravity listing its shipped tab, Hydrogen, on the desktop, "
+    'when its avatar is clicked, '
+    "then its tab keeps a card's 10 at its sides, its words whole (L383).",
+    (tester) async {
+      await openDesignPages(
+        tester,
+        backendOn(
+          PickerPage.on(
+            const AgentKind('antigravity'),
+            const RunsOn('Hydrogen', 'high'),
+          ),
+          const [antigravityBeyondItsTab],
+        ),
+      );
+
+      await openCard(tester);
+
+      expect(sidesOf(tester, ['Hydrogen']), [10]);
     },
   );
 

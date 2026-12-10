@@ -30,3 +30,12 @@ codex:
 antigravity:
   models:
     Hydrogen: gemini-4-hydrogen
+# Grok's own, as `grok models` lists them (L383; the owner, 2026-12-09:
+# "the native models on the bar"): the other vendors' models it lists are
+# found from ⋯. Composer 2.5 is named Composer, as Composer 2.5 can't read
+# whole in a third of a card's tab row.
+grok:
+  models:
+    Composer: composer-2.5
+    Grok 4.6: grok-4.6
+    Grok 4.7: grok-4.7

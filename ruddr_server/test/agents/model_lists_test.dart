@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
+import '../grok/support/grok_kit.dart' show grokModelsHome;
 
 /// The models and efforts a chat's card lists to pick (S85; picker.md, The
 /// lists): the server's settings, each model by its name and its id, and
@@ -149,7 +150,7 @@ codex:
   test(
     'Given the checkout\'s settings, config/models.yaml, '
     'when they are read, '
-    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, and Antigravity\'s Hydrogen by its, and no efforts, which each agent lists itself (L274).',
+    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Antigravity\'s Hydrogen by its, and Grok\'s Composer 2.5, named Composer, Grok 4.6 and Grok 4.7, in the owner\'s order (L383), and no efforts, which each agent lists itself (L274).',
     () {
       final lists = ModelLists(path: 'config/models.yaml').current;
 
@@ -184,7 +185,57 @@ codex:
             'Hydrogen: gemini-4-hydrogen',
             '',
           ],
+          [
+            'grok',
+            'Composer: composer-2.5',
+            'Grok 4.6: grok-4.6',
+            'Grok 4.7: grok-4.7',
+            '',
+          ],
         ],
+      );
+    },
+  );
+
+  group(
+    'Given Grok\'s recorded models list and model cache, and settings naming its Composer, Grok 4.6 and Grok 4.7, and Grok 4.3, which it no longer lists,',
+    () {
+      late ModelReads reads;
+
+      setUp(() async {
+        reads = ModelReads(
+          programs: {
+            AgentKind.grok: Player(
+              Kit.named('grok'),
+            ).programTaking('models.jsonl'),
+          },
+          homes: {AgentKind.grok: await grokModelsHome()},
+        );
+        addTearDown(reads.close);
+        await reads.read(AgentKind.grok);
+      });
+
+      test(
+        'when the card\'s lists are read, '
+        'then its tabs are Composer, Grok 4.6 and Grok 4.7, in that order, the one it no longer lists left out.',
+        () async {
+          final lists = await ModelLists(
+            path: settings('''
+grok:
+  models:
+    Composer: composer-2.5
+    Grok 4.6: grok-4.6
+    Grok 4.7: grok-4.7
+    Grok 4.3: grok-4.3
+'''),
+            reads: reads,
+          ).lists();
+
+          expect(
+            lists.singleWhere((each) => each.agent == AgentKind.grok).models,
+            ['Composer', 'Grok 4.6', 'Grok 4.7'],
+          );
+        },
       );
     },
   );

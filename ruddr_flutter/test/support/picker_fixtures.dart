@@ -2,6 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
+import 'agents.dart' show grok;
 import 'app.dart';
 import 'fixtures.dart';
 
@@ -29,6 +30,27 @@ abstract final class PickerPage {
     latestAt: DateTime(2026, 11, 12, 16, 12),
     seed: 'aa53',
   );
+
+  /// Design pages at rest on [kind]'s agent, running on [runsOn] (L383).
+  static Chat on(AgentKind kind, RunsOn runsOn) => Chat(
+    id: designPages.id,
+    name: designPages.name,
+    project: Projects.herdr.name,
+    projectId: Projects.herdr.id,
+    palette: Projects.herdr.palette,
+    folder: Projects.herdr.folder,
+    agentId: 't3',
+    kind: kind,
+    word: 'idle',
+    role: 'coordinator',
+    runsOn: runsOn,
+    latest: designPages.latest,
+    latestAt: designPages.latestAt,
+    seed: designPages.seed,
+  );
+
+  /// Design pages at rest on Grok, running Grok 4.7 · high (L383).
+  static final onGrok = on(grok.kind, const RunsOn('Grok 4.7', 'high'));
 
   /// Design pages at work, drawing the map's cells since 16:12:31, as the
   /// page's wait state draws it.
