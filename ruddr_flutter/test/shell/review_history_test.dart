@@ -184,7 +184,7 @@ void main() {
             state: ReviewPage.stateOf(
               since: [ReviewPage.second],
               seenHead: older,
-              seenAt: DateTime.utc(2026, 11, 6, 16, 15),
+              seenAt: DateTime(2026, 11, 6, 13, 15),
               seen: [const ReviewSeen(head: older, after: older)],
             ),
           ),
@@ -267,7 +267,7 @@ void main() {
               ReviewPage.secondCommit,
               _working(
                 sha: 'a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7',
-                at: DateTime.utc(2026, 11, 6, 16, 40),
+                at: DateTime(2026, 11, 6, 13, 40),
                 changes: const ['c2'],
               ),
             ],
@@ -324,7 +324,7 @@ void main() {
                 sha: 'b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6',
                 subject: 'refactor: Move the picker to chats',
                 author: 'Dana Reyes',
-                at: DateTime.utc(2026, 11, 6, 16, 35),
+                at: DateTime(2026, 11, 6, 13, 35),
                 files: const [renamed],
                 parents: const [ReviewPage.second],
               ),
@@ -895,7 +895,7 @@ void main() {
                 sha: ReviewPage.second,
                 subject: 'chore: Generate the picker',
                 author: 'app-implementer',
-                at: DateTime.utc(2026, 11, 6, 16, 30),
+                at: DateTime(2026, 11, 6, 13, 30),
                 files: const [_generated],
                 changes: const ['generated'],
                 parents: const [ReviewPage.first],
@@ -1047,7 +1047,7 @@ void main() {
             ReviewPage.secondCommit,
             _working(
               sha: 'a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7',
-              at: DateTime.utc(2026, 11, 6, 16, 40),
+              at: DateTime(2026, 11, 6, 13, 40),
               changes: const ['c2'],
             ),
           ],
@@ -1067,7 +1067,7 @@ void main() {
             ReviewPage.secondCommit,
             _working(
               sha: 'b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8',
-              at: DateTime.utc(2026, 11, 6, 16, 41),
+              at: DateTime(2026, 11, 6, 13, 41),
               changes: const ['c2', 'c3'],
             ),
           ],
@@ -1149,7 +1149,7 @@ void main() {
           review: ReviewPage.reviewOf(
             pushes: [away, back],
             state: ReviewPage.stateOf(
-              seenAt: DateTime.utc(2026, 11, 6, 16, 31),
+              seenAt: DateTime(2026, 11, 6, 13, 31),
               seen: const [
                 ReviewSeen(head: ReviewPage.second, after: ReviewPage.second),
               ],
@@ -1419,11 +1419,7 @@ Review _workingReview({
   commits: [
     ReviewPage.firstCommit,
     ReviewPage.secondCommit,
-    _working(
-      sha: sha,
-      at: DateTime.utc(2026, 11, 6, 16, 40),
-      changes: [change],
-    ),
+    _working(sha: sha, at: DateTime(2026, 11, 6, 13, 40), changes: [change]),
   ],
   state: ReviewState(head: sha),
 );

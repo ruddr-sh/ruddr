@@ -662,7 +662,11 @@ projects:
             // a ledger of its own: the machine's holds every guarded run
             // going on it, this test's own among them, and its room for
             // them, which a land's load can hold for longer than a test
-            // waits (S253).
+            // waits (S253). Its run starts at once and keeps no floor of
+            // free memory or disk: the machine's room is the machine's,
+            // and a GitHub runner's 8 GB and its /dev/shm of 3.9 GB, where
+            // the land checks, have none of the floors this machine keeps
+            // (S412).
             final guard = File(
               '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
             ).absolute.path;
@@ -672,7 +676,7 @@ $quietTeam
 projects:
   app:
     branch: main
-    guard: GUARD_STATE=$ledger GUARD_PROFILE=small MAX_MEMORY=512M MAX_CPUS=1 $guard
+    guard: GUARD_STATE=$ledger GUARD_PROFILE=small MAX_MEMORY=512M MAX_CPUS=1 GUARD_WAIT=0 MIN_AVAILABLE_MB=0 MIN_DISK_MB=0 $guard
     check: ${Platform.resolvedExecutable} format --output=none --set-exit-if-changed .
 ''');
             await world.passedWith(

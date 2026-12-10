@@ -349,11 +349,14 @@ abstract final class ReviewPage {
     ],
   );
 
+  /// The first commit. Its time, as every time of History's below, is the
+  /// time zone's own, the hour the review shows, so that each reads the
+  /// same on a machine in any zone (S412).
   static final firstCommit = ReviewCommit(
     sha: first,
     subject: 'feat: Pick a model by its name',
     author: 'app-implementer',
-    at: DateTime.utc(2026, 11, 6, 16, 10),
+    at: DateTime(2026, 11, 6, 13, 10),
     files: const [picker],
     changes: const ['c1'],
     parents: const [base],
@@ -364,7 +367,7 @@ abstract final class ReviewPage {
     sha: second,
     subject: 'fix: Keep the picked model once',
     author: 'app-implementer',
-    at: DateTime.utc(2026, 11, 6, 16, 30),
+    at: DateTime(2026, 11, 6, 13, 30),
     files: const [picker, pickerTest],
     changes: const ['c1', 'c2', 'c3'],
     parents: const [first],
@@ -524,7 +527,7 @@ abstract final class ReviewPage {
   // commit, and the second commit's own diff, every word made up.
 
   /// When you last looked at the review, its first commit then its head.
-  static final seenAt = DateTime.utc(2026, 11, 6, 16, 20);
+  static final seenAt = DateTime(2026, 11, 6, 13, 20);
 
   /// Your last review, after the first commit.
   static const seenAfterFirst = ReviewSeen(head: first, after: first);
@@ -535,7 +538,7 @@ abstract final class ReviewPage {
   /// The force push that put the second commit after the first in place of
   /// the two commits up to [pushedOver].
   static final pushOntoFirst = ReviewPush(
-    at: DateTime.utc(2026, 11, 6, 16, 28),
+    at: DateTime(2026, 11, 6, 13, 28),
     was: pushedOver,
     head: second,
     onto: first,
@@ -544,13 +547,13 @@ abstract final class ReviewPage {
         sha: 'f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4',
         subject: 'fix: Keep the model',
         author: 'Dana Reyes',
-        at: DateTime.utc(2026, 11, 6, 16, 14),
+        at: DateTime(2026, 11, 6, 13, 14),
       ),
       ReviewCommit(
         sha: pushedOver,
         subject: 'test: Pick the model twice',
         author: 'Dana Reyes',
-        at: DateTime.utc(2026, 11, 6, 16, 16),
+        at: DateTime(2026, 11, 6, 13, 16),
       ),
     ],
   );

@@ -15,7 +15,10 @@
 #   user      systemd's user manager, with its bus, which a land's runner
 #             and the guard start their scopes in;
 #   chromium  a `chromium` on PATH, by that name, as the app's page tests
-#             start it.
+#             start it, that starts as ours do: with the user namespaces
+#             its sandbox makes, which the runner's Ubuntu restricts and
+#             ours don't, for the app's page tests and the server's
+#             pictures (S412).
 #
 #   tool/ci/runner.sh hc grok shells
 #
@@ -82,14 +85,35 @@ give_user() {
 }
 
 give_chromium() {
-  if command -v chromium > /dev/null; then
-    command -v chromium
-    return
+  # Ubuntu, since 23.10, lets a program make a user namespace only when
+  # its AppArmor profile allows it, and Chromium's sandbox makes one. The
+  # image's Chromium is a snapshot in /usr/local/share/chromium, with no
+  # profile, so it ended as it started, "No usable sandbox!"
+  # (actions/runner-images#12096): the app's page tests waited 30 s for it
+  # and the server's pictures were none (S412). A machine of ours, WSL
+  # among them, restricts none, and the runner then doesn't either.
+  if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+    sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
   fi
-  folder="$RUNNER_TEMP/chromium"
-  mkdir -p "$folder"
-  ln -sf "${CHROME_BIN:-$(command -v google-chrome)}" "$folder/chromium"
-  echo "$folder" >> "$GITHUB_PATH"
+  if ! command -v chromium > /dev/null; then
+    folder="$RUNNER_TEMP/chromium"
+    mkdir -p "$folder"
+    ln -sf "${CHROME_BIN:-$(command -v google-chrome)}" "$folder/chromium"
+    echo "$folder" >> "$GITHUB_PATH"
+    PATH="$folder:$PATH"
+  fi
+  command -v chromium
+  # It shows a page, headless, or the job ends here with its own words.
+  page=$(chromium --headless=new --disable-gpu --no-first-run \
+    --user-data-dir="$RUNNER_TEMP/chromium-profile" \
+    --dump-dom 'data:text/html,<p id="shown">')
+  case $page in
+    *'id="shown"'*) echo "chromium shows a page" ;;
+    *)
+      echo "runner.sh: chromium showed no page" >&2
+      exit 1
+      ;;
+  esac
 }
 
 for need in "$@"; do
