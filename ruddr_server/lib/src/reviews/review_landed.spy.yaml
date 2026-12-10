@@ -1,7 +1,7 @@
 ### A unit of Ruddr's team that landed a commit (S199; review.md, Round
 ### 4, Blame on the cursor's line): its name, its member, who built it,
-### by its name in the team, the round it landed in, its title, and
-### whether you landed it (S374).
+### by its name in the team, the round it landed in, its title, whether
+### you landed it (S374), and its team's coordinator (L364).
 class: ReviewLanded
 fields:
   unit: String
@@ -15,3 +15,7 @@ fields:
   ### A collaborator's names them, and a squash merge on GitHub keeps you
   ### as its author.
   byYou: bool, default=false
+  ### The chat of the coordinator whose team it is (TeamUnit
+  ### .coordinatorChatId; L364), whose members name its member's chat;
+  ### null from a server before L364.
+  coordinatorChatId: int?

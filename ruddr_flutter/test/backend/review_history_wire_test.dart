@@ -102,7 +102,9 @@ void main() {
             message:
                 'fix: Keep the picked model once\n\n'
                 'Picking the model you have keeps nothing.',
-            landed: const [(unit: 'A152', member: 'app-implementer', round: 2)],
+            landed: const [
+              CodeLanded(unit: 'A152', member: 'app-implementer', round: 2),
+            ],
           ),
           push: ReviewPush(
             at: DateTime.utc(2026, 11, 6, 16, 28),

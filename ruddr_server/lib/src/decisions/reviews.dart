@@ -2883,15 +2883,7 @@ final class ReviewService {
   Future<({String branch, String baseBranch, String base, String head})?>
   _landedIn(String top) async {
     try {
-      // Its branches and its HEAD's, in one read (S205).
-      final refs = await _git.refsOf(top);
-      final (branch, head) = (refs.branch, refs.head);
-      if (branch == null || head == null) return null;
-      final baseBranch = await refs.defaultBranch();
-      final base = branch == baseBranch
-          ? head
-          : (await refs.baseOf(head, baseBranch))?.base ?? head;
-      return (branch: branch, baseBranch: baseBranch, base: base, head: head);
+      return await _git.landedOn(top);
     } on ReviewGitException catch (error) {
       _decisions._log('$top can\'t be read for its team\'s review: $error');
       return null;

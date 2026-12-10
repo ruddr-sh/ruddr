@@ -264,7 +264,7 @@ void main() {
 
     group(
       'Given PR acme/rocket-sled#7 by sled-maker, whose commit "feat: Tune the brakes" was pushed, '
-      'and sled-maker force pushed at 10:00 over "feat: Tune the brakes too hard", by Sled Maker at 09:10, and "fix: Ease off the brakes", by You at 09:20, which S80, "Ease off the brakes", built by server-implementer, landed in round 2, '
+      'and sled-maker force pushed at 10:00 over "feat: Tune the brakes too hard", by Sled Maker at 09:10, and "fix: Ease off the brakes", by You at 09:20, which S80, "Ease off the brakes", built by server-implementer in the team of the coordinator in chat 12, landed in round 2, '
       'and sled-maker force pushed again at 11:00 over a head GitHub no longer holds, '
       'and your git email is you@example.com, the one "fix: Ease off the brakes" names,',
       () {
@@ -290,6 +290,7 @@ void main() {
                   title: 'Ease off the brakes',
                   member: 'server-implementer',
                   round: 2,
+                  coordinatorChatId: 12,
                 ),
               ],
             }),
@@ -412,6 +413,21 @@ void main() {
                     ],
                   ],
                 ],
+              );
+            },
+          );
+
+          test(
+            'then its second replaced commit\'s S80 names its team by the coordinator\'s chat, 12 (L364).',
+            () {
+              expect(
+                [
+                  for (final unit
+                      in forcePushes.first.replaced![1].landed ??
+                          const <ReviewLanded>[])
+                    unit.coordinatorChatId,
+                ],
+                [12],
               );
             },
           );

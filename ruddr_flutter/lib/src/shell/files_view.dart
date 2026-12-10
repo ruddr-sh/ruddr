@@ -34,6 +34,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_threads.dart';
 import 'code_blame.dart';
 import 'code_cursor.dart';
@@ -1246,9 +1247,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// The blame [row], the cursor's line, ends with (round 4's *Blame on the
-  /// cursor's line*), its card with no button: Files has no History. None
-  /// before the blame of its text is read. Its room is its words' at
-  /// [scaler].
+  /// cursor's line*), its card's button opening its commit in History in
+  /// the review of the team that landed it, where that review holds it
+  /// (L364): Files has no History of its own. None before the blame of its
+  /// text is read. Its room is its words' at [scaler].
   CodeCursorEnd? _blameOf(CodeLine row, TextScaler scaler) {
     final number = row.line.newLine;
     final blame = _blame;
@@ -1262,7 +1264,25 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ref.read(clockProvider).now(),
       scaler,
     );
-    return (end: CodeBlameEnd(commit: commit), room: room, lead: lead);
+    final team = commit.landed.firstOrNull?.coordinator;
+    return (
+      end: CodeBlameEnd(
+        commit: commit,
+        onHistory: switch (team) {
+          final team? when commit.held =>
+            () => ref
+                .read(chatActionsProvider)
+                .reviewWork(
+                  team,
+                  expand: widget.files.chat == null,
+                  commit: commit.sha,
+                ),
+          _ => null,
+        },
+      ),
+      room: room,
+      lead: lead,
+    );
   }
 
   /// The file's whole text, its brackets read from its grammar's tokens

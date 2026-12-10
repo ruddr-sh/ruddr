@@ -19,3 +19,10 @@ fields:
   ### whose patches changed this file, else all its land's; null for a
   ### commit no land of the team made.
   landed: List<ReviewLanded>?
+  ### Whether its team's review holds it (L364; review.md, Round 4, Blame
+  ### on the cursor's line): of a commit a unit landed, in Files' blame,
+  ### whether it stands on its coordinator's branch beyond the default
+  ### branch, in the folder its team's units are checked at, as the
+  ### team's review reads that range. Null for a commit no unit landed,
+  ### and anywhere but Files, where the review's own History says it.
+  held: bool?

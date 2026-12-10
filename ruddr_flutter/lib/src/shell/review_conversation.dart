@@ -148,7 +148,8 @@ enum TalkLine { none, below, above, through }
 /// they did and when, a review's verdict tagged, over its words, drawn as
 /// a thread's are, then a link to each of its threads on lines (`.cnv-ln`),
 /// [onThread]; a push or a force push as a line (`.ev.sm`), its icon on the
-/// line, who pushed which commits, and when at its end.
+/// line, who pushed which commits, or how many and which a force push
+/// replaced, and when at its end.
 class ReviewTalkItem extends HookConsumerWidget {
   const ReviewTalkItem({
     super.key,
@@ -214,12 +215,17 @@ class ReviewTalkItem extends HookConsumerWidget {
     switch (item.kind) {
       case ReviewTalkKind.push || ReviewTalkKind.forcePush:
         final force = item.kind == ReviewTalkKind.forcePush;
-        final commits = item.commits;
         // A force push, the dashed hollow ring History draws where one
-        // replaced commits (round 4's `.tdot.fp`; review.md, *Commits*).
-        final did = force
-            ? 'force-pushed'
-            : 'pushed ${commits.length} ${commits.length == 1 ? 'commit' : 'commits'}';
+        // replaced commits (round 4's `.tdot.fp`; review.md, *Commits*),
+        // names those it replaced (S374), once GitHub says them.
+        final commits = force ? item.replaced : item.commits;
+        String counted(int count) =>
+            '$count ${count == 1 ? 'commit' : 'commits'}';
+        final did = switch ((force, commits.length)) {
+          (true, 0) => 'force-pushed',
+          (true, final count) => 'force-pushed: ${counted(count)} replaced',
+          (false, final count) => 'pushed ${counted(count)}',
+        };
         return Row(
           spacing: 12,
           children: [
@@ -243,11 +249,10 @@ class ReviewTalkItem extends HookConsumerWidget {
                 TextSpan(
                   children: [
                     TextSpan(text: [?who, did].join(' ')),
-                    if (!force)
-                      for (final sha in commits) ...[
-                        const TextSpan(text: ' '),
-                        TextSpan(text: shortSha(sha), style: mono),
-                      ],
+                    for (final sha in commits) ...[
+                      const TextSpan(text: ' '),
+                      TextSpan(text: shortSha(sha), style: mono),
+                    ],
                   ],
                 ),
                 maxLines: 1,

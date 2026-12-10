@@ -53,6 +53,7 @@ class ReviewTalk {
     this.url,
     this.threads = const [],
     this.commits = const [],
+    this.replaced = const [],
   });
 
   final ReviewTalkKind kind;
@@ -86,6 +87,11 @@ class ReviewTalk {
   /// pushed.
   final List<String> commits;
 
+  /// A force push's commits it replaced (S374), oldest first, by sha:
+  /// those its branch held before it that its new head doesn't; none for
+  /// anything else, and for one whose old head GitHub no longer holds.
+  final List<String> replaced;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewTalk &&
@@ -97,7 +103,8 @@ class ReviewTalk {
       other.state == state &&
       other.url == url &&
       listEquals(other.threads, threads) &&
-      listEquals(other.commits, commits);
+      listEquals(other.commits, commits) &&
+      listEquals(other.replaced, replaced);
 
   @override
   int get hashCode => Object.hash(
@@ -110,6 +117,7 @@ class ReviewTalk {
     url,
     Object.hashAll(threads),
     Object.hashAll(commits),
+    Object.hashAll(replaced),
   );
 }
 

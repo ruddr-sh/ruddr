@@ -175,6 +175,29 @@ abstract final class CodeWork {
     landed: true,
   );
 
+  /// Design pages' team's work as [teamWork], [inFlight] of its units in
+  /// flight and [landedToday] landed today, as the server counts them
+  /// (S374).
+  static WorkRow teamCounting({
+    required int inFlight,
+    required int landedToday,
+  }) => WorkRow(
+    key: teamWork.key,
+    kind: WorkKind.team,
+    chat: designPages.id,
+    page: ReviewPage.id,
+    faces: teamWork.faces,
+    folders: teamWork.folders,
+    units: teamWork.units,
+    inFlight: inFlight,
+    landedToday: landedToday,
+    files: teamWork.files,
+    added: teamWork.added,
+    removed: teamWork.removed,
+    at: teamWork.at,
+    group: teamWork.group,
+  );
+
   /// Design pages' team's work, its review open ([ReviewPage]).
   static final teamWork = WorkRow(
     key: 'team:${designPages.id.value}',

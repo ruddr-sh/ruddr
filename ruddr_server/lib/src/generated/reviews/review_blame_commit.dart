@@ -27,6 +27,7 @@ abstract class ReviewBlameCommit
     this.at,
     this.subject,
     this.landed,
+    this.held,
   }) : uncommitted = uncommitted ?? false;
 
   factory ReviewBlameCommit({
@@ -36,6 +37,7 @@ abstract class ReviewBlameCommit
     DateTime? at,
     String? subject,
     List<_i9eun06a.ReviewLanded>? landed,
+    bool? held,
   }) = _ReviewBlameCommitImpl;
 
   factory ReviewBlameCommit.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +56,9 @@ abstract class ReviewBlameCommit
           : _i9eg9cwp.Protocol().deserialize<List<_i9eun06a.ReviewLanded>>(
               jsonSerialization['landed'],
             ),
+      held: jsonSerialization['held'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['held']),
     );
   }
 
@@ -78,6 +83,14 @@ abstract class ReviewBlameCommit
   /// commit no land of the team made.
   List<_i9eun06a.ReviewLanded>? landed;
 
+  /// Whether its team's review holds it (L364; review.md, Round 4, Blame
+  /// on the cursor's line): of a commit a unit landed, in Files' blame,
+  /// whether it stands on its coordinator's branch beyond the default
+  /// branch, in the folder its team's units are checked at, as the
+  /// team's review reads that range. Null for a commit no unit landed,
+  /// and anywhere but Files, where the review's own History says it.
+  bool? held;
+
   /// Returns a shallow copy of this [ReviewBlameCommit]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -89,6 +102,7 @@ abstract class ReviewBlameCommit
     String? subject,
     List<_i9eun06a.ReviewLanded>? landed =
         const _is.$UndefinedList<_i9eun06a.ReviewLanded>(),
+    bool? held,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -101,6 +115,7 @@ abstract class ReviewBlameCommit
       if (subject != null) 'subject': subject,
       if (landed != null)
         'landed': landed?.toJson(valueToJson: (v) => v.toJson()),
+      if (held != null) 'held': held,
     };
   }
 
@@ -115,6 +130,7 @@ abstract class ReviewBlameCommit
       if (subject != null) 'subject': subject,
       if (landed != null)
         'landed': landed?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (held != null) 'held': held,
     };
   }
 
@@ -134,6 +150,7 @@ class _ReviewBlameCommitImpl extends ReviewBlameCommit {
     DateTime? at,
     String? subject,
     List<_i9eun06a.ReviewLanded>? landed,
+    bool? held,
   }) : super._(
          sha: sha,
          uncommitted: uncommitted,
@@ -141,6 +158,7 @@ class _ReviewBlameCommitImpl extends ReviewBlameCommit {
          at: at,
          subject: subject,
          landed: landed,
+         held: held,
        );
 
   /// Returns a shallow copy of this [ReviewBlameCommit]
@@ -155,6 +173,7 @@ class _ReviewBlameCommitImpl extends ReviewBlameCommit {
     Object? subject = _Undefined,
     List<_i9eun06a.ReviewLanded>? landed =
         const _is.$UndefinedList<_i9eun06a.ReviewLanded>(),
+    Object? held = _Undefined,
   }) {
     return ReviewBlameCommit(
       sha: sha ?? this.sha,
@@ -165,6 +184,7 @@ class _ReviewBlameCommitImpl extends ReviewBlameCommit {
       landed: landed is _is.UndefinedSentinel
           ? this.landed?.map((e0) => e0.copyWith()).toList()
           : landed,
+      held: held is bool? ? held : this.held,
     );
   }
 }

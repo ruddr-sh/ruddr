@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/code_blame.dart';
 import '../support/code_cursor.dart';
 import '../support/motion.dart' show midMotion;
 import '../support/files_fixtures.dart';
+import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/fixtures.dart' show TeamState;
 import '../support/nested_code.dart';
 import '../support/pages.dart' show letPageSettle, pagesTime;
@@ -326,7 +327,7 @@ void main() {
 
     testWidgets(
       "when the pointer rests on line 3's blame, "
-      'then its card names its member and its unit, with no button: Files has no History.',
+      'then its card names its member and its unit, with no button: no team names its land.',
       (tester) async {
         await showNestedFile(
           tester,
@@ -482,4 +483,234 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    "Given the nested picker shown in the review at its second commit, git blaming its line 3 to A152, \"The picker keeps its scopes\", which you landed for Design pages' team, the review's own, whose app-implementer is chat 32, "
+    "when a click puts the cursor on line 3 and the pointer rests on its blame, "
+    "then its card shows app-implementer's face beside its name, over A152's round and title, and says you landed it (L364).",
+    (tester) async {
+      await showNested(
+        tester,
+        NestedCode.reviewBackend(
+          blame: NestedCode.blameAt(
+            pagesTime,
+            head: ReviewPage.second,
+            by: CodeLanded(
+              unit: 'A152',
+              member: 'app-implementer',
+              round: 3,
+              title: 'The picker keeps its scopes',
+              byYou: true,
+              coordinator: CodeWork.designPages.id,
+            ),
+          ),
+          chats: [
+            ...withMembers(DecisionsPage.chats, {
+              CodeWork.designPages.id: [
+                Member(chat: CodeWork.implementer.id, name: 'app-implementer'),
+              ],
+            }),
+            CodeWork.implementer,
+          ],
+        ),
+      );
+      await clickWord(tester, reviewCode, NestedCode.line(3), 'picked');
+
+      await restClickedMouseOn(tester, blameEndIn(reviewCode));
+
+      expect(
+        (
+          face: blameCardFace(tester),
+          words: blameCardWords(tester).join(' | '),
+        ),
+        (
+          face: CodeWork.implementer.id,
+          words:
+              'app-implementer | A152, round 3 · The picker keeps its scopes | '
+              'feat: The picker keeps its scopes | c2c2c2c | '
+              'landed 2 h ago, by you',
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose app-implementer is chat 32, and Brief's team with an app-implementer of its own, chat 34, "
+    "when the pointer rests on line 3's blame, "
+    "then its card shows the face of Design pages' app-implementer, chat 32 (L364).",
+    (tester) async {
+      final briefs = TeamState.member(
+        id: 34,
+        name: 'app-implementer',
+        of: CodeWork.brief,
+        kind: AgentKind.claude,
+        seed: 'b7q1',
+      );
+      await showNestedFile(
+        tester,
+        NestedCode.filesBackend(
+          blame: NestedCode.blameAt(
+            CodeWork.now,
+            by: a152Of(CodeWork.designPages.id),
+          ),
+          chats: [
+            ...withMembers(CodeWork.chats, {
+              CodeWork.designPages.id: [
+                Member(chat: CodeWork.implementer.id, name: 'app-implementer'),
+              ],
+              CodeWork.brief.id: [
+                Member(chat: briefs.id, name: 'app-implementer'),
+              ],
+            }),
+            briefs,
+          ],
+        ),
+      );
+      await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+
+      await restClickedMouseOn(tester, blameEndIn(filesCode));
+
+      expect(blameCardFace(tester), CodeWork.implementer.id);
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, which names no app-implementer now, "
+    "when the pointer rests on line 3's blame, "
+    'then its card shows no face, naming app-implementer (L364).',
+    (tester) async {
+      await showNestedFile(
+        tester,
+        NestedCode.filesBackend(
+          blame: NestedCode.blameAt(
+            CodeWork.now,
+            by: a152Of(CodeWork.designPages.id),
+          ),
+          chats: withMembers(CodeWork.chats, {
+            CodeWork.designPages.id: [
+              Member(chat: CodeWork.implementer2.id, name: 'app-implementer-2'),
+            ],
+          }),
+        ),
+      );
+      await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+
+      await restClickedMouseOn(tester, blameEndIn(filesCode));
+
+      expect(
+        (face: blameCardFace(tester), who: blameCardWords(tester).first),
+        (face: null, who: 'app-implementer'),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of a team whose coordinator's chat, 77, is gone, "
+    "when the pointer rests on line 3's blame, "
+    'then its card shows no face, naming app-implementer (L364).',
+    (tester) async {
+      await showNestedFile(
+        tester,
+        NestedCode.filesBackend(
+          blame: NestedCode.blameAt(CodeWork.now, by: a152Of(const ChatId(77))),
+        ),
+      );
+      await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+
+      await restClickedMouseOn(tester, blameEndIn(filesCode));
+
+      expect(
+        (face: blameCardFace(tester), who: blameCardWords(tester).first),
+        (face: null, who: 'app-implementer'),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose review holds its commit, the review's second, "
+    "when the pointer rests on line 3's blame and its card's button is clicked, "
+    "then Design pages' review shows that commit in its History (L364).",
+    (tester) async {
+      await showNestedFile(
+        tester,
+        NestedCode.filesBackend(
+          blame: NestedCode.blameAt(
+            CodeWork.now,
+            by: a152Of(CodeWork.designPages.id),
+            held: true,
+          ),
+          teamReview: NestedCode.review(),
+        ),
+      );
+      await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+
+      await restClickedMouseOn(tester, blameEndIn(filesCode));
+      await tester.tap(blameHistoryButton);
+      await letPageSettle(tester);
+
+      expect(
+        inReview(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText &&
+                widget.text.toPlainText().startsWith(
+                  ReviewPage.secondCommit.subject,
+                ),
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files with the nested picker open, git blaming its line 3 to A152 of Design pages' team, whose review doesn't hold its commit, "
+    "when the pointer rests on line 3's blame, "
+    'then its card has no button (L364).',
+    (tester) async {
+      await showNestedFile(
+        tester,
+        NestedCode.filesBackend(
+          blame: NestedCode.blameAt(
+            CodeWork.now,
+            by: a152Of(CodeWork.designPages.id),
+            held: false,
+          ),
+          teamReview: NestedCode.review(),
+        ),
+      );
+      await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+
+      await restClickedMouseOn(tester, blameEndIn(filesCode));
+
+      expect(blameHistoryButton, findsNothing);
+    },
+  );
 }
+
+/// A152, built by app-implementer, landed in round 3 for the team of the
+/// coordinator in chat [team] (L364).
+CodeLanded a152Of(ChatId team) => CodeLanded(
+  unit: 'A152',
+  member: 'app-implementer',
+  round: 3,
+  coordinator: team,
+);
+
+/// [chats], each coordinator [members] names holding those members.
+List<Chat> withMembers(List<Chat> chats, Map<ChatId, List<Member>> members) => [
+  for (final chat in chats)
+    if (members[chat.id] case final its?) chat.copyWith(members: its) else chat,
+];
+
+/// The chat whose face the blame's card shows; none for no face.
+ChatId? blameCardFace(WidgetTester tester) => tester
+    .widgetList<ChatAvatar>(
+      find.descendant(
+        of: find.byType(CodeBlameCard),
+        matching: find.byType(ChatAvatar),
+      ),
+    )
+    .singleOrNull
+    ?.chat
+    .id;

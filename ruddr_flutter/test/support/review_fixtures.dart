@@ -3,6 +3,7 @@ import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show Chat;
 import 'package:ruddr_flutter/src/model/files.dart' show FilesFile;
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -1053,8 +1054,9 @@ abstract final class ReviewPage {
     List<ReviewCommitDiff> commitDiffs = const [],
     List<CodeFound> symbols = const [],
     List<FilesFile> worktreeFiles = const [],
+    List<Chat>? chats,
   }) => FakeBackend(
-    chats: DecisionsPage.chats,
+    chats: chats ?? DecisionsPage.chats,
     projects: Projects.all,
     threads: {
       chat.id: [if (listed) card, ...lines],

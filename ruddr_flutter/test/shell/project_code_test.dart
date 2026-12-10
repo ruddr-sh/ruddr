@@ -1239,4 +1239,49 @@ void main() {
       });
     },
   );
+  testWidgets(
+    "Given herdr's work, Design pages' team with 4 units in flight and 3 landed today, Projects open on herdr's Overview on the desktop, "
+    'when Code is clicked in its views, '
+    "then Design pages' row says it's a team, with 4 units in flight and 3 landed today (S374).",
+    (tester) async {
+      final backend = CodeWork.backend(
+        work: [
+          CodeWork.implementer2Work,
+          CodeWork.briefWork,
+          CodeWork.optimizerWork,
+          CodeWork.teamCounting(inFlight: 4, landedToday: 3),
+        ],
+      );
+      await startOnHerdr(tester, backend);
+
+      await openCode(tester);
+
+      expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
+        'Design pages / a team · 4 units in flight, 3 landed today / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given herdr's work, Design pages' team with 1 unit in flight and none landed today, Projects open on herdr's Overview on the desktop, "
+    'when Code is clicked in its views, '
+    "then Design pages' row says it's a team, with 1 unit in flight alone (S374).",
+    (tester) async {
+      final backend = CodeWork.backend(
+        work: [
+          CodeWork.implementer2Work,
+          CodeWork.briefWork,
+          CodeWork.optimizerWork,
+          CodeWork.teamCounting(inFlight: 1, landedToday: 0),
+        ],
+      );
+      await startOnHerdr(tester, backend);
+
+      await openCode(tester);
+
+      expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
+        'Design pages / a team · 1 unit in flight / A110 / S125 / S128 / L167 / herdr · projects / 61 files · +3.1k −240 / now',
+      ]);
+    },
+  );
 }

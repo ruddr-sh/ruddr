@@ -1034,6 +1034,11 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
           url: item.url,
           threads: List.unmodifiable(item.threads ?? const <int>[]),
           commits: List.unmodifiable(item.commits ?? const <String>[]),
+          replaced: List.unmodifiable([
+            for (final commit
+                in item.replaced ?? const <wire.ReviewBlameCommit>[])
+              commit.sha,
+          ]),
         ),
   ]),
   threads: List.unmodifiable([
@@ -1181,7 +1186,7 @@ ReviewCommit reviewCommitOf(wire.ReviewCommit commit) => ReviewCommit(
   message: commit.message,
   landed: List.unmodifiable([
     for (final landed in commit.landed ?? const <wire.ReviewLanded>[])
-      (unit: landed.unit, member: landed.member, round: landed.round),
+      codeLandedOf(landed),
   ]),
 );
 
@@ -1293,11 +1298,27 @@ CodeBlame codeBlameOf(wire.ReviewBlame blame) => CodeBlame(
         subject: commit.subject,
         landed: List.unmodifiable([
           for (final landed in commit.landed ?? const <wire.ReviewLanded>[])
-            (unit: landed.unit, member: landed.member, round: landed.round),
+            codeLandedOf(landed),
         ]),
+        held: commit.held ?? false,
       ),
   ]),
   lines: List.unmodifiable(blame.lines),
+);
+
+/// [landed], a unit that landed a commit, as the app names it (S199): its
+/// title, whether you landed it (S374) and its team's coordinator (L364),
+/// none from a server before them.
+CodeLanded codeLandedOf(wire.ReviewLanded landed) => CodeLanded(
+  unit: landed.unit,
+  member: landed.member,
+  round: landed.round,
+  title: landed.title,
+  byYou: landed.byYou,
+  coordinator: switch (landed.coordinatorChatId) {
+    final chat? => ChatId(chat),
+    null => null,
+  },
 );
 
 /// The end of a review [side] names, the head for one the app doesn't know
@@ -1490,6 +1511,8 @@ WorkRow? workRowOf(wire.WorkRow row) {
         ),
     ]),
     units: List.unmodifiable(row.units),
+    inFlight: row.inFlight,
+    landedToday: row.landedToday,
     title: row.title,
     files: row.files,
     added: row.added,

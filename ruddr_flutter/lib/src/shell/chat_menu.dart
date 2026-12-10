@@ -206,8 +206,8 @@ class ChatActions {
   /// meanwhile, given the window first when [expand], as the opening's
   /// own request (A132). Its answer lands in that panel, shown or not, as
   /// wide as it is then, on [unit]'s row when given, at what waits on you
-  /// while [waiting] (A230); one the server refuses says why in the menu's
-  /// toast. Once its panel closed, or a page, a web
+  /// while [waiting] (A230), at [commit] in History when given (L364); one
+  /// the server refuses says why in the menu's toast. Once its panel closed, or a page, a web
   /// page or another review took its place, or a Back left it, its answer,
   /// a refusal too, lands nowhere.
   void _reviewIn(
@@ -215,6 +215,7 @@ class ChatActions {
     required bool expand,
     String? unit,
     bool waiting = false,
+    String? commit,
     required Future<PageId> Function(Backend backend) open,
     required String doing,
   }) {
@@ -247,6 +248,11 @@ class ChatActions {
         _ref.read(reviewPlaceProvider(page).notifier).showUnit(unit);
       }
       if (waiting) _ref.read(reviewPlaceProvider(page).notifier).showWaiting();
+      if (commit != null) {
+        _ref
+            .read(reviewPlaceProvider(page).notifier)
+            .showHistory(commit: commit);
+      }
     }, doing);
   }
 
@@ -259,16 +265,19 @@ class ChatActions {
   /// lands in the panel it was asked in, shown or not, unless that panel
   /// closed, or a later row's opening took its place ([_reviewIn]): the
   /// last one asked for stays, whichever the server answers first. One
-  /// that waits on you opens at what does, once it's [waiting] (A230).
+  /// that waits on you opens at what does, once it's [waiting] (A230); one
+  /// asked for a [commit], at that commit in History (L364).
   void reviewWork(
     ChatId chat, {
     PageId? page,
     bool expand = true,
     bool waiting = false,
+    String? commit,
   }) => _reviewIn(
     chat,
     expand: expand,
     waiting: waiting,
+    commit: commit,
     open: (backend) async => page ?? await backend.openReview(chat),
     doing: "while opening a work's review",
   );

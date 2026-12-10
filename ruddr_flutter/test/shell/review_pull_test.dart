@@ -315,6 +315,45 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given PR #212's Conversation holding fxschwartz's force push to c2c2c2c over a1a1a1a and d4d4d4d, the two commits it replaced, "
+    'when Conversation is clicked in its list, '
+    'then its line says fxschwartz force-pushed, 2 commits replaced, a1a1a1a and d4d4d4d (S374).',
+    (tester) async {
+      final backend = PullReview.backend(
+        github: ReviewGitHub(
+          talk: [
+            PullReview.description,
+            ReviewTalk(
+              kind: ReviewTalkKind.forcePush,
+              who: 'fxschwartz',
+              at: DateTime.utc(2026, 11, 23, 10),
+              commits: const [ReviewPage.second],
+              replaced: const [
+                ReviewPage.first,
+                'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4',
+              ],
+            ),
+          ],
+          threads: [PullReview.thread],
+        ),
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await openConversation(tester);
+
+      expect(
+        inConversation(
+          find.text(
+            'fxschwartz force-pushed: 2 commits replaced a1a1a1a d4d4d4d',
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   group('Given the review with your summary and a comment on lines 42 to 43 drafted, '
       "and Post's sheet holding two comments on lines and a reply,", () {
     late FakeBackend backend;

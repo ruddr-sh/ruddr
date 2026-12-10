@@ -149,8 +149,10 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
 /// What a row of the work says after its name (round 3 of design page 4,
 /// `.wr .l1`), [what] it is and where it [stands]: a chat's its agent,
 /// [agent] by its name, as Claude; a team's that it is one, with how many
-/// units it has once it has any, or that its units landed once every one
-/// has; a PR's review its PR's title; then that its chat ended, as its own
+/// of its units are in flight and how many landed today (S374;
+/// [teamCountsOf]), else, from a server before S374, how many units it
+/// has once it has any, or that its units landed once every one has; a
+/// PR's review its PR's title; then that its chat ended, as its own
 /// row says ([hasEnded]). Where it stands: how its review closed, merged or
 /// closed, once it did (S291; review.md, *A PR's review closes with its
 /// PR*), and why it waits on you, while it does: its agent asks you to
@@ -175,6 +177,10 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
       switch (row.kind) {
         WorkKind.chat => agent,
         WorkKind.team when row.landed => 'a team · its units landed',
+        WorkKind.team when row.inFlight != null => teamCountsOf(
+          inFlight: row.inFlight!,
+          landedToday: row.landedToday ?? 0,
+        ),
         WorkKind.team when units == 0 => 'a team',
         WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
         WorkKind.pr => row.title ?? agent,
@@ -183,6 +189,18 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
     ].join(' · '),
     stands: stands,
   );
+}
+
+/// What a team's row says it is (round 3 of design page 4, `.wr .l1`):
+/// "a team", then how many of its units are in flight, [inFlight], and how
+/// many landed today, [landedToday], each once there's one, as
+/// "a team · 4 units in flight, 3 landed today".
+String teamCountsOf({required int inFlight, required int landedToday}) {
+  final counts = [
+    if (inFlight > 0) '$inFlight ${inFlight == 1 ? 'unit' : 'units'} in flight',
+    if (landedToday > 0) '$landedToday landed today',
+  ];
+  return ['a team', if (counts.isNotEmpty) counts.join(', ')].join(' · ');
 }
 
 /// [folder] as its chip names it: its name and branch, or that what it

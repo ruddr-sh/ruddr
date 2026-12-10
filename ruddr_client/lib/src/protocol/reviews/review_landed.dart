@@ -14,8 +14,8 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// A unit of Ruddr's team that landed a commit (S199; review.md, Round
 /// 4, Blame on the cursor's line): its name, its member, who built it,
-/// by its name in the team, the round it landed in, its title, and
-/// whether you landed it (S374).
+/// by its name in the team, the round it landed in, its title, whether
+/// you landed it (S374), and its team's coordinator (L364).
 abstract class ReviewLanded
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ReviewLanded._({
@@ -24,6 +24,7 @@ abstract class ReviewLanded
     required this.round,
     this.title,
     bool? byYou,
+    this.coordinatorChatId,
   }) : byYou = byYou ?? false;
 
   factory ReviewLanded({
@@ -32,6 +33,7 @@ abstract class ReviewLanded
     required int round,
     String? title,
     bool? byYou,
+    int? coordinatorChatId,
   }) = _ReviewLandedImpl;
 
   factory ReviewLanded.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -43,6 +45,7 @@ abstract class ReviewLanded
       byYou: jsonSerialization['byYou'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['byYou']),
+      coordinatorChatId: jsonSerialization['coordinatorChatId'] as int?,
     );
   }
 
@@ -62,6 +65,11 @@ abstract class ReviewLanded
   /// as its author.
   bool byYou;
 
+  /// The chat of the coordinator whose team it is (TeamUnit
+  /// .coordinatorChatId; L364), whose members name its member's chat;
+  /// null from a server before L364.
+  int? coordinatorChatId;
+
   /// Returns a shallow copy of this [ReviewLanded]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -71,6 +79,7 @@ abstract class ReviewLanded
     int? round,
     String? title,
     bool? byYou,
+    int? coordinatorChatId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -81,6 +90,7 @@ abstract class ReviewLanded
       'round': round,
       if (title != null) 'title': title,
       'byYou': byYou,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
     };
   }
 
@@ -93,6 +103,7 @@ abstract class ReviewLanded
       'round': round,
       if (title != null) 'title': title,
       'byYou': byYou,
+      if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
     };
   }
 
@@ -111,12 +122,14 @@ class _ReviewLandedImpl extends ReviewLanded {
     required int round,
     String? title,
     bool? byYou,
+    int? coordinatorChatId,
   }) : super._(
          unit: unit,
          member: member,
          round: round,
          title: title,
          byYou: byYou,
+         coordinatorChatId: coordinatorChatId,
        );
 
   /// Returns a shallow copy of this [ReviewLanded]
@@ -129,6 +142,7 @@ class _ReviewLandedImpl extends ReviewLanded {
     int? round,
     Object? title = _Undefined,
     bool? byYou,
+    Object? coordinatorChatId = _Undefined,
   }) {
     return ReviewLanded(
       unit: unit ?? this.unit,
@@ -136,6 +150,9 @@ class _ReviewLandedImpl extends ReviewLanded {
       round: round ?? this.round,
       title: title is String? ? title : this.title,
       byYou: byYou ?? this.byYou,
+      coordinatorChatId: coordinatorChatId is int?
+          ? coordinatorChatId
+          : this.coordinatorChatId,
     );
   }
 }

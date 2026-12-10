@@ -130,6 +130,28 @@ void main() {
           );
 
           test(
+            'when a device follows it, '
+            'then each of its commits\' units names the coordinator\'s chat as its team (L364).',
+            () async {
+              final view =
+                  (await world.decisions.reviews.get(pageId).first).view!;
+
+              expect(
+                [
+                  for (final commit in view.commits)
+                    [
+                      for (final unit in commit.landed!) unit.coordinatorChatId,
+                    ],
+                ],
+                [
+                  [coordinator.chatId],
+                  [coordinator.chatId],
+                ],
+              );
+            },
+          );
+
+          test(
             'when a device asks for notes.txt\'s blame, '
             'then its line 1 names Notes, landed by none, and its line 2 S80\'s commit, landed by S80, server-implementer\'s, in round 2.',
             () async {
@@ -801,6 +823,152 @@ void main() {
               },
             );
           },
+        );
+      },
+    );
+
+    /// [path]'s blame as Files reads it in [coordinator]'s folder, as it
+    /// stands.
+    Future<ReviewBlame> filesBlameOf(
+      UnitWorld world,
+      Teammate coordinator,
+      String path,
+    ) async {
+      final FilesService files = await world.files();
+      final projectId = world.chats.agents.chat(coordinator.chatId)!.projectId!;
+      final repository = world.repositoryOf(coordinator);
+      final file = await files.file(projectId, repository, path);
+      return (await files.blame(projectId, repository, path, file.hash!))!;
+    }
+
+    /// Lands S80, built by server-implementer, writing other.txt from its
+    /// round 1, on [coordinator]'s branch "stop" over main, its files then
+    /// checked out; returns its commit.
+    Future<String> landOnStop(UnitWorld world, Teammate coordinator) async {
+      final implementer = await world.member(
+        coordinator,
+        'implementer',
+        name: 'server-implementer',
+      );
+      final reviewer = await world.member(
+        coordinator,
+        'reviewer',
+        name: 'server-reviewer',
+      );
+      final repository = world.repositoryOf(coordinator);
+      await world.git(repository, ['checkout', '-q', '-b', 'stop']);
+      await File(
+        world.teamYaml,
+      ).writeAsString('$quietTeam\nprojects:\n  app:\n    branch: stop\n');
+      await world.passedWith(
+        coordinator,
+        implementer,
+        reviewer,
+        'S80',
+        await world.patchWriting(coordinator, {'other.txt': 'S80\n'}),
+      );
+      await world.units.land(coordinator.token, [
+        'S80',
+      ], message: 'feat: Add S80\'s file');
+      await world.units.lands;
+      await world.git(repository, ['checkout', '--', '.']);
+      return (await world.landsOf(coordinator)).single.entries!.single.commit!;
+    }
+
+    group(
+      'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, whose commit "Notes" wrote notes.txt\'s line "first", '
+      'and S80, built by server-implementer, writing other.txt from its round 1, landed on stop, its files then checked out,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late String s80;
+
+        setUpAll(() async {
+          world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          coordinator = await world.coordinator();
+          s80 = await landOnStop(world, coordinator);
+        });
+
+        group(
+          'when Files is asked for other.txt\'s and notes.txt\'s blame in the coordinator\'s folder, as they stand,',
+          () {
+            late ReviewBlame other;
+            late ReviewBlame notes;
+
+            setUpAll(() async {
+              other = await filesBlameOf(world, coordinator, 'other.txt');
+              notes = await filesBlameOf(world, coordinator, 'notes.txt');
+            });
+
+            test(
+              'then other.txt\'s line 1, S80\'s commit, names the coordinator\'s chat as S80\'s team, and its team\'s review holds it, stop holding it beyond main (L364).',
+              () {
+                final commit = other.commits[other.lines.single];
+                expect(
+                  [
+                    commit.sha,
+                    [for (final unit in commit.landed!) unit.coordinatorChatId],
+                    commit.held,
+                  ],
+                  [
+                    s80,
+                    [coordinator.chatId],
+                    true,
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then notes.txt\'s line 1, Notes, a commit no unit landed, names no team, and no hold is read for it (L364).',
+              () {
+                final commit = notes.commits[notes.lines.single];
+                expect(
+                  (
+                    subject: commit.subject,
+                    landed: commit.landed,
+                    held: commit.held,
+                  ),
+                  (subject: 'Notes', landed: null, held: null),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    test(
+      'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, '
+      'and S80, built by server-implementer, writing other.txt from its round 1, landed on stop, its files then checked out, '
+      'and main then fast-forwarded to stop, '
+      'when Files is asked for other.txt\'s blame in the coordinator\'s folder, as it stands, '
+      'then its line 1, S80\'s commit, still names the coordinator\'s chat as S80\'s team, and its team\'s review no longer holds it (L364).',
+      () async {
+        final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+        final coordinator = await world.coordinator();
+        final s80 = await landOnStop(world, coordinator);
+        await world.git(world.repositoryOf(coordinator), [
+          'branch',
+          '-f',
+          'main',
+          'stop',
+        ]);
+
+        final blame = await filesBlameOf(world, coordinator, 'other.txt');
+
+        final commit = blame.commits[blame.lines.single];
+        expect(
+          [
+            commit.sha,
+            [for (final unit in commit.landed!) unit.coordinatorChatId],
+            commit.held,
+          ],
+          [
+            s80,
+            [coordinator.chatId],
+            false,
+          ],
         );
       },
     );

@@ -181,12 +181,15 @@ abstract final class NestedCode {
 
   /// A backend with the nested picker's [review], its texts given once
   /// shown, as the server's are, the [places] of its symbols, by their
-  /// positions, and the picker's [blame].
+  /// positions, the picker's [blame], and its [chats], the review's own
+  /// unless given.
   static FakeBackend reviewBackend({
     Review? review,
     Map<ReviewPosition, List<CodePlace>> places = const {},
     CodeBlame? blame,
+    List<Chat>? chats,
   }) => ReviewPage.backend(
+    chats: chats,
     review: review ?? NestedCode.review(),
     files: {
       (ReviewPage.id, path, CodeSide.head): lines,
@@ -198,15 +201,25 @@ abstract final class NestedCode {
 
   /// What A152 landed the picker in, its member, its round, and its
   /// commit's subject (A153).
-  static const landed = (unit: 'A152', member: 'app-implementer', round: 3);
+  static const landed = CodeLanded(
+    unit: 'A152',
+    member: 'app-implementer',
+    round: 3,
+  );
   static const landedSubject = 'feat: The picker keeps its scopes';
 
   /// The picker's blame as git reads it (S199), [now] the window's clock,
   /// at [head], the review's, or none in Files: its first two lines Dana
   /// Reyes's of 20 September, a commit the review doesn't list; line 4 not
-  /// committed yet; every other line [landed] two hours before [now], in
-  /// the review's second commit.
-  static CodeBlame blameAt(DateTime now, {String? head}) => CodeBlame(
+  /// committed yet; every other line [by] a unit, [landed] unless given,
+  /// two hours before [now], in the review's second commit, which its
+  /// team's review holds where [held] (L364).
+  static CodeBlame blameAt(
+    DateTime now, {
+    String? head,
+    CodeLanded by = landed,
+    bool held = false,
+  }) => CodeBlame(
     path: path,
     head: head,
     commits: [
@@ -215,7 +228,8 @@ abstract final class NestedCode {
         author: 'Robin Vale',
         at: now.subtract(const Duration(hours: 2)),
         subject: landedSubject,
-        landed: const [landed],
+        landed: [by],
+        held: held,
       ),
       CodeBlameCommit(
         sha: 'd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4',
@@ -258,11 +272,13 @@ abstract final class NestedCode {
   /// herdr's Code with the nested picker and its keeper among its files,
   /// their names and symbols as Dart's server reads them, and the [places]
   /// of their symbols, by their positions; its [chats], herdr's work's
-  /// unless given.
+  /// unless given; and Design pages' team's review, [teamReview], which
+  /// opens on its chat, where given (L364).
   static FakeBackend filesBackend({
     Map<FilesPosition, List<CodePlace>> places = const {},
     CodeBlame? blame,
     List<Chat>? chats,
+    Review? teamReview,
   }) => CodeFiles.backend(
     chats: chats ?? CodeWork.chats,
     worktrees: CodeFiles.worktrees,
@@ -275,6 +291,10 @@ abstract final class NestedCode {
     symbols: {(CodeFiles.herdr, path): symbols},
     places: places,
     blames: {(CodeFiles.herdr, path): ?blame},
+    pages: [if (teamReview != null) ReviewPage.row],
+    pageViews: {if (teamReview != null) ReviewPage.id: ReviewPage.viewOf()},
+    reviews: {ReviewPage.id: ?teamReview},
+    reviewOpens: {if (teamReview != null) ReviewPage.chat.id: ReviewPage.row},
   );
 }
 

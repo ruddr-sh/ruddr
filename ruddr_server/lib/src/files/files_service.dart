@@ -1104,7 +1104,8 @@ final class FilesService {
   /// ([FilesFile.hash]) (S199; review.md, Round 4, Files, in Code), as its
   /// text stands, over its worktree's HEAD: each line's commit, who wrote
   /// it, when, and its subject, a line Ruddr's team landed naming its
-  /// units, and one HEAD lacks as not committed yet ([reviewBlameOf]).
+  /// units, and one HEAD lacks as not committed yet ([reviewBlameOf]),
+  /// each landed one with whether its team's review holds it ([_heldIn]).
   /// Null for a hash that's no longer its text's, as asked or once it was
   /// blamed. No lines for a file outside git, as one git doesn't track or
   /// a worktree with no commit, and for a binary one.
@@ -1126,13 +1127,15 @@ final class FilesService {
     final blamed = bytes == null
         ? null
         : await _git.blameOf(top, local, contents: bytes);
-    final blame = await reviewBlameOf(
-      blamed,
-      path: path,
-      local: local,
-      units: teamUnits,
-      git: _git,
-      folder: top,
+    final blame = await _heldIn(
+      await reviewBlameOf(
+        blamed,
+        path: path,
+        local: local,
+        units: teamUnits,
+        git: _git,
+        folder: top,
+      ),
     );
     // The file may have changed, or gone, while git blamed it.
     try {
@@ -1141,6 +1144,49 @@ final class FilesService {
       return null;
     }
     return blame;
+  }
+
+  /// [blame] with each commit a unit landed marked with whether its team's
+  /// review holds it (L364; review.md, Round 4, Blame on the cursor's
+  /// line): whether it stands on its coordinator's branch beyond the
+  /// default branch, in the folder its team's units are checked at
+  /// ([TeamUnits.folderOf]), as the team's review reads that range
+  /// ([ReviewGit.landedOn]), read once for each team, with nothing kept.
+  /// A team git can't read holds none of its commits.
+  Future<ReviewBlame> _heldIn(ReviewBlame blame) async {
+    final byTeam = <int, List<String>>{};
+    for (final commit in blame.commits) {
+      if (commit.landed?.firstOrNull?.coordinatorChatId case final team?) {
+        (byTeam[team] ??= []).add(commit.sha);
+      }
+    }
+    if (byTeam.isEmpty) return blame;
+    final held = <String>{};
+    for (final MapEntry(key: team, value: shas) in byTeam.entries) {
+      final folder = await teamUnits?.folderOf(team);
+      final top = folder == null ? null : await _git.topOf(folder);
+      if (top == null) continue;
+      try {
+        final landed = await _git.landedOn(top);
+        if (landed == null || landed.base == landed.head) continue;
+        // Those the default branch doesn't hold, then of them those its
+        // branch does.
+        final beyond = await _git.notIn(top, landed.base, shas);
+        final lacking = (await _git.notIn(top, landed.head, beyond)).toSet();
+        held.addAll(beyond.where((sha) => !lacking.contains(sha)));
+      } on ReviewGitException catch (error) {
+        _log('$top: no team\'s review read for a blame: $error');
+      }
+    }
+    return blame.copyWith(
+      commits: [
+        for (final commit in blame.commits)
+          if (commit.landed?.firstOrNull?.coordinatorChatId != null)
+            commit.copyWith(held: held.contains(commit.sha))
+          else
+            commit,
+      ],
+    );
   }
 
   /// Opens [text], the file at [path] of worktree [top], in its language's

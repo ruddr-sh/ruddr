@@ -1021,7 +1021,7 @@ void main() {
               at: DateTime.utc(2026, 11, 6, 12, 31),
               subject: 'feat: The picker keeps its scopes',
               landed: const [
-                (unit: 'A152', member: 'app-implementer', round: 3),
+                CodeLanded(unit: 'A152', member: 'app-implementer', round: 3),
               ],
             ),
             const CodeBlameCommit(sha: '00000000', uncommitted: true),

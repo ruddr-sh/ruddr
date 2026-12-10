@@ -1,14 +1,57 @@
 import 'package:flutter/foundation.dart';
 
+import 'chat.dart' show ChatId;
+
 // A file's blame (S199; A153; review.md, *Round 4*: blame on the cursor's
 // line): each of its lines' commits, who wrote it, when and its subject, a
 // line Ruddr's team landed naming its member and its unit, as the review's
 // code and Files' end the cursor's line with it.
 
 /// A unit of Ruddr's team that landed a commit (S199): its name, as `S163`,
-/// the member who built it, by its name in the team, and the round it
-/// landed in.
-typedef CodeLanded = ({String unit, String member, int round});
+/// the member who built it, by its name in the team, the round it landed
+/// in, its title and whether you landed it (S374), and the chat of its
+/// team's coordinator (L364), whose members name its member's chat.
+@immutable
+class CodeLanded {
+  const CodeLanded({
+    required this.unit,
+    required this.member,
+    required this.round,
+    this.title,
+    this.byYou = false,
+    this.coordinator,
+  });
+
+  final String unit;
+  final String member;
+  final int round;
+
+  /// The rest of its brief's first line; none from a server before S374.
+  final String? title;
+
+  /// Whether its land's commit names you as its author.
+  final bool byYou;
+
+  /// Its team's coordinator's chat; none from a server before L364.
+  final ChatId? coordinator;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeLanded &&
+      other.unit == unit &&
+      other.member == member &&
+      other.round == round &&
+      other.title == title &&
+      other.byYou == byYou &&
+      other.coordinator == coordinator;
+
+  @override
+  int get hashCode =>
+      Object.hash(unit, member, round, title, byYou, coordinator);
+
+  @override
+  String toString() => 'CodeLanded($unit, $member, $round)';
+}
 
 /// A commit a file's blame names: its sha, whether it stands for what isn't
 /// committed yet, who wrote it and when, its message's first line, and the
@@ -23,6 +66,7 @@ class CodeBlameCommit {
     this.at,
     this.subject,
     this.landed = const [],
+    this.held = false,
   });
 
   final String sha;
@@ -32,6 +76,12 @@ class CodeBlameCommit {
   final String? subject;
   final List<CodeLanded> landed;
 
+  /// Whether its team's review holds it (L364): in Files, a commit a unit
+  /// landed on its coordinator's branch beyond the default branch, which
+  /// Open in History opens there. A review's blame says it by its own
+  /// History.
+  final bool held;
+
   @override
   bool operator ==(Object other) =>
       other is CodeBlameCommit &&
@@ -40,7 +90,8 @@ class CodeBlameCommit {
       other.author == author &&
       other.at == at &&
       other.subject == subject &&
-      listEquals(other.landed, landed);
+      listEquals(other.landed, landed) &&
+      other.held == held;
 
   @override
   int get hashCode => Object.hash(
@@ -50,6 +101,7 @@ class CodeBlameCommit {
     at,
     subject,
     Object.hashAll(landed),
+    held,
   );
 
   @override

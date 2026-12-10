@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart' show chatsProvider;
+import '../model/chat.dart';
 import '../model/review.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import 'chat_avatar.dart';
 import 'time.dart';
 
 // Blame on the cursor's line (A153; review.md, *Round 4*): who wrote it,
@@ -17,8 +20,9 @@ import 'time.dart';
 //
 // A land names its member by its name alone (S199), and a team's names are
 // its coordinator's own: two teams of a project can each have an
-// app-implementer, and a team's member of a name can be another chat by
-// now. So no face is drawn for it, never one of another chat.
+// app-implementer. So its face is the chat its own team's coordinator names
+// by that name now (L364), never one of another team's, and none where that
+// team or its member is gone.
 
 /// Who a blamed [commit] names: the member of the unit that landed it,
 /// else its git author; none for one not committed yet.
@@ -158,11 +162,27 @@ class CodeBlameEnd extends HookConsumerWidget {
   }
 }
 
-/// A blamed commit's card (round 4's `.bcard`): a unit's member over its
-/// unit and round, else its git author; its commit's subject; then its
-/// short sha and when it landed, or was committed, and its one button,
-/// [onHistory], opening it in History, where History holds it.
-class CodeBlameCard extends StatelessWidget {
+/// The chat of the member of the unit that landed [commit], as its team's
+/// coordinator names it now (L364): none for a commit no unit landed, one
+/// of a server before L364, or a team or member that's gone.
+Chat? blameFaceOf(List<Chat>? chats, CodeBlameCommit commit) {
+  final landed = commit.landed.firstOrNull;
+  final coordinator = landed?.coordinator;
+  if (chats == null || landed == null || coordinator == null) return null;
+  final team = chats.where((chat) => chat.id == coordinator).firstOrNull;
+  final member = team?.members
+      .where((member) => member.name == landed.member)
+      .firstOrNull;
+  return chats.where((chat) => chat.id == member?.chat).firstOrNull;
+}
+
+/// A blamed commit's card (round 4's `.bcard`): a unit's member's face,
+/// as its team names it ([blameFaceOf]), beside its name over its unit and
+/// round and its title, else its git author; its commit's subject; then
+/// its short sha and when it landed, by you where you did, or was
+/// committed, and its one button, [onHistory], opening it in History,
+/// where History holds it.
+class CodeBlameCard extends ConsumerWidget {
   const CodeBlameCard({
     super.key,
     required this.commit,
@@ -177,35 +197,52 @@ class CodeBlameCard extends StatelessWidget {
   /// Its width, as the page draws it.
   static const width = 380.0;
 
+  /// Its face's size, as the page draws it.
+  static const faceSize = 28.0;
+
   /// What its button says, in its tip.
   static const historyLabel = 'Open the commit in History';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final landed = commit.landed.firstOrNull;
+    final face = ref.watch(
+      chatsProvider.select((chats) => blameFaceOf(chats.value, commit)),
+    );
     final at = commit.at;
     final when = at == null ? null : blameLabel(at, now);
+    // A land of one names its title after its round (S374).
+    final title = commit.landed.length == 1 ? landed?.title : null;
     return PopPanel(
       width: width,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 3,
+        Row(
+          spacing: 10,
           children: [
-            Text(
-              blameWhoOf(commit) ?? '',
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
+            if (face != null)
+              ChatAvatar(chat: face, size: faceSize, dot: false),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  Text(
+                    blameWhoOf(commit) ?? '',
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                  if (landed != null)
+                    Text(
+                      [blameUnitsOf(commit, rounds: true), ?title].join(' · '),
+                      style: TextStyle(fontSize: 12, color: palette.ink3),
+                    ),
+                ],
               ),
             ),
-            if (landed != null)
-              Text(
-                blameUnitsOf(commit, rounds: true),
-                style: TextStyle(fontSize: 12, color: palette.ink3),
-              ),
           ],
         ),
         if (commit.subject case final subject?)
@@ -237,10 +274,11 @@ class CodeBlameCard extends StatelessWidget {
                   ),
                 ),
                 if (when != null)
-                  Text(
-                    landed != null ? 'landed $when' : 'committed $when',
-                    style: TextStyle(fontSize: 12, color: palette.ink3),
-                  ),
+                  Text(switch (landed) {
+                    CodeLanded(byYou: true) => 'landed $when, by you',
+                    _? => 'landed $when',
+                    null => 'committed $when',
+                  }, style: TextStyle(fontSize: 12, color: palette.ink3)),
                 const Spacer(),
                 if (onHistory case final onHistory?)
                   IconButtonGhost(

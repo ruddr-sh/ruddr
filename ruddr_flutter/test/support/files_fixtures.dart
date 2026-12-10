@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -217,10 +218,18 @@ abstract final class CodeFiles {
     Map<(String, String), List<CodeSymbol>> symbols = const {},
     Map<FilesPosition, List<CodePlace>> places = const {},
     Map<(String, String), CodeBlame> blames = const {},
+    List<AgentPage> pages = const [],
+    Map<PageId, AgentPageView> pageViews = const {},
+    Map<PageId, Review> reviews = const {},
+    Map<ChatId, AgentPage> reviewOpens = const {},
   }) {
     return FakeBackend(
       chats: chats,
       projects: projects,
+      pages: pages,
+      pageViews: pageViews,
+      reviews: reviews,
+      reviewOpens: reviewOpens,
       worktrees: {Projects.herdr.id: worktrees},
       files: files,
       filesTokens: tokens,

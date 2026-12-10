@@ -149,11 +149,11 @@ Future<ReviewBlame> reviewBlameOf(
 typedef _Land = ({Map<int, int> byLine, List<int> rest});
 
 /// [unit] as a commit it landed names it (S199; review.md, Round 4, Blame
-/// on the cursor's line): its name, its member, its round and its title
-/// (S374), and whether you landed it: whether its land's commit, its
-/// author's [email] as the commit holds it, a `.mailmap` aside, names you,
-/// [you], the `user.email` of the folder it's read in
-/// ([ReviewGit.userEmail]), whatever their letters' case.
+/// on the cursor's line): its name, its member, its round, its title
+/// (S374), its team's coordinator (L364), and whether you landed it:
+/// whether its land's commit, its author's [email] as the commit holds it,
+/// a `.mailmap` aside, names you, [you], the `user.email` of the folder
+/// it's read in ([ReviewGit.userEmail]), whatever their letters' case.
 ReviewLanded reviewLandedOf(
   TeamUnit unit, {
   required String? email,
@@ -163,6 +163,7 @@ ReviewLanded reviewLandedOf(
   member: unit.member,
   round: unit.round,
   title: unit.title,
+  coordinatorChatId: unit.coordinatorChatId,
   byYou:
       email != null &&
       you != null &&

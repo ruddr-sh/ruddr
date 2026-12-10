@@ -65,6 +65,8 @@ class WorkRow {
     required this.faces,
     this.folders = const [],
     this.units = const [],
+    this.inFlight,
+    this.landedToday,
     this.title,
     this.files = 0,
     this.added = 0,
@@ -97,6 +99,12 @@ class WorkRow {
 
   /// A team's units, by code.
   final List<String> units;
+
+  /// A team's units in flight, started and neither landed nor dropped,
+  /// and those landed today (S374); none for another row's, or from a
+  /// server before S374.
+  final int? inFlight;
+  final int? landedToday;
 
   /// A PR's title.
   final String? title;
@@ -136,6 +144,8 @@ class WorkRow {
       listEquals(other.faces, faces) &&
       listEquals(other.folders, folders) &&
       listEquals(other.units, units) &&
+      other.inFlight == inFlight &&
+      other.landedToday == landedToday &&
       other.title == title &&
       other.files == files &&
       other.added == added &&
@@ -155,6 +165,8 @@ class WorkRow {
     Object.hashAll(faces),
     Object.hashAll(folders),
     Object.hashAll(units),
+    inFlight,
+    landedToday,
     title,
     files,
     added,

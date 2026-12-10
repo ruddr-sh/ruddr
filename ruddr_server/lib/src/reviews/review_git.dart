@@ -490,6 +490,25 @@ final class ReviewGit {
     return nearest[best];
   }
 
+  /// What landed on the branch of [top], a working tree's top, beyond its
+  /// default branch (S131), as a team's review reads it: its branch, the
+  /// default one, where it left it and its HEAD; null for a folder on no
+  /// branch. Its branch the default one, it left it at its HEAD.
+  ///
+  /// Throws [ReviewGitException] for a folder git can't read.
+  Future<({String branch, String baseBranch, String base, String head})?>
+  landedOn(String top) async {
+    // Its branches and its HEAD's, in one read (S205).
+    final refs = await refsOf(top);
+    final (branch, head) = (refs.branch, refs.head);
+    if (branch == null || head == null) return null;
+    final baseBranch = await refs.defaultBranch();
+    final base = branch == baseBranch
+        ? head
+        : (await refs.baseOf(head, baseBranch))?.base ?? head;
+    return (branch: branch, baseBranch: baseBranch, base: base, head: head);
+  }
+
   /// Where [a] and [b] last met; null for no common commit.
   Future<String?> mergeBase(String folder, String a, String b) async {
     final result = await _run(folder, ['merge-base', a, b]);
