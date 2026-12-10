@@ -22,6 +22,7 @@ import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 import '../transcripts/lost_connection_line.dart' as _i7d996wz;
 import '../transcripts/subscription_line.dart' as _iu9wy5q0;
+import '../transcripts/tool_kind.dart' as _iqir2qds;
 
 /// One item of a chat, from one transcript line (SPEC §9, §12.2).
 abstract class ChatItem
@@ -35,6 +36,8 @@ abstract class ChatItem
     this.wholeLength,
     this.wholeAt,
     this.toolName,
+    this.toolKind,
+    this.toolAsCalled,
     this.toolCallId,
     this.toolSummary,
     this.toolFiles,
@@ -89,6 +92,8 @@ abstract class ChatItem
     int? wholeLength,
     String? wholeAt,
     String? toolName,
+    _iqir2qds.ToolKind? toolKind,
+    String? toolAsCalled,
     String? toolCallId,
     String? toolSummary,
     List<String>? toolFiles,
@@ -148,6 +153,12 @@ abstract class ChatItem
       wholeLength: jsonSerialization['wholeLength'] as int?,
       wholeAt: jsonSerialization['wholeAt'] as String?,
       toolName: jsonSerialization['toolName'] as String?,
+      toolKind: jsonSerialization['toolKind'] == null
+          ? null
+          : _iqir2qds.ToolKind.fromJson(
+              (jsonSerialization['toolKind'] as String),
+            ),
+      toolAsCalled: jsonSerialization['toolAsCalled'] as String?,
       toolCallId: jsonSerialization['toolCallId'] as String?,
       toolSummary: jsonSerialization['toolSummary'] as String?,
       toolFiles: jsonSerialization['toolFiles'] == null
@@ -281,6 +292,23 @@ abstract class ChatItem
   String? wholeAt;
 
   String? toolName;
+
+  /// A call's kind (S424; other-agents.md, *A call's kind*), as its
+  /// adapter gives it from its tool as its agent named it, which its icon
+  /// draws; [toolName] stays the line's name, Other's words, and
+  /// [toolAsCalled] names the tool for the icon's tip. Null for any other
+  /// item; a server before S424 sends none.
+  _iqir2qds.ToolKind? toolKind;
+
+  /// The tool as its agent called it, as its record names the call (S424;
+  /// other-agents.md, *A call's name*; SPEC §12.1's raw word beside
+  /// [toolKind]), which the icon's tip names (tool-icons/p1 A): Claude's
+  /// tool, `Bash` or `mcp__probe__echo`; Codex's call's name, `exec`, its
+  /// item's type, `CommandExecution`, an MCP call's `tool`, `echo`, an
+  /// extension's `kind`, `web.search`; Grok's tool, `shellToolCall`;
+  /// agy's, `run_command`. [toolName] keeps the line's own name, `command`
+  /// for any agent's shell. Null for any other item.
+  String? toolAsCalled;
 
   /// Pairs a call with its result.
   String? toolCallId;
@@ -495,6 +523,8 @@ abstract class ChatItem
     int? wholeLength,
     String? wholeAt,
     String? toolName,
+    _iqir2qds.ToolKind? toolKind,
+    String? toolAsCalled,
     String? toolCallId,
     String? toolSummary,
     List<String>? toolFiles = const _isc.$UndefinedList<String>(),
@@ -553,6 +583,8 @@ abstract class ChatItem
       if (wholeLength != null) 'wholeLength': wholeLength,
       if (wholeAt != null) 'wholeAt': wholeAt,
       if (toolName != null) 'toolName': toolName,
+      if (toolKind != null) 'toolKind': toolKind?.toJson(),
+      if (toolAsCalled != null) 'toolAsCalled': toolAsCalled,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
       if (toolFiles != null) 'toolFiles': toolFiles?.toJson(),
@@ -612,6 +644,8 @@ abstract class ChatItem
       if (wholeLength != null) 'wholeLength': wholeLength,
       if (wholeAt != null) 'wholeAt': wholeAt,
       if (toolName != null) 'toolName': toolName,
+      if (toolKind != null) 'toolKind': toolKind?.toJson(),
+      if (toolAsCalled != null) 'toolAsCalled': toolAsCalled,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
       if (toolFiles != null) 'toolFiles': toolFiles?.toJson(),
@@ -713,6 +747,8 @@ class _ChatItemImpl extends ChatItem {
     int? wholeLength,
     String? wholeAt,
     String? toolName,
+    _iqir2qds.ToolKind? toolKind,
+    String? toolAsCalled,
     String? toolCallId,
     String? toolSummary,
     List<String>? toolFiles,
@@ -765,6 +801,8 @@ class _ChatItemImpl extends ChatItem {
          wholeLength: wholeLength,
          wholeAt: wholeAt,
          toolName: toolName,
+         toolKind: toolKind,
+         toolAsCalled: toolAsCalled,
          toolCallId: toolCallId,
          toolSummary: toolSummary,
          toolFiles: toolFiles,
@@ -823,6 +861,8 @@ class _ChatItemImpl extends ChatItem {
     Object? wholeLength = _Undefined,
     Object? wholeAt = _Undefined,
     Object? toolName = _Undefined,
+    Object? toolKind = _Undefined,
+    Object? toolAsCalled = _Undefined,
     Object? toolCallId = _Undefined,
     Object? toolSummary = _Undefined,
     List<String>? toolFiles = const _isc.$UndefinedList<String>(),
@@ -878,6 +918,8 @@ class _ChatItemImpl extends ChatItem {
       wholeLength: wholeLength is int? ? wholeLength : this.wholeLength,
       wholeAt: wholeAt is String? ? wholeAt : this.wholeAt,
       toolName: toolName is String? ? toolName : this.toolName,
+      toolKind: toolKind is _iqir2qds.ToolKind? ? toolKind : this.toolKind,
+      toolAsCalled: toolAsCalled is String? ? toolAsCalled : this.toolAsCalled,
       toolCallId: toolCallId is String? ? toolCallId : this.toolCallId,
       toolSummary: toolSummary is String? ? toolSummary : this.toolSummary,
       toolFiles: toolFiles is _isc.UndefinedSentinel

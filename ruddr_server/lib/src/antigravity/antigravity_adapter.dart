@@ -275,6 +275,8 @@ final class AntigravityAdapter implements TranscriptAdapter {
         kind: ChatItemKind.toolCall,
         at: at,
         toolName: 'command',
+        toolKind: antigravityToolKind(tool),
+        toolAsCalled: tool,
         toolCallId: callId,
         toolSummary: oneLine(script),
         running: true,
@@ -285,6 +287,8 @@ final class AntigravityAdapter implements TranscriptAdapter {
       kind: ChatItemKind.toolCall,
       at: at,
       toolName: tool == 'read_file' ? 'read' : tool,
+      toolKind: antigravityToolKind(tool),
+      toolAsCalled: tool,
       toolCallId: callId,
       toolSummary: switch (stringOf(args['toolSummary'])) {
         final summary? when summary.trim().isNotEmpty => oneLine(summary),
@@ -308,6 +312,20 @@ final class AntigravityAdapter implements TranscriptAdapter {
         _ => null,
       };
 }
+
+/// An agy call's kind, by its tool's name, as Antigravity's cell of the
+/// contract's row names it (S424; other-agents.md, *A call's kind*): Run
+/// `run_command`; Read `read_file`; Edit each call that writes a file
+/// ([antigravityWrites]), `write_file` and `edit_file`; Agent
+/// `invoke_subagent`. Any other is Other, by its name, `run_workflow`
+/// among them.
+ToolKind antigravityToolKind(String tool) => switch (tool) {
+  'run_command' => ToolKind.run,
+  'read_file' => ToolKind.read,
+  _ when antigravityWrites.contains(tool) => ToolKind.edit,
+  'invoke_subagent' => ToolKind.agent,
+  _ => ToolKind.other,
+};
 
 /// The calls of agy's that write a file, by their names, each naming it by
 /// its `Path` (L274's probe on agy 1.5.22): `write_file`, which wrote a new

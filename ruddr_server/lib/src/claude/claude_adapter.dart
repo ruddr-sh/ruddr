@@ -5,6 +5,7 @@ import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
 import 'claude_failures.dart';
+import 'claude_reads.dart' show claudeWrites;
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
@@ -340,6 +341,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
           at: at,
           messageId: messageId,
           toolName: stringOf(block['name']),
+          toolKind: claudeToolKind(stringOf(block['name'])),
+          toolAsCalled: stringOf(block['name']),
           toolCallId: stringOf(block['id']),
           toolSummary: toolSummary(block['name'], block['input']),
           running: true,
@@ -725,6 +728,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
   ) {
     final name = stringOf(block['name']);
     final files = toolFilesOf(name, block['input']);
+    final kind = claudeToolKind(name);
     return ItemEntry(
       chatItem(
         id: id,
@@ -732,6 +736,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
         at: at,
         messageId: messageId,
         toolName: name,
+        toolKind: kind,
+        toolAsCalled: name,
         toolCallId: stringOf(block['id']),
         toolSummary: toolSummary(name, block['input']),
         toolFiles: files.isEmpty ? null : [files.first],
@@ -745,6 +751,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
             at: at,
             messageId: messageId,
             toolName: name,
+            toolKind: kind,
+            toolAsCalled: name,
             toolCallId: '$id:${index + 1}',
             toolSummary: path,
             toolFiles: [path],
@@ -847,6 +855,27 @@ final class ClaudeAdapter implements TranscriptAdapter {
     _ => '',
   };
 }
+
+/// A Claude call's kind, by its tool's name, as Claude's cell of the
+/// contract's row names it (S424; other-agents.md, *A call's kind*): Run
+/// `Bash`; Read `Read`; Edit each call that writes a file
+/// ([claudeWrites]), `Write`, `Edit`, `MultiEdit` and `NotebookEdit`;
+/// Search `Grep` and `Glob`; Web `WebFetch` and `WebSearch`, and its API's
+/// own `web_search` and `web_fetch` (`server_tool_use`); Agent `Agent` and
+/// `Task`; Plan `TodoWrite`; Skill `Skill`, its words the skill it takes up
+/// ([toolSummary]). Any other is Other, by its name, an MCP server's
+/// `mcp__…` and its API's other tools among them.
+ToolKind claudeToolKind(String? name) => switch (name) {
+  'Bash' => ToolKind.run,
+  'Read' => ToolKind.read,
+  final String tool when claudeWrites.containsKey(tool) => ToolKind.edit,
+  'Grep' || 'Glob' => ToolKind.search,
+  'WebFetch' || 'WebSearch' || 'web_search' || 'web_fetch' => ToolKind.web,
+  'Agent' || 'Task' => ToolKind.agent,
+  'TodoWrite' => ToolKind.plan,
+  'Skill' => ToolKind.skill,
+  _ => ToolKind.other,
+};
 
 /// The files a Claude tool call names by their paths, in order (L272;
 /// chat.md, *A file's line leads with its name*): Read's, Write's, Edit's

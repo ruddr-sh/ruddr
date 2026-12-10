@@ -8,6 +8,29 @@ import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
 import 'codex_failures.dart';
 
+/// A Codex call's kind, by its call's name or its item's type, as Codex's
+/// cell of the contract's row names it (S424; other-agents.md, *A call's
+/// kind*): Run `CommandExecution`, `exec_command`, `exec`, `shell`, and
+/// the polls `write_stdin`, of a command, and `wait`, of an `exec` cell
+/// (S360); Read `ImageView`; Edit `FileChange` and `apply_patch`;
+/// Web `web_search`, its item `WebSearch`, or an extension's `web.search`
+/// (Codex 0.169's `TurnItem`, `ExtensionItem`); Plan `update_plan`. Any
+/// other is Other, by its name, an MCP server's `McpToolCall` among them.
+/// It searches through its shell, a Run.
+ToolKind codexToolKind(String? name) => switch (name) {
+  'CommandExecution' ||
+  'exec_command' ||
+  'exec' ||
+  'shell' ||
+  'write_stdin' ||
+  'wait' => ToolKind.run,
+  'ImageView' => ToolKind.read,
+  'FileChange' || 'apply_patch' => ToolKind.edit,
+  'web_search' || 'WebSearch' || 'web.search' => ToolKind.web,
+  'update_plan' => ToolKind.plan,
+  _ => ToolKind.other,
+};
+
 /// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
 /// comes from the typed items of `event_msg/item_completed`; `response_item`
 /// lines only mark a call running until its output, since their user
@@ -178,12 +201,39 @@ final class CodexAdapter implements TranscriptAdapter {
           kind: ChatItemKind.toolCall,
           at: at,
           toolName: type,
+          toolKind: codexToolKind(_calledOf(type, item)),
+          toolAsCalled: _calledOf(type, item),
           toolCallId: id,
+          toolSummary: _wordsOf(_calledOf(type, item), item),
         ),
       ),
       _ => const Skipped(),
     };
   }
+
+  /// The tool an item of [type] stands for, as Codex's rollout names it
+  /// (S424): an extension's item by its `kind`, as `web.search` (Codex
+  /// 0.169's `ExtensionItem`, `<namespace>.<item kind>`), any other by its
+  /// type, as `WebSearch`.
+  static String _calledOf(String type, Map<dynamic, dynamic> item) =>
+      switch ((type, item['kind'])) {
+        ('Extension', final String kind) => kind,
+        _ => type,
+      };
+
+  /// The words of an item [called], as [_calledOf] names it, of a tool's
+  /// whose words Codex's record holds (S424; shell.md, *A call leads with
+  /// its kind's icon*): a web search's `query`, in its `WebSearch` item
+  /// and an extension's `web.search` alike (Codex 0.169's `WebSearchItem`);
+  /// none for any other.
+  static String? _wordsOf(String called, Map<dynamic, dynamic> item) =>
+      switch (called) {
+        'WebSearch' || 'web.search' => switch (stringOf(item['query'])) {
+          final query? when query.trim().isNotEmpty => oneLine(query),
+          _ => null,
+        },
+        _ => null,
+      };
 
   /// A message that went in, its parts [content]. Images Codex attached
   /// itself, as from a path pasted alone (S72, probe 17), are its
@@ -273,6 +323,8 @@ final class CodexAdapter implements TranscriptAdapter {
         kind: ChatItemKind.toolCall,
         at: at,
         toolName: 'command',
+        toolKind: codexToolKind('CommandExecution'),
+        toolAsCalled: 'CommandExecution',
         toolCallId: id,
         toolSummary: oneLine(script),
         text: output.text,
@@ -304,6 +356,8 @@ final class CodexAdapter implements TranscriptAdapter {
           (null, final tool?) => tool,
           _ => 'McpToolCall',
         },
+        toolKind: codexToolKind('McpToolCall'),
+        toolAsCalled: tool ?? 'McpToolCall',
         toolCallId: id,
         toolSummary: switch (item['arguments']) {
           final Map<dynamic, dynamic> arguments => firstStringOf(arguments),
@@ -339,6 +393,8 @@ final class CodexAdapter implements TranscriptAdapter {
           (:final path, movedTo: _?) => 'Moved ${path.split('/').last} to',
           (path: _, movedTo: null) => 'Edit',
         },
+        toolKind: codexToolKind('FileChange'),
+        toolAsCalled: 'FileChange',
         toolCallId: lineId,
         toolSummary: file,
         toolFiles: file == null ? null : [file],
@@ -397,6 +453,8 @@ final class CodexAdapter implements TranscriptAdapter {
         kind: ChatItemKind.toolCall,
         at: at,
         toolName: stringOf(payload['name']),
+        toolKind: codexToolKind(stringOf(payload['name'])),
+        toolAsCalled: stringOf(payload['name']),
         toolCallId: callId,
         toolSummary: oneLine(callSummary(payload)),
         running: true,

@@ -4,6 +4,7 @@ import '../transcripts/entry.dart';
 import '../transcripts/launch_reads.dart' show VersionNamed;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
+import 'grok_reads.dart' show grokWrites;
 
 /// Grok's transcript (S317; SPEC §9.4), the one the server writes as it
 /// follows its session's store ([GrokMirror]; grok/p2 B), a line each, by
@@ -212,6 +213,8 @@ final class GrokAdapter implements TranscriptAdapter {
         kind: ChatItemKind.toolCall,
         at: at,
         toolName: 'command',
+        toolKind: grokToolKind(tool),
+        toolAsCalled: tool,
         toolCallId: id,
         toolSummary: oneLine(command),
       );
@@ -223,9 +226,26 @@ final class GrokAdapter implements TranscriptAdapter {
       toolName: tool.endsWith('ToolCall')
           ? tool.substring(0, tool.length - 'ToolCall'.length)
           : tool,
+      toolKind: grokToolKind(tool),
+      toolAsCalled: tool,
       toolCallId: id,
       toolSummary: file ?? firstStringOf(args),
       toolFiles: file == null ? null : [file],
     );
   }
 }
+
+/// A Grok call's kind, by its tool as its reader's line names it, as
+/// Grok's cell of the contract's row names it (S424; other-agents.md, *A
+/// call's kind*): Run `shellToolCall`; Read `readToolCall`; Edit each call
+/// that writes a file ([grokWrites]), `editToolCall` and `deleteToolCall`;
+/// Search `grepToolCall`, for words in files, and `globToolCall`, for
+/// files by name (S424's probe on Grok 2.0.15). Any other is Other, by its
+/// name, `McpToolCall` and `getMcpToolsToolCall` among them.
+ToolKind grokToolKind(String tool) => switch (tool) {
+  'shellToolCall' => ToolKind.run,
+  'readToolCall' => ToolKind.read,
+  _ when grokWrites.contains(tool) => ToolKind.edit,
+  'grepToolCall' || 'globToolCall' => ToolKind.search,
+  _ => ToolKind.other,
+};

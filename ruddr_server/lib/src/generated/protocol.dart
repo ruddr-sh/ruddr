@@ -374,6 +374,7 @@ import 'transcripts/scanned_command.dart' as _imas31zy;
 import 'transcripts/scanned_script.dart' as _ix3g5ccn;
 import 'transcripts/scanned_skill.dart' as _iv1p218m;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
+import 'transcripts/tool_kind.dart' as _ix9yl91h;
 import 'units/land_entry.dart' as _igor8ojn;
 import 'units/land_part.dart' as _imflvbqj;
 import 'units/land_phase.dart' as _i5xd60fo;
@@ -704,6 +705,7 @@ export 'transcripts/scanned_command.dart';
 export 'transcripts/scanned_script.dart';
 export 'transcripts/scanned_skill.dart';
 export 'transcripts/subscription_line.dart';
+export 'transcripts/tool_kind.dart';
 export 'units/land_entry.dart';
 export 'units/land_part.dart';
 export 'units/land_phase.dart';
@@ -1048,6 +1050,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ix3g5ccn.ScannedScript>,
           _is.getType<_iv1p218m.ScannedSkill>,
           _is.getType<_i9oje0rk.SubscriptionLine>,
+          _is.getType<_ix9yl91h.ToolKind>,
           _is.getType<_igor8ojn.LandEntry>,
           _is.getType<_imflvbqj.LandPart>,
           _is.getType<_i5xd60fo.LandPhase>,
@@ -1378,6 +1381,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ix3g5ccn.ScannedScript?>,
           _is.getType<_iv1p218m.ScannedSkill?>,
           _is.getType<_i9oje0rk.SubscriptionLine?>,
+          _is.getType<_ix9yl91h.ToolKind?>,
           _is.getType<_igor8ojn.LandEntry?>,
           _is.getType<_imflvbqj.LandPart?>,
           _is.getType<_i5xd60fo.LandPhase?>,
@@ -1888,6 +1892,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ScannedScript',
           'ScannedSkill',
           'SubscriptionLine',
+          'ToolKind',
           'LandEntry',
           'LandPart',
           'LandPhase',
@@ -8067,6 +8072,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i9oje0rk.SubscriptionLine) {
       return _i9oje0rk.SubscriptionLine.fromJson(data) as T;
     }
+    if (t == _ix9yl91h.ToolKind) {
+      return _ix9yl91h.ToolKind.fromJson(data) as T;
+    }
     if (t == _igor8ojn.LandEntry) {
       return _igor8ojn.LandEntry.fromJson(data) as T;
     }
@@ -9199,6 +9207,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i9oje0rk.SubscriptionLine?>()) {
       return (data != null ? _i9oje0rk.SubscriptionLine.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_ix9yl91h.ToolKind?>()) {
+      return (data != null ? _ix9yl91h.ToolKind.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_igor8ojn.LandEntry?>()) {
       return (data != null ? _igor8ojn.LandEntry.fromJson(data) : null) as T;
@@ -10763,6 +10774,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ix3g5ccn.ScannedScript => 'ScannedScript',
       _iv1p218m.ScannedSkill => 'ScannedSkill',
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
+      _ix9yl91h.ToolKind => 'ToolKind',
       _igor8ojn.LandEntry => 'LandEntry',
       _imflvbqj.LandPart => 'LandPart',
       _i5xd60fo.LandPhase => 'LandPhase',
@@ -11425,6 +11437,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ScannedSkill';
       case _i9oje0rk.SubscriptionLine():
         return 'SubscriptionLine';
+      case _ix9yl91h.ToolKind():
+        return 'ToolKind';
       case _igor8ojn.LandEntry():
         return 'LandEntry';
       case _imflvbqj.LandPart():
@@ -12416,6 +12430,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'SubscriptionLine') {
       return deserialize<_i9oje0rk.SubscriptionLine>(data['data']);
+    }
+    if (dataClassName == 'ToolKind') {
+      return deserialize<_ix9yl91h.ToolKind>(data['data']);
     }
     if (dataClassName == 'LandEntry') {
       return deserialize<_igor8ojn.LandEntry>(data['data']);

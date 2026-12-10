@@ -25,6 +25,21 @@ fields:
   ### line holds, which they send whole too.
   wholeAt: String?
   toolName: String?
+  ### A call's kind (S424; other-agents.md, *A call's kind*), as its
+  ### adapter gives it from its tool as its agent named it, which its icon
+  ### draws; [toolName] stays the line's name, Other's words, and
+  ### [toolAsCalled] names the tool for the icon's tip. Null for any other
+  ### item; a server before S424 sends none.
+  toolKind: ToolKind?
+  ### The tool as its agent called it, as its record names the call (S424;
+  ### other-agents.md, *A call's name*; SPEC §12.1's raw word beside
+  ### [toolKind]), which the icon's tip names (tool-icons/p1 A): Claude's
+  ### tool, `Bash` or `mcp__probe__echo`; Codex's call's name, `exec`, its
+  ### item's type, `CommandExecution`, an MCP call's `tool`, `echo`, an
+  ### extension's `kind`, `web.search`; Grok's tool, `shellToolCall`;
+  ### agy's, `run_command`. [toolName] keeps the line's own name, `command`
+  ### for any agent's shell. Null for any other item.
+  toolAsCalled: String?
   ### Pairs a call with its result.
   toolCallId: String?
   toolSummary: String?

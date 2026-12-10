@@ -1,0 +1,28 @@
+### A call's kind (S424; tool-icons/p1 A, design page 76): the icon its
+### line leads with, as its agent's adapter gives it from the contract's
+### row (other-agents.md, *A call's kind*), so every agent's calls draw the
+### same icons. A tool its agent's cell doesn't name is [other], by its
+### name ([ChatItem.toolName]).
+enum: ToolKind
+serialized: byName
+default: unknown
+values:
+  ### A command, and a poll of one.
+  - run
+  ### A file or an image read.
+  - read
+  ### A file written, edited or deleted.
+  - edit
+  ### Words in files, and files by name.
+  - search
+  ### A page fetched, a web search.
+  - web
+  ### A helper agent it starts.
+  - agent
+  ### Its to-dos.
+  - plan
+  ### A skill it takes up, its words the skill's name.
+  - skill
+  ### Any other tool, by its name.
+  - other
+  - unknown
