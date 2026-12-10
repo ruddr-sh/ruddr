@@ -1721,7 +1721,7 @@ void main() {
 
       test(
         'when its agent flags ci, "Windows CI is twice as slow", with "Since Monday\'s runner image", '
-        'then it prints "ci · flag", and exits 0.',
+        'then it prints that flags are retired, and exits 1 (state-r3/p4 A).',
         () async {
           final flag = await ruddr([
             'state',
@@ -1731,7 +1731,15 @@ void main() {
             "Since Monday's runner image",
           ], token: token);
 
-          expect((flag.stdout, flag.exitCode), ('ci · flag\n', 0));
+          expect(
+            (flag.stdout, flag.exitCode),
+            (
+              'refused: flags are retired: an edge the owner would meet in '
+                  'normal use becomes a unit at its land, and any other stays in '
+                  "its unit's record\n",
+              1,
+            ),
+          );
         },
       );
 
@@ -1763,7 +1771,7 @@ void main() {
   );
 
   group(
-    'Given a chat the server launched whose agent put retry in progress as the fix "Retry backoff caps at 30 s" and flagged ci,',
+    'Given a chat the server launched whose agent put retry in progress as the fix "Retry backoff caps at 30 s" and set the fact ci, "Windows CI", to "Twice as slow",',
     () {
       late String token;
 
@@ -1776,10 +1784,10 @@ void main() {
         );
         await ruddr([
           'state',
-          'flag',
+          'fact',
           'ci',
-          'Windows CI is twice as slow',
-          "Since Monday's runner image",
+          'Windows CI',
+          'Twice as slow',
         ], token: token);
       });
 
