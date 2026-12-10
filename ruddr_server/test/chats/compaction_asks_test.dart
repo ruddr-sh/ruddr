@@ -773,7 +773,7 @@ void main() {
               await until(() => world.typedInto(agent.id).length > 1);
               await until(() => world.agents.unansweredIn(agent.id) == 0);
               beforeItsLine = world.typedInto(agent.id);
-              heldBeforeItsLine = world.compactor.holds(agent.chatId);
+              heldBeforeItsLine = await world.compactor.holds(agent.chatId);
               await compactionLineOf(
                 world,
                 agent,
@@ -927,7 +927,7 @@ void main() {
               );
               await until(() => world.typedInto(agent.id).length > 1);
               await until(() => world.agents.unansweredIn(agent.id) == 0);
-              heldAsItSettles = world.compactor.holds(agent.chatId);
+              heldAsItSettles = await world.compactor.holds(agent.chatId);
               typed = world.typedInto(agent.id);
             });
 
@@ -1007,7 +1007,7 @@ void main() {
                 before: 40000,
                 after: 8000,
               );
-              heldAfterTheLine = world.compactor.holds(
+              heldAfterTheLine = await world.compactor.holds(
                 agent.chatId,
               );
             });
@@ -1152,12 +1152,15 @@ void main() {
                   after: 8000,
                 ),
               ]);
-              await until(
-                () => world.list.rowOf(agent.chatId)?.contextTokens == 8000,
-              );
+              // The line told through its live tail, which alone asks its
+              // record to judge it: a row reading 8,000 may come from a
+              // read of the transcript's end before (S422).
+              await world.list.readToEnd(agent.chatId);
               typed = world.typedInto(agent.id);
-              compactingAfterTheLine = world.compactor.going(agent.chatId);
-              heldAfterTheLine = world.compactor.holds(agent.chatId);
+              compactingAfterTheLine = await world.compactor.going(
+                agent.chatId,
+              );
+              heldAfterTheLine = await world.compactor.holds(agent.chatId);
             });
 
             test('then both /compacts go in, each with its focus.', () {
@@ -1296,7 +1299,7 @@ void main() {
               compactingAfterTheDrop = world.list
                   .rowOf(agent.chatId)
                   ?.compactingSince;
-              heldAfterTheDrop = world.compactor.holds(agent.chatId);
+              heldAfterTheDrop = await world.compactor.holds(agent.chatId);
             });
 
             test(

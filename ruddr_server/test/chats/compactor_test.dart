@@ -166,7 +166,9 @@ void main() {
           await until(
             () => !(world.agents.agentOf(agent.chatId)?.live ?? false),
           );
-          await settle();
+          // Its record took the end hc told, which it logs as it moves
+          // (S422).
+          await world.agents.recordHeard(agent.chatId);
         });
 
         test('then nothing goes in.', () {

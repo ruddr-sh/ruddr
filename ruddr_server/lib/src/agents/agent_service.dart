@@ -1354,6 +1354,17 @@ final class AgentService {
   /// Chat [chatId]'s record as it stands, or null for none.
   m.AgentRecord? recordOf(int chatId) => _moves.recordOf(chatId);
 
+  /// Chat [chatId]'s record once it took every move asked of it by now
+  /// (S422), or null for none: what hc, its transcripts and its asks told
+  /// it, each stored before the next, as one reading it after what they
+  /// told reads it. [recordOf] may not have them yet: hc takes a
+  /// `/compact`, and its line comes, as its record still stores the
+  /// handoff before it.
+  Future<m.AgentRecord?> recordHeard(int chatId) async {
+    await _moves.idleOf(chatId);
+    return _moves.recordOf(chatId);
+  }
+
   /// Chat [chatId]'s state as its record gives it, its projection
   /// ([m.AgentMachine.rowOf]): what a reader reads of it (S169, S170).
   /// Null for none.

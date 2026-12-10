@@ -207,15 +207,19 @@ final class Compactor {
   }
 
   /// Whether a `/compact` of chat [chatId]'s agent went in and its
-  /// compaction hasn't ended, as its record has it.
-  bool going(int chatId) =>
-      agents.recordOf(chatId)?.compactions.any((it) => it.open && it.handed) ??
-      false;
+  /// compaction hasn't ended, as its record has it once it took what it
+  /// heard by now ([AgentService.recordHeard]; S422).
+  Future<bool> going(int chatId) async {
+    final record = await agents.recordHeard(chatId);
+    return record?.compactions.any((it) => it.open && it.handed) ?? false;
+  }
 
   /// Whether what comes for chat [chatId]'s agent waits behind a
   /// compaction its coordinator or its role asked (S165), as its record
-  /// has it.
-  bool holds(int chatId) => agents.recordOf(chatId)?.holdingCompaction != null;
+  /// has it once it took what it heard by now ([AgentService.recordHeard];
+  /// S422).
+  Future<bool> holds(int chatId) async =>
+      (await agents.recordHeard(chatId))?.holdingCompaction != null;
 
   /// Whether chat [chatId]'s agent's last turn has ended and nothing waits
   /// (§22), as its record has it: at rest, interrupted or stopped, its

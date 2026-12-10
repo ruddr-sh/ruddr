@@ -620,7 +620,7 @@ void main() {
               (record) => !record.compactions.any((it) => it.open),
             );
             phase = record?.compactions.single.phase;
-            holds = world.compactor.holds(agent.chatId);
+            holds = await world.compactor.holds(agent.chatId);
             typed = world.typedInto(agent.id);
           });
 

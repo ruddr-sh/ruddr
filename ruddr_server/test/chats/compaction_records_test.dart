@@ -113,7 +113,7 @@ void main() {
                 agent.chatId,
                 (record) => record.liveTerminal?.status == AgentState.idle,
               );
-              held = after.compactor.holds(agent.chatId);
+              held = await after.compactor.holds(agent.chatId);
               phase = after.agents.recordOf(agent.chatId)?.phase;
             });
 
