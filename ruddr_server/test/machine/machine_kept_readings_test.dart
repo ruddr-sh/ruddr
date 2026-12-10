@@ -380,6 +380,93 @@ void main() {
       );
 
       group(
+        'Given a machine on which Codex\'s account read its five hours 40% used, with 2 resets, at 10:20, and kept them,',
+        () {
+          final nextAt = DateTime.utc(2026, 12, 7, 10, 30);
+          final windowResetsAt = DateTime.utc(2026, 12, 7, 15);
+          var now = readAt;
+          late Subscriptions subscriptions;
+          late GivenAccounts account;
+          late MachineWorld world;
+
+          setUpAll(() async {
+            subscriptions = await keptSubscriptions(builder, now: () => now);
+            account = GivenAccounts(
+              codex: [fiveHoursWindow(used: 40, resetsAt: windowResetsAt)],
+              codexResets: 2,
+              at: () => now,
+            );
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: account,
+            );
+            await world.machine.readProviders();
+            await until(
+              () =>
+                  subscriptions.windowsOf(AgentKind.codex, null)?.resetsLeft ==
+                  2,
+              what: 'Codex\'s five hours and 2 resets kept',
+            );
+          });
+
+          group(
+            'when its account reads 1 reset and no window at 10:30, and a machine starts again with no chat running, no account answering,',
+            () {
+              late Machine live;
+              late Machine restored;
+
+              setUpAll(() async {
+                now = nextAt;
+                account
+                  ..codex = null
+                  ..codexResets = 1;
+                await world.machine.readProviders();
+                await until(
+                  () =>
+                      subscriptions
+                          .windowsOf(AgentKind.codex, null)
+                          ?.resetsLeft ==
+                      1,
+                  what: 'the 10:30 count kept',
+                );
+                live = world.machine.machine;
+                await world.machine.close();
+
+                final again = await MachineWorld.start(
+                  now: () => nextAt,
+                  subscriptions: await keptAgain(builder, now: () => nextAt),
+                  accounts: GivenAccounts(at: () => nextAt),
+                );
+                await again.machine.readProviders();
+                restored = again.machine.machine;
+              });
+
+              test(
+                'then Providers showed its five hours 40% used before the restart, read at 10:20, as a read with no window leaves them (S381 round 5\'s ruling).',
+                () {
+                  expect(shownOf(live, AgentKind.codex), [
+                    [(UsageWindowKind.fiveHours, 40.0)],
+                    readAt,
+                  ]);
+                },
+              );
+
+              test(
+                'then Providers shows its five hours 40% used after the restart, read at 10:20, as before it (S381 round 5\'s ruling).',
+                () {
+                  expect(shownOf(restored, AgentKind.codex), [
+                    [(UsageWindowKind.fiveHours, 40.0)],
+                    readAt,
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a machine on which Codex\'s account read 1 reset and no window at 10:30,',
         () {
           final laterAt = DateTime.utc(2026, 12, 7, 10, 30);

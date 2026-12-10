@@ -478,6 +478,88 @@ void main() {
       );
 
       group(
+        'Given a machine on which Main\'s chat labelled its week 30% used and Fable\'s 20% at 10:20, '
+        'then Main\'s account read its week 45% used and no model\'s own week at 10:30,',
+        () {
+          final labelledAt = DateTime.utc(2026, 12, 3, 10, 20);
+          final accountAt = DateTime.utc(2026, 12, 3, 10, 30);
+          final labelled = [
+            (
+              AgentKind.claude,
+              limitsLabelOf([
+                weekWindow(used: 30, resetsAt: mainWeekResets),
+                modelWindow('Fable', used: 20, resetsAt: mainWeekResets),
+              ], at: labelledAt),
+            ),
+          ];
+          late Subscriptions subscriptions;
+          late MachineWorld before;
+
+          setUpAll(() async {
+            subscriptions = await keptSubscriptions(
+              builder,
+              now: () => accountAt,
+            );
+            before = await MachineWorld.start(
+              now: () => accountAt,
+              labelled: labelled,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [weekWindow(used: 45, resetsAt: mainWeekResets)],
+                at: () => accountAt,
+              ),
+            );
+            await before.machine.readProviders();
+          });
+
+          group(
+            'when it stops once Main\'s windows are kept, and a machine starts again on which the same chat\'s 10:20 label shows again, no account answering,',
+            () {
+              late ProviderSubscription live;
+              late ProviderSubscription restored;
+
+              setUpAll(() async {
+                await until(
+                  () =>
+                      subscriptions.windowsOf(AgentKind.claude, null)?.at ==
+                      accountAt,
+                  what: 'Main\'s 10:30 windows kept',
+                );
+                live = claudeIn(before.machine.machine).first;
+                await before.machine.close();
+                final again = await MachineWorld.start(
+                  now: () => accountAt,
+                  labelled: labelled,
+                  subscriptions: await keptAgain(builder, now: () => accountAt),
+                  accounts: GivenAccounts(at: () => accountAt),
+                );
+                await again.machine.readProviders();
+                restored = claudeIn(again.machine.machine).first;
+              });
+
+              test(
+                'then Main showed its week 45% used alone before the restart, read at 10:30, as its account\'s newer read names no model\'s own week (S403).',
+                () {
+                  expect(windowsOf(live), [
+                    (UsageWindowKind.week, 45.0, accountAt),
+                  ]);
+                },
+              );
+
+              test(
+                'then Main shows its week 45% used alone after the restart, read at 10:30, as the older label shown again leaves the kept windows (S403).',
+                () {
+                  expect(windowsOf(restored), [
+                    (UsageWindowKind.week, 45.0, accountAt),
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given Main on Ultra, its account reading its week 54% used at 10:20, '
         'and Second on Max, whose chat\'s status line read its week all used on Nov 25 at 21:30, resetting Nov 26 at 05:00, held out of its week until Dec 6 at 01:00 by the limit its chat met, then stopped,',
         () {
