@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.251.0
+<!-- at 9fea659e -->
+
+- feat: Opens Apple Pay in ruddr.sh's checkout itself, in Safari, once Paddle has verified the site, in place of Paddle's popup. <!-- 20261210205512-C27.md -->
+
 ## 0.250.0
 <!-- at 9e7ab90f -->
 
