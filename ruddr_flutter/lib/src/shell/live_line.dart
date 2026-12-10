@@ -210,11 +210,13 @@ class LiveLine extends HookConsumerWidget {
       return null;
     }
 
-    // A command as its card names it: its command, or its file, alone, with
-    // no … after it.
-    Widget asCard(String command) =>
+    // A command as its card names it, the one a poll waits on or the one
+    // left running once its turn ended, set as a call's line sets its
+    // command: as code (chat.md, *Its next step*, 6), or its file, alone,
+    // with no … after it.
+    Widget asCode(String command) =>
         file(command) ??
-        InfoLineRow(what: '', detail: InfoDetail.plain(command));
+        InfoLineRow(what: '', detail: InfoDetail.code(command));
 
     final line = LineBox(
       fontSize: FontSizes.s,
@@ -244,9 +246,9 @@ class LiveLine extends HookConsumerWidget {
               (final step?, _, _, _) => words(
                 underwayLabel(step, chat.context),
               ),
-              (_, final left?, _, _) => asCard(left),
+              (_, final left?, _, _) => asCode(left),
               (_, _, final says?, _) => file(says) ?? agentWords(says),
-              _ when waitsOn != null => asCard(waitsOn),
+              _ when waitsOn != null => asCode(waitsOn),
               (_, _, _, final call?) => InfoLine(
                 item: call,
                 chat: chat,
