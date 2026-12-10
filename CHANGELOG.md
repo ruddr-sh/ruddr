@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.248.0
+<!-- at 789acbd9 -->
+
+- feat: Grok's card shows Composer, Grok 4.6 and Grok 4.7 as its tabs, its other models under ⋯, and a card's tabs narrow their sides so each name reads whole, Claude's Sonnet too <!-- 20261209182046-L383.md -->
+
 ## 0.247.0
 <!-- at 6e199a66 -->
 
