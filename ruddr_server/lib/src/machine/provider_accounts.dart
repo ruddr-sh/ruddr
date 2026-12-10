@@ -122,13 +122,15 @@ abstract base class AccountPart {
 
   /// Whether [window], all used, holds the whole subscription it was read
   /// of out until its reset (S319; subscriptions.md, The switch, at the
-  /// limit), as Grok's month, its one window, does. Claude's week and five
-  /// hours hold it out by their own rule (MachineService), and no other
-  /// window does.
+  /// limit), as Grok's one window, its week or its month, does. Claude's
+  /// week and five hours hold it out by their own rule (MachineService),
+  /// and no other window does.
   bool holdsAllOut(UsageWindow window) => false;
 
-  /// The window whose use leaves one of its subscriptions no room, as a
-  /// refused pick names it (S221, S319): Claude's week; Grok's month.
+  /// The window of no kind of its own whose use leaves one of its
+  /// subscriptions no room, as a refused pick names it (S221, S319): a
+  /// limit's of no known window, which Claude's week holds; Grok's month. A
+  /// week out is named by its kind, "week" (S414).
   String get roomWindowName => 'week';
 }
 

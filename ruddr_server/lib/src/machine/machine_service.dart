@@ -1598,7 +1598,7 @@ $out.Flush()
   /// keeps of it, with [kept], and its reading's reset while it's all
   /// used; null while it has room. A [kind] of null is all of it: a limit
   /// of no known window, and a window its account says holds all of it out
-  /// once used up, as Grok's month (S319; AccountPart.holdsAllOut); a
+  /// once used up, as Grok's one window (S319; AccountPart.holdsAllOut); a
   /// model's own week stands apart.
   DateTime? _outOf(
     AgentKind vendor,

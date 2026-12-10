@@ -471,11 +471,12 @@ Object? answer(
       })
         'command': {'name': name, 'data': _antigravityData(name, data)},
     },
-  // Grok's `usage --json` (S318): its status and its period, its month's
-  // share used and reset made up; its plan and pay-as-you-go left out.
+  // Grok's `usage --json` (S318): its status and its period, its window's
+  // share used and reset made up; its plan, its pay-as-you-go and anything
+  // else it holds, as its `partialFailure` (S414), left out.
   {'status': final String status, 'period': final Object? period} &&
       final Map said =>
-    {'status': status, 'period': period, ..._grokMonth(said)},
+    {'status': status, 'period': period, ..._grokWindow(said)},
   // Grok's `whoami --format json` (S318): its status and whether its login
   // works; the account it names, its email and names, left out.
   {'status': final String status, 'isAuthenticated': final bool works} => {
@@ -539,9 +540,10 @@ Object? _likeIt(
   _ => const <Object?>[],
 };
 
-/// Grok's month in [said], its usage's answer, its share used and its
-/// reset made up, each of its own kind, and only those it holds.
-Map<String, Object?> _grokMonth(Map said) {
+/// Grok's window in [said], its usage's answer, its week or its month,
+/// its share used and its reset made up, each of its own kind, and only
+/// those it holds.
+Map<String, Object?> _grokWindow(Map said) {
   final next = _nextWindow();
   return {
     if (said.containsKey('usedPercent'))

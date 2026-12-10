@@ -379,6 +379,20 @@ usageAnswered(Iterable<String> lines) {
           kind: 'unknown',
           name: null,
         ));
+      // Grok's `usage --json` of a week (S414): its week, by the share of
+      // it used and its reset.
+      case {
+        'period': 'weekly',
+        'usedPercent': final num used,
+        'resetsAt': final String resets,
+      }:
+        windows.add((
+          used: used.toDouble(),
+          resetsAt: DateTime.parse(resets).toUtc(),
+          minutes: 10080,
+          kind: 'week',
+          name: null,
+        ));
       // Antigravity's `/usage` answer: each model group's buckets, each a
       // window of its length, by the share of it left, a window not
       // started resetting at the epoch, which is none.

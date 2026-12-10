@@ -349,6 +349,67 @@ void main() {
       );
 
       group(
+        'Given Grok\'s Second kept, its login file reading its week all used until Dec 13, not read yet, and a Grok chat on Main,',
+        () {
+          late PauseWorld world;
+          late int second;
+          late AgentView agent;
+
+          setUp(() async {
+            final subscriptions = await keptSubscriptions(builder);
+            second = (await subscriptions.addLogin(
+              AgentKind.grok,
+              'Second',
+              login,
+            )).id!;
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+            );
+            final machine = await MachineWorld.start(
+              now: () => DateTime.utc(2026, 12, 9, 9),
+              subscriptions: subscriptions,
+              accounts: GivenAccounts()
+                ..logins[login] = [
+                  weekWindow(used: 100, resetsAt: DateTime.utc(2026, 12, 13)),
+                ],
+            );
+            world.agents.rooms = machine.machine;
+            agent = await world.launch(kind: AgentKind.grok);
+          });
+
+          test(
+            'when you pick Second for it, '
+            'then the pick is refused, as Second has no week left until Dec 13, and it stays on Main.',
+            () async {
+              Object? failed;
+              try {
+                await world.agents.pickSubscription(agent.chatId, second);
+              } on Object catch (error) {
+                failed = error;
+              }
+
+              expect(
+                [failed, world.chatOf(agent.chatId).subscriptionId],
+                [
+                  isA<AgentException>().having(
+                    (error) => (error.kind, error.message),
+                    'refusal',
+                    (
+                      AgentErrorKind.invalid,
+                      'Second has no week left until 2026-12-13T00:00:00.000Z',
+                    ),
+                  ),
+                  isNull,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given Claude\'s Second kept, and a Grok chat on Main,',
         () {
           late PauseWorld world;

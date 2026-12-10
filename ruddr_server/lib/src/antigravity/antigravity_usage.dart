@@ -91,19 +91,17 @@ final class AntigravityAccount extends AccountPart {
   }
 
   /// The window of group [group]'s [bucket], read at [at]: its kind and
-  /// length by its `window`, the share used what's left of it taken from
-  /// the whole; null for a length it doesn't name, or no share.
+  /// length by its `window` (UsageReading.lengthNamed), the share used
+  /// what's left of it taken from the whole; null for a length it doesn't
+  /// name, or no share.
   static UsageWindow? _windowOf(String group, Object? bucket, DateTime at) {
     if (bucket case {
       'window': final String window,
       'remaining_fraction': final num left,
     }) {
-      final (kind, minutes) = switch (window) {
-        '5h' => (UsageWindowKind.fiveHours, 300),
-        'weekly' => (UsageWindowKind.week, 10080),
-        _ => (null, null),
-      };
-      if (kind == null) return null;
+      final length = UsageReading.lengthNamed(window);
+      if (length == null) return null;
+      final (kind, minutes) = length;
       return UsageWindow(
         vendor: AgentKind.antigravity,
         kind: kind,

@@ -1,0 +1,8 @@
+{"argv":["usage","--json"]}
+{"out":"{"}
+{"out":"  \"status\": \"ok\","}
+{"out":"  \"period\": \"weekly\","}
+{"out":"  \"usedPercent\": 25,"}
+{"out":"  \"resetsAt\": \"2026-11-20T20:00:00.000Z\""}
+{"out":"}"}
+{"exit":0}

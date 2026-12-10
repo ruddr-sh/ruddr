@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/grok/grok_usage.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
+import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
@@ -170,7 +171,7 @@ void main() {
   );
 
   group(
-    'Given Grok\'s recorded usage, its month 25% used, resetting on Nov 20 at 20:00,',
+    'Given Grok\'s recorded usage, its period weekly, 25% used, resetting on Nov 20 at 20:00,',
     () {
       group('when the server reads its account,', () {
         late List<UsageWindow> windows;
@@ -186,7 +187,7 @@ void main() {
         });
 
         test(
-          'then it reads one window, Grok\'s, of no name and no kind of its own, 25% used, resetting then.',
+          'then it reads one window, Grok\'s week, of no name, 25% used, resetting then.',
           () {
             expect(
               [
@@ -203,7 +204,7 @@ void main() {
                 (
                   AgentKind.grok,
                   null,
-                  UsageWindowKind.unknown,
+                  UsageWindowKind.week,
                   25.0,
                   DateTime.utc(2026, 11, 20, 20),
                 ),
@@ -212,20 +213,17 @@ void main() {
           },
         );
 
-        test(
-          'then its length is the month before its reset, from Oct 20 at 20:00: 31 days.',
-          () {
-            expect(windows.single.minutes, 31 * 24 * 60);
-          },
-        );
+        test('then its length is a week, as any account\'s week.', () {
+          expect(windows.single.minutes, UsageReading.week);
+        });
       });
     },
   );
 
   test(
-    'Given Grok\'s recorded usage, its month 25% used, and Second\'s login file at /srv/ruddr/logins/second/auth.json, '
+    'Given Grok\'s recorded usage, its week 25% used, and Second\'s login file at /srv/ruddr/logins/second/auth.json, '
     'when the server reads Second\'s account, '
-    'then Grok reads it with that file in GROK_AUTH_PATH, its month 25% used.',
+    'then Grok reads it with that file in GROK_AUTH_PATH, its week 25% used.',
     () async {
       final named = '${(await scratchFolder()).path}/named';
       final accounts = ProviderAccounts(
@@ -246,9 +244,16 @@ void main() {
         '/srv/ruddr/logins/second/auth.json',
       );
 
+      final window = reading!.windows.single;
       expect(
-        [File(named).readAsStringSync(), reading!.windows.single.usedPercent],
-        ['/srv/ruddr/logins/second/auth.json', 25.0],
+        [
+          File(named).readAsStringSync(),
+          (window.kind, window.minutes, window.usedPercent),
+        ],
+        [
+          '/srv/ruddr/logins/second/auth.json',
+          (UsageWindowKind.week, UsageReading.week, 25.0),
+        ],
       );
     },
   );
@@ -311,7 +316,7 @@ void main() {
   test(
     'Given Grok\'s recorded usage, printed after a line its login shell printed, '
     'when the server reads its account, '
-    'then it reads the same month, 25% used.',
+    'then it reads the same week, 25% used.',
     () async {
       final printed = [
         'Welcome to the probe\'s shell',
@@ -327,7 +332,11 @@ void main() {
         wait: const Duration(seconds: 10),
       );
 
-      expect(reading?.windows.single.usedPercent, 25.0);
+      final window = reading!.windows.single;
+      expect(
+        (window.kind, window.minutes, window.usedPercent),
+        (UsageWindowKind.week, UsageReading.week, 25.0),
+      );
     },
   );
 
@@ -362,7 +371,7 @@ void main() {
   );
 
   test(
-    'Given a Grok usage answer resetting on Mar 31, 2027, the month before it ending on Feb 28, '
+    'Given a Grok usage answer of its month, resetting on Mar 31, 2027, the month before it ending on Feb 28, '
     'when it is read, '
     'then its length runs from Feb 28: 31 days.',
     () {
@@ -374,6 +383,118 @@ void main() {
       }, DateTime.utc(2027, 3, 20));
 
       expect(reading?.windows.single.minutes, 31 * 24 * 60);
+    },
+  );
+
+  test(
+    'Given Grok printing a usage answer of its month, 25% used, resetting on Nov 20 at 20:00, '
+    'when the server reads its account, '
+    'then it reads one window, Grok\'s, of no name and no kind of its own, 25% used, resetting then, its length the month before it: 31 days.',
+    () async {
+      final answer = jsonEncode({
+        'status': 'ok',
+        'period': 'monthly',
+        'usedPercent': 25,
+        'resetsAt': '2026-11-20T20:00:00.000Z',
+      });
+
+      final reading = await talkWith(
+        ['printf', '%s\n', answer],
+        'Grok',
+        programOf(AgentKind.grok)!.account!.readOf(DateTime.now),
+        folder: (await scratchFolder()).path,
+        wait: const Duration(seconds: 10),
+      );
+
+      expect(
+        [
+          for (final window in reading!.windows)
+            (
+              window.vendor,
+              window.name,
+              window.kind,
+              window.usedPercent,
+              window.resetsAt,
+              window.minutes,
+            ),
+        ],
+        [
+          (
+            AgentKind.grok,
+            null,
+            UsageWindowKind.unknown,
+            25.0,
+            DateTime.utc(2026, 11, 20, 20),
+            31 * 24 * 60,
+          ),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Grok printing a usage answer of a yearly period, '
+    'when the server reads its account, '
+    'then the read fails, as Grok\'s usage answered in a form Ruddr doesn\'t read.',
+    () async {
+      final answer = jsonEncode({
+        'status': 'ok',
+        'period': 'yearly',
+        'usedPercent': 25,
+        'resetsAt': '2026-11-20T20:00:00.000Z',
+      });
+
+      final read = talkWith(
+        ['printf', '%s\n', answer],
+        'Grok',
+        programOf(AgentKind.grok)!.account!.readOf(DateTime.now),
+        folder: (await scratchFolder()).path,
+        wait: const Duration(seconds: 10),
+      );
+
+      await expectLater(
+        read,
+        throwsA(
+          isA<AccountException>().having(
+            (error) => error.message,
+            'message',
+            'Grok\'s usage answered in a form Ruddr doesn\'t read',
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given Grok printing a usage answer of a 5h period, as Antigravity names its five hours, '
+    'when the server reads its account, '
+    'then the read fails, as Grok\'s usage answered in a form Ruddr doesn\'t read.',
+    () async {
+      final answer = jsonEncode({
+        'status': 'ok',
+        'period': '5h',
+        'usedPercent': 25,
+        'resetsAt': '2026-11-20T20:00:00.000Z',
+      });
+
+      final read = talkWith(
+        ['printf', '%s\n', answer],
+        'Grok',
+        programOf(AgentKind.grok)!.account!.readOf(DateTime.now),
+        folder: (await scratchFolder()).path,
+        wait: const Duration(seconds: 10),
+      );
+
+      await expectLater(
+        read,
+        throwsA(
+          isA<AccountException>().having(
+            (error) => error.message,
+            'message',
+            'Grok\'s usage answered in a form Ruddr doesn\'t read',
+          ),
+        ),
+      );
     },
   );
 

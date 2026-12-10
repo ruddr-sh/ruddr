@@ -39,6 +39,16 @@ final class UsageReading {
   /// window, which Claude's account files under `weekly`.
   static const week = 10080;
 
+  /// The kind and length of a window its account names by [word] (S259,
+  /// S414): `5h`, the five hours, and `weekly`, a week, as Antigravity
+  /// names each bucket's `window` and Grok its usage's `period`; null for
+  /// a word of no length read here.
+  static (UsageWindowKind, int)? lengthNamed(String word) => switch (word) {
+    '5h' => (UsageWindowKind.fiveHours, fiveHours),
+    'weekly' => (UsageWindowKind.week, week),
+    _ => null,
+  };
+
   /// The windows [readings] give together, as of the newest of them that
   /// has any: its windows, with each model's own window from the newest
   /// that has those, since only Claude's account reads them now and its
