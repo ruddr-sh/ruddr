@@ -44,7 +44,6 @@ import 'code_wrap.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'list_groups.dart' show ListButton;
 import 'message_text.dart';
-import 'info_run.dart' show InfoLineRow;
 import 'on_its_way.dart'
     show
         LeavingFaces,
@@ -52,9 +51,9 @@ import 'on_its_way.dart'
         OnItsWayLine,
         RisesIn,
         ViewFailed,
+        ViewNone,
         ViewReading,
         ViewWait,
-        WaitFace,
         useOnItsWay;
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
@@ -5424,8 +5423,10 @@ class ReviewPeek extends StatelessWidget {
                 ),
                 if (read == null)
                   switch (failed) {
-                    final failed? => _PeekFailed(failed),
-                    null when none => _PeekNone(peekNoneOf(name, finding)),
+                    final failed? => _PeekFace(failed),
+                    null when none => _PeekFace(
+                      ViewNone(peekNoneOf(name, finding)),
+                    ),
                     null => Semantics(
                       label: switch (finding) {
                         null => "Reading $name's definition",
@@ -5533,33 +5534,15 @@ String peekNoneOf(String name, CodeUses? finding) => switch (finding) {
   CodeUses.implementations => '$name has no implementations',
 };
 
-/// That a peek's reading found none, [words], where its lines will come,
-/// on a line with Ruddr's still face: what it read, never a wait nor a
-/// failure ([_PeekFailed]), so nothing reads it again, and a lost server
-/// leaves it as it is.
-class _PeekNone extends StatelessWidget {
-  const _PeekNone(this.words);
+/// Why a peek has no lines, where they will come: Ruddr's face, still, at
+/// its size, over what failed and why, the words reading it again
+/// (loading.md, *A reading that fails says why*), or over what it found
+/// none of, with nothing to read again (A251; L373; [ViewNone]). Its bars
+/// were the popup's while it read, never its failure.
+class _PeekFace extends StatelessWidget {
+  const _PeekFace(this.wait);
 
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-    child: InfoLineRow(
-      face: const WaitFace(size: 14, working: false),
-      what: words,
-    ),
-  );
-}
-
-/// Why a peek's reading failed, where its lines will come: Ruddr's face,
-/// still, at its size, over what failed and why, the words reading it
-/// again (loading.md, *A reading that fails says why*). Its bars were the
-/// popup's while it read, never its failure.
-class _PeekFailed extends StatelessWidget {
-  const _PeekFailed(this.failed);
-
-  final ViewFailed failed;
+  final ViewWait wait;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -5567,7 +5550,7 @@ class _PeekFailed extends StatelessWidget {
     child: Align(
       alignment: Alignment.topCenter,
       heightFactor: 1,
-      child: OnItsWayFace(wait: failed, lifted: false),
+      child: OnItsWayFace(wait: wait, lifted: false),
     ),
   );
 }

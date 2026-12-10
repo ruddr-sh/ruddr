@@ -121,6 +121,22 @@ final class ViewFailed extends ViewWait {
   final VoidCallback? again;
 }
 
+/// A view's reading found nothing: [words], as "state has no definition"
+/// (A251; L373), said where a failure is, under the still face, with
+/// nothing to read again, as trying again can't change it. What it read,
+/// never a wait: a lost server leaves it as it is.
+final class ViewNone extends ViewWait {
+  const ViewNone(this.words);
+
+  final String words;
+
+  @override
+  bool operator ==(Object other) => other is ViewNone && other.words == words;
+
+  @override
+  int get hashCode => words.hashCode;
+}
+
 /// What [value], a view's reading, waits for: nothing once it has a value,
 /// whatever it reads again since; its failure, as [failed] says it, with
 /// why and, unless trying again can't change it, [again]; else, as while
@@ -219,7 +235,8 @@ String underWay(String words) {
 /// Once the reading failed, still too, what failed and why, the words the
 /// button that reads again, with its tip, unless trying again can't change
 /// it; one that failed while the server couldn't be reached reads again as
-/// it answers. One not [lifted] stands at the top of its room, its own
+/// it answers. One that found nothing, still, says so, whether the server
+/// can be reached or not ([ViewNone]). One not [lifted] stands at the top of its room, its own
 /// height, as where a thread's older history will come (design page 57, 3).
 class OnItsWayFace extends HookConsumerWidget {
   const OnItsWayFace({
@@ -262,6 +279,7 @@ class OnItsWayFace extends HookConsumerWidget {
     final wait = this.wait;
     final lost = useReadsAgainAsReached(ref, wait);
     final (working, words, why, again) = switch (wait) {
+      ViewNone(:final words) => (false, words, null, null),
       _ when lost => (false, 'Waiting for the server', null, null),
       ViewReading(:final what) => (true, what, null, null),
       ViewFailed(:final words, :final why, :final again) => (

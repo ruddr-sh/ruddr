@@ -458,6 +458,52 @@ void main() {
       );
 
       testWidgets(
+        'when state on line 43, which has no definition, is clicked with Ctrl held, '
+        "then in its card Ruddr's face stands still at its size, over the words saying state has no definition, with no Try again (L373).",
+        (tester) async {
+          await openPicker(tester, backend);
+
+          await ctrlClickWord(tester, line43, 'state');
+
+          final face = find.descendant(
+            of: theDefinition,
+            matching: find.byType(WaitFace),
+          );
+          expect(
+            (
+              chat: tester.widget<WaitFace>(face).chat,
+              working: tester.widget<WaitFace>(face).working,
+              size: tester.widget<WaitFace>(face).size,
+              over:
+                  tester.getBottomLeft(face).dy <=
+                  tester
+                      .getTopLeft(
+                        find.descendant(
+                          of: theDefinition,
+                          matching: find.text(stateHasNone),
+                        ),
+                      )
+                      .dy,
+              again: find
+                  .descendant(
+                    of: theDefinition,
+                    matching: find.byTooltip('Try again'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (
+              chat: null,
+              working: false,
+              size: OnItsWayFace.sizeOn(phone: false),
+              over: true,
+              again: 0,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
         'when the pointer rests on state on line 43, Ctrl goes down until its language has found it no definition, and state is clicked, '
         'then its card says state has no definition from the first frame it stands (A251).',
         (tester) async {
