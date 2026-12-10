@@ -8,7 +8,8 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
-import '../reviews/support/review_repos.dart' show HeldGit, commitChanges;
+import '../reviews/support/review_repos.dart'
+    show HeldGit, commitChanges, gitIn, numberedLines;
 import '../reviews/support/staged_reads.dart';
 import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
@@ -374,8 +375,9 @@ void main() {
       },
     );
 
-    /// Payments's team landing on projects, whose head has [head]'s files,
-    /// and [units] added for its server-implementer, each handed in in turn
+    /// Payments's team landing on projects, whose head has [head]'s files
+    /// over main's, with [main]'s first when given, and [units] added for
+    /// its server-implementer, each handed in in turn
     /// with a patch writing its patch's files, then reviewed in turn: given
     /// its findings back, or passed for none; their review opened and
     /// followed, sled served by the fake server (mechanics only).
@@ -389,6 +391,7 @@ void main() {
       })
     >
     sledTeam({
+      Map<String, String> main = const {},
       required Map<String, String> head,
       required List<
         ({
@@ -413,6 +416,15 @@ void main() {
       );
       final (:world, :coordinator, :implementer, :reviewer) = team;
       final repository = world.repositoryOf(coordinator);
+      if (main.isNotEmpty) {
+        await commitChanges(
+          repository,
+          'chore: Lay the brakes out',
+          branch: 'main',
+          at: '2026-11-15T07:00:00Z',
+          files: main,
+        );
+      }
       await commitChanges(
         repository,
         'chore: Lay the sled out',
@@ -2230,6 +2242,187 @@ void main() {
               'then S2\'s lib/b.sled comes from what was kept, its folder not having moved.',
               () {
                 expect(after.b - before.b, 0);
+              },
+            );
+          },
+        );
+      },
+    );
+    group(
+      'Given Payments\'s team, lib/brakes.sled of 45 lines on main, projects making its line 20 "brake(20)", '
+      'and S1 handed in making its line 40 "brake(40)" and passed, and their review followed, sled served by the fake server,',
+      () {
+        late UnitWorld world;
+        late int pageId;
+        late List<ReviewEvent> events;
+        late String main;
+        late String projects;
+
+        setUpAll(() async {
+          final Page page;
+          final String repository;
+          (
+            :world,
+            coordinator: _,
+            :repository,
+            :page,
+            :events,
+          ) = await sledTeam(
+            main: {'lib/brakes.sled': numberedLines(45)},
+            head: {
+              'lib/brakes.sled': numberedLines(45, replaced: {20: 'brake(20)'}),
+            },
+            units: [
+              (
+                unit: 'S1',
+                title: 'Brake at 40',
+                patch: {
+                  'lib/brakes.sled': numberedLines(
+                    45,
+                    replaced: {20: 'brake(20)', 40: 'brake(40)'},
+                  ),
+                },
+                findings: null,
+              ),
+            ],
+          );
+          pageId = page.id!;
+          main = await gitIn(repository, ['rev-parse', 'main']);
+          projects = await gitIn(repository, ['rev-parse', 'projects']);
+        });
+
+        group(
+          'when the app reads the list and shows the team\'s lib/brakes.sled and S1\'s with each base read for a tip,',
+          () {
+            late ReviewView view;
+            late ReviewCode? team;
+            late ReviewCode? unit;
+
+            setUpAll(() async {
+              view = viewOf(events);
+              await readAtBase(world, pageId, 'lib/brakes.sled');
+              await readAtBase(world, pageId, 'S1/lib/brakes.sled');
+              team = await world.decisions.reviews.code(
+                pageId,
+                'lib/brakes.sled',
+              );
+              unit = await world.decisions.reviews.code(
+                pageId,
+                'S1/lib/brakes.sled',
+              );
+            });
+
+            test(
+              'then the list has the team file\'s change counts before its lines (S410).',
+              () {
+                final change = view.files
+                    .singleWhere((file) => file.path == 'lib/brakes.sled')
+                    .changes
+                    .single;
+
+                expect(
+                  (
+                    change.oldStart,
+                    change.oldCount,
+                    change.newStart,
+                    change.newCount,
+                  ),
+                  (17, 7, 17, 7),
+                );
+                expect(change.lines, isEmpty);
+              },
+            );
+
+            test(
+              'then the list has S1\'s file change counts before its lines (S410).',
+              () {
+                final change = view.files
+                    .singleWhere((file) => file.path == 'S1/lib/brakes.sled')
+                    .changes
+                    .single;
+
+                expect(
+                  (
+                    change.oldStart,
+                    change.oldCount,
+                    change.newStart,
+                    change.newCount,
+                  ),
+                  (37, 7, 37, 7),
+                );
+                expect(change.lines, isEmpty);
+              },
+            );
+
+            test(
+              'then the team file is read at main and at projects (S410).',
+              () {
+                expect((team?.base, team?.head), (main, projects));
+              },
+            );
+
+            test(
+              'then S1\'s file is read at projects and at its patch (S410).',
+              () {
+                final s1 = view.folders!.singleWhere(
+                  (folder) => folder.key == 'S1',
+                );
+
+                expect((unit?.base, unit?.head), (projects, s1.head));
+              },
+            );
+
+            Set<int> linesOf(List<ReviewToken> tokens) => {
+              for (final token in tokens) token.line,
+            };
+
+            List<(int, int, ReviewTokenKind)> coloursOn(
+              List<ReviewToken> tokens,
+              int line,
+            ) => [
+              for (final token in tokens)
+                if (token.line == line) (token.start, token.length, token.kind),
+            ];
+
+            test(
+              'then every line of the team file is coloured at both ends, line 20 calling "brake" at projects (S410).',
+              () {
+                final code = team!;
+                final everyLine = {for (var line = 1; line <= 45; line++) line};
+
+                expect(
+                  [linesOf(code.oldTokens), linesOf(code.newTokens)],
+                  [everyLine, everyLine],
+                );
+                expect(coloursOn(code.oldTokens, 20), [
+                  (0, 4, ReviewTokenKind.variable),
+                  (5, 2, ReviewTokenKind.number),
+                ]);
+                expect(coloursOn(code.newTokens, 20), [
+                  (0, 5, ReviewTokenKind.method),
+                  (6, 2, ReviewTokenKind.number),
+                ]);
+              },
+            );
+
+            test(
+              'then every line of S1\'s file is coloured at both ends, line 40 calling "brake" at the patch (S410).',
+              () {
+                final code = unit!;
+                final everyLine = {for (var line = 1; line <= 45; line++) line};
+
+                expect(
+                  [linesOf(code.oldTokens), linesOf(code.newTokens)],
+                  [everyLine, everyLine],
+                );
+                expect(coloursOn(code.oldTokens, 40), [
+                  (0, 4, ReviewTokenKind.variable),
+                  (5, 2, ReviewTokenKind.number),
+                ]);
+                expect(coloursOn(code.newTokens, 40), [
+                  (0, 5, ReviewTokenKind.method),
+                  (6, 2, ReviewTokenKind.number),
+                ]);
               },
             );
           },

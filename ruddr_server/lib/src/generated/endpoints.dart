@@ -5436,6 +5436,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<String>>(),
               nullable: false,
             ),
+            'commit': _is.ParameterDescription(
+              name: 'commit',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5446,6 +5451,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['blobs'],
+                    commit: params['commit'],
                   ),
         ),
         'code': _is.MethodConnector(
@@ -5461,6 +5467,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'commit': _is.ParameterDescription(
+              name: 'commit',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5471,6 +5482,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['path'],
+                    commit: params['commit'],
                   ),
         ),
         'blame': _is.MethodConnector(

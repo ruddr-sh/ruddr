@@ -17,10 +17,11 @@ import '../reviews/review_symbol.dart' as _it52n749;
 import '../reviews/review_token.dart' as _i1rmwhk5;
 
 /// A file's code in a review (S116; review.md, Built in Ruddr), as its
-/// language's server reads it: the tokens of the lines its changes show,
-/// at both ends, each change's enclosing symbol, and the symbols it
-/// declares at each end (S198). `reviews.get` tells one for each file of
-/// a language, once the review's head was read.
+/// language's server reads it: every line's tokens at both ends, from one
+/// read of each (S410; review.md, Round 5), each change's enclosing
+/// symbol, and the symbols it declares at each end (S198). `reviews.code`
+/// gives one for each file of a language as a device shows it, and for a
+/// commit's file as History opens it.
 abstract class ReviewCode
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ReviewCode._({
@@ -85,7 +86,9 @@ abstract class ReviewCode
   }
 
   /// The base and the head it was read at, as [ReviewView]'s: one of
-  /// another base's or head's is stale.
+  /// another base's or head's is stale. A commit's file's (S410): the
+  /// commit's first parent, git's empty tree for one with none, and the
+  /// commit itself.
   String base;
 
   String head;
@@ -93,12 +96,12 @@ abstract class ReviewCode
   /// Its file, as [ReviewFile.path].
   String path;
 
-  /// The tokens of the lines it shows at the base, by their numbers
-  /// there.
+  /// The tokens of every line at the base, by their numbers there (S410):
+  /// none for a base not read ([baseResolved]).
   List<_i1rmwhk5.ReviewToken> oldTokens;
 
-  /// The tokens of the lines it shows at the head, by their numbers
-  /// there.
+  /// The tokens of every line at the head, by their numbers there
+  /// (S410).
   List<_i1rmwhk5.ReviewToken> newTokens;
 
   /// Each change's enclosing symbol, by the change's id, as
@@ -124,6 +127,8 @@ abstract class ReviewCode
   /// read began (S161, rule A): its base tokens and symbols are the
   /// base's own only then. The app keeps it as current while the
   /// review's state says the same of that base ([ReviewState.resolvedBases]).
+  /// Always true for a commit's file (S410): its parent is read as it
+  /// stands, in its head's folder, and waits for nothing.
   bool baseResolved;
 
   /// Returns a shallow copy of this [ReviewCode]

@@ -83,7 +83,7 @@ final class BlobTexts {
   ///
   /// Throws [ReviewGitException] when git can't list [commit].
   Future<String?> blobAt(String folder, String commit, String path) async =>
-      (await _blobsAt(folder, commit))[path];
+      (await blobsAt(folder, commit))[path];
 
   /// [blob]'s text, as [textsOf] reads it in [folder]; null for one git
   /// doesn't have.
@@ -93,7 +93,9 @@ final class BlobTexts {
       (await textsOf({blob: folder}))[blob];
 
   /// [commit]'s blobs by path, read in [folder] once.
-  Future<Map<String, String>> _blobsAt(String folder, String commit) {
+  ///
+  /// Throws [ReviewGitException] when git can't list [commit].
+  Future<Map<String, String>> blobsAt(String folder, String commit) {
     final kept = _blobs.remove(commit);
     if (kept != null) return _blobs[commit] = kept;
     final reading = git.blobsAt(folder, commit);

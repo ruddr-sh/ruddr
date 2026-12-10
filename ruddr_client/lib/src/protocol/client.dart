@@ -3580,35 +3580,43 @@ class EndpointReviews extends _isc.EndpointRef {
   /// device shows a file's lines before their colours come: those the
   /// review holds now, in the order asked, each read from git once, then
   /// from memory, and never waiting for a language server. Any other, as
-  /// an older head's, is left out.
+  /// an older head's, is left out. With [commit], by its key or its sha,
+  /// those at its first parent and at itself instead, as its files in
+  /// History name them ([ReviewCommitDiff.files]; S410).
   _ida.Future<List<_i0jico3z.ReviewText>> texts(
     int pageId,
-    List<String> blobs,
-  ) => caller.callServerEndpoint<List<_i0jico3z.ReviewText>>(
+    List<String> blobs, {
+    String? commit,
+  }) => caller.callServerEndpoint<List<_i0jico3z.ReviewText>>(
     'reviews',
     'texts',
     {
       'pageId': pageId,
       'blobs': blobs,
+      'commit': commit,
     },
   );
 
-  /// The code of the file at [path] in review [pageId] (S161): the tokens
-  /// of the lines its changes show at each end, each change's enclosing
-  /// symbol, and the symbols it declares at each end, with the parts its
-  /// server lacks (S198), read by its language's server as a device shows
-  /// the file, and kept by its blobs, so one shown again is read from
-  /// memory. Null for a binary or generated file, one of no language, or
-  /// one its server can't read now.
+  /// The code of the file at [path] in review [pageId] (S161): every line's
+  /// tokens at each end, from one read of each (S410), each change's
+  /// enclosing symbol, and the symbols it declares at each end, with the
+  /// parts its server lacks (S198), read by its language's server as a
+  /// device shows the file, and kept by its blobs, so one shown again is
+  /// read from memory. With [commit], by its key or its sha, the file as
+  /// that commit changed it, at its first parent and at itself, as History
+  /// opens it (S410). Null for a binary or generated file, one of no
+  /// language, or one its server can't read now.
   _ida.Future<_itlfgrmt.ReviewCode?> code(
     int pageId,
-    String path,
-  ) => caller.callServerEndpoint<_itlfgrmt.ReviewCode?>(
+    String path, {
+    String? commit,
+  }) => caller.callServerEndpoint<_itlfgrmt.ReviewCode?>(
     'reviews',
     'code',
     {
       'pageId': pageId,
       'path': path,
+      'commit': commit,
     },
   );
 

@@ -120,19 +120,25 @@ void main() {
           );
 
           test(
-            'then its tokens are of the lines its change shows alone, 2 to 6, "brake"\'s first line left out.',
+            'then its tokens at the head are of every line of it, "brake"\'s first line too, which no change shows (review-r5 v2).',
             () {
               final code = codes.single;
 
               expect(
+                {for (final token in code.newTokens) token.line},
                 {
-                  for (final token in [...code.oldTokens, ...code.newTokens])
-                    token.line,
+                  1,
+                  2,
+                  4,
+                  5,
                 },
-                {2, 4, 5},
               );
             },
           );
+
+          test('then the base has no tokens before its folder is written.', () {
+            expect(codes.single.oldTokens, isEmpty);
+          });
 
           test('then its change\'s enclosing symbol is "slow".', () {
             final change = view.files

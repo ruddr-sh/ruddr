@@ -3872,11 +3872,13 @@ final class ReviewService {
 
   /// The code of the file at [path] in review [pageId], a path carrying
   /// its folder ([ReviewFile.path]), at the ends its folder was read at
-  /// (S161): the tokens of the lines its changes show, by their numbers
-  /// at each end, each change's enclosing symbol, the symbols it declares
-  /// at each end, as a tree, and the parts its server lacks (S198), read by
-  /// its language's server only as a device shows it, and kept by each end's
-  /// blob ([LanguageServers.codeOf]), so a file shown again in a folder
+  /// (S161): every line's tokens, by their numbers at each end, from one
+  /// read of each end, so a fold's lines and the whole file's colour as a
+  /// change's do (S410; review.md, Round 5), each change's enclosing
+  /// symbol, the symbols it declares at each end, as a tree, and the parts
+  /// its server lacks (S198), read by its language's server only as a
+  /// device shows it, and kept by each end's blob
+  /// ([LanguageServers.codeOf]), so a file shown again in a folder
   /// that didn't move since is read from memory. A base is read once a
   /// definition or a hover there wrote its folder ([_baseFolder]); until
   /// then its lines take the grammar's colours alone, and a removal's
@@ -3885,33 +3887,59 @@ final class ReviewService {
   /// (S224): a change too long to show whole ([ReviewFile.folded]; S202),
   /// which the app asks once its fold opened, has its diff read now. Null
   /// for a binary or generated file, or one of no
-  /// language; and for none yet, the app
+  /// language at either end, one moved into or out of plain text having
+  /// the other end's colours alone (S410); and for none yet, the app
   /// asking again as it shows the file next: its server can't read it, its
   /// head wasn't read, as while Pause all holds, or its folder's base or
   /// head moved as it was read. A server that can't start, or one this
   /// machine lacks ([Languages.unservedAt]), gives the file no tokens and
   /// no symbols, every part lacking, at the base's state as it was asked.
   ///
+  /// With [commit], one the review's history holds, by its key or its sha
+  /// as [commitDiff] takes it, the file as that commit changed it, its
+  /// changes [commitDiff]'s with their lines, at its first parent and at
+  /// itself (S410): both ends read in its folder's head's, as the head's
+  /// own reads put a text in its document, so a blob the head holds too is
+  /// the same read kept; S161's rule A is the review's base's alone, and
+  /// the parent's tokens come with no hover asked.
+  ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a file it doesn't hold.
-  Future<ReviewCode?> code(int pageId, String path) async {
+  /// a file it doesn't hold, a commit it doesn't have, or one that didn't
+  /// change [path].
+  Future<ReviewCode?> code(int pageId, String path, {String? commit}) async {
     await _codeReviewOf(pageId);
     final read = await _inReview(pageId, () => _readOf(pageId));
-    final file = read.view.files.where((file) => file.path == path).firstOrNull;
-    if (file == null) {
-      throw DecisionService._invalid('the review holds no file $path');
+    final ReviewFile file;
+    final _Source? source;
+    ({String parent, String commit})? ends;
+    if (commit == null) {
+      file =
+          read.view.files.where((file) => file.path == path).firstOrNull ??
+          (throw DecisionService._invalid('the review holds no file $path'));
+      source = read.sources
+          .where((source) => source.key == file.folder)
+          .firstOrNull;
+    } else {
+      // A commit's file as History opens it, its lines read (S410).
+      final diff = await commitDiff(pageId, commit, path: path);
+      file =
+          diff.files.where((file) => file.path == path).firstOrNull ??
+          (throw DecisionService._invalid(
+            'commit $commit changed no file $path',
+          ));
+      source = read.sources
+          .where((source) => source.key == diff.folder)
+          .firstOrNull;
+      ends = (parent: diff.parent ?? _emptyTree, commit: diff.sha);
     }
-    final source = read.sources
-        .where((source) => source.key == file.folder)
-        .firstOrNull;
     if (source == null || file.binary || file.generated) return null;
     // A language with no server to read it lacks every part of its code
     // (S198), so the app asks none of this file, its evidence the base's
     // state as it was asked, as [_codeOf]'s, so the app keeps it.
-    final exported = _baseExported(pageId, source);
+    final exported = ends != null || _baseExported(pageId, source);
     ReviewCode lackingAll() => ReviewCode(
-      base: source.base,
-      head: source.at,
+      base: ends?.parent ?? source!.base,
+      head: ends?.commit ?? source!.at,
       path: file.path,
       oldTokens: const [],
       newTokens: const [],
@@ -3919,16 +3947,23 @@ final class ReviewService {
       lacks: reviewPartsOf(CodePart.values.toSet()),
       baseResolved: exported,
     );
+    // A file with a language at either end has code: a move into plain
+    // text keeps its parent's colours, as one out of it its own (S410).
     final languages = _decisions.languages;
-    if (languages.of(file.path) == null) {
-      return languages.unservedAt(file.path) ? lackingAll() : null;
+    final named = [file.path, ?file.from];
+    if (named.every((path) => languages.of(path) == null)) {
+      return named.any(languages.unservedAt) ? lackingAll() : null;
     }
     try {
-      // Its changes' lines from its read, as its changes show (S224).
+      // Its changes' lines from its read, as its changes show (S224); a
+      // commit's from its diff.
       return await _codeOf(
         pageId,
         source,
-        file.copyWith(changes: await _linesRead(read, source, file)),
+        ends != null
+            ? file
+            : file.copyWith(changes: await _linesRead(read, source, file)),
+        commit: ends,
       );
     } on LspUnstarted catch (error) {
       _decisions._log('review $pageId: $path\'s code can\'t be read: $error');
@@ -3992,30 +4027,48 @@ final class ReviewService {
   /// memory, together with the others missing ([BlobTexts]). It waits for
   /// the review's read alone: never for its language servers, a code read,
   /// a base's export, its head's keep, nor Pause all. None when git can't
-  /// read them, logged.
+  /// read them, logged. With [commit], as [code] takes it, those its
+  /// first parent's and its own trees hold instead, as History's files
+  /// name them ([ReviewCommitDiff.files]; S410).
   ///
-  /// Throws [AgentException] `notFound` for no such review.
-  Future<List<ReviewText>> texts(int pageId, List<String> blobs) async {
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a commit it doesn't have.
+  Future<List<ReviewText>> texts(
+    int pageId,
+    List<String> blobs, {
+    String? commit,
+  }) async {
     await _codeReviewOf(pageId);
     // The read as it stands, never waiting behind the review's other work,
     // as its counts; read first when there's none yet.
     final read =
         _read[pageId] ??
         await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
-    final held = <String, String>{};
-    for (final file in read.view.files) {
-      final source = read.sources
-          .where((source) => source.key == file.folder)
-          .firstOrNull;
-      if (source == null) continue;
-      for (final blob in [?file.oldBlob, ?file.newBlob]) {
-        held[blob] ??= source.folder;
-      }
-    }
-    final asked = {for (final blob in blobs) blob: ?held[blob]};
     final Map<String, String> texts;
     try {
-      texts = await _texts.textsOf(asked);
+      final held = <String, String>{};
+      if (commit != null) {
+        // A commit's ends' trees', each listed once ([BlobTexts]).
+        final (:found, :source, :parent) = await _commitEnds(read, commit);
+        for (final at in [?parent, found.sha]) {
+          for (final blob in (await _texts.blobsAt(source.folder, at)).values) {
+            held[blob] ??= source.folder;
+          }
+        }
+      } else {
+        for (final file in read.view.files) {
+          final source = read.sources
+              .where((source) => source.key == file.folder)
+              .firstOrNull;
+          if (source == null) continue;
+          for (final blob in [?file.oldBlob, ?file.newBlob]) {
+            held[blob] ??= source.folder;
+          }
+        }
+      }
+      texts = await _texts.textsOf({
+        for (final blob in blobs) blob: ?held[blob],
+      });
     } on ReviewGitException catch (error) {
       _decisions._log('review $pageId: its texts can\'t be read: $error');
       return const [];
@@ -4031,11 +4084,15 @@ final class ReviewService {
   /// [file]'s code at both ends of [source], review [pageId]'s folder it's
   /// in, as [code] reads it: a read of [_codeReads], none once [source]
   /// moved to another base or head, or its base was exported, as it read.
+  /// With [commit], a commit's file, at its parent and at itself, both read
+  /// in its head's folder, every line's tokens at each (S410): S161's rule
+  /// A is the review's base's alone.
   Future<ReviewCode?> _codeOf(
     int pageId,
     _Source source,
-    ReviewFile file,
-  ) async {
+    ReviewFile file, {
+    ({String parent, String commit})? commit,
+  }) async {
     final local = _localIn(source, file.path);
     final basePath = _localIn(source, file.from ?? file.path);
     bool adds(ReviewChange change) =>
@@ -4056,30 +4113,45 @@ final class ReviewService {
       ),
     );
     try {
-      final resolved = read.at!.exported;
+      // A commit's parent is read as it stands, waiting for nothing.
+      final resolved = commit != null || read.at!.exported;
       bool current() => read.lands;
-      final atNew = file.status == ReviewFileStatus.removed
+      final ends = commit == null
+          ? (base: source.base, head: source.at)
+          : (base: commit.parent, head: commit.commit);
+      // An end whose path has no language has nothing to colour, read as
+      // such, as an added file's base (S410): a move into or out of plain
+      // text keeps the other end's colours.
+      bool unnamed(String path) => _decisions.languages.of(path) == null;
+      final headless =
+          file.status == ReviewFileStatus.removed || unnamed(local);
+      final atNew = headless
           ? none
           : await _endCode(
               pageId,
               source,
-              ReviewSide.head,
               local,
+              commit: ends.head,
+              atBase: false,
               symbols: true,
               current: current,
             );
       final atOld = file.status == ReviewFileStatus.added
           ? none
-          : resolved
-          ? await _endCode(
+          : !resolved
+          ? null
+          : unnamed(basePath)
+          ? none
+          : await _endCode(
               pageId,
               source,
-              ReviewSide.base,
               basePath,
+              commit: ends.base,
+              // A commit's parent in its head's folder, as its own end.
+              atBase: commit == null,
               symbols: true,
               current: current,
-            )
-          : null;
+            );
       if (!read.lands) return null;
       // An end not read, as while Pause all holds, is no code yet: the app
       // asks again (S161). An unresolved base is read at no end.
@@ -4102,17 +4174,13 @@ final class ReviewService {
         if (symbol != null) symbols[change.id] = symbol;
       }
       return ReviewCode(
-        base: source.base,
-        head: source.at,
+        base: ends.base,
+        head: ends.head,
         path: file.path,
-        oldTokens: _tokensIn(atOld?.tokens ?? const [], {
-          for (final change in file.changes)
-            for (final line in change.lines) ?line.oldLine,
-        }),
-        newTokens: _tokensIn(head.tokens, {
-          for (final change in file.changes)
-            for (final line in change.lines) ?line.newLine,
-        }),
+        // Every line's, from the one read of each end, as Files' are
+        // (S410): a fold's and the whole file's colour as a change's.
+        oldTokens: reviewTokensOf(atOld?.tokens ?? const []),
+        newTokens: reviewTokensOf(head.tokens),
         symbols: symbols,
         newSymbols: file.status == ReviewFileStatus.removed
             ? null
@@ -4121,9 +4189,7 @@ final class ReviewService {
             ? null
             : reviewSymbolsOf(atOld.symbols),
         lacks: reviewPartsOf(
-          file.status == ReviewFileStatus.removed
-              ? atOld?.lacks ?? const {}
-              : head.lacks,
+          headless ? atOld?.lacks ?? const {} : head.lacks,
         ),
         baseResolved: resolved,
       );
@@ -4133,30 +4199,32 @@ final class ReviewService {
   }
 
   /// The code of the file at [path] in [source], review [pageId]'s folder,
-  /// at its [side], its text and its version, its blob, there as git holds
-  /// it ([_textAt]); its symbols too with [symbols]: as the pool keeps it
-  /// ([LanguageServers.codeOf]), else read now in its server for
-  /// [source]'s folder, a code read of its one queue, the document at its
-  /// path in that end's folder holding its text as it's read, and the
-  /// working tree's after ([_leftAt]). Null for an end with no such file,
-  /// a base not written yet ([_baseExported]), or a read that's [current]
-  /// no more as its text would go in, its keyed read's ([KeyedRead.lands]):
-  /// one the pool shares with another asker's read of the same code is
-  /// current while either is ([LanguageServers.codeOf]).
+  /// at [commit], its text and its version, its blob, there as git holds
+  /// it ([_textAt]), read in its base's folder with [atBase], else in its
+  /// head's, as a commit's ends are too (S410); its symbols too with
+  /// [symbols]: as the pool keeps it ([LanguageServers.codeOf]), else read
+  /// now in its server for [source]'s folder, a code read of its one
+  /// queue, the document at its path in that end's folder holding its text
+  /// as it's read, and the working tree's after ([_leftAt]). Null for an
+  /// end with no such file, a base not written yet ([_baseExported]), or a
+  /// read that's [current] no more as its text would go in, its keyed
+  /// read's ([KeyedRead.lands]): one the pool shares with another asker's
+  /// read of the same code is current while either is
+  /// ([LanguageServers.codeOf]).
   ///
   /// Throws [LspException] when its server can't read it, and
   /// [ReviewGitException] when git can't.
   Future<CodeRead?> _endCode(
     int pageId,
     _Source source,
-    ReviewSide side,
     String path, {
+    required String commit,
+    required bool atBase,
     required bool symbols,
     required bool Function() current,
   }) async {
     await _keeping[pageId];
-    final atBase = side == ReviewSide.base;
-    final commit = atBase ? source.base : source.at;
+    final side = atBase ? ReviewSide.base : ReviewSide.head;
     final String folder;
     if (atBase) {
       if (!_baseExported(pageId, source)) return null;
@@ -4440,14 +4508,38 @@ final class ReviewService {
   /// kept in [_fileReads] by its folder, the ends it was read at and its
   /// path, its diff the list's, held in [read], or for a folded file read
   /// now ([_foldedDiffOf]), and its blame once asked ([_changesRead]).
-  _FileRead _readOfFile(_ReadReview read, _Source source, ReviewFile file) {
-    final key = [source.folder, source.base, source.at, file.path].join('\x00');
+  _FileRead _readOfFile(_ReadReview read, _Source source, ReviewFile file) =>
+      _diffReadOf(
+        file.folded ? null : read.diffs[file.path],
+        source,
+        path: file.path,
+        from: file.from,
+      );
+
+  /// The key [_fileReads] keeps the read of the file at [path], a path
+  /// carrying [source]'s key, by: its folder, [source]'s ends and its path.
+  static String _fileReadKey(_Source source, String path) =>
+      [source.folder, source.base, source.at, path].join('\x00');
+
+  /// The read of the file at [path], a path carrying [source]'s key, once
+  /// [from], between [source]'s ends: kept in [_fileReads] by its folder,
+  /// those ends and its path, its diff [held] when given, as a list's read
+  /// gave it, else read now for it alone ([_foldedDiffOf]). A review's
+  /// file's ([_readOfFile]), and a commit's as History opens it (S410;
+  /// [commitDiff]): its list's read keeps each of its files' diffs, so its
+  /// file and its code read none again.
+  _FileRead _diffReadOf(
+    DiffFile? held,
+    _Source source, {
+    required String path,
+    String? from,
+  }) {
+    final key = _fileReadKey(source, path);
     if (_fileReads.asked(key) case final kept?) return kept;
-    final diff = switch (read.diffs[file.path]) {
-      final held? when !file.folded => Future.value(held),
-      _ => _foldedDiffOf(source, file),
-    };
-    final made = _FileRead(diff);
+    final diff = held != null
+        ? Future.value(held)
+        : _foldedDiffOf(source, path: path, from: from);
+    final made = _FileRead(diff, folded: held == null);
     _fileReads.keep(
       key,
       made,
@@ -4723,34 +4815,36 @@ final class ReviewService {
   static String _inFolder(String dir, String name) =>
       dir.isEmpty ? name : '$dir/$name';
 
-  /// The diff of [file], folded in [source] ([ReviewFile.folded]), at the
-  /// ends the review was read at (S160, S202): read now, for it alone, its
-  /// hunks with the three lines around each, as the list's diff leaves a
-  /// folded file's unread. What its read takes ([_readOfFile]). Null for
+  /// The diff of the file at [path], a path carrying [source]'s key, once
+  /// [from], folded in [source] ([ReviewFile.folded]), or one no list's
+  /// read holds, at [source]'s ends (S160, S202): read now, for it alone,
+  /// its hunks with the three lines around each, as the list's diff leaves
+  /// a folded file's unread. What its read takes ([_diffReadOf]). Null for
   /// one git no longer gives.
   ///
   /// Throws [ReviewGitException] when git can't read it.
-  Future<DiffFile?> _foldedDiffOf(_Source source, ReviewFile file) async {
+  Future<DiffFile?> _foldedDiffOf(
+    _Source source, {
+    required String path,
+    String? from,
+  }) async {
     String localOf(String path) =>
         source.key.isEmpty ? path : path.substring(source.key.length + 1);
-    final local = localOf(file.path);
+    final local = localOf(path);
     final diff = await _git.diff(
       source.folder,
       source.base,
       source.at,
       paths: [
-        for (final each in [
-          local,
-          if (file.from case final from?) localOf(from),
-        ])
+        for (final each in [local, if (from != null) localOf(from)])
           ':(top,literal)$each',
       ],
     );
     return diff.where((each) => each.path == local).firstOrNull;
   }
 
-  /// The lines of [file], folded in [source], as its diff gives them
-  /// ([_foldedDiffOf]), each with the commit that wrote it, of [blamed]'s
+  /// The lines of [file], folded in [source], as its read gives them
+  /// ([_diffReadOf]), each with the commit that wrote it, of [blamed]'s
   /// shas over [source]'s range, a removed line's the one after the last
   /// it was in, by its childOf: what Only its changes shows of a folded
   /// file asked by its path ([commitDiff]).
@@ -4761,7 +4855,12 @@ final class ReviewService {
     ReviewFile file, {
     required ({Set<String> shas, Map<String, String> childOf}) blamed,
   }) async {
-    final read = await _foldedDiffOf(source, file);
+    final read = await _diffReadOf(
+      null,
+      source,
+      path: file.path,
+      from: file.from,
+    ).diff;
     if (read == null) return const [];
     final blame = read.hunks.isEmpty
         ? null
@@ -4852,8 +4951,9 @@ final class ReviewService {
         final read = await _endCode(
           pageId,
           source,
-          side,
           local,
+          commit: commit,
+          atBase: atBase,
           symbols: false,
           current: () => at.lands,
         );
@@ -5274,10 +5374,12 @@ final class ReviewService {
   /// changes are read ([_diffIn]) and listed ([_reviewFileOf]), a chat's
   /// work's without another chat's files, and a folded file's one change
   /// ([ReviewFile.folded]), generated code's or one too long to show
-  /// whole, with no lines, counting what it removes and adds; with
+  /// whole, counting what it removes and adds. Its list comes first, each
+  /// change's line counts before its lines, as the review's own does
+  /// (S410; review.md, Round 5, Loading): no change has its lines. With
   /// [path], a path carrying its folder ([ReviewFile.path]), that file
-  /// alone, a folded one's lines read as its fold opening reads them
-  /// ([changes]). [commit] is one the review lists, or one a force
+  /// alone, its diff read for it alone, with its changes' lines, a folded
+  /// one's read as its fold opening reads them ([changes]). [commit] is one the review lists, or one a force
   /// push replaced ([ReviewView.pushes]): its key ([ReviewCommit.key]),
   /// else its sha, or that sha's first 7 characters or more, as
   /// [markCommit] takes it. Its changes' ids are read as the review's are;
@@ -5293,21 +5395,9 @@ final class ReviewService {
   }) async {
     await _codeReviewOf(pageId);
     final read = await _inReview(pageId, () => _readOf(pageId));
-    final found =
-        _commitAmong(_historyOf(read), commit) ??
-        (throw DecisionService._invalid('the review has no commit $commit'));
     final row = _rows[pageId]!;
-    final source = read.sources
-        .where((source) => source.key == found.folder)
-        .firstOrNull;
-    if (source == null) {
-      throw DecisionService._invalid('the review has no commit $commit');
-    }
     try {
-      // What isn't committed runs over its folder's head.
-      final parent = found.uncommitted
-          ? source.head
-          : await _git.commitOf(source.folder, '${found.sha}^');
+      final (:found, :source, :parent) = await _commitEnds(read, commit);
       // From its parent, else from nothing.
       final own = _Source(
         key: source.key,
@@ -5322,8 +5412,16 @@ final class ReviewService {
         // Another chat's files, as its review leaves them out.
         leftOutBase: source.base,
       );
-      final diffs = await _diffIn(pageId, row, own);
       final local = path == null ? null : _localIn(source, path);
+      // Its list's read keeps each file's diff, which its file's read and
+      // its code's take (S410).
+      final diffs = await _diffIn(
+        pageId,
+        row,
+        own,
+        only: local,
+        keepsFiles: local == null,
+      );
       final apart = {for (final file in diffs.apart) file.path};
       final files = <ReviewFile>[];
       for (final file in diffs.files) {
@@ -5355,10 +5453,18 @@ final class ReviewService {
           generated: apart.contains(file.path),
           uncommitted: found.uncommitted,
         );
-        // A folded file asked for by its path, its lines read as its fold
-        // opening reads them ([changes]).
+        // The list, none of its changes' lines (S410); a folded file asked
+        // for by its path, its lines read as its fold opening reads them
+        // ([changes]).
         files.add(
-          !listed.folded || local == null
+          local == null
+              ? listed.copyWith(
+                  changes: [
+                    for (final change in listed.changes)
+                      change.copyWith(lines: const []),
+                  ],
+                )
+              : !listed.folded
               ? listed
               : listed.copyWith(
                   changes: [
@@ -5392,6 +5498,35 @@ final class ReviewService {
   /// Git's id of the empty tree, which a commit with no parent's diff runs
   /// from.
   static const _emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+  /// The ends of [commit], one [read]'s history holds ([_historyOf]), as
+  /// [commitDiff] takes it: the commit, its folder, and its first parent,
+  /// null for one with none; what isn't committed runs over its folder's
+  /// head. What [commitDiff], [code] and [texts] read a commit's file
+  /// between (S200, S410).
+  ///
+  /// Throws [AgentException] `invalid` for a commit the review doesn't
+  /// have, and [ReviewGitException] when git can't read its parent.
+  Future<({ReviewCommit found, _Source source, String? parent})> _commitEnds(
+    _ReadReview read,
+    String commit,
+  ) async {
+    final found =
+        _commitAmong(_historyOf(read), commit) ??
+        (throw DecisionService._invalid('the review has no commit $commit'));
+    final source =
+        read.sources
+            .where((source) => source.key == found.folder)
+            .firstOrNull ??
+        (throw DecisionService._invalid('the review has no commit $commit'));
+    return (
+      found: found,
+      source: source,
+      parent: found.uncommitted
+          ? source.head
+          : await _git.commitOf(source.folder, '${found.sha}^'),
+    );
+  }
 
   /// [read]'s commit [commit] names ([_commitAmong]).
   ///
@@ -6549,7 +6684,13 @@ final class ReviewService {
   /// their hunks. Neither generated code's nor a change past
   /// [foldPastLines] has its patch read, and no more than [foldPastBytes]
   /// of another's text is held as it's read ([PatchBlocks]). What [_computeIn] blames, and Code's Work
-  /// counts ([_workCountOf]).
+  /// counts ([_workCountOf]). With [only], a path in [source]'s folder,
+  /// that file alone, by its path or the one it was renamed from, its
+  /// diff as its read keeps it ([_diffReadOf]), the one its list's read
+  /// kept, else read for it alone as the list reads it and kept (S410): a
+  /// commit's file as History opens it, folded as its list tells it, and
+  /// its generated code told by every file the whole diff lists. With [keepsFiles], each file whose diff it read is
+  /// kept so: a commit's list's.
   ///
   /// Throws [ReviewGitException] with what git said.
   Future<
@@ -6561,7 +6702,13 @@ final class ReviewService {
       Map<String, ({int added, int removed})> folded,
     })
   >
-  _diffIn(int pageId, Review row, _Source source) async {
+  _diffIn(
+    int pageId,
+    Review row,
+    _Source source, {
+    String? only,
+    bool keepsFiles = false,
+  }) async {
     final folder = source.folder;
     // Only a chat's work leaves another's files out, those written since
     // its base was committed: as read with its folders, when they were
@@ -6590,16 +6737,25 @@ final class ReviewService {
     // only as it opens ([changes]).
     // Its files and their counts, in one read (S205).
     final whole = await _git.listed(folder, source.base, source.at);
-    final listed = [
+    final all = [
       for (final file in whole.files)
         if (kept(file)) file,
+    ];
+    final listed = [
+      for (final file in all)
+        if (only == null || file.path == only || file.from == only) file,
     ];
     final (:generated, :apart) = await _apartIn(
       folder,
       base: source.base,
       at: source.at,
       paths: [for (final file in listed) file.path],
-      others: [for (final file in listed) ?file.from],
+      // Every file the whole diff lists switches its adapters on, as for
+      // the list, a removed schema's too.
+      others: [
+        for (final file in all)
+          if (only == null) ?file.from else ...[file.path, ?file.from],
+      ],
     );
     final counted = whole.counted;
     ({int added, int removed}) countOf(DiffFile file) =>
@@ -6612,32 +6768,73 @@ final class ReviewService {
       for (final file in listed)
         if (unreadAt(file)) file,
     ];
-    final read = {
-      for (final file in await _git.diff(
+    _FileRead readOf(DiffFile file, {DiffFile? held}) => _diffReadOf(
+      held,
+      source,
+      path: source.pathOf(file.path),
+      from: file.from == null ? null : source.pathOf(file.from!),
+    );
+    // Those whose patch a kept read tells folded ([_FileRead.folded]).
+    final cut = <String>{};
+    // [only]'s diff: kept, as its list's read or an earlier one kept it,
+    // else read as the list reads it, past [foldPastBytes] cut, so it
+    // comes folded as its list tells it (S410), then kept.
+    Future<DiffFile?> onlyRead(DiffFile file) async {
+      final path = source.pathOf(file.path);
+      if (_fileReads.asked(_fileReadKey(source, path)) case final kept?) {
+        if (!kept.folded) return kept.diff;
+        cut.add(file.path);
+        return null;
+      }
+      final read = (await _git.diff(
         folder,
         source.base,
         source.at,
-        paths: unread.isEmpty
-            ? null
-            : [
-                ':/',
-                for (final file in unread)
-                  for (final path in [file.path, ?file.from])
-                    ':(exclude,top,literal)$path',
-              ],
+        paths: [
+          for (final each in [file.path, ?file.from]) ':(top,literal)$each',
+        ],
         fileMost: foldPastBytes,
-        // The same files as listed, with none left out.
-        raw: unread.isEmpty ? whole.raw : null,
-      ))
-        file.path: file,
-    };
+      )).where((each) => each.path == file.path).firstOrNull;
+      if (read != null && !read.cut) readOf(file, held: read);
+      return read;
+    }
+
+    final read = only != null
+        ? {
+            for (final file in listed)
+              if (!unreadAt(file)) file.path: ?await onlyRead(file),
+          }
+        : {
+            for (final file in await _git.diff(
+              folder,
+              source.base,
+              source.at,
+              paths: unread.isEmpty
+                  ? null
+                  : [
+                      ':/',
+                      for (final file in unread)
+                        for (final path in [file.path, ?file.from])
+                          ':(exclude,top,literal)$path',
+                    ],
+              fileMost: foldPastBytes,
+              // The same files as listed, with none left out.
+              raw: unread.isEmpty ? whole.raw : null,
+            ))
+              file.path: file,
+          };
+    if (keepsFiles) {
+      for (final file in read.values) {
+        if (!file.cut) readOf(file, held: file);
+      }
+    }
     final folded = <String, ({int added, int removed})>{};
     final files = <DiffFile>[];
     for (final file in listed) {
       final whole = read[file.path];
       // Its patch past [foldPastBytes], cut as it was read, comes folded
       // too.
-      if (unreadAt(file) || (whole?.cut ?? false)) {
+      if (unreadAt(file) || cut.contains(file.path) || (whole?.cut ?? false)) {
         folded[file.path] = countOf(file);
         files.add(file);
       } else if (whole != null) {
@@ -8143,11 +8340,16 @@ final class _ReadReview {
 /// A file's read in a review (S224; [ReviewService._readOfFile]): its diff,
 /// and its changes with their lines and commits, once asked.
 final class _FileRead {
-  _FileRead(this.diff);
+  _FileRead(this.diff, {required this.folded});
 
   /// Its diff, the list's, or a folded file's read for it; null for one
   /// git no longer gives.
   final Future<DiffFile?> diff;
+
+  /// Whether [diff] is a folded file's, read whole for it alone
+  /// ([ReviewService._foldedDiffOf]) as no list's read holds it: one its
+  /// list tells folded stays so (S410).
+  final bool folded;
 
   /// Its changes with their lines and commits, as they're read; null until
   /// asked, and after a read that failed.

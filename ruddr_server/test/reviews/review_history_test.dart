@@ -191,10 +191,14 @@ void main() {
             );
 
             test(
-              'when the app asks for fix\'s own changes, '
-              'then they run from draw\'s commit, lib/picker.dart\'s line 2 written over.',
+              'when the app asks for fix\'s own changes of lib/picker.dart, '
+              'then they run from draw\'s commit, its line 2 written over (review-r5 v2, Loading: the list has no lines).',
               () async {
-                final diff = await world.reviews.commitDiff(pageId, name);
+                final diff = await world.reviews.commitDiff(
+                  pageId,
+                  name,
+                  path: 'lib/picker.dart',
+                );
 
                 expect(
                   [
@@ -493,28 +497,21 @@ void main() {
           );
 
           test(
-            'then each of lib/picker.dart\'s lines carries its numbers at both ends, line 2 written over and line 6 added, each of those fix\'s own.',
+            'then lib/picker.dart\'s change has its line counts, lines 1 to 5 at draw\'s and 1 to 6 at fix\'s, and none of its lines (review-r5 v2, Loading).',
             () {
               expect(
                 [
                   for (final change in fileOf(diff, 'lib/picker.dart').changes)
-                    for (final line in change.lines)
-                      [
-                        line.kind,
-                        line.oldLine,
-                        line.newLine,
-                        line.text,
-                        line.commit,
-                      ],
+                    [
+                      change.oldStart,
+                      change.oldCount,
+                      change.newStart,
+                      change.newCount,
+                      change.lines,
+                    ],
                 ],
                 [
-                  [ReviewLineKind.context, 1, 1, 'line 1', null],
-                  [ReviewLineKind.removed, 2, null, 'line 2', name],
-                  [ReviewLineKind.added, null, 2, 'named 2', name],
-                  [ReviewLineKind.context, 3, 3, 'line 3', null],
-                  [ReviewLineKind.context, 4, 4, 'line 4', null],
-                  [ReviewLineKind.context, 5, 5, 'line 5', null],
-                  [ReviewLineKind.added, null, 6, 'line 6', name],
+                  [1, 5, 1, 6, isEmpty],
                 ],
               );
             },
@@ -545,6 +542,41 @@ void main() {
             },
           );
         });
+
+        test(
+          'when the app asks for fix\'s own changes of lib/picker.dart alone, '
+          'then each of its lines carries its numbers at both ends, line 2 written over and line 6 added, each of those fix\'s own.',
+          () async {
+            final diff = await world.reviews.commitDiff(
+              pageId,
+              name,
+              path: 'lib/picker.dart',
+            );
+
+            expect(
+              [
+                for (final change in fileOf(diff, 'lib/picker.dart').changes)
+                  for (final line in change.lines)
+                    [
+                      line.kind,
+                      line.oldLine,
+                      line.newLine,
+                      line.text,
+                      line.commit,
+                    ],
+              ],
+              [
+                [ReviewLineKind.context, 1, 1, 'line 1', null],
+                [ReviewLineKind.removed, 2, null, 'line 2', name],
+                [ReviewLineKind.added, null, 2, 'named 2', name],
+                [ReviewLineKind.context, 3, 3, 'line 3', null],
+                [ReviewLineKind.context, 4, 4, 'line 4', null],
+                [ReviewLineKind.context, 5, 5, 'line 5', null],
+                [ReviewLineKind.added, null, 6, 'line 6', name],
+              ],
+            );
+          },
+        );
 
         test(
           'when the app asks for fix\'s own changes of lib/names.sled alone, '

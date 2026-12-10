@@ -7510,8 +7510,9 @@ class _ReviewsEndpoint {
   _ida.Future<List<_ibmyhy2k.ReviewText>> texts(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    List<String> blobs,
-  ) async {
+    List<String> blobs, {
+    String? commit,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -7526,6 +7527,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'blobs': blobs,
+            'commit': commit,
           }),
           serializationManager: _serializationManager,
         );
@@ -7545,8 +7547,9 @@ class _ReviewsEndpoint {
   _ida.Future<_i2y0rml6.ReviewCode?> code(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    String path,
-  ) async {
+    String path, {
+    String? commit,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -7561,6 +7564,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'path': path,
+            'commit': commit,
           }),
           serializationManager: _serializationManager,
         );
