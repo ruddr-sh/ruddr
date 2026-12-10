@@ -27,6 +27,21 @@ ruddr thread open
 > Threads are a page's margin.
 ''';
 
+/// docs/features/decisions.md's Depends on, as design page 73 v2's #doc-b
+/// draws it: its heading, a list two levels deep, the first item's second
+/// item going on over a second line, and a paragraph.
+const dependsOnMarkdown = '''## Depends on
+
+- **The shell**, `docs/features/shell.md`:
+  - **The card opens the decision**: a decision opens from its chat's card.
+  - **Needs you is what blocks**: waiting decisions sit there, Not blocking ones
+    apart.
+- **SPEC.md**:
+  - **§13 Notifications**: the push has no decision type yet.
+
+Calm is the point.
+''';
+
 /// Each element of [html] that names its lines, in order: its tag and its
 /// lines.
 List<(String, String)> namedIn(String html) => [
@@ -37,9 +52,9 @@ List<(String, String)> namedIn(String html) => [
 ];
 
 /// A Markdown page's blocks name their lines in its file (S408; docs.md,
-/// Build notes), from the parser that draws the page, its list's items one
-/// level down; and a block drawn again from its Markdown is drawn as the
-/// page draws it.
+/// Build notes), from the parser that draws the page, each list item its
+/// own at any depth (S423; A268's question, 2026-12-10); and a block drawn
+/// again from its Markdown is drawn as the page draws it.
 void main() {
   group('Given threads.md drawn as a page,', () {
     late String page;
@@ -50,7 +65,7 @@ void main() {
 
     test(
       'when its blocks are read, '
-      'then its heading, paragraph, list, table, code block and quote name lines 1-1, 3-4, 6-10, 12-14, 16-18 and 20-20, and the list\'s items 6-7, 8-9 and 10-10.',
+      'then its heading, paragraph, list, table, code block and quote name lines 1-1, 3-4, 6-10, 12-14, 16-18 and 20-20, the list\'s items 6-7, 8-9 and 10-10, and the second item\'s own item 9-9.',
       () {
         expect(namedIn(page), [
           ('h1', '1-1'),
@@ -58,6 +73,7 @@ void main() {
           ('ul', '6-10'),
           ('li', '6-7'),
           ('li', '8-9'),
+          ('li', '9-9'),
           ('li', '10-10'),
           ('table', '12-14'),
           ('pre', '16-18'),
@@ -68,9 +84,14 @@ void main() {
 
     test(
       'when the second item\'s own list is read, '
-      'then its item names no lines, two levels down.',
+      'then its item names its own line 9, two levels down, and the list none.',
       () {
-        expect(page, contains('<li>Its count, beside it.</li>'));
+        expect(
+          page,
+          contains(
+            '<ul>\n<li data-lines="9-9">Its count, beside it.</li>\n</ul>',
+          ),
+        );
       },
     );
 
@@ -107,7 +128,7 @@ void main() {
         expect(
           drawn,
           '<li data-lines="8-9">The chat shows its line alone.\n'
-          '<ul>\n<li>Its count, beside it.</li>\n</ul>\n</li>',
+          '<ul>\n<li data-lines="9-9">Its count, beside it.</li>\n</ul>\n</li>',
         );
         expect(page, contains(drawn));
       },
@@ -184,7 +205,7 @@ void main() {
   test(
     'Given a list whose first item stands three spaces deep, its second at the margin, holding its own item three spaces deep, '
     'when it is drawn as a page, '
-    'then its items name lines 1-1 and 2-3.',
+    'then its items name lines 1-1 and 2-3, and the second\'s own item line 3.',
     () {
       final page = markdownPage(
         '   - First item\n- Second item\n   - Nested item\n',
@@ -194,6 +215,293 @@ void main() {
         ('ul', '1-3'),
         ('li', '1-1'),
         ('li', '2-3'),
+        ('li', '3-3'),
+      ]);
+    },
+  );
+
+  group(
+    'Given decisions.md\'s Depends on drawn as a page, a list two levels deep, as design page 73 v2\'s #doc-b draws it,',
+    () {
+      late String page;
+
+      setUpAll(() {
+        page = markdownPage(dependsOnMarkdown);
+      });
+
+      test(
+        'when its blocks are read, '
+        'then its heading, list and paragraph name lines 1-1, 3-8 and 10-10, its item "The shell" 3-6, holding its own items\' 4-4 and 5-6, and its item "SPEC.md" 7-8, holding its own item\'s 8-8.',
+        () {
+          expect(namedIn(page), [
+            ('h2', '1-1'),
+            ('ul', '3-8'),
+            ('li', '3-6'),
+            ('li', '4-4'),
+            ('li', '5-6'),
+            ('li', '7-8'),
+            ('li', '8-8'),
+            ('p', '10-10'),
+          ]);
+        },
+      );
+
+      test(
+        'when its nested item "The card opens the decision"\'s line 4 is drawn again from the page\'s file, '
+        'then the drawing is that item\'s element in the page drawn whole, alone.',
+        () {
+          final drawn = markdownBlock(
+            dependsOnMarkdown,
+            from: 4,
+            to: 4,
+            item: true,
+          );
+
+          expect(
+            drawn,
+            '<li data-lines="4-4"><strong>The card opens the decision</strong>: '
+            'a decision opens from its chat\'s card.</li>',
+          );
+          expect(page, contains(drawn));
+        },
+      );
+
+      test(
+        'when its nested item "The card opens the decision" ends "or from its row in Needs you." and its line 4 is drawn again from the file so changed, '
+        'then the drawing is the item as changed, alone, naming line 4.',
+        () {
+          final drawn = markdownBlock(
+            dependsOnMarkdown.replaceFirst(
+              'opens from its chat\'s card.',
+              'opens from its chat\'s card, or from its row in Needs you.',
+            ),
+            from: 4,
+            to: 4,
+            item: true,
+          );
+
+          expect(
+            drawn,
+            '<li data-lines="4-4"><strong>The card opens the decision</strong>: '
+            'a decision opens from its chat\'s card, or from its row in Needs you.</li>',
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a list three levels deep, a blank line between each of its items, '
+    'when it is drawn as a page, '
+    'then each item at each level names its own lines, holding those of the items it holds: 1-7, 3-7, 5-5, 7-7 and 9-9.',
+    () {
+      final page = markdownPage(
+        '- First\n\n  - Second\n\n    - Third\n\n    - Fourth\n\n- Fifth\n',
+      );
+
+      expect(namedIn(page), [
+        ('ul', '1-9'),
+        ('li', '1-7'),
+        ('li', '3-7'),
+        ('li', '5-5'),
+        ('li', '7-7'),
+        ('li', '9-9'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a list whose item "Parent" holds the items "Child" and "Sibling", '
+    'when you edit "Child" into lines 2-4, "Updated child", a blank line and "New paragraph under the parent." as deep as "Child", and those lines are drawn again from the file so changed, '
+    'then the drawing is the item and the paragraph its item "Parent" holds now, as the page draws them, the item naming line 2.',
+    () {
+      final drawn = markdownBlock(
+        '- Parent\n'
+        '  - Updated child\n'
+        '\n'
+        '  New paragraph under the parent.\n'
+        '  - Sibling\n',
+        from: 2,
+        to: 4,
+        item: true,
+      );
+
+      expect(
+        drawn,
+        '<li data-lines="2-2">Updated child</li>\n'
+        '<p>New paragraph under the parent.</p>',
+      );
+    },
+  );
+
+  test(
+    'Given a list whose item "Parent" holds the items "Child" and "Sibling", with no blank line among them, '
+    'when you edit "Child" into lines 2-3, the heading "Details" and "The explanation now stands on its own." below it, and those lines are drawn again from the file so changed, '
+    'then the drawing is the heading and the explanation, as the page draws them.',
+    () {
+      const markdown =
+          '- Parent\n'
+          '  ### Details\n'
+          '  The explanation now stands on its own.\n'
+          '  - Sibling\n';
+
+      final drawn = markdownBlock(markdown, from: 2, to: 3, item: true);
+
+      expect(
+        drawn,
+        '<h3>Details</h3>\nThe explanation now stands on its own.',
+      );
+      expect(markdownPage(markdown), contains(drawn));
+    },
+  );
+
+  group(
+    'Given a quote holding a list whose item holds its own, drawn as a page,',
+    () {
+      const markdown =
+          '> The review found:\n>\n> - Fixes\n>   - Preserve the reply.\n';
+      late String page;
+
+      setUpAll(() {
+        page = markdownPage(markdown);
+      });
+
+      test(
+        'when its blocks are read, '
+        'then the quote names lines 1-4, its list\'s item 3-4, and that item\'s own item 4-4.',
+        () {
+          expect(namedIn(page), [
+            ('blockquote', '1-4'),
+            ('li', '3-4'),
+            ('li', '4-4'),
+          ]);
+        },
+      );
+
+      test(
+        'when that item\'s own item\'s line 4 is drawn again from the page\'s file, '
+        'then the drawing is that item\'s element in the page drawn whole, alone.',
+        () {
+          final drawn = markdownBlock(markdown, from: 4, to: 4, item: true);
+
+          expect(drawn, '<li data-lines="4-4">Preserve the reply.</li>');
+          expect(page, contains(drawn));
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a list whose item holds a quote holding a list, '
+    'when it is drawn as a page, '
+    'then its item names lines 1-2, and the quote\'s item line 2.',
+    () {
+      final page = markdownPage('- Item\n  > - Quoted item\n');
+
+      expect(namedIn(page), [
+        ('ul', '1-2'),
+        ('li', '1-2'),
+        ('li', '2-2'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a list whose first item\'s marker stands alone on line 1, its own item on line 2, '
+    'when it is drawn as a page, '
+    'then its items name lines 1-2 and 3-3, and the first\'s own item line 2.',
+    () {
+      final page = markdownPage('-\n  - Nested item\n- Next item\n');
+
+      expect(namedIn(page), [
+        ('ul', '1-3'),
+        ('li', '1-2'),
+        ('li', '2-2'),
+        ('li', '3-3'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a list whose item holds an item two spaces deep, which holds one a tab deep, '
+    'when it is drawn as a page, '
+    'then each item names its own lines, holding those of the items it holds: 1-3, 2-3 and 3-3.',
+    () {
+      final page = markdownPage('- First\n  - Second\n\t- Third\n');
+
+      expect(namedIn(page), [
+        ('ul', '1-3'),
+        ('li', '1-3'),
+        ('li', '2-3'),
+        ('li', '3-3'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a list whose first item is its marker alone, and whose second holds its own item, '
+    'when it is drawn as a page, '
+    'then its items name lines 1-1 and 2-3, and the second\'s own item line 3.',
+    () {
+      final page = markdownPage('-\n- Second item\n  - Nested item\n');
+
+      expect(namedIn(page), [
+        ('ul', '1-3'),
+        ('li', '1-1'),
+        ('li', '2-3'),
+        ('li', '3-3'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a list whose first item is its marker alone, a task\'s box alone on the line below it, then a blank line and an item "Parent" holding "Child", '
+    'when it is drawn as a page, '
+    'then its items name lines 1-2 and 4-5, and "Child" its own line 5.',
+    () {
+      final page = markdownPage('-\n  [ ] \n\n- Parent\n  - Child\n');
+
+      expect(namedIn(page), [
+        ('ul', '1-5'),
+        ('li', '1-2'),
+        ('li', '4-5'),
+        ('li', '5-5'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a list whose item "Parent" holds an HTML comment, then its own item "Child", with no blank line among them, '
+    'when it is drawn as a page, '
+    'then its item names lines 1-3, and "Child" its own line 3.',
+    () {
+      final page = markdownPage(
+        '- Parent\n  <!-- maintained with the parent -->\n  - Child\n',
+      );
+
+      expect(namedIn(page), [
+        ('ul', '1-3'),
+        ('li', '1-3'),
+        ('li', '3-3'),
+      ]);
+    },
+  );
+
+  test(
+    'Given a numbered list whose first item holds a numbered list of two items, '
+    'when it is drawn as a page, '
+    'then its items name lines 1-3 and 4-4, and the first\'s own items lines 2 and 3.',
+    () {
+      final page = markdownPage(
+        '1. First\n   1. Inner first\n   2. Inner second\n2. Second\n',
+      );
+
+      expect(namedIn(page), [
+        ('ol', '1-4'),
+        ('li', '1-3'),
+        ('li', '2-2'),
+        ('li', '3-3'),
+        ('li', '4-4'),
       ]);
     },
   );

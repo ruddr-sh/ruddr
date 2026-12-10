@@ -21,6 +21,18 @@ A decision opens from its chat's card.
 Calm is the point.
 ''';
 
+/// docs/features/decisions.md's Depends on, as design page 73 v2's #doc-b
+/// draws it, in short: its heading, a list two levels deep, its item "The
+/// shell" holding two items, and a last paragraph, seven lines.
+const dependsOnMarkdown = '''## Depends on
+
+- **The shell**, `docs/features/shell.md`:
+  - **The card opens the decision**: a decision opens from its chat's card.
+  - **Needs you is what blocks**: waiting decisions sit there.
+
+Calm is the point.
+''';
+
 /// A change of lines [from] to [to] of the version you edited, [lines] in
 /// their place, as the app sends it.
 MarkdownChange change(int from, int to, List<String> lines) =>
@@ -607,6 +619,102 @@ void main() {
             );
 
             expect(line, 'decisions · v3 · opened p1');
+          },
+        );
+      },
+    );
+
+    group(
+      'Given docs/features/decisions.md, its Depends on a list two levels deep, opened as its page on "decisions", at v1, its agent having since rewritten line 7 as "Calm is the whole point.",',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late int pageId;
+        final agents = dependsOnMarkdown.replaceFirst(
+          'Calm is the point.',
+          'Calm is the whole point.',
+        );
+
+        setUp(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          RuddrServices.decisions = world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          repository = await gitRepository(name: 'app');
+          final coordinator = await world.coordinatorInRepository(repository);
+          await writeIn(
+            repository,
+            'docs/features/decisions.md',
+            dependsOnMarkdown,
+          );
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/docs/features/decisions.md',
+            topic: 'decisions',
+          );
+          pageId = (await world.pageRowsOf(coordinator)).single.id!;
+          await writeIn(repository, 'docs/features/decisions.md', agents);
+        });
+
+        test(
+          'when you save its nested item "The card opens the decision", at the lines v1\'s drawn page names for it, as ending "or from its row in Needs you.", '
+          'then the file holds your line 4, the other lines of its item "The shell" as written, and its agent\'s line 7.',
+          () async {
+            final drawn = utf8.decode(
+              (await world.pages.file(
+                pageId,
+                1,
+                'docs/features/decisions.md.html',
+              )).buffer.asUint8List(),
+            );
+            final [
+              from,
+              to,
+            ] = RegExp(
+                  r'<li data-lines="([0-9]+)-([0-9]+)"><strong>The card opens',
+                )
+                .firstMatch(drawn)!
+                .groups([1, 2])
+                .map((line) => int.parse(line!))
+                .toList();
+            await endpoints.pages.save(sessionBuilder, pageId, 1, [
+              change(from, to, [
+                '  - **The card opens the decision**: a decision opens from '
+                    'its chat\'s card, or from its row in Needs you.',
+              ]),
+            ]);
+
+            expect(
+              await fileIn(repository),
+              '## Depends on\n'
+              '\n'
+              '- **The shell**, `docs/features/shell.md`:\n'
+              '  - **The card opens the decision**: a decision opens from '
+              'its chat\'s card, or from its row in Needs you.\n'
+              '  - **Needs you is what blocks**: waiting decisions sit there.\n'
+              '\n'
+              'Calm is the whole point.\n',
+            );
+          },
+        );
+
+        test(
+          'when you save its item "The shell"\'s lines 3-5 and its nested item\'s line 4 together, '
+          'then the save is refused as invalid, and the file stands as its agent left it.',
+          () async {
+            final refusal = await endpoints.pages
+                .save(sessionBuilder, pageId, 1, [
+                  change(3, 5, ['- **The shell**:']),
+                  change(4, 4, ['  - **The card opens it**.']),
+                ])
+                .then<Object?>((_) => null, onError: (Object error) => error);
+
+            expect(
+              (
+                (refusal as AgentException?)?.kind,
+                await fileIn(repository),
+              ),
+              (AgentErrorKind.invalid, agents),
+            );
           },
         );
       },

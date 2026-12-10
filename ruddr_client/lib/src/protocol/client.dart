@@ -2771,10 +2771,10 @@ class EndpointPages extends _isc.EndpointRef {
   /// docs.md, Read, Edit, Markdown): [markdown], the page's whole file with
   /// your changes, and of it what your block's lines, [from] to [to], from
   /// 1, became, naming their lines: each block starting among them; a list
-  /// among them whole, but for an [item] you edited, a list's item, whose
-  /// list stands as its items, as where a list starts before them or goes
-  /// on past them; null for none there. For a block closed after an edit
-  /// to stand in its place.
+  /// among them whole, but for an [item] you edited, a list's item at any
+  /// depth (S423), whose list stands as its items, as where a list or an
+  /// item starts before them or goes on past them; null for none there.
+  /// For a block closed after an edit to stand in its place.
   _ida.Future<String?> block(
     String markdown,
     int from,
