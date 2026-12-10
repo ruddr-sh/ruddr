@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.243.5
+<!-- at 03cf873a -->
+
+- fix: Closes a chat's card as its Role's Roles and teams… opens Roles and teams, so the card no longer stays over the view. <!-- 20261208230757-L374.md -->
+
 ## 0.243.4
 <!-- at 05e0de5a -->
 
