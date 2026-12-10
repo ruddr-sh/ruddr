@@ -12,8 +12,9 @@ import 'unselected.dart';
 /// from its first stop to its thumb, steps from light gray to dark between
 /// its stops, a stair of colours rather than a gradient (other-agents/p6 n1:
 /// "no gradient, but a "stair" of colors"); each value's word stands whole
-/// under its stop, [chosen]'s in ink, and its thumb sits on [chosen], none
-/// while it's null, as an effort the server doesn't name.
+/// under its stop, the first from the track's start and the last to its
+/// end, inside the slider (L380), [chosen]'s in ink, and its thumb sits on
+/// [chosen], none while it's null, as an effort the server doesn't name.
 ///
 /// A click or a tap on a stop, or on its word, picks it ([onChosen]), the
 /// nearest to where it fell; a drag carries the thumb from stop to stop
@@ -198,22 +199,22 @@ class _StairSliderState extends State<StairSlider> {
                           },
                         ),
                         for (final (stop, value) in values.indexed)
-                          Positioned(
+                          _word(
+                            stop: stop,
+                            last: values.length - 1,
                             top: sizes.wordsTop,
-                            left: xOf(stop),
-                            child: FractionalTranslation(
-                              translation: const Offset(-.5, 0),
-                              child: Text(
-                                value,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: stop == at
-                                    ? words.copyWith(
-                                        color: palette.ink,
-                                        fontWeight: FontWeight.w600,
-                                      )
-                                    : words,
-                              ),
+                            inset: sizes.inset,
+                            x: xOf(stop),
+                            child: Text(
+                              value,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: stop == at
+                                  ? words.copyWith(
+                                      color: palette.ink,
+                                      fontWeight: FontWeight.w600,
+                                    )
+                                  : words,
                             ),
                           ),
                       ],
@@ -227,6 +228,31 @@ class _StairSliderState extends State<StairSlider> {
       },
     );
   }
+}
+
+/// The word [child] of stop [stop] of a slider whose last is [last], [top]
+/// down from its top: the first's from the track's start, [inset] in, the
+/// last's to its end, [inset] in from the other side, and each between
+/// centred under its stop, at [x], so that every word stands whole inside
+/// the slider at any width (L380; the owner: "The `xhigh` is being cut").
+Widget _word({
+  required int stop,
+  required int last,
+  required double top,
+  required double inset,
+  required double x,
+  required Widget child,
+}) {
+  if (stop == 0) return Positioned(top: top, left: inset, child: child);
+  if (stop == last) return Positioned(top: top, right: inset, child: child);
+  return Positioned(
+    top: top,
+    left: x,
+    child: FractionalTranslation(
+      translation: const Offset(-.5, 0),
+      child: child,
+    ),
+  );
 }
 
 /// A [StairSlider]'s thumb (`.ssl .th`): the page's ground, ringed by the
