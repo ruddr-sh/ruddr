@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.244.0
+<!-- at a4d99a8e -->
+
+- feat: Shows how many commits a force push replaced, and which, on its line in a pull request's Conversation. <!-- 20261209032309-L364.md -->
+- feat: Shows on a team's row in Work how many of its units are in flight and how many landed today. <!-- 20261209032309-L364.md -->
+- feat: Shows on a landed line's blame card its member's face, its unit's title and "by you" where you landed it, and in Files opens the commit in its team's review History when that review holds it. <!-- 20261209032309-L364.md -->
+- feat: Adds ruddr.sh/admin, where the admin sees every account with its plan, how it holds it and until when, grants Desk or Anywhere to any email with no card, and removes a grant after a confirm; it asks for an email and its code first, in place, and anyone else gets the site's Not Found. <!-- 20261210062014-C22.md -->
+
 ## 0.243.11
 <!-- at 27c70d92 -->
 
