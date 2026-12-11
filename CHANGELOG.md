@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.255.0
+<!-- at 5b9488ce -->
+
+- feat: Rolls a path too long for its bar under the wheel, in a review's code and in Files, standing at its end with a fade on the side that's cut. <!-- 20261209052239-A279.md -->
+- feat: Colours a hover's signature and examples as its file's code is coloured, and a message's code block by the language its fence names. <!-- 20261209052239-A279.md -->
+- fix: Gives Code's switch in a chat's Code door room under it, as much as over it, before the column starts. <!-- 20261209052239-A279.md -->
+
 ## 0.254.0
 <!-- at 05601684 -->
 
