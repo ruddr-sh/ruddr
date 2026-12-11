@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.253.1
+<!-- at 79deaedb -->
+
+- fix: Grok's search lines read what they looked for, their pattern, not the folder they searched <!-- 20261211001303-L388.md -->
+
 ## 0.253.0
 <!-- at 53903488 -->
 
