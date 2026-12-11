@@ -23,6 +23,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/hover_rest.dart';
 import '../widgets/line_box.dart';
+import '../widgets/middle_cut.dart' show EndCut;
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/section_label.dart';
@@ -727,16 +728,16 @@ Widget latestOf(
       overflow: TextOverflow.ellipsis,
       style: style,
     ),
-  // Its time is since when it runs, which counts nothing on the rail.
+  // Its time is since when it runs, which counts nothing on the rail, kept
+  // whole: the command is cut short before it (L386).
   Chat(runsInBackground: true, :final command?, :final commandSince)
       when !dotted =>
-    Text(
-      runningLabel(command, switch ((commandSince, now)) {
-        (final since?, final now?) => 'since ${sinceWhen(since, now)}',
-        _ => null,
-      }),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+    EndCut(
+      command,
+      kept: switch ((commandSince, now)) {
+        (final since?, final now?) => ' · since ${sinceWhen(since, now)}',
+        _ => '',
+      },
       style: style,
     ),
   Chat(latest: null || '') when from?.place != null => Text(

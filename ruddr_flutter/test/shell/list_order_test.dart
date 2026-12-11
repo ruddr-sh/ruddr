@@ -502,11 +502,14 @@ void main() {
       ) async {
         await pumpApp(tester, backend: backend);
 
-        expect(rowTexts(tester, 'Design pages · herdr'), [
-          'Design pages · herdr',
-          '14:20',
-          'flutter build web · since 14:25',
-        ]);
+        // The command is cut short where the rail leaves it no room, its
+        // time kept whole (L386).
+        final texts = rowTexts(tester, 'Design pages · herdr');
+        expect(texts.take(2), ['Design pages · herdr', '14:20']);
+        expect(
+          texts.last,
+          allOf(startsWith('flutter build'), endsWith(' · since 14:25')),
+        );
       });
     },
   );

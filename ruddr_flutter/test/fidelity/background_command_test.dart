@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 
 import '../support/app.dart';
@@ -32,6 +33,24 @@ FakeBackend testingBackend() => FakeBackend(
   chats: testingInBackground,
   threads: {TeamState.search.id: TeamState.searchThread},
 );
+
+/// The drawing's chats at rest, Design pages done with a long flutter build web
+/// left running in the background since 14:25.
+List<Chat> buildingInBackground() => [
+  for (final chat in ChatState.atRest)
+    if (chat.id == ChatState.designPages.id)
+      ChatState.designPages.copyWith(
+        state: AgentState.idle,
+        word: 'done',
+        machineAtWork: false,
+        running: true,
+        command:
+            'flutter build web --release --base-href /ruddr/ --source-maps',
+        commandSince: DateTime(2026, 11, 6, 14, 25),
+      )
+    else
+      chat,
+];
 
 /// The reviewer's word in Search's strip, which reads running.
 final runningWord = find.descendant(
@@ -199,6 +218,52 @@ void main() {
       await waitOutMotion(tester);
 
       final size = await captureWindow(tester, 'phone-team-background.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Design pages done with a long command running in the background, '
+    'and the rail at its narrowest, in the light theme, '
+    'when the list shows and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: buildingInBackground()),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(rail: SideWidths.railLeast),
+        ),
+      );
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'list-background-narrow.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Design pages done with a long command running in the background, '
+    'and the light theme, '
+    'when the phone shows Home and the window is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: buildingInBackground()),
+      );
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(
+        tester,
+        'phone-home-long-background.light',
+      );
 
       expect(size, phoneDrawing);
     },

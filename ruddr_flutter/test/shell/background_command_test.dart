@@ -3,6 +3,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:flutter/widgets.dart';
@@ -14,6 +15,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import 'agent_card_test.dart' show agentAvatar;
+import 'list_order_test.dart' show rowTexts;
 import 'live_line_test.dart' show inThread, lineStop, onLine, openOf;
 import 'queue_test.dart' as queue;
 import 'screen_view_test.dart' show inScreenView, openScreen;
@@ -410,6 +412,80 @@ void main() {
 
     expect(rowAvatar(tester, designPages).working, isTrue);
   });
+
+  group(
+    'Given Design pages done, with flutter build web --release --base-href /ruddr/ --source-maps left running in the background since 14:25,',
+    () {
+      const command =
+          'flutter build web --release --base-href /ruddr/ --source-maps';
+      final chats = [
+        ChatState.designPages.copyWith(
+          state: AgentState.idle,
+          word: 'done',
+          machineAtWork: false,
+          running: true,
+          command: command,
+          commandSince: DateTime(2026, 11, 6, 14, 25),
+        ),
+      ];
+
+      testWidgets("when the list shows with the rail at its narrowest, "
+          "then Design pages' row reads the command's start cut short with …, "
+          'and since 14:25 whole after it (L386).', (tester) async {
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: chats),
+          frame: FakeFrame(
+            sideWidths: const SideWidths(rail: SideWidths.railLeast),
+          ),
+        );
+
+        final line = rowTexts(tester, 'Design pages · herdr').last;
+        expect(line, endsWith('… · since 14:25'));
+        expect(command, startsWith(line.substring(0, line.indexOf('…'))));
+      });
+
+      testWidgets('when the list shows on the phone, '
+          "then Design pages' row reads the command's start cut short with …, "
+          'and since 14:25 whole after it (L386).', (tester) async {
+        setPhoneDrawingSize(tester);
+
+        await pumpApp(tester, backend: FakeBackend(chats: chats));
+
+        final line = rowTexts(tester, 'Design pages · herdr').last;
+        expect(line, endsWith('… · since 14:25'));
+        expect(command, startsWith(line.substring(0, line.indexOf('…'))));
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Design pages done, make web left running in the background since 14:25, '
+    'when the list shows with the rail as drawn, '
+    "then Design pages' row reads the command whole, and since 14:25.",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [
+            ChatState.designPages.copyWith(
+              state: AgentState.idle,
+              word: 'done',
+              machineAtWork: false,
+              running: true,
+              command: 'make web',
+              commandSince: DateTime(2026, 11, 6, 14, 25),
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        rowTexts(tester, 'Design pages · herdr').last,
+        'make web · since 14:25',
+      );
+    },
+  );
 
   testWidgets(
     "Given Retry fix's screen open on its agent stopped at its own dialog, "

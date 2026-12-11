@@ -101,9 +101,11 @@ void main() {
       ) async {
         await pumpApp(tester, backend: backend);
 
+        // The command is cut short where the rail leaves it no room, its
+        // time kept whole (L386).
         expect(
           rowTexts(tester, 'Design pages · herdr').last,
-          'flutter build web · since 14:25',
+          allOf(startsWith('flutter build'), endsWith(' · since 14:25')),
         );
       });
 

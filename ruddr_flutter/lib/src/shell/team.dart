@@ -110,9 +110,7 @@ String sinceWhen(DateTime at, DateTime now) {
 
 /// What an agent runs, a call in its turn or a command it left running in
 /// the background, as its step in its team's strip names it (the shell
-/// page, failed, note 1), and its row's line while it rests with the
-/// command running (chat-list/p2 A): [command], then [time], how long it
-/// has run or since when.
+/// page, failed, note 1): [command], then [time], how long it has run.
 String runningLabel(String command, String? time) =>
     [command, ?time].join(' · ');
 
