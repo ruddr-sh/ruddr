@@ -24,6 +24,7 @@ import '../model/found.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
+import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/project.dart';
@@ -5085,6 +5086,120 @@ class FakeBackend implements Backend {
   /// Puts [bytes] as the file at [path] in [version] of page [id].
   void setPageFile(PageId id, int version, String path, Uint8List bytes) =>
       _pageFiles[(id, version, path)] = bytes;
+
+  /// Each block of a Markdown page asked to be drawn again, in order: the
+  /// text it's of, its lines and whether its list's items stand as items.
+  final markdownBlocksAsked =
+      <({String markdown, int from, int to, bool item})>[];
+
+  /// What each block's drawing waits for, as a slow server's would; none
+  /// for none.
+  Future<void>? markdownBlockAnswers;
+
+  /// A block of a Markdown page drawn again, as the server draws it, here
+  /// each line its own paragraph, naming its line, the whole block's
+  /// first naming them all; none for no line.
+  @override
+  Future<String?> markdownBlock(
+    String markdown, {
+    required int from,
+    required int to,
+    required bool item,
+  }) async {
+    markdownBlocksAsked.add((
+      markdown: markdown,
+      from: from,
+      to: to,
+      item: item,
+    ));
+    await markdownBlockAnswers;
+    final lines = MarkdownEdits.linesOf(markdown);
+    if (to < from || from > lines.length) return null;
+    return [
+      for (var at = from; at <= math.min(to, lines.length); at++)
+        '<p data-lines="$at-$at">${htmlEscape.convert(lines[at - 1])}</p>',
+    ].join('\n');
+  }
+
+  /// Each save of your changes to a Markdown page, in order.
+  final markdownSaves =
+      <({PageId page, int version, List<MarkdownEdit> changes})>[];
+
+  /// The changes a save leaves out, by their lines, as the server does once
+  /// its agent changed them since the version you edited.
+  Set<({int from, int to})> refusesSaves = {};
+
+  /// What a save throws, as the server refusing it.
+  Object? saveRefusal;
+
+  /// What each save's answer waits for, once its page's next version is
+  /// published, as the server tells that version before it answers; none
+  /// for none.
+  Future<void>? saveAnswers;
+
+  /// Saves your [changes] as the server does: but for those it
+  /// [refusesSaves], each in its place in the version's text, its page's
+  /// file as [setPageFile] put it, written as its next version, which its
+  /// row names as its latest (S408); none with none saved.
+  @override
+  Future<MarkdownSaved> saveMarkdownPage(
+    PageId id, {
+    required int version,
+    required List<MarkdownEdit> changes,
+  }) async {
+    markdownSaves.add((page: id, version: version, changes: changes));
+    if (saveRefusal case final refusal?) throw refusal;
+    final saved = [
+      for (final change in changes)
+        if (!refusesSaves.contains((from: change.from, to: change.to))) change,
+    ];
+    final refused = [
+      for (final change in changes)
+        if (refusesSaves.contains((from: change.from, to: change.to)))
+          (from: change.from, to: change.to),
+    ];
+    final row = _pages.firstWhere((page) => page.id == id);
+    final view = _pageViews[id];
+    if (saved.isEmpty || view == null) {
+      return (
+        version: null,
+        saved: const <({int from, int to})>[],
+        refused: refused,
+      );
+    }
+    final next = row.latestVersion + 1;
+    final kept = _pageFiles[(id, version, row.file)];
+    if (kept != null) {
+      var edits = MarkdownEdits.of(version, utf8.decode(kept));
+      var shift = 0;
+      for (final change in saved) {
+        edits = edits.replaced(
+          change.from + shift,
+          change.to + shift,
+          change.lines,
+        );
+        shift += change.lines.length - change.span;
+      }
+      _pageFiles[(id, next, row.file)] = utf8.encode('${edits.text}\n');
+    }
+    publishPage(
+      id,
+      AgentPageView(
+        page: id,
+        version: next,
+        file: view.file,
+        missing: view.missing,
+        thread: view.thread,
+        unread: view.unread,
+      ),
+    );
+    await saveAnswers;
+    return (
+      version: next,
+      saved: [for (final change in saved) (from: change.from, to: change.to)],
+      refused: refused,
+    );
+  }
 
   /// Each page's pictures, by its id, the version and whether dark.
   final _pagePictures = <(PageId, int, bool), Uint8List>{};

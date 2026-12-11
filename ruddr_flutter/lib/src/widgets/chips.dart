@@ -512,6 +512,14 @@ class Tabs<T> extends StatelessWidget {
     ),
   );
 
+  /// How wide they stand on one row, not [fill]ing, each label whole, in
+  /// [context]'s type: each tab as [_widthOf] says, the room between them,
+  /// and their well's around them, as a head lays out what stands beside
+  /// them.
+  double wholeWidthIn(BuildContext context) =>
+      _gap * (values.length + 1) +
+      values.fold(0.0, (width, value) => width + _widthOf(context, value));
+
   /// How wide [value]'s tab is with its label whole: its words, in its
   /// label's style, and the room at their sides.
   double _widthOf(BuildContext context, T value) =>

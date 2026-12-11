@@ -20,6 +20,7 @@ import '../model/chat_model.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
+import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/project.dart';
@@ -684,6 +685,31 @@ abstract interface class Backend {
   /// Keeps [style] as the one your lists of pages take on the [phone] or
   /// the desktop, through a restart (S93's pages.setStyle).
   Future<void> keepPagesStyle(PagesStyle style, {required bool phone});
+
+  /// A block of a Markdown page drawn again as its page draws it (S408's
+  /// pages.block; docs.md, *Read, Edit, Markdown*): of [markdown], the
+  /// page's whole text with your changes, what its lines [from] to [to],
+  /// from 1, became, each block naming its lines; with [item], a list's
+  /// items standing as items. Null for none there.
+  Future<String?> markdownBlock(
+    String markdown, {
+    required int from,
+    required int to,
+    required bool item,
+  });
+
+  /// Saves your [changes] to page [id]'s Markdown file, made on its version
+  /// [version], as Save does where you read it (S408's pages.save): its
+  /// file written once as the page's next version, a change whose lines its
+  /// agent changed since left out (docs.md, *Build notes*), and its chat's
+  /// agent told. Returns the version written, null for none, and the
+  /// changes that saved and those that didn't, by their lines. One the
+  /// server refuses is [Refused].
+  Future<MarkdownSaved> saveMarkdownPage(
+    PageId id, {
+    required int version,
+    required List<MarkdownEdit> changes,
+  });
 
   /// Your note [words] on page [id]'s element at [path], whose text was
   /// [text], written on [version] at [address], the page's state (pages.md,

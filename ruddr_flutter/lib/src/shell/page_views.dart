@@ -41,7 +41,8 @@ final pageViewsProvider = Provider<PageViews>((ref) {
 /// screen, each of its views keeps what the window drew of it, to stand in
 /// its place until it paints again (L195). A kept view goes once its chat
 /// stops being kept, its panel holds another page or none, or a fourth is
-/// kept after it, with what the window drew of it.
+/// kept after it, with what the window drew of it; but for one holding
+/// your changes to its page, kept until Save or Discard (A268).
 class PageViews {
   PageViews(this._ref);
 
@@ -96,15 +97,22 @@ class PageViews {
   void release(AgentPageLife life, Object? left) {
     final shown = _shown.remove(life);
     _panes.moved();
-    if (shown case (
-      final ChatId chat,
-      final page,
-    ) when left != null && life.shown != null && _keeps(chat, page)) {
+    if (shown case (final ChatId chat, final page)
+        when life.shown != null &&
+            (left != null && _keeps(chat, page) || life.editing.holds)) {
       life.pause();
       _let(_kept.remove((chat, page)));
       _kept[(chat, page)] = (life, left);
+      // At most [keptPageViews], the least recent going first (pages.md,
+      // *One controller for each page view*); one holding your changes to
+      // its page stays until Save or Discard, past them when they all do
+      // (A268), as a pinned site stays awake.
       while (_kept.length > keptPageViews) {
-        _let(_kept.remove(_kept.keys.first));
+        final going = _kept.keys
+            .where((key) => !_kept[key]!.$1.editing.holds)
+            .firstOrNull;
+        if (going == null) break;
+        _let(_kept.remove(going));
       }
       return;
     }
@@ -127,7 +135,9 @@ class PageViews {
   void _check() {
     for (final key in [..._kept.keys]) {
       final (chat, page) = key;
-      if (!_keeps(chat, page)) _let(_kept.remove(key));
+      if (!_keeps(chat, page) && !_kept[key]!.$1.editing.holds) {
+        _let(_kept.remove(key));
+      }
     }
   }
 

@@ -59,6 +59,14 @@ import '../widgets/primary_key.dart';
 ///   at the margin's end; `ruddrPlaces` tells how tall the page is too.
 /// - **Its images** load as the page does, never lazily as you scroll near
 ///   them (L177), so that one with no size given moves nothing mid-scroll.
+/// - **Edit** (docs.md, *Read, Edit, Markdown*; A268): with `edit(on)`, a
+///   click in a Markdown page's block, an element naming its lines in its
+///   file (S408), tells the app `ruddrEdit` with them, and the app opens
+///   it where it stands as its Markdown (`open`), styled as its composer
+///   styles it, again as you type (`ruddrTyped`, `style`). Esc, or a
+///   click elsewhere, closes it, telling `ruddrEdited` its words, and the
+///   app draws it again from the page's Markdown (`draw`). Ctrl+S tells
+///   `ruddrSave` while there's something to save.
 ///
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
@@ -623,6 +631,378 @@ const _script = r'''
   addEventListener('focusin', () => setTimeout(tellBox), true);
   addEventListener('focusout', () => setTimeout(tellBox), true);
 
+  // ---- Edit (docs.md, *Read, Edit, Markdown*; A268): with Edit on, a
+  // click in a Markdown page's block opens its lines where it stands, as
+  // the app gives them, its Markdown, its marks muted as the app's composer
+  // mutes them (composer_text.dart), the app styling it again as you type.
+  // A block is an element naming its lines in its file (S408's
+  // `data-lines`): the innermost holding the click, or the whole of a
+  // block you changed. Esc, or a click elsewhere, closes it, and tells the
+  // app its words: the lines after it move by as many as it gained or lost,
+  // and it stands as you left it until the app draws it again from the
+  // page's Markdown ([draw]). Nothing changes until a click. What you type
+  // is the script's own to apply, as the browser would, so that the app's
+  // styling never loses a word: each edit is undone and done again with
+  // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y. Ctrl+S saves, as the app's Save,
+  // while the app has changes to save or a block is open.
+
+  const edit = { on: false, saves: false, asked: null, open: null, closed: 0 };
+  let editStyled = false;
+  function editStyle() {
+    if (editStyled) return;
+    editStyled = true;
+    const style = document.createElement('style');
+    style.setAttribute('data-ruddr', '');
+    // design page 73's `.blk` and `.hint`, in the page's own tokens, which
+    // are the app's.
+    style.textContent = `
+      .ruddr-editing [data-lines] { cursor: text; }
+      .ruddr-ed { list-style: none; }
+      .ruddr-ed > .ruddr-blk { position: relative; margin: -6px -10px 0; padding: 6px 10px; border-radius: 8px;
+        background: var(--surface); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent);
+        color: var(--ink-2); }
+      li.ruddr-ed > .ruddr-blk { margin-left: -30px; padding-left: 30px; }
+      .ruddr-closed > .ruddr-blk { background: none; box-shadow: none; }
+      .ruddr-tx { white-space: pre-wrap; outline: none; min-height: 1em; }
+      .md .ruddr-tx span { pointer-events: auto; }
+      .ruddr-tx .b { font-weight: 600; color: var(--ink); }
+      .ruddr-tx .i { font-style: italic; }
+      .ruddr-tx .s { text-decoration: line-through; }
+      .ruddr-tx .u { text-decoration: underline; text-decoration-color: var(--accent); }
+      .ruddr-tx .c { font: 13px/1.4 var(--font-code); color: var(--code); }
+      .ruddr-tx .m.m { color: var(--ink-4); font-weight: 400; font-style: normal; }
+      .ruddr-hint { position: absolute; right: 10px; bottom: 7px; font-size: 11px; line-height: 16px;
+        font-weight: 400; color: var(--ink-4); pointer-events: none; user-select: none; }
+      .ruddr-hint kbd { font: 500 10.5px var(--font-ui); padding: 1px 4px; border-radius: 4px;
+        background: var(--surface); color: var(--ink-3); }`;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  // An element's lines, first and last, from its `data-lines`; null for
+  // none.
+  function blockLines(el) {
+    const m = /^(\d+)-(\d+)$/.exec((el.getAttribute && el.getAttribute('data-lines')) || '');
+    return m ? [parseInt(m[1], 10), parseInt(m[2], 10)] : null;
+  }
+  // The block a click on [target] opens: the whole of a block you changed
+  // it's in, else the innermost element naming its lines that holds it.
+  function blockAt(target) {
+    let changed = null, block = null;
+    for (let e = target; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      if (!blockLines(e)) continue;
+      if (e.hasAttribute('data-ruddr-changed')) changed = e;
+      if (!block) block = e;
+    }
+    return changed || block;
+  }
+  // Where [node]'s [offset] stands in [root]'s text, from 0: a line's end
+  // is its newline, and a pad that only shows an empty last line is none.
+  function offsetIn(root, node, offset) {
+    let count = 0;
+    let found = null;
+    const lengthOf = (n) => (n.nodeType === 3 ? n.nodeValue.length
+      : Array.from(n.childNodes).reduce((sum, c) => sum + lengthOf(c), 0));
+    const walk = (n) => {
+      if (found !== null) return;
+      if (n === node) {
+        if (n.nodeType === 3) { found = count + offset; return; }
+        for (let i = 0; i < offset && i < n.childNodes.length; i++) count += lengthOf(n.childNodes[i]);
+        found = count;
+        return;
+      }
+      if (n.nodeType === 3) { count += n.nodeValue.length; return; }
+      for (const c of n.childNodes) walk(c);
+    };
+    walk(root);
+    return found === null ? count : found;
+  }
+  // The open block's selection, its start and end in its text, the start
+  // where it was anchored; its text's end when it holds none.
+  function selectedIn(open) {
+    const s = getSelection();
+    if (!s || !s.anchorNode || !open.tx.contains(s.anchorNode) || !open.tx.contains(s.focusNode)) {
+      return [open.text.length, open.text.length];
+    }
+    return [offsetIn(open.tx, s.anchorNode, s.anchorOffset), offsetIn(open.tx, s.focusNode, s.focusOffset)];
+  }
+  // The text node and offset [at] stands in, in [root].
+  function nodeAt(root, at) {
+    let left = at;
+    let last = null;
+    const walk = (n) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) {
+          if (left <= c.nodeValue.length) return [c, left];
+          left -= c.nodeValue.length;
+          last = c;
+        } else if (c.nodeType === 1) {
+          const found = walk(c);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return walk(root) || (last ? [last, last.nodeValue.length] : [root, 0]);
+  }
+  function placeIn(open, start, end) {
+    const s = getSelection();
+    if (!s) return;
+    const [a, ao] = nodeAt(open.tx, start);
+    const [f, fo] = nodeAt(open.tx, end);
+    s.setBaseAndExtent(a, ao, f, fo);
+  }
+  // Draws the open block's text with its styling, each run its marks'
+  // classes, and the selection from [start] to [end].
+  function render(open, start, end) {
+    const text = open.text;
+    const frag = document.createDocumentFragment();
+    let at = 0;
+    for (const [from, to, marks] of open.runs) {
+      const f = Math.max(from, at), t = Math.min(to, text.length);
+      if (t <= f) continue;
+      if (f > at) frag.appendChild(document.createTextNode(text.slice(at, f)));
+      const span = document.createElement('span');
+      span.className = marks.split('').join(' ');
+      span.textContent = text.slice(f, t);
+      frag.appendChild(span);
+      at = t;
+    }
+    if (at < text.length) frag.appendChild(document.createTextNode(text.slice(at)));
+    // An empty last line shows only with something after it.
+    if (text === '' || text.endsWith('\n')) {
+      const pad = document.createElement('br');
+      pad.setAttribute('data-ruddr-pad', '');
+      frag.appendChild(pad);
+    }
+    open.tx.replaceChildren(frag);
+    placeIn(open, start, end);
+  }
+  // [runs] as they stand once [removed] characters at [at] became
+  // [inserted] ones, until the app styles the text again: what a run
+  // holds grows with what's typed inside it.
+  function shifted(runs, at, removed, inserted) {
+    const end = at + removed, by = inserted - removed;
+    const out = [];
+    for (const [f, t, marks] of runs) {
+      let nf = f, nt = t;
+      if (t <= at) {
+        // Before it.
+      } else if (f >= end) {
+        nf = f + by; nt = t + by;
+      } else if (f < at) {
+        nt = t >= end ? t + by : at + inserted;
+      } else {
+        nf = at + inserted; nt = t >= end ? t + by : nf;
+      }
+      if (nt > nf) out.push([nf, nt, marks]);
+    }
+    return out;
+  }
+  // Puts [put] in place of the open block's text from [from] to [to], as
+  // an edit of [type], the caret after it, kept for Ctrl+Z, and tells the
+  // app its text.
+  function changeText(open, from, to, put, type) {
+    const was = open.text;
+    const text = was.slice(0, from) + put + was.slice(to);
+    if (text === was) { placeIn(open, from + put.length, from + put.length); return; }
+    const now = Date.now();
+    const typing = type === 'insertText' && open.lastType === 'insertText' &&
+      now - open.lastAt < 1000 && from === open.caret;
+    if (!typing) {
+      open.undo.push({ text: was, selection: selectedIn(open) });
+      open.redo = [];
+    }
+    open.lastType = type;
+    open.lastAt = now;
+    open.runs = shifted(open.runs, from, to - from, put.length);
+    open.text = text;
+    open.caret = from + put.length;
+    render(open, open.caret, open.caret);
+    send('ruddrTyped', { text });
+  }
+  // Ctrl+Z, or Ctrl+Shift+Z and Ctrl+Y: back to the text before the last
+  // edit, or forward again.
+  function history(open, back) {
+    const from = back ? open.undo : open.redo;
+    const to = back ? open.redo : open.undo;
+    const step = from.pop();
+    if (!step) return;
+    to.push({ text: open.text, selection: selectedIn(open) });
+    open.text = step.text;
+    open.runs = [];
+    open.lastType = null;
+    render(open, step.selection[0], step.selection[1]);
+    send('ruddrTyped', { text: open.text });
+  }
+  // The open block's text as its field holds it now, after the browser
+  // wrote in it itself, as for a word an input method composed.
+  function textIn(root) {
+    let t = '';
+    const walk = (n) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) t += c.nodeValue;
+        else if (c.nodeName === 'BR') { if (!c.hasAttribute('data-ruddr-pad') && c.nextSibling) t += '\n'; }
+        else if (c.nodeType === 1) walk(c);
+      }
+    };
+    walk(root);
+    return t;
+  }
+  function synced(open) {
+    const text = textIn(open.tx);
+    if (text === open.text) return;
+    open.undo.push({ text: open.text, selection: [open.caret, open.caret] });
+    open.redo = [];
+    open.text = text;
+    open.runs = [];
+    open.lastType = null;
+    const [s, t] = selectedIn(open);
+    open.caret = t;
+    render(open, s, t);
+    send('ruddrTyped', { text });
+  }
+  // Closes the open block: unchanged, it stands as it was; changed, as you
+  // left it until the app draws it again ([draw]), named as changed, its
+  // lines what they became, and those after it moved by as many as it
+  // gained or lost, and the app is told, when [tell], its words and which
+  // it was. What it closed, for the app; null for none, or no change.
+  function shut(tell) {
+    const open = edit.open;
+    if (!open) return null;
+    edit.open = null;
+    const text = open.text;
+    if (text === open.opened) {
+      open.host.replaceWith(open.was);
+      return null;
+    }
+    const [a, b] = open.lines;
+    const count = text === '' ? 0 : text.split('\n').length;
+    const by = count - (b - a + 1);
+    const id = ++edit.closed;
+    open.tx.removeAttribute('contenteditable');
+    open.hint.remove();
+    open.host.classList.add('ruddr-closed');
+    open.host.setAttribute('data-ruddr-closed', String(id));
+    open.host.setAttribute('data-ruddr-changed', '');
+    for (const e of document.querySelectorAll('[data-lines]')) {
+      if (e === open.host || inLayer(e)) continue;
+      const l = blockLines(e);
+      if (!l) continue;
+      if (l[0] > b) e.setAttribute('data-lines', (l[0] + by) + '-' + (l[1] + by));
+      else if (l[0] <= a && l[1] >= b) e.setAttribute('data-lines', l[0] + '-' + (l[1] + by));
+    }
+    if (count > 0) open.host.setAttribute('data-lines', a + '-' + (a + count - 1));
+    else open.host.removeAttribute('data-lines');
+    const said = { id, lines: a + '-' + b, text, item: open.item };
+    if (tell) send('ruddrEdited', said);
+    return said;
+  }
+  // Opens [el] as its lines' [text], styled as [runs] say.
+  function openBlock(el, text, runs) {
+    if (edit.open) shut(true);
+    editStyle();
+    const keeps = /^(li|p|h[1-6])$/.test(el.localName);
+    const host = keeps ? el.cloneNode(false) : document.createElement('div');
+    host.setAttribute('data-lines', el.getAttribute('data-lines'));
+    if (el.hasAttribute('data-ruddr-changed')) host.setAttribute('data-ruddr-changed', '');
+    host.classList.add('ruddr-ed');
+    const box = document.createElement('div');
+    box.className = 'ruddr-blk';
+    const tx = document.createElement('div');
+    tx.className = 'ruddr-tx';
+    tx.setAttribute('contenteditable', 'plaintext-only');
+    tx.spellcheck = false;
+    const hint = document.createElement('span');
+    hint.className = 'ruddr-hint';
+    hint.setAttribute('contenteditable', 'false');
+    hint.innerHTML = '<kbd>Esc</kbd> keeps it · <kbd>' +
+      (primary.key === 'Meta' ? '⌘' : 'Ctrl') + '</kbd> <kbd>S</kbd> saves';
+    box.append(tx, hint);
+    host.appendChild(box);
+    el.replaceWith(host);
+    edit.open = {
+      host, tx, hint, was: el, lines: blockLines(el), item: el.localName === 'li',
+      text, opened: text, runs: runs || [], undo: [], redo: [],
+      lastType: null, lastAt: 0, caret: text.length, composing: false,
+    };
+    tx.focus({ preventScroll: true });
+    render(edit.open, text.length, text.length);
+    return true;
+  }
+  const inOpen = (node) => !!(edit.open && node && edit.open.tx.contains(node));
+  addEventListener('click', (e) => {
+    if (!edit.on || inLayer(e.target) || noting(e)) return;
+    if (edit.open && edit.open.host.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.button !== 0) return;
+    if (edit.open) shut(true);
+    const block = e.target instanceof Element ? blockAt(e.target) : null;
+    edit.asked = block;
+    if (!block) return;
+    const [first, last] = blockLines(block);
+    send('ruddrEdit', { first, last, item: block.localName === 'li' });
+  }, true);
+  addEventListener('keydown', (e) => {
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const held = e[primary.held] && !e.altKey;
+    if (held && key === 's' && !e.shiftKey && (edit.saves || edit.open)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      shut(true);
+      send('ruddrSave', {});
+      return;
+    }
+    const open = edit.open;
+    if (!open || !inOpen(e.target)) return;
+    if (key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      shut(true);
+    } else if (held && (key === 'z' || key === 'y')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      history(open, key === 'z' && !e.shiftKey);
+    }
+  }, true);
+  addEventListener('beforeinput', (e) => {
+    const open = edit.open;
+    if (!open || !inOpen(e.target)) return;
+    const type = e.inputType;
+    // An input method's words are the browser's to write, read once it's
+    // done ([synced]).
+    if (type === 'insertCompositionText') return;
+    e.preventDefault();
+    const [s, t] = selectedIn(open);
+    let from = Math.min(s, t), to = Math.max(s, t);
+    const ranged = () => {
+      const r = e.getTargetRanges ? e.getTargetRanges()[0] : null;
+      if (!r) return;
+      from = offsetIn(open.tx, r.startContainer, r.startOffset);
+      to = offsetIn(open.tx, r.endContainer, r.endOffset);
+    };
+    const pasted = () => (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '') || '';
+    let put = '';
+    if (type === 'insertText') put = e.data || pasted();
+    else if (type === 'insertReplacementText') { ranged(); put = e.data || pasted(); }
+    else if (type === 'insertParagraph' || type === 'insertLineBreak') put = '\n';
+    else if (type === 'insertFromPaste' || type === 'insertFromDrop' || type === 'insertFromYank') put = pasted();
+    else if (type.startsWith('delete')) { if (from === to) ranged(); }
+    else if (type === 'historyUndo' || type === 'historyRedo') { history(open, type === 'historyUndo'); return; }
+    else return;
+    changeText(open, from, to, put.replace(/\r\n?/g, '\n'), type);
+  }, true);
+  addEventListener('compositionstart', (e) => { if (inOpen(e.target)) edit.open.composing = true; }, true);
+  addEventListener('compositionend', (e) => {
+    if (!inOpen(e.target)) return;
+    edit.open.composing = false;
+    synced(edit.open);
+  }, true);
+  addEventListener('input', (e) => {
+    const open = edit.open;
+    if (!open || open.composing || !inOpen(e.target)) return;
+    synced(open);
+  }, true);
+
   // ---- As rendered, for comparing versions.
 
   function fnv(s) {
@@ -800,6 +1180,95 @@ const _script = r'''
         if (sy) by(sy, 0, dy);
       }
       return true;
+    },
+    // Edit on or off (A268), and whether Ctrl+S is the app's Save: while
+    // it has changes to save.
+    edit(on, saves) {
+      edit.on = !!on;
+      edit.saves = !!saves;
+      if (edit.on) editStyle();
+      document.documentElement.classList.toggle('ruddr-editing', edit.on);
+      return true;
+    },
+    // Opens the block a click asked for, or [startsAt] found, whose lines
+    // are [lines], as `3-4`, as [text], styled as [runs] say: each
+    // `[from, to, marks]`, its marks' letters. Whether it opened.
+    open(lines, text, runs) {
+      const el = edit.asked;
+      edit.asked = null;
+      if (!el || !el.isConnected || el.getAttribute('data-lines') !== lines) return false;
+      return openBlock(el, text, runs);
+    },
+    // Styles the open block again as [runs] say, while its text is still
+    // [text] and no input method writes in it.
+    style(text, runs) {
+      const open = edit.open;
+      if (!open || open.text !== text || open.composing) return false;
+      if (JSON.stringify(open.runs) === JSON.stringify(runs)) return true;
+      const [s, t] = selectedIn(open);
+      open.runs = runs;
+      render(open, s, t);
+      return true;
+    },
+    // Closes the open block, as Esc does, the app not told: what it
+    // closed, null for none or no change.
+    close() { return shut(false); },
+    // Draws the block closed as [id] as [html], whose blocks name their
+    // lines from [first], in its place, as many lines on as the lines
+    // before it moved since; none for [html] null. Each block of it is
+    // named changed. Whether it was there.
+    draw(id, html, first) {
+      const host = document.querySelector('[data-ruddr-closed="' + id + '"]');
+      if (!host) return false;
+      const now = blockLines(host);
+      const by = now ? now[0] - first : 0;
+      const t = document.createElement('template');
+      t.innerHTML = html || '';
+      for (const e of t.content.querySelectorAll('[data-lines]')) {
+        const l = blockLines(e);
+        if (l) e.setAttribute('data-lines', (l[0] + by) + '-' + (l[1] + by));
+      }
+      for (const e of t.content.children) e.setAttribute('data-ruddr-changed', '');
+      host.replaceWith(t.content);
+      return true;
+    },
+    // The whole page drawn again as [html], as after the whole Markdown
+    // changed, a block open closed with no word of it told; each block
+    // whose lines [changed] holds, `[first, last]` each, named changed, a
+    // list's items each its own.
+    drawAll(html, changed) {
+      edit.open = null;
+      edit.asked = null;
+      const main = document.querySelector('main') || document.body;
+      const t = document.createElement('template');
+      t.innerHTML = html || '';
+      const touched = (e) => {
+        const l = blockLines(e);
+        return !!l && changed.some(([a, b]) => l[0] <= b && a <= l[1]);
+      };
+      for (const e of t.content.children) {
+        const items = /^(ul|ol)$/.test(e.localName)
+          ? Array.from(e.children).filter((c) => c.localName === 'li' && blockLines(c))
+          : [];
+        for (const item of items.length ? items : [e]) {
+          if (touched(item)) item.setAttribute('data-ruddr-changed', '');
+        }
+      }
+      main.replaceChildren(t.content);
+      return true;
+    },
+    // The block that starts at line [first], for the app to open it: the
+    // whole of a block you changed, else the innermost; its lines, as
+    // `3-4`, null for none.
+    startsAt(first) {
+      let found = null;
+      for (const e of document.querySelectorAll('[data-lines]')) {
+        const l = blockLines(e);
+        if (!l || l[0] !== first || inLayer(e)) continue;
+        if (!found || !found.hasAttribute('data-ruddr-changed')) found = e;
+      }
+      edit.asked = found;
+      return found ? found.getAttribute('data-lines') : null;
     },
     rendered() {
       const out = [];

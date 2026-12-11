@@ -903,6 +903,7 @@ final class CodeLine extends CodeRow {
     this.opens,
     this.endsRoom,
     this.same,
+    this.edited = false,
   }) : assert(folding == null || opens == null);
 
   final ReviewChange? change;
@@ -910,6 +911,11 @@ final class CodeLine extends CodeRow {
   final bool first;
   final bool marked;
   final bool accepted;
+
+  /// Whether you changed it, in a Markdown page's whole Markdown (A268;
+  /// design page 73's `.cr.chl`): marked at its start as the change in
+  /// front of you is, on the accent's faint ground ([editedGround]).
+  final bool edited;
 
   /// In how many places of the review the same change as its change's
   /// stands (S201; [ReviewChange.same]), on its change's first line, whose
@@ -3051,7 +3057,7 @@ class _ReviewCodeState extends State<ReviewCode>
         check: look.check,
         ends: ends,
         faded: fadedIn(widget.bright, row),
-        front: change != null && widget.front == change.id,
+        front: (change != null && widget.front == change.id) || row.edited,
         ringed: _ringedOf(row) != null,
         taken: isIn(row, taken),
         span: span,
@@ -3091,6 +3097,7 @@ class _ReviewCodeState extends State<ReviewCode>
           row.divider,
           row.marked,
           row.accepted,
+          row.edited,
           marked,
           change == null ? null : widget.lightOf?.call(change),
           change == null ? null : widget.diffOf?.call(change),
@@ -4216,6 +4223,7 @@ class ReviewLineRow extends StatelessWidget {
       child: LinePaint(
         ground:
             lineGroundOf(line, palette, taken: taken) ??
+            (row.edited ? editedGround(palette) : null) ??
             (marks.cursorLine ? palette.codeInks.cursorLine : null),
         cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
         fadesGround: !taken,
@@ -6316,6 +6324,10 @@ Color? lineGroundOf(ReviewLine line, Palette palette, {required bool taken}) =>
       ReviewLineKind.removed => removedGround(palette),
       ReviewLineKind.context => null,
     };
+
+/// The ground of a line you changed in a Markdown page's whole Markdown
+/// (A268; design page 73's `.cr.chl`): the accent's, faint.
+Color editedGround(Palette palette) => palette.accent.withValues(alpha: .07);
 
 /// The band an accepted change's added [line] takes (round 4's `.cl.acc`,
 /// the owner's n53): a soft neutral ground where it changed, the ink's,

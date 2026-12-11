@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show ValueListenable, clampDouble, mapEquals, setEquals;
@@ -10,6 +11,7 @@ import 'package:flutter/gestures.dart'
         PointerSignalEvent,
         kLongPressTimeout,
         kTouchSlop;
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -18,6 +20,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart' show AgentKind, Chat, DrawnChats, Member;
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/markdown_edits.dart';
 import '../model/page_changes.dart';
 import '../model/review.dart';
 import '../model/shortcuts.dart';
@@ -31,6 +34,8 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
+import '../widgets/chips.dart' show Tabs;
+import 'chat_area.dart' show viewRise;
 import '../widgets/count_pill.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
@@ -61,14 +66,17 @@ import '../widgets/quiet_scrollbar.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
+import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart' show Tip;
+import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/whole_or_none.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'box_lists.dart';
 import 'composer_images.dart' show keptImagesOf;
+import 'composer_text.dart' show ComposerMarks, composerStylesOf;
 import 'on_its_way.dart'
     show ViewFailed, ViewReading, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
 import 'decision_seen.dart';
@@ -82,7 +90,9 @@ import 'mentions.dart';
 import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';
+import 'page_edit.dart';
 import 'page_life.dart';
+import 'page_markdown.dart';
 import 'page_views.dart';
 import 'page_web.dart';
 import 'list_groups.dart' show Standing;
@@ -117,6 +127,7 @@ part 'page_sheet.dart';
 part 'page_margin.dart';
 part 'page_thread_line.dart';
 part 'page_github.dart';
+part 'page_editor.dart';
 
 /// A page its agent draws, under the side panel's Pages (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its
@@ -224,11 +235,12 @@ class PagePane extends ConsumerStatefulWidget {
 }
 
 class _PagePaneState extends ConsumerState<PagePane>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, _PageEditor {
   /// The page's view's life (patches/c1): its version, its place, whether
   /// it has painted and what the window drew of it; kept as the last pane
   /// of it in its panel left it, or new ([PageViews]; L192). What its view
   /// tells, the pane hears, whichever view it is.
+  @override
   late final AgentPageLife _life;
   late final StreamSubscription<PageEvent> _heard;
   late final PageSpots _spots;
@@ -382,6 +394,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
     _lastShown = _life.shown;
     _life.addListener(_lifeMoved);
+    // Your edit of a Markdown page is the life's, what it does this pane's
+    // while it shows the page (A268), read again should a version have
+    // come while it was away.
+    _life.editing.actions = this;
+    _versionMoved();
     // It tells where the page stands once it shows, not while it warms
     // out of sight (A65), below.
     _spots = ref.read(pageSpotsProvider);
@@ -518,6 +535,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (shown != _lastShown) {
       final first = _lastShown == null;
       _lastShown = shown;
+      _versionMoved();
       if (shown == null) {
         // A new view, its renderer gone: Ctrl isn't held in it.
         _ctrl = false;
@@ -538,6 +556,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _spots.forget(widget.page, _spotNow);
     unawaited(_heard.cancel());
     _life.removeListener(_lifeMoved);
+    if (identical(_life.editing.actions, this)) _life.editing.actions = null;
     // Kept while its chat is away, or let go (L192).
     _views.release(_life, _composing ? null : _left());
     _optionRings?.cancel();
@@ -670,6 +689,12 @@ class _PagePaneState extends ConsumerState<PagePane>
         });
       case PageFound(:final found):
         _placed(found);
+      // Your edit of a Markdown page (A268).
+      case PageBlockClick() ||
+          PageBlockTyped() ||
+          PageBlockClosed() ||
+          PageSaveKey():
+        _editHeard(event);
       // Its life shows why, in its view's place (L256), and tells of its
       // title, which its bar shows (L259).
       case PageFailed() || PageTitled():
@@ -1152,6 +1177,7 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   // ----
 
+  @override
   Future<void> _quietly(Future<void> future, String doing) async {
     try {
       await future;
@@ -1513,18 +1539,51 @@ class _PagePaneState extends ConsumerState<PagePane>
                     // The phone's sheet runs under the system's bar (L128).
                     clipBehavior: Clip.none,
                     children: [
+                      // The page, and a Markdown page's whole Markdown
+                      // over it in Markdown (A268; design page 73's
+                      // #doc-c), and the toast of a save at its foot
+                      // (#doc-d).
                       Positioned(
                         left: 0,
                         top: 0,
                         bottom: 0,
                         width: math.max(0, marginLeft),
-                        child: ClipRect(
-                          child: OverflowBox(
-                            alignment: Alignment.topLeft,
-                            minWidth: pageWidth,
-                            maxWidth: pageWidth,
-                            child: pageView,
+                        child: _PageOrMarkdown(
+                          editing: _life.editing,
+                          page: ClipRect(
+                            child: OverflowBox(
+                              alignment: Alignment.topLeft,
+                              minWidth: pageWidth,
+                              maxWidth: pageWidth,
+                              child: pageView,
+                            ),
                           ),
+                          markdown: (edits) => switch (page) {
+                            final page? => PageMarkdown(
+                              path: page.file,
+                              edits: edits,
+                              saving: _life.editing.saving,
+                              onTyped: _typed,
+                              onSave: save,
+                            ),
+                            null => null,
+                          },
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        bottom: 0,
+                        width: math.max(0, marginLeft),
+                        child: _SavedToast(saved: _life.editing.saved),
+                      ),
+                      // What an open block's styling is read under (A268).
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        width: 0,
+                        height: 0,
+                        child: ComposerMarks(
+                          child: SizedBox.shrink(key: _marks),
                         ),
                       ),
                       // On the phone, the sheet over the page's lower half

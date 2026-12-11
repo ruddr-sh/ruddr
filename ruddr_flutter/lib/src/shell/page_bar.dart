@@ -887,6 +887,162 @@ class PageHeadChanges extends ConsumerWidget {
   }
 }
 
+/// A Markdown page's switch at the panel's head, after its title and its +
+/// (docs.md, *Read, Edit, Markdown*; design page 73's `.pmode`; A268): Read,
+/// Edit and Markdown, the rail's tabs, the one it reads in raised, which
+/// its pane switches to. None for an HTML page, a review, one its agent
+/// dropped, or before a pane shows it.
+class PageHeadMode extends ConsumerWidget {
+  const PageHeadMode({super.key, required this.page, required this.owner});
+
+  final PageId page;
+  final Object? owner;
+
+  /// The room before it, from the + before it (`.pb .pmode`).
+  static const before = 22.0;
+
+  /// Whether page [page] takes the switch: a Markdown page's file, kept by
+  /// its chat.
+  static bool takes(AgentPage? page) =>
+      page != null && page.markdown && !page.review && !page.dropped;
+
+  /// How wide it stands in [context]'s type, the room before it with it.
+  static double widthIn(BuildContext context) =>
+      before + _tabs(PageMode.read, onChosen: (_) {}).wholeWidthIn(context);
+
+  /// Its tabs, [chosen] raised, a click on one [onChosen].
+  static Tabs<PageMode> _tabs(
+    PageMode chosen, {
+    required ValueChanged<PageMode> onChosen,
+  }) => Tabs<PageMode>(
+    values: PageMode.values,
+    chosen: chosen,
+    labelOf: (mode) => mode.label,
+    onChosen: onChosen,
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!takes(ref.watch(agentPageProvider(page)))) {
+      return const SizedBox.shrink();
+    }
+    return _OfShownLife(
+      owner: owner,
+      page: page,
+      builder: (context, life) => switch (life) {
+        final life? => ListenableBuilder(
+          listenable: life.editing,
+          builder: (context, _) => Padding(
+            padding: const EdgeInsets.only(left: before),
+            child: _tabs(
+              life.editing.mode,
+              onChosen: (mode) => life.editing.actions?.choose(mode),
+            ),
+          ),
+        ),
+        null => const SizedBox.shrink(),
+      },
+    );
+  }
+}
+
+/// Your changes to a Markdown page, at the panel's head before its tools
+/// (design page 73's `#doc-b`; A268): how many wait for Save, *1 change*,
+/// or, once the last save left some out, that the chat's agent changed
+/// them since the version you edit (docs.md, *Build notes*), or that the
+/// last save didn't save them; Discard, which drops them; and *Save as v2*,
+/// the page's next version, which writes them, *Saving…* while its answer
+/// comes. Nothing while none waits.
+class PageHeadEdits extends ConsumerWidget {
+  const PageHeadEdits({super.key, required this.page, required this.owner});
+
+  final PageId page;
+  final Object? owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final row = ref.watch(agentPageProvider(page));
+    final holder = row?.chat;
+    final chatName = holder == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (chats) => chats.value
+                  ?.where((each) => each.id == holder)
+                  .firstOrNull
+                  ?.name,
+            ),
+          );
+    return _OfShownLife(
+      owner: owner,
+      page: page,
+      builder: (context, life) => switch (life) {
+        final life? => ListenableBuilder(
+          listenable: life.editing,
+          builder: (context, _) {
+            final editing = life.editing;
+            final edits = editing.edits;
+            if (edits == null || edits.count == 0 || row == null) {
+              return const SizedBox.shrink();
+            }
+            final refused = edits.refused;
+            final count = edits.count;
+            final palette = Palette.of(context);
+            return DefaultTextStyle.merge(
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: BarNews(switch (count) {
+                        _ when refused > 0 =>
+                          '${chatName ?? 'Its agent'} changed '
+                              '${refused == 1 ? 'it' : 'them'} '
+                              'since v${edits.version}',
+                        1 when editing.failed => "1 change didn't save",
+                        _ when editing.failed => "$count changes didn't save",
+                        1 => '1 change',
+                        _ => '$count changes',
+                      }),
+                    ),
+                  ),
+                  Button(
+                    label: 'Discard',
+                    look: ButtonLook.ghost,
+                    small: true,
+                    onPressed: editing.saving
+                        ? null
+                        : () => editing.actions?.discard(),
+                  ),
+                  // While its answer comes, the page takes no typing, and
+                  // the button says why.
+                  Button(
+                    label: editing.saving
+                        ? 'Saving…'
+                        : 'Save as v${row.latestVersion + 1}',
+                    look: ButtonLook.primary,
+                    small: true,
+                    onPressed: editing.saving
+                        ? null
+                        : () => editing.actions?.save(),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        null => const SizedBox.shrink(),
+      },
+    );
+  }
+}
+
 /// What the page of Ruddr's on screen brings to the panel's head's end
 /// (live.md, *Round 2: the head beside the page*; page 50's rule 25), its
 /// bar's tools ([_PageButtons]): Seen, the notes' switch, Send notes while

@@ -1480,6 +1480,36 @@ class FakeApi implements ServerApi {
         ));
   }
 
+  /// What [pageBlock] answers, by the lines asked, as `3-4`: none for
+  /// none there.
+  final pageBlocks = <String, String>{};
+
+  @override
+  Future<String?> pageBlock(
+    String markdown,
+    int from,
+    int to,
+    bool item,
+  ) async {
+    calls.add(['pageBlock', markdown, from, to, item]);
+    return pageBlocks['$from-$to'];
+  }
+
+  /// What [savePage] answers, unless it throws [saveRefusal].
+  wire.MarkdownSaved saved = wire.MarkdownSaved(saved: [], refused: []);
+  wire.AgentException? saveRefusal;
+
+  @override
+  Future<wire.MarkdownSaved> savePage(
+    int pageId,
+    int version,
+    List<wire.MarkdownChange> changes,
+  ) async {
+    calls.add(['savePage', pageId, version, changes]);
+    if (saveRefusal case final refusal?) throw refusal;
+    return saved;
+  }
+
   /// Each page's pictures, by its row's id, the version and whether dark,
   /// which [pagePicture] reads; a picture not set is one the server can't
   /// take.

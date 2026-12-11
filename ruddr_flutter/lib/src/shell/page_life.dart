@@ -9,6 +9,7 @@ import '../theme/palette.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'decisions_state.dart' show PageSpot;
+import 'page_edit.dart';
 import 'page_web.dart';
 
 // A page's view in the side panel, an agent's page's or a site's, as one
@@ -187,7 +188,39 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 class AgentPageLife extends PageLife<PageSurface> {
   AgentPageLife(this.page, this._web) : super(_web.surface) {
     _hear();
+    editing.addListener(_edited);
   }
+
+  /// Your edit of the page where you read it, a Markdown page's (A268):
+  /// each of its views is dressed in it, Edit taking clicks on its blocks
+  /// and Ctrl+S saving once you changed it, the one loading beside the one
+  /// shown too, so that whichever shows is as the bar says; while it holds
+  /// words of yours, a newer version waits beside the one you edit, as
+  /// while you write a note ([hold]), and its view is kept
+  /// (page_views.dart).
+  final editing = PageEditing();
+  var _holdsEdits = false;
+  var _editDress = (on: false, saves: false);
+
+  void _edited() {
+    final dress = _editDressNow;
+    if (dress != _editDress) {
+      _editDress = dress;
+      unawaited(
+        _putOnEach((view) => view.edit(on: dress.on, saves: dress.saves)),
+      );
+    }
+    if (editing.holds == _holdsEdits) return;
+    _holdsEdits = editing.holds;
+    if (!_holds) _goOn();
+  }
+
+  /// What its views are dressed in of your edit: Edit on, and whether Ctrl+S
+  /// saves; neither while a save is on its way, whose answer is of the text
+  /// you see.
+  ({bool on, bool saves}) get _editDressNow => editing.saving
+      ? (on: false, saves: false)
+      : (on: editing.mode == PageMode.edit, saves: editing.count > 0);
 
   final PageId page;
   final PageWeb _web;
@@ -319,7 +352,8 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Whether a newer version waits beside the one shown, painted or not,
   /// rather than take its place, as while you write a note on an element
   /// of the one shown ([hold]); and what lets it go.
-  var _holds = false;
+  bool get _holds => _holdsNote || _holdsEdits;
+  var _holdsNote = false;
   Completer<void>? _letGo;
 
   /// Holds a newer version beside the one shown from taking its place
@@ -327,8 +361,8 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// element and version it's on; let go, it takes it once it has painted
   /// where the one shown stands then.
   void hold(bool holds) {
-    _holds = holds;
-    if (!holds) _goOn();
+    _holdsNote = holds;
+    if (!_holds) _goOn();
   }
 
   /// Lets a newer version held beside the one shown go on.
@@ -388,6 +422,20 @@ class AgentPageLife extends PageLife<PageSurface> {
     unawaited(_follow());
   }
 
+  /// Loads the version shown again beside it, as its server draws it, and
+  /// has it take its place once painted, where you are, as a newer one
+  /// does: the page as it was before you changed it where it shows, as
+  /// Discard leaves it (A268). A newer one already on its way takes its
+  /// place instead.
+  void drawAgain() {
+    if (_shown == null || _beside != null) return;
+    _again = true;
+    unawaited(_follow());
+  }
+
+  /// Whether the version shown loads again ([drawAgain]).
+  var _again = false;
+
   /// Loads what's wanted, and then what came meanwhile.
   Future<void> _follow() async {
     final view = _wanted;
@@ -395,10 +443,11 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (_disposed ||
         _loadingIn == opened ||
         view == null ||
-        view.version == _shown ||
+        view.version == _shown && !_again ||
         view.version == _failed) {
       return;
     }
+    _again = false;
     _loadingIn = opened;
     try {
       _shown == null ? await _open(view) : await _loadBeside(view);
@@ -550,6 +599,9 @@ class AgentPageLife extends PageLife<PageSurface> {
     await surface.noting(_noting);
     if (!_ownBar) await surface.ownBar(false);
     if (_sendKey) await surface.sendKey(true);
+    if (_editDressNow case final dress when dress.on || dress.saves) {
+      await surface.edit(on: dress.on, saves: dress.saves);
+    }
     if (layer) {
       if (_put case final put?) await surface.layer(put);
     }
@@ -674,6 +726,9 @@ class AgentPageLife extends PageLife<PageSurface> {
       unawaited(heard.cancel());
     }
     unawaited(_events.close());
+    editing
+      ..removeListener(_edited)
+      ..dispose();
     super.dispose();
     _beside = null;
     _goOn();

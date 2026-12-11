@@ -1035,3 +1035,88 @@ Uint8List _paintSiteStill({required int width, required int height}) {
   }
   return pixels.png;
 }
+
+/// Design pages' agent's Markdown page, docs/features/decisions.md (design
+/// page 73's drawing; docs.md, *Read, Edit, Markdown*), which the server
+/// draws as docs/features/decisions.md.html, at v1, which you saw: its
+/// heading on line 1, a paragraph on line 3, and a list of two items on
+/// lines 5 and 6. The words are made up.
+abstract final class MarkdownPage {
+  static const file = 'docs/features/decisions.md';
+  static const drawn = 'docs/features/decisions.md.html';
+
+  /// v1's text, line by line.
+  static const v1Lines = [
+    '# Decisions',
+    '',
+    "A decision opens from its chat's card.",
+    '',
+    "- **The card opens the decision**: a decision opens from its chat's card.",
+    '- **Needs you is what blocks**: waiting decisions sit there.',
+  ];
+
+  static final page = AgentPage(
+    id: PagesPage.id,
+    project: Projects.herdr.id,
+    topic: 'decisions',
+    chat: PagesPage.chat.id,
+    file: file,
+    latestVersion: 1,
+    seenVersion: 1,
+    title: 'Decisions',
+    openedAt: DateTime(2026, 11, 6, 13, 58),
+  );
+
+  static const v1 = AgentPageView(page: PagesPage.id, version: 1, file: drawn);
+
+  /// Your note on the list's first item, and its element in the page's
+  /// window.
+  static final note = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 14, 20),
+    id: 'n1',
+    note: 'n1',
+    words: 'Say the row in Needs you too.',
+    version: 1,
+    path: 'main > ul:nth-child(3) > li:nth-child(1)',
+    text: "The card opens the decision: a decision opens from its chat's card.",
+    address: '',
+  );
+  static const notePlace = Rect.fromLTWH(118, 180, 600, 26);
+
+  /// v1 with your note on it.
+  static final v1WithNote = AgentPageView(
+    page: PagesPage.id,
+    version: 1,
+    file: drawn,
+    thread: [note],
+  );
+
+  /// The page as the server draws a version, its list's first item's words
+  /// after its bold ones [firstItem].
+  static List<RenderedElement> renderedWith(String firstItem) => renderedOf([
+    (0, 'html', ''),
+    (1, 'head', ''),
+    (2, 'title', 'Decisions'),
+    (1, 'body', ''),
+    (2, 'main', ''),
+    (3, 'h1', 'Decisions'),
+    (3, 'p', "A decision opens from its chat's card."),
+    (3, 'ul', ''),
+    (4, 'li', firstItem),
+    (4, 'li', 'waiting decisions sit there.'),
+  ]);
+
+  /// The words of the list's first item, as drawn, in v1 and as you wrote
+  /// them in v2.
+  static const v1FirstItem = ": a decision opens from its chat's card.";
+  static const v2FirstItem =
+      ": a decision opens from its chat's card, or from its row in Needs you.";
+
+  /// Design pages, its Markdown page at v1, as [view] shows it, and v1's
+  /// file.
+  static FakeBackend backend({AgentPageView view = v1}) => PagesPage.backend(
+    row: page,
+    view: view,
+  )..setPageFile(PagesPage.id, 1, file, utf8.encode('${v1Lines.join('\n')}\n'));
+}

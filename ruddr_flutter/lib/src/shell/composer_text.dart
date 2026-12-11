@@ -151,14 +151,22 @@ class ComposerText extends TextEditingController {
     BuildContext context,
     TextStyle field,
     Palette palette,
+  ) => _stylesOf(_textf, context, text, field, palette);
+
+  /// The style of each of [text]'s characters as a composer draws it, in
+  /// [context]'s textf options ([ComposerMarks]): textf's, read by
+  /// [textf], its marks muted, and [field]'s own, null, where textf adds
+  /// none and on a fenced code block's lines.
+  static List<TextStyle?> _stylesOf(
+    TextfEditingController textf,
+    BuildContext context,
+    String text,
+    TextStyle field,
+    Palette palette,
   ) {
-    _textf.value = TextEditingValue(text: _readable(text));
+    textf.value = TextEditingValue(text: _readable(text));
     final drawn = _each(
-      _textf.buildTextSpan(
-        context: context,
-        style: field,
-        withComposing: false,
-      ),
+      textf.buildTextSpan(context: context, style: field, withComposing: false),
       text.length,
     );
     final code = _codeOf(text);
@@ -296,6 +304,30 @@ const _plus = 0x2B, _equals = 0x3D;
 
 /// A character textf reads as no mark of its own, in place of one.
 const _plain = 0xE000;
+
+/// The style of each of [text]'s characters as a composer draws it (shell.md,
+/// *Formatted messages*), its marks muted ([ComposerText]), for words a
+/// composer doesn't hold, as a Markdown page's block open where you read it
+/// (A268): [context] stands under a [ComposerMarks], and [field] is the
+/// style of the words around them, in their colour.
+List<TextStyle?> composerStylesOf(
+  BuildContext context,
+  String text,
+  TextStyle field,
+) {
+  final textf = TextfEditingController();
+  try {
+    return ComposerText._stylesOf(
+      textf,
+      context,
+      text,
+      field,
+      Palette.of(context),
+    );
+  } finally {
+    textf.dispose();
+  }
+}
 
 /// A [ComposerText] for as long as the widget that uses it.
 ComposerText useComposerText({String? text, MentionMarks? mentions}) {

@@ -63,13 +63,21 @@ class CodeCursor extends ChangeNotifier {
   final where = ValueNotifier<CodeWhere?>(null);
 
   /// Puts it at [caret]; with [extend], its selection runs on from where it
-  /// stood, else it selects nothing.
-  void put(CodeCaret caret, {bool extend = false, bool keepGoal = false}) {
+  /// stood, else it selects nothing. With [reveal], the code scrolls to
+  /// keep it in sight, as for a key that moved it: a text field's under the
+  /// code, as a Markdown page's whole Markdown has (A268).
+  void put(
+    CodeCaret caret, {
+    bool extend = false,
+    bool keepGoal = false,
+    bool reveal = false,
+  }) {
     final anchor = extend ? _anchor ?? _at : null;
     if (!keepGoal) _goal = null;
     if (caret == _at && anchor == _anchor) return;
     _at = caret;
     _anchor = anchor;
+    if (reveal) _keyMoved = true;
     notifyListeners();
   }
 

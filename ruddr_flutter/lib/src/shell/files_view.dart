@@ -966,8 +966,13 @@ void colourInView(
 }
 
 /// [file]'s rows as the review's code draws them, a line each, its
-/// numbers in the gutter, and no change's box: a file read whole.
-List<CodeRow> fileRowsOf(String path, List<String> lines) {
+/// numbers in the gutter, and no change's box: a file read whole; those
+/// you changed, [edited], by their numbers, marked so ([CodeLine.edited]).
+List<CodeRow> fileRowsOf(
+  String path,
+  List<String> lines, {
+  Set<int> edited = const {},
+}) {
   final file = ReviewFile(path: path, changes: const []);
   return [
     for (final (at, text) in lines.indexed)
@@ -981,6 +986,7 @@ List<CodeRow> fileRowsOf(String path, List<String> lines) {
           newLine: at + 1,
         ),
         first: false,
+        edited: edited.contains(at + 1),
       ),
   ];
 }

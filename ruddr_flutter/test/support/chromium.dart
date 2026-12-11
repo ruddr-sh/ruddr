@@ -488,6 +488,28 @@ class ChromiumPage {
     }
   }
 
+  /// Types [text] where the page's caret is, as the keyboard's characters
+  /// come in, each a key of its own: Enter for each newline.
+  Future<void> type(String text) async {
+    for (final char in text.split('')) {
+      final enter = char == '\n';
+      await _send(
+        'Input.dispatchKeyEvent',
+        params: {
+          'type': 'keyDown',
+          'key': enter ? 'Enter' : char,
+          'text': enter ? '\r' : char,
+          if (enter) 'code': 'Enter',
+          if (enter) 'windowsVirtualKeyCode': 13,
+        },
+      );
+      await _send(
+        'Input.dispatchKeyEvent',
+        params: {'type': 'keyUp', 'key': enter ? 'Enter' : char},
+      );
+    }
+  }
+
   /// The DevTools' bits for Alt, Ctrl, ⌘ and Shift among an event's
   /// modifiers.
   static const _altModifier = 1;

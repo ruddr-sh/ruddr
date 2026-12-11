@@ -364,6 +364,127 @@ class FakePageSurface implements PageSurface {
   @override
   Future<void> sendKey(bool takes) async => sendKeys.add(takes);
 
+  /// Whether Edit is on, and Ctrl+S Save's, each time the window said, in
+  /// turn (A268).
+  final edits = <({bool on, bool saves})>[];
+
+  /// The block open, as the window opened it, and each it opened and styled,
+  /// in turn; none while none is.
+  ({int first, int last, String text, List<BlockMarks> marks})? open;
+  final opened = <({int first, int last, String text})>[];
+  final styled = <({String text, List<BlockMarks> marks})>[];
+
+  /// Each block drawn again, by its id, and each whole drawing, in turn.
+  final drawnBlocks = <({int id, String? html, int first})>[];
+  final drawnWhole = <({String html, List<({int first, int last})> changed})>[];
+
+  /// The blocks of the page, by their first lines, as [startsAt] finds them.
+  final blocks = <int, ({int first, int last})>{};
+  var _closed = 0;
+
+  @override
+  Future<void> edit({required bool on, required bool saves}) async =>
+      edits.add((on: on, saves: saves));
+
+  @override
+  Future<bool> openBlock(
+    int first,
+    int last, {
+    required String text,
+    required List<BlockMarks> marks,
+  }) async {
+    open = (first: first, last: last, text: text, marks: marks);
+    opened.add((first: first, last: last, text: text));
+    return true;
+  }
+
+  @override
+  Future<void> styleBlock(String text, List<BlockMarks> marks) async {
+    styled.add((text: text, marks: marks));
+    if (open case final open? when open.text == text) {
+      this.open = (
+        first: open.first,
+        last: open.last,
+        text: text,
+        marks: marks,
+      );
+    }
+  }
+
+  /// What the close of its block open waits for before it answers, as the
+  /// page's script answers a call a while after it's made; null for none.
+  Future<void>? closeAnswers;
+
+  @override
+  Future<PageBlockClosed?> closeBlock() async {
+    final closed = _shut(tell: false);
+    if (closeAnswers case final answers?) await answers;
+    return closed;
+  }
+
+  /// Has you click the block at lines [first] to [last], a list's [item]
+  /// or not, as the page's script tells it with Edit on.
+  void clickBlock(int first, int last, {bool item = false}) {
+    _items[(first, last)] = item;
+    tell(PageBlockClick(first: first, last: last, item: item));
+  }
+
+  /// Whether each block clicked is a list's item, by its lines.
+  final _items = <(int, int), bool>{};
+
+  /// Has you type in the block open, its words made [text], as the page's
+  /// script tells it.
+  void typeInBlock(String text) {
+    final open = this.open!;
+    this.open = (
+      first: open.first,
+      last: open.last,
+      text: text,
+      marks: open.marks,
+    );
+    tell(PageBlockTyped(text));
+  }
+
+  /// Has you press Esc in the block open, as the page's script tells it.
+  void escapeBlock() => _shut(tell: true);
+
+  /// Has you press Ctrl+S in the page, as its script tells it, closing the
+  /// block open first.
+  void pressSave() {
+    _shut(tell: true);
+    tell(const PageSaveKey());
+  }
+
+  PageBlockClosed? _shut({required bool tell}) {
+    final open = this.open;
+    if (open == null) return null;
+    this.open = null;
+    final opened = this.opened.last;
+    if (open.text == opened.text) return null;
+    final closed = PageBlockClosed(
+      id: ++_closed,
+      first: open.first,
+      last: open.last,
+      text: open.text,
+      item: _items[(open.first, open.last)] ?? false,
+    );
+    if (tell) this.tell(closed);
+    return closed;
+  }
+
+  @override
+  Future<void> drawBlock(int id, String? html, {required int first}) async =>
+      drawnBlocks.add((id: id, html: html, first: first));
+
+  @override
+  Future<void> drawAll(
+    String html, {
+    List<({int first, int last})> changed = const [],
+  }) async => drawnWhole.add((html: html, changed: changed));
+
+  @override
+  Future<({int first, int last})?> startsAt(int first) async => blocks[first];
+
   @override
   void dispose() {
     disposed = true;
@@ -388,6 +509,11 @@ List<(String, double)> viewsDrawn(WidgetTester tester, FakePageWeb web) => [
       ),
     ),
 ];
+
+/// [surface]'s view, as the window builds it.
+Finder viewOf(FakePageSurface surface) => find.byWidgetPredicate(
+  (widget) => widget is _FakeView && identical(widget.surface, surface),
+);
 
 class _FakeView extends StatefulWidget {
   const _FakeView({required this.surface, required this.child});
@@ -739,10 +865,15 @@ class FakePageWeb implements PageWeb {
           ..goneNotes.addAll(goneNotes)
           ..notePlaces.addAll(notePlaces)
           ..questionPlaces.addAll(questionPlaces)
-          ..questionsOn.addAll(questionsOn);
+          ..questionsOn.addAll(questionsOn)
+          ..blocks.addAll(blocks);
     surfaces.add(surface);
     return surface;
   }
+
+  /// The blocks of a Markdown page each new surface draws, by their first
+  /// lines, as its script finds them (A268).
+  final blocks = <int, ({int first, int last})>{};
 
   /// The title each address a new web page's surface loads tells.
   final siteTitles = <Uri, String>{};

@@ -95,6 +95,85 @@ final class PageSendKey extends PageEvent {
   const PageSendKey();
 }
 
+/// With Edit on, you clicked a Markdown page's block (docs.md, *Read,
+/// Edit, Markdown*; A268): the lines it names in the text you edit, [first]
+/// to [last], from 1, and whether it's a list's [item].
+final class PageBlockClick extends PageEvent {
+  const PageBlockClick({
+    required this.first,
+    required this.last,
+    required this.item,
+  });
+
+  final int first;
+  final int last;
+  final bool item;
+}
+
+/// The words of the block open changed, as you typed them: its [text] now,
+/// which the app styles again ([PageSurface.styleBlock]).
+final class PageBlockTyped extends PageEvent {
+  const PageBlockTyped(this.text);
+
+  final String text;
+}
+
+/// The block open closed with words of yours, Esc or a click elsewhere:
+/// its [text], as its lines [first] to [last] were, whether it's a list's
+/// [item], and its [id], by which the app draws it again
+/// ([PageSurface.drawBlock]).
+final class PageBlockClosed extends PageEvent {
+  const PageBlockClosed({
+    required this.id,
+    required this.first,
+    required this.last,
+    required this.text,
+    required this.item,
+  });
+
+  final int id;
+  final int first;
+  final int last;
+  final String text;
+  final bool item;
+
+  /// Its lines: none for no words.
+  List<String> get lines => text.isEmpty ? const [] : text.split('\n');
+
+  /// It as the page's script tells it; null for nothing closed.
+  static PageBlockClosed? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final [first, last] = _linesOf(json['lines']) ?? const [0, 0];
+    return PageBlockClosed(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      first: first,
+      last: last,
+      text: json['text'] as String? ?? '',
+      item: json['item'] == true,
+    );
+  }
+}
+
+/// Lines as the page's script names them, `3-4`: first and last; null for
+/// none.
+List<int>? _linesOf(Object? named) {
+  final match = RegExp(r'^(\d+)-(\d+)$').firstMatch('${named ?? ''}');
+  if (match == null) return null;
+  return [int.parse(match[1]!), int.parse(match[2]!)];
+}
+
+/// Ctrl+S, ⌘+S on a Mac, in the page while it has something to save: the
+/// app's Save (design page 73's hint, *Ctrl S saves*).
+final class PageSaveKey extends PageEvent {
+  const PageSaveKey();
+}
+
+/// A run of an open block's words and how the composer styles them (A268;
+/// composer_text.dart): from [from] up to [to], with its [marks], a letter
+/// each: `m` a mark, muted; `b` bold; `i` italic; `c` code; `s` struck
+/// through; `u` a link.
+typedef BlockMarks = ({int from, int to, String marks});
+
 /// The page went to [address], as its own links and tabs take it.
 final class PageAt extends PageEvent {
   const PageAt({required this.address, this.name});
@@ -551,6 +630,48 @@ abstract class PageSurface implements WebSurface {
   /// Mac's WKWebView, as its [sendKeyHost] reads the key, ⌘+Enter there
   /// (L356): another view leaves it to the page.
   Future<void> sendKey(bool takes);
+
+  /// Turns Edit on or off (docs.md, *Read, Edit, Markdown*; A268): on, a
+  /// click on a Markdown page's block tells [PageBlockClick] rather than
+  /// what the page would do; and has Ctrl+S tell [PageSaveKey] while there's
+  /// something to save, [saves], or a block is open.
+  Future<void> edit({required bool on, required bool saves});
+
+  /// Opens the block a click asked for, or [startsAt] found, whose lines are
+  /// [first] to [last], where it stands, as [text], its Markdown, styled as
+  /// [marks] say. Whether it opened: not once another click asked for
+  /// another.
+  Future<bool> openBlock(
+    int first,
+    int last, {
+    required String text,
+    required List<BlockMarks> marks,
+  });
+
+  /// Styles the block open again as [marks] say, while its words are still
+  /// [text].
+  Future<void> styleBlock(String text, List<BlockMarks> marks);
+
+  /// Closes the block open, as Esc does, keeping your words: what it
+  /// closed, as [PageBlockClosed] would tell it, which it doesn't; null for
+  /// none open, or one with no change.
+  Future<PageBlockClosed?> closeBlock();
+
+  /// Draws the block closed as [id] as [html], the page's own drawing of
+  /// its lines, which names them from [first]; none for [html] null.
+  Future<void> drawBlock(int id, String? html, {required int first});
+
+  /// Draws the whole page again as [html], the page's own drawing of the
+  /// text you edit, each block whose lines [changed] holds one you changed.
+  Future<void> drawAll(
+    String html, {
+    List<({int first, int last})> changed = const [],
+  });
+
+  /// The block that starts at line [first], to open it ([openBlock]): the
+  /// whole of a block you changed, else the innermost; its lines, null for
+  /// none.
+  Future<({int first, int last})?> startsAt(int first);
 
   @override
   void dispose();
@@ -1459,6 +1580,17 @@ class _WebSurface implements PageSurface {
       ),
     );
     on('ruddrFound', (json) => PageFound(LayerFound.fromJson(json)));
+    on(
+      'ruddrEdit',
+      (json) => PageBlockClick(
+        first: (json['first'] as num?)?.toInt() ?? 0,
+        last: (json['last'] as num?)?.toInt() ?? 0,
+        item: json['item'] == true,
+      ),
+    );
+    on('ruddrTyped', (json) => PageBlockTyped(json['text'] as String? ?? ''));
+    on('ruddrEdited', PageBlockClosed.fromJson);
+    on('ruddrSave', (_) => const PageSaveKey());
     // A field of the page's has the cursor, or none: it keeps Ctrl+Enter
     // (L355).
     on('ruddrBox', (json) {
@@ -1555,6 +1687,59 @@ class _WebSurface implements PageSurface {
 
   @override
   Future<void> noting(bool on) => _call('noting(on)', {'on': on});
+
+  @override
+  Future<void> edit({required bool on, required bool saves}) =>
+      _call('edit(on, saves)', {'on': on, 'saves': saves});
+
+  @override
+  Future<bool> openBlock(
+    int first,
+    int last, {
+    required String text,
+    required List<BlockMarks> marks,
+  }) async =>
+      await _call('open(lines, text, runs)', {
+        'lines': '$first-$last',
+        'text': text,
+        'runs': _runsOf(marks),
+      }) ==
+      true;
+
+  @override
+  Future<void> styleBlock(String text, List<BlockMarks> marks) =>
+      _call('style(text, runs)', {'text': text, 'runs': _runsOf(marks)});
+
+  static List<List<Object>> _runsOf(List<BlockMarks> marks) => [
+    for (final (:from, :to, :marks) in marks) [from, to, marks],
+  ];
+
+  @override
+  Future<PageBlockClosed?> closeBlock() async =>
+      PageBlockClosed.fromJson(await _call('close()'));
+
+  @override
+  Future<void> drawBlock(int id, String? html, {required int first}) =>
+      _call('draw(id, html, first)', {'id': id, 'html': html, 'first': first});
+
+  @override
+  Future<void> drawAll(
+    String html, {
+    List<({int first, int last})> changed = const [],
+  }) => _call('drawAll(html, changed)', {
+    'html': html,
+    'changed': [
+      for (final (:first, :last) in changed) [first, last],
+    ],
+  });
+
+  @override
+  Future<({int first, int last})?> startsAt(int first) async {
+    final [from, to] =
+        _linesOf(await _call('startsAt(first)', {'first': first})) ??
+        const [0, -1];
+    return to < from ? null : (first: from, last: to);
+  }
 
   @override
   Future<void> ctrl(bool held) => _call('ctrl(held)', {'held': held});

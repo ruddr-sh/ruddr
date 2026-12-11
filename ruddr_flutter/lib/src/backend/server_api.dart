@@ -369,6 +369,18 @@ abstract interface class ServerApi {
   /// `pages.file(pageId, version, path)`.
   Future<ByteData> pageFile(int pageId, int version, String path);
 
+  /// `pages.block(markdown, from, to, item)`: what those lines became, as
+  /// the page draws them; null for none.
+  Future<String?> pageBlock(String markdown, int from, int to, bool item);
+
+  /// `pages.save(pageId, version, changes)`: the version written, and the
+  /// changes that saved and those that didn't.
+  Future<wire.MarkdownSaved> savePage(
+    int pageId,
+    int version,
+    List<wire.MarkdownChange> changes,
+  );
+
   /// `pages.kit()`.
   Future<String> pagesKit();
 
@@ -1381,6 +1393,17 @@ class ClientApi implements ServerApi {
   @override
   Future<ByteData> pageFile(int pageId, int version, String path) =>
       client.pages.file(pageId, version, path);
+
+  @override
+  Future<String?> pageBlock(String markdown, int from, int to, bool item) =>
+      client.pages.block(markdown, from, to, item);
+
+  @override
+  Future<wire.MarkdownSaved> savePage(
+    int pageId,
+    int version,
+    List<wire.MarkdownChange> changes,
+  ) => client.pages.save(pageId, version, changes);
 
   @override
   Future<String> pagesKit() => client.pages.kit();

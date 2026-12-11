@@ -19,6 +19,7 @@ import '../model/found.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
+import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/project.dart';
@@ -1898,6 +1899,38 @@ final class ServerBackend implements Backend {
       throw refusedOf(error);
     }
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
+
+  @override
+  Future<String?> markdownBlock(
+    String markdown, {
+    required int from,
+    required int to,
+    required bool item,
+  }) => _refusedIn(() => _api.pageBlock(markdown, from, to, item));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<MarkdownSaved> saveMarkdownPage(
+    PageId id, {
+    required int version,
+    required List<MarkdownEdit> changes,
+  }) async {
+    final saved = await _refusedIn(
+      () => _api.savePage(id.value, version, [
+        for (final MarkdownEdit(:from, :to, :lines) in changes)
+          wire.MarkdownChange(from: from, to: to, lines: lines),
+      ]),
+    );
+    List<({int from, int to})> linesOf(List<wire.MarkdownChange> changes) => [
+      for (final wire.MarkdownChange(:from, :to) in changes)
+        (from: from, to: to),
+    ];
+    return (
+      version: saved.version,
+      saved: linesOf(saved.saved),
+      refused: linesOf(saved.refused),
+    );
   }
 
   @override

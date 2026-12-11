@@ -40,7 +40,13 @@ import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewWait;
 import 'message_text.dart';
 import 'page_life.dart' show SiteLife;
 import 'page_pane.dart'
-    show PageHeadButtons, PageHeadChanges, PageHeadLeast, PageHeadTitle;
+    show
+        PageHeadButtons,
+        PageHeadChanges,
+        PageHeadEdits,
+        PageHeadLeast,
+        PageHeadMode,
+        PageHeadTitle;
 import 'page_web.dart';
 import 'pages_state.dart' show agentPageProvider, pageSpotsProvider;
 import 'search_engine.dart';
@@ -746,6 +752,14 @@ class LiveHead extends ConsumerWidget {
     final pageShows = page != null && site == null;
     // The page's ‹, back to Pages, while it is on screen (L370).
     final toPages = pageShows ? onPages : null;
+    // A Markdown page's switch after its +, while it shows (A268).
+    final modeWidth =
+        pageShows &&
+            PageHeadMode.takes(
+              page == null ? null : ref.watch(agentPageProvider(page)),
+            )
+        ? PageHeadMode.widthIn(context)
+        : 0.0;
     Widget head(double titleLeast) => LiveShortcuts(
       page: site,
       child: LayoutBuilder(
@@ -753,7 +767,11 @@ class LiveHead extends ConsumerWidget {
           // What a narrow head folds of its sites into ⋯, so that none is
           // drawn cut (L361).
           final narrow = asking
-              ? (adds: false, sites: false, least: _Sites.fieldLeast)
+              ? (
+                  adds: false,
+                  sites: false,
+                  least: _Sites.fieldLeast + modeWidth,
+                )
               : _stripFoldsIn(
                   box.maxWidth,
                   count: sites.length,
@@ -763,6 +781,7 @@ class LiveHead extends ConsumerWidget {
                   tools: pageShows || site != null,
                   titleLeast: titleLeast,
                   ends: trailing.length,
+                  mode: modeWidth,
                 );
           List<Widget> foldedItems(VoidCallback close) => [
             if (narrow.adds)
@@ -793,6 +812,10 @@ class LiveHead extends ConsumerWidget {
                           'while loading a web page again',
                         ),
                   folded: folded,
+                  after: modeWidth > 0 && page != null
+                      ? PageHeadMode(page: page, owner: owner)
+                      : null,
+                  afterWidth: modeWidth,
                 );
           return CustomMultiChildLayout(
             delegate: _HeadLayout(
@@ -847,6 +870,10 @@ class LiveHead extends ConsumerWidget {
                 LayoutId(
                   id: _HeadPart.changes,
                   child: PageHeadChanges(page: page, owner: owner),
+                ),
+                LayoutId(
+                  id: _HeadPart.edits,
+                  child: PageHeadEdits(page: page, owner: owner),
                 ),
                 LayoutId(
                   id: _HeadPart.tools,
@@ -942,7 +969,7 @@ class HeadFolds {
 }
 
 /// The parts of the panel's head, as [_HeadLayout] places them.
-enum _HeadPart { back, title, line, strip, changes, tools, ends }
+enum _HeadPart { back, title, line, strip, changes, edits, tools, ends }
 
 /// The room between the parts of the panel's head, and between its ends.
 const _headGap = 4.0;
@@ -966,6 +993,7 @@ const _headGap = 4.0;
   required bool tools,
   required double titleLeast,
   required int ends,
+  double mode = 0,
 }) {
   final opened = count > 0;
   final button = IconButtonGhost.sideOf(small: true);
@@ -974,7 +1002,7 @@ const _headGap = 4.0;
     (back, PanelBack.side),
     (titled, titleLeast),
     (titled && opened, PageSitesLine.width),
-    (pageShows, 0.0),
+    (pageShows, mode),
     (tools, button),
     (true, ends * button + math.max(0, ends - 1) * _headGap),
   ]) {
@@ -985,11 +1013,17 @@ const _headGap = 4.0;
   final whole = tabs + (pageShows ? _Sites.addWidth : 0);
   final least = !opened ? 0.0 : (count > 1 ? _Sites.moreWidth : icon);
   final fits = room + precisionErrorTolerance;
-  if (fits >= whole) return (adds: false, sites: false, least: whole);
+  // A Markdown page's switch stands whole after them (A268).
+  final after = pageShows ? mode : 0.0;
+  if (fits >= whole) return (adds: false, sites: false, least: whole + after);
   if (fits >= least) {
-    return (adds: pageShows, sites: false, least: fits >= tabs ? tabs : least);
+    return (
+      adds: pageShows,
+      sites: false,
+      least: (fits >= tabs ? tabs : least) + after,
+    );
   }
-  return (adds: pageShows, sites: opened, least: 0);
+  return (adds: pageShows, sites: opened, least: after);
 }
 
 /// The rows of [sites] in a menu, "N more" or a ⋯ a narrow head folded
@@ -1040,12 +1074,14 @@ class _HeadLayout extends MultiChildLayoutDelegate {
         Offset(left, (size.height - child.height) / 2);
     Size? whole(_HeadPart part) =>
         hasChild(part) ? layoutChild(part, loose) : null;
-    // What stands whole: the ←, the line and the ends.
+    // What stands whole: the ←, the line, your changes to a Markdown page
+    // (A268) and the ends.
     final back = whole(_HeadPart.back);
     final line = whole(_HeadPart.line);
+    final edits = whole(_HeadPart.edits);
     final ends = whole(_HeadPart.ends);
     double room = size.width;
-    for (final part in [back, line, ends]) {
+    for (final part in [back, line, edits, ends]) {
       if (part != null) room -= part.width + gap;
     }
     // The tools take what the title's least, the sites' least and the gaps
@@ -1105,6 +1141,7 @@ class _HeadLayout extends MultiChildLayoutDelegate {
       (_HeadPart.line, line),
       (_HeadPart.strip, strip),
       (_HeadPart.changes, changes),
+      (_HeadPart.edits, edits),
       (_HeadPart.tools, tools),
       (_HeadPart.ends, ends),
     ]) {
@@ -1480,9 +1517,16 @@ class _Sites extends ConsumerStatefulWidget {
     required this.foldsAdd,
     required this.onReload,
     required this.folded,
+    this.after,
+    this.afterWidth = 0,
   });
 
   final List<LivePage> sites;
+
+  /// What stands after its +, [afterWidth] wide: a Markdown page's switch
+  /// (A268; design page 73's `.pmode`).
+  final Widget? after;
+  final double afterWidth;
 
   /// The site on screen; null while the page of Ruddr's is, or none.
   final int? current;
@@ -1722,8 +1766,9 @@ class _SitesState extends ConsumerState<_Sites>
         final t = _asked.value;
         final asking = widget.asking || !_ask.isDismissed;
         if (widget.asking) _fieldAt = _fieldPlace(sites);
-        final at = _plan(room.maxWidth, sites.length, asking: false);
-        final wide = _plan(room.maxWidth, sites.length, asking: true);
+        final width = math.max(0.0, room.maxWidth - widget.afterWidth);
+        final at = _plan(width, sites.length, asking: false);
+        final wide = _plan(width, sites.length, asking: true);
         final plan = t >= .5 ? wide : at;
         widget.folded
           ..adds = !plan.adds
@@ -1849,6 +1894,7 @@ class _SitesState extends ConsumerState<_Sites>
                             ),
                           ),
                         ),
+                      ?widget.after,
                     ],
                   ),
                 ),
