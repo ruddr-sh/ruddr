@@ -394,11 +394,7 @@ class _Faces extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = [
       for (final id in chats.take(2))
-        ?ref.watch(
-          chatsProvider.select(
-            (all) => all.value?.where((each) => each.id == id).firstOrNull,
-          ),
-        ),
+        ?ref.watch(drawnChatOf(id)).chats.firstOrNull,
     ];
     if (shown.isEmpty) return const SizedBox.shrink();
     // As wide as the faces stand, the second past the first.
@@ -2269,11 +2265,7 @@ class AnswersLine extends ConsumerWidget {
     final id = chat;
     final row = id == null
         ? null
-        : ref.watch(
-            chatsProvider.select(
-              (all) => all.value?.where((each) => each.id == id).firstOrNull,
-            ),
-          );
+        : ref.watch(drawnChatOf(id)).chats.firstOrNull;
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final onPick = this.onPick;
     final words = Row(
@@ -2395,7 +2387,7 @@ class FileNoteCard extends HookConsumerWidget {
     final picked = useState<ChatId?>(null);
     final answers = picked.value ?? worktree.answers;
     final chats = answeringChats(
-      ref.watch(chatsProvider).value ?? const <Chat>[],
+      ref.watch(drawnChats).chats,
       project,
       worktree,
     );

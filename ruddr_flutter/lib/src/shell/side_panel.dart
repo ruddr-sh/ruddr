@@ -37,6 +37,7 @@ import 'head_level.dart';
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
+import 'on_show.dart';
 import 'page_pane.dart';
 import 'page_views.dart';
 import 'pages_state.dart';
@@ -555,16 +556,7 @@ class WindowBody extends HookConsumerWidget {
                     // Its bars as tall as the chat's state beside it, while
                     // it stands docked there (L99).
                     child: Consumer(
-                      builder: (context, ref, place) => PanelBarLevel(
-                        height:
-                            beside &&
-                                !grows &&
-                                ref.watch(stateUnderHeaderProvider)
-                            ? StateStrip.height
-                            : null,
-                        child: place!,
-                      ),
-                      child: _PanelPlace(
+                      builder: (context, ref, _) => _PanelPlace(
                         switching: switching,
                         kept: hidden,
                         left: held ? left.value : null,
@@ -573,6 +565,12 @@ class WindowBody extends HookConsumerWidget {
                             : null,
                         edge: !whole,
                         keyOf: panelKeyOf,
+                        barLevel:
+                            beside &&
+                                !grows &&
+                                ref.watch(stateUnderHeaderProvider)
+                            ? StateStrip.height
+                            : null,
                       ),
                     ),
                   ),
@@ -1078,12 +1076,15 @@ class _WarmPlace extends HookConsumerWidget {
                               : null,
                           // Inactive, so that nothing in it is seen until it
                           // opens.
-                          child: SidePanelView(
-                            key: warm.panel,
-                            shown: panel,
-                            owner: warm.owner,
+                          child: _PanelSight(
                             leaving: true,
-                            edge: docked,
+                            away: false,
+                            child: SidePanelView(
+                              key: warm.panel,
+                              shown: panel,
+                              owner: warm.owner,
+                              edge: docked,
+                            ),
                           ),
                         ),
                       ),
@@ -1444,6 +1445,14 @@ FocusNode? _focusIn(Object? owner) {
 /// [left]. Each is known by what it belongs to, so that each keeps all it
 /// holds as it goes from one to the other. The one left fades out under
 /// the one shown fading in, as the chat area's views do, and takes nothing.
+///
+/// A panel builds as its own inputs change, never as the window around it
+/// builds again (A280): each one in its place, kept, shown or left, stands
+/// as the same widgets while what it shows, its edge and its key do, and
+/// its place around it as long as it goes, leaves or is kept as it did
+/// (A210). Whether it is on its way out, and its page away, reach only what
+/// reads them ([_PanelSight]), so a switch that shows one or lets it go
+/// builds none of its rows.
 class _PanelPlace extends HookWidget {
   const _PanelPlace({
     required this.switching,
@@ -1452,6 +1461,7 @@ class _PanelPlace extends HookWidget {
     this.shown,
     required this.edge,
     required this.keyOf,
+    required this.barLevel,
   });
 
   final AnimationController switching;
@@ -1470,83 +1480,212 @@ class _PanelPlace extends HookWidget {
   /// window.
   final bool edge;
 
+  /// How tall the panel's bars stand beside the chat's state (L99;
+  /// [PanelBarLevel]): a panel held as it stood, on its way out or kept,
+  /// keeps the level it stood at, as its head does (A280).
+  final double? barLevel;
+
   @override
   Widget build(BuildContext context) {
     final coming = _useCurved(switching);
     final going = useMemoized(() => ReverseAnimation(coming), [coming]);
-    // Each in the same widgets, kept out of sight or not, so that a kept
-    // one comes back with nothing in it built anew.
-    Widget panelOf(
+    // Each panel in its place, by what it belongs to.
+    final placed = useRef(<Object?, _PlacedPanel>{});
+    Widget placeOf(
       Object? owner,
       SidePanel panel, {
       required bool goes,
       required bool leaving,
       bool kept = false,
-    }) => KeyedSubtree(
-      key: ValueKey(('panel', owner)),
-      child: OutOfSight(
-        hidden: kept,
-        // Covered, it takes no key already.
-        excludesFocus: false,
-        child: FadeTransition(
-          opacity: goes ? going : coming,
-          child: _Covered(
-            covered: goes,
-            child: SidePanelView(
-              key: keyOf(owner),
-              shown: panel,
-              owner: owner,
-              leaving: goes || leaving,
-              edge: edge,
-              pageAway: kept,
+    }) {
+      final key = keyOf(owner);
+      final was = placed.value[owner];
+      // A kept one keeps the edge it was kept with, whatever the panel shown
+      // over it takes.
+      final edge = kept && was != null ? was.edge : this.edge;
+      final view = was != null && was.shows(panel, edge, key)
+          ? was.view
+          : SidePanelView(key: key, shown: panel, owner: owner, edge: edge);
+      // Held as it stood, out of sight or on its way out, it keeps its bars
+      // as tall as they stood, whatever the chat on show has beside it.
+      final holds = goes || leaving || kept;
+      final bars = holds && was != null ? was.bars : barLevel;
+      if (was != null &&
+          identical(view, was.view) &&
+          was.bars == bars &&
+          was.stands(goes, leaving, kept, going, coming)) {
+        return was.place;
+      }
+      // Each in the same widgets, kept out of sight or not, so that a kept
+      // one comes back with nothing in it built anew.
+      final place = KeyedSubtree(
+        key: ValueKey(('panel', owner)),
+        child: OutOfSight(
+          hidden: kept,
+          leaving: goes || leaving,
+          // Covered, it takes no key already.
+          excludesFocus: false,
+          child: FadeTransition(
+            opacity: goes ? going : coming,
+            child: _Covered(
+              covered: goes,
+              child: _PanelSight(
+                leaving: goes || leaving,
+                away: kept,
+                child: PanelBarLevel(height: bars, child: view),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    // A kept one stands as the same widgets while it's kept, so that
-    // nothing in it builds as the rest of the window does: the edge it
-    // was kept with too, whatever the panel shown over it takes.
-    final keptViews = useRef(<Object?, (_KeptPanel, GlobalKey?, Widget)>{});
-    Widget keptOf(_KeptPanel each) {
-      final key = keyOf(each.owner);
-      return switch (keptViews.value[each.owner]) {
-        (final was, final keyed, final view)
-            when identical(was, each) && keyed == key =>
-          view,
-        _ => (keptViews.value[each.owner] = (
-          each,
-          key,
-          panelOf(
-            each.owner,
-            each.panel,
-            goes: true,
-            leaving: true,
-            kept: true,
-          ),
-        )).$3,
-      };
+      );
+      placed.value[owner] = _PlacedPanel(
+        panel: panel,
+        edge: edge,
+        key: key,
+        view: view,
+        bars: bars,
+        goes: goes,
+        leaving: leaving,
+        kept: kept,
+        going: going,
+        coming: coming,
+        place: place,
+      );
+      return place;
     }
 
-    keptViews.value.removeWhere(
-      (owner, _) => kept.every((each) => each.owner != owner),
+    final left = this.left;
+    final shown = this.shown;
+    final children = [
+      for (final each in kept)
+        placeOf(each.owner, each.panel, goes: true, leaving: true, kept: true),
+      if (left != null)
+        placeOf(left.owner, left.panel, goes: true, leaving: true),
+      if (shown != null)
+        placeOf(shown.owner, shown.panel, goes: false, leaving: shown.leaving),
+    ];
+    placed.value.removeWhere(
+      (owner, _) =>
+          kept.every((each) => each.owner != owner) &&
+          left?.owner != owner &&
+          shown?.owner != owner,
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (final each in kept) keptOf(each),
-        if (left case final left?)
-          panelOf(left.owner, left.panel, goes: true, leaving: true),
-        if (shown case final shown?)
-          panelOf(
-            shown.owner,
-            shown.panel,
-            goes: false,
-            leaving: shown.leaving,
-          ),
-      ],
-    );
+    return Stack(fit: StackFit.expand, children: children);
   }
+}
+
+/// A panel in the side panel's place ([_PanelPlace]): its view, built for
+/// what it shows, its [edge] and its [key], and its [place] around it, built
+/// for how it stands there.
+class _PlacedPanel {
+  _PlacedPanel({
+    required this.panel,
+    required this.edge,
+    required this.key,
+    required this.view,
+    required this.bars,
+    required this.goes,
+    required this.leaving,
+    required this.kept,
+    required this.going,
+    required this.coming,
+    required this.place,
+  });
+
+  final SidePanel panel;
+  final bool edge;
+  final GlobalKey? key;
+  final Widget view;
+
+  /// How tall its bars stand beside the chat's state ([PanelBarLevel]).
+  final double? bars;
+  final bool goes;
+  final bool leaving;
+  final bool kept;
+  final Animation<double> going;
+  final Animation<double> coming;
+  final Widget place;
+
+  /// Whether its view shows [panel] at [edge] by [key] already.
+  bool shows(SidePanel panel, bool edge, GlobalKey? key) =>
+      this.panel == panel && this.edge == edge && this.key == key;
+
+  /// Whether its place stands as it does: going, leaving and kept alike,
+  /// on the same fades.
+  bool stands(
+    bool goes,
+    bool leaving,
+    bool kept,
+    Animation<double> going,
+    Animation<double> coming,
+  ) =>
+      this.goes == goes &&
+      this.leaving == leaving &&
+      this.kept == kept &&
+      identical(this.going, going) &&
+      identical(this.coming, coming);
+}
+
+/// How a panel stands in the side panel's place, for what in it reads it
+/// alone ([_PanelPlace]): whether it is [leaving], on its way out, kept out
+/// of sight or as it slides out closed, so that nothing in it is seen and
+/// it takes no keys; and whether its page's view is [away] with the page's
+/// own keeper while it is kept out of sight (A210). A panel outside the
+/// place, as a warm chat's, stands leaving.
+class _PanelSight extends InheritedModel<_Sight> {
+  const _PanelSight({
+    required this.leaving,
+    required this.away,
+    required super.child,
+  });
+
+  final bool leaving;
+  final bool away;
+
+  /// Whether the panel over [context] is on its way out.
+  static bool leavingOf(BuildContext context) =>
+      InheritedModel.inheritFrom<_PanelSight>(
+        context,
+        aspect: _Sight.leaving,
+      )?.leaving ??
+      true;
+
+  /// Whether the page's view of the panel over [context] is away.
+  static bool awayOf(BuildContext context) =>
+      InheritedModel.inheritFrom<_PanelSight>(
+        context,
+        aspect: _Sight.away,
+      )?.away ??
+      false;
+
+  @override
+  bool updateShouldNotify(_PanelSight oldWidget) =>
+      leaving != oldWidget.leaving || away != oldWidget.away;
+
+  @override
+  bool updateShouldNotifyDependent(
+    _PanelSight oldWidget,
+    Set<_Sight> dependencies,
+  ) =>
+      (dependencies.contains(_Sight.leaving) && leaving != oldWidget.leaving) ||
+      (dependencies.contains(_Sight.away) && away != oldWidget.away);
+}
+
+/// What of a panel's standing [_PanelSight] tells.
+enum _Sight { leaving, away }
+
+/// [child], content of a panel's kind, on show ([OnShow]) while it is
+/// [on], its kind's, and its panel isn't on its way out ([_PanelSight]):
+/// only what reads that builds again as it turns, never [child] (A280).
+class _OnShow extends StatelessWidget {
+  const _OnShow({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      OnShow(active: on && !_PanelSight.leavingOf(context), child: child);
 }
 
 /// The side panel (app.css's `.side`): its head, naming what it holds, with
@@ -1574,9 +1713,7 @@ class SidePanelView extends HookConsumerWidget {
     super.key,
     required this.shown,
     this.owner,
-    this.leaving = false,
     this.edge = true,
-    this.pageAway = false,
   });
 
   /// What it shows, whole: its decision, which it has, what of it shows,
@@ -1591,16 +1728,8 @@ class SidePanelView extends HookConsumerWidget {
   /// pages of the chat its page belongs to.
   final Object? owner;
 
-  /// Whether it is sliding out, closed, as it was.
-  final bool leaving;
-
   /// Whether the line on its left shows: not once it has the whole window.
   final bool edge;
-
-  /// Whether its page's view, under Pages, is away with the page's own
-  /// keeper ([PageViews]) while the panel is kept out of sight (A210), the
-  /// rest of it kept as it stood.
-  final bool pageAway;
 
   /// How wide the line on its left is, which what it holds lies beside.
   static const edgeWidth = 1.0;
@@ -1627,59 +1756,57 @@ class SidePanelView extends HookConsumerWidget {
           children: [
             _PanelHead(shown: shown, owner: owner),
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Each kind keeps its own fade, whichever came first.
-                  if (shown.hasPages)
-                    _KindShows(
-                      key: const ValueKey(PanelKind.pages),
-                      on: kind == PanelKind.pages,
-                      fadesIn:
-                          shown.hasDecisions ||
-                          shown.hasThreads ||
-                          shown.hasCode,
-                      child: _PagesShows(
-                        shown: shown,
-                        active: !leaving && kind == PanelKind.pages,
-                        owner: owner,
-                        away: pageAway,
+              // Each kind's content the same widget whatever the panel
+              // shows, which takes its own part of it, so that it builds
+              // only as that part changes, never as another kind's does or
+              // as the kind on show turns (A280).
+              child: _PanelShown(
+                shown: shown,
+                owner: owner,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Each kind keeps its own fade, whichever came first.
+                    if (shown.hasPages)
+                      _KindShows(
+                        key: const ValueKey(PanelKind.pages),
+                        on: kind == PanelKind.pages,
+                        fadesIn:
+                            shown.hasDecisions ||
+                            shown.hasThreads ||
+                            shown.hasCode,
+                        child: const _PagesShows(),
                       ),
-                    ),
-                  if (shown.hasDecisions)
-                    _KindShows(
-                      key: const ValueKey(PanelKind.decisions),
-                      on: kind == PanelKind.decisions,
-                      fadesIn:
-                          shown.hasPages || shown.hasThreads || shown.hasCode,
-                      child: _DecisionsShows(
-                        shown: shown,
-                        showing: !leaving && kind == PanelKind.decisions,
+                    if (shown.hasDecisions)
+                      _KindShows(
+                        key: const ValueKey(PanelKind.decisions),
+                        on: kind == PanelKind.decisions,
+                        fadesIn:
+                            shown.hasPages || shown.hasThreads || shown.hasCode,
+                        child: const _DecisionsShows(),
                       ),
-                    ),
-                  if (shown.threadsOf case final chat?)
-                    _KindShows(
-                      key: const ValueKey(PanelKind.threads),
-                      on: kind == PanelKind.threads,
-                      fadesIn:
-                          shown.hasPages || shown.hasDecisions || shown.hasCode,
-                      child: ChatThreads(chat: chat),
-                    ),
-                  if (shown.hasCode)
-                    _KindShows(
-                      key: const ValueKey(PanelKind.code),
-                      on: kind == PanelKind.code,
-                      fadesIn:
-                          shown.hasPages ||
-                          shown.hasDecisions ||
-                          shown.hasThreads,
-                      child: _CodeShows(
-                        shown: shown,
-                        active: !leaving && kind == PanelKind.code,
-                        owner: owner,
+                    if (shown.hasThreads)
+                      _KindShows(
+                        key: const ValueKey(PanelKind.threads),
+                        on: kind == PanelKind.threads,
+                        fadesIn:
+                            shown.hasPages ||
+                            shown.hasDecisions ||
+                            shown.hasCode,
+                        child: const _ThreadsShows(),
                       ),
-                    ),
-                ],
+                    if (shown.hasCode)
+                      _KindShows(
+                        key: const ValueKey(PanelKind.code),
+                        on: kind == PanelKind.code,
+                        fadesIn:
+                            shown.hasPages ||
+                            shown.hasDecisions ||
+                            shown.hasThreads,
+                        child: const _CodeShows(),
+                      ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -1691,8 +1818,8 @@ class SidePanelView extends HookConsumerWidget {
 
 /// [child], one kind's, which cross-fades in as its kind comes to show, and
 /// out as the other does, kept as it is meanwhile (motion.md, *Side
-/// panel*): hidden, it takes no taps, keys or screen reader, and nothing in
-/// it moves.
+/// panel*): hidden, it takes no taps, keys or screen reader, nothing in it
+/// moves, and it is off show ([OnShow]).
 class _KindShows extends StatefulWidget {
   const _KindShows({
     super.key,
@@ -1745,7 +1872,10 @@ class _KindShowsState extends State<_KindShows>
   @override
   Widget build(BuildContext context) => FadeTransition(
     opacity: _fade,
-    child: _Covered(covered: !widget.on, child: widget.child),
+    child: _Covered(
+      covered: !widget.on,
+      child: _OnShow(on: widget.on, child: widget.child),
+    ),
   );
 }
 
@@ -1754,36 +1884,20 @@ class _KindShowsState extends State<_KindShows>
 /// holds in their place, each cross-fading in as the other goes (motion.md,
 /// *Side panel*).
 class _PagesShows extends ConsumerWidget {
-  const _PagesShows({
-    required this.shown,
-    required this.active,
-    required this.owner,
-    this.away = false,
-  });
-
-  final SidePanel shown;
-
-  /// What its panel belongs to, whose page's view is kept while it's away
-  /// (L192).
-  final Object? owner;
-
-  /// Whether it shows, in a panel that isn't on its way out.
-  final bool active;
-
-  /// Whether its page's view is away with the page's own keeper, its panel
-  /// kept out of sight ([SidePanelView.pageAway]).
-  final bool away;
+  const _PagesShows();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
+    // What its panel belongs to, whose page's view is kept while it's away
+    // (L192).
+    final _PanelShown(:shown, :owner) = _PanelShown.of(
+      context,
+      PanelKind.pages,
+    );
     final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
     final held =
         agentPage != null || webPage != null || shown.newPageOf != null;
-    // Its pane goes at once, out of the switcher, which would hold it as it
-    // fades with its clock stopped, so that its view goes to its keeper;
-    // the panel back, a pane of it takes it there (L194).
-    if (away && held) return const SizedBox.shrink();
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -1793,7 +1907,9 @@ class _PagesShows extends ConsumerWidget {
       child: switch ((held, pagesOf)) {
         (true, _) => KeyedSubtree(
           key: const ValueKey(_HeldShows),
-          child: _HeldShows(shown: shown, active: active, owner: owner),
+          child: _PageAway(
+            child: _HeldShows(shown: shown, owner: owner),
+          ),
         ),
         (false, final chat?) => PanelPages(
           key: ValueKey((ChatPagesList, chat)),
@@ -1806,6 +1922,22 @@ class _PagesShows extends ConsumerWidget {
   }
 }
 
+/// [child], what Pages holds, gone at once while its panel's page is away
+/// with the page's own keeper, its panel kept out of sight (A210): out of
+/// the switcher over it, which would hold it as it fades with its clock
+/// stopped, so that its view goes to its keeper; the panel back, a pane of
+/// it takes it there (L194). Only it builds as the page goes and comes
+/// (A280).
+class _PageAway extends StatelessWidget {
+  const _PageAway({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      _PanelSight.awayOf(context) ? const SizedBox.shrink() : child;
+}
+
 /// What Pages holds, under the panel's head (live.md, *Round 2: the head
 /// beside the page*): the page of Ruddr's and its chat's sites, the one on
 /// screen cross-fading in over the other as a click on its title or tab
@@ -1815,14 +1947,9 @@ class _PagesShows extends ConsumerWidget {
 /// its options as it opens; a new site's options stand over whichever
 /// shows (live.md, *A new page*).
 class _HeldShows extends HookConsumerWidget {
-  const _HeldShows({
-    required this.shown,
-    required this.active,
-    required this.owner,
-  });
+  const _HeldShows({required this.shown, required this.owner});
 
   final SidePanel shown;
-  final bool active;
   final Object? owner;
 
   @override
@@ -1862,7 +1989,6 @@ class _HeldShows extends HookConsumerWidget {
               threads: shown.pageThreads,
               shows: shown.pageShows,
               goes: shown.pageGoes,
-              active: active && !siteShows,
               spot: shown.spot,
               owner: owner,
             ),
@@ -1893,24 +2019,14 @@ class _HeldShows extends HookConsumerWidget {
 /// code, its work or its files ([ChatCode]); each cross-fading in as the
 /// other goes (motion.md, *Side panel*), as Pages' list and its page do.
 class _CodeShows extends ConsumerWidget {
-  const _CodeShows({
-    required this.shown,
-    required this.active,
-    required this.owner,
-  });
-
-  final SidePanel shown;
-
-  /// Whether it shows, in a panel that isn't on its way out.
-  final bool active;
-
-  /// What its panel belongs to, a project's Code's review going back to
-  /// Code's Work under it.
-  final Object? owner;
+  const _CodeShows();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
+    // What its panel belongs to, a project's Code's review going back to
+    // Code's Work under it.
+    final _PanelShown(:shown, :owner) = _PanelShown.of(context, PanelKind.code);
     final code = shown.code;
     final panel = ref.read(sidePanelProvider.notifier);
     final reviewing = code.reviewing?.chat;
@@ -1944,7 +2060,6 @@ class _CodeShows extends ConsumerWidget {
             threads: code.reviewThreads,
             shows: code.reviewShows,
             goes: code.reviewGoes,
-            active: active,
             onBack: back ? () => panel.collapseOr(panel.leave) : null,
             backTip: code.of != null || code.from != null
                 ? "Back to the chat's work"
@@ -1967,14 +2082,15 @@ class _CodeShows extends ConsumerWidget {
 /// panel*), as Pages' list and its page do; the decision's replies and
 /// versions seen while it is [showing].
 class _DecisionsShows extends StatelessWidget {
-  const _DecisionsShows({required this.shown, required this.showing});
-
-  final SidePanel shown;
-  final bool showing;
+  const _DecisionsShows();
 
   @override
   Widget build(BuildContext context) {
     final motion = Motion.of(context);
+    final _PanelShown(:shown, :owner) = _PanelShown.of(
+      context,
+      PanelKind.decisions,
+    );
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -1984,11 +2100,7 @@ class _DecisionsShows extends StatelessWidget {
       child: switch ((shown.decision, shown.decisionsOf)) {
         (final decision?, _) => KeyedSubtree(
           key: const ValueKey(_DecisionShows),
-          child: _DecisionShows(
-            decision: decision,
-            shown: shown,
-            showing: showing,
-          ),
+          child: _DecisionShows(decision: decision, shown: shown, owner: owner),
         ),
         (null, final chat?) => PanelDecisions(
           key: ValueKey((ChatDecisions, chat)),
@@ -2002,30 +2114,25 @@ class _DecisionsShows extends StatelessWidget {
 
 /// What Decisions shows of [decision]: the decision itself, its history,
 /// or one of its versions, as [shown] says, each cross-fading in; its
-/// replies and versions seen while it is [showing] the decision itself.
+/// replies and versions seen while it shows the decision itself
+/// ([_DecisionSeen]).
 class _DecisionShows extends HookConsumerWidget {
   const _DecisionShows({
     required this.decision,
     required this.shown,
-    required this.showing,
+    required this.owner,
   });
 
   final DecisionId decision;
   final SidePanel shown;
-  final bool showing;
+
+  /// What its panel belongs to, whose way back its ‹ says.
+  final Object? owner;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
     final SidePanel(:expanded, :page, :version) = shown;
-    // Only the decision itself shows its replies and its latest version,
-    // and nothing is seen on its way out.
-    useDecisionSeen(
-      ref,
-      decision,
-      versions: true,
-      showing: showing && page == PanelPage.decision,
-    );
     // The decision the panel passes on to as you answer rises in from
     // below, as another view does (design page 2's round 2; motion.md).
     final rises = ref.watch(
@@ -2042,7 +2149,7 @@ class _DecisionShows extends HookConsumerWidget {
             ?.chat,
       ),
     );
-    return AnimatedSwitcher(
+    final shows = AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
@@ -2065,7 +2172,11 @@ class _DecisionShows extends HookConsumerWidget {
           note: true,
           child: ReadSelection(
             chat: chat,
-            child: DecisionHistory(id: decision, expanded: expanded),
+            child: DecisionHistory(
+              id: decision,
+              expanded: expanded,
+              owner: owner,
+            ),
           ),
         ),
         PanelPage.decision || PanelPage.version => MentionsFor(
@@ -2080,12 +2191,89 @@ class _DecisionShows extends HookConsumerWidget {
               version: page == PanelPage.version ? version : null,
               threadOpen: shown.thread,
               seenAtOpen: shown.seenAtOpen,
+              owner: owner,
             ),
           ),
         ),
       },
     );
+    // Only the decision itself shows its replies and its latest version,
+    // and nothing is seen on its way out, nor while Decisions is off show.
+    return _OnShow(
+      on: page == PanelPage.decision,
+      child: DecisionSeen(decision: decision, child: shows),
+    );
   }
+}
+
+/// What Threads shows: the chat's threads ([ChatThreads]).
+class _ThreadsShows extends StatelessWidget {
+  const _ThreadsShows();
+
+  @override
+  Widget build(BuildContext context) =>
+      switch (_PanelShown.of(context, PanelKind.threads).shown.threadsOf) {
+        final chat? => ChatThreads(chat: chat),
+        null => const SizedBox.shrink(),
+      };
+}
+
+/// What a panel's view shows, [shown], belonging to [owner], for each of
+/// its kinds' content to take its own part of ([of]): each builds again
+/// only as its own part changes, never as another kind's does, nor as the
+/// kind on show turns, which reaches only what reads it ([OnShow]; A280).
+class _PanelShown extends InheritedModel<PanelKind> {
+  const _PanelShown({
+    required this.shown,
+    required this.owner,
+    required super.child,
+  });
+
+  final SidePanel shown;
+  final Object? owner;
+
+  /// What the panel over [context] shows, [context] building again only as
+  /// [kind]'s part of it changes.
+  static _PanelShown of(BuildContext context, PanelKind kind) =>
+      InheritedModel.inheritFrom<_PanelShown>(context, aspect: kind)!;
+
+  /// What [kind]'s content takes of what the panel shows.
+  Object? _partOf(PanelKind kind) => switch (kind) {
+    PanelKind.pages => (
+      shown.agentPage,
+      shown.webPage,
+      shown.webFrom,
+      shown.pagesOf,
+      shown.pageShows,
+      shown.pageGoes,
+      shown.pageThreads,
+      shown.spot,
+      shown.expanded,
+    ),
+    PanelKind.decisions => (
+      shown.decision,
+      shown.decisionsOf,
+      shown.page,
+      shown.version,
+      shown.thread,
+      shown.seenAtOpen,
+      shown.expanded,
+    ),
+    PanelKind.threads => shown.threadsOf,
+    PanelKind.code => (shown.code, shown.expanded),
+  };
+
+  @override
+  bool updateShouldNotify(_PanelShown oldWidget) =>
+      shown != oldWidget.shown || owner != oldWidget.owner;
+
+  @override
+  bool updateShouldNotifyDependent(
+    _PanelShown oldWidget,
+    Set<PanelKind> kinds,
+  ) =>
+      owner != oldWidget.owner ||
+      kinds.any((kind) => _partOf(kind) != oldWidget._partOf(kind));
 }
 
 /// The panel's head (app.css's `.panel-h`; design page 14's `.pw-top`): the

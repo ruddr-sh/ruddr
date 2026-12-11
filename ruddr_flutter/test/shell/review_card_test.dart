@@ -757,7 +757,7 @@ void main() {
       );
 
       testWidgets(
-        "when the chat's Decisions is clicked, an agent's third commit pushes its lines down to 44 while they show, and Ctrl 4 then takes the panel back to its Code, "
+        "when the chat's Decisions is clicked, an agent's third commit pushes its lines down to 44 while they show, and the review is then opened again in their place, "
         'then its card stands between line 41 and line 42, a commit waiting.',
         (tester) async {
           await openDocked(tester);
@@ -766,7 +766,7 @@ void main() {
           await letPageSettle(tester);
           backend.tellReview(pushed());
           await settle(tester);
-          await pressKey(tester, LogicalKeyboardKey.digit4, ctrl: true);
+          await openReviewDocked(tester);
           await settle(tester);
 
           expect(

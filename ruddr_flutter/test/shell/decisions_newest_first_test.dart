@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
+import 'package:ruddr_flutter/src/shell/window_frame.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
@@ -30,14 +31,19 @@ List<String> codesDownChatDecisions(WidgetTester tester, List<String> codes) {
   return shown..sort((a, b) => top(a).compareTo(top(b)));
 }
 
-/// Shows Design pages on the desktop, its decisions as [decisions] has
-/// them, and opens its Decisions.
+/// Shows Design pages on the desktop, in a window of [frame] when given,
+/// its decisions as [decisions] has them, and opens its Decisions.
 Future<void> showDesignPagesDecisions(
   WidgetTester tester,
-  List<Decision> decisions,
-) async {
+  List<Decision> decisions, {
+  WindowFrame? frame,
+}) async {
   setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: DecisionsPage.backend(decisions: decisions));
+  await pumpApp(
+    tester,
+    backend: DecisionsPage.backend(decisions: decisions),
+    frame: frame,
+  );
   await readDecisions(tester);
   await showChat(tester, DecisionsPage.designPages.id);
   await goThrough(tester, PanelKind.decisions);

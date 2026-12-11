@@ -38,6 +38,7 @@ import 'list_groups.dart' show ChangedLines;
 import 'margin.dart' show CardShift, ThreadCardLook;
 import 'mentions.dart';
 import 'message_text.dart' show launchLinkProvider;
+import 'on_show.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
@@ -108,7 +109,6 @@ class ReviewPane extends ConsumerStatefulWidget {
     this.threads = false,
     required this.shows,
     required this.goes,
-    this.active = true,
     this.onBack,
     this.backTip = "Back to the chat's work",
   });
@@ -125,7 +125,6 @@ class ReviewPane extends ConsumerStatefulWidget {
   /// How many times you picked where the page goes: each pick takes the
   /// code to what [shows] names again.
   final int goes;
-  final bool active;
 
   /// Back to where it was opened from, in its bar's first place: the
   /// chat's work behind its Code door, or Code's Work under a project's
@@ -504,6 +503,58 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// asked (A199): another ask tells it again, as does its showing again,
   /// the server reached again, or its next build after a tell that failed.
   ({DateTime? since})? _toldOpenedFor;
+
+  /// What it tells the server as it shows, as it last built: the ask that
+  /// waits on you, the review, whether a chat's preview follows it, and
+  /// whether the server is out of reach.
+  ({({DateTime? since})? asked, Review? review, bool previewed, bool lost})?
+  _told;
+
+  /// Tells the server what showing it to you does, as it builds and as it
+  /// comes on show ([OnShow]), which builds nothing else of it (A280).
+  /// You opened it once it shows to you, its review read, outside a chat's
+  /// preview, while its agent's ask waits on you; and again as another ask
+  /// comes, as it shows again, or as the server is reached again (A199).
+  /// Following it alone, as a preview or its card does, isn't your open.
+  /// The first look is seen as it shows (A101's answer 3); a closed
+  /// review's has no code to have seen (S291).
+  void _tellShown() {
+    final told = _told;
+    if (told == null || !mounted) return;
+    final (:asked, :review, :previewed, :lost) = told;
+    final active = OnShow.now(context);
+    if (asked == null || review == null || !active || previewed || lost) {
+      _toldOpenedFor = null;
+    } else if (asked != _toldOpenedFor) {
+      _toldOpenedFor = asked;
+      unawaited(
+        _quietly(
+          ref.read(backendProvider).openedReview(widget.page).onError<Object>((
+            error,
+            stack,
+          ) {
+            // Told again at its next build.
+            if (_toldOpenedFor == asked) _toldOpenedFor = null;
+            Error.throwWithStackTrace(error, stack);
+          }),
+          'while saying a review was opened',
+        ),
+      );
+    }
+    if (review != null &&
+        review.closed == null &&
+        review.state.seenHead == null &&
+        active &&
+        !_sawFirst) {
+      _sawFirst = true;
+      unawaited(
+        _quietly(
+          ref.read(backendProvider).seeReview(widget.page),
+          'while saying a review was seen',
+        ),
+      );
+    }
+  }
 
   /// The rows the code laid out, where each starts (A133), and how wide it
   /// was; and the rows as they come to rest, where a pick scrolls to.
@@ -1532,7 +1583,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ReviewThread(github: _?) => GitHubThreadCard(
         page: widget.page,
         thread: thread,
-        active: widget.active,
         look: look,
         focused: inIt,
         raised: stands,
@@ -1544,7 +1594,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         page: widget.page,
         note: note,
         look: look,
-        active: widget.active,
         focused: inIt,
         raised: stands,
         onFocus: enter,
@@ -1957,7 +2006,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// first, as the panel's levels and the page's are the panel's. The
   /// sheet's threads stand on the phone alone.
   bool _escape() {
-    if (!mounted || !widget.active || _composing) return false;
+    if (!mounted || !OnShow.now(context) || _composing) return false;
     // A peek the code draws, not one over what it no longer shows.
     if (peekCloses(_rows)) {
       closePeek();
@@ -3299,8 +3348,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   // A PR's one Post sheet in the pane, whichever Post review asks for it,
   // so that a close, which takes them away, leaves it open (S291).
   @override
-  Widget build(BuildContext context) =>
-      ReviewPostSheetHost(page: widget.page, child: _paneOf(context));
+  Widget build(BuildContext context) => OnShowHeard(
+    // Its coming on show is told alone: its code and its threads stand
+    // as they were (A280).
+    onChanged: (_) => _tellShown(),
+    child: ReviewPostSheetHost(page: widget.page, child: _paneOf(context)),
+  );
 
   /// The pane, given the window or docked, or on the phone.
   Widget _paneOf(BuildContext context) {
@@ -3360,48 +3413,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // another ask comes, as it shows again, or as the server is reached
     // again (A199). Following it alone, as a preview or its card does,
     // isn't your open.
-    final previewed = WarmScope.of(context) != null;
-    final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
-    final asked = page?.waitsOnYou == WorkWaits.ask
-        ? (since: page?.waitsOnYouSince)
-        : null;
-    if (asked == null ||
-        review == null ||
-        !widget.active ||
-        previewed ||
-        lost) {
-      _toldOpenedFor = null;
-    } else if (asked != _toldOpenedFor) {
-      _toldOpenedFor = asked;
-      unawaited(
-        _quietly(
-          ref.read(backendProvider).openedReview(widget.page).onError<Object>((
-            error,
-            stack,
-          ) {
-            // Told again at its next build.
-            if (_toldOpenedFor == asked) _toldOpenedFor = null;
-            Error.throwWithStackTrace(error, stack);
-          }),
-          'while saying a review was opened',
-        ),
-      );
-    }
-    // The first look is seen as it shows (A101's answer 3); a closed
-    // review's has no code to have seen (S291).
-    if (review != null &&
-        review.closed == null &&
-        review.state.seenHead == null &&
-        widget.active &&
-        !_sawFirst) {
-      _sawFirst = true;
-      unawaited(
-        _quietly(
-          ref.read(backendProvider).seeReview(widget.page),
-          'while saying a review was seen',
-        ),
-      );
-    }
+    _told = (
+      asked: page?.waitsOnYou == WorkWaits.ask
+          ? (since: page?.waitsOnYouSince)
+          : null,
+      review: review,
+      previewed: WarmScope.of(context) != null,
+      lost: ref.watch(serverReachProvider.select((reach) => reach.lost)),
+    );
+    _tellShown();
     // On the desktop, the code shows whole, docked too, its list folded
     // into its button (A156); the phone's list comes first.
     final shows = review == null
@@ -4388,7 +4408,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           key: ValueKey(widget.shows),
           page: widget.page,
           thread: thread,
-          active: widget.active,
         ),
         // Your note, in a GitHub thread the review hasn't read too, by its
         // number.
@@ -4396,7 +4415,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           key: ValueKey(widget.shows),
           page: widget.page,
           note: thread?.note?.id ?? note,
-          active: widget.active,
           onShowVersion: () {},
         ),
       },

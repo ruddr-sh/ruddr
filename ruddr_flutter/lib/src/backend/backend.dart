@@ -5,6 +5,7 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../model/agents.dart';
 import '../model/call.dart';
@@ -1431,6 +1432,21 @@ final chatsProvider = StreamProvider<List<Chat>>(
           chat,
     ], resync: !again && chats is ChatListing && chats.resync);
   }),
+);
+
+/// Every chat as a view draws them ([DrawnChats]), for a view to watch: it
+/// builds once what it draws changes, never as the server tells you saw a
+/// chat ([Chat.withSeen]), as going between Chats and Projects, or to a new
+/// chat, does (A181; A280).
+final drawnChats = chatsProvider.select(
+  (chats) => DrawnChats(chats.value ?? const <Chat>[]),
+);
+
+/// Chat [id] as a view draws it, as [drawnChats] has every chat: none, or it
+/// alone.
+ProviderListenable<DrawnChats> drawnChatOf(ChatId? id) => chatsProvider.select(
+  (chats) =>
+      DrawnChats([...?chats.value?.where((each) => each.id == id).take(1)]),
 );
 
 /// Every project, in the order they were made. Until the first list

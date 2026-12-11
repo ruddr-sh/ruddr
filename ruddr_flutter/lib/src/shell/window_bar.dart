@@ -12,6 +12,7 @@ import '../model/chat.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/glyph.dart';
+import '../widgets/out_of_sight.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/zoom.dart';
 import 'needs_you.dart';
@@ -440,28 +441,38 @@ class WindowRow extends StatelessWidget {
 /// the chat, what is left of its past the panel's edge, so that what ends
 /// the row stays where it is until the panel's edge comes to it, and then
 /// goes with it. As Reopen opens in, what ends the row glides aside. None
-/// without the window's buttons.
-class _ButtonsRoom extends StatelessWidget {
+/// without the window's buttons. The room is the view's on show: one out of
+/// sight, kept or on its way out, keeps the room it stood with, so that its
+/// head stands as it stood (A280).
+class _ButtonsRoom extends StatefulWidget {
   const _ButtonsRoom();
+
+  @override
+  State<_ButtonsRoom> createState() => _ButtonsRoomState();
+}
+
+class _ButtonsRoomState extends State<_ButtonsRoom> {
+  /// How wide it stood as its view last showed.
+  double? _stood;
 
   @override
   Widget build(BuildContext context) {
     final corner = WindowCorner._maybeOf(context);
     if (corner == null) return const SizedBox.shrink();
-    if (!corner.beside) {
-      return AnimatedBuilder(
-        animation: corner.reopen,
-        builder: (context, _) => SizedBox(width: corner.widthOf(context)),
-      );
+    if (OutOfSight.holdsOf(context)) {
+      if (_stood case final stood?) return SizedBox(width: stood);
     }
+    double widthOf(BuildContext context) => _stood = corner.beside
+        ? math.max(
+            0,
+            corner.widthOf(context) - corner.panelWidth * corner.open.value,
+          )
+        : corner.widthOf(context);
     return AnimatedBuilder(
-      animation: Listenable.merge([corner.open, corner.reopen]),
-      builder: (context, _) => SizedBox(
-        width: math.max(
-          0,
-          corner.widthOf(context) - corner.panelWidth * corner.open.value,
-        ),
-      ),
+      animation: corner.beside
+          ? Listenable.merge([corner.open, corner.reopen])
+          : corner.reopen,
+      builder: (context, _) => SizedBox(width: widthOf(context)),
     );
   }
 }

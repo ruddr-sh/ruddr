@@ -575,21 +575,18 @@ const _grab = SheetGrab(margin: EdgeInsets.only(top: 2, bottom: _grabRoom - 6));
 /// A note's thread in the sheet, on the phone (design page 9, *A thread*): its
 /// head, then the thread on the sheet itself, as its card in the margin
 /// holds it but with no box of its own, and its field, the one box
-/// (decisions.md, *A note is its thread*). Showing, its replies are read.
+/// (decisions.md, *A note is its thread*). Showing, its replies are read,
+/// while the pane is on show ([OnShow]).
 class SheetThread extends HookConsumerWidget {
   const SheetThread({
     super.key,
     required this.page,
     required this.note,
-    required this.active,
     required this.onShowVersion,
   });
 
   final PageId page;
   final String note;
-
-  /// Whether the pane shows: only then are its replies read.
-  final bool active;
 
   final VoidCallback onShowVersion;
 
@@ -599,7 +596,7 @@ class SheetThread extends HookConsumerWidget {
     final view = ref.watch(pageViewProvider(page)).value;
     final notes = view?.notes ?? const <PageNote>[];
     final found = notes.where((each) => each.id == note).firstOrNull;
-    final unread = _useReplies(ref, page, found, shows: true, active: active);
+    final unread = _useReplies(ref, page, found, shows: true);
     final ask = footAskOf(ref, noteThread(page, note));
     // The open threads as the list has them, which ‹ and › step through, a
     // PR's review's on GitHub among them (A197).
@@ -691,18 +688,10 @@ class SheetThread extends HookConsumerWidget {
 /// rest on the decision's own ground, inset with a small grey margin round
 /// it (phone/p2 B; L128).
 class _SheetQuestion extends ConsumerWidget {
-  const _SheetQuestion({
-    super.key,
-    required this.page,
-    required this.id,
-    required this.active,
-  });
+  const _SheetQuestion({super.key, required this.page, required this.id});
 
   final PageId page;
   final DecisionId id;
-
-  /// Whether the pane shows: only then are its replies seen.
-  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -719,7 +708,6 @@ class _SheetQuestion extends ConsumerWidget {
       child: _PageQuestion(
         page: page,
         id: id,
-        active: active,
         // On the sheet's grey, the decision's own ground inset under its
         // head (phone/p2 B; L128).
         inset: true,
@@ -1185,19 +1173,18 @@ Object newNoteDraft(PageId page) => ('new note', page);
 
 /// A page's question beside the drawing (the decisions page's next version
 /// state): the decision, with Back to the page's list, its replies seen
-/// while it shows, as in the panel; in the sheet, [above] its head.
+/// while it shows, the pane on show ([DecisionSeen]), as in the panel; in
+/// the sheet, [above] its head.
 class _PageQuestion extends HookConsumerWidget {
   const _PageQuestion({
     required this.page,
     required this.id,
-    required this.active,
     this.above,
     this.inset = false,
   });
 
   final PageId page;
   final DecisionId id;
-  final bool active;
 
   /// What stands above the decision's head: the sheet's head.
   final Widget? above;
@@ -1207,7 +1194,6 @@ class _PageQuestion extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    useDecisionSeen(ref, id, versions: true, showing: active);
     final fromNote = ref.watch(
       decisionsProvider.select(
         (decisions) => decisions.value
@@ -1221,15 +1207,18 @@ class _PageQuestion extends HookConsumerWidget {
     final note = fromNote == null
         ? null
         : view?.notes.where((each) => each.id == fromNote).firstOrNull;
-    return DecisionPane(
-      id: id,
-      onPage: true,
-      pageStandsAt: reading.at,
-      above: above,
-      inset: inset,
-      threadFrom: note == null
-          ? null
-          : _FromNote(note: note, name: reading.nameOf(note.address)),
+    return DecisionSeen(
+      decision: id,
+      child: DecisionPane(
+        id: id,
+        onPage: true,
+        pageStandsAt: reading.at,
+        above: above,
+        inset: inset,
+        threadFrom: note == null
+            ? null
+            : _FromNote(note: note, name: reading.nameOf(note.address)),
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import '../model/chat.dart';
 import '../model/page.dart';
 import '../shell/decisions_state.dart';
 import '../shell/files_view.dart' show ChatCode;
+import '../shell/on_show.dart';
 import '../shell/phone_decision.dart';
 import '../shell/review_pane.dart';
 import 'page_screen.dart' show ListScreen;
@@ -53,15 +54,21 @@ class ReviewScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final code = ref.watch(sidePanelProvider.select((panel) => panel.code));
-    final decision = ref.watch(phoneDecisionProvider);
-    return ReviewPane(
-      key: ValueKey(review),
-      page: review,
-      expanded: false,
-      threads: code.reviewThreads,
-      shows: code.reviewShows,
-      goes: code.reviewGoes,
-      active: decision == null,
+    // On show while no decision stands over it: only what reads that builds
+    // as one comes or goes (A280).
+    return Consumer(
+      builder: (context, ref, pane) => OnShow(
+        active: ref.watch(phoneDecisionProvider) == null,
+        child: pane!,
+      ),
+      child: ReviewPane(
+        key: ValueKey(review),
+        page: review,
+        expanded: false,
+        threads: code.reviewThreads,
+        shows: code.reviewShows,
+        goes: code.reviewGoes,
+      ),
     );
   }
 }

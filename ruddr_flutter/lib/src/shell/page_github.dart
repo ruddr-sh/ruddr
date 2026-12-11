@@ -155,12 +155,7 @@ class GitHubThreadFold extends ConsumerWidget {
     final note = thread.note;
     final row = ref.watch(agentPageProvider(page));
     final open = reviewThreadOpen(thread);
-    final chat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == row?.chat).firstOrNull,
-      ),
-    );
+    final chat = ref.watch(drawnChatOf(row?.chat)).chats.firstOrNull;
     final people = <String, ReviewGitHubComment>{
       for (final comment in github.comments) comment.who.toLowerCase(): comment,
     }.values.take(3);
@@ -284,8 +279,9 @@ class GitHubThreadFold extends ConsumerWidget {
 /// ([_gitHubCommentsOf]); what you and the agent said in it, here only,
 /// under them ([_hereOnlyOf]); the draft for GitHub standing in it
 /// ([ThreadDraft]); and its box, Draft comment under it ([_NoteField]).
-/// Showing, its agent's replies are read, as long as the pane is [active],
-/// once each you haven't read has shown in it ([NoteCard.readsWhenSeen]).
+/// Showing, its agent's replies are read, as long as the pane is on show
+/// ([OnShow]), once each you haven't read has shown in it
+/// ([NoteCard.readsWhenSeen]).
 /// Not resolved, it stands open (review-threads/p1 A), as your note's does
 /// ([NoteCard]): its lines as they were, its first comment, then its
 /// newest reply and what came after it, those between folded under N more,
@@ -297,7 +293,6 @@ class GitHubThreadCard extends HookConsumerWidget {
     super.key,
     required this.page,
     required this.thread,
-    required this.active,
     this.look = ThreadCardLook.whole,
     this.focused = true,
     this.raised = false,
@@ -308,7 +303,6 @@ class GitHubThreadCard extends HookConsumerWidget {
 
   final PageId page;
   final ReviewThread thread;
-  final bool active;
 
   /// Open or whole.
   final ThreadCardLook look;
@@ -331,7 +325,6 @@ class GitHubThreadCard extends HookConsumerWidget {
       page,
       note,
       shows: true,
-      active: active,
       seesAll: note == null || note.unreadReplies.every(seen.contains),
     );
     final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
@@ -880,24 +873,23 @@ class DraftCommentChip extends StatelessWidget {
 /// were, its comments, what's here only and its draft, as its card holds
 /// them, then its box, the one
 /// on the sheet, with Draft comment under it. What comes in opens in at
-/// its end, as in the chat's thread; showing, its replies are read.
+/// its end, as in the chat's thread; showing, its replies are read, while
+/// the pane is on show ([OnShow]).
 class SheetGitHubThread extends HookConsumerWidget {
   const SheetGitHubThread({
     super.key,
     required this.page,
     required this.thread,
-    required this.active,
   });
 
   final PageId page;
   final ReviewThread thread;
-  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.read(sidePanelProvider.notifier);
     final note = thread.note;
-    final unread = _useReplies(ref, page, note, shows: true, active: active);
+    final unread = _useReplies(ref, page, note, shows: true);
     final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
     final open = reviewThreadOpen(thread);
     // The open threads as the list has them, which ‹ and › step through,

@@ -80,11 +80,16 @@ class DecisionPane extends HookConsumerWidget {
     this.above,
     this.inset = false,
     this.bar = true,
+    this.owner,
   });
 
   /// Whether it has its header: none as an older version on the phone's
   /// screen, whose app bar says which (A114).
   final bool bar;
+
+  /// What the panel it stands in belongs to ([panelOwnerProvider]'s), whose
+  /// way back its ‹ says ([decisionBackOf]).
+  final Object? owner;
 
   /// Whether, unexpanded, it stands inset on the ground it is on, as a
   /// page's question in the phone's sheet does (phone/p2 B; L128): its head,
@@ -301,7 +306,7 @@ class DecisionPane extends HookConsumerWidget {
         ? DecisionHeader(
             decision: decision,
             expanded: expanded,
-            back: decisionBackOf(ref),
+            back: decisionBackOf(ref, owner),
             version: version,
             stands: false,
           )
@@ -311,7 +316,7 @@ class DecisionPane extends HookConsumerWidget {
             // It goes back to where it was opened (navigation.md, *‹ goes
             // up one level*; A79, L175); on its page, the margin's head
             // goes back (A78).
-            back: onPage ? null : decisionBackOf(ref),
+            back: onPage ? null : decisionBackOf(ref, owner),
             // Its head's links (navigation.md, *A thing's head carries
             // its links*): its code and topic go back to where it was
             // asked, its card in the chat, or its page for a page's
@@ -1231,9 +1236,10 @@ class BackButtonGhost extends ConsumerWidget {
 /// where ([decisionBackProvider]): the chat's decisions it was picked from,
 /// or else the chat or the project's view, the panel closing. Escape goes
 /// up one level at a time. Given the window, it first brings the panel
-/// back to its width, the decision still showing (L167).
-Widget decisionBackOf(WidgetRef ref) => BackButtonGhost(
-  label: ref.watch(decisionBackProvider),
+/// back to its width, the decision still showing (L167). It says where the
+/// panel of what [owner] is goes back to.
+Widget decisionBackOf(WidgetRef ref, Object? owner) => BackButtonGhost(
+  label: ref.watch(decisionBackProvider(owner)),
   onPressed: () {
     final panel = ref.read(sidePanelProvider.notifier);
     panel.collapseOr(panel.leave);

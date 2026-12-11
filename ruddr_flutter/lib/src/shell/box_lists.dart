@@ -118,11 +118,16 @@ BoxLists listsForChat(
   FilesFor? files,
   VoidCallback? openCard,
 }) {
-  final row = chat == null
+  // Its project alone, so that a box builds nothing as the chat's row
+  // changes otherwise, as it's seen (A280).
+  final project = chat == null
       ? null
       : ref.watch(
           chatsProvider.select(
-            (all) => all.value?.where((each) => each.id == chat).firstOrNull,
+            (all) => all.value
+                ?.where((each) => each.id == chat)
+                .firstOrNull
+                ?.projectId,
           ),
         );
   return BoxLists(
@@ -130,7 +135,7 @@ BoxLists listsForChat(
     commands: commands,
     files:
         files ??
-        switch (row?.projectId) {
+        switch (project) {
           final project? => (project: project, chat: chat, folder: null),
           null => null,
         },

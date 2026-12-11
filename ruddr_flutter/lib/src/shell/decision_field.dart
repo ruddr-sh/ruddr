@@ -205,12 +205,9 @@ class DecisionFoot extends HookConsumerWidget {
             decision,
           )
         : null;
-    final agentChat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == decision.chat).firstOrNull,
-      ),
-    );
+    // Its chat as it's drawn, so that the foot builds nothing as it's only
+    // seen (A280).
+    final agentChat = ref.watch(drawnChatOf(decision.chat)).chats.firstOrNull;
     final said = switch (field.refusal) {
       final reason? => 'Not sent: $reason',
       null when expanded => null,

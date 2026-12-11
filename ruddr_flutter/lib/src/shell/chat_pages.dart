@@ -369,11 +369,7 @@ final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
   ref,
   id,
 ) {
-  final chat = ref.watch(
-    chatsProvider.select(
-      (chats) => chats.value?.where((each) => each.id == id).firstOrNull,
-    ),
-  );
+  final chat = ref.watch(drawnChatOf(id)).chats.firstOrNull;
   final own = ref.watch(chatOwnPagesProvider(id));
   final ProjectId? project = chat?.projectId ?? own.firstOrNull?.page.project;
   final owned = {for (final listed in own) listed.page.id};
@@ -889,11 +885,7 @@ PagesInList pagesIn(WidgetRef ref, {ChatId? chat, ProjectId? project}) {
   final ChatLinks(:artifacts, :links) = chat == null
       ? const ChatLinks()
       : ref.watch(chatLinksProvider(chat));
-  final ofChat = ref.watch(
-    chatsProvider.select(
-      (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-    ),
-  );
+  final ofChat = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
   final ProjectId? projectId =
       project ??
       ofChat?.projectId ??
@@ -945,7 +937,7 @@ class PagesFind extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = (chat, project);
     final find = ref.watch(pagesFindProvider(key));
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final chats = ref.watch(drawnChats).chats;
     final found = find.trim().isEmpty
         ? null
         : pagesIn(ref, chat: chat, project: project)
@@ -1062,7 +1054,7 @@ class ChatPagesList extends HookConsumerWidget {
       },
     );
     final othersOpen = useState(false);
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final chats = ref.watch(drawnChats).chats;
     final ofChat = chats.where((each) => each.id == chat).firstOrNull;
     final project = ofChat?.project;
     String? chatOf(AgentPage page) => _nameOf(chats, page.chat);

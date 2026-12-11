@@ -12,6 +12,7 @@ import '../shell/chat_pages.dart';
 import '../shell/decisions_state.dart';
 import '../shell/find_field.dart';
 import '../shell/on_its_way.dart' show ViewReading, WaitsFor;
+import '../shell/on_show.dart';
 import '../shell/page_pane.dart';
 import '../shell/phone_decision.dart';
 import '../shell/project_decisions.dart';
@@ -271,17 +272,23 @@ class PageScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.watch(sidePanelProvider);
-    final decision = ref.watch(phoneDecisionProvider);
-    // A review is Code's, on its own screen ([ReviewScreen], A156).
-    return PagePane(
-      key: ValueKey(page),
-      page: page,
-      expanded: false,
-      shows: panel.pageShows,
-      goes: panel.pageGoes,
-      active: decision == null,
-      spot: panel.spot,
-      owner: ref.watch(panelOwnerProvider),
+    // A review is Code's, on its own screen ([ReviewScreen], A156). On show
+    // while no decision stands over it: only what reads that builds as one
+    // comes or goes (A280).
+    return Consumer(
+      builder: (context, ref, pane) => OnShow(
+        active: ref.watch(phoneDecisionProvider) == null,
+        child: pane!,
+      ),
+      child: PagePane(
+        key: ValueKey(page),
+        page: page,
+        expanded: false,
+        shows: panel.pageShows,
+        goes: panel.pageGoes,
+        spot: panel.spot,
+        owner: ref.watch(panelOwnerProvider),
+      ),
     );
   }
 }

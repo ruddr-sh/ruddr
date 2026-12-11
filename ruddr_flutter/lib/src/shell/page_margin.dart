@@ -23,7 +23,6 @@ class PageMargin extends ConsumerStatefulWidget {
     super.key,
     required this.page,
     required this.shows,
-    required this.active,
     required this.places,
     required this.showingNotes,
     required this.showingQuestions,
@@ -39,7 +38,6 @@ class PageMargin extends ConsumerStatefulWidget {
 
   final PageId page;
   final PageShows shows;
-  final bool active;
   final ValueListenable<PagePlaces?> places;
   final Set<String> showingNotes;
   final Set<String> showingQuestions;
@@ -96,7 +94,6 @@ class _PageMarginState extends ConsumerState<PageMargin> {
     final PageMargin(
       :page,
       :shows,
-      :active,
       :places,
       :showingNotes,
       :showingQuestions,
@@ -155,11 +152,7 @@ class _PageMarginState extends ConsumerState<PageMargin> {
                           padding: const EdgeInsets.only(top: marginHead),
                           child: ColoredBox(
                             color: palette.page,
-                            child: _PageQuestion(
-                              page: page,
-                              id: question,
-                              active: active,
-                            ),
+                            child: _PageQuestion(page: page, id: question),
                           ),
                         ),
                         // Under the head, its filter on a row of its own
@@ -186,7 +179,6 @@ class _PageMarginState extends ConsumerState<PageMargin> {
                               builder: (_) => _MarginCards(
                                 page: page,
                                 shows: shows,
-                                active: active,
                                 places: places,
                                 showingNotes: showingNotes,
                                 showingQuestions: showingQuestions,
@@ -656,7 +648,6 @@ class _MarginCards extends ConsumerStatefulWidget {
   const _MarginCards({
     required this.page,
     required this.shows,
-    required this.active,
     required this.places,
     required this.showingNotes,
     required this.showingQuestions,
@@ -677,10 +668,6 @@ class _MarginCards extends ConsumerStatefulWidget {
 
   /// Scrolls the page down by as many of its pixels.
   final ValueChanged<double>? onLevel;
-
-  /// Whether the pane shows: only then are the replies of the card that
-  /// shows whole read.
-  final bool active;
 
   final ValueListenable<PagePlaces?> places;
   final Set<String> showingNotes;
@@ -723,7 +710,6 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
     final _MarginCards(
       :page,
       :shows,
-      :active,
       :places,
       :showingNotes,
       :showingQuestions,
@@ -926,7 +912,6 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                       ? ThreadCardLook.whole
                       : ThreadCardLook.line,
                   answers: note.id == whole,
-                  active: active,
                   focused: composer == null && note.id == focused,
                   raised: resting,
                   on: pinned.contains(key)
@@ -979,14 +964,17 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
               onGone: () {
                 if (mounted) setState(() => _leaving.remove(id));
               },
-              child: NoteCard(
-                page: page,
-                note: left.note,
-                look: left.whole ? ThreadCardLook.whole : ThreadCardLook.line,
+              // On its way out, none of its replies is read.
+              child: OnShow(
                 active: false,
-                focused: false,
-                onFocus: () {},
-                onShowVersion: onShowVersion,
+                child: NoteCard(
+                  page: page,
+                  note: left.note,
+                  look: left.whole ? ThreadCardLook.whole : ThreadCardLook.line,
+                  focused: false,
+                  onFocus: () {},
+                  onShowVersion: onShowVersion,
+                ),
               ),
             ),
             rests: false,
@@ -1047,7 +1035,6 @@ class NoteCard extends HookConsumerWidget {
     required this.page,
     required this.note,
     required this.look,
-    required this.active,
     required this.focused,
     required this.onFocus,
     required this.onShowVersion,
@@ -1079,9 +1066,6 @@ class NoteCard extends HookConsumerWidget {
   /// Whether its thread shows its field, whole.
   final bool answers;
 
-  /// Whether the pane shows: only then are its replies read.
-  final bool active;
-
   final bool focused;
   final VoidCallback onFocus;
   final VoidCallback onShowVersion;
@@ -1112,7 +1096,6 @@ class NoteCard extends HookConsumerWidget {
       page,
       note,
       shows: whole || open,
-      active: active,
       seesAll: !readsWhenSeen || note.unreadReplies.every(seen.contains),
     );
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
@@ -1348,25 +1331,33 @@ class NoteFold extends ConsumerWidget {
     final faded = !note.open || reading.gone(note.id);
     final chat = note.agents
         ? writerOf(ref, note.first)
-        : ref.watch(
-            chatsProvider.select((chats) {
-              final all = chats.value ?? const <Chat>[];
-              final holder = all
-                  .where((each) => each.id == row?.chat)
-                  .firstOrNull;
-              // A finding's reviewer, by its name in the holder's team (S131).
-              if (note.first case PageEntry(
-                kind: PageEntryKind.finding,
-                :final by?,
-              )) {
-                final member = (holder?.members ?? const <Member>[])
-                    .where((each) => each.name == by)
-                    .firstOrNull;
-                return all.where((each) => each.id == member?.chat).firstOrNull;
-              }
-              return holder;
-            }),
-          );
+        // As it draws ([DrawnChats]), so that the server telling you saw
+        // it builds nothing (A280).
+        : ref
+              .watch(
+                chatsProvider.select((chats) {
+                  final all = chats.value ?? const <Chat>[];
+                  final holder = all
+                      .where((each) => each.id == row?.chat)
+                      .firstOrNull;
+                  // A finding's reviewer, by its name in the holder's team
+                  // (S131).
+                  if (note.first case PageEntry(
+                    kind: PageEntryKind.finding,
+                    :final by?,
+                  )) {
+                    final member = (holder?.members ?? const <Member>[])
+                        .where((each) => each.name == by)
+                        .firstOrNull;
+                    return DrawnChats([
+                      ?all.where((each) => each.id == member?.chat).firstOrNull,
+                    ]);
+                  }
+                  return DrawnChats([?holder]);
+                }),
+              )
+              .chats
+              .firstOrNull;
     final latest = note.thread
         .where((entry) => entry.kind == PageEntryKind.reply)
         .lastOrNull
@@ -1660,24 +1651,28 @@ List<Widget> _usePageEntries(
     }
     return soonest;
   });
-  final chat = ref.watch(
-    chatsProvider.select(
-      (chats) => chats.value?.where((each) => each.id == row?.chat).firstOrNull,
-    ),
-  );
+  final chat = ref.watch(drawnChatOf(row?.chat)).chats.firstOrNull;
   final latest = row?.latestVersion;
   // A finding's reviewer, by its name in the team of the chat whose page
   // it is (S131), and its unit, by its lines' path.
   final reviewer = switch (note.first) {
-    PageEntry(kind: PageEntryKind.finding, :final by?) => ref.watch(
-      chatsProvider.select((chats) {
-        final members = chat?.members ?? const <Member>[];
-        final member = members.where((each) => each.name == by).firstOrNull;
-        return chats.value
-            ?.where((each) => each.id == member?.chat)
-            .firstOrNull;
-      }),
-    ),
+    PageEntry(kind: PageEntryKind.finding, :final by?) =>
+      ref
+          .watch(
+            chatsProvider.select((chats) {
+              final members = chat?.members ?? const <Member>[];
+              final member = members
+                  .where((each) => each.name == by)
+                  .firstOrNull;
+              return DrawnChats([
+                ?chats.value
+                    ?.where((each) => each.id == member?.chat)
+                    .firstOrNull,
+              ]);
+            }),
+          )
+          .chats
+          .firstOrNull,
     _ => null,
   };
   // Its agent's own note's chat, whose agent wrote it (S333).

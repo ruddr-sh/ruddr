@@ -67,8 +67,10 @@ Future<int> buildsUnder<T extends Widget>(
 /// it. Out of sight counts too: a finder that skips nothing finds what's
 /// kept there. What [finder] finds after counts as well, so that one made
 /// anew in its place counts all it holds as made; one that finds nothing
-/// after fails. A layout counts by the object laid out, never by its name
-/// alone, which another object can share (L346). What [apart] finds under
+/// after fails, unless it [goes] with [during], as a panel that fades out:
+/// then what it found after each frame while it stood counts, the most
+/// made anew in any (A280). A layout counts by the object laid out, never
+/// by its name alone, which another object can share (L346). What [apart] finds under
 /// it, and all it holds, counts none of its work, as a part that builds,
 /// lays out and paints on its own does it apart from the rest (A244).
 typedef Work = ({int built, int made, int laidOut, int painted});
@@ -77,6 +79,7 @@ Future<Work> workUnder(
   Finder finder,
   Future<void> Function() during, {
   Finder? apart,
+  bool goes = false,
 }) async {
   final root = finder.evaluate().single;
   final aside = {...?apart?.evaluate()};
@@ -158,21 +161,40 @@ Future<Work> workUnder(
     }
     wasPrint(message, wrapWidth: wrapWidth);
   };
+  // What it finds after each frame, for one that goes: the most made anew
+  // in its place while it stood.
+  var madeWhileIt = 0;
+  var looking = goes;
+  void look(Duration _) {
+    if (!looking) return;
+    for (final found in finder.evaluate()) {
+      final made = elements(found, {
+        ...?apart?.evaluate(),
+      }).difference(before).length;
+      if (made > madeWhileIt) madeWhileIt = made;
+    }
+    SchedulerBinding.instance.addPostFrameCallback(look);
+  }
+
+  if (goes) SchedulerBinding.instance.addPostFrameCallback(look);
   try {
     await during();
   } finally {
+    looking = false;
     debugOnRebuildDirtyWidget = wasBuild;
     debugOnProfilePaint = wasPaint;
     debugPrint = wasPrint;
     debugPrintLayouts = wasLayouts;
   }
   final after = finder.evaluate();
-  if (after.isEmpty) {
+  if (after.isEmpty && !goes) {
     throw TestFailure('$finder finds nothing after the action.');
   }
-  final made = elements(after.single, {
-    ...?apart?.evaluate(),
-  }).difference(before).length;
+  final made = [
+    madeWhileIt,
+    for (final found in after)
+      elements(found, {...?apart?.evaluate()}).difference(before).length,
+  ].reduce((most, each) => each > most ? each : most);
   return (built: built, made: made, laidOut: laidOut, painted: painted);
 }
 

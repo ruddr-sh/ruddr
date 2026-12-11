@@ -786,6 +786,28 @@ abstract final class DecisionsPage {
     clock: clock,
   );
 
+  /// [count] decisions of Design pages', as many as a coordinator's panel
+  /// lists after weeks of work (A280): each with a question of its own,
+  /// one in two waiting on you and the others settled, a minute apart.
+  static List<Decision> many(int count) => [
+    for (var at = 0; at < count; at++)
+      Decision(
+        id: DecisionId(1000 + at),
+        project: Projects.herdr.id,
+        topic: 'shell',
+        code: 'q${at + 1}',
+        chat: designPages.id,
+        state: at.isEven ? DecisionState.waiting : DecisionState.settled,
+        kind: DecisionKind.one,
+        latestVersion: 1,
+        question: 'Where does part ${at + 1} of the window go?',
+        openedAt: DateTime(2026, 11, 6, 14).subtract(Duration(minutes: at)),
+        settledAt: at.isEven
+            ? null
+            : DateTime(2026, 11, 6, 15).subtract(Duration(minutes: at)),
+      ),
+  ];
+
   /// The card state's decisions with [decision] in its own's place, or
   /// after them.
   static List<Decision> decisionsWith(Decision decision) => [

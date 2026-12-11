@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/decision.dart';
 import 'decisions_state.dart';
+import 'on_show.dart';
 
 /// Marks decision [id]'s replies seen while what calls it shows them, a reply
 /// that comes meanwhile too, so that none calls you as you read it
@@ -60,5 +61,22 @@ Future<void> seeDecisionIn(WidgetRef ref, DecisionId id, {int? version}) async {
         context: ErrorDescription("while marking a decision's replies seen"),
       ),
     );
+  }
+}
+
+/// [child], decision [decision] shown, its replies and versions seen while
+/// it is on show ([OnShow]; [useDecisionSeen]), in the panel's Decisions
+/// and in a page's question: only this builds again as that turns, never
+/// [child] (A280).
+class DecisionSeen extends HookConsumerWidget {
+  const DecisionSeen({super.key, required this.decision, required this.child});
+
+  final DecisionId decision;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    useDecisionSeen(ref, decision, versions: true, showing: OnShow.of(context));
+    return child;
   }
 }

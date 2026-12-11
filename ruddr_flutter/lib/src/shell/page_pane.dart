@@ -15,7 +15,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
-import '../model/chat.dart' show AgentKind, Chat, Member;
+import '../model/chat.dart' show AgentKind, Chat, DrawnChats, Member;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
@@ -80,6 +80,7 @@ import 'info_run.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'message_text.dart';
+import 'on_show.dart';
 import 'open_item.dart';
 import 'page_life.dart';
 import 'page_views.dart';
@@ -189,7 +190,6 @@ class PagePane extends ConsumerStatefulWidget {
     this.threads = false,
     required this.shows,
     required this.goes,
-    this.active = true,
     this.spot,
     this.owner,
   });
@@ -213,10 +213,6 @@ class PagePane extends ConsumerStatefulWidget {
   /// How many times you picked where the page goes: each pick takes the
   /// page to what [shows] names again.
   final int goes;
-
-  /// Whether it shows: its tab, in a panel that isn't on its way out. Only
-  /// then is what it shows seen, and Ctrl heard.
-  final bool active;
 
   /// Where it opens, as the window Reopen replaced left it (A54): at its
   /// state, as far down, its list over it or not; null to open at what
@@ -464,11 +460,6 @@ class _PagePaneState extends ConsumerState<PagePane>
   @override
   void didUpdateWidget(PagePane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Ctrl let go while the page hid stays let go.
-    if (oldWidget.active && !widget.active && _ctrl) {
-      _ctrl = false;
-      unawaited(_quietly(_life.surface.ctrl(false), 'while letting Ctrl go'));
-    }
     // What's picked for it to show opens in the sheet; beside the page, the
     // margin shows it.
     if (widget.goes != oldWidget.goes) {
@@ -749,7 +740,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     final bool held;
     if (isPrimary(event.logicalKey)) {
       if (event is KeyRepeatEvent) return false;
-      held = widget.active && primaryHeld();
+      held = OnShow.now(context) && primaryHeld();
     } else if (event is KeyDownEvent) {
       // A shortcut's.
       held = false;
@@ -790,7 +781,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// level*; A79): the sheet goes back a level as Back does, a note being
   /// written in it the first of them, wherever the focus is.
   bool _escape() {
-    if (!mounted || !widget.active || !_sheetUp) return false;
+    if (!mounted || !OnShow.now(context) || !_sheetUp) return false;
     _sheetBack();
     return true;
   }
@@ -1015,7 +1006,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   void _see() {
     final page = ref.read(agentPageProvider(widget.page));
     final shown = _life.shown;
-    if (!widget.active || page == null || shown == null) return;
+    if (!OnShow.now(context) || page == null || shown == null) return;
     final unseen = page.seenVersion < shown;
     final alike = _changes != null && _changes!.count == 0;
     if (unseen && (page.seenVersion == 0 || alike) && _sawVersion != shown) {
@@ -1457,13 +1448,10 @@ class _PagePaneState extends ConsumerState<PagePane>
                                   color: palette.well,
                                   child: face,
                                 ),
-                                chat: ref.watch(
-                                  chatsProvider.select(
-                                    (chats) => chats.value
-                                        ?.where((each) => each.id == page?.chat)
-                                        .firstOrNull,
-                                  ),
-                                ),
+                                chat: ref
+                                    .watch(drawnChatOf(page?.chat))
+                                    .chats
+                                    .firstOrNull,
                                 builder: (_) => const SizedBox(),
                               ),
                             ),
@@ -1501,14 +1489,12 @@ class _PagePaneState extends ConsumerState<PagePane>
                             key: ValueKey(widget.shows),
                             page: widget.page,
                             note: note,
-                            active: widget.active,
                             onShowVersion: showVersion,
                           ),
                           PageQuestionShows(:final question) => _SheetQuestion(
                             key: ValueKey(widget.shows),
                             page: widget.page,
                             id: question,
-                            active: widget.active,
                           ),
                         };
                   // In the sheet, the thread or the question it holds draws
@@ -1614,7 +1600,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                               child: PageMargin(
                                 page: widget.page,
                                 shows: widget.shows,
-                                active: widget.active,
                                 places: _places,
                                 showingNotes: _showingNotes,
                                 showingQuestions: _showingQuestions,
@@ -1717,7 +1702,12 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     // An @ in its notes and their threads names its chat, then its team, first,
     // beside whichever chat it shows.
-    final scoped = MentionsFor(chat: page?.chat, note: true, child: pane);
+    // What it shows is seen, and Ctrl heard, while it is on show alone
+    // ([OnShow]): only this hears it turn, never what the page holds.
+    final scoped = OnShowHeard(
+      onChanged: _onShowChanged,
+      child: MentionsFor(chat: page?.chat, note: true, child: pane),
+    );
     if (!phone) return scoped;
     // On the phone, Back goes up the sheet's levels first ([_sheetBack]),
     // as it closes what's over a screen, and the next Back leaves the page.
@@ -1728,6 +1718,15 @@ class _PagePaneState extends ConsumerState<PagePane>
       },
       child: scoped,
     );
+  }
+
+  /// The page comes on show, or goes off it ([OnShow]): Ctrl let go as it
+  /// hides stays let go, and what it shows is seen as it shows.
+  void _onShowChanged(bool active) {
+    if (active) return _scheduleSync();
+    if (!_ctrl) return;
+    _ctrl = false;
+    unawaited(_quietly(_life.surface.ctrl(false), 'while letting Ctrl go'));
   }
 
   void _composerGone() {

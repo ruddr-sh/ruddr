@@ -658,11 +658,7 @@ class ChatThreads extends ConsumerWidget {
     final modeled = ref.watch(
       chatModelProvider(chat).select((model) => model != null),
     );
-    final row = ref.watch(
-      chatsProvider.select(
-        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-      ),
-    );
+    final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     return MentionsFor(
       chat: chat,
       child: ReadSelection(
@@ -1592,11 +1588,7 @@ useThreadNotes(
     });
     return () => gone = true;
   }, [more, items.pages]);
-  final row = ref.watch(
-    chatsProvider.select(
-      (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-    ),
-  );
+  final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
   final now = useTime(ref.watch(clockProvider), (now) {
     DateTime? soonest;
     for (final item in items.items) {
@@ -1745,11 +1737,7 @@ HistoryFace useThreadFace(
   bool middle = true,
 }) {
   final items = ref.watch(chatThreadItemsProvider((chat, thread)));
-  final row = ref.watch(
-    chatsProvider.select(
-      (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-    ),
-  );
+  final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
   return useHistoryFace(
     chat: row,
     // It reads back until it reaches its start, between its pages too.
@@ -1886,11 +1874,7 @@ class ReplyCard extends HookConsumerWidget {
       return () => titleFocus.removeListener(selectAll);
     }, [titleFocus]);
     final panel = ref.read(sidePanelProvider.notifier);
-    final row = ref.watch(
-      chatsProvider.select(
-        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-      ),
-    );
+    final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final now = ref.watch(clockProvider).now();
     // The chat's message, as the thread's own are drawn.
     final message = switch (item) {
@@ -2240,11 +2224,7 @@ class ThreadWhole extends HookConsumerWidget {
       gap: _gap,
     );
     final face = useThreadFace(ref, chat, thread.id, [...notes, ...live]);
-    final row = ref.watch(
-      chatsProvider.select(
-        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-      ),
-    );
+    final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     // Read once it shows its agent's words up to its latest drawn, never
     // before you could see them, nor while they wait below what you read.
     final read = thread.unread && seesLatest;

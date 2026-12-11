@@ -7,7 +7,8 @@ import 'package:flutter/widgets.dart';
 /// that it costs nothing while hidden, whatever moves around it (A181).
 /// Shown or hidden, the same widgets stand around it, so that it is never
 /// built anew as it hides or shows: a chat's view kept out of sight (A131),
-/// and what a fold or a list keeps of what it folded away.
+/// and what a fold or a list keeps of what it folded away. What it holds,
+/// hidden or [leaving], stands as it stood ([holdsOf]).
 class OutOfSight extends StatelessWidget {
   const OutOfSight({
     super.key,
@@ -34,19 +35,42 @@ class OutOfSight extends StatelessWidget {
 
   final Widget child;
 
+  /// Whether what stands over [context] is held as it stood, out of sight,
+  /// kept or on its way out, under an [OutOfSight] or two: what of it would
+  /// follow the window around it, as the room a header row leaves the
+  /// window's buttons, stays as it was (A280).
+  static bool holdsOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Holding>()?.holds ?? false;
+
   @override
-  Widget build(BuildContext context) => Offstage(
-    offstage: hidden,
-    child: _Held(
-      holds: hidden || leaving,
-      child: TickerMode(
-        enabled: !hidden,
-        child: excludesFocus
-            ? ExcludeFocus(excluding: hidden, child: child)
-            : child,
+  Widget build(BuildContext context) {
+    final holds = hidden || leaving;
+    return Offstage(
+      offstage: hidden,
+      child: _Held(
+        holds: holds,
+        child: _Holding(
+          holds: holds || holdsOf(context),
+          child: TickerMode(
+            enabled: !hidden,
+            child: excludesFocus
+                ? ExcludeFocus(excluding: hidden, child: child)
+                : child,
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// Whether what an [OutOfSight] holds stands held as it stood.
+class _Holding extends InheritedWidget {
+  const _Holding({required this.holds, required super.child});
+
+  final bool holds;
+
+  @override
+  bool updateShouldNotify(_Holding oldWidget) => holds != oldWidget.holds;
 }
 
 /// [child] laid out in the room it had as it last showed while it [holds],

@@ -38,11 +38,8 @@ String threadLabelOf(WidgetRef ref, PageNote note, String element) =>
 /// lists it: the one whose face it keeps; null for any other entry, or a
 /// chat the window doesn't list.
 Chat? writerOf(WidgetRef ref, PageEntry entry) => switch (entry) {
-  PageEntry(kind: PageEntryKind.agentNote, :final byChat?) => ref.watch(
-    chatsProvider.select(
-      (chats) => chats.value?.where((each) => each.id == byChat).firstOrNull,
-    ),
-  ),
+  PageEntry(kind: PageEntryKind.agentNote, :final byChat?) =>
+    ref.watch(drawnChatOf(byChat)).chats.firstOrNull,
   _ => null,
 };
 
@@ -484,11 +481,7 @@ String sheetKeyOf(SheetListed listed) => listed.thread?.key ?? listed.note!.id;
       failed: "Couldn't read the threads",
       again: () => readPageViewAgain(ref, page),
     ),
-    chat: ref.watch(
-      chatsProvider.select(
-        (chats) => chats.value?.where((each) => each.id == holder).firstOrNull,
-      ),
-    ),
+    chat: ref.watch(drawnChatOf(holder)).chats.firstOrNull,
   );
 }
 
@@ -696,18 +689,20 @@ class ThreadReplies extends StatelessWidget {
 
 /// Reads [note]'s replies while what calls it [shows] them whole and one
 /// is a reply you haven't read, one that comes meanwhile too, as long as
-/// the pane is [active] (design page 9, *At rest*, How it behaves 2; L51):
-/// their dot goes on every device. Returns the replies it marks as ones
-/// you hadn't read: each that was while it showed them whole, until it
-/// no longer does. A review's card (review-threads/p1 A) reads them only
-/// once it [seesAll], each you haven't read having shown in it
-/// ([_useSeen]), so that each keeps its dot until you've seen it there.
+/// the pane is on show (design page 9, *At rest*, How it behaves 2; L51):
+/// their dot goes on every device. It hears the pane come on show or go off
+/// it ([useOnShow]) only while there's something to read, so that a card
+/// with nothing to read, read before or since, builds nothing as it turns
+/// (A280). Returns the replies it marks as ones you hadn't read: each that
+/// was while it showed them whole, until it no longer does. A review's
+/// card (review-threads/p1 A) reads them only once it [seesAll], each you
+/// haven't read having shown in it ([_useSeen]), so that each keeps its
+/// dot until you've seen it there.
 Set<String> _useReplies(
   WidgetRef ref,
   PageId page,
   PageNote? note, {
   required bool shows,
-  required bool active,
   bool seesAll = true,
 }) {
   // The one rule a chat's thread's card marks its replies by (A187).
@@ -716,7 +711,8 @@ Set<String> _useReplies(
     unread: note != null && note.unread ? note.unreadReplies : const [],
   );
   final id = note?.id;
-  final reads = shows && seesAll && active && (note?.unread ?? false);
+  final toRead = shows && seesAll && (note?.unread ?? false);
+  final reads = useOnShow(listens: toRead) && toRead;
   useEffect(() {
     if (reads && id != null) unawaited(_readIn(ref, page, id));
     return null;

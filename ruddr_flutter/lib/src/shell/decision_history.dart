@@ -39,10 +39,15 @@ class DecisionHistory extends HookConsumerWidget {
     required this.id,
     this.expanded = false,
     this.bar = true,
+    this.owner,
   });
 
   /// Whether it has its header.
   final bool bar;
+
+  /// What the panel it stands in belongs to, whose way back its ‹ says
+  /// ([decisionBackOf]).
+  final Object? owner;
 
   final DecisionId id;
 
@@ -182,7 +187,7 @@ class DecisionHistory extends HookConsumerWidget {
               DecisionHeader(
                 decision: decision,
                 expanded: expanded,
-                back: decisionBackOf(ref),
+                back: decisionBackOf(ref, owner),
                 title: 'History',
               ),
             Expanded(

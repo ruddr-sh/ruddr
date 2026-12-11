@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../widgets/out_of_sight.dart';
 import 'chat_area.dart' show ChatArea;
 
 /// Where a chat's head and its side panel's head end, on one line across
@@ -151,7 +152,10 @@ class RenderViewHead extends RenderProxyBox {
 
 /// The side panel's head, [child], as tall as the head of its view beside
 /// it, of what [owner] is, as the window's body laid that out
-/// ([HeadLevel.panelHeadOf]), a header's height without one.
+/// ([HeadLevel.panelHeadOf]), a header's height without one. Held as it
+/// stood, its panel out of sight or on its way out ([OutOfSight.holdsOf]),
+/// it stands as tall as it stood, whatever the view on show beside it
+/// takes (A280).
 class PanelHeadBox extends SingleChildRenderObjectWidget {
   const PanelHeadBox({super.key, required this.owner, super.child});
 
@@ -159,17 +163,22 @@ class PanelHeadBox extends SingleChildRenderObjectWidget {
   final Object? owner;
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      RenderPanelHead(HeadLevelScope.of(context), owner);
+  RenderObject createRenderObject(BuildContext context) => RenderPanelHead(
+    HeadLevelScope.of(context),
+    owner,
+    OutOfSight.holdsOf(context),
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderPanelHead renderObject) =>
-      renderObject.levelAs(HeadLevelScope.of(context), owner);
+      renderObject
+        ..levelAs(HeadLevelScope.of(context), owner)
+        ..holds = OutOfSight.holdsOf(context);
 }
 
 /// A [PanelHeadBox]'s box.
 class RenderPanelHead extends RenderProxyBox {
-  RenderPanelHead(this._level, this._owner);
+  RenderPanelHead(this._level, this._owner, [this._holds = false]);
 
   HeadLevel? _level;
   Object? _owner;
@@ -177,7 +186,21 @@ class RenderPanelHead extends RenderProxyBox {
   /// How tall it was laid out.
   double? _height;
 
-  double get _wanted => _level?.panelHeadOf(_owner) ?? ChatArea.header;
+  /// Whether it stands as tall as it stood, held out of sight or on its
+  /// way out.
+  bool _holds;
+
+  set holds(bool holds) {
+    if (holds == _holds) return;
+    _holds = holds;
+    // Let go, it takes the height its view's head has now.
+    if (!holds && _height != _wanted) markNeedsLayout();
+  }
+
+  double get _wanted => switch ((_holds, _height)) {
+    (true, final stood?) => stood,
+    _ => _level?.panelHeadOf(_owner) ?? ChatArea.header,
+  };
 
   /// Takes [level] as the body's it ends level in, as the head of the panel
   /// of what [owner] is.

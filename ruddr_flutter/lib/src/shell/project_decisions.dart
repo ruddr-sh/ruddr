@@ -380,7 +380,7 @@ class ProjectDecisions extends HookConsumerWidget {
 /// you lists its team's under it, a page's questions among them.
 final chatDecisionsProvider = Provider.autoDispose
     .family<List<Decision>, ChatId>((ref, id) {
-      final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+      final chats = ref.watch(drawnChats).chats;
       final team = {
         id,
         for (final chat in chats)
@@ -1159,12 +1159,7 @@ class _DecisionRow extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    final chat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == decision.chat).firstOrNull,
-      ),
-    );
+    final chat = ref.watch(drawnChatOf(decision.chat)).chats.firstOrNull;
     final selected = look.selected == decision.id;
     final question = decision.question.isEmpty
         ? '${decision.topicLabel} ${decision.codeLabel}'

@@ -871,23 +871,29 @@ final sidePanelProvider = NotifierProvider<SidePanelNotifier, SidePanel>(
   SidePanelNotifier.new,
 );
 
-/// Where the panel's decision goes back to by its ‹ and Escape, as ‹'s tip
-/// says it (navigation.md, *Doors, menus and keys*, rule 1; L175): Back to
-/// Decisions, to the chat's list it was picked from ([decisionsBackOf]);
-/// else to what the chat area shows under the panel, as the panel closes:
-/// the chat, by its name, as Back to Design pages, or a project's view, as
-/// Back to Decisions from the project's.
-final decisionBackProvider = Provider<String>((ref) {
-  if (decisionsBackOf(ref.watch(sidePanelProvider)) != null) {
-    return 'Back to Decisions';
-  }
-  return switch (ref.watch(panelOwnerProvider)) {
-    final ChatId id => switch (ref
-        .watch(chatsProvider)
-        .value
-        ?.where((each) => each.id == id)
-        .firstOrNull) {
-      final chat? => 'Back to ${chat.name}',
+/// Where the decision in the panel of what [owner] is goes back to by its ‹
+/// and Escape, as ‹'s tip says it (navigation.md, *Doors, menus and keys*,
+/// rule 1; L175): Back to Decisions, to the chat's list it was picked from
+/// ([decisionsBackOf]); else to what the chat area shows under the panel,
+/// as the panel closes: the chat, by its name, as Back to Design pages, or
+/// a project's view, as Back to Decisions from the project's. Each panel
+/// says its own, so that one on its way out, as a new chat comes, still
+/// says where it went back to as it stood (A280).
+final decisionBackProvider = Provider.family<String, Object?>((ref, owner) {
+  final back = ref.watch(
+    sidePanelsProvider.select(
+      (panels) => decisionsBackOf(panels[owner] ?? const SidePanel()),
+    ),
+  );
+  if (back != null) return 'Back to Decisions';
+  return switch (owner) {
+    final ChatId id => switch (ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == id).firstOrNull?.name,
+      ),
+    )) {
+      final name? => 'Back to $name',
       null => 'Back',
     },
     (_, final ProjectPage view) => 'Back to ${view.label}',
