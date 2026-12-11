@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.257.1
+<!-- at 71585d41 -->
+
+- fix: A web page shows no box with a link's address at its foot as the pointer rests on the link, on Windows <!-- 20261209210134-L384.md -->
+
 ## 0.257.0
 <!-- at 1202a536 -->
 
