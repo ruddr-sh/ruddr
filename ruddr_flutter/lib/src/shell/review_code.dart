@@ -799,19 +799,30 @@ const _peekLinesFoot = 4.0;
 const _peekFoot = 34.0;
 
 /// How tall [read]'s peek stands open: its head, its actions, its lines,
-/// each as many rows tall as [rows] has it (L216), else one, and its foot,
-/// which only Go to it in this diff holds.
-double peekHeightOf(CodePeekRead read, [List<CodeRows>? rows]) =>
-    _peekTop +
-    _peekHead +
-    _peekActions +
-    (rows == null
-            ? read.lines.length
-            : rows.fold(0, (count, line) => count + line.count)) *
-        codeLineHeight +
-    _peekLinesFoot +
-    (read.inDiff ? _peekFoot : 0) +
-    _peekBottom;
+/// each as many rows tall as [rows] has it (L216), else one, a list's
+/// places as many as a definition's lines at most ([peekLines]), the rest
+/// scrolling (L382), and its foot, which only Go to it in this diff holds.
+double peekHeightOf(CodePeekRead read, [List<CodeRows>? rows]) {
+  final count = rows == null
+      ? read.lines.length
+      : rows.fold(0, (count, line) => count + line.count);
+  return _peekTop +
+      _peekHead +
+      _peekActions +
+      (read.uses == null ? count : math.min(count, peekLines)) *
+          codeLineHeight +
+      _peekLinesFoot +
+      (read.inDiff ? _peekFoot : 0) +
+      _peekBottom;
+}
+
+/// Lines of a definition's file a peek reads as it scrolls (L382): from
+/// [first], with their tokens by their numbers; none past the file's end.
+typedef CodePeekLines = ({int first, List<String> lines, CodeTokens tokens});
+
+/// How many lines a peek reads of its file at once, as its lines scroll
+/// past those it holds (L382).
+const peekWindow = 40;
 
 /// The room on the right of the peek's card, past the code's, in the
 /// window's points; and, in a line's own pixels, where a line's text starts
@@ -5212,6 +5223,9 @@ const codeTypeSize = 12.5;
 /// in its lines follows it ([onName]): its definition, or, at its own
 /// declaration, its usages. Usages and implementations list their places
 /// ([CodePeekUses]), as the first design lists them, each a click away ([onUse]).
+/// Its lines scroll through their file in the room they open in, read as
+/// they come into sight ([readLines]), and a list longer than a
+/// definition's lines scrolls in their room (L382).
 ///
 /// It opens at once (A133): while its definition, [read], is on its way,
 /// Definition and Close, and still bars where its lines will come, as
@@ -5240,10 +5254,21 @@ class ReviewPeek extends StatelessWidget {
     this.onName,
     this.onUse,
     this.rows,
+    this.rowsOf,
+    this.readLines,
     this.wraps = true,
   });
 
   final CodePeekRead? read;
+
+  /// The rows a line it reads as it scrolls stands in, as its pane wraps
+  /// its lines ([CodeLayout.peekLineRowsOf]); one each without.
+  final CodeRows Function(String line)? rowsOf;
+
+  /// Reads its definition's file's lines [from] to [to] as its lines
+  /// scroll near them (L382); none for a definition with no file behind it,
+  /// as the SDK's, whose lines stand still.
+  final Future<CodePeekLines> Function(int from, int to)? readLines;
 
   /// The rows its lines stand in as its pane wraps them (L216;
   /// [CodeLayout.peekRowsOf]), each line one row without; and whether its
@@ -5465,7 +5490,16 @@ class ReviewPeek extends StatelessWidget {
                             else
                               _PeekLines(
                                 read,
+                                // A new definition's lines scroll anew.
+                                key: ValueKey((
+                                  read.place.path,
+                                  read.place.side,
+                                  read.place.line,
+                                  read.first,
+                                )),
                                 rows: rows,
+                                rowsOf: rowsOf,
+                                readLines: readLines,
                                 wraps: wraps,
                                 onName: onName,
                               ),
@@ -5566,48 +5600,210 @@ class _PeekFace extends StatelessWidget {
 /// across, the wheel with Shift held or a trackpad's swipe, as the code's
 /// does ([CodeSideways]), their numbers standing where they are. A click on
 /// a name of a line follows it ([onName]; A136).
-class _PeekLines extends HookWidget {
+///
+/// They scroll down and up through its file in the room they open in, by
+/// the wheel, a trackpad or a drag, opening at the definition's line
+/// (L382): as still bars past those it holds come into sight, it reads
+/// [peekWindow] lines more there ([readLines]), each line read above
+/// growing the scroll upward, so that the line under the pointer stays
+/// where it stands. Line 1 is its top, and a read that comes short its
+/// end. With no [readLines], they stand still.
+class _PeekLines extends StatefulWidget {
   const _PeekLines(
     this.read, {
+    super.key,
     required this.rows,
     required this.wraps,
+    this.rowsOf,
+    this.readLines,
     this.onName,
   });
 
   final CodePeekRead read;
   final List<CodeRows>? rows;
+  final CodeRows Function(String line)? rowsOf;
+  final Future<CodePeekLines> Function(int from, int to)? readLines;
   final bool wraps;
   final void Function(int number, CodeToken name)? onName;
 
   @override
+  State<_PeekLines> createState() => _PeekLinesState();
+}
+
+class _PeekLinesState extends State<_PeekLines> {
+  final _across = ScrollController();
+  final _down = ScrollController();
+
+  /// The definition's first line read with it, where the scroll stands at
+  /// 0: the lines above it grow the scroll upward from there.
+  final _centre = UniqueKey();
+
+  /// The lines it holds, by their numbers, from [_top] to [_bottom], and
+  /// their tokens.
+  final _text = <int, String>{};
+  final _tokens = <int, List<CodeToken>>{};
+  late int _top;
+  late int _bottom;
+
+  /// Whether it holds its file's first line, and its last.
+  late bool _atTop;
+  late bool _atEnd;
+
+  /// Whether it reads above what it holds, and under it.
+  bool _readingUp = false;
+  bool _readingDown = false;
+
+  /// How tall the bars past what it holds stand.
+  static const _barsTall = peekLines * codeLineHeight;
+
+  @override
+  void initState() {
+    super.initState();
+    final read = widget.read;
+    _top = read.first;
+    _bottom = read.first + read.lines.length - 1;
+    for (final (at, line) in read.lines.indexed) {
+      _text[read.first + at] = line;
+    }
+    _tokens.addAll(read.tokens);
+    final reads = widget.readLines != null;
+    _atTop = !reads || _top <= 1;
+    // A definition's read asks as far as [peekBelow] under its line.
+    _atEnd = !reads || _bottom < read.place.line + peekBelow;
+    _down.addListener(_near);
+  }
+
+  @override
+  void dispose() {
+    _down.removeListener(_near);
+    _down.dispose();
+    _across.dispose();
+    super.dispose();
+  }
+
+  /// Reads past what it holds where its bars come into sight.
+  void _near() {
+    if (!_down.hasClients) return;
+    final at = _down.position;
+    if (!_atTop && !_readingUp && at.pixels < at.minScrollExtent + _barsTall) {
+      unawaited(_read(up: true));
+    }
+    if (!_atEnd &&
+        !_readingDown &&
+        at.pixels > at.maxScrollExtent - _barsTall) {
+      unawaited(_read(up: false));
+    }
+  }
+
+  /// Reads [peekWindow] lines above what it holds, or under it.
+  Future<void> _read({required bool up}) async {
+    final readLines = widget.readLines;
+    if (readLines == null) return;
+    final from = up ? math.max(1, _top - peekWindow) : _bottom + 1;
+    final to = up ? _top - 1 : _bottom + peekWindow;
+    setState(() => up ? _readingUp = true : _readingDown = true);
+    try {
+      final read = await readLines(from, to);
+      if (!mounted) return;
+      setState(() {
+        for (final (at, line) in read.lines.indexed) {
+          _text[read.first + at] = line;
+        }
+        _tokens.addAll(read.tokens);
+        if (up) {
+          if (read.lines.isNotEmpty) _top = math.min(_top, read.first);
+          _atTop = read.lines.isEmpty || _top <= 1;
+        } else {
+          if (read.lines.isNotEmpty) {
+            _bottom = math.max(_bottom, read.first + read.lines.length - 1);
+          }
+          _atEnd = read.lines.length < to - from + 1;
+        }
+      });
+    } catch (error, stack) {
+      // Its bars stay, and it reads them again as they come into sight.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription("while reading a peek's lines"),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => up ? _readingUp = false : _readingDown = false);
+        // What came may leave its bars in sight still.
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _near();
+        });
+      }
+    }
+  }
+
+  /// The rows line [number] stands in: those its pane has for the lines it
+  /// opened with, as its card's height counts them, else as it wraps.
+  CodeRows _rowsAt(int number) {
+    final read = widget.read;
+    final rows = widget.rows;
+    final at = number - read.first;
+    if (rows != null && at >= 0 && at < rows.length) return rows[at];
+    return widget.rowsOf?.call(_text[number] ?? '') ??
+        const CodeRows([], width: 0);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final across = useScrollController();
-    final rows = this.rows;
-    final sideways = !wraps && rows != null;
-    final onName = this.onName;
-    final lines = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (at, line) in read.lines.indexed)
-          ReviewPeekLine(
-            number: read.first + at,
-            text: line,
-            tokens: read.tokens[read.first + at] ?? const [],
-            defined: read.first + at == read.place.line,
-            rows: rows != null && at < rows.length
-                ? rows[at]
-                : const CodeRows([], width: 0),
-            sideways: sideways ? across : null,
-            onName: onName == null
-                ? null
-                : (name) => onName(read.first + at, name),
+    final read = widget.read;
+    final sideways = !widget.wraps && widget.rows != null;
+    final onName = widget.onName;
+    Widget line(int number) => ReviewPeekLine(
+      number: number,
+      text: _text[number] ?? '',
+      tokens: _tokens[number] ?? const [],
+      defined: number == read.place.line,
+      rows: _rowsAt(number),
+      sideways: sideways ? _across : null,
+      onName: onName == null ? null : (name) => onName(number, name),
+    );
+    // Where lines past those it holds will come.
+    const bars = StillBars(
+      count: peekLines,
+      rowHeight: codeLineHeight,
+      start: _peekTextStart * codeScale,
+    );
+    // As tall as the lines it opened with.
+    var rows = 0;
+    for (var at = 0; at < read.lines.length; at++) {
+      rows += _rowsAt(read.first + at).count;
+    }
+    final lines = SizedBox(
+      height: rows * codeLineHeight,
+      child: CustomScrollView(
+        controller: _down,
+        center: _centre,
+        slivers: [
+          if (!_atTop) const SliverToBoxAdapter(child: bars),
+          SliverList.builder(
+            itemCount: read.first - _top,
+            itemBuilder: (context, at) => line(read.first - 1 - at),
           ),
-      ],
+          SliverList.builder(
+            key: _centre,
+            itemCount: _bottom - read.first + 1,
+            itemBuilder: (context, at) => line(read.first + at),
+          ),
+          if (!_atEnd) const SliverToBoxAdapter(child: bars),
+        ],
+      ),
     );
     if (!sideways) return lines;
-    final widest = rows.fold(0.0, (widest, row) => math.max(widest, row.width));
+    var widest = 0.0;
+    for (var number = _top; number <= _bottom; number++) {
+      widest = math.max(widest, _rowsAt(number).width);
+    }
     return CodeSideways(
-      controller: across,
+      controller: _across,
       width: (widest + _peekTextStart + _peekTextEnd) * codeScale,
       child: lines,
     );
@@ -5617,6 +5813,8 @@ class _PeekLines extends HookWidget {
 /// A peek's list of [uses] (A136; the first design's `.pk-list`): each place a row,
 /// its file's name, as many of its folders as tell it from the others', and
 /// its line, then its line's code; a click on one goes there ([onUse]).
+/// Longer than a definition's lines ([peekLines]), it scrolls in their
+/// room (L382).
 class _PeekUses extends StatelessWidget {
   const _PeekUses(this.read, this.uses, {this.onUse});
 
@@ -5628,18 +5826,33 @@ class _PeekUses extends StatelessWidget {
   Widget build(BuildContext context) {
     final names = shortPathsOf([for (final use in uses.places) use.place.path]);
     final onUse = this.onUse;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (at, use) in uses.places.indexed)
-          ReviewPeekUse(
-            label: '${names[use.place.path]}:${use.place.line}',
-            text: at < read.lines.length ? read.lines[at] : '',
-            tokens: read.tokens[read.first + at] ?? const [],
-            changed: use.changed,
-            onTap: onUse == null ? null : () => onUse(use),
-          ),
-      ],
+    final places = uses.places;
+    Widget place(int at) {
+      final use = places[at];
+      return ReviewPeekUse(
+        label: '${names[use.place.path]}:${use.place.line}',
+        text: at < read.lines.length ? read.lines[at] : '',
+        tokens: read.tokens[read.first + at] ?? const [],
+        changed: use.changed,
+        onTap: onUse == null ? null : () => onUse(use),
+      );
+    }
+
+    // Longer than a definition's lines, it scrolls in their room (L382).
+    if (places.length <= peekLines) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (var at = 0; at < places.length; at++) place(at)],
+      );
+    }
+    return SizedBox(
+      height: peekLines * codeLineHeight,
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        itemExtent: codeLineHeight,
+        itemCount: places.length,
+        itemBuilder: (context, at) => place(at),
+      ),
     );
   }
 }

@@ -2084,22 +2084,55 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ) async {
     final review = ref.read(reviewShownProvider(widget.page)).value;
     if (review == null || !ask.still) return null;
-    final backend = ref.read(backendProvider);
     final file = review.files
         .where((file) => pathAt(file, place.side) == place.path)
         .firstOrNull;
-    // Its lines from its file's text, once the review holds it (S172), its
-    // language's server's tokens from the file's code.
-    final text = file == null ? null : review.linesAt(file, place.side);
-    final ({int first, List<String> lines, CodeTokens tokens}) shown;
-    if (file != null && text != null && placeInRepository(place)) {
-      final first = math.max(1, place.line - peekAbove);
+    final CodePeekLines shown = placeInRepository(place)
+        ? await _peekLinesAt(
+            place,
+            place.line - peekAbove,
+            place.line + peekBelow,
+          )
+        : (
+            first: place.line,
+            lines: [place.text],
+            tokens: await linesRead(place.path, place.line, [place.text]),
+          );
+    return (
+      place: place,
+      first: shown.first,
+      lines: shown.lines,
+      tokens: shown.tokens,
+      inReview: file != null,
+      inDiff: file != null && _inDiff(file, place),
+      uses: null,
+    );
+  }
+
+  /// Lines [from] to [to] of the file of [place], a definition in the
+  /// review's repository, coloured by their grammar and their language's
+  /// server, none past its end: from its file's text once the review holds
+  /// it (S172), its language's server's tokens from the file's code; else
+  /// read from the server (S117), as its peek opens and as its lines scroll
+  /// (L382).
+  Future<CodePeekLines> _peekLinesAt(
+    ReviewDefinition place,
+    int from,
+    int to,
+  ) async {
+    final review = ref.read(reviewShownProvider(widget.page)).value;
+    final file = review?.files
+        .where((file) => pathAt(file, place.side) == place.path)
+        .firstOrNull;
+    final text = file == null ? null : review?.linesAt(file, place.side);
+    final first = math.max(1, from);
+    if (review != null && file != null && text != null) {
       final lines = text.sublist(
         (first - 1).clamp(0, text.length),
-        (place.line + peekBelow).clamp(0, text.length),
+        to.clamp(0, text.length),
       );
       final code = review.code[file.path];
-      shown = (
+      return (
         first: first,
         lines: lines,
         tokens: await linesRead(
@@ -2112,40 +2145,32 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           },
         ),
       );
-    } else if (placeInRepository(place)) {
-      final read = await backend.reviewLines(
-        widget.page,
-        place.path,
-        place.side,
-        math.max(1, place.line - peekAbove),
-        place.line + peekBelow,
-      );
-      shown = (
-        first: read.first,
-        lines: read.lines,
-        tokens: await linesRead(
-          place.path,
-          read.first,
-          read.lines,
-          server: read.tokens,
-        ),
-      );
-    } else {
-      shown = (
-        first: place.line,
-        lines: [place.text],
-        tokens: await linesRead(place.path, place.line, [place.text]),
-      );
     }
+    final read = await ref
+        .read(backendProvider)
+        .reviewLines(widget.page, place.path, place.side, first, to);
     return (
-      place: place,
-      first: shown.first,
-      lines: shown.lines,
-      tokens: shown.tokens,
-      inReview: file != null,
-      inDiff: file != null && _inDiff(file, place),
-      uses: null,
+      first: read.first,
+      lines: read.lines,
+      tokens: await linesRead(
+        place.path,
+        read.first,
+        read.lines,
+        server: read.tokens,
+      ),
     );
+  }
+
+  /// What reads the lines of [read]'s file as its peek scrolls (L382): a
+  /// definition's in the review's repository; none for a list's, or one
+  /// with no file behind it, as the SDK's.
+  Future<CodePeekLines> Function(int from, int to)? _peekLinesOf(
+    CodePeekRead? read,
+  ) {
+    if (read == null || read.uses != null) return null;
+    final place = read.place;
+    if (!placeInRepository(place)) return null;
+    return (from, to) => _peekLinesAt(place, from, to);
   }
 
   /// Whether [place]'s line is one of [file]'s changes' lines: a folded
@@ -3842,6 +3867,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               onName: followPeekName,
               onUse: goToPeekUse,
               rows: layout.peekRowsOf(peek),
+              rowsOf: layout.peekLineRowsOf,
+              readLines: _peekLinesOf(peek.read),
               wraps: layout.wrap.wraps,
             ),
             onRinged: (lines) {

@@ -428,9 +428,14 @@ void main() {
           await openFileInFiles(tester, CodeFiles.gateway);
 
           await openHcSocketPath(tester);
+          // The code's own scroll, the one its peek stands in, which
+          // scrolls its lines of its own (L382).
           final down = tester
               .widget<CustomScrollView>(
-                inFilesCode(find.byType(CustomScrollView)),
+                find.ancestor(
+                  of: inFilesCode(find.byType(ReviewPeek)),
+                  matching: inFilesCode(find.byType(CustomScrollView)),
+                ),
               )
               .controller!;
           down.jumpTo(down.position.maxScrollExtent);

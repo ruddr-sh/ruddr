@@ -351,6 +351,10 @@ class CodeLayout extends ChangeNotifier {
     return rows;
   }
 
+  /// The rows [line], one of a definition's file's lines its card reads as
+  /// it scrolls (L382), stands in as its card wraps its lines.
+  CodeRows peekLineRowsOf(String line) => lineRowsOf(line, _peekWrap);
+
   /// How tall [peek]'s card is drawn, its lines as it wraps them: as tall
   /// as it stands open while it glides shorter into what it read, and as
   /// tall as it settles at while it glides taller, cut at its foot as it

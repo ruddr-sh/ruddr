@@ -1499,6 +1499,56 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         at.start,
       );
 
+  /// Lines [from] to [to] of the file of [place], a definition in the
+  /// worktree, coloured, none past its end: from its file read as Files
+  /// keeps it, as its peek opens and as its lines scroll (L382).
+  Future<CodePeekLines> _peekLinesAt(
+    ReviewDefinition place,
+    int from,
+    int to,
+  ) async {
+    final kept = ref.read(filesKeptProvider);
+    final at = (
+      project: widget.project,
+      worktree: widget.worktree.path,
+      path: place.path,
+    );
+    final read = kept.of(at) ?? await kept.read(ref.read(backendProvider), at);
+    final all = read.file.lines;
+    final first = math.max(1, from);
+    final last = math.min(all.length, to);
+    // A long file read before its colours has its peek's lines coloured
+    // at once, as the lines in view are.
+    final colours = last < first
+        ? const <int, List<CodeToken>>{}
+        : coloursOfLines(read, place.path, first, last);
+    return (
+      first: first,
+      lines: last < first ? const <String>[] : all.sublist(first - 1, last),
+      tokens: {
+        for (var line = first; line <= last; line++)
+          if (refinedBy(
+                colours[line] ?? const [],
+                read.tokens[line] ?? const [],
+              )
+              case final tokens when tokens.isNotEmpty)
+            line: tokens,
+      },
+    );
+  }
+
+  /// What reads the lines of [read]'s file as its peek scrolls (L382): a
+  /// definition's in the worktree; none for a list's, or one with no file
+  /// behind it, as the SDK's.
+  Future<CodePeekLines> Function(int from, int to)? _peekLinesOf(
+    CodePeekRead? read,
+  ) {
+    if (read == null || read.uses != null) return null;
+    final place = read.place;
+    if (!placeInRepository(place)) return null;
+    return (from, to) => _peekLinesAt(place, from, to);
+  }
+
   /// The definition at [place] as its peek shows it: its lines around it,
   /// coloured, when it's in the worktree, its file read as Files keeps it;
   /// one of the SDK's its one line.
@@ -1508,46 +1558,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     PeekAsk ask,
   ) async {
     if (!ask.still) return null;
-    final backend = ref.read(backendProvider);
-    final kept = ref.read(filesKeptProvider);
-    final worktree = widget.worktree.path;
     final inWorktree = placeInRepository(place);
-    final ({int first, List<String> lines, CodeTokens tokens}) shown;
-    if (inWorktree) {
-      final at = (
-        project: widget.project,
-        worktree: worktree,
-        path: place.path,
-      );
-      final read = kept.of(at) ?? await kept.read(backend, at);
-      final all = read.file.lines;
-      final first = math.max(1, place.line - peekAbove);
-      final last = math.min(all.length, place.line + peekBelow);
-      // A long file read before its colours has its peek's lines coloured
-      // at once, as the lines in view are.
-      final colours = last < first
-          ? const <int, List<CodeToken>>{}
-          : coloursOfLines(read, place.path, first, last);
-      shown = (
-        first: first,
-        lines: last < first ? const [] : all.sublist(first - 1, last),
-        tokens: {
-          for (var line = first; line <= last; line++)
-            if (refinedBy(
-                  colours[line] ?? const [],
-                  read.tokens[line] ?? const [],
-                )
-                case final tokens when tokens.isNotEmpty)
-              line: tokens,
-        },
-      );
-    } else {
-      shown = (
-        first: place.line,
-        lines: [place.text],
-        tokens: await linesRead(place.path, place.line, [place.text]),
-      );
-    }
+    final CodePeekLines shown = inWorktree
+        ? await _peekLinesAt(
+            place,
+            place.line - peekAbove,
+            place.line + peekBelow,
+          )
+        : (
+            first: place.line,
+            lines: [place.text],
+            tokens: await linesRead(place.path, place.line, [place.text]),
+          );
     return (
       place: place,
       first: shown.first,
@@ -1872,6 +1894,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               onName: followPeekName,
               onUse: goToPeekUse,
               rows: _layout.peekRowsOf(peek),
+              rowsOf: _layout.peekLineRowsOf,
+              readLines: _peekLinesOf(peek.read),
               wraps: _layout.wrap.wraps,
             ),
             onRinged: (_) {
