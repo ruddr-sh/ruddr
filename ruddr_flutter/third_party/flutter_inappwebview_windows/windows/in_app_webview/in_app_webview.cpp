@@ -202,6 +202,9 @@ namespace flutter_inappwebview_plugin
       // load that fails, its first included, paints WebView2's own error
       // page before the app's draws over the view.
       webView2Settings->put_IsBuiltInErrorPageEnabled(!settings->disableDefaultErrorPage);
+      // Ruddr (L384): no status bubble, the box at the view's bottom left
+      // with the address of the link the pointer rests on, in any view.
+      webView2Settings->put_IsStatusBarEnabled(FALSE);
 
       wil::com_ptr<ICoreWebView2Settings2> webView2Settings2;
       if (succeededOrLog(webView2Settings->QueryInterface(IID_PPV_ARGS(&webView2Settings2)))) {

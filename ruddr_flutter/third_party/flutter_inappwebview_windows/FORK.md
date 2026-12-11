@@ -4,7 +4,7 @@ The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
-`Ruddr (L371)` or `Ruddr (A209)` where it is.
+`Ruddr (L371)`, `Ruddr (L384)` or `Ruddr (A209)` where it is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -186,3 +186,13 @@ and found the twelfth cause.
     nothing in the page takes the hover, and scrolls it as the page's own
     wheel: 167 pixels in 167 to 183 ms, 16 to 19% at 50 ms, and three
     notches in 264 to 273 ms (`WebViewWheel`, `wheel.dart`).
+
+Then the owner found, on a page in the app, a link's address in a dark box at
+the page's bottom left as the pointer rested on the link: "Hovering a link
+shows the URL on a weird place" (L384). The box is WebView2's status bubble,
+which 0.6.0 left on.
+
+13. **No address box at a view's foot.** Each view is made with WebView2's
+    status bar off (`IsStatusBarEnabled`), before its first navigation, so no
+    link the pointer rests on, in a page or the review, shows its address
+    over the view. A click opens the link as before.
