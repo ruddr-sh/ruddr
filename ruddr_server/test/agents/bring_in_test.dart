@@ -36,7 +36,10 @@ void main() {
     /// The services on a new fake core, reading scratch homes; [beforeWrite]
     /// runs before each of the service's database calls, and can hold it,
     /// [log] gets what the service logs, and [loadWait] is how long a
-    /// session's agent has to load it.
+    /// session's agent has to load it. It returns once the rail's rows are
+    /// ready, as a rail watched before then gets them all in its first
+    /// snapshot, a chat brought in meanwhile among them, and no change of
+    /// them (S427).
     Future<_World> start({
       Duration stopWait = const Duration(seconds: 10),
       Duration sessionPoll = const Duration(milliseconds: 20),
@@ -87,6 +90,7 @@ void main() {
         await agents.close();
       });
       await until(() => agents.gateway.connected);
+      await untilDone(list.ready, 'the rail\'s rows to be ready');
       return _World(
         homes,
         core,

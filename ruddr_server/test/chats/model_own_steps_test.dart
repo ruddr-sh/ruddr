@@ -74,6 +74,14 @@ void main() {
             'blocked',
             kind: 'question',
           );
+          // hc's word reaches the server on its own time: ben is blocked
+          // once the server holds it so (S427).
+          await until(
+            () =>
+                world.chats.agents.agents[ben.agent.id]?.status?.state ==
+                AgentState.blocked,
+            what: 'the server to hold ben\'s agent blocked',
+          );
         });
 
         group(

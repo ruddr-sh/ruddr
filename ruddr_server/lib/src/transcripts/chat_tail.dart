@@ -647,7 +647,6 @@ final class ChatTail {
     if (_calls.gone() case final gone when gone.isNotEmpty) {
       _tell(TailItems(const [], const [], ended: gone));
     }
-    _tell(TailSwitched(key: key, path: path));
     // A session's first transcript is read from its start: its first
     // lines may already be there when its label arrives. A resumed
     // session's holds its earlier runs, up to 1.3 GiB of the owner's (S91),
@@ -686,8 +685,10 @@ final class ChatTail {
   }
 
   /// Follows [path], rebuilding its queue and its turn first unless it reads
-  /// it [fromStart]. With [announce], the rebuilt queue comes as items: the
-  /// watchers had the old transcript's.
+  /// it [fromStart]. With [announce], a switch from another transcript: told
+  /// once it follows [path], so whatever its telling sets going finds it
+  /// there, and before anything it reads there (S427); its rebuilt queue
+  /// then comes as items, as the watchers had the old transcript's.
   void _follow(
     String key,
     String path, {
@@ -702,38 +703,51 @@ final class ChatTail {
     _routing = ThreadRouting();
     _calls = RunningCalls();
     _startedAt = 0;
-    _ready = () async {
-      var start = 0;
+    // [ready] is the new transcript's as the switch is told, so whatever
+    // the telling sets going waits for where the tail starts there; the
+    // reading begins after it, so nothing read there comes before it.
+    final ready = Completer<void>();
+    _ready = ready.future;
+    if (announce) _tell(TailSwitched(key: key, path: path));
+    ready.complete(_begin(path, fromStart: fromStart, announce: announce));
+  }
+
+  /// Begins reading [path], as [_follow] has it.
+  Future<void> _begin(
+    String path, {
+    required bool fromStart,
+    required bool announce,
+  }) async {
+    var start = 0;
+    try {
+      if (!fromStart) start = await _startOffset(path);
+      if (_closed) return;
+      // The transcript's record of the commands left running, read from
+      // its start to where the tail starts, or past it (S336).
       try {
-        if (!fromStart) start = await _startOffset(path);
-        if (_closed) return;
-        // The transcript's record of the commands left running, read from
-        // its start to where the tail starts, or past it (S336).
-        try {
-          if (await ledgerOf?.call(path) case final ledger?) _ledger = ledger;
-        } on Object catch (error) {
-          _log('could not read the commands left running in $path: $error');
-        }
-        if (_closed) return;
-        if (start > 0) {
-          await _readBack(path, start, workingSince: workingSince?.call());
-        }
-      } on FileSystemException catch (error) {
-        _log('could not read $path: $error');
+        if (await ledgerOf?.call(path) case final ledger?) _ledger = ledger;
+      } on Object catch (error) {
+        _log('could not read the commands left running in $path: $error');
       }
       if (_closed) return;
-      _startedAt = start;
-      // What its open turn runs, before any line it reads on (S279).
-      _tell(TailCallsRunning(_calls.commands));
-      if (announce && queued.isNotEmpty) {
-        _tell(TailItems(queued, const []));
+      if (start > 0) {
+        await _readBack(path, start, workingSince: workingSince?.call());
       }
-      // What names its open turn's line, or nothing: another transcript's
-      // goes (S255, S336).
-      _tellStep();
-      final file = _file = FileTail(path, from: start, log: _log);
-      _lines = file.lines.listen(_onLines);
-    }();
+    } on FileSystemException catch (error) {
+      _log('could not read $path: $error');
+    }
+    if (_closed) return;
+    _startedAt = start;
+    // What its open turn runs, before any line it reads on (S279).
+    _tell(TailCallsRunning(_calls.commands));
+    if (announce && queued.isNotEmpty) {
+      _tell(TailItems(queued, const []));
+    }
+    // What names its open turn's line, or nothing: another transcript's
+    // goes (S255, S336).
+    _tellStep();
+    final file = _file = FileTail(path, from: start, log: _log);
+    _lines = file.lines.listen(_onLines);
   }
 
   /// Where to start in [path]: past its last whole line, or 0 when it does

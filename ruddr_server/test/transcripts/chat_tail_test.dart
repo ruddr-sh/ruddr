@@ -16,10 +16,17 @@ void main() {
   const claude = ClaudeAdapter();
   const codex = CodexAdapter();
 
-  /// [tail]'s events as they come; the tail closes after the test.
-  List<TailEvent> collect(ChatTail tail) {
+  /// [tail]'s events as they come, each given to [hearing] first when
+  /// given, as it's told; the tail closes after the test.
+  List<TailEvent> collect(
+    ChatTail tail, {
+    void Function(TailEvent event)? hearing,
+  }) {
     final events = <TailEvent>[];
-    final subscription = tail.events.listen(events.add);
+    final subscription = tail.events.listen((event) {
+      hearing?.call(event);
+      events.add(event);
+    });
     addTearDown(() async {
       await subscription.cancel();
       await tail.close();
@@ -464,6 +471,103 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a tail at the end of the main Claude transcript, '
+    'and a listener noting, as each switch is told to it, the transcript the tail follows and where the tail is ready to read once it is,',
+    () {
+      late String folder;
+      late ChatTail tail;
+      final followed = <String?>[];
+      final readyAt = <Future<int>>[];
+
+      setUpAll(() async {
+        folder = (await scratchFolder()).path;
+        await File(fixture('claude/main.jsonl')).copy('$folder/main.jsonl');
+        tail = ChatTail(
+          adapter: claude,
+          key: 'main',
+          path: '$folder/main.jsonl',
+          typedByRuddr: typedThroughHc,
+        );
+        collect(
+          tail,
+          hearing: (event) {
+            if (event is TailSwitched) {
+              followed.add(tail.path);
+              readyAt.add(tail.ready.then((_) => tail.readTo));
+            }
+          },
+        );
+        await tail.ready;
+      });
+
+      group(
+        'when /clear starts a new transcript, its agent writes a turn there, and the tail switches to it,',
+        () {
+          late int readyTo;
+          late int written;
+
+          setUpAll(() async {
+            await writeLines(
+              '$folder/cleared.jsonl',
+              fixtureLines('claude/cleared.jsonl'),
+            );
+            written = File('$folder/cleared.jsonl').lengthSync();
+            await tail.switchTo(key: 'cleared', path: '$folder/cleared.jsonl');
+            readyTo = await readyAt.single;
+          });
+
+          test(
+            'then the listener finds the tail following the new transcript (S427).',
+            () {
+              expect(followed, ['$folder/cleared.jsonl']);
+            },
+          );
+
+          test(
+            'then the tail the listener waited for is ready where the new transcript ends (S427).',
+            () {
+              expect(readyTo, written);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a tail with no transcript yet, whose read of the commands left running fails at once,',
+    () {
+      late String folder;
+      late ChatTail tail;
+      late List<TailEvent> events;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        await File(fixture('claude/main.jsonl')).copy('$folder/main.jsonl');
+        tail = ChatTail(
+          adapter: claude,
+          typedByRuddr: typedThroughHc,
+          ledgerOf: (_) => throw const FileSystemException('unreadable'),
+        );
+        events = collect(tail);
+      });
+
+      test(
+        'when it switches to its first transcript, '
+        'then the switch is told before what its open turn runs (S427).',
+        () async {
+          await tail.switchTo(key: 'main', path: '$folder/main.jsonl');
+
+          expect(
+            [for (final event in events.take(2)) event.runtimeType],
+            [TailSwitched, TailCallsRunning],
+          );
+        },
+      );
+    },
+  );
 
   group('Given a tail at the end of the transcript /clear started,', () {
     late String folder;
