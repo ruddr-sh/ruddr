@@ -212,12 +212,6 @@ class StateEndpoint extends Endpoint {
   Future<void> read(Session session, int chatId, String block, int version) =>
       RuddrServices.state.read(chatId, block, version);
 
-  /// Clear all: each feature and fix done in chat [chatId] goes, however
-  /// long ago it finished. Kept for the apps that still show Clear all:
-  /// since round 3 (S367), a done item goes once read.
-  Future<void> clearDone(Session session, int chatId) =>
-      RuddrServices.state.clearDone(chatId);
-
   /// You closed chat [chatId]'s State panel at [at], on this device (S367;
   /// state.md, Today and Next: a dashed line marks it, on either device):
   /// kept for every device, never moved back, and told to [watch]'s

@@ -13,8 +13,7 @@ const landed = 'S23 and A23 · landed as a7e19eb';
 /// The state after a stop (state.md, Answers 2 and 4): at the start each
 /// row catches up to its folder's last version, a folder without its row
 /// gets one, and a row without its folder goes; a block done stays, however
-/// long ago, until you clear Done; what a removal left aside is never read
-/// as a block.
+/// long ago; what a removal left aside is never read as a block.
 void main() {
   withServerpod(
     'The state after a restart',
@@ -302,7 +301,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose s23, dropped at 18:00 on 9 November, lost its row to a Clear all that stopped before its folder went,',
+        'Given a coordinator whose s23, dropped at 18:00 on 9 November, lost its row to a clearing that stopped before its folder went,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -336,7 +335,7 @@ void main() {
             });
 
             test(
-              'then s23 gets its row back, done at v2, for the next Clear all.',
+              'then s23 gets its row back, done at v2.',
               () {
                 expect(
                   [

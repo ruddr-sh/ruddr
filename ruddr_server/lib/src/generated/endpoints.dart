@@ -6839,25 +6839,6 @@ class Endpoints extends _is.EndpointDispatch {
                 params['version'],
               ),
         ),
-        'clearDone': _is.MethodConnector(
-          name: 'clearDone',
-          params: {
-            'chatId': _is.ParameterDescription(
-              name: 'chatId',
-              type: _is.getType<int>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['state'] as _i13fkwog.StateEndpoint).clearDone(
-                    session,
-                    params['chatId'],
-                  ),
-        ),
         'closed': _is.MethodConnector(
           name: 'closed',
           params: {

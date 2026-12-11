@@ -21,8 +21,7 @@ const session = '5d0c7a21-0000-4000-8000-000000000024';
 /// answers, typed into the chat's agent as a note is, once, with the block
 /// it's on; owed until hc takes it, never resuming a paused agent. The
 /// agent answers with `ruddr state reply`, naming a question of the block.
-/// A dropped block takes no new question, but takes answers until you
-/// clear it, and what it was owed goes with it.
+/// A dropped block takes no new question, but takes answers.
 void main() {
   withServerpod('Questions on a block', (sessionBuilder, _) {
     group(
@@ -417,7 +416,7 @@ void main() {
 
         test(
           'when its agent answers q1 with "Landed as a7e19eb.", '
-          'then it prints "s23 · q2": a dropped block takes answers until you clear it.',
+          'then it prints "s23 · q2": a dropped block takes answers.',
           () async {
             final printed = await world.state.reply(
               coordinator.token,
@@ -686,94 +685,6 @@ void main() {
                   (entry.id, entry.kind, entry.text),
               ],
               [('q1', StateEntryKind.question, 'How far is the review?')],
-            );
-          },
-        );
-      },
-    );
-
-    group(
-      'Given a coordinator whose s23 "S23 and A23" holds your question q1 "Is it on main?", owed as hc refused it, '
-      'then was dropped at 17:40, and whose s24 is at v1,',
-      () {
-        late StateWorld world;
-        late Teammate coordinator;
-
-        setUpAll(() async {
-          world = await StateWorld.start(
-            sessionBuilder,
-            clock: DateTime(2026, 11, 9, 17),
-          );
-          coordinator = await world.coordinatorOf('app');
-          await world.state.set(
-            coordinator.token,
-            's23',
-            title: 'S23 and A23',
-            markdown: 'Through the gate, in review',
-          );
-          await world.state.set(
-            coordinator.token,
-            's24',
-            title: 'S24 · Pause one agent',
-            markdown: 'Through the gate, in review',
-          );
-          world.chats.terminals
-            ..status(coordinator.agent.id, 'blocked')
-            ..refuseSend = 'blocked';
-          await until(
-            () =>
-                world
-                    .chats
-                    .agents
-                    .agents[coordinator.agent.id]
-                    ?.status
-                    ?.state ==
-                AgentState.blocked,
-          );
-          world.clock = DateTime(2026, 11, 9, 17, 30);
-          await world.state.ask(coordinator.chatId, 's23', 'Is it on main?');
-          await until(() => world.typedInto(coordinator.agent.id).isNotEmpty);
-          world.clock = DateTime(2026, 11, 9, 17, 40);
-          await world.state.drop(coordinator.token, 's23', 'Landed');
-        });
-
-        group(
-          'when you clear Done and s23 goes, its agent is ready again, and you ask "Which tests?" on s24,',
-          () {
-            late List<String> typed;
-
-            setUpAll(() async {
-              await world.state.clearDone(coordinator.chatId);
-              world.chats.terminals
-                ..refuseSend = null
-                ..status(coordinator.agent.id, 'idle');
-              await until(
-                () =>
-                    world
-                        .chats
-                        .agents
-                        .agents[coordinator.agent.id]
-                        ?.status
-                        ?.state ==
-                    AgentState.idle,
-              );
-              await world.state.ask(coordinator.chatId, 's24', 'Which tests?');
-              await world.typedUpTo(coordinator, 's24', 1);
-              typed = world.typedInto(coordinator.agent.id);
-            });
-
-            test(
-              'then only that question is typed into its agent after the one hc refused.',
-              () {
-                expect(typed, [
-                  '<ruddr-watch>\n'
-                      's23 question q1 · “Is it on main?”\n'
-                      '</ruddr-watch>',
-                  '<ruddr-watch>\n'
-                      's24 question q1 · “Which tests?”\n'
-                      '</ruddr-watch>',
-                ]);
-              },
             );
           },
         );

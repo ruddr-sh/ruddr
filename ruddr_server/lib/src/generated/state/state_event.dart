@@ -95,7 +95,8 @@ abstract class StateEvent
   /// ChatState's.
   _ikbrvii4.StateBlockView? block;
 
-  /// gone: the id of the item that went, done and cleared (Clear all).
+  /// gone: the id of the item that left the list: done and read, in a chat
+  /// with no team (S367), or cleared.
   String? gone;
 
   /// snapshot and seen: the time of the newest version you were shown

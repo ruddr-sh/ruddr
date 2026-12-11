@@ -1,12 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -14,16 +11,14 @@ import 'support/state_world.dart';
 /// S23's last line, as it's dropped.
 const landed = 'S23 and A23 · landed as a7e19eb';
 
-/// `ruddr state drop` (quiet.md, Done today; state.md, Answers 3 and 4;
-/// design page 8, Done stays until Clear all): a drop is the block's last
-/// version, the block takes no write after it but the one that puts it
-/// back in progress, and it stays under Done however long ago it was
-/// dropped, until you clear Done: its row goes, then its folder, so its id
-/// starts anew.
+/// `ruddr state drop` (quiet.md, Done today; state.md, Answers 3 and 4): a
+/// drop is the block's last version, the block takes no write after it but
+/// the one that puts it back in progress, and it stays under Done however
+/// long ago it was dropped.
 void main() {
   withServerpod(
     'Dropping a block',
-    (sessionBuilder, endpoints) {
+    (sessionBuilder, _) {
       group(
         'Given a coordinator working alone, whose block s23, "S23 and A23", is at v1,',
         () {
@@ -315,230 +310,6 @@ void main() {
               test('then its folder still holds its versions.', () {
                 expect(files, ['v1.json', 'v1.md', 'v2.json', 'v2.md']);
               });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a coordinator whose s23 was dropped at 18:00 on 9 November, and the app watching its chat on the desktop and on the phone,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-          late List<StateEvent> desktop;
-          late List<StateEvent> phone;
-
-          setUpAll(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 11, 9, 17),
-            );
-            RuddrServices.state = world.state;
-            addTearDown(() => RuddrServices.state = null);
-            coordinator = await world.coordinatorOf('app');
-            await world.state.set(
-              coordinator.token,
-              's23',
-              title: 'S23 and A23',
-              markdown: 'Through the gate, in review',
-            );
-            world.clock = DateTime(2026, 11, 9, 18);
-            await world.state.drop(coordinator.token, 's23', landed);
-            desktop = await world.watching(coordinator.chatId);
-            phone = await world.watching(coordinator.chatId);
-          });
-
-          group(
-            'when you clear Done on the desktop a week later, at 09:00 on 16 November,',
-            () {
-              late List<StateBlock> rows;
-              late bool folder;
-
-              setUpAll(() async {
-                world.clock = DateTime(2026, 11, 16, 9);
-                await endpoints.state.clearDone(
-                  sessionBuilder,
-                  coordinator.chatId,
-                );
-                await until(() => desktop.length > 1 && phone.length > 1);
-                rows = await world.rowsOf(coordinator);
-                folder = Directory(
-                  world.folderOf(coordinator, 's23'),
-                ).existsSync();
-              });
-
-              test('then both devices are told s23 is gone.', () {
-                expect(
-                  [
-                    for (final events in [desktop, phone])
-                      [
-                        for (final event in events.skip(1))
-                          (event.kind, event.gone),
-                      ],
-                  ],
-                  [
-                    [(StateEventKind.gone, 's23')],
-                    [(StateEventKind.gone, 's23')],
-                  ],
-                );
-              });
-
-              test('then its row is gone.', () {
-                expect(rows, isEmpty);
-              });
-
-              test('then its folder is gone.', () {
-                expect(folder, isFalse);
-              });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a coordinator whose s23 was dropped at 18:00 on 9 November, and the state\'s row deletes held,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-          late Completer<void> deleting;
-          late Completer<void> release;
-          var held = false;
-
-          setUpAll(() async {
-            deleting = Completer<void>();
-            release = Completer<void>();
-            addTearDown(() {
-              if (!release.isCompleted) release.complete();
-            });
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 11, 9, 17),
-              stateSessions: <T>(action) async {
-                if (held && T == StateBlock) {
-                  held = false;
-                  deleting.complete();
-                  await release.future;
-                }
-                return action(sessionBuilder.build());
-              },
-            );
-            coordinator = await world.coordinatorOf('app');
-            await world.state.set(
-              coordinator.token,
-              's23',
-              title: 'S23 and A23',
-              markdown: 'Through the gate, in review',
-            );
-            world.clock = DateTime(2026, 11, 9, 18);
-            await world.state.drop(coordinator.token, 's23', landed);
-            held = true;
-          });
-
-          group('when you clear Done,', () {
-            late List<String> filesDuring;
-            late List<StateBlock> rowsDuring;
-            late List<StateBlock> rowsAfter;
-            late List<String> filesAfter;
-
-            setUpAll(() async {
-              final clearing = world.state.clearDone(coordinator.chatId);
-              await deleting.future;
-              filesDuring = world.filesOf(coordinator, 's23');
-              rowsDuring = await world.rowsOf(coordinator);
-              release.complete();
-              await clearing;
-              rowsAfter = await world.rowsOf(coordinator);
-              filesAfter = world.filesOf(coordinator, 's23');
-            });
-
-            test(
-              'then its folder is still whole while its row\'s delete waits.',
-              () {
-                expect(
-                  [filesDuring, for (final row in rowsDuring) row.block],
-                  [
-                    ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
-                    's23',
-                  ],
-                );
-              },
-            );
-
-            test('then its row and its folder go.', () {
-              expect([rowsAfter, filesAfter], [isEmpty, isEmpty]);
-            });
-          });
-        },
-      );
-
-      group(
-        'Given a coordinator whose s23, dropped at 18:00 on 9 November, was cleared from Done at 09:00 on 10 November,',
-        () {
-          late StateWorld world;
-          late Teammate coordinator;
-
-          setUpAll(() async {
-            world = await StateWorld.start(
-              sessionBuilder,
-              clock: DateTime(2026, 11, 9, 17),
-            );
-            coordinator = await world.coordinatorOf('app');
-            await world.state.set(
-              coordinator.token,
-              's23',
-              title: 'S23 and A23',
-              markdown: 'Through the gate, in review',
-            );
-            world.clock = DateTime(2026, 11, 9, 18);
-            await world.state.drop(coordinator.token, 's23', landed);
-            world.clock = DateTime(2026, 11, 10, 9);
-            await world.state.clearDone(coordinator.chatId);
-          });
-
-          group(
-            'when it sets s23 titled "S23 · Retry" from "Back in review",',
-            () {
-              late String line;
-              late List<String> files;
-              late List<StateBlock> rows;
-
-              setUpAll(() async {
-                world.clock = DateTime(2026, 11, 10, 10);
-                line = await world.state.set(
-                  coordinator.token,
-                  's23',
-                  title: 'S23 · Retry',
-                  markdown: 'Back in review',
-                );
-                files = world.filesOf(coordinator, 's23');
-                rows = await world.rowsOf(coordinator);
-              });
-
-              test('then it prints "s23 · v1".', () {
-                expect(line, 's23 · v1');
-              });
-
-              test('then its folder holds that version alone.', () {
-                expect(files, ['v1.json', 'v1.md']);
-              });
-
-              test(
-                'then its new row is open, at v1, titled "S23 · Retry".',
-                () {
-                  expect(
-                    [
-                      for (final row in rows)
-                        (
-                          row.block,
-                          row.latestVersion,
-                          row.droppedAt,
-                          row.title,
-                        ),
-                    ],
-                    [('s23', 1, null, 'S23 · Retry')],
-                  );
-                },
-              );
             },
           );
         },

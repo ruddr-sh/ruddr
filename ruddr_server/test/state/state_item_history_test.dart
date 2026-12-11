@@ -7,8 +7,7 @@ import 'support/state_world.dart';
 
 /// An item's history (design page 8, An item open; S75): each of its
 /// versions a line on it, the latest first, with its time, from its folder
-/// after a restart as before it. A fact out of the panel keeps it past
-/// Clear all, which removes what's done.
+/// after a restart as before it.
 void main() {
   withServerpod(
     "An item's history",
@@ -241,31 +240,6 @@ void main() {
               'Merged to main',
             );
           });
-
-          test(
-            'when you clear Done at 07:00 on 12 November, '
-            'then only crash goes: release keeps its row and its history.',
-            () async {
-              world.clock = DateTime(2026, 11, 12, 7);
-              await world.state.clearDone(coordinator.chatId);
-
-              expect(
-                [
-                  [
-                    for (final row in await world.rowsOf(coordinator))
-                      row.block,
-                  ],
-                  world.filesOf(coordinator, 'release'),
-                  world.filesOf(coordinator, 'crash'),
-                ],
-                [
-                  ['release'],
-                  ['v1.json', 'v1.md', 'v2.json', 'v2.md'],
-                  isEmpty,
-                ],
-              );
-            },
-          );
 
           test(
             'when the server restarts at 07:00 on 12 November, '

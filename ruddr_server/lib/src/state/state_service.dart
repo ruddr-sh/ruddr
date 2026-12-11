@@ -41,13 +41,12 @@ import '../transcripts/adapter.dart' show typedNote;
 /// item. Every write is taken whole, one at a time for the whole server,
 /// in the order the server takes it: a version is written once and never
 /// changed, and the row follows the folder, never ahead of it; at the
-/// start each row catches up to its folder. A done feature or fix stays
-/// under Done until you clear it (Clear all), however long ago it
-/// finished: its row goes, then its folder, so its id starts anew. Until
-/// then it takes one write only, `ruddr state item`, which puts it back in
-/// progress; a fact or a flag out of the panel keeps its history, and
-/// `fact` or `flag` puts it back. Nothing goes into the project's
-/// repository.
+/// start each row catches up to its folder. A done feature or fix takes
+/// one write only, `ruddr state item`, which puts it back in progress; in
+/// a chat with no team it leaves the list once you've read it, its row
+/// and its history kept (S367). A fact or a flag out of the panel keeps
+/// its history, and `fact` or `flag` puts it back. Nothing goes into the
+/// project's repository.
 ///
 /// A line only when something changed (S331; state.md, An item's
 /// history): each line comes from its source, the item's own words or one
@@ -228,8 +227,8 @@ final class StateService {
   /// row and their number, as this server knows it (S192): asked since
   /// it started, and never handed to hc, or handed and refused outright.
   /// One hc may have typed, its answer lost, leaves it, and so does one
-  /// typed in; one asked before the start isn't known here. Clear all
-  /// drops these alone's images ([_clear]).
+  /// typed in; one asked before the start isn't known here. An item
+  /// cleared drops these alone's images ([_clear]).
   final _neverGiven = <(int, int)>{};
 
   /// The agents ready again, as [agents] tells them.
@@ -698,7 +697,7 @@ final class StateService {
   String get _retiredCleared => '$directory/state/.retired-cleared';
 
   /// Clears, once, what round 3 retired (S367; state-r3/p1 A, p4 A;
-  /// state.md, flags.md), each item as Clear all clears it ([_clear]),
+  /// state.md, flags.md), each item cleared ([_clear]),
   /// told as gone with no news, in turn with the writes: every chat's
   /// flags, and their notes in Notes ([ProjectService.retireFlags]); a
   /// team's chat's blocks its agent wrote, all but its headline, its facts
@@ -2052,17 +2051,6 @@ final class StateService {
     }
   });
 
-  /// Clears chat [chatId]'s Done, as Clear all does: each feature and fix
-  /// done goes, however long ago it finished, its row then its folder, so
-  /// its id starts anew; [watch] tells each one gone. A fact or a flag out
-  /// of the panel stays, its history kept.
-  Future<void> clearDone(int chatId) => _write(() async {
-    await _read.future;
-    for (final row in _rowsOf(chatId)) {
-      if (_isWork(row.kind) && row.droppedAt != null) await _clear(row);
-    }
-  });
-
   /// Forgets the states of [chatIds], deleted (S101; agents.md, Delete):
   /// their blocks' rows, then their folders, each once the reads of it
   /// under way are done (S349), their seen marks and closes, and what's
@@ -2584,9 +2572,8 @@ final class StateService {
 
   /// Catches each row up to its folder's last version, gives a folder
   /// without its row one, and removes a row without its folder: the row
-  /// follows the folder. What a removal set aside goes; an item done whose
-  /// Clear all stopped after its row went gets its row back, still done
-  /// ([_clear]).
+  /// follows the folder. What a removal set aside goes; an item whose
+  /// clearing stopped after its row went gets its row back ([_clear]).
   Future<void> _catchUp() async {
     final folders = <String, ({int chatId, String block})>{};
     final state = Directory('$directory/state');
@@ -2729,14 +2716,14 @@ final class StateService {
     );
   }
 
-  /// Removes [row], done, as Clear all does: its row, which the watchers
-  /// are told, then its folder, once the reads of it under way are done
-  /// (S349); then the images of your questions on it that
-  /// never reached its agent ([_neverGiven]), which nothing names any
-  /// more (S192). Those that did, or may have, stay with the chat's, as
-  /// the line its agent got names them. A stop between leaves the folder,
-  /// which gets its row back at the start, still done, for the next
-  /// Clear all.
+  /// Removes [row]: its row, which the watchers are told, then its folder,
+  /// once the reads of it under way are done (S349); then the images of
+  /// your questions on it that never reached its agent ([_neverGiven]),
+  /// which nothing names any more (S192). Those that did, or may have,
+  /// stay with the chat's, as the line its agent got names them. A stop
+  /// between leaves the folder, which gets its row back at the start
+  /// ([_catchUp]), for the start's clearing to take again
+  /// ([_clearRetired]).
   Future<void> _clear(StateBlock row) async {
     final unsent = [
       for (final entry in _threads[row.id] ?? const <StateEntry>[])

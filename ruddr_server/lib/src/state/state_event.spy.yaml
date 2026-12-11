@@ -9,7 +9,8 @@ fields:
   ### changed: the block as it is now, a new one included, as a
   ### ChatState's.
   block: StateBlockView?
-  ### gone: the id of the item that went, done and cleared (Clear all).
+  ### gone: the id of the item that left the list: done and read, in a chat
+  ### with no team (S367), or cleared.
   gone: String?
   ### snapshot and seen: the time of the newest version you were shown
   ### (state.seen), in UTC; null for none, when every block counts as

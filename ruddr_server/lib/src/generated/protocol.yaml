@@ -261,7 +261,6 @@ state:
   - opened:
   - savings:
   - read:
-  - clearDone:
   - closed:
 team:
   - start:
