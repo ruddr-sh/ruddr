@@ -444,4 +444,26 @@ void main() {
       );
     },
   );
+
+  test("Given a try tomorrow at 09:00, at 14:31, "
+      'when its line asks when its time next reads otherwise, '
+      'then it is midnight, when its weekday goes.', () {
+    final changes = tryLabelChanges(
+      DateTime(2026, 11, 7, 9),
+      DateTime(2026, 11, 6, 14, 31),
+    );
+
+    expect(changes, DateTime(2026, 11, 7));
+  });
+
+  test("Given a try today at 19:00, at 14:31, "
+      'when its line asks when its time next reads otherwise, '
+      'then it never does.', () {
+    final changes = tryLabelChanges(
+      DateTime(2026, 11, 6, 19),
+      DateTime(2026, 11, 6, 14, 31),
+    );
+
+    expect(changes, isNull);
+  });
 }

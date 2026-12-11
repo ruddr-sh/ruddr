@@ -349,6 +349,12 @@ String tryLabel(DateTime at, DateTime now) {
   return '${dayLabel(at, now)} $time';
 }
 
+/// When [tryLabel] of [at] next reads otherwise after [now]: at the next
+/// midnight while [at] is on a day to come; never once it is [now]'s day
+/// or past.
+DateTime? tryLabelChanges(DateTime at, DateTime now) =>
+    daysUntil(at, now) > 0 ? nextMidnight(now) : null;
+
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /// What a chat's thread ends with from 15 days before its agent, [agent] by

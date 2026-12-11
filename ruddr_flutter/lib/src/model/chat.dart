@@ -4,7 +4,7 @@ import 'answered_thread.dart';
 import 'chat_thread.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
-import 'thread.dart' show LiveStep, entriesOf;
+import 'thread.dart' show LiveStep, ThreadItem, entriesOf;
 
 /// A chat's id: the server's chat row (SPEC §6).
 extension type const ChatId(int value) {}
@@ -726,6 +726,7 @@ class Chat {
     this.approvals = const [],
     this.latest,
     this.latestWrittenAt,
+    this.line,
     this.latestAt,
     this.running = false,
     this.command,
@@ -858,6 +859,14 @@ class Chat {
   /// the headline is the newer; null when unknown. A thread's news holds
   /// the row's line only while it came after this (L187).
   final DateTime? latestWrittenAt;
+
+  /// The line its row names at rest, as the server decides it (S380;
+  /// shell.md, *Changed by Quiet chats*): the newest of your words and its
+  /// agent's, never a failure's, Ruddr's line of a usage limit, its wait,
+  /// a switch of subscription or a lost connection's run, and its
+  /// headline, each as its thread draws it; null from a server before it,
+  /// whose row names [latest].
+  final ThreadItem? line;
 
   /// When the chat last had something new, a working agent's lines too,
   /// which its avatar's quiet reads ([quietFrom]); null when unknown. The
@@ -1326,6 +1335,7 @@ class Chat {
     List<Approval>? approvals,
     String? latest,
     DateTime? latestWrittenAt,
+    ThreadItem? line,
     DateTime? latestAt,
     bool? running,
     String? command,
@@ -1386,6 +1396,7 @@ class Chat {
     approvals: approvals ?? this.approvals,
     latest: latest ?? this.latest,
     latestWrittenAt: latestWrittenAt ?? this.latestWrittenAt,
+    line: line ?? this.line,
     latestAt: latestAt ?? this.latestAt,
     running: running ?? this.running,
     command: command ?? this.command,
@@ -1488,6 +1499,7 @@ class Chat {
     approvals: approvals,
     latest: latest,
     latestWrittenAt: latestWrittenAt,
+    line: line,
     latestAt: latestAt,
     running: running,
     command: command,

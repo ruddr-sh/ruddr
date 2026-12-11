@@ -147,4 +147,99 @@ void main() {
       ));
     },
   );
+
+  test("Given Claude's switch to Second at 11:12, on Opus at high, "
+      'when its line asks when what follows its words next reads otherwise, '
+      'then it never does, reading no clock.', () {
+    final changes = subscriptionDetailChanges(
+      SubscriptionChange(
+        id: 'switch:6',
+        at: _now,
+        ranOut: false,
+        subscription: 'Second',
+        runsOn: const RunsOn('Opus', 'high'),
+      ),
+      _now,
+    );
+
+    expect(changes, isNull);
+  });
+
+  test("Given a wait's line at 11:12 for Second's 5 hours, going on at 16:00, "
+      'when its line asks when what follows its words next reads otherwise, '
+      'then it never does, its time read from when it was decided.', () {
+    final changes = subscriptionDetailChanges(
+      SubscriptionChange(
+        id: 'switch:7',
+        at: _now,
+        ranOut: false,
+        subscription: 'Second',
+        window: UsageWindowKind.fiveHours,
+        waitsFor: LimitWait.itsReset,
+        goesOnAt: DateTime(2026, 11, 27, 16),
+      ),
+      _now,
+    );
+
+    expect(changes, isNull);
+  });
+
+  test(
+    "Given Claude's limit's line at 11:12 on Main's week, resetting Saturday at 09:00, "
+    'when its line asks when what follows its words next reads otherwise, '
+    'then it is midnight, when its reset is today.',
+    () {
+      final changes = subscriptionDetailChanges(
+        SubscriptionChange(
+          id: 'switch:8',
+          at: _now,
+          ranOut: true,
+          subscription: 'Main',
+          window: UsageWindowKind.week,
+          resetsAt: DateTime(2026, 11, 28, 9),
+        ),
+        _now,
+      );
+
+      expect(changes, DateTime(2026, 11, 28));
+    },
+  );
+
+  test(
+    "Given Claude's limit's line at 11:12 on Main's week, resetting today at 16:00, "
+    'when its line asks when what follows its words next reads otherwise, '
+    'then it never does.',
+    () {
+      final changes = subscriptionDetailChanges(
+        SubscriptionChange(
+          id: 'switch:9',
+          at: _now,
+          ranOut: true,
+          subscription: 'Main',
+          window: UsageWindowKind.week,
+          resetsAt: DateTime(2026, 11, 27, 16),
+        ),
+        _now,
+      );
+
+      expect(changes, isNull);
+    },
+  );
+
+  test('Given the line where you pinned the chat to Second at 11:12, '
+      'when its line asks when what follows its words next reads otherwise, '
+      'then it is midnight, when its stamp reads yesterday.', () {
+    final changes = subscriptionDetailChanges(
+      SubscriptionChange(
+        id: 'switch:10',
+        at: _now,
+        ranOut: false,
+        subscription: 'Second',
+        pinned: true,
+      ),
+      _now,
+    );
+
+    expect(changes, DateTime(2026, 11, 28));
+  });
 }

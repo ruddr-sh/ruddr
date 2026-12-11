@@ -68,6 +68,12 @@ Chat chatOf(
   // question is the limit's, which Ruddr answers, never a dialog of the
   // agent's (S219; subscriptions.md, *The switch, at the limit*).
   final limit = interruption?.cause == InterruptionCause.usageLimit;
+  // The line its row names at rest, as the server decides it (S380), as
+  // its thread has it; none from a server before it.
+  final line = switch (row.line) {
+    final item? => itemOf(item),
+    null => null,
+  };
   final stop = switch (row.stopped) {
     wire.AgentStop.exited => AgentStop.exited,
     wire.AgentStop.noStatus => AgentStop.noStatus,
@@ -128,25 +134,32 @@ Chat chatOf(
     // coordinator's note, or the server's reason (shell.md, *Needs you is
     // what blocks*).
     stopForward: row.stopForward,
-    // The newer of the last bubble and the chat's headline (quiet.md, The
-    // row shows the headline).
-    latest: switch ((row.headline, row.headlineAt, row.latestMessageAt)) {
-      (final headline?, final at?, final message?) when at.isAfter(message) =>
+    // Its line's words, where they are words; else, as a server before
+    // S380 tells it, the newer of the last bubble and the chat's headline
+    // (quiet.md, The row shows the headline).
+    latest: switch ((line, row.headline, row.headlineAt, row.latestMessageAt)) {
+      (YourMessage(:final text) || AgentMessage(:final text), _, _, _) => text,
+      (StateChange(block: 'now', line: final text?), _, _, _) => text,
+      (_, final headline?, final at?, final message?)
+          when at.isAfter(message) =>
         headline,
-      (final headline?, _?, null) => headline,
+      (_, final headline?, _?, null) => headline,
       _ => row.latestMessage,
     },
     // When that came, which a thread's news must pass to hold the row's
-    // line (L187).
+    // line (L187): its line's.
     latestWrittenAt: switch ((
+      line,
       row.headline,
       row.headlineAt,
       row.latestMessageAt,
     )) {
-      (_?, final at?, final message?) when at.isAfter(message) => at,
-      (_?, final at?, null) => at,
-      (_, _, final message) => message,
+      (final line?, _, _, _) => line.at,
+      (_, _?, final at?, final message?) when at.isAfter(message) => at,
+      (_, _?, final at?, null) => at,
+      (_, _, _, final message) => message,
     },
+    line: line,
     latestAt: row.latestLineAt ?? row.latestMessageAt ?? row.createdAt,
     running: row.runningCommand != null,
     command: row.runningCommand,

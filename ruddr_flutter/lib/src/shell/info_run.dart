@@ -35,7 +35,8 @@ import 'interrupted.dart' show limitWaitSays;
 import 'message_text.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
-import 'time.dart' show stampLabel, tryLabel;
+import 'time.dart'
+    show stampLabel, stampLabelChanges, tryLabel, tryLabelChanges;
 import '../widgets/tip.dart';
 
 /// How many lines a run shows open: its last four.
@@ -357,6 +358,21 @@ String? subscriptionDetail(SubscriptionChange change, DateTime now) {
     null => null,
   };
 }
+
+/// When [subscriptionDetail] of [change] next reads otherwise after [now]:
+/// as its stamp does, for a pin or a pick; as its reset's time does, for a
+/// limit; never for a wait or a switch, whose words read no clock.
+DateTime? subscriptionDetailChanges(SubscriptionChange change, DateTime now) =>
+    switch (change) {
+      SubscriptionChange(pinned: _?) ||
+      SubscriptionChange(picked: true) => stampLabelChanges(change.at, now),
+      SubscriptionChange(waitsFor: _?) => null,
+      SubscriptionChange(ranOut: true, :final resetsAt?) => tryLabelChanges(
+        resetsAt,
+        now,
+      ),
+      _ => null,
+    };
 
 /// What the line where the agent moved onto a newer Claude Code or Codex
 /// says (S147; agents.md, Onto a new Claude Code or Codex): `Now on Claude

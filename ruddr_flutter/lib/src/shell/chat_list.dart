@@ -11,6 +11,7 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/found.dart';
 import '../model/project.dart';
+import '../model/thread.dart' show LostConnection, SubscriptionChange;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -34,6 +35,8 @@ import 'attention.dart';
 import 'bring_in.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart';
+import 'info_run.dart'
+    show subscriptionDetail, subscriptionDetailChanges, subscriptionLabel;
 import 'interrupted.dart';
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
@@ -740,8 +743,29 @@ Widget latestOf(
       },
       style: style,
     ),
-  Chat(latest: null || '') when from?.place != null => Text(
+  Chat(latest: null || '', line: null) when from?.place != null => Text(
     'Came in from ${from!.place!.label}',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+  // Its line at rest as the server decides it (S380; shell.md, *Changed by
+  // Quiet chats*), when it is one of Ruddr's, in its thread's own words:
+  // a usage limit's, its wait's or a switch's line, with what follows it
+  // there, or a lost connection's run line. Its words are [Chat.latest].
+  Chat(line: final SubscriptionChange change) => Text(
+    [
+      subscriptionLabel(change, agent.name),
+      ?subscriptionDetail(change, now ?? change.at),
+    ].join(' '),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+  Chat(line: final LostConnection run) => Text(
+    switch (lostConnectionWords(run, agent)) {
+      (:final what, :final detail) => [what, ?detail].join(' '),
+    },
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
@@ -976,6 +1000,10 @@ class ChatRow extends HookConsumerWidget {
             if (since != null) stampLabelChanges(since, now),
             limitWaitChange(wait, now),
             if (waited != null) waitLabelChanges(waited, now),
+            // A limit's line at rest names its reset's day, as its thread
+            // does, which changes at midnight.
+            if (chat.line case final SubscriptionChange change)
+              subscriptionDetailChanges(change, now),
           ].nonNulls.fold<DateTime?>(
             null,
             (soonest, at) =>
