@@ -40,9 +40,11 @@ Future<CodeRead> readCode(
 
 /// The language servers Files and the reviews ask, one pool of them
 /// (S161; review-speed/p1, 5; SPEC §27, D15): one for each language and
-/// folder it serves, a worktree's top, whoever asks, made at its first
-/// need. A review's base joins its worktree's server as a folder of its
-/// workspace ([asking]'s `also`).
+/// folder it serves, a worktree's top, or the root its language starts it
+/// at in it, as each of Serverpod's server packages (L395;
+/// [Language.rootIn]), whoever asks, made at its first need. A review's
+/// base joins its worktree's server as a folder of its workspace
+/// ([asking]'s `also`).
 ///
 /// **Admission.** At most [most] run. A new one starts at once while
 /// there's room, or in place of the least recently used with nothing
@@ -91,8 +93,8 @@ final class LanguageServers {
   final LanguageServer Function(Language language, String root) _serve;
   final Timer Function(Duration after, void Function() then) _timer;
 
-  /// The servers held, by their language's id and the folder each serves,
-  /// the least recently used first.
+  /// The servers held, by their language's id and the root each is
+  /// started at ([Language.rootIn]), the least recently used first.
   final _held = <(String, String), _Held>{};
 
   /// The stops of the servers no longer held, until each ended.
@@ -126,7 +128,7 @@ final class LanguageServers {
   }) async {
     final language = languages.of(path);
     if (language == null) return null;
-    final held = await _take(language, folder);
+    final held = await _take(language, folder, path);
     if (held == null) return null;
     try {
       held.holders.add(holder);
@@ -157,7 +159,7 @@ final class LanguageServers {
     final found = <CodeFound>[];
     for (final MapEntry(:key, value: held) in [..._held.entries]) {
       if (_closed || _pausedAll) return const [];
-      if (key.$2 != folder || held.server.pid == null) continue;
+      if (held.folder != folder || held.server.pid == null) continue;
       if (!identical(_held[key], held)) continue;
       // The most recently used now.
       _held
@@ -181,14 +183,13 @@ final class LanguageServers {
   /// The servers held whose process runs, by its pid: the folder each
   /// serves (S163; machine.md, Server and hc's parts).
   Map<int, String> get running => {
-    for (final MapEntry(key: (_, folder), :value) in _held.entries)
-      ?value.server.pid: folder,
+    for (final held in _held.values) ?held.server.pid: held.folder,
   };
 
   /// The servers serving [folder] now, none started for it.
   List<LanguageServer> serving(String folder) => [
-    for (final MapEntry(key: (_, served), :value) in _held.entries)
-      if (served == folder) value.server,
+    for (final held in _held.values)
+      if (held.folder == folder) held.server,
   ];
 
   /// No server serves [folder] any more, as a review's base going: each
@@ -357,10 +358,13 @@ final class LanguageServers {
     if (!_idled.isClosed) await _idled.close();
   }
 
-  /// The server of [language] serving [folder], held for an ask, which
-  /// [_rest] lets go of: as the class's admission says.
-  Future<_Held?> _take(Language language, String folder) async {
-    final key = (language.id, folder);
+  /// The server of [language] serving [folder] at its root for [path]
+  /// ([Language.rootIn]), as Serverpod's at the package holding the file,
+  /// held for an ask, which [_rest] lets go of: as the class's admission
+  /// says.
+  Future<_Held?> _take(Language language, String folder, String path) async {
+    final root = language.rootIn(folder, path);
+    final key = (language.id, root);
     while (true) {
       if (_closed || _pausedAll) return null;
       if (_held.remove(key) case final held?) {
@@ -379,7 +383,7 @@ final class LanguageServers {
       }
       // Room, or every one busy and the pool not over yet: one over.
       if (_held.length <= most) {
-        final held = _held[key] = _Held(key, _serve(language, folder));
+        final held = _held[key] = _Held(key, folder, _serve(language, root));
         return held..take();
       }
       await _idled.stream.first;
@@ -415,9 +419,12 @@ final class LanguageServers {
 /// A server the pool holds: who held it, and how many asks it has under
 /// way, its quiet waiting while none has.
 final class _Held {
-  _Held(this.key, this.server);
+  _Held(this.key, this.folder, this.server);
 
   final (String, String) key;
+
+  /// The folder it serves, a worktree's top, its root at or under it.
+  final String folder;
   final LanguageServer server;
   final holders = <String>{};
   var busy = 0;

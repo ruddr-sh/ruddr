@@ -696,7 +696,8 @@ final class ThisMachine {
   /// the dart found, and each other of [Languages.usual] whose program is
   /// in [folders], by its full path, then [named], the settings file's,
   /// each in place of the one of its id, or before them all for an id of
-  /// none. Every server starts with [folders] as its PATH. A command
+  /// none. Every server starts with [folders] as its PATH, beside the
+  /// variables its language names, as Serverpod's `CI` (L395). A command
   /// [named] that's no program here is [missing], and leaves its language
   /// out, kept as unserved by its extensions ([Languages.unserved]), so a
   /// file of it lacks every part of its code (S198); an entry that names
@@ -718,7 +719,7 @@ final class ThisMachine {
       if (program == null) continue;
       found[language.id] = language.copyWith(
         command: [program, ...language.command.skip(1)],
-        environment: environment,
+        environment: {...language.environment, ...environment},
       );
     }
     final added = <Language>[];
@@ -765,19 +766,14 @@ final class ThisMachine {
         );
         continue;
       }
-      final language =
-          (usual.isEmpty
-                  ? Language(
-                      id: each.id,
-                      extensions: extensions,
-                      command: command,
-                    )
-                  : usual.first)
-              .copyWith(
-                extensions: extensions,
-                command: command,
-                environment: environment,
-              );
+      final base = usual.isEmpty
+          ? Language(id: each.id, extensions: extensions, command: command)
+          : usual.first;
+      final language = base.copyWith(
+        extensions: extensions,
+        command: command,
+        environment: {...base.environment, ...environment},
+      );
       if (usual.isEmpty) {
         added.add(language);
       } else {

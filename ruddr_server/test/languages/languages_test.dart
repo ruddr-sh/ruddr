@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
@@ -174,4 +175,128 @@ void main() {
       );
     },
   );
+
+  group('Given the usual languages, Serverpod\'s among them,', () {
+    test(
+      'when the languages of sled.spy.yaml, sled.spy.yml and sled.spy are asked, '
+      'then each is Serverpod\'s, before YAML\'s (L395).',
+      () {
+        expect(
+          [
+            for (final path in [
+              'sled_server/lib/src/models/sled.spy.yaml',
+              'sled_server/lib/src/models/sled.spy.yml',
+              'sled_server/lib/src/models/sled.spy',
+            ])
+              Languages.usual.of(path)?.id,
+          ],
+          List.filled(3, 'serverpod'),
+        );
+      },
+    );
+
+    test(
+      'when the language of sled.spy.yaml is asked, '
+      'then its server is `serverpod -q --no-analytics language-server`, under CI=true alone: quiet on its protocol\'s output, sending no analytics, and opening no browser (L395).',
+      () {
+        final serverpod = Languages.usual.of(
+          'sled_server/lib/src/models/sled.spy.yaml',
+        );
+
+        expect(
+          (
+            command: serverpod?.command.join(' '),
+            environment: serverpod?.environment.toString(),
+          ),
+          (
+            command: 'serverpod -q --no-analytics language-server',
+            environment: '{CI: true}',
+          ),
+        );
+      },
+    );
+
+    test(
+      'when the language of sled_server/pubspec.yaml is asked, '
+      'then it is YAML\'s.',
+      () {
+        expect(Languages.usual.of('sled_server/pubspec.yaml')?.id, 'yaml');
+      },
+    );
+  });
+
+  test(
+    'Given YAML\'s language alone, as a machine without Serverpod\'s server finds them, '
+    'when the language of sled.spy.yaml is asked, '
+    'then it has none, a file of a server these lack, never YAML\'s (L395).',
+    () {
+      const languages = Languages([Languages.yaml]);
+      const path = 'sled_server/lib/src/models/sled.spy.yaml';
+
+      expect(
+        (
+          language: languages.of(path)?.id,
+          unserved: languages.unservedAt(path),
+        ),
+        (language: null, unserved: true),
+      );
+    },
+  );
+
+  group(
+    'Given a repository whose packages/sled_server\'s pubspec.yaml depends on serverpod, '
+    'and whose packages/tools\' doesn\'t,',
+    () {
+      late String repository;
+
+      setUp(() async {
+        final scratch = await Directory.systemTemp.createTemp('serverpod.');
+        addTearDown(() => scratch.delete(recursive: true));
+        repository = scratch.path;
+        await _write(
+          '$repository/packages/sled_server/pubspec.yaml',
+          'name: sled_server\ndependencies:\n  serverpod: any\n',
+        );
+        await _write(
+          '$repository/packages/tools/pubspec.yaml',
+          'name: tools\ndependencies:\n  yaml: any\n',
+        );
+      });
+
+      test(
+        'when Serverpod\'s server\'s folder for packages/sled_server/lib/src/models/sled.spy.yaml is asked, '
+        'then it is packages/sled_server, the package that holds it.',
+        () {
+          expect(
+            Languages.serverpod.rootIn(
+              repository,
+              'packages/sled_server/lib/src/models/sled.spy.yaml',
+            ),
+            '$repository/packages/sled_server',
+          );
+        },
+      );
+
+      test(
+        'when Serverpod\'s server\'s folder for packages/tools/models/sled.spy.yaml is asked, '
+        'then it is the repository, no package above the file depending on serverpod.',
+        () {
+          expect(
+            Languages.serverpod.rootIn(
+              repository,
+              'packages/tools/models/sled.spy.yaml',
+            ),
+            repository,
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Writes [text] to the file at [path], its folders made.
+Future<void> _write(String path, String text) async {
+  final file = File(path);
+  await file.parent.create(recursive: true);
+  await file.writeAsString(text);
 }

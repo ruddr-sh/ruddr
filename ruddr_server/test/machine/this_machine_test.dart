@@ -1362,6 +1362,57 @@ void main() {
   );
 
   group(
+    'Given serverpod on the login shell\'s PATH, on Linux,',
+    () {
+      late String folder;
+      late String serverpod;
+      late String shell;
+
+      setUp(() async {
+        folder = await machineScratch();
+        serverpod = await stubProgram('$folder/shell-bin/serverpod');
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
+        );
+      });
+
+      test(
+        'when the machine is found, '
+        'then sled.spy.yaml\'s server is that serverpod run with -q --no-analytics language-server, under CI=true and the PATH it was found on (L395).',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            os: MachineOs.linux,
+          );
+
+          final language = machine.languages.of(
+            'sled_server/lib/src/models/sled.spy.yaml',
+          );
+          expect(
+            (
+              command: language?.command.join(' '),
+              ci: language?.environment['CI'],
+              path: language?.environment['PATH']?.split(':').first,
+            ),
+            (
+              command: '$serverpod -q --no-analytics language-server',
+              ci: 'true',
+              path: '$folder/shell-bin',
+            ),
+          );
+        },
+      );
+    },
+    testOn: 'linux',
+  );
+
+  group(
     'Given gopls in ~/go/bin alone, where go install puts it, not on the login shell\'s PATH, on Linux,',
     () {
       late String folder;

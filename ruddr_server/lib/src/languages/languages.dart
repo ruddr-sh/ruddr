@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:yaml/yaml.dart';
 
 /// How a review's base takes a file its language reads that git keeps
 /// none of ([Language.untracked]): the file's [text], read at [from] in
@@ -57,6 +60,7 @@ final class Language {
     this.untracked = const {},
     this.configuration = const [],
     this.configuring,
+    this.rootOf,
   });
 
   /// Its id, as the settings file's `languages` names it, and as LSP names
@@ -101,6 +105,17 @@ final class Language {
   /// own that lacks it (S162); none for a language that needs none.
   final Configuring? configuring;
 
+  /// The folder its server is started at for the file at [path], asked of
+  /// in [folder], a worktree's top, where that isn't [folder] itself, as
+  /// Serverpod's is its server package's ([Languages.serverpodRootOf]);
+  /// none for a language whose server serves the folder asked of.
+  final String Function(String folder, String path)? rootOf;
+
+  /// The folder its server is started at for the file at [path], asked of
+  /// in [folder]: [rootOf]'s, else [folder].
+  String rootIn(String folder, String path) =>
+      rootOf?.call(folder, path) ?? folder;
+
   /// The id LSP names the file at [path] by: its ending's in
   /// [documentIds], else [id].
   String documentIdOf(String path) {
@@ -128,6 +143,7 @@ final class Language {
     untracked: untracked,
     configuration: configuration ?? this.configuration,
     configuring: configuring,
+    rootOf: rootOf,
   );
 }
 
@@ -220,6 +236,57 @@ final class Languages {
       path = '$base${path.substring(head.length)}';
     }
     return Uri.directory(path).toString();
+  }
+
+  /// Serverpod's model files, by its CLI's own server (L395; review.md,
+  /// *Any language server*), as its VS Code extension runs it, quiet, so
+  /// that nothing it prints before a command comes between its answers:
+  /// it gives definitions, references and diagnostics. It sends no
+  /// analytics, and runs as under CI, its own switch that keeps it from
+  /// opening a browser on its first and twentieth runs. It loads the server package
+  /// at its root, or one folder down, so it's started at the package that
+  /// holds the file ([serverpodRootOf]). Its files end in YAML's `.yaml`
+  /// too, and go to it, the longest ending's language ([Languages.of]).
+  static const serverpod = Language(
+    id: 'serverpod',
+    extensions: ['.spy.yaml', '.spy.yml', '.spy'],
+    command: ['serverpod', '-q', '--no-analytics', 'language-server'],
+    environment: {'CI': 'true'},
+    rootOf: serverpodRootOf,
+  );
+
+  /// The server package that holds the file at [path] in [folder]: the
+  /// nearest folder above it, below [folder], whose `pubspec.yaml` is
+  /// Serverpod's own or depends on it, as Serverpod's CLI tells a server
+  /// package; else [folder].
+  static String serverpodRootOf(String folder, String path) {
+    for (
+      var slash = path.lastIndexOf('/');
+      slash > 0;
+      slash = path.lastIndexOf('/', slash - 1)
+    ) {
+      final package = '$folder/${path.substring(0, slash)}';
+      if (_isServerpodPackage(package)) return package;
+    }
+    return folder;
+  }
+
+  /// Whether [folder]'s `pubspec.yaml` is Serverpod's own or depends on it.
+  static bool _isServerpodPackage(String folder) {
+    final Object? pubspec;
+    try {
+      pubspec = loadYaml(File('$folder/pubspec.yaml').readAsStringSync());
+    } on FileSystemException {
+      return false;
+    } on YamlException {
+      return false;
+    }
+    return switch (pubspec) {
+      {'name': 'serverpod'} => true,
+      {'dependencies': final Map<Object?, Object?> dependencies} =>
+        dependencies.containsKey('serverpod'),
+      _ => false,
+    };
   }
 
   /// YAML, by Red Hat's server (S149).
@@ -325,6 +392,7 @@ final class Languages {
   /// languages, with the settings file's (ThisMachine).
   static const usual = Languages([
     dart,
+    serverpod,
     yaml,
     json,
     typescript,
@@ -344,16 +412,30 @@ final class Languages {
       of(path) == null &&
       (usual.of(path) != null || Languages(unserved).of(path) != null);
 
-  /// The language of the file at [path], by its extension; null for none.
+  /// The language of the file at [path], by the longest ending of its name
+  /// a language names, `.spy.yaml` before `.yaml`, the first's in [all] at
+  /// a tie. Null for none, or for one of [usual] or [unserved] whose server
+  /// these lack: a model file where Serverpod's server isn't here is no
+  /// YAML file to YAML's (L395).
   Language? of(String path) {
     final name = path.substring(path.lastIndexOf('/') + 1);
-    for (final language in all) {
+    final served = {for (final language in all) language.id};
+    Language? found;
+    var longest = 0;
+    for (final language in [
+      ...all,
+      for (final language in [...usual.all, ...unserved])
+        if (!served.contains(language.id)) language,
+    ]) {
       for (final extension in language.extensions) {
-        if (name.length > extension.length && name.endsWith(extension)) {
-          return language;
+        if (extension.length > longest &&
+            name.length > extension.length &&
+            name.endsWith(extension)) {
+          found = language;
+          longest = extension.length;
         }
       }
     }
-    return null;
+    return served.contains(found?.id) ? found : null;
   }
 }
