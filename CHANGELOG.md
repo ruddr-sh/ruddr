@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.254.0
+<!-- at 05601684 -->
+
+- feat: An agent's row on a project's Overview opens its chat's menu on a right-click, and on a long press on the phone, to pause, archive or delete it <!-- 20261209190801-L379.md -->
+
 ## 0.253.1
 <!-- at 79deaedb -->
 
