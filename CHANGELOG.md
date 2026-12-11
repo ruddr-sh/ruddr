@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.253.0
+<!-- at 53903488 -->
+
+- feat: Takes a queued message back into the box on the phone with a long press on it, with its images, as ↑ does on the desktop. <!-- 20261209183625-A260.md -->
+
 ## 0.252.1
 <!-- at 53bbd67b -->
 
