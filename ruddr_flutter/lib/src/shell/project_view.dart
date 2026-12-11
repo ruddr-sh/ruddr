@@ -657,7 +657,8 @@ class TreeColumns {
 /// it stopped, or since when it is paused; its context; and its cache, with
 /// when the idle rule compacts it, each column there while the row's width
 /// has room for it ([TreeColumns]). A member's row hangs under its chat's.
-/// Tapping a row opens that agent's chat, a member's in place.
+/// Tapping a row opens that agent's chat, a member's in place; a
+/// right-click, or a long press on the phone, opens its chat's menu.
 class TreeRow extends HookConsumerWidget {
   const TreeRow({super.key, required this.chat, this.coordinator});
 
@@ -695,76 +696,83 @@ class TreeRow extends HookConsumerWidget {
       // What it says it does, as its bubble reads it (A69).
       _ => MessageLine(chat.status ?? '', style: muted),
     };
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = TreeColumns.at(constraints.maxWidth);
-        return TreeRowFrame(
-          chat: chat,
-          member: member,
-          height: member ? 26 : 30,
-          hangFrom: 8,
-          ring: palette.page,
-          dim: ended,
-          onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
-          children: [
-            SizedBox(
-              width: math.max(0, (member ? 164 : 190) - columns.narrower),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    if (coordinator != null)
-                      TextSpan(text: teamNameOf(chat, coordinator))
-                    else
-                      TextSpan(
-                        text: chat.name,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w500,
-                          // Muted until its agent titles it.
-                          color: chat.titled ? palette.ink : palette.ink3,
-                        ),
-                      ),
-                    TextSpan(text: ' · ${agent.name}', style: muted),
-                  ],
-                ),
-              ),
-            ),
-            if (columns.word) ...[
-              const SizedBox(width: 10),
-              SizedBox(width: 56, child: Text(word)),
-            ],
-            const SizedBox(width: 10),
-            Expanded(child: step),
-            if (columns.context) ...[
-              const SizedBox(width: 10),
-              SizedBox(width: 44, child: ContextFigure(chat.context)),
-            ],
-            if (columns.cache) ...[
-              const SizedBox(width: 10),
+    // A right-click on it opens its chat's menu, the one its chat's ⋯
+    // does, under the pointer, and on the phone a long press its sheet
+    // (navigation.md, *Doors, menus and keys*, rule 2): a member's its
+    // own, a coordinator's its team's.
+    return RightClickMenu(
+      menu: (context, asked) => ChatMenu(chat: chat.id, openOn: asked),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = TreeColumns.at(constraints.maxWidth);
+          return TreeRowFrame(
+            chat: chat,
+            member: member,
+            height: member ? 26 : 30,
+            hangFrom: 8,
+            ring: palette.page,
+            dim: ended,
+            onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
+            children: [
               SizedBox(
-                width: 176,
+                width: math.max(0, (member ? 164 : 190) - columns.narrower),
                 child: Text.rich(
                   TextSpan(
-                    style: muted,
                     children: [
-                      TextSpan(text: cache.cache),
-                      if (cache.compacts case final compacts?) ...[
-                        const TextSpan(text: ', '),
+                      if (coordinator != null)
+                        TextSpan(text: teamNameOf(chat, coordinator))
+                      else
                         TextSpan(
-                          text: compacts,
+                          text: chat.name,
                           style: TextStyle(
                             fontWeight: FontWeight.w500,
-                            color: palette.ink2,
+                            // Muted until its agent titles it.
+                            color: chat.titled ? palette.ink : palette.ink3,
                           ),
                         ),
-                      ],
+                      TextSpan(text: ' · ${agent.name}', style: muted),
                     ],
                   ),
                 ),
               ),
+              if (columns.word) ...[
+                const SizedBox(width: 10),
+                SizedBox(width: 56, child: Text(word)),
+              ],
+              const SizedBox(width: 10),
+              Expanded(child: step),
+              if (columns.context) ...[
+                const SizedBox(width: 10),
+                SizedBox(width: 44, child: ContextFigure(chat.context)),
+              ],
+              if (columns.cache) ...[
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 176,
+                  child: Text.rich(
+                    TextSpan(
+                      style: muted,
+                      children: [
+                        TextSpan(text: cache.cache),
+                        if (cache.compacts case final compacts?) ...[
+                          const TextSpan(text: ', '),
+                          TextSpan(
+                            text: compacts,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: palette.ink2,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
