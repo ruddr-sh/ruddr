@@ -458,7 +458,7 @@ void main() {
   testWidgets(
     "Given design page 66's Second out: Main on Ultra with 93% of its week left and new chats on it, and Second on Max out of its week until Sun 02:31, "
     "when you tap the vendors' half of Home's foot and then Claude's week's row, "
-    "then its tip says Main's pace, then each one's reset, on two lines.",
+    "then its tip says the week's pace, naming no subscription (L385), then each one's reset, on two lines.",
     (tester) async {
       await showPhone(
         tester,
@@ -472,7 +472,7 @@ void main() {
       expect(
         tipSays(
           row,
-          'At this pace Main lasts past its reset, with room for 19× this pace\n'
+          'At this pace it lasts past its reset, with room for 36× this pace\n'
           "Second's week resets Sun 02:31 · Main's Mon 12:31",
         ),
         findsOneWidget,

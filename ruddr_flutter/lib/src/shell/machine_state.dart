@@ -334,16 +334,6 @@ bool ownOut(Machine machine, AgentDescriptor agent) {
       subscriptions.single.outUntil != null;
 }
 
-/// The subscription of [vendor]'s new chats start on, once it has two or
-/// more (subscriptions.md, *Providers*), whose pace mark the combined bars
-/// show; none with one.
-Subscription? newChatsOn(Machine machine, AgentKind vendor) {
-  final subscriptions = machine.subscriptionsOf(vendor);
-  return subscriptions.length > 1
-      ? subscriptions.where((each) => each.startsNew).firstOrNull
-      : null;
-}
-
 /// What Providers and the status bar's vendors draw of the machine's
 /// reading: each vendor's windows, its subscriptions, and what the server
 /// last heard of each. Two are equal when they hold the same, so that a
@@ -516,8 +506,8 @@ List<(String, UsageWindow)> windowsOfSubscription(Subscription subscription) =>
 /// one's room, one after the
 /// other from the left,
 /// as shares of the bar, each subscription's part its plan's week, and
-/// what's left in all, with the pace mark of the subscription new chats
-/// start on ([newChatsOn]) in its part while it has room.
+/// what's left in all, with one pace mark for the whole bar while it has
+/// room ([paceAt]).
 @immutable
 class CombinedWindow {
   const CombinedWindow({
@@ -528,49 +518,75 @@ class CombinedWindow {
     this.own,
     this.length,
     this.resets = const [],
-    this.on,
-    this.onOut = false,
-    this.onWindow,
-    this.onFrom = 0,
-    this.onShare = 0,
+    this.paces = const [],
   });
 
-  /// The subscription new chats start on, by name, as the pace mark's tip
-  /// names it; none with none.
-  final String? on;
+  /// Each subscription's own of this window that adds to the bar's pace,
+  /// its room in it and its rate, by the share of the bar its whole window
+  /// fills: its plan's week over those of all the subscriptions this
+  /// window combines. One out of it adds none (L385).
+  final List<({UsageWindow window, double share})> paces;
 
-  /// Whether that subscription is out, when its window keeps no pace
-  /// ([paceOf]).
-  final bool onOut;
+  /// How fast the bar is used at the pace its subscriptions have kept, as
+  /// a share of it a microsecond: each one's used share of its own window
+  /// over the time gone in it by its reading, at [now] when the server
+  /// didn't say when, times its [paces] share, as [runOutOf] reads a
+  /// single window. One that can't tell, without its length or its reset,
+  /// adds none.
+  double _rateAt(DateTime now) {
+    var rate = 0.0;
+    for (final (:window, :share) in paces) {
+      final (minutes, resetsAt) = (window.minutes, window.resetsAt);
+      if (minutes == null || minutes <= 0 || resetsAt == null) continue;
+      final gone = (window.readAt ?? now).difference(
+        resetsAt.subtract(Duration(minutes: minutes)),
+      );
+      if (gone <= Duration.zero) continue;
+      rate += window.usedPercent / 100 * share / gone.inMicroseconds;
+    }
+    return rate;
+  }
 
-  /// Its own of this window, where it read it and takes part in it: the
-  /// only one whose pace mark the bar shows, as the subscriptions'
-  /// allowances may differ (the owner, 2026-11-25; subscriptions.md,
-  /// *Providers*, "Its pace mark is the active subscription's").
-  final UsageWindow? onWindow;
+  /// Where its pace mark stands on the bar at [now] (subscriptions.md,
+  /// *Providers*, "Its pace mark is the whole bar's"; L385): at the share
+  /// still to run of the week its subscriptions' pace together implies,
+  /// within the parts of the bar not out of it: the time their used part
+  /// took at that pace, then the time to its reset, the soonest of theirs.
+  /// With one subscription that's its own window's, so the mark stands
+  /// where [paceOf]'s does; and the bar's fill, their rooms together, stops
+  /// short of it exactly when that pace runs out before the reset. None
+  /// with nothing left, nothing used, or no reset to come.
+  double? paceAt(DateTime now) {
+    final shown = left.shown;
+    if (shown == null || shown == 0) return null;
+    final (reset, rate) = (resetAfter(now), _rateAt(now));
+    if (reset == null || rate <= 0) return null;
+    final live = paces.fold(0.0, (sum, part) => sum + part.share);
+    final toReset = reset.difference(now).inMicroseconds;
+    return live * toReset / ((live - _fill) / rate + toReset);
+  }
 
-  /// Where its part of the bar starts, the sum of the rooms before it, and
-  /// how much of the bar its whole window would fill: its plan's week over
-  /// those of all the subscriptions this window combines.
-  final double onFrom;
-  final double onShare;
+  /// How much of the bar its rooms fill together.
+  double get _fill => rooms.fold(0.0, (sum, room) => sum + room);
 
-  /// Where its pace mark stands on the bar at [now]: in its part, at its
-  /// own [paceOf] over [onShare], so that its room stops short of the mark
-  /// exactly when its own bar's fill does; none where [paceOf] gives none.
-  double? paceAt(DateTime now) => switch (onWindow) {
-    final window? => switch (paceOf(window, now, out: onOut)) {
-      final pace? => onFrom + pace * onShare,
-      null => null,
-    },
-    null => null,
-  };
-
-  /// What resting on its pace mark says at [now], its [paceTip] naming it.
-  String? paceTipAt(DateTime now) => switch (onWindow) {
-    final window? => paceTip(window, now, who: on!, out: onOut),
-    null => null,
-  };
+  /// What resting on its pace mark says at [now], for the whole bar and
+  /// naming no subscription, as a single window's [paceTip] says it: when
+  /// the bar runs out at its pace, its rooms together used at [_rateAt], or
+  /// that it lasts past its reset, with how much faster it could go and
+  /// still last, its rooms over what that pace uses of it by the reset.
+  /// None where it has no mark.
+  String? paceTipAt(DateTime now) {
+    final reset = resetAfter(now);
+    if (paceAt(now) == null || reset == null) return null;
+    final (fill, rate) = (_fill, _rateAt(now));
+    final runsOut = now.add(Duration(microseconds: (fill / rate).round()));
+    return paceWords(
+      now,
+      resetsAt: reset,
+      runsOut: runsOut.isBefore(reset) ? runsOut : null,
+      room: fill / (rate * reset.difference(now).inMicroseconds),
+    );
+  }
 
   /// Each of [resets] still to come at [now], the soonest first, as a tip
   /// names them: the first's after [what] and "resets", as "Second's week
@@ -640,11 +656,7 @@ class CombinedWindow {
       listEquals(other.rooms, rooms) &&
       other.left.shown == left.shown &&
       listEquals(other.resets, resets) &&
-      other.on == on &&
-      other.onOut == onOut &&
-      other.onWindow == onWindow &&
-      other.onFrom == onFrom &&
-      other.onShare == onShare;
+      listEquals(other.paces, paces);
 
   @override
   int get hashCode => Object.hash(
@@ -655,11 +667,7 @@ class CombinedWindow {
     Object.hashAll(rooms),
     left.shown,
     Object.hashAll(resets),
-    on,
-    onOut,
-    onWindow,
-    onFrom,
-    onShare,
+    Object.hashAll(paces),
   );
 }
 
@@ -704,7 +712,6 @@ List<CombinedWindow> combinedOf(Machine machine, AgentKind vendor) {
   }
   bool ofKind(UsageWindow window, UsageWindowKind kind) => window.kind == kind;
   final withWeek = subscriptions.where(hasWeek);
-  final on = newChatsOn(machine, vendor);
   CombinedWindow combine(
     String name,
     UsageWindow first, {
@@ -717,7 +724,6 @@ List<CombinedWindow> combinedOf(Machine machine, AgentKind vendor) {
     first.kind,
     own: first.name,
     length: lengthWords(first),
-    on: on,
     windowOf: windowOf,
     out: out,
     backOf: backOf,
@@ -771,7 +777,6 @@ CombinedWindow _combine(
   UsageWindowKind kind, {
   required String? own,
   required String? length,
-  required Subscription? on,
   required UsageWindow? Function(Subscription each) windowOf,
   required bool Function(Subscription each) out,
   DateTime? Function(Subscription each)? backOf,
@@ -804,8 +809,6 @@ CombinedWindow _combine(
     for (final (index, each) in subscriptions.indexed)
       if (lefts[index] case final left?) left * each.weeks,
   ].fold(0.0, (sum, part) => sum + part);
-  final onIndex = on == null ? -1 : subscriptions.indexOf(on);
-  final onTakes = onIndex >= 0 && lefts[onIndex] != null;
   return CombinedWindow(
     name: name,
     kind: kind,
@@ -821,13 +824,12 @@ CombinedWindow _combine(
         if (backs[index] ?? window?.resetsAt case final at?)
           (name: subscriptions[index].name, at: at),
     ],
-    on: on?.name,
-    onOut: on?.outUntil != null,
-    onWindow: onTakes ? windows[onIndex] : null,
-    onFrom: onTakes
-        ? rooms.take(onIndex).fold(0.0, (sum, room) => sum + room)
-        : 0,
-    onShare: onTakes ? on!.weeks / whole : 0,
+    paces: [
+      for (final (index, each) in subscriptions.indexed)
+        if (windows[index] case final window?
+            when lefts[index] != null && !out(each) && whole > 0)
+          (window: window, share: each.weeks / whole),
+    ],
   );
 }
 
@@ -911,27 +913,40 @@ String roomLabel(double room) {
 /// pace it runs out Sun 05:00, 5 days before it resets"; or that it lasts
 /// past its reset, and how much faster it could go and still last
 /// ([roomOf]), as "At this pace it lasts past its reset, with room for 2.4×
-/// this pace" (design page 66). [who] names what runs out, as a
-/// subscription's name on Claude's combined bar (L225). None where it has
-/// no mark ([paceOf]), as while its subscription is [out].
-String? paceTip(
-  UsageWindow window,
-  DateTime now, {
-  String who = 'it',
-  bool out = false,
-}) {
+/// this pace" (design page 66), in [paceWords]. None where it has no mark
+/// ([paceOf]), as while its subscription is [out].
+String? paceTip(UsageWindow window, DateTime now, {bool out = false}) {
   if (paceOf(window, now, out: out) == null) return null;
-  final runsOut = runOutOf(window, now);
+  return paceWords(
+    now,
+    resetsAt: window.resetsAt!,
+    runsOut: runOutOf(window, now),
+    room: roomOf(window, now),
+  );
+}
+
+/// What a pace mark's tip says at [now], a single window's ([paceTip]) or
+/// Claude's combined bar's ([CombinedWindow.paceTipAt]): when it [runsOut],
+/// and how long before it [resetsAt], as "At this pace it runs out Sun
+/// 05:00, 5 days before it resets"; or, with none, that it lasts past its
+/// reset, with its [room] where it has one, as "At this pace it lasts past
+/// its reset, with room for 2.4× this pace".
+String paceWords(
+  DateTime now, {
+  required DateTime resetsAt,
+  required DateTime? runsOut,
+  required double? room,
+}) {
   if (runsOut == null) {
-    return switch (roomOf(window, now)) {
+    return switch (room) {
       final room? =>
-        'At this pace $who lasts past its reset, '
+        'At this pace it lasts past its reset, '
             'with room for ${roomLabel(room)}× this pace',
-      null => 'At this pace $who lasts past its reset',
+      null => 'At this pace it lasts past its reset',
     };
   }
-  return 'At this pace $who runs out ${tryLabel(runsOut, now)}, '
-      '${gapLabel(window.resetsAt!.difference(runsOut))} before it resets';
+  return 'At this pace it runs out ${tryLabel(runsOut, now)}, '
+      '${gapLabel(resetsAt.difference(runsOut))} before it resets';
 }
 
 /// [span] in its largest unit, rounded: days from a day, hours from an

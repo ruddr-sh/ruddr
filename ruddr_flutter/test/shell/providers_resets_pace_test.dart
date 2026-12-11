@@ -85,8 +85,40 @@ void main() {
       );
 
       testWidgets(
+        'when you click Claude, '
+        "then its week's one pace mark stands within Main's 10 parts in 15, the part not out, at the share of Main's week left by Second's return Sun 02:31, the soonest reset (L385).",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, claudeMark);
+
+          final bar = tester.getRect(barBeside(tester, '62% left'));
+          final mark = tester.getCenter(
+            paceMarkOn(tester, barBeside(tester, '62% left')),
+          );
+          final mainGone = PlansDrawn.readAt.difference(
+            PlansDrawn.mainResets.subtract(
+              const Duration(minutes: ProvidersDrawn.week),
+            ),
+          );
+          final toSecondBack = PlansDrawn.secondResets.difference(
+            PlansDrawn.now,
+          );
+          final pace =
+              10 /
+              15 *
+              toSecondBack.inMinutes /
+              (mainGone.inMinutes + toSecondBack.inMinutes);
+          expect(
+            mark.dx,
+            moreOrLessEquals(bar.left + bar.width * pace, epsilon: .5),
+          );
+        },
+      );
+
+      testWidgets(
         "when you click Claude and rest the pointer on its week's pace mark, "
-        'then its tip says Main lasts past its reset at this pace, with room for 19 times it.',
+        "then its tip says the week lasts past its reset at this pace, with room for 36 times it by Second's return, the soonest, and names no subscription (L385).",
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, claudeMark);
@@ -97,29 +129,23 @@ void main() {
           expect(
             tipSays(
               mark,
-              'At this pace Main lasts past its reset, with room for 19× this pace',
+              'At this pace it lasts past its reset, with room for 36× this pace',
             ),
             findsOneWidget,
           );
         },
       );
 
-      testWidgets(
-        "when you click Claude and rest the pointer on Fable's pace mark, "
-        'then its tip says Main lasts past its reset at this pace, with no room figure, none of Fable used.',
-        (tester) async {
-          await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
-          final mark = paceMarkOn(tester, barBeside(tester, '100% left'));
+      testWidgets('when you click Claude, '
+          "then Fable's bar, none of it used, has no pace mark (L385).", (
+        tester,
+      ) async {
+        await showDesktop(tester, backend);
 
-          await restOn(tester, mark);
+        await openProvidersPanel(tester, claudeMark);
 
-          expect(
-            tipSays(mark, 'At this pace Main lasts past its reset'),
-            findsOneWidget,
-          );
-        },
-      );
+        expect(marksOn(tester, barBeside(tester, '100% left')), 0);
+      });
 
       testWidgets(
         'when you click Claude and its head, '

@@ -463,9 +463,8 @@ class _Window extends HookWidget {
   final String name;
 
   /// The window across Claude's subscriptions, its bar their rooms one
-  /// after the other and its figure what's left in all, with the pace mark
-  /// of the subscription new chats start on alone (L225), in place of
-  /// [window].
+  /// after the other and its figure what's left in all, with one pace mark
+  /// for the whole bar (L385), in place of [window].
   final CombinedWindow? combined;
 
   /// Whether its subscription is out, as one that says "none until …":
@@ -1313,9 +1312,9 @@ class AddSubscription extends HookConsumerWidget {
 /// A window's bar (design page 24's `.pbar`): its [share] filled in
 /// [fill], its level's colour, or plain, and empty while there is none;
 /// with its pace mark at [pace], the share of its window's time still to
-/// run, standing over and under it, resting on which says [paceTip]
-/// (machine/p5 A). A fill that stops short of its mark is going faster than
-/// its window.
+/// run, or a combined bar's ([CombinedWindow.paceAt]), standing over and
+/// under it, resting on which says [paceTip] (machine/p5 A). A fill that
+/// stops short of its mark is going faster than its window.
 class MachineBar extends StatelessWidget {
   const MachineBar({
     super.key,
