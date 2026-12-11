@@ -825,6 +825,11 @@ class WebPageWeb implements PageWeb {
   /// environment: as the app runs, unless a test says.
   final bool windows;
 
+  /// How many times WebView2 is asked for the environment before it stands
+  /// refused, and how long apart (S415): about 20 seconds in all.
+  static const environmentTries = 40;
+  static const environmentAgain = Duration(milliseconds: 500);
+
   Future<HttpServer>? _server;
   Future<PlatformWebViewEnvironment?>? _environment;
 
@@ -915,17 +920,44 @@ class WebPageWeb implements PageWeb {
 
   /// WebView2's environment, its data in the app's own folder, made once
   /// and taken by every page after; none away from Windows.
-  Future<PlatformWebViewEnvironment?> environment() => _environment ??= windows
-      ? PlatformWebViewEnvironment.static().create(
+  ///
+  /// It checks spelling in English, the app's own language, which its own
+  /// menus and what it tells sites take too, at every start, a profile made
+  /// in another language's included (pages/p6 A). WebView2 checks in one
+  /// language alone, the first it tells sites, whatever Windows lists: its
+  /// environment's language, else Windows' display language (S415's probe,
+  /// WebView2 158).
+  ///
+  /// WebView2 refuses an environment while another run's holds the same
+  /// folder with other settings, as the run before an update does as
+  /// Reopen starts this one, until it quits: so it's asked again,
+  /// [environmentTries] times, [environmentAgain] apart. One it refused each
+  /// time isn't kept, and the next page asks again.
+  Future<PlatformWebViewEnvironment?> environment() =>
+      _environment ??= windows ? _made() : Future.value();
+
+  Future<PlatformWebViewEnvironment?> _made() async {
+    for (var tried = 1; ; tried++) {
+      try {
+        return await PlatformWebViewEnvironment.static().create(
           settings: WebViewEnvironmentSettings(
             userDataFolder: [
               Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path,
               'ruddr',
               'webview2',
             ].join(r'\'),
+            language: 'en-US',
           ),
-        )
-      : Future.value();
+        );
+      } on Object {
+        if (tried == environmentTries) {
+          _environment = null;
+          rethrow;
+        }
+      }
+      await Future<void>.delayed(environmentAgain);
+    }
+  }
 
   /// Makes WebView2's environment now, on Windows: its 321 to 439 ms and
   /// its 185 MB come as the app starts rather than with its first page
@@ -1277,7 +1309,11 @@ class _WebSurface implements PageSurface {
       FutureBuilder<PlatformWebViewEnvironment?>(
         future: _environment,
         builder: (context, environment) {
-          if (environment.connectionState != ConnectionState.done) {
+          // None at all while WebView2's environment comes, nor once it was
+          // refused: a view of no environment would take WebView2's own,
+          // outside the app's folder and its sign-ins (S415).
+          if (environment.connectionState != ConnectionState.done ||
+              environment.hasError) {
             return const SizedBox.expand();
           }
           return _WebView(
@@ -1837,7 +1873,11 @@ class _WebSite implements SiteSurface {
       FutureBuilder<PlatformWebViewEnvironment?>(
         future: _environment,
         builder: (context, environment) {
-          if (environment.connectionState != ConnectionState.done) {
+          // None at all while WebView2's environment comes, nor once it was
+          // refused: a view of no environment would take WebView2's own,
+          // outside the app's folder and its sign-ins (S415).
+          if (environment.connectionState != ConnectionState.done ||
+              environment.hasError) {
             return const SizedBox.expand();
           }
           return _WebView(

@@ -20,11 +20,15 @@ import 'package:ruddr_flutter/src/widgets/zoom.dart';
 /// [wheelLines] lines a wheel's notch, what the view runs in the page by
 /// [page] (nothing, when none is given), and every other call taken. Keeps
 /// what the view was made with ([made]), what it asked of WebView2
-/// ([calls]) and what it ran in the page ([scripts]).
+/// ([calls]) and what it ran in the page ([scripts]). WebView2 refuses the
+/// first [refusals] environments it's asked for, as it does while another
+/// run holds their folder with other settings (S415).
 class WebViewChannels {
-  WebViewChannels({required this.wheelLines, this.page});
+  WebViewChannels({required this.wheelLines, this.page, this.refusals = 0});
 
   final int wheelLines;
+
+  final int refusals;
 
   /// The page's answer to what the view runs in it: the result as the
   /// plugin passes it back, `{"value": …, "error": …}` in JSON.
@@ -38,9 +42,10 @@ class WebViewChannels {
   final scripts = <MethodCall>[];
 
   /// Each environment WebView2 was asked to make, in turn: what it was made
-  /// with, its `id` among it, and whether the window had laid out its
-  /// first frame by then.
-  final environments = <({Map<Object?, Object?> made, bool drawn})>[];
+  /// with, its `id` among it, whether the window had laid out its first
+  /// frame by then, and whether WebView2 refused it.
+  final environments =
+      <({Map<Object?, Object?> made, bool drawn, bool refused})>[];
 
   static const _manager = MethodChannel(
     'com.pichillilorenzo/flutter_inappwebview_manager',
@@ -84,10 +89,21 @@ class WebViewChannels {
     });
     messenger.setMockMethodCallHandler(_environment, (call) async {
       if (call.method != 'create') return null;
+      final refused = environments.length < refusals;
       environments.add((
         made: call.arguments as Map<Object?, Object?>,
         drawn: tester.binding.renderViews.first.child?.hasSize ?? false,
+        refused: refused,
       ));
+      if (refused) {
+        // As the plugin tells WebView2's refusal.
+        throw PlatformException(
+          code: '0',
+          message:
+              'Cannot create WebViewEnvironment: the group or resource '
+              'is not in the correct state to perform the requested operation.',
+        );
+      }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(_environment, null));
