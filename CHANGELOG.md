@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.255.1
+<!-- at c9747102 -->
+
+- fix: A review's file whose code is on its way shows its agent's face in the middle of what the code's view shows of it, and keeps it there as you scroll <!-- 20261209193042-L381.md -->
+
 ## 0.255.0
 <!-- at 5b9488ce -->
 
