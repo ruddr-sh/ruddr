@@ -3,6 +3,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/team/member_answers.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/kit.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -706,7 +707,7 @@ void main() {
     );
 
     group(
-      'Given a member blocked on Claude\'s own dialog, its line given to its coordinator,',
+      'Given a member blocked on Claude\'s own dialog, its screen Claude\'s tool prompt as its kit recorded it, its cursor on "1. Yes", "4. No" over "Esc to cancel", its line given to its coordinator,',
       () {
         late CallWorld world;
         late Teammate coordinator;
@@ -719,6 +720,9 @@ void main() {
           coordinator = await coordinatorIn(world.chats);
           member = await implementerOf(world, coordinator);
           answers = answersIn(world, approvalsIn(world));
+          world.chats.terminals.screens[member.agent.id] =
+              Kit.named('claude').json('screens/permission.json')['text']!
+                  as String;
           await world.statusOf(member.agent, 'blocked', kind: 'permission');
           await until(
             () =>
@@ -770,9 +774,12 @@ void main() {
               expect(line, 'denied implementer\'s $id');
             });
 
-            test('then the dialog read Esc.', () {
-              expect(pressed, ['${member.agent.id} esc']);
-            });
+            test(
+              'then the dialog read Esc, its own cancel, never Down to "4. No" off the Yes its cursor rests on, as Deny chooses by the options\' words since S226 (51b47c7d).',
+              () {
+                expect(pressed, ['${member.agent.id} esc']);
+              },
+            );
 
             test(
               'then the reason went into the member from the coordinator\'s terminal.',

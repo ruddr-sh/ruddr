@@ -25,68 +25,72 @@ void main() {
     await installFakeClaude(core);
   });
 
-  group('Given Claude keeps its transcripts for ten days in a scratch home,', () {
-    late ServerBackend backend;
-
-    setUpAll(() async {
-      final settings = await File(
-        '${core.home}/.claude/settings.json',
-      ).create(recursive: true);
-      await settings.writeAsString('{"cleanupPeriodDays": 10}');
-      final server = await StartedServer.start(core: core);
-      addTearDown(server.stop);
-      final api = ClientApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
-      addTearDown(api.client.close);
-      backend = ServerBackend(api);
-    });
-
-    group('when you start a chat and follow its thread,', () {
-      late DateTime written;
-      late DateTime expires;
+  group(
+    'Given Claude keeps its transcripts for ten days in a scratch home, and the app paired with its server as a desktop\'s first connection pairs since S269 (0746d9b1),',
+    () {
+      late ServerBackend backend;
 
       setUpAll(() async {
-        const patience = Duration(seconds: 30);
-        final folder = await Directory('${core.home}/expiry').create();
-        final lists = backend.watchChats().asBroadcastStream(
-          onCancel: (subscription) => subscription.cancel(),
-        );
-        List<Chat> listed = [];
-        final watching = lists.listen((chats) => listed = chats);
-        addTearDown(watching.cancel);
-        await lists.first.timeout(patience);
-
-        final chat = await backend.launch(
-          kind: AgentKind.claude,
-          folder: folder.path,
-          task: 'Hello.',
-          seed: 'as56',
-        );
-        bool ready(List<Chat> chats) => chats.any(
-          (each) =>
-              each.id == chat && each.agentId != null && each.word == 'idle',
-        );
-        if (!ready(listed)) await lists.firstWhere(ready).timeout(patience);
-        final transcript = File(
-          await File('${folder.path}/transcript.path').readAsString(),
-        );
-        written = await transcript.lastModified();
-
-        final told = await backend
-            .watchThread(chat)
-            .firstWhere((change) => change.expiry?.at != null)
-            .timeout(patience);
-        expires = told.expiry!.at!;
+        final settings = await File(
+          '${core.home}/.claude/settings.json',
+        ).create(recursive: true);
+        await settings.writeAsString('{"cleanupPeriodDays": 10}');
+        final server = await StartedServer.start(core: core);
+        addTearDown(server.stop);
+        final api = ClientApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
+        addTearDown(api.client.close);
+        backend = ServerBackend(api);
+        await pairAsDesktop(api);
       });
 
-      test(
-        'then its stream says history expires ten days after the transcript was written.',
-        () {
-          expect(
-            expires.difference(written.add(const Duration(days: 10))).abs(),
-            lessThan(const Duration(seconds: 2)),
+      group('when you start a chat and follow its thread,', () {
+        late DateTime written;
+        late DateTime expires;
+
+        setUpAll(() async {
+          const patience = Duration(seconds: 30);
+          final folder = await Directory('${core.home}/expiry').create();
+          final lists = backend.watchChats().asBroadcastStream(
+            onCancel: (subscription) => subscription.cancel(),
           );
-        },
-      );
-    });
-  });
+          List<Chat> listed = [];
+          final watching = lists.listen((chats) => listed = chats);
+          addTearDown(watching.cancel);
+          await lists.first.timeout(patience);
+
+          final chat = await backend.launch(
+            kind: AgentKind.claude,
+            folder: folder.path,
+            task: 'Hello.',
+            seed: 'as56',
+          );
+          bool ready(List<Chat> chats) => chats.any(
+            (each) =>
+                each.id == chat && each.agentId != null && each.word == 'idle',
+          );
+          if (!ready(listed)) await lists.firstWhere(ready).timeout(patience);
+          final transcript = File(
+            await File('${folder.path}/transcript.path').readAsString(),
+          );
+          written = await transcript.lastModified();
+
+          final told = await backend
+              .watchThread(chat)
+              .firstWhere((change) => change.expiry?.at != null)
+              .timeout(patience);
+          expires = told.expiry!.at!;
+        });
+
+        test(
+          'then its stream says history expires ten days after the transcript was written.',
+          () {
+            expect(
+              expires.difference(written.add(const Duration(days: 10))).abs(),
+              lessThan(const Duration(seconds: 2)),
+            );
+          },
+        );
+      });
+    },
+  );
 }

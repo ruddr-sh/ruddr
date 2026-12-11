@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/server_api.dart';
+
 import 'scratch_core.dart';
 
 /// The app's server, run as `ruddr_server`'s own tests run it: the one
@@ -174,6 +177,16 @@ final class StartedServer {
     }
     return path;
   }
+}
+
+/// Gives [api] the app's token (S269; platform.md, *Answering as you*): it
+/// claims its server's open claim, as the desktop app's first connection
+/// does (`ServerBackend.startPairing`), and every call and stream after
+/// carries the token, so what it sends in your voice is taken. It opens no
+/// watch of where the app stands, so nothing of it outlives the test's
+/// client.
+Future<void> pairAsDesktop(ServerApi api) async {
+  api.pairedToken = await api.claimPairing(wire.DevicePlatform.linux, null);
 }
 
 /// The TCP ports the process [pid] listens on, lowest first, as the kernel

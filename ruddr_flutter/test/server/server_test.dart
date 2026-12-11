@@ -36,8 +36,8 @@ class CountingApi extends ClientApi {
 }
 
 /// The app's backend over a real server on a free port, over a scratch hc
-/// core whose login shells find a fake Claude: `flutter test --tags server
-/// --run-skipped`.
+/// core whose login shells find a fake Claude, paired with it as the desktop
+/// app pairs (S269): `flutter test --tags server --run-skipped`.
 void main() {
   late ScratchCore core;
   late StartedServer server;
@@ -63,6 +63,7 @@ void main() {
       api,
       wait: (_) => const Duration(milliseconds: 200),
     );
+    await pairAsDesktop(api);
     lists = backend.watchChats().asBroadcastStream(
       onCancel: (subscription) => subscription.cancel(),
     );
@@ -104,7 +105,7 @@ void main() {
   }
 
   group(
-    'Given the server on a free port over a scratch core with a fake Claude, '
+    'Given the server on a free port over a scratch core with a fake Claude, the app paired with it as a desktop\'s first connection pairs since S269 (0746d9b1), '
     'when you start a chat with a task,',
     () {
       late String folder;
@@ -141,7 +142,7 @@ void main() {
   );
 
   test(
-    'Given the server on a free port over a scratch core with a fake Claude, '
+    'Given the server on a free port over a scratch core with a fake Claude, the app paired with it as a desktop\'s first connection pairs since S269 (0746d9b1), '
     'when you start a chat in ~, '
     'then it works in the server\'s home.',
     () async {
@@ -159,7 +160,7 @@ void main() {
   );
 
   test(
-    'Given the server on a free port over a scratch core with a fake Claude, '
+    'Given the server on a free port over a scratch core with a fake Claude, the app paired with it as a desktop\'s first connection pairs since S269 (0746d9b1), '
     'when you send a message to a chat\'s agent, '
     'then its live terminal prints that the agent got it.',
     () async {
@@ -194,7 +195,7 @@ void main() {
   );
 
   group(
-    'Given the server on a free port over a scratch core with a fake Claude and roles for a coordinator on Claude and a reviewer on Codex,',
+    'Given the server on a free port over a scratch core with a fake Claude, the app paired with it as a desktop\'s first connection pairs since S269 (0746d9b1), and roles for a coordinator on Claude and a reviewer on Codex,',
     () {
       setUpAll(() async {
         await server.giveRoles({
@@ -204,15 +205,21 @@ void main() {
         });
       });
 
-      test('when the app reads its roles, '
-          'then they are those two, by name.', () async {
-        final roles = await backend.roles();
+      test(
+        'when the app reads its roles, '
+        'then they are those two, by name, each yours, as Roles and teams places them since 9659afc1.',
+        () async {
+          final roles = await backend.roles();
 
-        expect(roles, const [
-          Role(name: 'coordinator', agent: AgentKind.claude),
-          Role(name: 'reviewer', agent: AgentKind.codex),
-        ]);
-      });
+          expect(
+            [for (final role in roles) (role.name, role.agent, role.place)],
+            [
+              ('coordinator', AgentKind.claude, TemplatePlace.yours),
+              ('reviewer', AgentKind.codex, TemplatePlace.yours),
+            ],
+          );
+        },
+      );
 
       test(
         'when you start a chat as its coordinator, '
@@ -297,7 +304,7 @@ void main() {
   );
 
   group(
-    'Given the server on a free port over a scratch core with a fake Claude, '
+    'Given the server on a free port over a scratch core with a fake Claude, the app paired with it as a desktop\'s first connection pairs since S269 (0746d9b1), '
     'when the agent writes its title and a reply,',
     () {
       late ChatId chat;
@@ -339,7 +346,7 @@ void main() {
   );
 
   group(
-    'Given the server on a free port over a scratch core with a fake Claude, '
+    'Given the server on a free port over a scratch core with a fake Claude, the app paired with it as a desktop\'s first connection pairs since S269 (0746d9b1), '
     'when the server stops and comes back,',
     () {
       late ChatId chat;
