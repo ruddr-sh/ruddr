@@ -606,6 +606,7 @@ final class _SignedIn extends _Stage {
     stage: RuddrAccountStage.signedIn,
     account: account,
     plan: pass?.read.plan.name,
+    email: pass?.read.email,
     until: pass?.endsAt,
   );
 }

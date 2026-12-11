@@ -107,6 +107,13 @@ void main() {
             );
 
             test(
+              'then the app reads it with no email, as its pass names none (L389).',
+              () {
+                expect(read.email, isNull);
+              },
+            );
+
+            test(
               'then the cloud was asked to collect twice, then to renew the pass at once.',
               () {
                 expect(world.cloud.calls, [
@@ -133,6 +140,62 @@ void main() {
                 );
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the server signed out, and Ruddr\'s cloud whose account holds Desk, its passes naming you@example.com,',
+      () {
+        final account = UuidValue.fromString(
+          '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
+        );
+        late AccountWorld world;
+
+        setUp(() async {
+          world = await AccountWorld.make(
+            machineId: '5d41402abc4b2a76b9719d911017c592',
+          );
+          await world.serverStarts();
+          world.cloud
+            ..holding = Plan.desk
+            ..email = 'you@example.com';
+          world.appWatches(endpoints.account.watch(builder));
+          await world.appReads(RuddrAccountStage.signedOut);
+        });
+
+        test(
+          'when the app signs in, and the browser finishes it, '
+          'then the app reads it signed in on Desk, with you@example.com (L389).',
+          () async {
+            await world.signsIn(
+              () => endpoints.account.signIn(builder),
+              credential: 'credential-of-devbox',
+              account: account,
+            );
+            final read = world.seen.last;
+
+            expect(
+              [read.stage, read.plan, read.email],
+              [RuddrAccountStage.signedIn, 'desk', 'you@example.com'],
+            );
+          },
+        );
+
+        test(
+          'when the app signs in, the browser finishes it, and the app signs out, '
+          'then the app reads it signed out, with no email (L389).',
+          () async {
+            await world.signsIn(
+              () => endpoints.account.signIn(builder),
+              credential: 'credential-of-devbox',
+              account: account,
+            );
+            await endpoints.account.signOut(builder);
+            final read = await world.appReads(RuddrAccountStage.signedOut);
+
+            expect(read.email, isNull);
           },
         );
       },
@@ -244,6 +307,22 @@ void main() {
               [world.seen.last.plan, world.cloud.calls.last],
               ['desk', 'machine.renewPass'],
             );
+          },
+        );
+
+        test(
+          'when a day passes, the cloud\'s passes now naming you@example.com, '
+          'then the app reads the renewed pass\'s email, you@example.com (L389).',
+          () async {
+            world.cloud.email = 'you@example.com';
+            world.clock.moveTo(DateTime.utc(2026, 12, 11, 9, 0, 3));
+            await until(
+              () =>
+                  world.seen.last.until == DateTime.utc(2026, 12, 25, 9, 0, 3),
+              what: 'the renewed pass',
+            );
+
+            expect(world.seen.last.email, 'you@example.com');
           },
         );
 

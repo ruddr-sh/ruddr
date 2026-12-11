@@ -68,6 +68,10 @@ final class StandInCloud {
   /// holds nothing, and its passes are none.
   Plan? holding;
 
+  /// The email its passes name; none, as a pass the cloud signed before
+  /// its passes named one.
+  String? email;
+
   /// The key its passes are signed with: [key] unless it names another.
   PassSigningKey? signer;
 
@@ -115,6 +119,7 @@ final class StandInCloud {
     null => null,
     final plan => (signer ?? key).sign(
       account: passAccount ?? account.uuid,
+      email: email,
       machine: passMachine ?? machine,
       plan: plan,
       issuedAt: now(),

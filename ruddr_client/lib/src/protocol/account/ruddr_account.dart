@@ -27,6 +27,7 @@ abstract class RuddrAccount
     this.linkEndsAt,
     this.account,
     this.plan,
+    this.email,
     this.until,
   });
 
@@ -36,6 +37,7 @@ abstract class RuddrAccount
     DateTime? linkEndsAt,
     _isc.UuidValue? account,
     String? plan,
+    String? email,
     DateTime? until,
   }) = _RuddrAccountImpl;
 
@@ -54,6 +56,7 @@ abstract class RuddrAccount
           ? null
           : _isc.UuidValueJsonExtension.fromJson(jsonSerialization['account']),
       plan: jsonSerialization['plan'] as String?,
+      email: jsonSerialization['email'] as String?,
       until: jsonSerialization['until'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['until']),
@@ -77,6 +80,11 @@ abstract class RuddrAccount
   /// holds no pass.
   String? plan;
 
+  /// Signed in: the email its account signed up with, as its pass names it
+  /// (cloud's C29). None while it holds no pass, or holds one the cloud
+  /// signed before its passes named one.
+  String? email;
+
   /// Signed in: when its pass ends; none while it holds no pass.
   DateTime? until;
 
@@ -89,6 +97,7 @@ abstract class RuddrAccount
     DateTime? linkEndsAt = const _isc.$UndefinedDateTime(),
     _isc.UuidValue? account = const _isc.$UndefinedUuidValue(),
     String? plan,
+    String? email,
     DateTime? until = const _isc.$UndefinedDateTime(),
   });
   @override
@@ -100,6 +109,7 @@ abstract class RuddrAccount
       if (linkEndsAt != null) 'linkEndsAt': linkEndsAt?.toJson(),
       if (account != null) 'account': account?.toJson(),
       if (plan != null) 'plan': plan,
+      if (email != null) 'email': email,
       if (until != null) 'until': until?.toJson(),
     };
   }
@@ -113,6 +123,7 @@ abstract class RuddrAccount
       if (linkEndsAt != null) 'linkEndsAt': linkEndsAt?.toJson(),
       if (account != null) 'account': account?.toJson(),
       if (plan != null) 'plan': plan,
+      if (email != null) 'email': email,
       if (until != null) 'until': until?.toJson(),
     };
   }
@@ -132,6 +143,7 @@ class _RuddrAccountImpl extends RuddrAccount {
     DateTime? linkEndsAt,
     _isc.UuidValue? account,
     String? plan,
+    String? email,
     DateTime? until,
   }) : super._(
          stage: stage,
@@ -139,6 +151,7 @@ class _RuddrAccountImpl extends RuddrAccount {
          linkEndsAt: linkEndsAt,
          account: account,
          plan: plan,
+         email: email,
          until: until,
        );
 
@@ -152,6 +165,7 @@ class _RuddrAccountImpl extends RuddrAccount {
     DateTime? linkEndsAt = const _isc.$UndefinedDateTime(),
     _isc.UuidValue? account = const _isc.$UndefinedUuidValue(),
     Object? plan = _Undefined,
+    Object? email = _Undefined,
     DateTime? until = const _isc.$UndefinedDateTime(),
   }) {
     return RuddrAccount(
@@ -162,6 +176,7 @@ class _RuddrAccountImpl extends RuddrAccount {
           : linkEndsAt,
       account: account is _isc.UndefinedSentinel ? this.account : account,
       plan: plan is String? ? plan : this.plan,
+      email: email is String? ? email : this.email,
       until: until is _isc.UndefinedSentinel ? this.until : until,
     );
   }

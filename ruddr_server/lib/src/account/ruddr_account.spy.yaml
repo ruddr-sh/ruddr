@@ -18,5 +18,9 @@ fields:
   ### a plan the cloud adds still reads the rest (SPEC §12.1). None while it
   ### holds no pass.
   plan: String?
+  ### Signed in: the email its account signed up with, as its pass names it
+  ### (cloud's C29). None while it holds no pass, or holds one the cloud
+  ### signed before its passes named one.
+  email: String?
   ### Signed in: when its pass ends; none while it holds no pass.
   until: DateTime?
