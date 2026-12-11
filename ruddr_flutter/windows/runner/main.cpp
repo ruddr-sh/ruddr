@@ -4,6 +4,7 @@
 
 #include "flutter_window.h"
 #include "sign_in_start.h"
+#include "stale_win.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -40,8 +41,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   window.SetQuitOnClose(true);
 
+  const Keyboards keyboards = ThreadKeyboards();
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {
+    // A Win press whose release another window took, as Win+V's clipboard
+    // history does, stays held for no key that follows (stale_win.h).
+    ReleaseStaleWinBefore(msg.message, static_cast<unsigned int>(msg.wParam),
+                          keyboards);
     ::TranslateMessage(&msg);
     ::DispatchMessage(&msg);
   }

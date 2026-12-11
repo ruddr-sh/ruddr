@@ -16,7 +16,7 @@ cd ruddr_flutter
 # A folder or file of the check's that isn't there fails the job, rather
 # than leaving its tests out.
 found=$(
-  find test/shell test/phone test/widgets test/model test/backend \
+  find test/shell test/phone test/widgets test/model test/backend test/runner \
     test/fidelity test/theme -name '*_test.dart'
 )
 [ -f test/app_test.dart ] || {
