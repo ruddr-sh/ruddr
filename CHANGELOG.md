@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.258.0
+<!-- at c7607146 -->
+
+- feat: Names each lane's next unit in Today and Next, its block narrowing beside how many more, where only the count showed before. <!-- 20261208220058-A246.md -->
+- feat: Shows the land queue on the coordinator's lane in Today and Next: the land being checked, ringed, then how many more. <!-- 20261208220058-A246.md -->
+- feat: Opens the queues alone from Next › over the Next column, as Next on the selector does: To land first, with when its check started or how long each has waited, then each member's, a row a unit with its title whole, and a click on a row opens its card. <!-- 20261208220058-A246.md -->
+- feat: Signs the Mac app with the Developer ID and has Apple notarize it, so a downloaded copy opens on any Mac with Apple silicon. <!-- 20261209161727-S413.md -->
+- perf: Keeps the chat list's moves smooth beside a full side panel: going from Projects to Chats, a new chat pushing the others down, or the chat's Decisions opening over a review, no longer builds the panel's lists, a review's code, a page's notes or a decision again. <!-- 20261209192933-A280.md -->
+- fix: Keeps a chat's header and its side panel's head and bars as they stood while they fade out, rather than turning the header to two rows midway or the panel's bar to the new chat's height. <!-- 20261209192933-A280.md -->
+- fix: Keeps a decision's ‹ saying where it goes back to while its panel fades out as a new chat opens, rather than turning to Back, and has a warm chat's panel name its own chat. <!-- 20261209192933-A280.md -->
+- feat: Serverpod's model files, .spy.yaml, .spy.yml and .spy, show Serverpod's mark wherever a file's mark shows <!-- 20261211134849-L394.md -->
+
 ## 0.257.5
 <!-- at 66c7b44b -->
 
