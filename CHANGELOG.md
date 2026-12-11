@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.257.3
+<!-- at 80ed56be -->
+
+- fix: Checks spelling in English in pages and sites on Windows, whatever language Windows displays, so the English you write is no longer underlined; their own menus, and the language they ask sites for, are English too. <!-- 20261209202557-S415.md -->
+
 ## 0.257.2
 <!-- at 7019671b -->
 
