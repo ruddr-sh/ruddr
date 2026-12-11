@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.260.1
+<!-- at 14bca80f -->
+
+- fix: Names on a chat's row at rest its newest line, of your words, its agent's, or Ruddr's limit, wait, switch and lost connection lines, so a limit's notice no longer stands over what came after. <!-- 20261210025227-A264.md -->
+
 ## 0.260.0
 <!-- at e023a7fe -->
 
