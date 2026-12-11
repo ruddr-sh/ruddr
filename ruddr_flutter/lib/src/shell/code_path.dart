@@ -7,6 +7,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/side_roll.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
@@ -24,7 +25,9 @@ import 'files_state.dart' show FilesTree;
 /// what its folder holds in [tree], a folder in it opening its own in its
 /// place and a file shown with [onFile]; a symbol's opens those
 /// beside it in [declared], the file's own, and goes to the one picked,
-/// [onSymbol].
+/// [onSymbol]. Wider than its room, it rolls under the wheel, standing at
+/// its end as a file opens ([SideRoll]), the bar's counts and buttons
+/// staying put beside it.
 class CodePathBar extends StatelessWidget {
   const CodePathBar({
     super.key,
@@ -53,16 +56,16 @@ class CodePathBar extends StatelessWidget {
       child: Glyph(Glyphs.chevronRight, size: 11, color: palette.ink4),
     );
     String folderAt(int at) => parts.take(at).join('/');
-    // Each segment at its own width; where they're wider than the room,
-    // the folders are cut at the start, so that the file and its symbols
-    // stay (round 4's `.cpath`, which gives up its width first).
+    // Each segment at its own width; where they're wider than the room, the
+    // wheel rolls them, and each file's stands at its end as it opens, so
+    // that the file and its symbols show and a fade marks the folders cut
+    // at its start (A272; review.md, *Round 5*, *The path*; round 4's
+    // `.cpath`, which gives up its width first).
     return Semantics(
       label: 'The path',
       container: true,
-      child: UnconstrainedBox(
-        alignment: Alignment.centerRight,
-        constrainedAxis: Axis.vertical,
-        clipBehavior: Clip.hardEdge,
+      child: SideRoll(
+        key: ValueKey(path),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

@@ -2,12 +2,12 @@ import 'package:flutter/painting.dart';
 
 import '../model/code_brackets.dart' show CodeBracket;
 import '../model/highlight.dart';
+import '../model/review.dart' show CodeTokens;
 import '../model/word_changes.dart' show WordRange;
 import 'palette.dart';
 
 // The app's one place for how code is highlighted (A102; A129): a review's
-// code and Files' take it now, and a message's code blocks can take it
-// later.
+// code, Files', and a message's code blocks, a hover's among them (A272).
 
 /// [kind]'s colour in [palette], as VS Code's Dark+ and Light+ colour code
 /// ([CodeInks]): variables, parameters and properties in the variables'
@@ -113,6 +113,28 @@ TextSpan codeSpan(
           TextSpan(text: text.substring(start, end), style: style)
         else
           ..._onWords(text, start, end, style, words, ground),
+    ],
+  );
+}
+
+/// [text], lines of code, in [style], each line's [tokens], by its number
+/// from 1, in their kinds' colours, as [codeSpan] draws a line, as a
+/// message's code block is drawn (A272).
+TextSpan codeLinesSpan(
+  String text,
+  CodeTokens tokens,
+  TextStyle? style,
+  Palette palette,
+) {
+  if (tokens.isEmpty) return TextSpan(text: text, style: style);
+  final lines = text.split('\n');
+  return TextSpan(
+    style: style,
+    children: [
+      for (final (at, line) in lines.indexed) ...[
+        if (at > 0) const TextSpan(text: '\n'),
+        codeSpan(line, tokens[at + 1] ?? const [], const TextStyle(), palette),
+      ],
     ],
   );
 }

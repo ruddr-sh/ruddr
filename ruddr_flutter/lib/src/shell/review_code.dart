@@ -3341,6 +3341,9 @@ class _ReviewCodeState extends State<ReviewCode>
                             popups.tip?.text,
                             name: popups.tip?.spelled ?? '',
                             failed: popups.tip?.failed,
+                            grammar: at == null
+                                ? null
+                                : grammarOf(layout.rows[at].file.path),
                           ),
                         ),
                       ),
@@ -5958,19 +5961,30 @@ class _NameTapsState extends State<_NameTaps> {
 }
 
 /// What a name's language says of it, under it as the pointer rests on it
-/// (A102): its Markdown drawn as a message's is, on a card like the
-/// peek's, no wider than [_widest], and no taller than the room under its
-/// name, scrolling what's longer. While [text] is on its way, still bars
+/// (A102): its Markdown drawn as a message's is, its code in its file's
+/// colours ([grammar]), on a card like the peek's, no wider than [_widest],
+/// and no taller than the room under its name, scrolling what's longer. While [text] is on its way, still bars
 /// stand where its words will be, which a screen reader reads as reading
 /// [name] (A133; loading.md, *Motion*), and the words fade in as they come,
 /// as the bars go; once its reading failed, Ruddr's face, still, over what
 /// failed and why, the words reading it again (loading.md, *A reading that
 /// fails says why*).
 class ReviewHover extends StatelessWidget {
-  const ReviewHover(this.text, {super.key, required this.name, this.failed});
+  const ReviewHover(
+    this.text, {
+    super.key,
+    required this.name,
+    this.failed,
+    this.grammar,
+  });
 
   final String? text;
   final ViewFailed? failed;
+
+  /// The grammar of the file the name is in, by its id, which a code block
+  /// it says with no language named reads with, as its signature and its
+  /// examples take the file's colours (A272; review.md, *Round 5*).
+  final String? grammar;
 
   /// The name it's on, as the code spells it.
   final String name;
@@ -6041,7 +6055,7 @@ class ReviewHover extends StatelessWidget {
   Widget _said(Palette palette, String text) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      MessageText(text),
+      MessageText(text, codeGrammar: grammar),
       // F12 opens its definition, as Ctrl+click does (A102;
       // navigation.md, *Doors, menus and keys*, rule 5).
       Padding(

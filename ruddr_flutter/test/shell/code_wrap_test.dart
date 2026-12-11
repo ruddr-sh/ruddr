@@ -652,10 +652,14 @@ void main() {
         lineNumbered(tester, 3).localToGlobal(Offset.zero).dx + 20,
         name.dy,
       );
+      // The code's own sideways scroll, not the path's over it (A272).
       final across = tester
           .state<ScrollableState>(
             find.descendant(
-              of: filesCode,
+              of: find.descendant(
+                of: filesCode,
+                matching: find.byType(CodeSideways),
+              ),
               matching: find.byWidgetPredicate(
                 (widget) =>
                     widget is Scrollable &&

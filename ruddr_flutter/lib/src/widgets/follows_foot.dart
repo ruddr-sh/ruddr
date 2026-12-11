@@ -130,7 +130,7 @@ class _FollowsFootState extends State<FollowsFoot> {
   var _glideTo = 0.0;
   Future<void>? _glide;
 
-  late final _physics = _FootPhysics(() => _cameIn);
+  late final _physics = FootPhysics(() => _cameIn);
 
   /// The sheet it's in, and the scroll that hands it its pulls.
   SheetMoves? _sheet;
@@ -341,16 +341,17 @@ class _FollowsFootState extends State<FollowsFoot> {
 }
 
 /// The platform's scrolling, which, at the foot as what's in the view or the
-/// view itself changes size, keeps the foot.
-class _FootPhysics extends ScrollPhysics {
-  const _FootPhysics(this.cameIn, {super.parent});
+/// view itself changes size, keeps the foot: a thread's, and a row rolled
+/// sideways at its end, as the path over the code rests (SideRoll).
+class FootPhysics extends ScrollPhysics {
+  const FootPhysics(this.cameIn, {super.parent});
 
   /// Whether something came in since the scroll opened.
   final bool Function() cameIn;
 
   @override
-  _FootPhysics applyTo(ScrollPhysics? ancestor) =>
-      _FootPhysics(cameIn, parent: buildParent(ancestor));
+  FootPhysics applyTo(ScrollPhysics? ancestor) =>
+      FootPhysics(cameIn, parent: buildParent(ancestor));
 
   @override
   double adjustPositionForNewDimensions({

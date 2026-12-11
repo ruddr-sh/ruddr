@@ -103,9 +103,14 @@ Widget _codeView(Project project, CodeShows shows, {ChatId? chat}) => ViewSwap(
   },
 );
 
+/// How far Code's switch in a chat's Code door stands under the door's
+/// title, and over the column under it (review.md, *Round 5*, *Code's
+/// switch*).
+const codeSwitchBand = 12.0;
+
 /// A chat's code in its Code door (A156; review.md, *Round 4*, Where a
 /// review opens): Code's switch over what it shows, [shows], as the door
-/// keeps it, the rail's tabs on a row of their own under the door's title,
+/// keeps it, the rail's tabs in a band of their own under the door's title,
 /// from the edge both views stand their content on, Files' Find's and
 /// Work's rows' ([codeColumnSide]; look.md, *Tabs*; buttons/p3 A): the
 /// chat's work, as Code's Work lists it for the chat, a row opening its
@@ -141,12 +146,15 @@ class ChatCode extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // In a band of its own, as far under the door's title as over the
+        // column's edge, as the review's list holds its keys (A272;
+        // review.md, *Round 5*, *Code's switch*).
         Padding(
           padding: const EdgeInsets.fromLTRB(
             codeColumnSide,
-            12,
+            codeSwitchBand,
             codeColumnSide,
-            0,
+            codeSwitchBand,
           ),
           child: Align(
             alignment: Alignment.centerLeft,

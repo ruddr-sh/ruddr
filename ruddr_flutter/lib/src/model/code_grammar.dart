@@ -52,6 +52,7 @@ final _markdown = shiki.CodeLanguage(
   displayName: 'Markdown',
   json: shiki.CodeLanguages.markdown.json,
   embeddedLanguages: _fenced,
+  aliases: shiki.CodeLanguages.markdown.aliases,
 );
 
 List<shiki.CodeLanguage> _fenced() => [
@@ -104,6 +105,22 @@ String? grammarOf(String path) {
   };
 }
 
+/// The grammar a Markdown code block fenced as [info] is read with, by its
+/// id (A272; review.md, *Round 5*: one way the app colours a code block):
+/// its first word's, by a grammar's id or one of the names Shiki gives it,
+/// as `js` for JavaScript's and `sh` for the shell's; none for a language
+/// the app has no grammar of.
+String? grammarOfFence(String info) {
+  final word = info.trim().split(RegExp(r'\s')).first.toLowerCase();
+  if (word.isEmpty) return null;
+  for (final language in _grammars.values) {
+    if (language.id == word || language.aliases.contains(word)) {
+      return language.id;
+    }
+  }
+  return null;
+}
+
 /// Reads code with the app's grammars: each line's tokens, by kind.
 class CodeGrammar {
   CodeGrammar._();
@@ -133,12 +150,14 @@ class CodeGrammar {
   }
 
   /// Each text's tokens as last read, by its grammar's id and its text, the
-  /// latest of them, no more than [_most] and [_mostUnits] code units in all:
+  /// latest of them, no more than [kept] and [_mostUnits] code units in all:
   /// a file opened again, or a review's change at a new head, reads nothing
   /// again.
   final _read = <(String, String), CodeTokens>{};
   var _units = 0;
-  static const _most = 4096;
+
+  /// How many texts' tokens it keeps at most, the latest read.
+  static const kept = 4096;
   static const _mostUnits = 8 << 20;
 
   CodeTokens? _had((String, String) key) {
@@ -150,7 +169,7 @@ class CodeGrammar {
   CodeTokens _keep((String, String) key, CodeTokens tokens) {
     if (_read.remove(key) == null) _units += key.$2.length;
     _read[key] = tokens;
-    while (_read.length > _most || _units > _mostUnits) {
+    while (_read.length > kept || _units > _mostUnits) {
       final oldest = _read.keys.first;
       _read.remove(oldest);
       _units -= oldest.$2.length;
@@ -166,6 +185,18 @@ class CodeGrammar {
     final key = (language.id, text);
     return _had(key) ??
         _keep(key, _tokensOf(_shiki.codeToTokens(text, _loaded(language))));
+  }
+
+  /// [text]'s tokens as [read] gives them, now, when they're read already
+  /// or it's no longer than [readsNow]; else none, as [readSoon] reads them
+  /// on a thread of their own, so that the window doesn't stall.
+  CodeTokens? readNow(String text, String? grammar) {
+    final language = _grammars[grammar];
+    if (language == null || text.isEmpty) return const {};
+    if (text.length > readsNow && !_read.containsKey((language.id, text))) {
+      return null;
+    }
+    return read(text, grammar);
   }
 
   /// [text]'s tokens as [read] gives them: now for a text no longer than

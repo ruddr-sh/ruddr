@@ -12,9 +12,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../backend/backend.dart' show agentProvider, chatsProvider;
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/code_grammar.dart' show CodeGrammar, grammarOf, grammarOfFence;
 import '../model/project.dart';
+import '../model/review.dart' show CodeTokens;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
+import '../theme/highlight.dart' show codeLinesSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/quiet_scrollbar.dart' show AppScrollBehavior;
@@ -857,8 +860,10 @@ void openWebPage(WidgetRef ref, Uri url, {ChatId? from}) =>
 /// [DefaultTextStyle] gives, through flutter_markdown_plus. Lists, quotes,
 /// code and tables are styled as app.css's `.bubble` has them; a code block
 /// or a table keeps its lines whole and scrolls sideways when it is wider
-/// than the bubble. A link to the web opens; an image shows its words,
-/// fetching nothing; a line break is one, as you typed it.
+/// than the bubble, and a code block's lines take the colours of the
+/// language its fence names, as a review's code does (A272). A link to the
+/// web opens; an image shows its words, fetching nothing; a line break is
+/// one, as you typed it.
 ///
 /// A code block has its own Copy inside its top right corner, for its code
 /// alone, with room on its right for it; it shows with its message's Copy
@@ -882,9 +887,15 @@ class MessageText extends ConsumerStatefulWidget {
     this.onPage = false,
     this.images = 0,
     this.picks = false,
+    this.codeGrammar,
   });
 
   final String text;
+
+  /// The grammar a code block fenced with no language is read with, by its
+  /// id ([grammarOf]), as a hover's takes its file's (A272; review.md,
+  /// *Round 5*); none for none, such a block plain.
+  final String? codeGrammar;
 
   /// Whether it is drawn on the page rather than in a bubble.
   final bool onPage;
@@ -910,6 +921,12 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// What opens each link drawn, which goes with the blocks.
   final _links = <GestureRecognizer>[];
 
+  /// The code blocks too long to read on the window's thread, by their
+  /// text and grammar, each asked for on a thread of its own once: none
+  /// while it's read there, then its tokens, which it keeps while it shows,
+  /// however many other reads the grammars have kept since.
+  final _readApart = <(String, String), CodeTokens?>{};
+
   /// The blocks drawn, and what they were drawn from: the screen's pixels a
   /// point, and the lines' (lineRatioOf), last; and what a mention can name
   /// ([MentionTargets]).
@@ -926,6 +943,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     AgentDescriptor?,
     ChatShortcuts?,
     ProjectId?,
+    String?,
   )?
   _drawnFrom;
 
@@ -993,6 +1011,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       agent,
       lists,
       project,
+      widget.codeGrammar,
     );
     if (_blocks == null || _drawnFrom != from) {
       _forgetLinks();
@@ -1037,7 +1056,10 @@ class _MessageTextState extends ConsumerState<MessageText>
       bulletBuilder: _bullet,
       builders: {
         _CodeSpan.tag: _CodeSpan(palette, (link) => createLink('', link, '')),
-        _CodeLines.tag: _CodeLines(sheet, (code) => formatText(sheet, code)),
+        _CodeLines.tag: _CodeLines(
+          sheet,
+          (code, fence) => _codeLines(sheet, palette, code, fence),
+        ),
         _ImageMark.tag: _ImageMark(),
         _MentionMark.tag: _MentionMark(
           // In your bubble, on the page's ground (design page 16's
@@ -1327,6 +1349,39 @@ class _MessageTextState extends ConsumerState<MessageText>
     style: styleSheet.code,
     text: code.replaceAll(RegExp(r'\n$'), ''),
   );
+
+  /// A code block's [code] as [formatText] draws it, in the colours of the
+  /// grammar of the language its [fence] names, else, fenced with none,
+  /// [MessageText.codeGrammar]'s, as a review's and Files' code take them
+  /// (theme/highlight.dart): read now when that can't stall the window,
+  /// else plain until read on a thread of its own, once ([_readApart]).
+  TextSpan _codeLines(
+    MarkdownStyleSheet sheet,
+    Palette palette,
+    String code,
+    String? fence,
+  ) {
+    final plain = formatText(sheet, code);
+    final grammar = fence == null ? widget.codeGrammar : grammarOfFence(fence);
+    final text = plain.text;
+    if (grammar == null || text == null) return plain;
+    final grammars = CodeGrammar.shared;
+    final apart = (text, grammar);
+    final tokens = grammars.readNow(text, grammar) ?? _readApart[apart];
+    if (tokens == null && !_readApart.containsKey(apart)) {
+      _readApart[apart] = null;
+      unawaited(
+        grammars.readSoon(text, grammar).then((read) {
+          if (!mounted) return;
+          setState(() {
+            _readApart[apart] = read;
+            _blocks = null;
+          });
+        }),
+      );
+    }
+    return codeLinesSpan(text, tokens ?? const {}, plain.style, palette);
+  }
 }
 
 /// A list item's disc, in the colour of the words around it, drawn as Chrome
@@ -1446,7 +1501,8 @@ class _LastFoot extends CustomPainter {
 /// are: a drag over them takes them where they're drawn, however far
 /// they're scrolled sideways under the window's zoom, as in every
 /// [GlideScrollView] (A265), and its bar, over its last line, a press on
-/// its thumb alone.
+/// its thumb alone. They take the colours of the language their fence
+/// names, as a review's and Files' code does (A272).
 class _CodeLines extends MarkdownElementBuilder {
   _CodeLines(this.sheet, this.format);
 
@@ -1455,12 +1511,30 @@ class _CodeLines extends MarkdownElementBuilder {
 
   final MarkdownStyleSheet sheet;
 
-  /// Its lines as the bubble's words, the delegate's (`formatText`).
-  final TextSpan Function(String code) format;
+  /// Its lines as the bubble's words, coloured by the grammar of the
+  /// language its fence names, none for none (A272).
+  final TextSpan Function(String code, String? fence) format;
+
+  /// The language the block's fence names after its backticks, as the
+  /// parser gives its code's class (`language-dart`); none for none.
+  String? _fence;
+
+  @override
+  void visitElementBefore(md.Element element) {
+    final named = element.children
+        ?.whereType<md.Element>()
+        .where((child) => child.tag == 'code')
+        .firstOrNull
+        ?.attributes['class'];
+    const marked = 'language-';
+    _fence = named != null && named.startsWith(marked)
+        ? named.substring(marked.length)
+        : null;
+  }
 
   @override
   Widget visitText(md.Text text, TextStyle? preferredStyle) {
-    final lines = format(text.text);
+    final lines = format(text.text, _fence);
     final style = lines.style ?? sheet.p;
     return _SideScroll(
       lines: false,

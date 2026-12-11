@@ -3,8 +3,9 @@ import 'package:flutter/foundation.dart';
 // Code as the app highlights it (A102; A129; review.md, *An abstract LSP*):
 // every file's tokens as its grammar reads them, at once (code_grammar.dart),
 // then a review's or a file's as its language's server reads them (S116,
-// S148), which refine them; and later a message's code blocks. The theme
-// gives each kind its colour (theme/highlight.dart).
+// S148), which refine them; and a message's code blocks, a hover's too,
+// by their fences' grammars (A272). The theme gives each kind its colour
+// (theme/highlight.dart).
 
 /// What a piece of code is, as the app highlights it: a language server's
 /// token types, and the kinds VS Code's Dark+ and Light+ colour a grammar's
