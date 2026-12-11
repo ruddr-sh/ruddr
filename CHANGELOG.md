@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.252.1
+<!-- at 53bbd67b -->
+
+- fix: Shows what a Codex web search looked for on its line in a chat, where the line named only its tool. <!-- 20261210202700-S424.md -->
+
 ## 0.252.0
 <!-- at b5fc3592 -->
 
