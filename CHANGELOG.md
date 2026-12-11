@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.257.0
+<!-- at 1202a536 -->
+
+- feat: A definition's peek scrolls through its file, by the wheel, a trackpad or a drag, reading its lines as they come into sight, and a long list of usages or implementations scrolls inside it <!-- 20261209204831-L382.md -->
+
 ## 0.256.0
 <!-- at 8cfdb552 -->
 
