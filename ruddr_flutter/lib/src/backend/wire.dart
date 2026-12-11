@@ -1571,6 +1571,33 @@ StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
   ]),
 );
 
+/// [land] of a coordinator's land queue as its state draws it (S367), a
+/// kind the window doesn't know yet as other.
+StateLand stateLandOf(wire.StateLand land) => StateLand(
+  key: land.key,
+  units: List.unmodifiable([
+    for (final unit in land.units)
+      StateLandUnit(
+        name: unit.name,
+        title: unit.title,
+        kind: switch (unit.kind) {
+          wire.StateItemKind.feature => StateKind.feature,
+          wire.StateItemKind.fix => StateKind.fix,
+          _ => StateKind.other,
+        },
+      ),
+  ]),
+  checking: land.checking,
+  checkingAt: land.checkingAt,
+  queuedAt: land.queuedAt,
+);
+
+/// [lands], a coordinator's land queue as the server sends it, in its
+/// order; none from a server before S367.
+List<StateLand> stateLandsOf(List<wire.StateLand>? lands) => List.unmodifiable([
+  for (final land in lands ?? const []) stateLandOf(land),
+]);
+
 /// [block] of a chat's state as the window shows it, its members by their
 /// chats, and each entry of its thread the window knows the kind of.
 StateBlock stateBlockOf(wire.StateBlockView block) => StateBlock(
@@ -2974,8 +3001,8 @@ ChatPageState? chatPageStateOf(wire.ChatPageState held) {
 }
 
 /// [state], a chat's state as its model holds it: each block with its
-/// newest line, the mark, its team's units, and when you last closed its
-/// panel.
+/// newest line, the mark, its team's units and its land queue, and when you
+/// last closed its panel.
 StateView chatStateOf(wire.ChatState state) => StateView(
   blocks: List.unmodifiable([
     for (final block in state.blocks) stateBlockOf(block),
@@ -2983,13 +3010,14 @@ StateView chatStateOf(wire.ChatState state) => StateView(
   seenAt: state.seenAt,
   units: List.unmodifiable([for (final unit in state.units) stateUnitOf(unit)]),
   closedAt: state.closedAt,
+  lands: stateLandsOf(state.lands),
 );
 
 /// [view] after [event], a change of a chat's state as its stream or its
 /// model's tell it: a snapshot whole; a block or a unit whole, in its place
-/// or last when it's new; a block gone; the mark moved; the panel closed.
-/// Null for an event that changes nothing, as one before any view, or of a
-/// kind the app doesn't know.
+/// or last when it's new; a block gone; the mark moved; the panel closed;
+/// the land queue whole. Null for an event that changes nothing, as one
+/// before any view, or of a kind the app doesn't know.
 StateView? stateAfter(StateView? view, wire.StateEvent event) {
   switch (event.kind) {
     case wire.StateEventKind.snapshot:
@@ -3004,6 +3032,7 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
             stateUnitOf(unit),
         ]),
         closedAt: event.closedAt,
+        lands: stateLandsOf(event.lands),
       );
     // A unit stepped or moved.
     case wire.StateEventKind.unit:
@@ -3047,6 +3076,11 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
     case wire.StateEventKind.closed:
       if (view == null) return null;
       return view.copyWith(closedAt: event.closedAt);
+    // The land queue changed: a land queued, started, ended, split or
+    // moved (S367).
+    case wire.StateEventKind.lands:
+      if (view == null) return null;
+      return view.copyWith(lands: stateLandsOf(event.lands));
     default:
       return null;
   }

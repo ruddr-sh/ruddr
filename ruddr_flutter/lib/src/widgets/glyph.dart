@@ -726,6 +726,20 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// Design page 47's `#i-ring`: the land being checked, ringed in Next
+  /// (state.md, *Today and Next*).
+  static const ring = GlyphData([CircleMark(8, 8, 5, stroke: 1.7)]);
+
+  /// Design page 47's `#i-land`: To land's head, an arrow down onto a line.
+  static const land = GlyphData([
+    PathMark(
+      'M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// Design page 8's `#m-xnext`: a fix's marker, a diamond, up next; with
   /// [fixCore] inside, under way.
   static const fix = GlyphData([

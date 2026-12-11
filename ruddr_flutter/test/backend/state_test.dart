@@ -3,6 +3,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -72,14 +73,36 @@ wire.StateBlockView now() => wire.StateBlockView(
 );
 
 /// Round 2's state's snapshot: the headline and S24, seen up to 19:50,
-/// [units], and its panel last closed at [closedAt].
-wire.StateEvent snapshot({List<wire.StateUnit>? units, DateTime? closedAt}) =>
-    wire.StateEvent(
-      kind: wire.StateEventKind.snapshot,
-      blocks: [now(), s24()],
-      seenAt: DateTime.utc(2026, 11, 6, 19, 50),
-      units: units,
-      closedAt: closedAt,
+/// [units], its land queue [lands], and its panel last closed at
+/// [closedAt].
+wire.StateEvent snapshot({
+  List<wire.StateUnit>? units,
+  List<wire.StateLand>? lands,
+  DateTime? closedAt,
+}) => wire.StateEvent(
+  kind: wire.StateEventKind.snapshot,
+  blocks: [now(), s24()],
+  seenAt: DateTime.utc(2026, 11, 6, 19, 50),
+  units: units,
+  closedAt: closedAt,
+  lands: lands,
+);
+
+/// The land of [unit], titled [title], as the server sends it (S367):
+/// queued at 19:00, its check under way since [checking] when given.
+wire.StateLand landOf(String unit, String title, {DateTime? checking}) =>
+    wire.StateLand(
+      key: unit,
+      units: [
+        wire.StateLandUnit(
+          name: unit,
+          title: title,
+          kind: wire.StateItemKind.fix,
+        ),
+      ],
+      checking: checking != null,
+      checkingAt: checking,
+      queuedAt: DateTime.utc(2026, 11, 6, 19),
     );
 
 /// S24's unit as the server sends it, [status], with [steps].
@@ -693,6 +716,80 @@ void main() {
     });
 
     test(
+      'when its snapshot comes with S24 landing, checked since 20:00, then S25 waiting its turn, '
+      "then the state's land queue has S24's land, checked since 20:00, then S25's (S367).",
+      () async {
+        final at = DateTime.utc(2026, 11, 6, 20);
+        api.states[80]!.last.add(
+          snapshot(
+            lands: [
+              landOf('S24', 'Pause one agent', checking: at),
+              landOf('S25', 'Projects and notes'),
+            ],
+          ),
+        );
+        final state = await states.next;
+
+        expect(
+          [
+            for (final land in state.lands)
+              (
+                units: [for (final unit in land.units) unit.name].join(', '),
+                checking: land.checking,
+                checkingAt: land.checkingAt,
+              ),
+          ],
+          [
+            (units: 'S24', checking: true, checkingAt: at),
+            (units: 'S25', checking: false, checkingAt: null),
+          ],
+        );
+      },
+    );
+
+    test(
+      "when S24's land ends and S25's check starts after a snapshot with both, "
+      "then the state's land queue has S25's land alone, checked (S367).",
+      () async {
+        final at = DateTime.utc(2026, 11, 6, 20);
+        api.states[80]!.last
+          ..add(
+            snapshot(
+              lands: [
+                landOf('S24', 'Pause one agent', checking: at),
+                landOf('S25', 'Projects and notes'),
+              ],
+            ),
+          )
+          ..add(
+            wire.StateEvent(
+              kind: wire.StateEventKind.lands,
+              lands: [
+                landOf(
+                  'S25',
+                  'Projects and notes',
+                  checking: at.add(const Duration(minutes: 9)),
+                ),
+              ],
+            ),
+          );
+        await states.next;
+        final state = await states.next;
+
+        expect(
+          [
+            for (final land in state.lands)
+              (
+                units: [for (final unit in land.units) unit.title].join(', '),
+                checking: land.checking,
+              ),
+          ],
+          [(units: 'Projects and notes', checking: true)],
+        );
+      },
+    );
+
+    test(
       'when the connection drops after its snapshot, '
       "then the server's next snapshot gives the state whole again.",
       () async {
@@ -714,6 +811,182 @@ void main() {
       },
     );
   });
+
+  group(
+    "Given Round 2's coordinator's model from the server, its chats' models followed,",
+    () {
+      late FakeApi api;
+      late Heard<ChatModelChange> changes;
+
+      setUp(() async {
+        api = FakeApi();
+        changes = Heard(backendOver(api).watchModels());
+        await pumpEventQueue();
+      });
+
+      test(
+        'when its model comes whole with S24 landing, checked since 20:00, then S25 waiting its turn, '
+        "then the models' stream tells its state with S24's land, checked since 20:00, then S25's (S367).",
+        () async {
+          final at = DateTime.utc(2026, 11, 6, 20);
+          api.modelStreams.last.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.model,
+              chatId: 80,
+              model: wireModelOf(80, turn: wire.ChatTurn(items: [])).copyWith(
+                state: wire.ChatState(
+                  blocks: [],
+                  units: [],
+                  lands: [
+                    landOf('S24', 'Pause one agent', checking: at),
+                    landOf('S25', 'Projects and notes'),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await pumpEventQueue();
+
+          expect(
+            [
+              for (final land
+                  in changes.said
+                      .whereType<ChatModelWhole>()
+                      .single
+                      .model
+                      .state!
+                      .lands)
+                (
+                  units: [for (final unit in land.units) unit.name].join(', '),
+                  checkingAt: land.checkingAt,
+                ),
+            ],
+            [(units: 'S24', checkingAt: at), (units: 'S25', checkingAt: null)],
+          );
+        },
+      );
+
+      test(
+        "when S24's land ends and S25's check starts after its model came whole with both, "
+        "then the models' stream tells its state with S25's land alone, checked (S367).",
+        () async {
+          final at = DateTime.utc(2026, 11, 6, 20);
+          api.modelStreams.last
+            ..add(
+              wire.ChatModelEvent(
+                kind: wire.ChatModelEventKind.model,
+                chatId: 80,
+                model: wireModelOf(80, turn: wire.ChatTurn(items: [])).copyWith(
+                  state: wire.ChatState(
+                    blocks: [],
+                    units: [],
+                    lands: [
+                      landOf('S24', 'Pause one agent', checking: at),
+                      landOf('S25', 'Projects and notes'),
+                    ],
+                  ),
+                ),
+              ),
+            )
+            ..add(
+              wire.ChatModelEvent(
+                kind: wire.ChatModelEventKind.state,
+                chatId: 80,
+                stateChange: wire.StateEvent(
+                  kind: wire.StateEventKind.lands,
+                  lands: [
+                    landOf(
+                      'S25',
+                      'Projects and notes',
+                      checking: at.add(const Duration(minutes: 9)),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          await pumpEventQueue();
+
+          expect(
+            [
+              for (final land
+                  in changes.said
+                      .whereType<ChatStateChanged>()
+                      .single
+                      .state
+                      .lands)
+                (
+                  units: [for (final unit in land.units) unit.name].join(', '),
+                  checking: land.checking,
+                ),
+            ],
+            [(units: 'S25', checking: true)],
+          );
+        },
+      );
+
+      test(
+        'when the connection drops after its model came whole with both lands, '
+        "and its model comes whole again with S25's land alone, checked, "
+        "then the models' stream tells its state with S25's land alone (S367).",
+        () async {
+          final at = DateTime.utc(2026, 11, 6, 20);
+          api.modelStreams.last.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.model,
+              chatId: 80,
+              model: wireModelOf(80, turn: wire.ChatTurn(items: [])).copyWith(
+                state: wire.ChatState(
+                  blocks: [],
+                  units: [],
+                  lands: [
+                    landOf('S24', 'Pause one agent', checking: at),
+                    landOf('S25', 'Projects and notes'),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await pumpEventQueue();
+          await api.close();
+          await pumpEventQueue();
+          api.modelStreams.last.add(
+            wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.model,
+              chatId: 80,
+              model: wireModelOf(80, turn: wire.ChatTurn(items: [])).copyWith(
+                state: wire.ChatState(
+                  blocks: [],
+                  units: [],
+                  lands: [
+                    landOf(
+                      'S25',
+                      'Projects and notes',
+                      checking: at.add(const Duration(minutes: 9)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await pumpEventQueue();
+
+          expect(
+            [
+              for (final land
+                  in changes.said
+                      .whereType<ChatModelWhole>()
+                      .last
+                      .model
+                      .state!
+                      .lands)
+                [for (final unit in land.units) unit.name].join(', '),
+            ],
+            ['S25'],
+          );
+        },
+      );
+    },
+  );
 
   test("Given Round 2's state shown up to 20:02, "
       'when the window marks it seen as it opens, '

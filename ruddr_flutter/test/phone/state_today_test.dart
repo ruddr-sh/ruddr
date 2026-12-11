@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
+import '../shell/state_next_test.dart' show landingTogether, rowSays;
 import '../shell/state_today_test.dart'
     show markOf, near, releasedThenExportPath, wordsShown;
 import '../support/motion.dart';
@@ -471,25 +472,16 @@ void main() {
 
       testWidgets(
         'when you choose Next, '
-        "then the implementer's four blocks show in its order, wrapping onto a second line.",
+        "then the implementer's four units show as rows in its order (state-r3/p2 A).",
         (tester) async {
           await openTodayOnPhone(tester, backend);
 
           await tapAndLetEnd(tester, zoomTab('Next'));
 
           expect(
-            (
-              blocks: nextInOrder(tester).join(', '),
-              wraps:
-                  tester.getRect(nextBlockOf('Export to CSV')).top >=
-                  tester.getRect(nextBlockOf('Batch retries')).bottom,
-            ),
-            (
-              blocks:
-                  'Batch retries, Schema export, Offline banner wraps, '
-                  'Export to CSV',
-              wraps: true,
-            ),
+            nextRowsInOrder(tester).join(', '),
+            'Batch retries, Schema export, Offline banner wraps, '
+            'Export to CSV',
           );
         },
       );
@@ -941,6 +933,145 @@ void main() {
           await tester.pump();
 
           expect(wordsShown(tester, '0.9.2 released'), (under: 0, tip: 1));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2 with its land queue, Crash on an empty table's land checked and six more waiting, upright on the phone, its state open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.landing));
+
+      testWidgets(
+        'when it shows, '
+        "then the lands come first: Crash on an empty table's block over Batch retries', +6 under it (state-r3/p2 A).",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+
+          final land = tester.getRect(nextBlockOf('Crash on an empty table'));
+          final more = tester.getRect(inToday(find.text('+6')));
+          final member = tester.getRect(nextBlockOf('Batch retries'));
+
+          expect(
+            (
+              first: land.bottom <= member.top,
+              under: more.top >= land.bottom && more.bottom <= member.top,
+            ),
+            (first: true, under: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you choose Next on the selector, '
+        "then To land's rows come first, then the implementer's (state-r3/p2 A).",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+
+          await tapAndLetEnd(tester, zoomTab('Next'));
+
+          expect(nextRowsInOrder(tester), [
+            'Crash on an empty table',
+            'Retry jitter',
+            'Upload resume',
+            'Delta sync',
+            'Conflict log',
+            'Batch retries',
+            'Schema export',
+            'Offline banner wraps',
+            'Export to CSV',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when you choose Next on the selector and tap Upload resume's row, "
+        'then its sheet shows it, passed, to land.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+
+          await tapAndLetEnd(tester, zoomTab('Next'));
+          await tapAndLetEnd(tester, nextRowOf('Upload resume'));
+
+          expect(
+            [
+              for (final words in [
+                'Upload resume',
+                'Passed, to land · a feature',
+              ])
+                onCard(find.text(words)).evaluate().length,
+            ],
+            [1, 1],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with Crash on an empty table and Retry jitter landing together, checked since 18:40, then five lands waiting, upright on the phone, its state open, '
+    'when it shows, '
+    "then +5 stands under Crash on an empty table's block, a land each.",
+    (tester) async {
+      await openTodayOnPhone(tester, StatePage.backend(state: landingTogether));
+
+      final land = tester.getRect(nextBlockOf('Crash on an empty table'));
+      final more = tester.getRect(inToday(find.text('+5')));
+
+      expect(more.top >= land.bottom, isTrue);
+    },
+  );
+
+  group(
+    "Given Sync v2 with its land queue, Crash on an empty table's land checked since 18:40 and six more waiting, sideways on the phone, its state open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.landing));
+
+      testWidgets(
+        'when you tap Next › over the Next column, '
+        "then the queues show alone, Crash on an empty table's row first, checked since 18:40.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, nextOverColumn);
+
+          expect(
+            (
+              first: nextRowsInOrder(tester).first,
+              checked: rowSays(
+                'Crash on an empty table',
+                'checked since 18:40',
+              ).evaluate().length,
+            ),
+            (first: 'Crash on an empty table', checked: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you tap Next › over the Next column and Upload resume's row, "
+        'then its sheet shows it, passed, to land.',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, nextOverColumn);
+          await tapAndLetEnd(tester, nextRowOf('Upload resume'));
+
+          expect(
+            [
+              for (final words in [
+                'Upload resume',
+                'Passed, to land · a feature',
+              ])
+                onCard(find.text(words)).evaluate().length,
+            ],
+            [1, 1],
+          );
         },
       );
     },

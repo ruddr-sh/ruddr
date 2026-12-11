@@ -91,6 +91,20 @@ String buildLabel(DateTime at, DateTime now) {
   return '${stampLabel(at, now)} $time';
 }
 
+/// When [at] was, as a since still running says it with its time, as a
+/// land's row in To land says when its check started (state.md, *Today and
+/// Next*): its time today, then yesterday or its date, as the team's strip
+/// says a since (`sinceWhen`), followed by its time, so that one begun
+/// before midnight still says when.
+String sinceTimeLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final time = '${two(day.hour)}:${two(day.minute)}';
+  if (_sameDay(day, now.toLocal())) return time;
+  final when = stampLabel(at, now);
+  return '${when == 'Yesterday' ? 'yesterday' : when} $time';
+}
+
 /// When [buildLabel] of [at] next changes after [now]: as [stampLabel]'s
 /// does.
 DateTime? buildLabelChanges(DateTime at, DateTime now) =>

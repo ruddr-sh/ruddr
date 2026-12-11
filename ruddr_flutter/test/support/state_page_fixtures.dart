@@ -730,6 +730,74 @@ abstract final class StatePage {
     ),
   );
 
+  /// A unit of Sync v2's team that passed its review, waiting to land.
+  static StateUnit passed(
+    String name,
+    String title, {
+    StateKind kind = StateKind.feature,
+    required int place,
+  }) => unit(name, title, kind: kind, status: UnitStatus.passed, place: place);
+
+  /// A land of [units] (S367), queued at [queued], its check under way
+  /// since [checking] when given.
+  static StateLand land(
+    List<StateUnit> units, {
+    required DateTime queued,
+    DateTime? checking,
+  }) => StateLand(
+    key: units.first.name,
+    units: [
+      for (final unit in units)
+        StateLandUnit(name: unit.name, title: unit.title, kind: unit.kind),
+    ],
+    checking: checking != null,
+    checkingAt: checking,
+    queuedAt: queued,
+  );
+
+  /// Six units passed after Crash on an empty table, each waiting its land.
+  static final retryJitterUnit = passed(
+    'A9',
+    'Retry jitter',
+    kind: StateKind.fix,
+    place: 9,
+  );
+  static final uploadResumeUnit = passed('A10', 'Upload resume', place: 10);
+  static final deltaSyncUnit = passed('A11', 'Delta sync', place: 11);
+  static final conflictLogUnit = passed('A12', 'Conflict log', place: 12);
+  static final batchMetricsUnit = passed(
+    'A13',
+    'Batch metrics',
+    kind: StateKind.fix,
+    place: 13,
+  );
+  static final schemaCacheUnit = passed('A14', 'Schema cache', place: 14);
+
+  /// Sync v2's state with its land queue (S367; design page 47's To land):
+  /// Crash on an empty table's land checked since 18:40, queued at 17:30,
+  /// then six lands waiting their turn, queued at 17:30, 15:20, 11:40,
+  /// 12:10, 9:50 and 10:30, in that order.
+  static final landing = today.copyWith(
+    units: [
+      ...today.units,
+      retryJitterUnit,
+      uploadResumeUnit,
+      deltaSyncUnit,
+      conflictLogUnit,
+      batchMetricsUnit,
+      schemaCacheUnit,
+    ],
+    lands: [
+      land([emptyTableUnit], queued: at(17, 30), checking: at(18, 40)),
+      land([retryJitterUnit], queued: at(17, 30)),
+      land([uploadResumeUnit], queued: at(15, 20)),
+      land([deltaSyncUnit], queued: at(11, 40)),
+      land([conflictLogUnit], queued: at(12, 10)),
+      land([batchMetricsUnit], queued: at(9, 50)),
+      land([schemaCacheUnit], queued: at(10, 30)),
+    ],
+  );
+
   /// Flaky test, Basalt upkeep's agent on its own, at work.
   static final flaky = Chat(
     id: const ChatId(95),

@@ -14,6 +14,7 @@ class StateView {
     this.seenAt,
     this.units = const [],
     this.closedAt,
+    this.lands = const [],
   });
 
   final List<StateBlock> blocks;
@@ -29,6 +30,11 @@ class StateView {
   /// When you last closed its panel, on either device (S367; state.md,
   /// *Today and Next*: the dashed line marks it); null for never.
   final DateTime? closedAt;
+
+  /// The land queue of the chat's team (S367), in its order: the lands
+  /// being checked first, then those that wait their turn; none for a chat
+  /// with no team, or no land under way or queued.
+  final List<StateLand> lands;
 
   /// Whether it has no block: its chat shows no strip (quiet.md, *No state,
   /// no strip*).
@@ -104,11 +110,13 @@ class StateView {
     DateTime? seenAt,
     List<StateUnit>? units,
     DateTime? closedAt,
+    List<StateLand>? lands,
   }) => StateView(
     blocks: blocks ?? this.blocks,
     seenAt: seenAt ?? this.seenAt,
     units: units ?? this.units,
     closedAt: closedAt ?? this.closedAt,
+    lands: lands ?? this.lands,
   );
 
   @override
@@ -117,7 +125,8 @@ class StateView {
       listEquals(other.blocks, blocks) &&
       other.seenAt == seenAt &&
       listEquals(other.units, units) &&
-      other.closedAt == closedAt;
+      other.closedAt == closedAt &&
+      listEquals(other.lands, lands);
 
   @override
   int get hashCode => Object.hash(
@@ -125,7 +134,77 @@ class StateView {
     seenAt,
     Object.hashAll(units),
     closedAt,
+    Object.hashAll(lands),
   );
+}
+
+/// A land of the team's units, as its coordinator's state draws it (S367;
+/// state.md, *Today and Next*): the coordinator's lane holds the land
+/// queue, the land being checked ringed, and To land lists its units, each
+/// with when its check started or how long it has waited.
+@immutable
+class StateLand {
+  const StateLand({
+    required this.key,
+    required this.units,
+    this.checking = false,
+    this.checkingAt,
+    required this.queuedAt,
+  });
+
+  /// Its key, which names it from its call to its end.
+  final String key;
+
+  /// Its units, in the order they land.
+  final List<StateLandUnit> units;
+
+  /// Whether its check is under way, its commit after it included.
+  final bool checking;
+
+  /// When its check started; null for one that waits its turn.
+  final DateTime? checkingAt;
+
+  /// When it was queued, by `ruddr unit land`.
+  final DateTime queuedAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StateLand &&
+      other.key == key &&
+      listEquals(other.units, units) &&
+      other.checking == checking &&
+      other.checkingAt == checkingAt &&
+      other.queuedAt == queuedAt;
+
+  @override
+  int get hashCode =>
+      Object.hash(key, Object.hashAll(units), checking, checkingAt, queuedAt);
+}
+
+/// A unit of a land (S367): its name, as `S79`, its title and its kind.
+@immutable
+class StateLandUnit {
+  const StateLandUnit({
+    required this.name,
+    required this.title,
+    required this.kind,
+  });
+
+  final String name;
+  final String title;
+
+  /// A feature or a fix.
+  final StateKind kind;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StateLandUnit &&
+      other.name == name &&
+      other.title == title &&
+      other.kind == kind;
+
+  @override
+  int get hashCode => Object.hash(name, title, kind);
 }
 
 /// A unit of the team, as its coordinator's state draws it (S102; state.md,

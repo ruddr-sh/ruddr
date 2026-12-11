@@ -287,19 +287,38 @@ List<String> nextBeside(WidgetTester tester, Finder head) {
   return [for (final block in blocks) block.unit.title];
 }
 
-/// Every block of Next, in reading order: line by line, each from the
-/// left.
-List<String> nextInOrder(WidgetTester tester) {
-  final blocks = tester.widgetList<NextBlock>(find.byType(NextBlock)).toList()
-    ..sort((a, b) {
-      final at = tester.getTopLeft(find.byWidget(a));
-      final other = tester.getTopLeft(find.byWidget(b));
-      return at.dy != other.dy
-          ? at.dy.compareTo(other.dy)
-          : at.dx.compareTo(other.dx);
-    });
-  return [for (final block in blocks) block.unit.title];
+/// The row of the unit titled [title] in Next alone.
+Finder nextRowOf(String title) => find.byWidgetPredicate(
+  (widget) => widget is NextRow && widget.unit.title == title,
+);
+
+/// The titles of Next alone's rows, from its top.
+List<String> nextRowsInOrder(WidgetTester tester) {
+  final rows = tester.widgetList<NextRow>(find.byType(NextRow)).toList()
+    ..sort(
+      (a, b) => tester
+          .getTopLeft(find.byWidget(a))
+          .dy
+          .compareTo(tester.getTopLeft(find.byWidget(b)).dy),
+    );
+  return [for (final row in rows) row.unit.title];
 }
+
+/// Next ›, over Today and Next's Next column, apart from Next on its
+/// selector.
+Finder get nextOverColumn => inToday(
+  find.byElementPredicate((element) {
+    if (element.widget case Text(data: 'Next')) {
+      var onSelector = false;
+      element.visitAncestorElements((above) {
+        onSelector = above.widget is Tabs;
+        return !onSelector;
+      });
+      return !onSelector;
+    }
+    return false;
+  }),
+);
 
 /// The selector's choice labelled [label] over Today and Next: 1 h, 4 h,
 /// Today or Next.

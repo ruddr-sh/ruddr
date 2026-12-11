@@ -137,13 +137,12 @@ double dayShown(WidgetTester tester) => tester
     .value;
 
 /// How much of Next alone shows as it cross-fades with the day: the fade
-/// over its lanes, nearest Export to CSV's block, which Next beside the day
-/// has no room for.
+/// over its queues, nearest Export to CSV's row.
 double nextAloneShown(WidgetTester tester) => tester
     .widget<FadeTransition>(
       find
           .ancestor(
-            of: nextBlockOf('Export to CSV'),
+            of: nextRowOf('Export to CSV'),
             matching: find.byType(FadeTransition),
           )
           .first,
@@ -385,27 +384,28 @@ void main() {
       );
     });
 
-    testWidgets('when you choose Next, '
-        "then the implementer's four blocks show in its order, the day gone.", (
-      tester,
-    ) async {
-      await openToday(tester, backend);
+    testWidgets(
+      'when you choose Next, '
+      "then the implementer's four units show as rows in its order, the day gone (state-r3/p2 A).",
+      (tester) async {
+        await openToday(tester, backend);
 
-      await tapAndLetEnd(tester, zoomTab('Next'));
+        await tapAndLetEnd(tester, zoomTab('Next'));
 
-      expect(
-        (
-          blocks: nextInOrder(tester).join(', '),
-          bars: find.byType(TodayBar).evaluate().length,
-        ),
-        (
-          blocks:
-              'Batch retries, Schema export, Offline banner wraps, '
-              'Export to CSV',
-          bars: 0,
-        ),
-      );
-    });
+        expect(
+          (
+            rows: nextRowsInOrder(tester).join(', '),
+            bars: find.byType(TodayBar).evaluate().length,
+          ),
+          (
+            rows:
+                'Batch retries, Schema export, Offline banner wraps, '
+                'Export to CSV',
+            bars: 0,
+          ),
+        );
+      },
+    );
 
     testWidgets(
       'when you choose Next, '
@@ -526,7 +526,7 @@ void main() {
         await tester.pump();
         await tester.pump(motionLimit);
 
-        expect(nextBlockOf('Export to CSV'), findsNothing);
+        expect(nextRowOf('Export to CSV'), findsNothing);
       },
     );
 
@@ -1432,7 +1432,7 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(nextBlockOf('Export to CSV'), findsNothing);
+        expect(nextRowOf('Export to CSV'), findsNothing);
       });
     },
   );
@@ -1449,7 +1449,7 @@ void main() {
       );
 
       testWidgets('when Batch retries starts and half a short motion passes, '
-          "then its block is folding away with the implementer's lane.", (
+          "then its row is folding away with the implementer's head.", (
         tester,
       ) async {
         await openToday(tester, backend);
@@ -1463,15 +1463,13 @@ void main() {
         await tester.pump(midMotion);
 
         expect(
-          openedOf(tester, nextBlockOf('Batch retries')),
+          openedOf(tester, nextRowOf('Batch retries')),
           inExclusiveRange(0, 1),
         );
       });
 
       testWidgets("when Batch retries starts and motion.md's limit passes, "
-          "then the implementer's lane is gone with its block.", (
-        tester,
-      ) async {
+          "then the implementer's head is gone with its row.", (tester) async {
         await openToday(tester, backend);
         await tapAndLetEnd(tester, zoomTab('Next'));
 
@@ -1484,10 +1482,10 @@ void main() {
 
         expect(
           (
-            lane: inToday(find.text('implementer')).evaluate().length,
-            block: nextBlockOf('Batch retries').evaluate().length,
+            head: inToday(find.text('implementer')).evaluate().length,
+            row: nextRowOf('Batch retries').evaluate().length,
           ),
-          (lane: 0, block: 0),
+          (head: 0, row: 0),
         );
       });
     },
@@ -1496,7 +1494,7 @@ void main() {
   testWidgets(
     "Given reduced motion and Sync v2 with Batch retries the implementer's only queued unit, its state open on Next, "
     'when Batch retries starts and a frame passes, '
-    "then the implementer's lane is gone with its block at once.",
+    "then the implementer's head is gone with its row at once.",
     (tester) async {
       setReducedMotion(tester);
       final backend = StatePage.backend(
@@ -1514,10 +1512,10 @@ void main() {
 
       expect(
         (
-          lane: inToday(find.text('implementer')).evaluate().length,
-          block: nextBlockOf('Batch retries').evaluate().length,
+          head: inToday(find.text('implementer')).evaluate().length,
+          row: nextRowOf('Batch retries').evaluate().length,
         ),
-        (lane: 0, block: 0),
+        (head: 0, row: 0),
       );
     },
   );
@@ -1535,7 +1533,7 @@ void main() {
 
       testWidgets(
         'when Batch retries comes to its queue and half a short motion passes, '
-        "then the implementer's lane is opening in with its block.",
+        "then the implementer's head is opening in with its row.",
         (tester) async {
           await openToday(tester, backend);
           await tapAndLetEnd(tester, zoomTab('Next'));
@@ -1550,7 +1548,7 @@ void main() {
           await tester.pump(midMotion);
 
           expect(
-            openedOf(tester, nextBlockOf('Batch retries')),
+            openedOf(tester, nextRowOf('Batch retries')),
             inExclusiveRange(0, 1),
           );
         },
@@ -1558,7 +1556,7 @@ void main() {
 
       testWidgets(
         "when Batch retries comes to its queue and motion.md's limit passes, "
-        "then the implementer's lane stands open with its block.",
+        "then the implementer's head stands open with its row.",
         (tester) async {
           await openToday(tester, backend);
           await tapAndLetEnd(tester, zoomTab('Next'));
@@ -1572,7 +1570,7 @@ void main() {
           await deliver(tester);
           await tester.pump(motionLimit);
 
-          expect(openedOf(tester, nextBlockOf('Batch retries')), 1);
+          expect(openedOf(tester, nextRowOf('Batch retries')), 1);
         },
       );
     },
@@ -1581,7 +1579,7 @@ void main() {
   testWidgets(
     "Given reduced motion and Sync v2 with nothing in the implementer's queue as it builds Batch uploads, its state open on Next, "
     'when Batch retries comes to its queue and a frame passes, '
-    "then the implementer's lane stands open with its block at once.",
+    "then the implementer's head stands open with its row at once.",
     (tester) async {
       setReducedMotion(tester);
       final backend = StatePage.backend(
@@ -1599,28 +1597,44 @@ void main() {
       await deliver(tester);
       await tester.pump();
 
-      expect(openedOf(tester, nextBlockOf('Batch retries')), 1);
+      expect(openedOf(tester, nextRowOf('Batch retries')), 1);
     },
   );
 
   testWidgets(
-    "Given Sync v2 coming back with its team's units, in a window 800 wide, its state open, "
+    "Given Sync v2 with A110 in the implementer's queue, its title longer than a line, in a window 800 wide, its state open, "
     'when you choose Next, '
-    "then the implementer's blocks wrap onto a second line.",
+    'then its row shows its title whole, over more than one line (state-r3/p2 A).',
     (tester) async {
       await openToday(
         tester,
-        StatePage.backend(state: StatePage.today),
+        StatePage.backend(
+          state: StatePage.today.copyWith(units: [StatePage.cardsAroundUnit]),
+        ),
         window: const Size(800, 800),
       );
 
       await tapAndLetEnd(tester, zoomTab('Next'));
+      final words = StatePage.cardsAroundUnit.title;
+      final title = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: nextRowOf(words),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is RichText && widget.text.toPlainText() == words,
+          ),
+        ),
+      );
+      final lines = {
+        for (final box in title.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: words.length),
+        ))
+          box.top,
+      };
 
       expect(
-        tester.getRect(nextBlockOf('Export to CSV')).top,
-        greaterThanOrEqualTo(
-          tester.getRect(nextBlockOf('Batch retries')).bottom,
-        ),
+        (cut: title.didExceedMaxLines, lines: lines.length > 1),
+        (cut: false, lines: true),
       );
     },
   );

@@ -376,13 +376,18 @@ class Button extends StatefulWidget {
   static const largeHeight = 52.0;
   static const _largeGap = 10.0;
 
-  /// How wide a button of [label] alone, with no icon, is drawn under
-  /// [context], small as [small]: the room a row keeps for one that stands
-  /// over it.
+  /// The icon [after] its words, and the room before it.
+  static const _afterSize = 14.0;
+  static const _afterGap = 4.0;
+
+  /// How wide a button of [label], with no icon before it and one [after]
+  /// it when given, is drawn under [context], small as [small]: the room a
+  /// row keeps for one that stands over it, or beside its other parts.
   static double widthOf(
     BuildContext context,
     String label, {
     bool small = false,
+    GlyphData? after,
   }) {
     var style = DefaultTextStyle.of(context).style.merge(_labelStyle(small));
     if (MediaQuery.boldTextOf(context)) {
@@ -395,7 +400,9 @@ class Button extends StatefulWidget {
       maxLines: 1,
     )..layout();
     try {
-      return painter.width + 2 * _padding(small);
+      return painter.width +
+          2 * _padding(small) +
+          (after == null ? 0 : _afterGap + _afterSize);
     } finally {
       painter.dispose();
     }
@@ -559,8 +566,8 @@ class _ButtonState extends State<Button> {
                     ],
                     if (cuts) Flexible(child: words) else words,
                     if (after != null) ...[
-                      const SizedBox(width: 4),
-                      Glyph(after, size: 14, color: ink),
+                      const SizedBox(width: Button._afterGap),
+                      Glyph(after, size: Button._afterSize, color: ink),
                     ],
                     if (widget.detail case final detail?) ...[
                       SizedBox(width: large ? Button._largeGap : 6),
