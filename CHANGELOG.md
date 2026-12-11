@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.259.0
+<!-- at f0b97f90 -->
+
+- feat: Serverpod's model files open in Serverpod's language server, so a Ctrl+click on a model's name goes to its file and its uses list <!-- 20261211150459-L395.md -->
+
 ## 0.258.0
 <!-- at c7607146 -->
 
