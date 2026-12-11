@@ -46,13 +46,14 @@ Future<void> drawNote(WidgetTester tester, Brightness brightness) async {
   await decodeCaptures(tester);
 }
 
-/// Draws Round 2's state in [brightness], S25 unfolded, your question on
-/// it with the screenshot pasted after its words sent, in its thread.
+/// Draws the state of Round 2 working alone in [brightness], S25 unfolded,
+/// your question on it with the screenshot pasted after its words sent, in
+/// its thread.
 Future<void> drawQuestion(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   await showS25(
     tester,
-    QuietPage.backend(chats: QuietPage.chatsAtRest),
+    QuietPage.backend(chats: QuietPage.alone(QuietPage.chatsAtRest)),
     overrides: [GivenImages(clipboard: screen).override],
   );
   await tester.enterText(askField, 'Why not first?');
@@ -116,7 +117,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2's S25 with your question carrying a screenshot, in the light theme, "
+    "Given S25 of Round 2 working alone, with your question carrying a screenshot, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -130,7 +131,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2's S25 with your question carrying a screenshot, in the dark theme, "
+    "Given S25 of Round 2 working alone, with your question carrying a screenshot, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

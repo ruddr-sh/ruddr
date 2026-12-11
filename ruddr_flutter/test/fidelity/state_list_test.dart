@@ -10,11 +10,16 @@ import '../support/state_strip.dart';
 import '../support/system.dart';
 
 // Design page 8's A, the one list (A91), beside the page's anew, arest,
-// ahist, aread and asmall on the desktop, and pnew and pread on the phone.
+// ahist, aread and asmall on the desktop, and pnew and pread on the phone:
+// the list of a chat with no team (state-r3/p1 A).
 
-/// Opens Sync v2's state as you come back to it.
+/// Opens the state of Sync v2 working alone as you come back to it.
 Future<void> openComing(WidgetTester tester) async {
-  await showStatePage(tester, StatePage.backend(), StatePage.syncV2.id);
+  await showStatePage(
+    tester,
+    StatePage.backend(chats: StatePage.alone),
+    StatePage.syncV2.id,
+  );
   await openState(tester);
 }
 
@@ -31,7 +36,7 @@ Future<void> restOnBatches(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'Given Sync v2 coming back, its state open, four items new to you, in the light theme, '
+    'Given Sync v2 working alone, coming back, its state open, three items new to you, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -45,7 +50,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 coming back, its state open, four items new to you, in the dark theme, '
+    'Given Sync v2 working alone, coming back, its state open, three items new to you, in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -59,7 +64,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 coming back, its state open, the mouse resting on Batch uploads until it is read, in the light theme, '
+    'Given Sync v2 working alone, coming back, its state open, the mouse resting on Batch uploads until it is read, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -74,7 +79,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 coming back, its state open, the mouse resting on Batch uploads until it is read, in the dark theme, '
+    'Given Sync v2 working alone, coming back, its state open, the mouse resting on Batch uploads until it is read, in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -89,7 +94,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Sync v2 coming back, its state open, Conflict resolution's history open, in the light theme, "
+    "Given Sync v2 working alone, coming back, its state open, Conflict resolution's history open, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -104,7 +109,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Sync v2 coming back, its state open, Conflict resolution's history open, in the dark theme, "
+    "Given Sync v2 working alone, coming back, its state open, Conflict resolution's history open, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -119,7 +124,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 coming back, its state open, all of it read by Mark all read, in the light theme, '
+    'Given Sync v2 working alone, coming back, its state open, all of it read by Mark all read, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -134,7 +139,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 coming back, its state open, all of it read by Mark all read, in the dark theme, '
+    'Given Sync v2 working alone, coming back, its state open, all of it read by Mark all read, in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -179,14 +184,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 on the phone coming back, its state open, four items new to you, in the light theme, '
+    'Given Sync v2 working alone on the phone, coming back, its state open, three items new to you, in the light theme, '
     'when the screen is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showStatePageOnPhone(
         tester,
-        StatePage.backend(),
+        StatePage.backend(chats: StatePage.alone),
         StatePage.syncV2.id,
       );
       await openState(tester);
@@ -198,14 +203,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 on the phone coming back, its state open, four items new to you, in the dark theme, '
+    'Given Sync v2 working alone on the phone, coming back, its state open, three items new to you, in the dark theme, '
     'when the screen is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showStatePageOnPhone(
         tester,
-        StatePage.backend(),
+        StatePage.backend(chats: StatePage.alone),
         StatePage.syncV2.id,
       );
       await openState(tester);
@@ -217,14 +222,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 on the phone, its state open and all of it read by Mark all read, in the light theme, '
+    'Given Sync v2 working alone on the phone, its state open and all of it read by Mark all read, in the light theme, '
     'when the screen is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showStatePageOnPhone(
         tester,
-        StatePage.backend(),
+        StatePage.backend(chats: StatePage.alone),
         StatePage.syncV2.id,
       );
       await openState(tester);
@@ -237,14 +242,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 on the phone, its state open and all of it read by Mark all read, in the dark theme, '
+    'Given Sync v2 working alone on the phone, its state open and all of it read by Mark all read, in the dark theme, '
     'when the screen is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showStatePageOnPhone(
         tester,
-        StatePage.backend(),
+        StatePage.backend(chats: StatePage.alone),
         StatePage.syncV2.id,
       );
       await openState(tester);

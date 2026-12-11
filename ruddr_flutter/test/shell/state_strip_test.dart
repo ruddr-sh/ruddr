@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,13 +47,13 @@ final ciFlagDropped = StateBlock(
 );
 
 void main() {
-  group('Given Round 2 at rest, S24 and A24 changed as it showed,', () {
+  group('Given Round 2 working alone, at rest, S24 and A24 changed as it showed,', () {
     late FakeBackend backend;
 
     setUp(
       () => backend = QuietPage.backend(
         state: QuietPage.beforeRest,
-        chats: QuietPage.chatsAtRest,
+        chats: QuietPage.alone(QuietPage.chatsAtRest),
       ),
     );
 
@@ -77,24 +78,6 @@ void main() {
       expect(onStrip(find.text('2 new')), findsOneWidget);
     });
 
-    testWidgets('when it shows, '
-        'then its strip lies under its header and over its thread.', (
-      tester,
-    ) async {
-      await showRound2(tester, backend);
-      await tellRound2(tester, backend, QuietPage.atRest);
-
-      final strip = tester.getRect(stateStrip);
-      expect(
-        strip.top,
-        greaterThanOrEqualTo(tester.getRect(find.byType(TeamButton)).bottom),
-      );
-      expect(
-        strip.bottom,
-        lessThanOrEqualTo(tester.getRect(find.byType(ThreadView)).top),
-      );
-    });
-
     testWidgets(
       'when you click its strip, '
       'then its state shows from the strip down over the thread, which stays where it was.',
@@ -115,7 +98,7 @@ void main() {
 
     testWidgets(
       'when you click its strip, '
-      "then its items show in the order each was first written, Done's fold last.",
+      'then its items show in the order each was first written, with no Done (state-r3/p1 A).',
       (tester) async {
         await showRound2(tester, backend);
         await tellRound2(tester, backend, QuietPage.atRest);
@@ -128,9 +111,14 @@ void main() {
           'S25 · Projects and notes',
           'A25 · Projects view',
           'Installed',
-          'DONE',
         ]);
-        expect(tops, [...tops]..sort());
+        expect(
+          (
+            inOrder: listEquals(tops, [...tops]..sort()),
+            done: inState(find.text('DONE')).evaluate().length,
+          ),
+          (inOrder: true, done: 0),
+        );
       },
     );
 
@@ -304,6 +292,78 @@ void main() {
         );
       },
     );
+  });
+
+  group('Given Round 2 and its team at rest, S24 and A24 changed as it showed,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = QuietPage.backend(
+        state: QuietPage.beforeRest,
+        chats: QuietPage.chatsAtRest,
+      ),
+    );
+
+    testWidgets(
+      'when it shows, '
+      'then its strip reads its headline, then 16:57, when it was written, with no count of what is new (state-r3/p1 A).',
+      (tester) async {
+        await showRound2(tester, backend);
+        await tellRound2(tester, backend, QuietPage.atRest);
+
+        expect(
+          (
+            words: stripWords(tester),
+            written: onStrip(find.text('16:57')).evaluate().length,
+            count: onStrip(find.textContaining(' new')).evaluate().length,
+          ),
+          (words: QuietPage.headline, written: 1, count: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click its strip, '
+      'then its state holds none of its items, no Done and no count of what is new (state-r3/p1 A).',
+      (tester) async {
+        await showRound2(tester, backend);
+        await tellRound2(tester, backend, QuietPage.atRest);
+
+        await openState(tester);
+
+        expect(
+          [
+            for (final words in [
+              'S24 · Pause one agent',
+              'A25 · Projects view',
+              'Installed',
+              'DONE',
+              'Mark all read',
+            ])
+              inState(find.text(words)).evaluate().length,
+          ],
+          [0, 0, 0, 0, 0],
+        );
+      },
+    );
+
+    testWidgets('when it shows, '
+        'then its strip lies under its header and over its thread.', (
+      tester,
+    ) async {
+      await showRound2(tester, backend);
+      await tellRound2(tester, backend, QuietPage.atRest);
+
+      final strip = tester.getRect(stateStrip);
+      expect(
+        strip.top,
+        greaterThanOrEqualTo(tester.getRect(find.byType(TeamButton)).bottom),
+      );
+      expect(
+        strip.bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(ThreadView)).top),
+      );
+    });
 
     testWidgets(
       "when you click its team's button, "
@@ -345,10 +405,14 @@ void main() {
     });
   });
 
-  group("Given Round 2's state open,", () {
+  group("Given Round 2 working alone, its state open,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = QuietPage.backend(chats: QuietPage.chatsAtRest));
+    setUp(
+      () => backend = QuietPage.backend(
+        chats: QuietPage.alone(QuietPage.chatsAtRest),
+      ),
+    );
 
     testWidgets('when you click its strip again, '
         'then the state folds back into the strip and goes.', (tester) async {
@@ -672,91 +736,33 @@ void main() {
       expect(find.text('Message server-reviewer…'), findsOneWidget);
     });
 
-    testWidgets('when you click Done, '
-        'then S23 shows as a row, its title beside its last line.', (
-      tester,
-    ) async {
-      await showRound2(tester, backend);
-      await openState(tester);
+    testWidgets(
+      'when S25 is dropped, '
+      "then S25 stays a row after what's up next, its line its drop, new to you.",
+      (tester) async {
+        await showRound2(tester, backend);
+        await openState(tester);
 
-      await tapAndLetEnd(tester, inState(find.text('DONE')));
+        await tellRound2(tester, backend, QuietPage.atRestWith(s25Dropped));
 
-      expect(
-        find.descendant(
-          of: blockRow('S23 · Members strip'),
-          matching: find.text('S23 and A23 · landed as a7e19eb'),
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('when you click Done, '
-        'then midway S23 is opening in as a row.', (tester) async {
-      await showRound2(tester, backend);
-      await openState(tester);
-
-      await tester.tap(inState(find.text('DONE')));
-      await tester.pump();
-      await tester.pump(midMotion);
-
-      expect(
-        openedOf(tester, inState(find.text('S23 · Members strip'))),
-        inExclusiveRange(0, 1),
-      );
-    });
-
-    testWidgets("when you click Done's Clear all, "
-        "then the server is asked to clear Round 2's Done.", (tester) async {
-      await showRound2(tester, backend);
-      await openState(tester);
-
-      await tapAndLetEnd(tester, inState(find.text('Clear all')));
-
-      expect(backend.donesCleared, [QuietPage.round2.id]);
-    });
-
-    testWidgets("when you click Done's Clear all, "
-        'then Done goes from the state as the server answers, S23 with it.', (
-      tester,
-    ) async {
-      await showRound2(tester, backend);
-      await openState(tester);
-
-      await tapAndLetEnd(tester, inState(find.text('Clear all')));
-
-      expect(inState(find.text('DONE')), findsNothing);
-      expect(
-        inState(find.text('S23 and A23 · landed as a7e19eb')),
-        findsNothing,
-      );
-    });
-
-    testWidgets('when S25 is dropped, '
-        'then S25 moves under Done, folded, its line its drop, new to you.', (
-      tester,
-    ) async {
-      await showRound2(tester, backend);
-      await openState(tester);
-
-      await tellRound2(tester, backend, QuietPage.atRestWith(s25Dropped));
-
-      expect(
-        (
-          underDone:
-              tester.getTopLeft(blockRow('S25 · Projects and notes')).dy >
-              tester.getTopLeft(inState(find.text('DONE'))).dy,
-          line: find
-              .descendant(
-                of: blockRow('S25 · Projects and notes'),
-                matching: find.text('S25 landed'),
-              )
-              .evaluate()
-              .length,
-          dot: opacityOf(tester, dotOf('S25 · Projects and notes')),
-        ),
-        (underDone: true, line: 1, dot: 1.0),
-      );
-    });
+        expect(
+          (
+            afterNext:
+                tester.getTopLeft(blockRow('S25 · Projects and notes')).dy >
+                tester.getTopLeft(blockRow('A25 · Projects view')).dy,
+            line: find
+                .descendant(
+                  of: blockRow('S25 · Projects and notes'),
+                  matching: find.text('S25 landed'),
+                )
+                .evaluate()
+                .length,
+            dot: opacityOf(tester, dotOf('S25 · Projects and notes')),
+          ),
+          (afterNext: true, line: 1, dot: 1.0),
+        );
+      },
+    );
 
     testWidgets('when S25 is dropped, '
         'then midway S25 is folding away from the open items.', (tester) async {
@@ -780,7 +786,9 @@ void main() {
     });
 
     testWidgets('when S25 is dropped, '
-        'then midway its drop is opening in under Done.', (tester) async {
+        "then midway its drop is opening in after what's up next.", (
+      tester,
+    ) async {
       await showRound2(tester, backend);
       await openState(tester);
 
@@ -796,7 +804,7 @@ void main() {
   });
 
   group(
-    "Given Round 2's state open, its CI flag dropped after S23 was done,",
+    "Given Round 2 working alone, its state open, its CI flag dropped after S23 was done,",
     () {
       late FakeBackend backend;
 
@@ -805,47 +813,31 @@ void main() {
           state: QuietPage.atRest.copyWith(
             blocks: [...QuietPage.atRest.blocks, ciFlagDropped],
           ),
-          chats: QuietPage.chatsAtRest,
+          chats: QuietPage.alone(QuietPage.chatsAtRest),
         ),
       );
 
-      testWidgets('when you click Done, '
-          'then it lists S23 alone, the flag nowhere in the state.', (
+      testWidgets('when it shows, '
+          'then the flag is nowhere in the state (state-r3/p4 A).', (
         tester,
       ) async {
         await showRound2(tester, backend);
+
         await openState(tester);
 
-        await tapAndLetEnd(tester, inState(find.text('DONE')));
-
-        expect(inState(find.text('S23 · Members strip')), findsOneWidget);
-        expect(inState(find.text('Windows CI is twice as slow')), findsNothing);
         expect(
-          inState(find.text("Since Monday's runner image; nothing fails")),
-          findsNothing,
-        );
-      });
-
-      testWidgets("when you click Done's Clear all, "
-          'then Done goes from the state, nothing left under it.', (
-        tester,
-      ) async {
-        await showRound2(tester, backend);
-        await openState(tester);
-
-        await tapAndLetEnd(tester, inState(find.text('Clear all')));
-
-        expect(inState(find.text('DONE')), findsNothing);
-        expect(
-          inState(find.text("Since Monday's runner image; nothing fails")),
-          findsNothing,
+          [
+            inState(find.text('Windows CI is twice as slow')),
+            inState(find.text("Since Monday's runner image; nothing fails")),
+          ].map((finder) => finder.evaluate().length),
+          [0, 0],
         );
       });
     },
   );
 
   group(
-    'Given Round 2 opened with four blocks changed since you looked at 17:02,',
+    'Given Round 2 working alone, opened with four blocks changed since you looked at 17:02,',
     () {
       late FakeBackend backend;
 
@@ -853,7 +845,7 @@ void main() {
         () => backend = QuietPage.backend(
           state: QuietPage.since,
           thread: QuietPage.threadSince,
-          chats: QuietPage.chatsAtRest,
+          chats: QuietPage.alone(QuietPage.chatsAtRest),
         ),
       );
 
@@ -979,26 +971,29 @@ void main() {
     },
   );
 
-  group('Given Round 2 with nothing changed since you looked,', () {
-    late FakeBackend backend;
+  group(
+    'Given Round 2 working alone, with nothing changed since you looked,',
+    () {
+      late FakeBackend backend;
 
-    setUp(
-      () => backend = QuietPage.backend(
-        state: QuietPage.beforeRest,
-        chats: QuietPage.chatsAtRest,
-      ),
-    );
+      setUp(
+        () => backend = QuietPage.backend(
+          state: QuietPage.beforeRest,
+          chats: QuietPage.alone(QuietPage.chatsAtRest),
+        ),
+      );
 
-    testWidgets('when it shows, '
-        'then its strip reads its headline and counts nothing new.', (
-      tester,
-    ) async {
-      await showRound2(tester, backend);
+      testWidgets('when it shows, '
+          'then its strip reads its headline and counts nothing new.', (
+        tester,
+      ) async {
+        await showRound2(tester, backend);
 
-      expect(stripWords(tester), QuietPage.headline);
-      expect(onStrip(find.textContaining('new')), findsNothing);
-    });
-  });
+        expect(stripWords(tester), QuietPage.headline);
+        expect(onStrip(find.textContaining('new')), findsNothing);
+      });
+    },
+  );
 
   testWidgets('Given Round 2 whose state is its headline alone, '
       'when it shows, '
@@ -1070,10 +1065,14 @@ void main() {
     },
   );
 
-  group("Given Round 2's state open, S25 unfolded,", () {
+  group("Given Round 2 working alone, its state open, S25 unfolded,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = QuietPage.backend(chats: QuietPage.chatsAtRest));
+    setUp(
+      () => backend = QuietPage.backend(
+        chats: QuietPage.alone(QuietPage.chatsAtRest),
+      ),
+    );
 
     testWidgets('when you ask Why not first? about it, '
         'then the server takes your question on S25.', (tester) async {
@@ -1347,11 +1346,13 @@ void main() {
     });
   });
 
-  testWidgets('Given reduced motion and Round 2 at rest, '
+  testWidgets('Given reduced motion and Round 2 working alone, at rest, '
       'when you click its strip, '
       'then its state is open on the next frame.', (tester) async {
     setReducedMotion(tester);
-    final backend = QuietPage.backend(chats: QuietPage.chatsAtRest);
+    final backend = QuietPage.backend(
+      chats: QuietPage.alone(QuietPage.chatsAtRest),
+    );
     await showRound2(tester, backend);
 
     await tester.tap(stateStrip);
@@ -1364,12 +1365,14 @@ void main() {
   });
 
   testWidgets(
-    'Given reduced motion and Round 2 at rest, S24 and A24 new to you, its state open, '
+    'Given reduced motion and Round 2 working alone, at rest, S24 and A24 new to you, its state open, '
     "when you click S24's ✓ and A24's, and a frame passes, "
     'then its count is gone at once.',
     (tester) async {
       setReducedMotion(tester);
-      final backend = QuietPage.backend(chats: QuietPage.chatsAtRest);
+      final backend = QuietPage.backend(
+        chats: QuietPage.alone(QuietPage.chatsAtRest),
+      );
       await showRound2(tester, backend);
       await openState(tester);
 

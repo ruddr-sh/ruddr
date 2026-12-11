@@ -384,119 +384,129 @@ void main() {
     });
   });
 
-  group("Given Round 2's state open in a desktop window, S25 unfolded,", () {
-    late FakeBackend backend;
+  group(
+    "Given Round 2 working alone, its state open in a desktop window, S25 unfolded,",
+    () {
+      late FakeBackend backend;
 
-    setUp(() => backend = QuietPage.backend(chats: QuietPage.chatsAtRest));
-
-    testWidgets('when it shows, '
-        "then its box has its clip, as a chat's box has.", (tester) async {
-      await showS25(tester, backend);
-
-      expect(
-        find.descendant(of: boxOf(askField), matching: findGlyph(Glyphs.clip)),
-        findsOneWidget,
+      setUp(
+        () => backend = QuietPage.backend(
+          chats: QuietPage.alone(QuietPage.chatsAtRest),
+        ),
       );
-    });
 
-    testWidgets(
-      "when 'Why not first?' is written in its box and Enter pressed, "
-      'then the server takes your question on S25.',
-      (tester) async {
+      testWidgets('when it shows, '
+          "then its box has its clip, as a chat's box has.", (tester) async {
         await showS25(tester, backend);
 
-        await tester.enterText(askField, 'Why not first?');
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await deliver(tester);
-
-        final (chat, block, entry) = backend.questions.single;
         expect(
-          (chat, block, entry.text),
-          (QuietPage.round2.id, 's25', 'Why not first?'),
+          find.descendant(
+            of: boxOf(askField),
+            matching: findGlyph(Glyphs.clip),
+          ),
+          findsOneWidget,
         );
-      },
-    );
+      });
 
-    testWidgets(
-      "when Shift+Enter is pressed after 'Why not first?' and the platform adds its new line, "
-      'then the box keeps the new line, sending nothing.',
-      (tester) async {
-        await showS25(tester, backend);
-        await tester.enterText(askField, 'Why not first?');
+      testWidgets(
+        "when 'Why not first?' is written in its box and Enter pressed, "
+        'then the server takes your question on S25.',
+        (tester) async {
+          await showS25(tester, backend);
 
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        platformAddsNewLine(tester, askField);
-        await deliver(tester);
+          await tester.enterText(askField, 'Why not first?');
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await deliver(tester);
 
-        expect(heldIn(tester, askField), 'Why not first?\n');
-        expect(backend.questions, isEmpty);
-      },
-    );
+          final (chat, block, entry) = backend.questions.single;
+          expect(
+            (chat, block, entry.text),
+            (QuietPage.round2.id, 's25', 'Why not first?'),
+          );
+        },
+      );
 
-    testWidgets(
-      "when 'One line' and then a second line are written in its box, "
-      "then it grows down a line, its foot on its way midway and there by motion.md's limit, its top still.",
-      (tester) async {
-        await showS25(tester, backend);
-        await tester.enterText(askField, 'One line');
-        await letMotionEnd(tester);
-        final from = tester.getRect(boxOf(askField));
+      testWidgets(
+        "when Shift+Enter is pressed after 'Why not first?' and the platform adds its new line, "
+        'then the box keeps the new line, sending nothing.',
+        (tester) async {
+          await showS25(tester, backend);
+          await tester.enterText(askField, 'Why not first?');
 
-        await tester.enterText(askField, 'One line\nTwo lines');
-        await tester.pump();
-        await tester.pump(midMotion);
-        final midway = tester.getRect(boxOf(askField));
-        await tester.pump(motionLimit - midMotion);
-        final atLimit = tester.getRect(boxOf(askField));
-        await letMotionEnd(tester);
-        final rest = tester.getRect(boxOf(askField));
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          platformAddsNewLine(tester, askField);
+          await deliver(tester);
 
-        expect(midway.bottom, inExclusiveRange(from.bottom, rest.bottom));
-        expect(atLimit.bottom, rest.bottom);
-        expect([midway.top, rest.top], [from.top, from.top]);
-      },
-    );
+          expect(heldIn(tester, askField), 'Why not first?\n');
+          expect(backend.questions, isEmpty);
+        },
+      );
 
-    testWidgets(
-      "when 'One line' and a second line are written at once in its empty box, "
-      "then it grows down, its foot on its way midway and there by motion.md's limit.",
-      (tester) async {
-        await showS25(tester, backend);
-        final from = tester.getRect(boxOf(askField));
+      testWidgets(
+        "when 'One line' and then a second line are written in its box, "
+        "then it grows down a line, its foot on its way midway and there by motion.md's limit, its top still.",
+        (tester) async {
+          await showS25(tester, backend);
+          await tester.enterText(askField, 'One line');
+          await letMotionEnd(tester);
+          final from = tester.getRect(boxOf(askField));
 
-        await tester.enterText(askField, 'One line\nTwo lines');
-        await tester.pump();
-        await tester.pump(midMotion);
-        final midway = tester.getRect(boxOf(askField));
-        await tester.pump(motionLimit - midMotion);
-        final atLimit = tester.getRect(boxOf(askField));
-        await letMotionEnd(tester);
-        final rest = tester.getRect(boxOf(askField));
+          await tester.enterText(askField, 'One line\nTwo lines');
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = tester.getRect(boxOf(askField));
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getRect(boxOf(askField));
+          await letMotionEnd(tester);
+          final rest = tester.getRect(boxOf(askField));
 
-        expect(midway.bottom, inExclusiveRange(from.bottom, rest.bottom));
-        expect(atLimit.bottom, rest.bottom);
-      },
-    );
+          expect(midway.bottom, inExclusiveRange(from.bottom, rest.bottom));
+          expect(atLimit.bottom, rest.bottom);
+          expect([midway.top, rest.top], [from.top, from.top]);
+        },
+      );
 
-    testWidgets(
-      "when 'Why not' is written in its box, the state closed and opened again and S25 unfolded, "
-      "then its box holds 'Why not'.",
-      (tester) async {
-        await showS25(tester, backend);
-        await tester.enterText(askField, 'Why not');
-        await tester.pump();
+      testWidgets(
+        "when 'One line' and a second line are written at once in its empty box, "
+        "then it grows down, its foot on its way midway and there by motion.md's limit.",
+        (tester) async {
+          await showS25(tester, backend);
+          final from = tester.getRect(boxOf(askField));
 
-        await openState(tester);
-        await openState(tester);
-        await tapAndLetEnd(
-          tester,
-          inState(find.text('S25 · Projects and notes')),
-        );
+          await tester.enterText(askField, 'One line\nTwo lines');
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = tester.getRect(boxOf(askField));
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = tester.getRect(boxOf(askField));
+          await letMotionEnd(tester);
+          final rest = tester.getRect(boxOf(askField));
 
-        expect(heldIn(tester, askField), 'Why not');
-      },
-    );
-  });
+          expect(midway.bottom, inExclusiveRange(from.bottom, rest.bottom));
+          expect(atLimit.bottom, rest.bottom);
+        },
+      );
+
+      testWidgets(
+        "when 'Why not' is written in its box, the state closed and opened again and S25 unfolded, "
+        "then its box holds 'Why not'.",
+        (tester) async {
+          await showS25(tester, backend);
+          await tester.enterText(askField, 'Why not');
+          await tester.pump();
+
+          await openState(tester);
+          await openState(tester);
+          await tapAndLetEnd(
+            tester,
+            inState(find.text('S25 · Projects and notes')),
+          );
+
+          expect(heldIn(tester, askField), 'Why not');
+        },
+      );
+    },
+  );
 }

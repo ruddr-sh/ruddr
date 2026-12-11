@@ -517,9 +517,6 @@ final class ServerBackend implements Backend {
   }
 
   /// The projects tell its flags seen once the server has (S150).
-  @override
-  Future<void> openFlags(ProjectId project) => _api.openFlags(project.value);
-
   /// The projects are listed again after it, the note gone from their
   /// counts; the server's refusal, as [Refused], in its words (S150).
   @override
@@ -2691,7 +2688,8 @@ final class ServerBackend implements Backend {
       _api.readState(chat.value, block, version);
 
   @override
-  Future<void> clearDone(ChatId chat) => _api.clearDone(chat.value);
+  Future<void> closeState(ChatId chat, DateTime at) =>
+      _api.closedState(chat.value, at);
 
   /// The server's refusal comes as [Refused], in its words.
   @override

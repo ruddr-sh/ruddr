@@ -22,6 +22,7 @@ import 'message_text.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'team.dart';
+import 'time.dart';
 
 /// Chat [chat]'s state (quiet.md, *The state*), as its model holds it
 /// (A131), which the store keeps current: each block's newest line, and
@@ -43,7 +44,9 @@ final stateBlockProvider = FutureProvider.autoDispose
 
 /// The chat whose state shows open over its thread, if any: one at a time,
 /// closed as its chat's view is left (quiet.md, *The state under the
-/// header*).
+/// header*). Each close, however it comes, tells the server when, which
+/// the dashed line on its day then marks on either device (S367; state.md,
+/// *Today and Next*).
 final openStateProvider = NotifierProvider<OpenState, ChatId?>(OpenState.new);
 
 class OpenState extends Notifier<ChatId?> {
@@ -56,6 +59,17 @@ class OpenState extends Notifier<ChatId?> {
       ..listen(railProvider.select((rail) => rail.page), (_, page) {
         if (page != null) state = null;
       });
+    listenSelf((was, open) {
+      if (was == null || was == open) return;
+      unawaited(
+        toldOfState(
+          ref
+              .read(backendProvider)
+              .closeState(was, ref.read(clockProvider).now()),
+          "while closing a chat's state",
+        ),
+      );
+    });
     return null;
   }
 
@@ -280,16 +294,20 @@ List<InlineSpan> _withLead(List<TextSpan> words, TextStyle bold) {
 }
 
 /// Where things stand, under a chat's header (state.md, *The strip*; design
-/// page 8's `.st-strip`): one line, the headline, its words up to a first
-/// colon in bold, then how many items are new to you, open or not, which
-/// drops as you read each, and a chevron. Coming to the chat with items new
-/// to you, the line lists what changed on each instead, in the order they
-/// changed, until you open the state (quiet.md, *Since you looked*). They
-/// stay as you came, words and order: what changes while the chat shows
-/// only adds to the count. Coming back to the chat, as from a member's chat
-/// over it on the phone, reads them afresh. A tap opens the state over the
-/// thread, and closes it again; with the state full screen, it brings it
-/// back under the app bar first, still open.
+/// page 8's `.st-strip`, page 47's `.sst`): one line, the headline, its
+/// words up to a first colon in bold, and when it was written, muted, as
+/// the panel's times read, so an old one reads as old (state-r3/p1 A);
+/// then, in a chat with no team, how many items are new to you, open or
+/// not, which drops as you read each; and a chevron. Coming to a chat with
+/// no team with items new to you, the line lists what changed on each
+/// instead, in the order they changed, until you open the state (quiet.md,
+/// *Since you looked*). They stay as you came, words and order: what
+/// changes while the chat shows only adds to the count. Coming back to the
+/// chat, as from a member's chat over it on the phone, reads them afresh.
+/// A [team]'s chat has neither: nothing in its state is there to read. A
+/// tap opens the state over the thread, and closes it again; with the
+/// state full screen, it brings it back under the app bar first, still
+/// open.
 ///
 /// A chat with no state shows none (*No state, no strip*), and none shows
 /// while [folded], as while the team's strip takes its place. On the phone,
@@ -299,6 +317,7 @@ class StateStrip extends HookConsumerWidget {
   const StateStrip({
     super.key,
     required this.chat,
+    this.team = false,
     this.folded = false,
     this.rule = false,
   });
@@ -307,6 +326,9 @@ class StateStrip extends HookConsumerWidget {
   static const height = 36.0;
 
   final ChatId chat;
+
+  /// Whether [chat] is a team's ([Chat.inTeam]).
+  final bool team;
 
   /// Whether it gives its place to what opens there instead.
   final bool folded;
@@ -320,9 +342,16 @@ class StateStrip extends HookConsumerWidget {
     final state = ref.watch(stateViewProvider(chat));
     final open = ref.watch(openStateProvider) == chat;
     final reads = ref.watch(stateReadsProvider(chat));
-    final unread = state == null
+    final unread = state == null || team
         ? const <StateBlock>[]
         : unreadOf(state, reads);
+    // When the headline was written, read again as what it says of it
+    // changes, as a time becomes Yesterday.
+    final written = state?.blockOf(StateBlock.now)?.latest?.at;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => lineTimeLabelChanges(written ?? now, now),
+    );
     // What changed on the items new to you as you came, in the order they
     // changed, from the first state the chat showed, until you open it.
     final came = useRef<List<String>?>(null);
@@ -348,6 +377,7 @@ class StateStrip extends HookConsumerWidget {
           : came.value ?? const <String>[];
       line = _Line(
         headline: state.headline ?? '',
+        written: written == null ? null : lineTimeLabel(written, now),
         since: since,
         count: unread.length,
         open: open,
@@ -380,6 +410,7 @@ class StateStrip extends HookConsumerWidget {
 class _Line extends HookWidget {
   const _Line({
     required this.headline,
+    required this.written,
     required this.since,
     required this.count,
     required this.open,
@@ -387,6 +418,10 @@ class _Line extends HookWidget {
   });
 
   final String headline;
+
+  /// When the headline was written, as the panel's times read; null while
+  /// it has none.
+  final String? written;
 
   /// What changed on the items new to you as you came, which the line
   /// lists in the headline's place.
@@ -410,9 +445,17 @@ class _Line extends HookWidget {
     final bold = TextStyle(fontWeight: FontWeight.w600, color: palette.ink);
     List<TextSpan> line(String text) =>
         messageLineSpans(text, palette: palette, fontSize: size);
-    final words = Text.rich(
-      TextSpan(
-        children: since.isEmpty
+    Widget said(List<InlineSpan> spans) => Text.rich(
+      TextSpan(children: spans),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: size, color: palette.ink2),
+    );
+    final words = KeyedSubtree(
+      key: ValueKey((headline, since.join('\n'))),
+      child: said(
+        since.isEmpty
             ? _withLead(line(headline), bold)
             : [
                 TextSpan(text: 'Since you looked:', style: bold),
@@ -423,12 +466,10 @@ class _Line extends HookWidget {
                 ],
               ],
       ),
-      key: ValueKey((headline, since.join('\n'))),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: size, color: palette.ink2),
     );
+    // When the headline was written, right after its words, which give
+    // way to it (page 47's `.hw`).
+    final written = since.isEmpty ? this.written : null;
     return Semantics(
       button: true,
       expanded: open,
@@ -460,15 +501,34 @@ class _Line extends HookWidget {
                   Glyph(Glyphs.state, size: 14, color: palette.ink3),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: AnimatedSwitcher(
-                      duration: motion.short,
-                      switchInCurve: Motion.curve,
-                      switchOutCurve: Motion.reverseCurve,
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [...previous, ?current],
-                      ),
-                      child: words,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: AnimatedSwitcher(
+                            duration: motion.short,
+                            switchInCurve: Motion.curve,
+                            switchOutCurve: Motion.reverseCurve,
+                            layoutBuilder: (current, previous) => Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [...previous, ?current],
+                            ),
+                            child: words,
+                          ),
+                        ),
+                        if (written != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 10),
+                            child: Text(
+                              written,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontSize: size,
+                                color: palette.ink3,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   Fold(

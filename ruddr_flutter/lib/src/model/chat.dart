@@ -937,6 +937,11 @@ class Chat {
   /// too.
   final List<Member> members;
 
+  /// Whether it is a team's (S367; state-r3/p1 A): a coordinator with a
+  /// member, or a member. Its state is then its headline and Today and
+  /// Next, with no list of items to read.
+  bool get inTeam => coordinator != null || members.isNotEmpty;
+
   /// Its agent's context (SPEC §22); null while the server doesn't know it,
   /// as before its first turn ends.
   final AgentContext? context;

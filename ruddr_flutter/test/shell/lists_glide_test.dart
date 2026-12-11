@@ -136,11 +136,12 @@ Future<void> openTwentyPages(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// Opens Sync v2's state in a [shortWindow].
+/// Opens the state of Sync v2 working alone, its list under Today and
+/// Next, in a [shortWindow].
 Future<void> openSyncV2State(WidgetTester tester) async {
   await showStatePage(
     tester,
-    StatePage.backend(),
+    StatePage.backend(chats: StatePage.alone),
     StatePage.syncV2.id,
     window: shortWindow,
   );
@@ -278,41 +279,44 @@ void main() {
     },
   );
 
-  group("Given Sync v2's state open, in a window 480 high,", () {
-    testWidgets('when a notch of the wheel scrolls it 100 down, '
-        'then midway it has glided part of the way.', (tester) async {
-      await openSyncV2State(tester);
-      final state = find.byType(StatePanel);
+  group(
+    "Given Sync v2 working alone, its state open, in a window 480 high,",
+    () {
+      testWidgets('when a notch of the wheel scrolls it 40 down, '
+          'then midway it has glided part of the way.', (tester) async {
+        await openSyncV2State(tester);
+        final state = find.byType(StatePanel);
 
-      await turnWheel(tester, tester.getCenter(state), 100);
-      await tester.pump(midMotion);
+        await turnWheel(tester, tester.getCenter(state), 40);
+        await tester.pump(midMotion);
 
-      expect(scrolledIn(tester, state), inExclusiveRange(0, 100));
-    });
+        expect(scrolledIn(tester, state), inExclusiveRange(0, 40));
+      });
 
-    testWidgets('when a notch of the wheel scrolls it 100 down, '
-        'then within the limit it rests 100 down.', (tester) async {
-      await openSyncV2State(tester);
-      final state = find.byType(StatePanel);
+      testWidgets('when a notch of the wheel scrolls it 40 down, '
+          'then within the limit it rests 40 down.', (tester) async {
+        await openSyncV2State(tester);
+        final state = find.byType(StatePanel);
 
-      await turnWheel(tester, tester.getCenter(state), 100);
-      await tester.pump(motionLimit);
+        await turnWheel(tester, tester.getCenter(state), 40);
+        await tester.pump(motionLimit);
 
-      expect(scrolledIn(tester, state), 100);
-    });
+        expect(scrolledIn(tester, state), 40);
+      });
 
-    testWidgets("the system's animations off, "
-        'when a notch of the wheel scrolls it 100 down, '
-        'then at the next frame it rests 100 down.', (tester) async {
-      setReducedMotion(tester);
-      await openSyncV2State(tester);
-      final state = find.byType(StatePanel);
+      testWidgets("the system's animations off, "
+          'when a notch of the wheel scrolls it 40 down, '
+          'then at the next frame it rests 40 down.', (tester) async {
+        setReducedMotion(tester);
+        await openSyncV2State(tester);
+        final state = find.byType(StatePanel);
 
-      await turnWheel(tester, tester.getCenter(state), 100);
+        await turnWheel(tester, tester.getCenter(state), 40);
 
-      expect(scrolledIn(tester, state), 100);
-    });
-  });
+        expect(scrolledIn(tester, state), 40);
+      });
+    },
+  );
 
   group(
     'Given A context with no window open whole in the panel, a reply 40 lines long at its foot,',

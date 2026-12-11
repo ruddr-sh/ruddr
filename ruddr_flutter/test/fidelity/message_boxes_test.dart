@@ -102,11 +102,14 @@ Future<void> drawPhoneDecision(
   await writeThree(tester, find.byType(EditableText).last);
 }
 
-/// Round 2's state open in a desktop window in [brightness], S25 unfolded,
-/// three lines in its question's box.
+/// The state of Round 2 working alone, open in a desktop window in
+/// [brightness], S25 unfolded, three lines in its question's box.
 Future<void> drawAsk(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
-  await showRound2(tester, QuietPage.backend(chats: QuietPage.chatsAtRest));
+  await showRound2(
+    tester,
+    QuietPage.backend(chats: QuietPage.alone(QuietPage.chatsAtRest)),
+  );
   await openState(tester);
   await tapAndLetEnd(tester, inState(find.text('S25 · Projects and notes')));
   await writeThree(tester, inState(find.byType(EditableText)));
@@ -226,7 +229,7 @@ void main() {
   );
 
   testWidgets(
-    "Given S25 in Round 2's state in the light theme, three lines in its box, "
+    "Given S25 in the state of Round 2 working alone, in the light theme, three lines in its box, "
     'when the window is captured, '
     'then the capture is the size of the desktop drawing.',
     (tester) async {
@@ -239,7 +242,7 @@ void main() {
   );
 
   testWidgets(
-    "Given S25 in Round 2's state in the dark theme, three lines in its box, "
+    "Given S25 in the state of Round 2 working alone, in the dark theme, three lines in its box, "
     'when the window is captured, '
     'then the capture is the size of the desktop drawing.',
     (tester) async {

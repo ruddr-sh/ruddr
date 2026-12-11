@@ -1216,7 +1216,7 @@ class FakeBackend implements Backend {
   Future<StateBlock> stateBlock(ChatId chat, String id) async {
     blocksRead.add((chat, id));
     if (wholeBlocks[(chat, id)] case final whole?) return whole;
-    final held = stateOf(chat).blockOf(id);
+    final held = stateOf(chat).blockOf(id) ?? _goneItems[(chat, id)];
     if (held == null) throw StateError('no block $id in chat ${chat.value}');
     return held;
   }
@@ -4253,21 +4253,6 @@ class FakeBackend implements Backend {
         ],
       ),
     );
-  }
-
-  /// Each project whose Flags the window opened, in order.
-  final flagsOpened = <ProjectId>[];
-
-  /// Marks [project]'s flags seen now, as the server does, and tells it in
-  /// the projects.
-  @override
-  Future<void> openFlags(ProjectId project) async {
-    flagsOpened.add(project);
-    final at = _clock.now();
-    projects = [
-      for (final each in _projects)
-        each.id == project ? each.withFlagsSeenAt(at) : each,
-    ];
   }
 
   /// Each issue Post as an issue asked for, in order: the note, its title
@@ -7500,43 +7485,54 @@ class FakeBackend implements Backend {
   /// it read up to.
   final statesRead = <(ChatId, String, int)>[];
 
+  /// The items gone from a chat with no team once read done, by their
+  /// chat and id: out of its state, their history still read whole, as the
+  /// server keeps it (S367).
+  final _goneItems = <(ChatId, String), StateBlock>{};
+
   /// Reads [chat]'s item [block] up to [version] as the server does, and
-  /// tells it with nothing new once that is its latest.
+  /// tells it with nothing new once that is its latest; in a chat with no
+  /// team, work done and read so is gone (S367).
   @override
   Future<void> readState(ChatId chat, String block, int version) async {
     statesRead.add((chat, block, version));
     final state = stateOf(chat);
+    final team = _chats.any((each) => each.id == chat && each.inTeam);
+    bool goes(StateBlock each) =>
+        each.id == block &&
+        version >= each.version &&
+        !team &&
+        each.droppedAt != null &&
+        each.kind.isWork;
+    for (final each in state.blocks.where(goes)) {
+      _goneItems[(chat, each.id)] = each.copyWith(news: null);
+    }
     tellState(
       chat,
       state.copyWith(
         blocks: [
           for (final each in state.blocks)
-            each.id == block && version >= each.version
-                ? each.copyWith(news: null)
-                : each,
+            if (each.id != block || version < each.version)
+              each
+            else if (!goes(each))
+              each.copyWith(news: null),
         ],
       ),
     );
   }
 
-  /// Each chat whose Done the window cleared, in order.
-  final donesCleared = <ChatId>[];
+  /// Each close of a chat's state panel the window told, in order: the
+  /// chat and when.
+  final statesClosed = <(ChatId, DateTime)>[];
 
-  /// Takes the work dropped out of [chat]'s state, as the server does, and
-  /// tells it: a fact or a flag dropped stays, out of the panel.
+  /// Keeps the latest close it's given, never moved back, and tells it, as
+  /// the server does.
   @override
-  Future<void> clearDone(ChatId chat) async {
-    donesCleared.add(chat);
+  Future<void> closeState(ChatId chat, DateTime at) async {
+    statesClosed.add((chat, at));
     final state = stateOf(chat);
-    tellState(
-      chat,
-      state.copyWith(
-        blocks: [
-          for (final block in state.blocks)
-            if (block.droppedAt == null || !block.kind.isWork) block,
-        ],
-      ),
-    );
+    if (state.closedAt case final kept? when !at.isAfter(kept)) return;
+    tellState(chat, state.copyWith(closedAt: at));
   }
 
   /// Your questions as the server took them, in order: each one's chat, its

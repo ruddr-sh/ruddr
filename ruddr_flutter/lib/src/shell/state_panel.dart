@@ -26,7 +26,6 @@ import 'chat_avatar.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import '../model/thread.dart' show YourMessage;
 import 'decision_card.dart' show openDecisionFromChat;
-import 'list_groups.dart' show FoldHead;
 import 'message_text.dart';
 import 'news.dart' show ThreadCover;
 import 'open_chat.dart';
@@ -75,7 +74,47 @@ class StateOverThread extends HookConsumerWidget {
       (:final chat, :final item) when chat == this.chat.id => item,
       _ => null,
     };
-    final shows = open && state != null && !state.isEmpty;
+    // Each opening starts afresh, at the item it opened at or at none, though
+    // it opens again as it still folds away: what the last one kept goes
+    // with it.
+    final openings = useRef(0);
+    final lastOpened = useRef<(bool, String?)>((false, null));
+    if (open && lastOpened.value != (true, opensAt)) openings.value++;
+    lastOpened.value = (open, opensAt);
+    // The item whose history shows, one at a time, in the opening it shows
+    // in, and as a click on it saw it: a done one stays while its history
+    // shows, though the read that opened it took it out of the state
+    // (S367), and the panel with it, though nothing else is left, until its
+    // history closes or the panel does.
+    final picked = useState<({int opening, String? id, StateBlock? seen})?>(
+      null,
+    );
+    final opened = switch (picked.value) {
+      final picked? when picked.opening == openings.value => picked,
+      _ => (opening: openings.value, id: opensAt, seen: null),
+    };
+    final kept = switch (opened) {
+      (id: final id?, seen: final block?, opening: _)
+          when block.droppedAt != null && state?.blockOf(id) == null =>
+        block,
+      _ => null,
+    };
+    final shows = open && state != null && (!state.isEmpty || kept != null);
+    // Open with nothing left to show, as once the history of the done item
+    // it kept closes, it closes, its strip gone with it (quiet.md, *No
+    // state, no strip*): Back, Escape and a click in the thread find it
+    // closed, what comes in next brings its strip back closed, and the
+    // server is told you closed it then.
+    final emptied = open && state != null && state.isEmpty && kept == null;
+    useEffect(() {
+      if (!emptied) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && ref.read(openStateProvider) == chat.id) {
+          ref.read(openStateProvider.notifier).close();
+        }
+      });
+      return null;
+    }, [emptied]);
     final full = fullStateIn(context, ref, chat.id);
     final duration = Motion.of(context).medium;
     final controller = useAnimationController(
@@ -154,14 +193,20 @@ class StateOverThread extends HookConsumerWidget {
               child: SizeTransition(
                 sizeFactor: growth,
                 alignment: Alignment.bottomCenter,
-                // Opened at an item, it starts afresh with that item's
-                // history showing, though it was still folding away.
+                // Each opening starts afresh, though it was still folding
+                // away.
                 child: StatePanel(
-                  key: ValueKey(opensAt),
+                  key: ValueKey(openings.value),
                   chat: chat,
                   state: shown,
                   open: shows,
-                  opensAt: opensAt,
+                  opened: opened.id,
+                  kept: kept,
+                  onOpened: (id, seen) => picked.value = (
+                    opening: openings.value,
+                    id: id,
+                    seen: seen,
+                  ),
                 ),
               ),
             ),
@@ -171,26 +216,29 @@ class StateOverThread extends HookConsumerWidget {
   }
 }
 
-/// The state open (design page 8, A; state.md): how many items are new
-/// since you read it, with Mark all read, and on a phone turned sideways
-/// the button that puts it full screen; for a chat with units, Today and
-/// Next, on both devices; then the work as one list, with
-/// no headings but Done's and Flags' folds, each row's marker saying what
-/// it is and where it stands: the features under way over two lines, the
-/// fixes under way on one each, then what's up next; Done folded to its
-/// count, what finished since you read it showing under the fold until you
-/// read it; Flags folded below it the same way; and the routine as pills at
-/// its foot. A click on an item opens its history in place, one at a time,
-/// and reads it; opening the panel reads nothing, and tells the server it
-/// opened. Opened at an item ([opensAt]), that item's history shows as it
-/// comes.
+/// The state open (design page 8, A, and page 47's round 3; state.md): for
+/// a chat with units, Today and Next, on both devices; then, in a chat with
+/// no team, how many items are new since you read it, with Mark all read,
+/// over the work as one list, with no headings, each row's marker saying
+/// what it is and where it stands: the features under way over two lines,
+/// the fixes under way on one each, what's up next, then what's done until
+/// you've read it, which then folds away (state-r3/p1 A); and the routine
+/// as pills at its foot. A chat with a team has no list, no count and
+/// nothing to read: under Today and Next, its foot alone. On a phone turned
+/// sideways, the button that puts it full screen stands at its top. A click
+/// on an item opens its history in place, one at a time ([opened]), and
+/// reads it: a done one stays while its history shows ([kept]), though the
+/// read takes it out of the list. Opening the panel reads nothing, and
+/// tells the server it opened.
 class StatePanel extends HookConsumerWidget {
   const StatePanel({
     super.key,
     required this.chat,
     required this.state,
     required this.open,
-    this.opensAt,
+    this.opened,
+    this.kept,
+    required this.onOpened,
   });
 
   final Chat chat;
@@ -199,8 +247,16 @@ class StatePanel extends HookConsumerWidget {
   /// Whether it shows open, rather than on its way out.
   final bool open;
 
-  /// The id of the item whose history shows as it comes, if any.
-  final String? opensAt;
+  /// The id of the item whose history shows, if any.
+  final String? opened;
+
+  /// The done item whose history shows, as a click on it saw it, once the
+  /// read that opened it took it out of [state].
+  final StateBlock? kept;
+
+  /// Opens the history of the item [id], as a click saw it, [seen], or
+  /// closes the one open, with null.
+  final void Function(String? id, StateBlock? seen) onOpened;
 
   /// How long a pointer rests on a row before it reads it.
   static const restFor = Duration(seconds: 1);
@@ -227,11 +283,9 @@ class StatePanel extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => lineTimeLabelChanges(updated ?? now, now),
     );
-    // The item whose history shows, one at a time.
-    final opened = useState<String?>(opensAt);
-    final doneOpen = useState(false);
-    final flagsOpen = useState(false);
-    final unread = unreadOf(state, reads);
+    // A team's chat has nothing to read here (state-r3/p1 A).
+    final team = chat.inTeam;
+    final unread = team ? const <StateBlock>[] : unreadOf(state, reads);
     // In the phone's frame from the desktop's width, as a phone turned
     // sideways, a button at Mark all read's right puts it full screen.
     final sideways = phone && FormFactor.wideOf(context);
@@ -245,11 +299,15 @@ class StatePanel extends HookConsumerWidget {
         ? {for (final unit in state.units) ?unit.item}
         : const <String>{};
     bool listed(StateBlock block) => !unitItems.contains(block.id);
-    final openedUnit = switch (opened.value) {
+    final openedUnit = switch (opened) {
       final id? when unitItems.contains(id) => state.blockOf(id),
       _ => null,
     };
-    final done = state.done.where(listed).toList();
+    final kept = this.kept;
+    final done = team
+        ? const <StateBlock>[]
+        : ([...state.done.where(listed), ?kept]
+            ..sort((a, b) => b.droppedAt!.compareTo(a.droppedAt!)));
     // Opens a unit's item, as this build would.
     final openUnit = useRef<ValueChanged<StateUnit>>((_) {});
     openUnit.value = (unit) {
@@ -260,7 +318,7 @@ class StatePanel extends HookConsumerWidget {
       if (block == null) return;
       // On the phone its sheet shows it, and the tap reads it.
       if (!phone) {
-        opened.value = opened.value == block.id ? null : block.id;
+        onOpened(opened == block.id ? null : block.id, block);
       }
       reader.read(block);
     };
@@ -277,7 +335,6 @@ class StatePanel extends HookConsumerWidget {
       ),
       [chat.id, state, ...chat.members],
     );
-    final flags = state.flags;
     final facts = state.facts;
     // A finished item is another row under Done than the one it was, so
     // that it folds away in place and opens in there.
@@ -286,10 +343,11 @@ class StatePanel extends HookConsumerWidget {
       chat: chat,
       block: block,
       unread: isUnread(block, reads),
-      historyOpen: opened.value == block.id,
+      historyOpen: opened == block.id,
       now: now,
       onTap: () {
-        opened.value = opened.value == block.id ? null : block.id;
+        final opens = opened != block.id;
+        onOpened(opens ? block.id : null, opens ? block : null);
         reader.read(block);
       },
       onRead: () => reader.read(block),
@@ -327,52 +385,16 @@ class StatePanel extends HookConsumerWidget {
                 final block? => item(block),
                 null => null,
               },
-              for (final block in state.underWay)
-                if (listed(block)) item(block),
-              for (final block in state.upNext)
-                if (listed(block)) item(block),
-              if (done.isNotEmpty)
-                FoldHead(
-                  key: const ValueKey('Done'),
-                  title: 'Done',
-                  count: done.length,
-                  open: doneOpen.value,
-                  onTap: () => doneOpen.value = !doneOpen.value,
-                  // The page's `.lk`.
-                  action: QueueLink(
-                    label: 'Clear all',
-                    style: const TextStyle(
-                      fontSize: FontSizes.s,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    onTap: () => unawaited(
-                      toldOfState(
-                        ref.read(backendProvider).clearDone(chat.id),
-                        "while clearing a chat's Done",
-                      ),
-                    ),
-                  ),
-                ),
-              // Folded, what's new to you shows under it until you read it,
-              // and while its history shows.
-              for (final block in done)
-                if (doneOpen.value ||
-                    isUnread(block, reads) ||
-                    opened.value == block.id)
-                  item(block),
-              if (flags.isNotEmpty)
-                FoldHead(
-                  key: const ValueKey('Flags'),
-                  title: 'Flags',
-                  count: flags.length,
-                  open: flagsOpen.value,
-                  onTap: () => flagsOpen.value = !flagsOpen.value,
-                ),
-              for (final block in flags)
-                if (flagsOpen.value ||
-                    isUnread(block, reads) ||
-                    opened.value == block.id)
-                  item(block),
+              if (!team) ...[
+                for (final block in state.underWay)
+                  if (listed(block)) item(block),
+                for (final block in state.upNext)
+                  if (listed(block)) item(block),
+                // What's done, until you've read it, and while its history
+                // shows: then it folds away in place.
+                for (final block in done)
+                  if (isUnread(block, reads) || opened == block.id) item(block),
+              ],
               if (facts.isNotEmpty)
                 _Pills(key: const ValueKey(_Pills), facts: facts),
             ],
@@ -485,8 +507,8 @@ class _NewSince extends StatelessWidget {
   }
 }
 
-/// The routine as pills at the panel's foot, under Flags (state/p5 A; the
-/// page's `.rpill`): each fact an icon, its label and its value as a bubble
+/// The routine as pills at the panel's foot (state/p5 A; the page's
+/// `.rpill`): each fact an icon, its label and its value as a bubble
 /// reads them, looking like status rather than work.
 class _Pills extends StatelessWidget {
   const _Pills({super.key, required this.facts});

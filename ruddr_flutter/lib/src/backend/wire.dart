@@ -446,12 +446,10 @@ Project projectOfView(wire.ProjectView view) => Project(
     null => paletteOf(view.palette),
   },
   notes: view.notes,
-  // Its repository on GitHub, for Post as an issue, and when you last
-  // opened its flags (S150).
+  // Its repository on GitHub, for Post as an issue (S150).
   gitHub: view.gitHub,
   // Whether it's a repository, Files and Work reading it so (S212).
   repository: view.repository,
-  flagsSeenAt: view.flagsSeenAt,
   renaming: switch (view.renaming) {
     final renaming? => ProjectRenaming(
       name: renaming.name,
@@ -2976,20 +2974,22 @@ ChatPageState? chatPageStateOf(wire.ChatPageState held) {
 }
 
 /// [state], a chat's state as its model holds it: each block with its
-/// newest line, the mark, and its team's units.
+/// newest line, the mark, its team's units, and when you last closed its
+/// panel.
 StateView chatStateOf(wire.ChatState state) => StateView(
   blocks: List.unmodifiable([
     for (final block in state.blocks) stateBlockOf(block),
   ]),
   seenAt: state.seenAt,
   units: List.unmodifiable([for (final unit in state.units) stateUnitOf(unit)]),
+  closedAt: state.closedAt,
 );
 
 /// [view] after [event], a change of a chat's state as its stream or its
 /// model's tell it: a snapshot whole; a block or a unit whole, in its place
-/// or last when it's new; a block gone; the mark moved. Null for an event
-/// that changes nothing, as one before any view, or of a kind the app
-/// doesn't know.
+/// or last when it's new; a block gone; the mark moved; the panel closed.
+/// Null for an event that changes nothing, as one before any view, or of a
+/// kind the app doesn't know.
 StateView? stateAfter(StateView? view, wire.StateEvent event) {
   switch (event.kind) {
     case wire.StateEventKind.snapshot:
@@ -3003,6 +3003,7 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
           for (final unit in event.units ?? const <wire.StateUnit>[])
             stateUnitOf(unit),
         ]),
+        closedAt: event.closedAt,
       );
     // A unit stepped or moved.
     case wire.StateEventKind.unit:
@@ -3042,6 +3043,10 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
     case wire.StateEventKind.seen:
       if (view == null) return null;
       return view.copyWith(seenAt: event.seenAt);
+    // Its panel closed, on either device (S367).
+    case wire.StateEventKind.closed:
+      if (view == null) return null;
+      return view.copyWith(closedAt: event.closedAt);
     default:
       return null;
   }

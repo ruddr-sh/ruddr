@@ -13,8 +13,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../shell/state_today_test.dart'
-    show markOf, releasedThenExportPath, wordsShown;
-import '../support/app.dart';
+    show markOf, near, releasedThenExportPath, wordsShown;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/state_page_fixtures.dart';
@@ -283,7 +282,7 @@ void main() {
       );
 
       testWidgets("when you tap Conflict resolution's re-review, "
-          'then the strip counts 3 new.', (tester) async {
+          'then Conflict resolution is read.', (tester) async {
         await openTodayOnPhone(tester, backend);
 
         await tapAndLetEnd(
@@ -291,7 +290,10 @@ void main() {
           barOf('Conflict resolution', TodayWork.review).last,
         );
 
-        expect(onStrip(find.text('3 new')), findsOneWidget);
+        expect(
+          [for (final (_, item, _) in backend.statesRead) item],
+          ['conflicts'],
+        );
       });
 
       testWidgets(
@@ -359,13 +361,13 @@ void main() {
       );
 
       testWidgets(
-        "when you pinch the day open with a finger on each of the axis's read 16:30 and 18:00, "
+        "when you pinch the day open with a finger on each of the axis's 16:30 and 18:00, "
         "then Crash on an empty table's build after it draws as many times wider as your fingers spread.",
         (tester) async {
           await openTodayOnPhone(tester, backend);
           final build = barOf('Crash on an empty table', TodayWork.build);
           final before = tester.getSize(build).width;
-          final read = tester.getCenter(inToday(find.text('read 16:30')));
+          final read = tester.getCenter(inToday(find.text('16:30')));
           final hour = tester.getCenter(inToday(find.text('18:00')));
           final apart = hour.dx - read.dx;
 
@@ -381,13 +383,13 @@ void main() {
       );
 
       testWidgets(
-        "when you pinch the day open over the axis between its read 16:30 and 18:00, "
+        "when you pinch the day open over the axis between its 16:30 and 18:00, "
         "then Crash on an empty table's build after it draws as many times wider as your fingers spread.",
         (tester) async {
           await openTodayOnPhone(tester, backend);
           final build = barOf('Crash on an empty table', TodayWork.build);
           final before = tester.getSize(build).width;
-          final read = tester.getCenter(inToday(find.text('read 16:30')));
+          final read = tester.getCenter(inToday(find.text('16:30')));
           final hour = tester.getCenter(inToday(find.text('18:00')));
 
           await pinchOpen(tester, (read + hour) / 2, from: 20, to: 40);
@@ -539,23 +541,20 @@ void main() {
 
       setUp(() => backend = StatePage.backend(state: StatePage.today));
 
-      testWidgets(
-        "when you flick up from between the axis's read 16:30 and 18:00, "
-        'then the panel scrolls.',
-        (tester) async {
-          await openTodayOnPhone(tester, backend, window: shortPhone);
-          final read = tester.getRect(inToday(find.text('read 16:30')));
-          final hour = tester.getRect(inToday(find.text('18:00')));
-          final before = panelScrollOf(tester).pixels;
+      testWidgets("when you flick up from between the axis's 16:30 and 18:00, "
+          'then the panel scrolls.', (tester) async {
+        await openTodayOnPhone(tester, backend, window: shortPhone);
+        final read = tester.getRect(inToday(find.text('16:30')));
+        final hour = tester.getRect(inToday(find.text('18:00')));
+        final before = panelScrollOf(tester).pixels;
 
-          await flickUp(
-            tester,
-            Offset((read.right + hour.left) / 2, read.center.dy),
-          );
+        await flickUp(
+          tester,
+          Offset((read.right + hour.left) / 2, read.center.dy),
+        );
 
-          expect(panelScrollOf(tester).pixels, greaterThan(before));
-        },
-      );
+        expect(panelScrollOf(tester).pixels, greaterThan(before));
+      });
 
       testWidgets(
         "when you flick up from the reviewer's lane at the dashed line, "
@@ -635,7 +634,7 @@ void main() {
 
       testWidgets(
         'when you tap Expand, '
-        "then the state stands at the screen's top, its row with Mark all read heading it.",
+        "then the state stands at the screen's top, its row with Collapse heading it.",
         (tester) async {
           await openTodayOnPhone(tester, backend, window: phoneSideways);
 
@@ -644,11 +643,11 @@ void main() {
           expect(
             (
               top: stateTop(tester),
-              readFirst:
-                  tester.getTopLeft(inState(find.text('Mark all read'))).dy <
+              buttonFirst:
+                  tester.getTopLeft(fullButton('Collapse')).dy <
                   tester.getTopLeft(find.byType(TodayAndNext)).dy,
             ),
-            (top: 0.0, readFirst: true),
+            (top: 0.0, buttonFirst: true),
           );
         },
       );
@@ -766,17 +765,24 @@ void main() {
         },
       );
 
-      testWidgets('when you mark all read, '
-          'then Expand stays where it stood.', (tester) async {
-        await openTodayOnPhone(tester, backend, window: phoneSideways);
-        final before = tester.getRect(fullButton('Expand'));
+      testWidgets(
+        'when it shows, '
+        'then its top row holds Expand alone, with no count of what is new nor Mark all read (state-r3/p1 A).',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
 
-        await tester.tap(inState(find.text('Mark all read')));
-        await deliver(tester);
-        await letMotionEnd(tester);
-
-        expect(tester.getRect(fullButton('Expand')), before);
-      });
+          expect(
+            (
+              expand: fullButton('Expand').evaluate().length,
+              markAll: inState(find.text('Mark all read')).evaluate().length,
+              count: inState(
+                find.textContaining(' new since'),
+              ).evaluate().length,
+            ),
+            (expand: 1, markAll: 0, count: 0),
+          );
+        },
+      );
 
       testWidgets('when you tap Expand and half a short motion passes, '
           "then the state is on its way up to the screen's top.", (
@@ -936,6 +942,59 @@ void main() {
 
           expect(wordsShown(tester, '0.9.2 released'), (under: 0, tip: 1));
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, upright on the phone, its items last read at 16:30 and its panel last closed at 17:20, "
+    'when its state opens, '
+    'then the dashed line stands at its words, which read 17:20 (state-r3/p1 A).',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(closedAt: StatePage.at(17, 20)),
+      );
+
+      await openTodayOnPhone(tester, backend);
+
+      expect(
+        near(
+          tester.getCenter(inToday(find.text('17:20'))).dx,
+          readLineX(tester),
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, sideways on the phone, its items last read at 16:30 and its panel last closed at 17:20, "
+    'when its state opens, '
+    'then the dashed line stands at 17:20 on the day, at its words, which read 17:20 (state-r3/p1 A).',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(closedAt: StatePage.at(17, 20)),
+      );
+
+      await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+      expect(
+        (
+          words: near(
+            tester.getCenter(inToday(find.text('17:20'))).dx,
+            readLineX(tester),
+          ),
+          at: near(
+            readLineX(tester),
+            xAt(
+              tester,
+              StatePage.at(17, 20),
+              StatePage.at(15, 0),
+              StatePage.at(16, 0),
+            ),
+          ),
+        ),
+        (words: true, at: true),
       );
     },
   );

@@ -260,12 +260,15 @@ void main() {
     });
 
     testWidgets("when you click Conflict resolution's dot, "
-        'then the strip counts 2 new.', (tester) async {
+        'then Conflict resolution is read.', (tester) async {
       await openTeam(tester, backend);
 
       await tapAndLetEnd(tester, unitDotOf('Conflict resolution'));
 
-      expect(onStrip(find.text('2 new')), findsOneWidget);
+      expect(
+        [for (final (_, item, _) in backend.statesRead) item],
+        ['conflicts'],
+      );
     });
   });
 

@@ -204,8 +204,8 @@ Future<void> _showOverview(WidgetTester tester) async {
   await showProject(tester, Projects.fieldNotebook.id);
 }
 
-/// Opens Round 2's state, S24 titled with marks and a line of it written
-/// with them.
+/// Opens the state of Round 2 working alone, S24 titled with marks and a
+/// line of it written with them.
 Future<void> _showState(WidgetTester tester) async {
   await showRound2(
     tester,
@@ -225,6 +225,7 @@ Future<void> _showState(WidgetTester tester) async {
         ],
         seenAt: QuietPage.lookedAt,
       ),
+      chats: QuietPage.alone(QuietPage.chats),
     ),
   );
   await openState(tester);
@@ -521,7 +522,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2's state open in the light theme, S24's title and line written with marks, "
+    "Given Round 2 working alone, its state open in the light theme, S24's title and line written with marks, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -535,7 +536,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2's state open in the dark theme, S24's title and line written with marks, "
+    "Given Round 2 working alone, its state open in the dark theme, S24's title and line written with marks, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

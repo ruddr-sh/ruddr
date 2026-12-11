@@ -16,7 +16,6 @@ import '../support/long_lists.dart' show builtNear, positionIn;
 import '../support/motion.dart';
 import '../support/notes_fixtures.dart';
 import '../support/system.dart';
-import 'flags_test.dart' show flagsFold, openFlagsNotes;
 import 'note_undo_test.dart' show openHerdrsNotes;
 import 'notes_find_test.dart' show inFind, typeInFind;
 import 'notes_test.dart'
@@ -30,18 +29,24 @@ import 'notes_test.dart'
         titles;
 
 // Notes builds only what shows (A161): its cards stand in a list that builds
-// those on screen and a little past it, however many notes and flags it
-// holds, and moves them as every list does (motion.md, *Lists*): one that
+// those on screen and a little past it, however many notes it holds, and moves them as every list does (motion.md, *Lists*): one that
 // changes place glides there, and the selection glides to the note you
 // open.
 
-/// A backend with every chat at rest and herdr's [notes] notes and [flags]
-/// flags ([notesAndFlags]).
-FakeBackend herdrsMany({required int notes, required int flags}) => FakeBackend(
+/// A backend with every chat at rest and herdr's [notes] notes
+/// ([manyNotes]).
+FakeBackend herdrsMany(int notes) => FakeBackend(
   chats: ChatState.atRest,
   projects: ProjectState.projects,
-  notes: {Projects.herdr.id: notesAndFlags(notes: notes, flags: flags)},
+  notes: {Projects.herdr.id: manyNotes(notes)},
 );
+
+/// Starts the app on [backend] in a desktop window and shows herdr's Notes,
+/// letting them come.
+Future<void> openManyNotes(WidgetTester tester, FakeBackend backend) async {
+  await openHerdrsNotes(tester, backend);
+  await settle(tester);
+}
 
 /// The scroll Notes' cards stand in.
 Finder get notesScroll => find.descendant(
@@ -164,7 +169,7 @@ Future<Offset> writeHalfway(
   required String title,
   required String text,
 }) async {
-  await openFlagsNotes(tester, backend);
+  await openManyNotes(tester, backend);
   final position = notesPosition(tester);
   position.jumpTo(position.maxScrollExtent / 2);
   await settle(tester);
@@ -177,58 +182,58 @@ Future<Offset> writeHalfway(
 }
 
 void main() {
-  group("Given herdr's 23 notes and 144 flags, its flags open,", () {
+  group("Given herdr's 167 notes,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = herdrsMany(notes: 23, flags: 144));
+    setUp(() => backend = herdrsMany(167));
 
     testWidgets('when its Notes opens, '
         'then it builds only the cards on screen and a little past it.', (
       tester,
     ) async {
-      await openFlagsNotes(tester, backend, open: true);
+      await openManyNotes(tester, backend);
 
       final (:built, :nearScreen) = builtCards(tester);
       expect(
-        (fewerThanAll: built < 23 + 144, nearScreen: nearScreen),
+        (fewerThanAll: built < 167, nearScreen: nearScreen),
         (fewerThanAll: true, nearScreen: true),
       );
     });
 
     testWidgets('when its Notes is taken to its foot, '
-        'then the oldest flag shows, last.', (tester) async {
-      await openFlagsNotes(tester, backend, open: true);
+        'then the oldest note shows, last.', (tester) async {
+      await openManyNotes(tester, backend);
 
       await scrollToFoot(tester);
 
       expect(
         (
-          shows: noteCard('Flag 144').hitTestable().evaluate().length,
+          shows: noteCard('Note 167').hitTestable().evaluate().length,
           last: titles(tester).last,
         ),
-        (shows: 1, last: 'Flag 144'),
+        (shows: 1, last: 'Note 167'),
       );
     });
 
-    testWidgets('when you type Flag 144 in Find, '
-        'then only the oldest flag shows, and 1 found.', (tester) async {
-      await openFlagsNotes(tester, backend, open: true);
+    testWidgets('when you type Note 167 in Find, '
+        'then only the oldest note shows, and 1 found.', (tester) async {
+      await openManyNotes(tester, backend);
 
-      await typeInFind(tester, 'Flag 144');
+      await typeInFind(tester, 'Note 167');
 
       expect(
         (
           titles: titles(tester).join(', '),
           found: inFind(find.text('1 found')).evaluate().length,
         ),
-        (titles: 'Flag 144', found: 1),
+        (titles: 'Note 167', found: 1),
       );
     });
 
     testWidgets("when you click Notes' + at its foot, "
         "then once motion.md's limit has passed, an empty note stands at the top, "
         'and its title has the focus.', (tester) async {
-      await openFlagsNotes(tester, backend, open: true);
+      await openManyNotes(tester, backend);
       await scrollToFoot(tester);
 
       await tester.tap(notesPlus);
@@ -243,7 +248,7 @@ void main() {
       "when you click Notes' + at its foot, "
       'then midway the list is gliding the rest of the way up from where it jumped to.',
       (tester) async {
-        await openFlagsNotes(tester, backend, open: true);
+        await openManyNotes(tester, backend);
         await scrollToFoot(tester);
 
         await tester.tap(notesPlus);
@@ -258,69 +263,10 @@ void main() {
     );
   });
 
-  group("Given herdr's three notes and 144 flags, its flags folded,", () {
+  group("Given herdr's 23 notes,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = herdrsMany(notes: 3, flags: 144));
-
-    testWidgets(
-      'when you click Flags, '
-      'then from its first frame Notes builds only the cards on screen and a little past it.',
-      (tester) async {
-        await openFlagsNotes(tester, backend);
-
-        await tester.tap(flagsFold);
-        await tester.pump();
-
-        final (:built, :nearScreen) = builtCards(tester);
-        expect(
-          (fewerThanAll: built < 3 + 144, nearScreen: nearScreen),
-          (fewerThanAll: true, nearScreen: true),
-        );
-      },
-    );
-
-    testWidgets('when you click Flags, '
-        'then midway the newest flag is opening in under it.', (tester) async {
-      await openFlagsNotes(tester, backend);
-
-      await tester.tap(flagsFold);
-      await tester.pump();
-      await tester.pump(midMotion);
-      final opening = cardShown(tester, noteCard('Flag 1'));
-      await settle(tester);
-
-      expect(
-        opening,
-        inExclusiveRange(0, cardShown(tester, noteCard('Flag 1'))),
-      );
-    });
-
-    testWidgets(
-      'when you click Flags and go to the foot once they have opened, '
-      'then the oldest flag shows, last.',
-      (tester) async {
-        await openFlagsNotes(tester, backend);
-
-        await tester.tap(flagsFold);
-        await settle(tester);
-        await scrollToFoot(tester);
-
-        expect(
-          (
-            shows: noteCard('Flag 144').hitTestable().evaluate().length,
-            last: titles(tester).last,
-          ),
-          (shows: 1, last: 'Flag 144'),
-        );
-      },
-    );
-  });
-
-  group("Given herdr's 23 notes and 144 flags, its flags folded,", () {
-    late FakeBackend backend;
-
-    setUp(() => backend = herdrsMany(notes: 23, flags: 144));
+    setUp(() => backend = herdrsMany(23));
 
     testWidgets('when you write in Note 12 halfway down and press Escape, '
         'then on the frame after, it stands where it stood.', (tester) async {
@@ -493,16 +439,12 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's 23 notes and 144 flags, its flags open, "
+    "Given herdr's 167 notes, "
     'and Find holding a phrase no card holds, '
     'when you clear Find, '
     'then from its first frame Notes builds some of the cards, only those on screen and a little past it.',
     (tester) async {
-      await openFlagsNotes(
-        tester,
-        herdrsMany(notes: 23, flags: 144),
-        open: true,
-      );
+      await openManyNotes(tester, herdrsMany(167));
       await typeInFind(tester, 'a phrase no card holds');
 
       await tester.tap(inFind(find.byTooltip('Clear')));
@@ -510,30 +452,26 @@ void main() {
 
       final (:built, :nearScreen) = builtCards(tester);
       expect(
-        (
-          some: built > 0,
-          fewerThanAll: built < 23 + 144,
-          nearScreen: nearScreen,
-        ),
+        (some: built > 0, fewerThanAll: built < 167, nearScreen: nearScreen),
         (some: true, fewerThanAll: true, nearScreen: true),
       );
     },
   );
 
   testWidgets(
-    "Given herdr's 23 notes and 144 flags, its flags open, "
+    "Given herdr's 167 notes, "
     'and the first note long, Find showing only it, '
     'when you clear Find, '
     "then once motion.md's limit has passed, the notes under it stand whole.",
     (tester) async {
-      final [first, ...rest] = notesAndFlags(notes: 23, flags: 144);
+      final [first, ...rest] = manyNotes(167);
       final long = first.copyWith(
         title: 'The only long note',
         text: [
           for (var line = 1; line <= 14; line++) 'Item $line in the meeting.',
         ].join('\n'),
       );
-      await openFlagsNotes(
+      await openManyNotes(
         tester,
         FakeBackend(
           chats: ChatState.atRest,
@@ -542,7 +480,6 @@ void main() {
             Projects.herdr.id: [long, ...rest],
           },
         ),
-        open: true,
       );
       await typeInFind(tester, 'The only long note');
 
@@ -556,13 +493,13 @@ void main() {
     },
   );
 
-  testWidgets("Given herdr's 23 notes and 144 flags, its flags open, "
+  testWidgets("Given herdr's 167 notes, "
       'and the system asking for no animations, '
       "when you click Notes' + at its foot, "
       'then one frame after, an empty note stands at the top, '
       'and its title has the focus.', (tester) async {
     setReducedMotion(tester);
-    await openFlagsNotes(tester, herdrsMany(notes: 23, flags: 144), open: true);
+    await openManyNotes(tester, herdrsMany(167));
     await scrollToFoot(tester);
 
     await tester.tap(notesPlus);

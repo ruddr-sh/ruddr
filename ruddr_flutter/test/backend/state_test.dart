@@ -71,14 +71,16 @@ wire.StateBlockView now() => wire.StateBlockView(
   thread: [],
 );
 
-/// Round 2's state's snapshot: the headline and S24, seen up to 19:50, and
-/// [units].
-wire.StateEvent snapshot({List<wire.StateUnit>? units}) => wire.StateEvent(
-  kind: wire.StateEventKind.snapshot,
-  blocks: [now(), s24()],
-  seenAt: DateTime.utc(2026, 11, 6, 19, 50),
-  units: units,
-);
+/// Round 2's state's snapshot: the headline and S24, seen up to 19:50,
+/// [units], and its panel last closed at [closedAt].
+wire.StateEvent snapshot({List<wire.StateUnit>? units, DateTime? closedAt}) =>
+    wire.StateEvent(
+      kind: wire.StateEventKind.snapshot,
+      blocks: [now(), s24()],
+      seenAt: DateTime.utc(2026, 11, 6, 19, 50),
+      units: units,
+      closedAt: closedAt,
+    );
 
 /// S24's unit as the server sends it, [status], with [steps].
 wire.StateUnit s24Unit(
@@ -511,6 +513,36 @@ void main() {
       expect(state.seenAt, DateTime.utc(2026, 11, 6, 20, 2));
     });
 
+    test('when its snapshot says its panel was last closed at 19:40, '
+        'then the state says its panel was last closed at 19:40.', () async {
+      api.states[80]!.last.add(
+        snapshot(closedAt: DateTime.utc(2026, 11, 6, 19, 40)),
+      );
+      final state = await states.next;
+
+      expect(state.closedAt, DateTime.utc(2026, 11, 6, 19, 40));
+    });
+
+    test(
+      'when its panel is closed at 20:02 on the other device after its snapshot, '
+      'then the state says its panel was last closed at 20:02.',
+      () async {
+        api.states[80]!.last.add(
+          snapshot(closedAt: DateTime.utc(2026, 11, 6, 19, 40)),
+        );
+        await states.next;
+        api.states[80]!.last.add(
+          wire.StateEvent(
+            kind: wire.StateEventKind.closed,
+            closedAt: DateTime.utc(2026, 11, 6, 20, 2),
+          ),
+        );
+        final state = await states.next;
+
+        expect(state.closedAt, DateTime.utc(2026, 11, 6, 20, 2));
+      },
+    );
+
     test(
       "when its snapshot comes with S24's unit fixing round 3's findings, "
       'then the state has S24 with its title, its kind, its member and reviewer, where it stands, its place, its item and its step.',
@@ -742,13 +774,19 @@ void main() {
   });
 
   test("Given Round 2's state, "
-      'when you clear its Done, '
-      "then the server is asked to clear Round 2's Done.", () async {
+      'when you close its panel at 18:40, '
+      "then the server is told Round 2's panel closed at 18:40.", () async {
     final api = FakeApi();
 
-    await backendOver(api).clearDone(const ChatId(80));
+    await backendOver(
+      api,
+    ).closeState(const ChatId(80), DateTime.utc(2026, 11, 6, 18, 40));
 
-    expect(api.calls.single, ['clearDone', 80]);
+    expect(api.calls.single, [
+      'closedState',
+      80,
+      DateTime.utc(2026, 11, 6, 18, 40),
+    ]);
   });
 
   group("Given Round 2's S24,", () {

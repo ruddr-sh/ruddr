@@ -5,11 +5,16 @@ import 'decision.dart';
 
 /// A chat's state as the window shows it (quiet.md, *The state*): its
 /// blocks, in the order each was first written, `now`, the headline, among
-/// them, and when you last looked; and for a coordinator, its team's units,
-/// which draw Today and Next (state.md).
+/// them, when you last looked and when you last closed its panel; and for a
+/// coordinator, its team's units, which draw Today and Next (state.md).
 @immutable
 class StateView {
-  const StateView({this.blocks = const [], this.seenAt, this.units = const []});
+  const StateView({
+    this.blocks = const [],
+    this.seenAt,
+    this.units = const [],
+    this.closedAt,
+  });
 
   final List<StateBlock> blocks;
 
@@ -20,6 +25,10 @@ class StateView {
   /// The units of the chat's team (S102): those open, and those landed or
   /// dropped in the last 7 days; none for a chat with no team.
   final List<StateUnit> units;
+
+  /// When you last closed its panel, on either device (S367; state.md,
+  /// *Today and Next*: the dashed line marks it); null for never.
+  final DateTime? closedAt;
 
   /// Whether it has no block: its chat shows no strip (quiet.md, *No state,
   /// no strip*).
@@ -56,12 +65,6 @@ class StateView {
         if (block.kind == kind && block.upNext) block,
   ];
 
-  /// The flags open for you, in the order each was first written.
-  List<StateBlock> get flags => [
-    for (final block in open)
-      if (block.kind == StateKind.flag) block,
-  ];
-
   /// The facts of the routine, in the order each was first written.
   List<StateBlock> get facts => [
     for (final block in open)
@@ -69,19 +72,17 @@ class StateView {
   ];
 
   /// The items with something new since you read them, on any device
-  /// ([StateBlock.news]), among the panel's rows: the work, done too, and
-  /// the open flags; neither the headline nor the routine's facts.
+  /// ([StateBlock.news]), among the panel's rows: the work, done too;
+  /// neither the headline nor the routine's facts, nor a flag, which no
+  /// row shows (state-r3/p4 A).
   List<StateBlock> get unread => [
     for (final block in blocks)
-      if (block.news != null &&
-          !block.isHeadline &&
-          (block.kind.isWork ||
-              (block.kind == StateKind.flag && block.droppedAt == null)))
-        block,
+      if (block.news != null && !block.isHeadline && block.kind.isWork) block,
   ];
 
-  /// The work dropped, under Done until you clear it, the latest drop
-  /// first: a fact or a flag dropped is out of the panel.
+  /// The work done, the latest first: in a chat with no team, each a row
+  /// until you've read it (state-r3/p1 A); a fact or a flag dropped is out
+  /// of the panel.
   List<StateBlock> get done => [
     for (final block in blocks)
       if (block.droppedAt != null && block.kind.isWork) block,
@@ -102,10 +103,12 @@ class StateView {
     List<StateBlock>? blocks,
     DateTime? seenAt,
     List<StateUnit>? units,
+    DateTime? closedAt,
   }) => StateView(
     blocks: blocks ?? this.blocks,
     seenAt: seenAt ?? this.seenAt,
     units: units ?? this.units,
+    closedAt: closedAt ?? this.closedAt,
   );
 
   @override
@@ -113,11 +116,16 @@ class StateView {
       other is StateView &&
       listEquals(other.blocks, blocks) &&
       other.seenAt == seenAt &&
-      listEquals(other.units, units);
+      listEquals(other.units, units) &&
+      other.closedAt == closedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(blocks), seenAt, Object.hashAll(units));
+  int get hashCode => Object.hash(
+    Object.hashAll(blocks),
+    seenAt,
+    Object.hashAll(units),
+    closedAt,
+  );
 }
 
 /// A unit of the team, as its coordinator's state draws it (S102; state.md,
@@ -305,8 +313,7 @@ class StateBlock {
   /// When its latest version was written.
   final DateTime changedAt;
 
-  /// When it was dropped, under Done until you clear it; null while it's
-  /// open.
+  /// When it was dropped, done; null while it's open.
   final DateTime? droppedAt;
 
   /// Your questions on it and its agent's answers, in the order the server

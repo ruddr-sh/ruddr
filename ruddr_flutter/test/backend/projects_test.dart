@@ -435,15 +435,6 @@ void main() {
       },
     );
 
-    test('when its flags are opened, '
-        'then the server marks them seen for pebble_sync.', () async {
-      await backend.openFlags(const ProjectId(5));
-
-      expect(api.calls, [
-        ['openFlags', 5],
-      ]);
-    });
-
     test('when its note is posted as an issue, '
         'then the server posts its title and text.', () async {
       await backend.postIssue(

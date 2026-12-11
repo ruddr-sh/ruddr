@@ -160,8 +160,11 @@ const _coordinator = 'coordinator';
 /// coordinator's first with its marks, then each member's; each unit a bar
 /// in its colour while it was built, reviewed or fixed, on the lane of
 /// whoever did it, a wait on you hatched in the accent, a line at now and a
-/// dashed one where you last read it; right of now, Next, each member's
-/// queue in its order, a block a unit, and how many more than fit. No
+/// dashed one where you last closed the panel, on either device, its time
+/// on the axis (state-r3/p1 A), which glides there from now's line as the
+/// panel opens, sweeping over what came since; right of now, Next, each
+/// member's queue in its order, a block a unit, and how many more than
+/// fit. No
 /// legend: each bar and block shows its unit. The wheel scrolls the day
 /// back through the units' days, Ctrl with it zooms at the pointer, and a
 /// touchpad's two fingers move it as the wheel does, over the lanes' heads,
@@ -309,19 +312,29 @@ class TodayAndNext extends HookConsumerWidget {
       glide.forward(from: 0);
     }
 
-    // Mark all read glides the dashed line to the time it reads up to, as
-    // the day's frames are laid out too; one that comes or goes is there,
-    // or gone, at once.
-    final seen = state.seenAt;
-    final readGlide = useAnimationController(initialValue: 1);
+    // The dashed line, when you last closed the panel on either device
+    // (state-r3/p1 A), glides there from now's line as the panel opens,
+    // sweeping over what came since, and from where it stands as a close on
+    // the other device moves it, as the day's frames are laid out too; none
+    // for never.
+    final closed = state.closedAt;
+    final readGlide = useAnimationController(
+      initialValue: closed == null || motion.medium == Duration.zero ? 1 : 0,
+    );
     final reads = useRef<({double? from, double? to})>((
-      from: seen?.millisecondsSinceEpoch.toDouble(),
-      to: seen?.millisecondsSinceEpoch.toDouble(),
+      from: now.millisecondsSinceEpoch.toDouble(),
+      to: closed?.millisecondsSinceEpoch.toDouble(),
     ));
-    useValueChanged<DateTime?, void>(seen, (_, _) {
-      final to = seen?.millisecondsSinceEpoch.toDouble();
+    useEffect(() {
+      if (closed == null) return null;
+      readGlide.duration = motion.medium;
+      readGlide.forward(from: 0);
+      return null;
+    }, const []);
+    useValueChanged<DateTime?, void>(closed, (_, _) {
+      final to = closed?.millisecondsSinceEpoch.toDouble();
       final at = _DayFrame.readOf(reads.value, readGlide);
-      reads.value = (from: at == null || to == null ? to : at, to: to);
+      reads.value = (from: at ?? now.millisecondsSinceEpoch.toDouble(), to: to);
       readGlide.duration = motion.medium;
       readGlide.forward(from: 0);
     });
@@ -596,15 +609,16 @@ class TodayAndNext extends HookConsumerWidget {
           children: [
             Column(
               children: [
-                // The axis, built again as its hours, the time read or now's
-                // minute change, never for a unit's step (A244).
+                // The axis, built again as its hours, when you last closed
+                // the panel or now's minute change, never for a unit's step
+                // (A244).
                 _Keeps(
                   value: (
                     _Listed([
                       for (final tick in reachedTicks)
                         (tick, _tickLabel(tick, now)),
                     ]),
-                    seen == null ? null : lineTimeLabel(seen, now),
+                    closed == null ? null : lineTimeLabel(closed, now),
                     axisStyle,
                     palette,
                     look,
@@ -630,13 +644,13 @@ class TodayAndNext extends HookConsumerWidget {
                               ),
                             ),
                           ),
-                        if (seen != null)
+                        if (closed != null)
                           _At(
                             key: const ValueKey(_Role.readLabel),
                             role: _Role.readLabel,
                             top: look.axisTop,
                             child: Text(
-                              'read ${lineTimeLabel(seen, now)}',
+                              lineTimeLabel(closed, now),
                               maxLines: 1,
                               softWrap: false,
                               style: axisStyle.copyWith(
@@ -677,7 +691,7 @@ class TodayAndNext extends HookConsumerWidget {
                 ),
               ],
             ),
-            if (seen != null)
+            if (closed != null)
               Positioned(
                 left: 0,
                 right: 0,
@@ -1586,6 +1600,7 @@ class TodayTeam {
       for (final unit in state.units)
         for (final step in unit.steps) step.at,
       for (final mark in marks) mark.at,
+      ?state.closedAt,
     ]) {
       if (first == null || at.isBefore(first)) first = at;
     }
@@ -1639,11 +1654,13 @@ class TodayTeam {
   /// gives each its colour, by its name.
   final Map<String, int> _colours;
 
-  /// The units' earliest step or mark; null for none.
+  /// The units' earliest step or mark, or when you last closed the panel
+  /// where that's earlier; null for none.
   final DateTime? _first;
 
-  /// How far back the wheel goes at [now]: the units' earliest step, a week
-  /// back at the most, and now for none.
+  /// How far back the wheel goes at [now]: the units' earliest step, or
+  /// when you last closed the panel where that's earlier, so the dashed line
+  /// is always in reach; a week back at the most, and now for none.
   DateTime earliestAt(DateTime now) {
     final week = now.subtract(TodayAndNext._kept);
     final first = _first;
@@ -2512,7 +2529,7 @@ class TodayMarkView extends StatelessWidget {
   }
 }
 
-/// The dashed line where you last read it (the page's `.rdl`).
+/// The dashed line where you last closed the panel (the page's `.rdl`).
 class ReadLine extends StatelessWidget {
   const ReadLine({super.key});
 
@@ -3257,7 +3274,7 @@ class UnitDot extends HookWidget {
 /// The day as Today and Next shows it at each frame (A244): its window
 /// gliding [from] one [aim]'s to another's, held to [least] minutes at the
 /// least and the [extent] the wheel goes back, its right edge [now], and
-/// where you last read it, gliding as Mark all read moves it. What the day
+/// when you last closed the panel, gliding there as it opens. What the day
 /// draws is laid out and painted by it as each frame comes, and built only
 /// as Today and Next builds.
 @immutable
@@ -3280,8 +3297,9 @@ class _DayFrame implements Listenable {
   final double least;
   final Animation<double> glide;
 
-  /// Where you last read it glides from and to, in milliseconds since the
-  /// epoch, as [readGlide] goes; null for never.
+  /// Where the dashed line glides from and to, when you last closed the
+  /// panel, in milliseconds since the epoch, as [readGlide] goes; null for
+  /// never.
   final ({double? from, double? to}) reads;
   final Animation<double> readGlide;
 
@@ -3306,7 +3324,7 @@ class _DayFrame implements Listenable {
     return (start: end.subtract(_minutes(span)), end: end, span: span);
   }
 
-  /// Where you last read it at this frame, in milliseconds since the
+  /// Where the dashed line stands at this frame, in milliseconds since the
   /// epoch; null for never.
   double? get readMs => readOf(reads, readGlide);
 
@@ -3391,14 +3409,14 @@ enum _Role {
   /// mark's.
   markWords,
 
-  /// An hour on the axis, away from the day's edges and the words where
-  /// you last read it.
+  /// An hour on the axis, away from the day's edges and the time you last
+  /// closed the panel.
   tick,
 
-  /// The words where you last read it, on the axis.
+  /// When you last closed the panel, on the axis.
   readLabel,
 
-  /// The dashed line where you last read it, down the lanes.
+  /// The dashed line where you last closed the panel, down the lanes.
   readLine,
 }
 
@@ -3570,7 +3588,12 @@ class _RenderOnDay extends RenderBox
     final readX = readMs == null
         ? null
         : xOf(DateTime.fromMillisecondsSinceEpoch(readMs.round()));
-    final read = readX != null && readX >= 0 && readX <= width ? readX : null;
+    // Within half a pixel of either end of the day, it stands at that end,
+    // as at the earliest the wheel goes back to, when you last closed the
+    // panel.
+    final read = readX != null && readX >= -.5 && readX <= width + .5
+        ? readX.clamp(0.0, width)
+        : null;
     final ticks = _ticks(start, end, span, width).toSet();
     final words = <(RenderBox, _OnDayData)>[];
     // Each lays out with the room the day gives it, as a Stack's piece

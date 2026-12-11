@@ -608,13 +608,14 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2 with S24's line written with bold, code, a link, a list and a code block since you looked, "
+    "Given Round 2 working alone, with S24's line written with bold, code, a link, a list and a code block since you looked, "
     'when it shows, '
     'then its strip reads Since you looked and the line with its marks.',
     (tester) async {
       await showRound2(
         tester,
         QuietPage.backend(
+          chats: QuietPage.alone(QuietPage.chats),
           state: stateWith([
             headline,
             StateBlock(
@@ -634,13 +635,14 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2 with S24's title written with bold, code, a link, a list and a code block, "
+    "Given Round 2 working alone, with S24's title written with bold, code, a link, a list and a code block, "
     'when its state opens, '
     "then S24's title reads its first line with its marks.",
     (tester) async {
       await showRound2(
         tester,
         QuietPage.backend(
+          chats: QuietPage.alone(QuietPage.chats),
           state: stateWith([
             headline,
             StateBlock(
@@ -660,13 +662,14 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2 with S24's line written with bold, code, a link, a list and a code block, "
+    "Given Round 2 working alone, with S24's line written with bold, code, a link, a list and a code block, "
     'when its state opens and S24 is clicked, '
     "then S24's history draws the line as its bubble does.",
     (tester) async {
       await showRound2(
         tester,
         QuietPage.backend(
+          chats: QuietPage.alone(QuietPage.chats),
           state: stateWith([
             headline,
             StateBlock(

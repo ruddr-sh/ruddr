@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/quiet_fixtures.dart';
+import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 
 void main() {
@@ -63,64 +64,82 @@ void main() {
         expect(tester.getRect(find.byType(ThreadView)), thread);
       },
     );
+  });
 
-    testWidgets('when you tap its strip, '
-        "then S25's question is folded away with its history.", (tester) async {
-      await showRound2OnPhone(tester, backend);
-      await tellRound2(tester, backend, QuietPage.atRest);
+  group(
+    'Given Round 2 working alone on the phone, S24 and A24 changed as it showed,',
+    () {
+      late FakeBackend backend;
 
-      await openState(tester);
-
-      expect(
-        inState(find.text('Why does S25 wait for S24?', findRichText: true)),
-        findsNothing,
+      setUp(
+        () => backend = QuietPage.backend(
+          state: QuietPage.beforeRest,
+          chats: QuietPage.alone(QuietPage.phoneChats),
+          decisions: QuietPage.phoneDecisions,
+          thread: QuietPage.phoneThread,
+        ),
       );
-    });
 
-    testWidgets(
-      'when you tap S25 in its state, '
-      'then its question and its answer show under its lines, and the field to ask about S25 under them.',
-      (tester) async {
+      testWidgets('when you tap its strip, '
+          "then S25's question is folded away with its history.", (
+        tester,
+      ) async {
         await showRound2OnPhone(tester, backend);
         await tellRound2(tester, backend, QuietPage.atRest);
+
         await openState(tester);
 
-        await tapAndLetEnd(
-          tester,
-          inState(find.text('S25 · Projects and notes')),
+        expect(
+          inState(find.text('Why does S25 wait for S24?', findRichText: true)),
+          findsNothing,
         );
+      });
 
-        final tops = [
-          tester
-              .getTopLeft(inState(find.text('Through the gate, in review')))
-              .dy,
-          tester
-              .getTopLeft(
-                inState(
-                  find.text('Why does S25 wait for S24?', findRichText: true),
-                ),
-              )
-              .dy,
-          tester
-              .getTopLeft(
-                inState(
-                  find.textContaining(
-                    "Its migration rebuilds chat with S24's new columns",
-                    findRichText: true,
+      testWidgets(
+        'when you tap S25 in its state, '
+        'then its question and its answer show under its lines, and the field to ask about S25 under them.',
+        (tester) async {
+          await showRound2OnPhone(tester, backend);
+          await tellRound2(tester, backend, QuietPage.atRest);
+          await openState(tester);
+
+          await tapAndLetEnd(
+            tester,
+            inState(find.text('S25 · Projects and notes')),
+          );
+
+          final tops = [
+            tester
+                .getTopLeft(inState(find.text('Through the gate, in review')))
+                .dy,
+            tester
+                .getTopLeft(
+                  inState(
+                    find.text('Why does S25 wait for S24?', findRichText: true),
                   ),
-                ),
-              )
-              .dy,
-          tester
-              .getTopLeft(
-                inState(find.text('Ask about S25 · Projects and notes…')),
-              )
-              .dy,
-        ];
-        expect(tops, [...tops]..sort());
-      },
-    );
-  });
+                )
+                .dy,
+            tester
+                .getTopLeft(
+                  inState(
+                    find.textContaining(
+                      "Its migration rebuilds chat with S24's new columns",
+                      findRichText: true,
+                    ),
+                  ),
+                )
+                .dy,
+            tester
+                .getTopLeft(
+                  inState(find.text('Ask about S25 · Projects and notes…')),
+                )
+                .dy,
+          ];
+          expect(tops, [...tops]..sort());
+        },
+      );
+    },
+  );
 
   group("Given Round 2's state open on the phone,", () {
     late FakeBackend backend;
@@ -148,6 +167,25 @@ void main() {
       expect(find.byType(ChatScreen), findsOneWidget);
     });
 
+    testWidgets(
+      "when you press Android's Back, "
+      'then the server is told its panel closed in the minute it is now (state-r3/p1 A).',
+      (tester) async {
+        await showRound2OnPhone(tester, backend);
+        await openState(tester);
+
+        await tester.binding.handlePopRoute();
+        await tester.pump(Duration.zero);
+        await letMotionEnd(tester);
+
+        final (chat, at) = backend.statesClosed.single;
+        expect(
+          (chat: chat, minute: at.difference(QuietPage.phoneAt).inMinutes),
+          (chat: QuietPage.round2.id, minute: 0),
+        );
+      },
+    );
+
     testWidgets("when you press Android's Back twice, "
         'then Home shows.', (tester) async {
       await showRound2OnPhone(tester, backend);
@@ -166,7 +204,7 @@ void main() {
 
     testWidgets(
       "when you open the server-reviewer's chat from its team, S25 changes, and Back brings you back to Round 2, "
-      "then its strip reads Since you looked: and the lines new to you, S25's new one last.",
+      "then its strip reads its headline alone, with no line of S25's change (state-r3/p1 A).",
       (tester) async {
         await showRound2OnPhone(tester, backend);
         await openState(tester);
@@ -185,41 +223,9 @@ void main() {
         await tester.pump(Duration.zero);
         await letMotionEnd(tester);
 
-        expect(
-          stripWords(tester),
-          'Since you looked: Approved · lands with S24 · '
-          'Review round 3 · server-reviewer · Rebased on S24, through the gate',
-        );
+        expect(stripWords(tester), QuietPage.headline);
       },
     );
-
-    testWidgets("when you tap Done's Clear all, "
-        "then the server is asked to clear Round 2's Done.", (tester) async {
-      await showRound2OnPhone(tester, backend);
-      await openState(tester);
-
-      await tester.ensureVisible(inState(find.text('Clear all')));
-      await tapAndLetEnd(tester, inState(find.text('Clear all')));
-
-      expect(backend.donesCleared, [QuietPage.round2.id]);
-    });
-
-    testWidgets("when you tap Done's Clear all, "
-        'then Done goes from the state as the server answers, S23 with it.', (
-      tester,
-    ) async {
-      await showRound2OnPhone(tester, backend);
-      await openState(tester);
-
-      await tester.ensureVisible(inState(find.text('Clear all')));
-      await tapAndLetEnd(tester, inState(find.text('Clear all')));
-
-      expect(inState(find.text('DONE')), findsNothing);
-      expect(
-        inState(find.text('S23 and A23 · landed as a7e19eb')),
-        findsNothing,
-      );
-    });
 
     testWidgets('when you tap ←, '
         'then the state closes over Round 2, which stays.', (tester) async {
@@ -260,4 +266,32 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Given Sync v2 working alone on the phone, Retry backoff caps at 30 s done and new to you its only state, its state open, '
+    "when you tap Retry backoff twice and press Android's Back, "
+    'then Home shows, the chat gone.',
+    (tester) async {
+      final backend = StatePage.backend(
+        chats: StatePage.alone,
+        state: StateView(blocks: [StatePage.coming.blockOf('backoff')!]),
+      );
+      await showStatePageOnPhone(tester, backend, StatePage.syncV2.id);
+      await openState(tester);
+
+      await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+      await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+      await tester.binding.handlePopRoute();
+      await tester.pump(Duration.zero);
+      await letMotionEnd(tester);
+
+      expect(
+        (
+          chat: find.byType(ChatScreen).evaluate().length,
+          home: find.byType(Home).evaluate().length,
+        ),
+        (chat: 0, home: 1),
+      );
+    },
+  );
 }

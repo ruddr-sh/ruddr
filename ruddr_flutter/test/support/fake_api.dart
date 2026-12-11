@@ -1213,10 +1213,6 @@ class FakeApi implements ServerApi {
   @override
   Future<void> deleteNote(String id) async => calls.add(['deleteNote', id]);
 
-  @override
-  Future<void> openFlags(int projectId) async =>
-      calls.add(['openFlags', projectId]);
-
   /// What [postIssue] answers; GitHub's words to refuse it with, when set.
   wire.PostedIssue posted = wire.PostedIssue(
     number: 12,
@@ -2101,7 +2097,8 @@ class FakeApi implements ServerApi {
       calls.add(['readState', chatId, block, version]);
 
   @override
-  Future<void> clearDone(int chatId) async => calls.add(['clearDone', chatId]);
+  Future<void> closedState(int chatId, DateTime at) async =>
+      calls.add(['closedState', chatId, at]);
 
   /// What [askState] answers when set, as the server refusing it; else the
   /// entry it makes.

@@ -173,7 +173,6 @@ class Project {
     this.renaming,
     this.gitHub,
     this.repository = true,
-    this.flagsSeenAt,
   });
 
   final ProjectId id;
@@ -201,10 +200,6 @@ class Project {
   /// worktree to pick, and whose Work has no changes to show.
   final bool repository;
 
-  /// When you last opened its Notes' Flags (flags.md): the flags filed
-  /// after it are new. Null while you never have, when every one is.
-  final DateTime? flagsSeenAt;
-
   /// Its repository's own name on GitHub, `ruddr` of `owner/ruddr`; null
   /// for none.
   String? get gitHubName => switch (gitHub) {
@@ -218,21 +213,16 @@ class Project {
   /// It drawn in [palette], as a colour tried on it.
   Project withPalette(ProjectPalette palette) => _with(palette: palette);
 
-  /// It with its flags last opened at [at].
-  Project withFlagsSeenAt(DateTime at) => _with(flagsSeenAt: at);
-
-  Project _with({ProjectPalette? palette, int? notes, DateTime? flagsSeenAt}) =>
-      Project(
-        id: id,
-        name: name,
-        folder: folder,
-        palette: palette ?? this.palette,
-        notes: notes ?? this.notes,
-        renaming: renaming,
-        gitHub: gitHub,
-        repository: repository,
-        flagsSeenAt: flagsSeenAt ?? this.flagsSeenAt,
-      );
+  Project _with({ProjectPalette? palette, int? notes}) => Project(
+    id: id,
+    name: name,
+    folder: folder,
+    palette: palette ?? this.palette,
+    notes: notes ?? this.notes,
+    renaming: renaming,
+    gitHub: gitHub,
+    repository: repository,
+  );
 
   /// It renamed [name], its folder [folder], as the server keeps it once
   /// it moved, or with its [renaming] while it does.
@@ -249,7 +239,6 @@ class Project {
     renaming: renaming,
     gitHub: gitHub,
     repository: repository,
-    flagsSeenAt: flagsSeenAt,
   );
 
   @override
@@ -262,8 +251,7 @@ class Project {
       other.notes == notes &&
       other.renaming == renaming &&
       other.gitHub == gitHub &&
-      other.repository == repository &&
-      other.flagsSeenAt == flagsSeenAt;
+      other.repository == repository;
 
   @override
   int get hashCode => Object.hash(
@@ -275,7 +263,6 @@ class Project {
     renaming,
     gitHub,
     repository,
-    flagsSeenAt,
   );
 
   @override

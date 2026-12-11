@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
@@ -36,9 +35,7 @@ import 'composer.dart';
 import 'context_donut.dart';
 import 'copy_button.dart';
 import 'find_field.dart';
-import 'flags_fold.dart';
 import 'input_while_shown.dart';
-import 'list_groups.dart' show FoldHead;
 import 'message_images.dart';
 import 'message_text.dart';
 import 'notes_state.dart';
@@ -974,10 +971,14 @@ class HangLine extends CustomPainter {
 
 /// The notes [notes] shows while its Find looks for [find] (shell.md, *One
 /// Find*; L153): those whose title or text hold it, and the one open,
-/// which keeps its place while you write in it, as a new one's.
+/// which keeps its place while you write in it, as a new one's. Your notes
+/// alone: the flags its chats' agents wrote are retired, and Find neither
+/// shows nor counts one (state-r3/p4 A; flags.md).
 List<Note> notesFound(Notes notes, String find) => [
   for (final note in notes.notes)
-    if (note.id == notes.open || findsIn(find, [note.title, note.text])) note,
+    if (!note.isFlag &&
+        (note.id == notes.open || findsIn(find, [note.title, note.text])))
+      note,
 ];
 
 /// Notes' Find, at the right of its header, as Decisions' is, and in the
@@ -1057,19 +1058,12 @@ class NewNoteButton extends ConsumerWidget {
 /// saved a moment after you
 /// stop writing, and as you leave it. While Find looks, only the notes it
 /// finds show ([notesFound]). A new note opens in at its place, and one
-/// that goes folds away, as one Find leaves out does (motion.md).
-///
-/// Under your notes, its chats' flags (flags.md; design page 25's notes):
-/// a fold as the state panel's Flags ([FoldHead]), how many, and how many
-/// came since you last opened it, "· 2 new" in the accent, then the flags,
-/// the newest first, each a note's card with its chat's face, a dot after
-/// the title of each new one. It stays open or folded as you left it
-/// ([flagsFoldProvider]). Open as Notes shows, or as you open it, it tells
-/// the server you looked ([Backend.openFlags]); what was new as Notes
-/// showed stays so while it does.
+/// that goes folds away, as one Find leaves out does (motion.md). Your
+/// notes alone: the flags its chats' agents wrote are retired, and none
+/// shows (state-r3/p4 A; flags.md).
 ///
 /// It builds only the cards on screen and a little past it, however many
-/// notes and flags it holds ([GlideList]; A161).
+/// notes it holds ([GlideList]; A161).
 class ProjectNotes extends HookConsumerWidget {
   const ProjectNotes({super.key, required this.project});
 
@@ -1079,45 +1073,7 @@ class ProjectNotes extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final notes = ref.watch(notesProvider(project.id));
-    final shown = notesFound(notes, ref.watch(notesFindProvider(project.id)));
-    final yours = [
-      for (final note in shown)
-        if (!note.isFlag) note,
-    ];
-    final flags = [
-      for (final note in shown)
-        if (note.isFlag) note,
-    ]..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
-    final open = ref.watch(
-      flagsFoldProvider.select((open) => open.contains(project.id)),
-    );
-    // The mark as Notes showed, which your look now moves.
-    final seenAt = useState(project.flagsSeenAt).value;
-    bool fresh(Note flag) =>
-        seenAt == null ||
-        flag.updatedAt == null ||
-        _dateOf(flag).isAfter(seenAt);
-    useEffect(() {
-      if (open) {
-        unawaited(
-          ref.read(backendProvider).openFlags(project.id).catchError((
-            Object error,
-            StackTrace stack,
-          ) {
-            FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'ruddr',
-                context: ErrorDescription("while opening a project's flags"),
-              ),
-            );
-          }),
-        );
-      }
-      return null;
-    }, [open]);
-    final desktop = FormFactor.of(context) != FormFactor.phone;
+    final yours = notesFound(notes, ref.watch(notesFindProvider(project.id)));
     // Until they're read, Ruddr's face once they've been on their way a
     // while, and no empty list, nor one after a read that failed, which
     // says so and reads them again on a click; those written here show
@@ -1212,43 +1168,6 @@ class ProjectNotes extends HookConsumerWidget {
                                 note.id == notes.added &&
                                 landedFor.value == notes.added,
                           ),
-                        if (flags.isNotEmpty)
-                          Container(
-                            key: const ValueKey('Flags'),
-                            margin: EdgeInsets.only(top: desktop ? 10 : 6),
-                            decoration: BoxDecoration(
-                              border: PixelBorder.of(
-                                context,
-                                top: BorderSide(color: palette.line),
-                              ),
-                            ),
-                            child: FoldHead(
-                              title: 'Flags',
-                              count: flags.length,
-                              news: flags.where(fresh).length,
-                              open: open,
-                              onTap: () => ref
-                                  .read(flagsFoldProvider.notifier)
-                                  .toggle(project.id),
-                              action: desktop
-                                  ? Text(
-                                      'from your agents, newest first',
-                                      style: TextStyle(
-                                        fontSize: FontSizes.xs,
-                                        color: palette.ink3,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        if (open)
-                          for (final flag in flags)
-                            NoteCard(
-                              key: ValueKey(flag.id),
-                              note: flag,
-                              open: flag.id == notes.open,
-                              fresh: fresh(flag),
-                            ),
                       ],
                     ),
                 ],
@@ -1259,9 +1178,6 @@ class ProjectNotes extends HookConsumerWidget {
       ),
     );
   }
-
-  static DateTime _dateOf(Note note) =>
-      note.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 }
 
 /// A note (app.css's `.note`): its title and the day it was last updated,
@@ -1273,20 +1189,14 @@ class ProjectNotes extends HookConsumerWidget {
 /// out as they fade in; a click on any does that alone, opening nothing.
 /// Send to an agent's sheet keeps them while it's open.
 ///
-/// A flag (flags.md) is the same card, its text at rest two lines at the
-/// most, with the face and name of the chat that flagged it under it, and
-/// the unit it came from, "· L186"; a dot after its title while it's
-/// [fresh]. Every note's actions are Copy, Send to an agent, Post as an
-/// issue, where its project has a repository on GitHub ([PostIssueSheet]),
-/// and Delete. On the phone, a flag's stand in a row at its foot while
-/// it's open, at the phone's size.
+/// Every note's actions are Copy, Send to an agent, Post as an issue, where
+/// its project has a repository on GitHub ([PostIssueSheet]), and Delete.
 class NoteCard extends HookConsumerWidget {
   const NoteCard({
     super.key,
     required this.note,
     required this.open,
     this.focused = false,
-    this.fresh = false,
   });
 
   final Note note;
@@ -1296,10 +1206,6 @@ class NoteCard extends HookConsumerWidget {
 
   /// Whether its title takes the focus as it comes, as a new note's does.
   final bool focused;
-
-  /// Whether it is a flag that came since you last opened its project's
-  /// flags.
-  final bool fresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1400,28 +1306,20 @@ class NoteCard extends HookConsumerWidget {
     // there, centred on the title's first line, so that nothing moves as
     // they come.
     final acting = hovered.value || open || sending.value || posting.value;
-    final desktop = FormFactor.of(context) != FormFactor.phone;
-    // A flag's actions on the phone stand at its foot, at the phone's size.
-    final atFoot = !desktop && note.isFlag;
     final titleLine =
         MediaQuery.textScalerOf(context).scale(FontSizes.m) * Fonts.height;
     final buttons = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: _actionsGap,
       children: [
-        CopyButton(
-          text: noteWordsOf(note),
-          label: 'Copy',
-          ghost: true,
-          large: atFoot,
-        ),
+        CopyButton(text: noteWordsOf(note), label: 'Copy', ghost: true),
         Popover(
           sheetWidth: SendNoteSheet.width,
           onOpen: (shown) => sending.value = shown,
           anchor: (context, toggle) => IconButtonGhost(
             glyph: Glyphs.message,
             label: SendNoteSheet.title,
-            small: !atFoot,
+            small: true,
             onPressed: toggle,
           ),
           panel: (context, close) => SendNoteSheet(note: note, close: close),
@@ -1433,7 +1331,7 @@ class NoteCard extends HookConsumerWidget {
             anchor: (context, toggle) => IconButtonGhost(
               glyph: Glyphs.issue,
               label: PostIssueSheet.title,
-              small: !atFoot,
+              small: true,
               onPressed: toggle,
             ),
             panel: (context, close) => PostIssueSheet(note: note, close: close),
@@ -1441,19 +1339,16 @@ class NoteCard extends HookConsumerWidget {
         IconButtonGhost(
           glyph: Glyphs.trash,
           label: 'Delete',
-          small: !atFoot,
+          small: true,
           onPressed: () => notifier.delete(note.id),
         ),
       ],
     );
-    final actions = atFoot
-        ? const SizedBox.shrink()
-        : PositionedDirectional(
-            top: _padding.top + (titleLine - _action) / 2,
-            end: _padding.end,
-            child: ShownFade(shown: acting, child: buttons),
-          );
-    final by = note.by;
+    final actions = PositionedDirectional(
+      top: _padding.top + (titleLine - _action) / 2,
+      end: _padding.end,
+      child: ShownFade(shown: acting, child: buttons),
+    );
     return TapRegion(
       // Its fields share the text fields' group, so that moving between
       // them, or to another note's, is no tap outside it. A tap outside
@@ -1513,54 +1408,16 @@ class NoteCard extends HookConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.baseline,
                             textBaseline: TextBaseline.alphabetic,
                             children: [
-                              // A new flag's dot follows its title's words,
-                              // the day still at the row's end.
                               Expanded(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: [
-                                    Flexible(
-                                      fit: fresh && !open
-                                          ? FlexFit.loose
-                                          : FlexFit.tight,
-                                      child: IntrinsicWidth(
-                                        child: field(
-                                          controller: title,
-                                          focusNode: titleFocus,
-                                          style: titleStyle,
-                                          hint: 'Title',
-                                          action: TextInputAction.next,
-                                          onDone: textFocus.requestFocus,
-                                          onChanged: (value) => notifier.write(
-                                            note.id,
-                                            title: value,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    if (fresh && !open)
-                                      Padding(
-                                        padding: EdgeInsetsDirectional.only(
-                                          start: 8,
-                                          top: (titleLine - 6) / 2,
-                                        ),
-                                        child: Semantics(
-                                          container: true,
-                                          label: 'New',
-                                          child: SizedBox.square(
-                                            dimension: 6,
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color: palette.accent,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
+                                child: field(
+                                  controller: title,
+                                  focusNode: titleFocus,
+                                  style: titleStyle,
+                                  hint: 'Title',
+                                  action: TextInputAction.next,
+                                  onDone: textFocus.requestFocus,
+                                  onChanged: (value) =>
+                                      notifier.write(note.id, title: value),
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -1568,14 +1425,13 @@ class NoteCard extends HookConsumerWidget {
                               // take there, the day at its end.
                               Container(
                                 constraints: BoxConstraints(
-                                  minWidth: atFoot
-                                      ? 0
-                                      : (posts ? 4 : 3) * _action +
-                                            (posts ? 3 : 2) * _actionsGap,
+                                  minWidth:
+                                      (posts ? 4 : 3) * _action +
+                                      (posts ? 3 : 2) * _actionsGap,
                                 ),
                                 alignment: AlignmentDirectional.centerEnd,
                                 child: ShownFade(
-                                  shown: !acting || atFoot,
+                                  shown: !acting,
                                   child: Text(
                                     updatedAt == null
                                         ? ''
@@ -1599,11 +1455,7 @@ class NoteCard extends HookConsumerWidget {
                             // Its hint shows while it is open and empty, as
                             // a new note's does.
                             hint: open ? 'Note' : '',
-                            // A flag's words at rest are two lines at the
-                            // most.
-                            look: note.isFlag && !open
-                                ? BoxLook.note.upTo(2)
-                                : BoxLook.note,
+                            look: BoxLook.note,
                             // Its images wait as chips over its words while
                             // it is open, its clip at its foot (L114).
                             clip: false,
@@ -1618,28 +1470,6 @@ class NoteCard extends HookConsumerWidget {
                                 ? SystemMouseCursors.text
                                 : SystemMouseCursors.click,
                           ),
-                          // A flag's chat's face and name, and the unit it
-                          // came from.
-                          if (by != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: _NoteBy(by: by),
-                            ),
-                          // On the phone, a flag's actions at its foot
-                          // while it's open.
-                          if (atFoot)
-                            Fold(
-                              child: !acting
-                                  ? null
-                                  : Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: Align(
-                                        alignment:
-                                            AlignmentDirectional.centerEnd,
-                                        child: buttons,
-                                      ),
-                                    ),
-                            ),
                           // At rest, its images stand under its words, as
                           // a message's do, folding away as it opens, while
                           // their chips' row opens over the words (L114).
@@ -1694,49 +1524,6 @@ class NoteCard extends HookConsumerWidget {
   /// between them (`.rail-h`'s).
   static const _action = 24.0;
   static const _actionsGap = 2.0;
-}
-
-/// Under a flag's words (design page 25's `.nby`): the face of the chat
-/// that flagged it, its name, and the unit it came from, "· L186", muted.
-/// A chat gone shows as its number.
-class _NoteBy extends ConsumerWidget {
-  const _NoteBy({required this.by});
-
-  final NoteBy by;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final chat = ref.watch(
-      chatsProvider.select((chats) => flaggedBy(chats.value ?? [], by.chat)),
-    );
-    final style = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    return Row(
-      spacing: 6,
-      children: [
-        if (chat != null) ChatAvatar(chat: chat, size: 16, dot: false),
-        Flexible(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: chat?.name ?? 'chat ${by.chat.value}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    color: palette.ink2,
-                  ),
-                ),
-                if (by.unit case final unit?) TextSpan(text: '  · $unit'),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// A note's images at rest, under its words, as a message's are under its

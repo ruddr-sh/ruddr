@@ -16,14 +16,14 @@ const shortWindow = Size(1280, 420);
 
 void main() {
   testWidgets(
-    "Given Round 2's state open, taller than its thread, in the light theme, "
+    "Given Round 2 working alone, its state open, taller than its thread, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of the short window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showRound2(
         tester,
-        QuietPage.backend(chats: QuietPage.chatsAtRest),
+        QuietPage.backend(chats: QuietPage.alone(QuietPage.chatsAtRest)),
         window: shortWindow,
       );
       await openState(tester);
@@ -35,14 +35,14 @@ void main() {
   );
 
   testWidgets(
-    "Given Round 2's state open, taller than its thread, in the dark theme, "
+    "Given Round 2 working alone, its state open, taller than its thread, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of the short window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showRound2(
         tester,
-        QuietPage.backend(chats: QuietPage.chatsAtRest),
+        QuietPage.backend(chats: QuietPage.alone(QuietPage.chatsAtRest)),
         window: shortWindow,
       );
       await openState(tester);

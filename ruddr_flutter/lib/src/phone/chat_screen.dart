@@ -250,7 +250,9 @@ class ChatScreen extends ConsumerWidget {
               },
               child: Fold(
                 slides: true,
-                child: full ? null : StateStrip(chat: chat.id, rule: true),
+                child: full
+                    ? null
+                    : StateStrip(chat: chat.id, team: chat.inTeam, rule: true),
               ),
             )
           else ...[

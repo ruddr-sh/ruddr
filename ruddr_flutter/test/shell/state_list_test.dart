@@ -17,10 +17,10 @@ import '../support/state_strip.dart';
 import '../support/system.dart';
 import '../support/keys.dart';
 
-// The one list, for a chat with no units (A91; state.md, *One list*,
-// *Markers*, *Reading what's new*, *An item's history*, *Done stays until
-// you clear it*, *Flags fold below Done*, *The routine is pills*; design
-// page 8's A).
+// The one list, for a chat with no team (A91, A245; state.md, *One list,
+// for a chat with no team*, *Markers*, *Reading what's new*, *An item's
+// history*, *No flags*, *The routine is pills*; design page 8's A, page
+// 47's round 3): a done row stays until you've read it.
 
 /// Sync v2's state with [change] made to its item [id], as the server
 /// tells it.
@@ -72,12 +72,7 @@ class LostRead implements Exception {
 class LosingReads extends FakeBackend {
   LosingReads()
     : super(
-        chats: [
-          StatePage.syncV2,
-          StatePage.reviewer,
-          StatePage.implementer,
-          StatePage.flaky,
-        ],
+        chats: StatePage.alone,
         projects: Projects.all,
         states: {StatePage.syncV2.id: StatePage.coming},
       );
@@ -121,12 +116,6 @@ double coreOf(WidgetTester tester, String title) => tester
     .transform
     .entry(0, 0);
 
-/// The count on the head of the fold titled [title], as Done's.
-Finder foldCount(String title, String count) => find.descendant(
-  of: find.ancestor(of: inState(find.text(title)), matching: find.byType(Row)),
-  matching: find.text(count),
-);
-
 /// Opens Sync v2's state on [backend].
 Future<void> openSyncV2(WidgetTester tester, FakeBackend backend) async {
   await showStatePage(tester, backend, StatePage.syncV2.id);
@@ -134,14 +123,14 @@ Future<void> openSyncV2(WidgetTester tester, FakeBackend backend) async {
 }
 
 void main() {
-  group('Given Sync v2 coming back, read at 16:30, its state open,', () {
+  group('Given Sync v2 working alone, coming back, read at 16:30, its state open,', () {
     late FakeBackend backend;
 
-    setUp(() => backend = StatePage.backend());
+    setUp(() => backend = StatePage.backend(chats: StatePage.alone));
 
     testWidgets(
       'when it shows, '
-      "then its features under way come first, followed by its fix, what's up next, Done's fold, Flags' fold and the pills.",
+      "then its features under way come first, followed by its fix, what's up next, what it did that's new to you, and the pills (state-r3/p1 A).",
       (tester) async {
         await openSyncV2(tester, backend);
 
@@ -150,10 +139,7 @@ void main() {
           'Batch uploads',
           'Crash on an empty table',
           'Schema export',
-          'DONE',
           'Retry backoff caps at 30 s',
-          'FLAGS',
-          'Windows CI is twice as slow',
           'Released 0.9.2 on pub.dev',
         ]);
         expect(tops, [...tops]..sort());
@@ -176,19 +162,22 @@ void main() {
       },
     );
 
-    testWidgets('when it shows, '
-        'then it says 4 new since you read it at 16:30.', (tester) async {
-      await openSyncV2(tester, backend);
+    testWidgets(
+      'when it shows, '
+      'then it says 3 new since you read it at 16:30, its flag not among them (state-r3/p4 A).',
+      (tester) async {
+        await openSyncV2(tester, backend);
 
-      expect(
-        inState(find.text('4 new since you read it at 16:30')),
-        findsOneWidget,
-      );
-    });
+        expect(
+          inState(find.text('3 new since you read it at 16:30')),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'when it shows, '
-      'then the four items new to you show their dots, and the fix under way none.',
+      'then the three items new to you show their dots, and the fix under way none.',
       (tester) async {
         await openSyncV2(tester, backend);
 
@@ -197,34 +186,36 @@ void main() {
             opacityOf(tester, dotOf('Conflict resolution')),
             opacityOf(tester, dotOf('Batch uploads')),
             opacityOf(tester, dotOf('Retry backoff caps at 30 s')),
-            opacityOf(tester, dotOf('Windows CI is twice as slow')),
             opacityOf(tester, dotOf('Crash on an empty table')),
           ],
-          [1, 1, 1, 1, 0],
+          [1, 1, 1, 0],
         );
       },
     );
 
-    testWidgets('when it shows, '
-        'then Done counts 3 and Flags 2, each folded to what is new to you.', (
-      tester,
-    ) async {
-      await openSyncV2(tester, backend);
+    testWidgets(
+      'when it shows, '
+      'then of what it did Retry backoff alone shows, new to you, with no Done nor Flags, and neither of its flags (state-r3/p1 A, p4 A).',
+      (tester) async {
+        await openSyncV2(tester, backend);
 
-      expect(
-        (
-          done: foldCount('DONE', '3').evaluate().length,
-          flags: foldCount('FLAGS', '2').evaluate().length,
-          doneBefore: inState(
-            find.text('Deltas for long lists'),
-          ).evaluate().length,
-          flagBefore: inState(
-            find.text('A test leaves a temp folder'),
-          ).evaluate().length,
-        ),
-        (done: 1, flags: 1, doneBefore: 0, flagBefore: 0),
-      );
-    });
+        expect(
+          [
+            for (final words in [
+              'Retry backoff caps at 30 s',
+              'Deltas for long lists',
+              'Clock skew guard',
+              'DONE',
+              'FLAGS',
+              'Windows CI is twice as slow',
+              'A test leaves a temp folder',
+            ])
+              inState(find.text(words)).evaluate().length,
+          ],
+          [1, 0, 0, 0, 0, 0, 0],
+        );
+      },
+    );
 
     testWidgets('when it shows, '
         "then each row's marker says what its item is and where it stands.", (
@@ -239,7 +230,6 @@ void main() {
             'Crash on an empty table',
             'Schema export',
             'Retry backoff caps at 30 s',
-            'Windows CI is twice as slow',
           ])
             (markerOf(tester, title).kind, markerOf(tester, title).stand),
         ],
@@ -248,7 +238,6 @@ void main() {
           (StateKind.fix, Stand.on),
           (StateKind.feature, Stand.next),
           (StateKind.fix, Stand.done),
-          (StateKind.flag, Stand.on),
         ],
       );
     });
@@ -334,7 +323,7 @@ void main() {
     });
 
     testWidgets(
-      'when you read Conflict resolution, it finishes, Done is cleared and a new item comes under its id, '
+      'when you read Conflict resolution, it finishes, you read it again, done, and a new item comes under its id, '
       'then the new item shows its dot.',
       (tester) async {
         await openSyncV2(tester, backend);
@@ -346,7 +335,7 @@ void main() {
         );
         await deliver(tester);
         await letMotionEnd(tester);
-        await tapAndLetEnd(tester, inState(find.text('Clear all')));
+        await tapAndLetEnd(tester, ackOf('Conflict resolution'));
         backend.tellState(
           StatePage.syncV2.id,
           backend
@@ -404,16 +393,16 @@ void main() {
     });
 
     testWidgets("when you click Batch uploads' ✓, "
-        'then the strip and the panel count 3 new.', (tester) async {
+        'then the strip and the panel count 2 new.', (tester) async {
       await openSyncV2(tester, backend);
 
       await tapAndLetEnd(tester, ackOf('Batch uploads'));
 
       expect(
         (
-          strip: onStrip(find.text('3 new')).evaluate().length,
+          strip: onStrip(find.text('2 new')).evaluate().length,
           panel: inState(
-            find.text('3 new since you read it at 16:30'),
+            find.text('2 new since you read it at 16:30'),
           ).evaluate().length,
         ),
         (strip: 1, panel: 1),
@@ -648,54 +637,132 @@ void main() {
     });
 
     testWidgets("when you click Retry backoff's ✓, "
-        'then it folds away from under Done, which stays folded.', (
+        'then it leaves the list, done and read (state-r3/p1 A).', (
       tester,
     ) async {
       await openSyncV2(tester, backend);
 
       await tapAndLetEnd(tester, ackOf('Retry backoff caps at 30 s'));
 
-      expect(
-        (
-          backoff: inState(
-            find.text('Retry backoff caps at 30 s'),
-          ).evaluate().length,
-          done: foldCount('DONE', '3').evaluate().length,
-        ),
-        (backoff: 0, done: 1),
-      );
-    });
-
-    testWidgets('when you click Done, '
-        'then its three items show, the latest done first.', (tester) async {
-      await openSyncV2(tester, backend);
-
-      await tapAndLetEnd(tester, inState(find.text('DONE')));
-
-      final tops = topsInState(tester, [
-        'Retry backoff caps at 30 s',
-        'Deltas for long lists',
-        'Clock skew guard',
-      ]);
-      expect(tops, [...tops]..sort());
-    });
-
-    testWidgets('when you click Flags, '
-        'then both flags show, in the order each was raised.', (tester) async {
-      await openSyncV2(tester, backend);
-
-      await tapAndLetEnd(tester, inState(find.text('FLAGS')));
-
-      final tops = topsInState(tester, [
-        'A test leaves a temp folder',
-        'Windows CI is twice as slow',
-      ]);
-      expect(tops, [...tops]..sort());
+      expect(inState(find.text('Retry backoff caps at 30 s')), findsNothing);
     });
 
     testWidgets(
+      "when you click Retry backoff's ✓ and half a short motion passes, "
+      'then it is folding away in place, neither shown nor gone.',
+      (tester) async {
+        await openSyncV2(tester, backend);
+
+        await tester.tap(ackOf('Retry backoff caps at 30 s'));
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          openedOf(tester, inState(find.text('Retry backoff caps at 30 s'))),
+          inExclusiveRange(0, 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Retry backoff, '
+      'then its row stays, its history showing, though the click read it and it left the list (state-r3/p1 A).',
+      (tester) async {
+        await openSyncV2(tester, backend);
+
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+
+        expect(
+          (
+            read: backend.statesRead.singleOrNull?.$2,
+            listed: backend.stateOf(StatePage.syncV2.id).blockOf('backoff')?.id,
+            row: inState(
+              find.text('Retry backoff caps at 30 s'),
+            ).evaluate().length,
+            history: inState(find.byType(StateHistory)).evaluate().length,
+          ),
+          (read: 'backoff', listed: null, row: 1, history: 1),
+        );
+      },
+    );
+
+    testWidgets('when you click Retry backoff twice, '
+        'then it has left the list, its history closed (state-r3/p1 A).', (
+      tester,
+    ) async {
+      await openSyncV2(tester, backend);
+
+      await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+      await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+
+      expect(
+        inState(find.text('Retry backoff caps at 30 s')).evaluate().length,
+        0,
+      );
+    });
+
+    testWidgets(
+      'when you click Retry backoff, then close its state and open it again, '
+      'then Retry backoff has left the list (state-r3/p1 A).',
+      (tester) async {
+        await openSyncV2(tester, backend);
+
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+        await openState(tester);
+        await openState(tester);
+
+        expect(
+          inState(find.text('Retry backoff caps at 30 s')).evaluate().length,
+          0,
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Retry backoff, then close its state and open it again while it still folds away, '
+      'then Retry backoff has left the list (state-r3/p1 A).',
+      (tester) async {
+        await openSyncV2(tester, backend);
+
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+        await tester.tap(stateStrip);
+        await tester.pump();
+        await tester.pump(midMotion);
+        await tester.tap(stateStrip);
+        await tester.pump();
+        await letMotionEnd(tester);
+
+        expect(
+          inState(find.text('Retry backoff caps at 30 s')).evaluate().length,
+          0,
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Retry backoff, then Batch uploads, '
+      'then Retry backoff has left the list, Batch uploads\' history alone showing.',
+      (tester) async {
+        await openSyncV2(tester, backend);
+
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+        await tapAndLetEnd(tester, blockRow('Batch uploads'));
+
+        expect(
+          (
+            backoff: inState(
+              find.text('Retry backoff caps at 30 s'),
+            ).evaluate().length,
+            histories: inState(find.byType(StateHistory)).evaluate().length,
+          ),
+          (backoff: 0, histories: 1),
+        );
+      },
+    );
+
+    testWidgets(
       'when the server tells Conflict resolution read on another device, '
-      'then its dot goes, and the strip counts 3 new.',
+      'then its dot goes, and the strip counts 2 new.',
       (tester) async {
         await openSyncV2(tester, backend);
 
@@ -709,7 +776,7 @@ void main() {
         expect(
           (
             dot: opacityOf(tester, dotOf('Conflict resolution')),
-            strip: onStrip(find.text('3 new')).evaluate().length,
+            strip: onStrip(find.text('2 new')).evaluate().length,
           ),
           (dot: 0.0, strip: 1),
         );
@@ -746,7 +813,7 @@ void main() {
   });
 
   group(
-    'Given Sync v2 coming back, its state open, on a server whose reads are lost on their way,',
+    'Given Sync v2 working alone, coming back, its state open, on a server whose reads are lost on their way,',
     () {
       late LosingReads backend;
 
@@ -790,7 +857,7 @@ void main() {
 
       testWidgets(
         'when you click Mark all read, '
-        'then the loss is reported, and the strip counts 4 new again, Mark all read offered.',
+        'then the loss is reported, and the strip counts 3 new again, Mark all read offered.',
         (tester) async {
           await openSyncV2(tester, backend);
 
@@ -800,7 +867,7 @@ void main() {
           expect(
             (
               lost: reported is LostRead,
-              strip: onStrip(find.text('4 new')).evaluate().length,
+              strip: onStrip(find.text('3 new')).evaluate().length,
               markAll: inState(find.text('Mark all read')).evaluate().length,
             ),
             (lost: true, strip: 1, markAll: 1),
@@ -840,147 +907,268 @@ void main() {
     },
   );
 
-  group('Given reduced motion and Sync v2 coming back, its state open,', () {
-    late FakeBackend backend;
+  group(
+    'Given reduced motion and Sync v2 working alone, coming back, its state open,',
+    () {
+      late FakeBackend backend;
 
-    setUp(() => backend = StatePage.backend());
+      setUp(() => backend = StatePage.backend(chats: StatePage.alone));
 
-    testWidgets("when you click Batch uploads' ✓ and a frame passes, "
-        'then its dot is gone at once.', (tester) async {
-      setReducedMotion(tester);
-      await openSyncV2(tester, backend);
+      testWidgets("when you click Batch uploads' ✓ and a frame passes, "
+          'then its dot is gone at once.', (tester) async {
+        setReducedMotion(tester);
+        await openSyncV2(tester, backend);
 
-      await tester.tap(ackOf('Batch uploads'));
-      await tester.pump();
-      await tester.pump();
+        await tester.tap(ackOf('Batch uploads'));
+        await tester.pump();
+        await tester.pump();
 
-      expect(opacityOf(tester, dotOf('Batch uploads')), 0);
-    });
+        expect(opacityOf(tester, dotOf('Batch uploads')), 0);
+      });
 
-    testWidgets('when you click Conflict resolution and a frame passes, '
-        'then its history is whole at once.', (tester) async {
-      setReducedMotion(tester);
-      await openSyncV2(tester, backend);
+      testWidgets('when you click Conflict resolution and a frame passes, '
+          'then its history is whole at once.', (tester) async {
+        setReducedMotion(tester);
+        await openSyncV2(tester, backend);
 
-      await tester.tap(inState(find.text('Conflict resolution')));
-      await tester.pump();
-      await tester.pump();
+        await tester.tap(inState(find.text('Conflict resolution')));
+        await tester.pump();
+        await tester.pump();
 
-      expect(openedOf(tester, find.byType(StateHistory)), 1);
-    });
+        expect(openedOf(tester, find.byType(StateHistory)), 1);
+      });
 
-    testWidgets('when Schema export starts and a frame passes, '
-        'then its ring is filled at once.', (tester) async {
-      setReducedMotion(tester);
-      await openSyncV2(tester, backend);
+      testWidgets('when Schema export starts and a frame passes, '
+          'then its ring is filled at once.', (tester) async {
+        setReducedMotion(tester);
+        await openSyncV2(tester, backend);
 
-      backend.tellState(
-        StatePage.syncV2.id,
-        comingWith('schema', (block) => block.copyWith(upNext: false)),
-      );
-      await deliver(tester);
-      await tester.pump();
+        backend.tellState(
+          StatePage.syncV2.id,
+          comingWith('schema', (block) => block.copyWith(upNext: false)),
+        );
+        await deliver(tester);
+        await tester.pump();
 
-      expect(coreOf(tester, 'Schema export'), 1);
-    });
-  });
+        expect(coreOf(tester, 'Schema export'), 1);
+      });
+    },
+  );
 
-  testWidgets('Given Flaky test, one agent on one fix, read at 15:40, '
-      'when its state opens, '
-      'then it shows its fix, new to you, and Done folded, with no Flags.', (
-    tester,
-  ) async {
-    await showStatePage(tester, StatePage.backend(), StatePage.flaky.id);
+  testWidgets(
+    'Given Flaky test, one agent on one fix, read at 15:40, its pool size done at 14:20, '
+    'when its state opens, '
+    'then it shows its fix, new to you, alone, its pool size done and read gone from it (state-r3/p1 A).',
+    (tester) async {
+      await showStatePage(tester, StatePage.backend(), StatePage.flaky.id);
 
-    await openState(tester);
-
-    expect(
-      (
-        fix: opacityOf(tester, dotOf('Why the pool test flakes')),
-        since: inState(
-          find.text('1 new since you read it at 15:40'),
-        ).evaluate().length,
-        done: foldCount('DONE', '1').evaluate().length,
-        flags: inState(find.text('FLAGS')).evaluate().length,
-      ),
-      (fix: 1.0, since: 1, done: 1, flags: 0),
-    );
-  });
-
-  group('Given Sync v2 on the phone, coming back, its state open,', () {
-    late FakeBackend backend;
-
-    setUp(() => backend = StatePage.backend());
-
-    Future<void> openOnPhone(WidgetTester tester) async {
-      await showStatePageOnPhone(tester, backend, StatePage.syncV2.id);
       await openState(tester);
-    }
-
-    testWidgets('when it shows, '
-        'then a fix takes two lines too, its title over its line.', (
-      tester,
-    ) async {
-      await openOnPhone(tester);
-
-      expect(
-        tester.getTopLeft(inState(find.text('Crash on an empty table'))).dy,
-        lessThan(
-          tester
-              .getTopLeft(
-                inState(
-                  find.text(
-                    'Next for the reviewer: a guard, and a test that fails '
-                    'without it',
-                  ),
-                ),
-              )
-              .dy,
-        ),
-      );
-    });
-
-    testWidgets('when it shows, '
-        'then its rows show no avatars, which stay in the app bar.', (
-      tester,
-    ) async {
-      await openOnPhone(tester);
-
-      expect(inState(find.byType(MemberAvatar)), findsNothing);
-    });
-
-    testWidgets('when it shows, '
-        'then it says 4 new since 16:30.', (tester) async {
-      await openOnPhone(tester);
-
-      expect(inState(find.text('4 new since 16:30')), findsOneWidget);
-    });
-
-    testWidgets("when Batch uploads' ✓ is pressed long just above it, "
-        'then its tip says Read.', (tester) async {
-      await openOnPhone(tester);
-
-      await tester.longPressAt(justAbove(tester, ackOf('Batch uploads')));
-      await tester.pump();
-
-      expect(tipSays(ackOf('Batch uploads'), 'Read'), findsOneWidget);
-    });
-
-    testWidgets('when you tap Batch uploads, '
-        'then its history opens, and it is read.', (tester) async {
-      await openOnPhone(tester);
-
-      await tapAndLetEnd(tester, inState(find.text('Batch uploads')));
 
       expect(
         (
-          history: inStateHistory(
-            find.text('Started on the server half', findRichText: true),
+          fix: opacityOf(tester, dotOf('Why the pool test flakes')),
+          since: inState(
+            find.text('1 new since you read it at 15:40'),
           ).evaluate().length,
-          read: backend.statesRead.singleOrNull,
+          pool: inState(
+            find.text('Pool size from the environment'),
+          ).evaluate().length,
+          done: inState(find.text('DONE')).evaluate().length,
         ),
-        (history: 1, read: (StatePage.syncV2.id, 'batches', 2)),
+        (fix: 1.0, since: 1, pool: 0, done: 0),
       );
-    });
-  });
+    },
+  );
+
+  group(
+    'Given Sync v2 working alone on the phone, coming back, its state open,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(chats: StatePage.alone));
+
+      Future<void> openOnPhone(WidgetTester tester) async {
+        await showStatePageOnPhone(tester, backend, StatePage.syncV2.id);
+        await openState(tester);
+      }
+
+      testWidgets('when it shows, '
+          'then a fix takes two lines too, its title over its line.', (
+        tester,
+      ) async {
+        await openOnPhone(tester);
+
+        expect(
+          tester.getTopLeft(inState(find.text('Crash on an empty table'))).dy,
+          lessThan(
+            tester
+                .getTopLeft(
+                  inState(
+                    find.text(
+                      'Next for the reviewer: a guard, and a test that fails '
+                      'without it',
+                    ),
+                  ),
+                )
+                .dy,
+          ),
+        );
+      });
+
+      testWidgets('when it shows, '
+          'then its rows show no avatars, which stay in the app bar.', (
+        tester,
+      ) async {
+        await openOnPhone(tester);
+
+        expect(inState(find.byType(MemberAvatar)), findsNothing);
+      });
+
+      testWidgets('when it shows, '
+          'then it says 3 new since 16:30.', (tester) async {
+        await openOnPhone(tester);
+
+        expect(inState(find.text('3 new since 16:30')), findsOneWidget);
+      });
+
+      testWidgets("when Batch uploads' ✓ is pressed long just above it, "
+          'then its tip says Read.', (tester) async {
+        await openOnPhone(tester);
+
+        await tester.longPressAt(justAbove(tester, ackOf('Batch uploads')));
+        await tester.pump();
+
+        expect(tipSays(ackOf('Batch uploads'), 'Read'), findsOneWidget);
+      });
+
+      testWidgets(
+        'when you tap Retry backoff, '
+        'then its row stays, its history showing, though the tap read it and it left the list (state-r3/p1 A).',
+        (tester) async {
+          await openOnPhone(tester);
+
+          await tapAndLetEnd(
+            tester,
+            inState(find.text('Retry backoff caps at 30 s')),
+          );
+
+          expect(
+            (
+              listed: backend
+                  .stateOf(StatePage.syncV2.id)
+                  .blockOf('backoff')
+                  ?.id,
+              row: inState(
+                find.text('Retry backoff caps at 30 s'),
+              ).evaluate().length,
+              history: inState(find.byType(StateHistory)).evaluate().length,
+            ),
+            (listed: null, row: 1, history: 1),
+          );
+        },
+      );
+
+      testWidgets('when you tap Batch uploads, '
+          'then its history opens, and it is read.', (tester) async {
+        await openOnPhone(tester);
+
+        await tapAndLetEnd(tester, inState(find.text('Batch uploads')));
+
+        expect(
+          (
+            history: inStateHistory(
+              find.text('Started on the server half', findRichText: true),
+            ).evaluate().length,
+            read: backend.statesRead.singleOrNull,
+          ),
+          (history: 1, read: (StatePage.syncV2.id, 'batches', 2)),
+        );
+      });
+    },
+  );
+
+  group(
+    'Given Sync v2 working alone, Retry backoff caps at 30 s done and new to you its only state, its state open,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          chats: StatePage.alone,
+          state: StateView(blocks: [StatePage.coming.blockOf('backoff')!]),
+        ),
+      );
+
+      testWidgets(
+        'when you click Retry backoff, '
+        'then its row stays, its history showing, though the click read it and left its state nothing (state-r3/p1 A).',
+        (tester) async {
+          await openSyncV2(tester, backend);
+
+          await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+
+          expect(
+            (
+              left: backend.stateOf(StatePage.syncV2.id).isEmpty,
+              row: inState(
+                find.text('Retry backoff caps at 30 s'),
+              ).evaluate().length,
+              history: inState(find.byType(StateHistory)).evaluate().length,
+            ),
+            (left: true, row: 1, history: 1),
+          );
+        },
+      );
+
+      testWidgets('when you click Retry backoff twice, '
+          'then its state has folded away, with nothing left in it.', (
+        tester,
+      ) async {
+        await openSyncV2(tester, backend);
+
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+
+        expect(find.byType(StatePanel), findsNothing);
+      });
+
+      testWidgets('when you click Retry backoff twice, '
+          'then the server is told its state closed.', (tester) async {
+        await openSyncV2(tester, backend);
+
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+        await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+
+        expect(
+          [for (final (chat, _) in backend.statesClosed) chat],
+          [StatePage.syncV2.id],
+        );
+      });
+
+      testWidgets(
+        'when you click Retry backoff twice and its agent then starts Batch uploads, '
+        'then its strip comes back with its state closed.',
+        (tester) async {
+          await openSyncV2(tester, backend);
+          await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+          await tapAndLetEnd(tester, blockRow('Retry backoff caps at 30 s'));
+
+          backend.tellState(
+            StatePage.syncV2.id,
+            StateView(blocks: [StatePage.coming.blockOf('batches')!]),
+          );
+          await deliver(tester);
+          await letMotionEnd(tester);
+
+          expect(
+            (
+              strip: stripWordsShown.evaluate().length,
+              panel: find.byType(StatePanel).evaluate().length,
+            ),
+            (strip: 1, panel: 0),
+          );
+        },
+      );
+    },
+  );
 }

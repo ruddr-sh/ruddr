@@ -514,10 +514,6 @@ abstract interface class Backend {
   /// in its chat's state.
   Future<List<Note>> notes(ProjectId project);
 
-  /// You opened [project]'s Flags in its Notes (flags.md): its
-  /// [Project.flagsSeenAt] is now, on every device, as the projects tell.
-  Future<void> openFlags(ProjectId project);
-
   /// Post as an issue (flags.md; github.md, *What Post sends*): a new issue
   /// of [title] and [body] in [note]'s project's repository on GitHub, as
   /// you. The note goes, a flag from its chat's state too. Returns the
@@ -1171,10 +1167,10 @@ abstract interface class Backend {
   /// every device (S102); [watchState] then tells it with nothing new.
   Future<void> readState(ChatId chat, String block, int version);
 
-  /// Clears chat [chat]'s Done, as its Clear all does: each feature and fix
-  /// done goes, however long ago it finished, and [watchState] tells each
-  /// one gone.
-  Future<void> clearDone(ChatId chat);
+  /// Chat [chat]'s state panel closed at [at], on this device (S367;
+  /// state.md, *Today and Next*: the dashed line marks it): kept for every
+  /// device, never moved back, and [watchState] tells it.
+  Future<void> closeState(ChatId chat, DateTime at);
 
   /// Your question [text] on chat [chat]'s block [block], typed into its
   /// agent (quiet.md, *Questions on a block*). Its [images], each where its

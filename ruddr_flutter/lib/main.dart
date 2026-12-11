@@ -20,7 +20,6 @@ import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/live_pages.dart';
 import 'src/shell/code_wrap.dart';
-import 'src/shell/flags_fold.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/out_of_reach.dart';
@@ -135,9 +134,6 @@ Future<void> main(List<String> args) async {
   // Your search engine as this device keeps it, the phone its own (L119).
   final searchEngine = SearchEngineFile.here();
   final engineAtStart = await searchEngine?.read();
-  // The projects whose Flags you left open under their notes (A130).
-  final flagsFold = FlagsFoldFile.here();
-  final flagsOpenAtStart = await flagsFold?.read();
   // Whether the code's long lines wrap on this device (review-speed/p4 n3).
   final codeWrap = CodeWrapFile.here();
   final codeWrapsAtStart = await codeWrap?.read();
@@ -225,8 +221,6 @@ Future<void> main(List<String> args) async {
         livePagesAtStartProvider.overrideWithValue(pagesAtStart),
         searchEngineFileProvider.overrideWithValue(searchEngine),
         searchEngineAtStartProvider.overrideWithValue(engineAtStart),
-        flagsFoldFileProvider.overrideWithValue(flagsFold),
-        flagsOpenAtStartProvider.overrideWithValue(flagsOpenAtStart ?? {}),
         codeWrapFileProvider.overrideWithValue(codeWrap),
         codeWrapsAtStartProvider.overrideWithValue(codeWrapsAtStart ?? true),
         railChoicesFileProvider.overrideWithValue(railChoices),

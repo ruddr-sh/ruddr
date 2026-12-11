@@ -6,7 +6,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/chat.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -16,25 +15,13 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import 'notes_state.dart';
 
-// Post as an issue (flags.md; design page 25's post): any note, a flag
-// among them, as one new issue in its project's repository on GitHub, as
-// you. Post's own sheet, with what waits for GitHub, comes with the GitHub
+// Post as an issue (github.md, *A note as an issue*; design page 25's
+// post): any note as one new issue in its project's repository on GitHub,
+// as you. Post's own sheet, with what waits for GitHub, comes with the GitHub
 // round; this one holds the one issue.
 
-/// What Post as an issue's Text starts as for [note]: its text, and for a
-/// flag where it came from, "Flagged by Ruddr Coordinator with L186.",
-/// [chat] its chat's name.
-String issueBodyOf(Note note, {String? chat}) {
-  final by = note.by;
-  final text = note.text.trim();
-  if (by == null) return text;
-  final from = chat ?? 'chat ${by.chat.value}';
-  final origin = switch (by.unit) {
-    final unit? => 'Flagged by $from with $unit.',
-    null => 'Flagged by $from.',
-  };
-  return text.isEmpty ? origin : '$text\n\n$origin';
-}
+/// What Post as an issue's Text starts as for [note]: its text.
+String issueBodyOf(Note note) => note.text.trim();
 
 /// Post as an issue's sheet over the window, the phone's sheet on the
 /// phone (design page 25's `.postsh`): Post, then where it goes, "One new
@@ -69,12 +56,8 @@ class PostIssueSheet extends HookConsumerWidget {
             ?.gitHubName,
       ),
     );
-    final named = switch (note.by) {
-      final by? => flaggedBy(ref.read(chatsProvider).value ?? [], by.chat),
-      null => null,
-    }?.name;
     final titleField = useTextEditingController(text: note.title.trim());
-    final body = useTextEditingController(text: issueBodyOf(note, chat: named));
+    final body = useTextEditingController(text: issueBodyOf(note));
     final titleFocus = useFocusNode(debugLabel: 'Issue title');
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -270,7 +253,3 @@ class _IssueField extends StatelessWidget {
     );
   }
 }
-
-/// The chat named [id] among [chats], for a flag's line under it.
-Chat? flaggedBy(List<Chat> chats, ChatId id) =>
-    chats.where((chat) => chat.id == id).firstOrNull;

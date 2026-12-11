@@ -210,11 +210,15 @@ void main() {
   );
 
   group(
-    "Given Round 2's state open in a desktop window, S25 unfolded, a screenshot on the clipboard,",
+    "Given Round 2 working alone, its state open in a desktop window, S25 unfolded, a screenshot on the clipboard,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = QuietPage.backend(chats: QuietPage.chatsAtRest));
+      setUp(
+        () => backend = QuietPage.backend(
+          chats: QuietPage.alone(QuietPage.chatsAtRest),
+        ),
+      );
 
       testWidgets(
         'when Why not first? is written in its box, the screenshot pasted after it and Enter pressed, '

@@ -10,11 +10,13 @@ import 'fixtures.dart';
 /// [view] as the server tells it (S102): each block at its latest line's
 /// version, and new to you with its lines written after
 /// [StateView.seenAt], when you last read it all; with no mark, all of it.
+/// When you last closed its panel stays as given.
 StateView toldOf(StateView view) {
   final mark = view.seenAt;
   return StateView(
     seenAt: mark,
     units: view.units,
+    closedAt: view.closedAt,
     blocks: [
       for (final block in view.blocks)
         StateBlock(
@@ -217,6 +219,15 @@ abstract final class QuietPage {
       chat.state == AgentState.working
           ? chat.copyWith(state: AgentState.idle, word: 'idle', running: false)
           : chat,
+  ];
+
+  /// [chats] with Round 2 an agent working on its own, with no team: its
+  /// state is then a list of items to read, as a team's is not
+  /// (state-r3/p1 A). The chats that were its members stay, as agents of
+  /// its project.
+  static List<Chat> alone(List<Chat> chats) => [
+    for (final chat in chats)
+      chat.id == round2.id ? chat.copyWith(members: const []) : chat,
   ];
 
   /// The rail's chats since you looked: Round 2's row its later headline at

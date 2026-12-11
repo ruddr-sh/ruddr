@@ -311,8 +311,30 @@ void main() {
     );
 
     testWidgets(
+      'when its strip is clicked and half its opening passes, '
+      'then the dashed line is on its way from now to 16:30, sweeping over what came since.',
+      (tester) async {
+        await showStatePage(tester, backend, StatePage.syncV2.id);
+
+        await tester.tap(stateStrip);
+        await tester.pump();
+        await tester.pump(Motion.full.medium ~/ 2);
+        final midway = readLineX(tester);
+        await letMotionEnd(tester);
+
+        expect(
+          midway,
+          inExclusiveRange(
+            xAt(tester, StatePage.readAt, five, six) + 1,
+            xAt(tester, StatePage.drawnAt, five, six) - 1,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
       'when it shows, '
-      'then the dashed line stands at 16:30, where you last read it, under its words.',
+      'then the dashed line stands at 16:30, where you last closed its panel, under its words (state-r3/p1 A).',
       (tester) async {
         await openToday(tester, backend);
 
@@ -323,7 +345,7 @@ void main() {
               xAt(tester, StatePage.readAt, five, six),
             ),
             words: near(
-              tester.getCenter(inToday(find.text('read 16:30'))).dx,
+              tester.getCenter(inToday(find.text('16:30'))).dx,
               readLineX(tester),
             ),
           ),
@@ -359,7 +381,7 @@ void main() {
 
       expect(
         tester.getRect(zoomTab('1 h')).bottom,
-        lessThanOrEqualTo(tester.getRect(inToday(find.text('read 16:30'))).top),
+        lessThanOrEqualTo(tester.getRect(inToday(find.text('16:30'))).top),
       );
     });
 
@@ -552,20 +574,24 @@ void main() {
       },
     );
 
-    testWidgets('when it shows, '
-        "then its units' items are no rows under it, and Flags' fold is.", (
-      tester,
-    ) async {
-      await openToday(tester, backend);
+    testWidgets(
+      'when it shows, '
+      'then its strip reads its headline, then 18:40, when it was written, with no count of what is new (state-r3/p1 A).',
+      (tester) async {
+        await openToday(tester, backend);
 
-      expect(
-        (
-          conflicts: blockRow('Conflict resolution').evaluate().length,
-          flags: inState(find.text('FLAGS')).evaluate().length,
-        ),
-        (conflicts: 0, flags: 1),
-      );
-    });
+        expect(
+          (
+            written: onStrip(find.text('18:40')).evaluate().length,
+            after:
+                tester.getTopLeft(onStrip(find.text('18:40'))).dx >=
+                tester.getTopRight(stripWordsShown).dx,
+            count: onStrip(find.textContaining(' new')).evaluate().length,
+          ),
+          (written: 1, after: true, count: 0),
+        );
+      },
+    );
 
     testWidgets(
       "when the mouse rests on Batch retries' block, "
@@ -648,14 +674,14 @@ void main() {
     });
 
     testWidgets("when the mouse rests a second on Batch uploads' wait, "
-        'then the strip still counts 4 new.', (tester) async {
+        'then nothing is read.', (tester) async {
       await openToday(tester, backend);
 
       await restMouseOn(tester, barOf('Batch uploads', TodayWork.wait));
       await tester.pump(StatePanel.restFor);
       await letMotionEnd(tester);
 
-      expect(onStrip(find.text('4 new')), findsOneWidget);
+      expect(backend.statesRead, isEmpty);
     });
 
     testWidgets("when you click Conflict resolution's re-review, "
@@ -681,7 +707,7 @@ void main() {
     });
 
     testWidgets("when you click Conflict resolution's re-review, "
-        'then the strip counts 3 new.', (tester) async {
+        'then Conflict resolution is read.', (tester) async {
       await openToday(tester, backend);
 
       await tapAndLetEnd(
@@ -689,7 +715,10 @@ void main() {
         barOf('Conflict resolution', TodayWork.review).last,
       );
 
-      expect(onStrip(find.text('3 new')), findsOneWidget);
+      expect(
+        [for (final (_, item, _) in backend.statesRead) item],
+        ['conflicts'],
+      );
     });
 
     testWidgets("when you click Batch retries' block, "
@@ -808,32 +837,87 @@ void main() {
       expect(hour(), greaterThan(before));
     });
 
-    testWidgets('when you click Mark all read and half a short motion passes, '
-        'then the dashed line is on its way from 16:30 to 18:40.', (
-      tester,
-    ) async {
-      await openToday(tester, backend);
-      final from = readLineX(tester);
-      final to = xAt(tester, StatePage.at(18, 40), five, six);
+    testWidgets(
+      'when it is closed by its strip, '
+      'then the server is told its panel closed in the minute it is now, 18:51 (state-r3/p1 A).',
+      (tester) async {
+        await openToday(tester, backend);
 
-      await tester.tap(inState(find.text('Mark all read')));
-      await deliver(tester);
-      await tester.pump(midMotion);
+        await openState(tester);
 
-      expect(readLineX(tester), inExclusiveRange(from + 1, to - 1));
-    });
+        final (chat, at) = backend.statesClosed.single;
+        expect(
+          (chat: chat, minute: at.difference(StatePage.drawnAt).inMinutes),
+          (chat: StatePage.syncV2.id, minute: 0),
+        );
+      },
+    );
 
-    testWidgets("when you click Mark all read and motion.md's limit passes, "
-        'then the dashed line stands at 18:40.', (tester) async {
-      await openToday(tester, backend);
-      final to = xAt(tester, StatePage.at(18, 40), five, six);
+    testWidgets(
+      'when it is closed by its strip and opened again, '
+      'then the dashed line stands at 18:51, when you closed it (state-r3/p1 A).',
+      (tester) async {
+        await openToday(tester, backend);
 
-      await tester.tap(inState(find.text('Mark all read')));
-      await deliver(tester);
-      await tester.pump(motionLimit);
+        await openState(tester);
+        await openState(tester);
 
-      expect(readLineX(tester), moreOrLessEquals(to, epsilon: 1));
-    });
+        expect(
+          readLineX(tester),
+          moreOrLessEquals(
+            xAt(tester, StatePage.drawnAt, five, six),
+            epsilon: 1,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'when the server says its panel was closed at 17:30 on the other device, '
+      'then the dashed line stands at 17:30 once motion.md\'s limit passes.',
+      (tester) async {
+        await openToday(tester, backend);
+
+        backend.tellState(
+          StatePage.syncV2.id,
+          backend
+              .stateOf(StatePage.syncV2.id)
+              .copyWith(closedAt: StatePage.at(17, 30)),
+        );
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        expect(
+          readLineX(tester),
+          moreOrLessEquals(
+            xAt(tester, StatePage.at(17, 30), five, six),
+            epsilon: 1,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'when the server says its panel was closed at 17:30 on the other device, '
+      "then no unit's bar builds again while the dashed line glides there.",
+      (tester) async {
+        await openToday(tester, backend);
+        backend.tellState(
+          StatePage.syncV2.id,
+          backend
+              .stateOf(StatePage.syncV2.id)
+              .copyWith(closedAt: StatePage.at(17, 30)),
+        );
+        await deliver(tester);
+
+        final rebuilt = await buildsOf<TodayBar>(() async {
+          await tester.pump(midMotion);
+          await tester.pump(midMotion);
+        });
+
+        expect(rebuilt, 0);
+      },
+    );
 
     testWidgets(
       'when you choose 1 h and half a short motion passes, '
@@ -1204,6 +1288,65 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, Installed its one fact, its state open, "
+    'when it shows, '
+    "then under Today and Next stands Installed's pill alone: no item is a row, nor Done, Flags or how many are new (state-r3/p1 A, p4 A).",
+    (tester) async {
+      await openToday(
+        tester,
+        StatePage.backend(state: StatePage.todayInstalled),
+      );
+
+      final pill = inState(
+        find.text('Installed server b382eea · phone b382eea'),
+      );
+      expect(
+        [
+          blockRow('Conflict resolution').evaluate().length,
+          for (final words in [
+            'Windows CI is twice as slow',
+            'DONE',
+            'FLAGS',
+            'Mark all read',
+          ])
+            inState(find.text(words)).evaluate().length,
+          pill.evaluate().length,
+          tester
+              .widget<Wrap>(
+                find.ancestor(of: pill, matching: find.byType(Wrap)).first,
+              )
+              .children
+              .length,
+        ],
+        [0, 0, 0, 0, 0, 1, 1],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, its panel last closed yesterday at 17:30, before any of today's work, its state open, "
+    'when the wheel turns the day back as far as it goes, '
+    'then the dashed line comes into sight.',
+    (tester) async {
+      final backend = StatePage.backend(
+        state: StatePage.today.copyWith(
+          closedAt: StatePage.at(17, 30).subtract(const Duration(days: 1)),
+        ),
+      );
+      await openToday(tester, backend);
+
+      await turnWheel(
+        tester,
+        tester.getCenter(barOf('Batch uploads', TodayWork.wait)),
+        -24000,
+      );
+      await letMotionEnd(tester);
+
+      expect(inToday(find.byType(ReadLine)), findsOneWidget);
+    },
+  );
+
   group(
     "Given reduced motion and Sync v2 coming back with its team's units, its state open,",
     () {
@@ -1211,17 +1354,22 @@ void main() {
 
       setUp(() => backend = StatePage.backend(state: StatePage.today));
 
-      testWidgets('when you click Mark all read and a frame passes, '
-          'then the dashed line stands at 18:40 at once.', (tester) async {
+      testWidgets('when its strip is clicked and a frame passes, '
+          'then the dashed line stands at 16:30 at once.', (tester) async {
         setReducedMotion(tester);
-        await openToday(tester, backend);
-        final to = xAt(tester, StatePage.at(18, 40), five, six);
+        await showStatePage(tester, backend, StatePage.syncV2.id);
 
-        await tester.tap(inState(find.text('Mark all read')));
-        await deliver(tester);
+        await tester.tap(stateStrip);
+        await tester.pump();
         await tester.pump();
 
-        expect(readLineX(tester), moreOrLessEquals(to, epsilon: 1));
+        expect(
+          readLineX(tester),
+          moreOrLessEquals(
+            xAt(tester, StatePage.readAt, five, six),
+            epsilon: 1,
+          ),
+        );
       });
 
       testWidgets('when you choose 1 h and a frame passes, '
@@ -2717,11 +2865,16 @@ void main() {
   );
 
   group(
-    "Given Sync v2 coming back with its team's units, its state open in a short window, its panel scrolled half way down, and its day ending at now,",
+    "Given Sync v2 coming back with its team's units, two more members idle in it, its state open in a short window, its panel scrolled half way down, and its day ending at now,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = StatePage.backend(state: StatePage.today));
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today,
+          chats: StatePage.widerTeam,
+        ),
+      );
 
       testWidgets('when the wheel turns down over the day, '
           'then the day stays at now, the panel staying where it is.', (
@@ -2883,35 +3036,53 @@ void main() {
           (back: true, panel: before.panel),
         );
       });
+    },
+  );
+
+  group(
+    "Given Sync v2 coming back with its team's units, two more members idle in it, its state open in a short window, its panel scrolled to its foot,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today,
+          chats: StatePage.widerTeam,
+        ),
+      );
 
       testWidgets(
-        'when the wheel turns down over the row under Today and Next, '
-        'then the panel scrolls down.',
+        'when the wheel turns up over Released 0.9.2 on pub.dev, its pill under Today and Next, '
+        'then the panel scrolls up.',
         (tester) async {
           await openToday(tester, backend, window: short);
-          await scrollPanel(tester, .5);
+          await scrollPanel(tester, 1);
           final before = panelScroll(tester).pixels;
 
           await turnWheel(
             tester,
-            tester.getBottomLeft(find.byType(TodayAndNext)) +
-                const Offset(200, 20),
-            100,
+            tester.getCenter(inState(find.text('Released 0.9.2 on pub.dev'))),
+            -100,
           );
           await letMotionEnd(tester);
 
-          expect(panelScroll(tester).pixels, greaterThan(before));
+          expect(panelScroll(tester).pixels, lessThan(before));
         },
       );
     },
   );
 
   group(
-    "Given Sync v2 coming back with its team's units, its state open in a short window, its panel scrolled half way down, and its day turned back to its oldest end,",
+    "Given Sync v2 coming back with its team's units, two more members idle in it, its state open in a short window, its panel scrolled half way down, and its day turned back to its oldest end,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = StatePage.backend(state: StatePage.today));
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today,
+          chats: StatePage.widerTeam,
+        ),
+      );
 
       testWidgets(
         'when the wheel turns up over the day at 11:00, '
@@ -3101,11 +3272,16 @@ void main() {
   );
 
   group(
-    "Given Sync v2 coming back with its team's units, its state open in a desktop window 900 wide and 440 tall, its panel scrolled half way down,",
+    "Given Sync v2 coming back with its team's units, two more members idle in it, its state open in a desktop window 900 wide and 440 tall, its panel scrolled half way down,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = StatePage.backend(state: StatePage.today));
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today,
+          chats: StatePage.widerTeam,
+        ),
+      );
 
       testWidgets(
         "when a touchpad's two fingers move down over Batch retries' block in Next, "

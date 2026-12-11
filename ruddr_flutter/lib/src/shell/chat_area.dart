@@ -401,7 +401,11 @@ class _ChatView extends HookConsumerWidget {
           // The chat's state, which gives its place to the team's strip
           // while that shows.
           if (draft == null)
-            StateStrip(chat: chat.id, folded: strip && members.isNotEmpty),
+            StateStrip(
+              chat: chat.id,
+              team: chat.inTeam,
+              folded: strip && members.isNotEmpty,
+            ),
           Expanded(child: body),
         ],
       ),

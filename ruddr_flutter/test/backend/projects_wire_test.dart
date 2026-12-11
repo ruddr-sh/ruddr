@@ -235,9 +235,8 @@ void main() {
 
   test(
     "Given herdr as the server lists it, its repository acme/herdr on GitHub, "
-    'its flags last opened on 6 November, '
     'when the app reads it, '
-    'then herdr has that repository and that time.',
+    'then herdr has that repository.',
     () {
       final view = wire.ProjectView(
         id: 3,
@@ -246,15 +245,11 @@ void main() {
         palette: wire.ProjectPalette.teal,
         notes: 0,
         gitHub: 'acme/herdr',
-        flagsSeenAt: DateTime.utc(2026, 11, 6, 10),
       );
 
       final project = projectOfView(view);
 
-      expect(
-        (project.gitHub, project.flagsSeenAt),
-        ('acme/herdr', DateTime.utc(2026, 11, 6, 10)),
-      );
+      expect(project.gitHub, 'acme/herdr');
     },
   );
 

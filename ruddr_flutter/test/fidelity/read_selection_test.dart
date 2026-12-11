@@ -55,14 +55,14 @@ Future<void> drawThread(WidgetTester tester, Brightness brightness) async {
   await tester.pump(motionLimit);
 }
 
-/// Sync v2's state open in [brightness], its line and its first item's
-/// title selected.
+/// The state of Sync v2 working alone, open in [brightness], its line and
+/// its first item's title selected.
 Future<void> drawState(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
-  await openSyncV2(tester, StatePage.backend());
+  await openSyncV2(tester, StatePage.backend(chats: StatePage.alone));
   await dragAcross(
     tester,
-    from: inState(find.text('4 new since you read it at 16:30')),
+    from: inState(find.text('3 new since you read it at 16:30')),
     to: inState(find.text('Conflict resolution')),
   );
   await tester.pump(motionLimit);
@@ -134,27 +134,31 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given the state's line and first item selected, "
-      'in the light theme, '
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawState(tester, Brightness.light);
+  testWidgets(
+    "Given the line and first item selected in the state of a chat working alone, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawState(tester, Brightness.light);
 
-    final size = await captureWindow(tester, 'selected-state.light');
+      final size = await captureWindow(tester, 'selected-state.light');
 
-    expect(size, desktopDrawing);
-  });
+      expect(size, desktopDrawing);
+    },
+  );
 
-  testWidgets("Given the state's line and first item selected, "
-      'in the dark theme, '
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawState(tester, Brightness.dark);
+  testWidgets(
+    "Given the line and first item selected in the state of a chat working alone, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawState(tester, Brightness.dark);
 
-    final size = await captureWindow(tester, 'selected-state.dark');
+      final size = await captureWindow(tester, 'selected-state.dark');
 
-    expect(size, desktopDrawing);
-  });
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets("Given What's new's first word long-pressed on the phone, "
       'in the light theme, '

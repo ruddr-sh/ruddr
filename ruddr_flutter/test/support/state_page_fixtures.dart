@@ -498,7 +498,7 @@ abstract final class StatePage {
   /// Sync v2's state with its team's units (the page's gtoday): Today and
   /// Next over the flags and the routine, four items new to you since
   /// 16:30, Conflict resolution, Batch uploads, Retry backoff and the slow
-  /// CI.
+  /// CI, and its panel last closed at 16:30, where the dashed line stands.
   static final today = toldOf(
     StateView(
       blocks: [
@@ -528,7 +528,29 @@ abstract final class StatePage {
         csvUnit,
       ],
       seenAt: readAt,
+      closedAt: readAt,
     ),
+  );
+
+  /// Where each build is installed, the one fact a team's chat holds since
+  /// S367, which the install scripts write (state.md, *What the agent
+  /// writes*).
+  static final installed = StateBlock(
+    id: 'installed-now',
+    title: 'Installed',
+    kind: StateKind.fact,
+    lines: [line(1, 18, 30, 'server b382eea · phone b382eea')],
+    changedAt: at(18, 30),
+  );
+
+  /// Sync v2's state with its team's units as [today] has it, Installed its
+  /// one fact, in the place of the routine's others.
+  static final todayInstalled = today.copyWith(
+    blocks: [
+      for (final block in today.blocks)
+        if (block.kind != StateKind.fact) block,
+      installed,
+    ],
   );
 
   /// Grok replaces Cursor, an item with three units under it (page 47's
@@ -600,6 +622,7 @@ abstract final class StatePage {
       blocks: [headline, grok],
       units: [grokModelsUnit, grokResumeUnit, grokAccountUnit],
       seenAt: readAt,
+      closedAt: readAt,
     ),
   );
 
@@ -640,6 +663,7 @@ abstract final class StatePage {
       ],
       units: [grokModelsUnit, grokResumeUnit, grokAccountUnit],
       seenAt: readAt,
+      closedAt: readAt,
     ),
   );
 
@@ -702,6 +726,7 @@ abstract final class StatePage {
         csvReview,
       ],
       seenAt: readAt,
+      closedAt: readAt,
     ),
   );
 
@@ -765,6 +790,55 @@ abstract final class StatePage {
       seenAt: at(15, 40),
     ),
   );
+
+  /// Sync v2's second implementer, idle, its lane under the implementer's.
+  static final implementer2 = TeamState.member(
+    id: 96,
+    name: 'implementer-2',
+    of: _syncV2,
+    kind: AgentKind.claude,
+    seed: 'ak4p',
+    agentId: 't96',
+    word: 'idle',
+  );
+
+  /// Sync v2's second reviewer, idle, its lane the last.
+  static final reviewer2 = TeamState.member(
+    id: 97,
+    name: 'reviewer-2',
+    of: _syncV2,
+    kind: AgentKind.codex,
+    seed: 'aw2m',
+    agentId: 't97',
+    word: 'idle',
+  );
+
+  /// Sync v2 with two more members idle in its team, their lanes last,
+  /// beside Flaky test: its Today and Next taller by their two lanes.
+  static final widerTeam = [
+    syncV2.copyWith(
+      members: [
+        ...syncV2.members,
+        Member(chat: implementer2.id, name: implementer2.name),
+        Member(chat: reviewer2.id, name: reviewer2.name),
+      ],
+    ),
+    reviewer,
+    implementer,
+    implementer2,
+    reviewer2,
+    flaky,
+  ];
+
+  /// Sync v2 working on its own, with no team, beside Flaky test: its state
+  /// is then a list of items to read, as a team's is not (state-r3/p1 A).
+  /// The chats that were its members stay, as agents of its project.
+  static final alone = [
+    syncV2.copyWith(members: const []),
+    reviewer,
+    implementer,
+    flaky,
+  ];
 
   /// The page's backend: Sync v2 and its team, Flaky test, or [chats] when
   /// given, the batch size's decision, and Sync v2's state as you come back

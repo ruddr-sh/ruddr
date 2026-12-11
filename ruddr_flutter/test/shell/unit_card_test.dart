@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -28,6 +29,26 @@ const lastWords = "a page's margin";
 /// Sync v2's state with A110 alone in the implementer's order.
 FakeBackend withCardsAround() =>
     StatePage.backend(state: StatePage.today.copyWith(units: [cardsAround]));
+
+/// Sync v2's state with A110 alone in its second implementer's order, its
+/// lane under the implementer's, its second reviewer's the last.
+FakeBackend withCardsLow() => StatePage.backend(
+  state: StatePage.today.copyWith(
+    units: [
+      StateUnit(
+        name: cardsAround.name,
+        title: cardsAround.title,
+        kind: cardsAround.kind,
+        member: StatePage.implementer2.name,
+        reviewer: cardsAround.reviewer,
+        status: cardsAround.status,
+        place: cardsAround.place,
+        steps: cardsAround.steps,
+      ),
+    ],
+  ),
+  chats: StatePage.widerTeam,
+);
 
 /// How the card draws [title].
 RenderParagraph titleOnCard(WidgetTester tester, String title) =>
@@ -113,12 +134,12 @@ void main() {
   );
 
   group(
-    "Given Sync v2 with A110 up next in the implementer's order, its state open in a window 480 px tall,",
+    "Given Sync v2 with two more members and A110 up next in its second implementer's order, its state open in a window 480 px tall,",
     () {
       late FakeBackend backend;
 
       setUp(() {
-        backend = withCardsAround();
+        backend = withCardsLow();
       });
 
       testWidgets('when the mouse rests on its block, '

@@ -175,51 +175,54 @@ void main() {
     );
   });
 
-  group('Given Sync v2 coming back, read at 16:30, its state open,', () {
-    late FakeBackend backend;
+  group(
+    'Given Sync v2 working alone, coming back, read at 16:30, its state open,',
+    () {
+      late FakeBackend backend;
 
-    setUp(() => backend = StatePage.backend());
+      setUp(() => backend = StatePage.backend(chats: StatePage.alone));
 
-    testWidgets(
-      'when a drag runs from "4 new since you read it at 16:30" down across Conflict resolution\'s title, '
-      'and Ctrl+C is pressed, '
-      'then the clipboard holds the line and the item\'s row.',
-      (tester) async {
-        await openSyncV2(tester, backend);
-        final copied = clipboardOf(tester);
+      testWidgets(
+        'when a drag runs from "3 new since you read it at 16:30" down across Conflict resolution\'s title, '
+        'and Ctrl+C is pressed, '
+        'then the clipboard holds the line and the item\'s row.',
+        (tester) async {
+          await openSyncV2(tester, backend);
+          final copied = clipboardOf(tester);
 
-        await dragAcross(
-          tester,
-          from: inState(find.text('4 new since you read it at 16:30')),
-          to: inState(find.text('Conflict resolution')),
-        );
-        await pressCopy(tester);
+          await dragAcross(
+            tester,
+            from: inState(find.text('3 new since you read it at 16:30')),
+            to: inState(find.text('Conflict resolution')),
+          );
+          await pressCopy(tester);
 
-        expect(copied, [
-          '4 new since you read it at 16:30\nConflict resolution',
-        ]);
-      },
-    );
+          expect(copied, [
+            '3 new since you read it at 16:30\nConflict resolution',
+          ]);
+        },
+      );
 
-    testWidgets(
-      "when a drag starts on Conflict resolution's row and runs down across Batch uploads', "
-      'and Ctrl+C is pressed, '
-      'then the clipboard holds nothing.',
-      (tester) async {
-        await openSyncV2(tester, backend);
-        final copied = clipboardOf(tester);
+      testWidgets(
+        "when a drag starts on Conflict resolution's row and runs down across Batch uploads', "
+        'and Ctrl+C is pressed, '
+        'then the clipboard holds nothing.',
+        (tester) async {
+          await openSyncV2(tester, backend);
+          final copied = clipboardOf(tester);
 
-        await dragAcross(
-          tester,
-          from: inState(find.text('Conflict resolution')),
-          to: inState(find.text('Batch uploads')),
-        );
-        await pressCopy(tester);
+          await dragAcross(
+            tester,
+            from: inState(find.text('Conflict resolution')),
+            to: inState(find.text('Batch uploads')),
+          );
+          await pressCopy(tester);
 
-        expect(copied, isEmpty);
-      },
-    );
-  });
+          expect(copied, isEmpty);
+        },
+      );
+    },
+  );
 
   group(
     'Given Design pages holding the decisions page, its P9 waiting on you, its Pages open,',

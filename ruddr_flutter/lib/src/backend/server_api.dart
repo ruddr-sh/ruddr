@@ -295,9 +295,6 @@ abstract interface class ServerApi {
   /// `notes.delete(id)`.
   Future<void> deleteNote(String id);
 
-  /// `notes.openFlags(projectId)`.
-  Future<void> openFlags(int projectId);
-
   /// `notes.postIssue(noteId, title, body)`.
   Future<wire.PostedIssue> postIssue(String noteId, String title, String body);
 
@@ -732,8 +729,8 @@ abstract interface class ServerApi {
   /// `state.read(chatId, block, version)`.
   Future<void> readState(int chatId, String block, int version);
 
-  /// `state.clearDone(chatId)`.
-  Future<void> clearDone(int chatId);
+  /// `state.closed(chatId, at)`.
+  Future<void> closedState(int chatId, DateTime at);
 
   /// `state.ask(chatId, block, text, images:)`: its entry.
   Future<wire.StateEntry> askState(
@@ -1288,9 +1285,6 @@ class ClientApi implements ServerApi {
   Future<void> deleteNote(String id) => client.notes.delete(id);
 
   @override
-  Future<void> openFlags(int projectId) => client.notes.openFlags(projectId);
-
-  @override
   Future<wire.PostedIssue> postIssue(
     String noteId,
     String title,
@@ -1802,7 +1796,8 @@ class ClientApi implements ServerApi {
       client.state.read(chatId, block, version);
 
   @override
-  Future<void> clearDone(int chatId) => client.state.clearDone(chatId);
+  Future<void> closedState(int chatId, DateTime at) =>
+      client.state.closed(chatId, at);
 
   @override
   Future<wire.StateEntry> askState(

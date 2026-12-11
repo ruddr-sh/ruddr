@@ -9,7 +9,7 @@ import '../support/system.dart';
 
 void main() {
   testWidgets(
-    'Given Round 2 at rest, S24 and A24 changed as it showed, its strip reading its headline with 2 new, in the light theme, '
+    'Given Round 2 and its team at rest, S24 and A24 changed as it showed, its strip reading its headline and when it was written (state-r3/p1 A), in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -26,7 +26,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2 at rest, S24 and A24 changed as it showed, its strip reading its headline with 2 new, in the dark theme, '
+    'Given Round 2 and its team at rest, S24 and A24 changed as it showed, its strip reading its headline and when it was written (state-r3/p1 A), in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -43,13 +43,16 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2\'s state open over its thread, S24 and A24 changed as it showed, S24 unfolded, in the light theme, '
+    'Given Round 2 working alone, its state open over its thread, S24 and A24 changed as it showed, S24 unfolded, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setDesktopDrawingSize(tester);
       setSystemBrightness(tester, Brightness.light);
-      final backend = QuietPage.backend(state: QuietPage.beforeRest);
+      final backend = QuietPage.backend(
+        state: QuietPage.beforeRest,
+        chats: QuietPage.alone(QuietPage.chats),
+      );
       await showRound2(tester, backend);
       await tellRound2(tester, backend, QuietPage.atRest);
       await openState(tester);
@@ -62,13 +65,16 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2\'s state open over its thread, S24 and A24 changed as it showed, S24 unfolded, in the dark theme, '
+    'Given Round 2 working alone, its state open over its thread, S24 and A24 changed as it showed, S24 unfolded, in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setDesktopDrawingSize(tester);
       setSystemBrightness(tester, Brightness.dark);
-      final backend = QuietPage.backend(state: QuietPage.beforeRest);
+      final backend = QuietPage.backend(
+        state: QuietPage.beforeRest,
+        chats: QuietPage.alone(QuietPage.chats),
+      );
       await showRound2(tester, backend);
       await tellRound2(tester, backend, QuietPage.atRest);
       await openState(tester);
@@ -81,43 +87,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2\'s state open over its thread, scrolled to Done and its Clear all, in the light theme, '
-    'when the window is captured, '
-    'then the capture is the size of a desktop drawing.',
-    (tester) async {
-      setDesktopDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.light);
-      await showRound2(tester, QuietPage.backend());
-      await openState(tester);
-      await tester.ensureVisible(inState(find.text('Clear all')));
-      await letMotionEnd(tester);
-
-      final size = await captureWindow(tester, 'state-done.light');
-
-      expect(size, desktopDrawing);
-    },
-  );
-
-  testWidgets(
-    'Given Round 2\'s state open over its thread, scrolled to Done and its Clear all, in the dark theme, '
-    'when the window is captured, '
-    'then the capture is the size of a desktop drawing.',
-    (tester) async {
-      setDesktopDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.dark);
-      await showRound2(tester, QuietPage.backend());
-      await openState(tester);
-      await tester.ensureVisible(inState(find.text('Clear all')));
-      await letMotionEnd(tester);
-
-      final size = await captureWindow(tester, 'state-done.dark');
-
-      expect(size, desktopDrawing);
-    },
-  );
-
-  testWidgets(
-    'Given Round 2 opened with four blocks changed since you looked, in the light theme, '
+    'Given Round 2 working alone, opened with four blocks changed since you looked, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -128,7 +98,7 @@ void main() {
         QuietPage.backend(
           state: QuietPage.since,
           thread: QuietPage.threadSince,
-          chats: QuietPage.chatsSince,
+          chats: QuietPage.alone(QuietPage.chatsSince),
           decisions: QuietPage.decisionsAt(QuietPage.sinceAt),
         ),
         at: QuietPage.sinceAt,
@@ -141,7 +111,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2 opened with four blocks changed since you looked, in the dark theme, '
+    'Given Round 2 working alone, opened with four blocks changed since you looked, in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -152,7 +122,7 @@ void main() {
         QuietPage.backend(
           state: QuietPage.since,
           thread: QuietPage.threadSince,
-          chats: QuietPage.chatsSince,
+          chats: QuietPage.alone(QuietPage.chatsSince),
           decisions: QuietPage.decisionsAt(QuietPage.sinceAt),
         ),
         at: QuietPage.sinceAt,
@@ -241,7 +211,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2 on the phone, S24 and A24 changed as it showed, its strip under the app bar, in the light theme, '
+    'Given Round 2 and its team on the phone, S24 and A24 changed as it showed, its strip under the app bar reading its headline and when it was written, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {
@@ -262,7 +232,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2 on the phone, S24 and A24 changed as it showed, its strip under the app bar, in the dark theme, '
+    'Given Round 2 and its team on the phone, S24 and A24 changed as it showed, its strip under the app bar reading its headline and when it was written, in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {
@@ -283,14 +253,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2\'s state open on the phone, S24 and A24 changed as it showed, S24 unfolded, in the light theme, '
+    'Given Round 2 working alone, its state open on the phone, S24 and A24 changed as it showed, S24 unfolded, in the light theme, '
     'when the window is captured, '
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final backend = QuietPage.backend(
         state: QuietPage.beforeRest,
-        chats: QuietPage.phoneChats,
+        chats: QuietPage.alone(QuietPage.phoneChats),
         decisions: QuietPage.phoneDecisions,
         thread: QuietPage.phoneThread,
       );
@@ -306,14 +276,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Round 2\'s state open on the phone, S24 and A24 changed as it showed, S24 unfolded, in the dark theme, '
+    'Given Round 2 working alone, its state open on the phone, S24 and A24 changed as it showed, S24 unfolded, in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       final backend = QuietPage.backend(
         state: QuietPage.beforeRest,
-        chats: QuietPage.phoneChats,
+        chats: QuietPage.alone(QuietPage.phoneChats),
         decisions: QuietPage.phoneDecisions,
         thread: QuietPage.phoneThread,
       );
