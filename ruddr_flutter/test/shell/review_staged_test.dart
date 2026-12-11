@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart'
     show PageEntry, PageEntryKind;
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeReadingBox;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show WaitFace, onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
@@ -1225,7 +1226,7 @@ void main() {
 
       testWidgets(
         "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, the code's wheel scrolls it half its view down, and then they come, "
-        "then lib/a.dart's first line stands where its face of what's on its way stood, and lib/b.dart's head shows.",
+        "then lib/a.dart's first line stands at the top of the room its face of what's on its way stood in the middle of, and lib/b.dart's head shows (L381 A).",
         (tester) async {
           setReducedMotion(tester);
           final held = Completer<void>();
@@ -1246,7 +1247,7 @@ void main() {
           );
           await letPageSettle(tester);
           final reading = tester
-              .getTopLeft(inReviewCode(find.byType(ReviewFileReading)))
+              .getTopLeft(inReviewCode(find.byType(CodeReadingBox)))
               .dy;
 
           held.complete();

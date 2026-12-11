@@ -1407,14 +1407,24 @@ class RenderCodeThreadBox extends RenderCodeRowBox {
     );
   }
 
+  /// How far down it [child] stands as it's drawn: at its top.
+  @protected
+  double downOf(RenderBox child) => 0;
+
+  /// How far down it its child stood as it was last drawn ([downOf]).
+  double _down = 0;
+
   @override
   void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
     if (child == null) return;
+    _down = downOf(child);
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,
       Offset.zero & size,
-      super.paint,
+      (context, offset) =>
+          context.paintChild(child, offset.translate(0, _down)),
       oldLayer: _clip.layer,
     );
   }
@@ -1422,14 +1432,115 @@ class RenderCodeThreadBox extends RenderCodeRowBox {
   final _clip = LayerHandle<ClipRectLayer>();
 
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      (Offset.zero & size).contains(position) &&
-      super.hitTestChildren(result, position: position);
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    transform.translateByDouble(0, _down, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    return child != null &&
+        (Offset.zero & size).contains(position) &&
+        result.addWithPaintOffset(
+          offset: Offset(0, _down),
+          position: position,
+          hitTest: (result, at) => child.hitTest(result, position: at),
+        );
+  }
 
   @override
   void dispose() {
     _clip.layer = null;
     super.dispose();
+  }
+}
+
+/// What stands where a file's lines will come ([CodeFileReading]), as a
+/// thread inline stands ([CodeThreadBox]), its child, the face over what
+/// it reads or why it couldn't, in the middle of what the code's view
+/// shows of its row, both ways, staying there as the view scrolls
+/// (loading.md, *A view with nothing yet shows its face in its middle*;
+/// L381): a row the view tall, as a wrapping file's, from the foot of what
+/// stands over it to the view's foot; one as tall as the face, as an
+/// unwrapped short file's, filled by it. A face that leaves, leaves from
+/// there ([LeavingFaces]).
+class CodeReadingBox extends CodeThreadBox {
+  const CodeReadingBox({
+    super.key,
+    required super.layout,
+    required super.id,
+    required super.child,
+  }) : super(room: double.infinity);
+
+  @override
+  RenderCodeReadingBox createRenderObject(BuildContext context) =>
+      RenderCodeReadingBox(
+        layout,
+        id,
+        Scrollable.maybeOf(context, axis: Axis.vertical),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant RenderCodeReadingBox renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.view = Scrollable.maybeOf(context, axis: Axis.vertical);
+  }
+}
+
+class RenderCodeReadingBox extends RenderCodeThreadBox {
+  RenderCodeReadingBox(CodeLayout layout, Object id, this._view)
+    : super(layout, id, double.infinity);
+
+  /// The code's view, whose scroll moves where its child stands.
+  ScrollableState? _view;
+  ScrollPosition? _scroll;
+  set view(ScrollableState? value) {
+    _view = value;
+    _listen();
+    markNeedsPaint();
+  }
+
+  void _listen() {
+    final scroll = attached ? _view?.position : null;
+    if (identical(scroll, _scroll)) return;
+    _scroll?.removeListener(markNeedsPaint);
+    _scroll = scroll?..addListener(markNeedsPaint);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _listen();
+  }
+
+  @override
+  void detach() {
+    _scroll?.removeListener(markNeedsPaint);
+    _scroll = null;
+    super.detach();
+  }
+
+  /// In the middle of the part of it the code's view shows, as far as it
+  /// stays inside it: measured in the view's own viewport, where its rows
+  /// stand as laid out at the scroll's offset, and not past it, whose
+  /// motions move its layer with no paint of its own.
+  @override
+  double downOf(RenderBox child) {
+    RenderObject? view = parent;
+    while (view != null &&
+        !(view is RenderViewportBase && view.axis == Axis.vertical)) {
+      view = view.parent;
+    }
+    final room = size.height - child.size.height;
+    if (view is! RenderBox || room <= 0) return 0;
+    final top = localToGlobal(Offset.zero, ancestor: view).dy;
+    final from = math.max(0.0, -top);
+    final to = math.min(size.height, view.size.height - top);
+    if (to <= from) return 0;
+    return ((from + to - child.size.height) / 2).clamp(0.0, room);
   }
 }
 

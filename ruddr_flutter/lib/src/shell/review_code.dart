@@ -375,8 +375,8 @@ bool comesWithLines(CodeRow row) => switch (row) {
 /// first*), read for it alone as it shows: as tall as [changes]' lines
 /// will stand once they come, the face over what it reads at least, and
 /// the pane's view at least while lines wrap ([CodeLayout.stopBelow]),
-/// with the face at its top (loading.md, *Inside a view that already shows
-/// something*).
+/// with the face in the middle of what the view shows of it (loading.md,
+/// *A view with nothing yet shows its face in its middle*; L381).
 final class CodeFileReading extends CodeRow {
   const CodeFileReading(super.file, this.changes, {required this.lines});
 
@@ -3172,11 +3172,11 @@ class _ReviewCodeState extends State<ReviewCode>
           ),
         ),
         // As tall as its face stands, measured as it's laid out, a failure's
-        // words under it too, the room its lines will take at the least.
-        final CodeFileReading reading => CodeThreadBox(
+        // words under it too, the room its lines will take at the least,
+        // its face in the middle of what the view shows of it.
+        final CodeFileReading reading => CodeReadingBox(
           layout: widget.layout,
           id: row.id,
-          room: double.infinity,
           child: _drawnRow(reading, taken, palette),
         ),
         // As tall as the layout has it, as it moves too.
@@ -3612,8 +3612,9 @@ class _ReviewCodeState extends State<ReviewCode>
             onOpen: () => widget.onOpen(folded),
           ),
         ),
-        // Its face at the top of the room its lines will take, at the
-        // window's size, as every face on its way stands.
+        // Its face in the middle of what the view shows of the room its
+        // lines will take, at the window's size, as every face on its way
+        // stands.
         final CodeFileReading reading =>
           widget.readingOf?.call(reading) ?? const ReviewFileReading(),
         // A line stands in one way, folding, opening or not, so that what
@@ -4040,12 +4041,13 @@ class _FoldReading extends HookWidget {
 }
 
 /// Where a file's lines will come while they're on their way (S224;
-/// review.md, *Code first*; loading.md, *Inside a view that already shows
-/// something*), at the top of the room they will take, across the code's
-/// middle: nothing until the wait has held [onItsWayAfter], then the face
-/// at its size, its agent's, [chat]'s, over "Reading its code"; once their
-/// reading [failed], at once, the face still over what failed and why, the
-/// words reading them again. A face that showed stays as they're read
+/// review.md, *Code first*), in the middle of what the code's view shows
+/// of the room they will take, both ways, as a view with nothing yet shows
+/// its face (loading.md; L381; [CodeReadingBox]): nothing until the wait
+/// has held [onItsWayAfter], then the face at its size, its agent's,
+/// [chat]'s, over "Reading its code"; once their reading [failed], at
+/// once, the face still over what failed and why, the words reading them
+/// again. A face that showed stays as they're read
 /// again (A182). It stands among [faces] by [id], when it's given them,
 /// from where it leaves as the lines come in under it (design page 57, 3).
 class ReviewFileReading extends HookWidget {
@@ -6676,12 +6678,12 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   return KeyedSubtree(
                     key: ValueKey<Object>(row.id),
                     child: row is CodeFileReading
-                        // As tall as its face stands, measured, as the
+                        // As tall as its face stands, measured, its face in
+                        // the middle of what the view shows of it, as the
                         // desktop's.
-                        ? CodeThreadBox(
+                        ? CodeReadingBox(
                             layout: layout,
                             id: row.id,
-                            room: double.infinity,
                             child: _drawnRow(row, column, palette),
                           )
                         // As tall as the layout has it, as it moves too.
@@ -6762,7 +6764,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
         onOpen: () => widget.onOpen(folded),
       ),
-      // Its face at the top of the room its lines will take.
+      // Its face in the middle of what the view shows of the room its
+      // lines will take.
       final CodeFileReading reading =>
         widget.readingOf?.call(reading) ?? const ReviewFileReading(),
       // A line stands in one way, folding, opening or not, as the
