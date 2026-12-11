@@ -159,7 +159,8 @@ final class GrokAdapter implements TranscriptAdapter {
 
   /// A call's line, [json]: its tool, as Grok names it, its arguments, and
   /// the file its `path` names, trimmed, null for none (L277; S387's work
-  /// reads them too).
+  /// reads them too). A search's `path` is where it looked, never its file
+  /// (L388): a search has none.
   static ({String tool, Map<dynamic, dynamic> args, String? file}) callOf(
     Map<String, Object?> json,
   ) {
@@ -167,20 +168,27 @@ final class GrokAdapter implements TranscriptAdapter {
       final Map<dynamic, dynamic> args => args,
       _ => const <dynamic, dynamic>{},
     };
+    final tool = stringOf(json['tool']) ?? 'tool';
     return (
-      tool: stringOf(json['tool']) ?? 'tool',
+      tool: tool,
       args: args,
       file: switch (stringOf(args['path'])?.trim()) {
-        final path? when path.isNotEmpty => path,
+        final path? when path.isNotEmpty && !_searches(tool) => path,
         _ => null,
       },
     );
   }
 
+  /// Whether [tool] is a search's ([grokToolKind]), whose `path` names the
+  /// folder it looked in.
+  static bool _searches(String tool) => grokToolKind(tool) == ToolKind.search;
+
   /// A tool it called: its shell's (`shellToolCall`) by the command it
   /// ran, Ruddr's own calls as their lines, as Codex's commands read; any
-  /// other by its tool, `readToolCall` as `read`, and the first text its
-  /// arguments hold, the file its `path` names leading its line (L277).
+  /// other by its tool, `readToolCall` as `read`, and its words: a search's
+  /// query, `grepToolCall`'s `pattern` and `globToolCall`'s `globPattern`,
+  /// as Claude's Grep and Glob read (L388); else the file its `path` names
+  /// (L277), or the first text its arguments hold.
   /// Drawn ended: its store writes a call once it ended.
   static ChatItem _call(String id, Map<String, Object?> json, DateTime at) {
     final (:tool, :args, :file) = callOf(json);
@@ -229,7 +237,11 @@ final class GrokAdapter implements TranscriptAdapter {
       toolKind: grokToolKind(tool),
       toolAsCalled: tool,
       toolCallId: id,
-      toolSummary: file ?? firstStringOf(args),
+      toolSummary: switch (tool) {
+        'grepToolCall' => stringOf(args['pattern']),
+        'globToolCall' => stringOf(args['globPattern']),
+        _ => file ?? firstStringOf(args),
+      },
       toolFiles: file == null ? null : [file],
     );
   }
