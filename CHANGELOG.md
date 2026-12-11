@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.256.0
+<!-- at 8cfdb552 -->
+
+- feat: Keeps a team's Where things stand to Today and Next and its foot, with no list, Done, Flags or count of what's new, and its strip to the headline and when it was written. <!-- 20261209174802-A245.md -->
+- feat: Marks on Today's day when you last closed the panel, on either device, the dashed line gliding back there as the panel opens. <!-- 20261209174802-A245.md -->
+- feat: Folds a done item away from the list of a chat with no team once you've read it, keeping it while its history is open, in place of Done and Clear all. <!-- 20261209174802-A245.md -->
+- feat: Removes the Flags fold from a project's Notes. <!-- 20261209174802-A245.md -->
+- feat: Lands a unit by pull request with `ruddr unit land <unit> --pr`, or every land of one unit with a project's `prs: true`: its CI on GitHub stands for its check, a red run sends the unit back with the failed jobs' log, and at its turn it merges squashed, rebased and run again when the branch moved. <!-- 20261210202810-S425.md -->
+- feat: Lands your staged files by pull request with `ruddr unit commit --pr`, and closes the pull request of one that fails. <!-- 20261210202810-S425.md -->
+
 ## 0.255.1
 <!-- at c9747102 -->
 
