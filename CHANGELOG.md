@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.260.0
+<!-- at e023a7fe -->
+
+- fix: A chat's row in the list keeps the time of the command its agent left running whole, its command cut short before it <!-- 20261210002119-L386.md -->
+- fix: Keeps a pausing chat's live line counting its turn from when its agent went to work on it, where an idle report before the turn's end started it over. <!-- 20261210005955-S404.md -->
+- feat: A Markdown page reads as it is drawn, edits a block where you click it or its whole Markdown, and saves your changes as its next version <!-- 20261210150358-A268.md -->
+- fix: Shows every message Grok writes itself as a notice, never as a message in your name, a background task's end and a watched command's output worded as Claude's are. <!-- 20261211141810-S429.md -->
+
 ## 0.259.0
 <!-- at f0b97f90 -->
 
