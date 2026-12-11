@@ -300,13 +300,22 @@ class _ScrollableSelectionContainerDelegate
       // scrollable boundary will act as selecting the entire content in the
       // scrollable. This logic move the offset to the 0.0 or infinity to cover
       // the entire content if the input position is outside of the scrollable.
-      if (localPosition.dy < 0 || localPosition.dx < 0) {
-        // Ruddr (A226): in the scroll view's own points.
-        return Offset.zero;
-      }
-      if (localPosition.dy > box.size.height ||
+      if (localPosition.dy < 0 ||
+          localPosition.dx < 0 ||
+          localPosition.dy > box.size.height ||
           localPosition.dx > box.size.width) {
-        return Offset.infinite;
+        // Ruddr (A266): before it or after it by its rows first, then its
+        // columns, as a text's selection takes a point outside it; Flutter
+        // took one below it and left of it for one before it, and selected
+        // all it holds from its start. Ruddr (A226): in the scroll view's
+        // own points.
+        return switch (SelectionUtils.getResultBasedOnRect(
+          Offset.zero & box.size,
+          localPosition,
+        )) {
+          SelectionResult.previous => Offset.zero,
+          _ => Offset.infinite,
+        };
       }
     }
     final Offset deltaToOrigin = state.deltaToScrollOrigin;
