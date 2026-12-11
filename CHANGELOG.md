@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.257.2
+<!-- at 7019671b -->
+
+- fix: Claude's combined bar in Providers carries one pace mark, for all its subscriptions together, and its tip says when the bar runs out or how much room it has, naming no subscription <!-- 20261209211537-L385.md -->
+
 ## 0.257.1
 <!-- at 71585d41 -->
 
