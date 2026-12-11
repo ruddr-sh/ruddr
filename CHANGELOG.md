@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.257.5
+<!-- at 66c7b44b -->
+
+- fix: Pastes from Windows' clipboard history, Win+V, into every box, and keeps Win from reading as held for Ctrl+S and every shortcut after it <!-- 20261209203430-A261.md -->
+
 ## 0.257.4
 <!-- at 526ea336 -->
 
