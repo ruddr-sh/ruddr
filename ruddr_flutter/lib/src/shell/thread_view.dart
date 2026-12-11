@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart'
         PipelineOwner,
         RenderProxyBox,
         RenderSliver;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
@@ -1994,11 +1995,13 @@ class _BubbleViewState extends State<BubbleView> {
                 : BoxConstraints.tightFor(width: constraints.maxWidth),
             // The whole bubble, its ground and its words, at the page's dim
             // while it is on its way or queued, which comes up to full once
-            // the agent takes it.
+            // the agent takes it. A long press on it takes it back on the
+            // phone ([_takesBack]).
             child: PendingDim(
               on: queued || sending != null,
-              child: KeyedSubtree(
+              child: GestureDetector(
                 key: _drawn,
+                onLongPress: _takesBack,
                 child: _ringed(
                   yours,
                   yours
@@ -2111,7 +2114,11 @@ class _BubbleViewState extends State<BubbleView> {
       children: [
         PendingDim(
           on: bubble.queued || sending != null,
-          child: KeyedSubtree(key: _drawn, child: body),
+          child: GestureDetector(
+            key: _drawn,
+            onLongPress: _takesBack,
+            child: body,
+          ),
         ),
         Fold(
           child: switch (sending) {
@@ -2124,6 +2131,30 @@ class _BubbleViewState extends State<BubbleView> {
         ),
       ],
     );
+  }
+
+  /// What a long press on a queued message does on the phone: takes it
+  /// back into the composer to edit, as ↑ does on the desktop and a tap on
+  /// its queued line does there ([BubbleView.onEditQueued]), at once, with
+  /// the short tick of the phone's long presses and no menu between
+  /// (chat.md, *A queued message comes back into the box*). Null on the
+  /// desktop, where ↑ does it, and for a message that isn't queued or one
+  /// the server keeps until its agent is up, whose words a long press
+  /// selects, as it does any message's.
+  VoidCallback? get _takesBack {
+    final bubble = widget.bubble;
+    final edits = widget.onEditQueued;
+    if (FormFactor.of(context) != FormFactor.phone ||
+        !bubble.queued ||
+        bubble.sending != null ||
+        widget.line != null ||
+        edits == null) {
+      return null;
+    }
+    return () {
+      unawaited(HapticFeedback.selectionClick());
+      edits();
+    };
   }
 
   /// What a queued message says under it: Queued, and Interrupt and send as
