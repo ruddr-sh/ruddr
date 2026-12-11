@@ -7,10 +7,10 @@ export 'seti_map.dart' show SetiIcon, SetiInk, setiIcons;
 // whole with its own map (seti_map.dart).
 
 /// The id of Seti's mark for the file at [path], as VS Code picks one: by
-/// its whole name; else by its longest extension Seti names, `spy.yaml`
-/// before `yaml`; else by its language, as VS Code's built-in languages
-/// name it ([languageOf]); else its plain mark. Names are read in lower
-/// case, as VS Code reads them.
+/// its whole name; else by its longest extension Seti names, `test.js`
+/// before `js`; else by its language, as VS Code's languages name it
+/// ([languageOf]); else its plain mark. Names are read in lower case, as
+/// VS Code reads them.
 String setiIdOf(String path) {
   final lower = path.toLowerCase();
   final name = lower.substring(lower.lastIndexOf('/') + 1);
@@ -29,12 +29,37 @@ String setiIdOf(String path) {
 /// Seti's mark for the file at [path] ([setiIdOf]).
 SetiIcon setiIconOf(String path) => setiIcons[setiIdOf(path)]!;
 
-/// The language VS Code's built-in languages give the file at [path], by
-/// its id, as VS Code's languages pick one: by its whole name; else by the
-/// longest of their patterns it matches, on its path for one with a `/`,
-/// else on its name; else by the longest end of its name they name, such
-/// as `.dart`; a later language's winning a tie. None for a file none
-/// names.
+/// The languages the app knows beside VS Code's built-in ones, by the ends
+/// of names they name, as their VS Code extensions add them: Serverpod's,
+/// its model files (review.md, *File icons*; L394), from
+/// serverpod.serverpod 1.6.0's `package.json`.
+const extensionLanguageExtensions = <String, String>{
+  '.spy.yaml': 'serverpod',
+  '.spy.yml': 'serverpod',
+  '.spy': 'serverpod',
+};
+
+/// The marks those languages bring, by their ids, the same in light and
+/// dark, as their extensions draw them: Serverpod's server on three legs.
+/// Their notices ship beside them (`LICENSE.txt`).
+const languageMarks = <String, String>{
+  'serverpod': 'assets/marks/serverpod/serverpod.png',
+};
+
+/// The mark of the language of the file at [path], drawn in place of
+/// Seti's, as VS Code draws a language's own mark for a file Seti marks
+/// with its plain one alone (its map's `showLanguageModeIcons`): none
+/// when Seti has a mark of its own for the file, or its language none.
+String? languageMarkOf(String path) =>
+    setiIdOf(path) == setiFile ? languageMarks[languageOf(path)] : null;
+
+/// The language VS Code's languages give the file at [path], by its id, as
+/// VS Code picks one: by its whole name; else by the longest of their
+/// patterns it matches, on its path for one with a `/`, else on its name;
+/// else by the longest end of its name they name, such as `.dart`, or
+/// `.spy.yaml` before `.yaml`; a later language's winning a tie. Its
+/// languages are its built-in ones and those the app's extensions add
+/// ([extensionLanguageExtensions]). None for a file none names.
 String? languageOf(String path) {
   final lower = path.toLowerCase();
   final name = lower.substring(lower.lastIndexOf('/') + 1);
@@ -57,7 +82,10 @@ String? languageOf(String path) {
         (pattern) =>
             _globOf(pattern).hasMatch(pattern.contains('/') ? lower : name),
       ) ??
-      longest(languageExtensions.entries, name.endsWith);
+      longest([
+        ...languageExtensions.entries,
+        ...extensionLanguageExtensions.entries,
+      ], name.endsWith);
 }
 
 /// Each pattern of [languagePatterns] as a pattern of the whole path or

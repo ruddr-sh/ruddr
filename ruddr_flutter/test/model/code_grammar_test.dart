@@ -130,6 +130,41 @@ void main() {
   );
 
   test(
+    "Given a Serverpod model's class and its field, written as a model file and as a YAML file, "
+    'when each one is read by the grammar its name picks, '
+    "then the model file's class and type read as types and its field as a variable, where YAML's read them as values.",
+    () {
+      const text = 'class: FilesEntry\nfields:\n  name: String\n';
+
+      final read = (
+        model: readOf('ruddr_server/lib/src/files/files_entry.spy.yaml', text),
+        yaml: readOf('ruddr_server/lib/src/files/files_entry.yaml', text),
+      );
+
+      expect(read, (
+        model:
+            'class=tag FilesEntry=type / fields=tag / '
+            'name=variable String=type',
+        yaml:
+            'class=tag FilesEntry=value / fields=tag / '
+            'name=tag String=value',
+      ));
+    },
+  );
+
+  test('Given model files named files_entry.spy.yml and files_entry.spy, '
+      'when their grammars are picked by their names, '
+      "then each takes Serverpod's.", () {
+    expect(
+      [
+        grammarOf('ruddr_server/lib/src/files/files_entry.spy.yml'),
+        grammarOf('ruddr_server/lib/src/files/files_entry.spy'),
+      ],
+      ['serverpod', 'serverpod'],
+    );
+  });
+
+  test(
     "Given a JSON object's keys and values, "
     'when its grammar reads it, '
     'then its keys read as keys, its string a string, its number a number and its flag a keyword.',

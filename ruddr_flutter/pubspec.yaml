@@ -108,7 +108,8 @@ flutter:
   uses-material-design: true
 
   # The fonts' licenses ship beside them (SIL Open Font License 1.1; Seti's,
-  # MIT, in VS Code's notice). The
+  # MIT, in VS Code's notice), as Serverpod's notice, BSD-3, ships beside its
+  # mark, which its extension's grammar shares (L394). The
   # folder brings the app's changes, `assets/changes.json`, which the build
   # bakes from changelog.d (design page 13); a build without it has none, as
   # a listed file that's missing fails the build.
@@ -120,6 +121,7 @@ flutter:
     - assets/fonts/juliamono/OFL.txt
     - assets/fonts/jetbrains_mono/OFL.txt
     - assets/fonts/seti/ThirdPartyNotices.txt
+    - assets/marks/serverpod/
 
   # app.css's three families, at the weights it sets, the chat's code, the
   # glyphs the agents' terminals draw that they lack, and a file's marks

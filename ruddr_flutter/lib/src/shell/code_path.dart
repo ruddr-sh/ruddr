@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/review.dart' show CodeSymbol, siblingsOf;
-import '../model/seti.dart' show SetiIcon, setiIconOf;
+import '../model/seti.dart' show SetiIcon, languageMarkOf, setiIconOf;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
@@ -350,9 +350,13 @@ class _SymbolMarkPainter extends CustomPainter {
 /// A file's mark before its name (review.md, *File icons*; review-r5/p1
 /// A): Seti's, VS Code's own set, the one its map gives the file at [path]
 /// ([setiIconOf]), a file it doesn't know taking its plain mark, in its ink
-/// as the theme colours it, or the words' for a mark of none. It takes
-/// [size] square, its glyph drawn past it, as round 5's `.sfi` draws it, so
-/// that names line up.
+/// as the theme colours it, or the words' for a mark of none; or, for a
+/// file of a language with a mark of its own that Seti gives no mark but
+/// its plain one, that language's, as VS Code draws it ([languageMarkOf];
+/// L394), Serverpod's for its model files. It takes [size] square, Seti's
+/// glyph drawn past it, as round 5's `.sfi` draws it, and a language's
+/// picture filling it, as VS Code fills its icon's square, so that names
+/// line up.
 class FileMark extends StatelessWidget {
   const FileMark({super.key, required this.path, this.size = 15});
 
@@ -364,6 +368,15 @@ class FileMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (languageMarkOf(path) case final mark?) {
+      return Image.asset(
+        mark,
+        width: size,
+        height: size,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
+      );
+    }
     final palette = Palette.of(context);
     final icon = setiIconOf(path);
     return CustomPaint(

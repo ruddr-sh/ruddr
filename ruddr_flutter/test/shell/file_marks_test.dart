@@ -131,26 +131,16 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then its tree leads picker.dart with Seti's Dart mark, pubspec.yaml and protocol.spy.yaml with its YAML mark, and picker.orig with its plain mark (review-r5/p1 A).",
+        "then its tree leads picker.dart with Seti's Dart mark, pubspec.yaml with its YAML mark, and picker.orig with its plain mark (review-r5/p1 A).",
         (tester) async {
           await showHerdrFiles(tester, backend);
 
           expect(
             [
-              for (final name in [
-                'picker.dart',
-                'pubspec.yaml',
-                'protocol.spy.yaml',
-                'picker.orig',
-              ])
+              for (final name in ['picker.dart', 'pubspec.yaml', 'picker.orig'])
                 markIn(tester, treeRow(name))?.icon,
             ],
-            [
-              setiIcons['_dart'],
-              setiIcons['_yml'],
-              setiIcons['_yml'],
-              setiIcons['_default'],
-            ],
+            [setiIcons['_dart'], setiIcons['_yml'], setiIcons['_default']],
           );
         },
       );
@@ -231,7 +221,7 @@ void main() {
 
       testWidgets(
         'when p is found in its Find, '
-        "then the files found lead picker.dart with Seti's Dart mark, pubspec.yaml and protocol.spy.yaml with its YAML mark, and picker.orig with its plain mark (review-r5/p1 A).",
+        "then the files found lead picker.dart with Seti's Dart mark, pubspec.yaml with its YAML mark, and picker.orig with its plain mark (review-r5/p1 A).",
         (tester) async {
           await showHerdrFiles(tester, backend);
 
@@ -239,20 +229,10 @@ void main() {
 
           expect(
             [
-              for (final path in [
-                'picker.dart',
-                'pubspec.yaml',
-                'protocol.spy.yaml',
-                'picker.orig',
-              ])
+              for (final path in ['picker.dart', 'pubspec.yaml', 'picker.orig'])
                 markIn(tester, fileRow(path))?.icon,
             ],
-            [
-              setiIcons['_dart'],
-              setiIcons['_yml'],
-              setiIcons['_yml'],
-              setiIcons['_default'],
-            ],
+            [setiIcons['_dart'], setiIcons['_yml'], setiIcons['_default']],
           );
         },
       );

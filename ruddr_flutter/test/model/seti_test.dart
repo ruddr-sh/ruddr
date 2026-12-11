@@ -18,10 +18,13 @@ void main() {
       expect(setiIdOf('pubspec.yaml'), '_yml');
     });
 
-    test('when the mark of protocol.spy.yaml is picked, '
-        "then it is YAML's, Serverpod's protocol files being YAML to it.", () {
-      expect(setiIdOf('lib/src/protocol/protocol.spy.yaml'), '_yml');
-    });
+    test(
+      'when the mark of protocol.spy.yaml is picked, '
+      "then it is the plain one, its language being Serverpod's, which Seti names no mark for.",
+      () {
+        expect(setiIdOf('lib/src/protocol/protocol.spy.yaml'), '_default');
+      },
+    );
 
     test('when the mark of README.md is picked, '
         "then it is the one Seti gives that name, before Markdown's.", () {
@@ -76,5 +79,24 @@ void main() {
         expect(setiIdOf('lib/picker.orig'), '_default');
       },
     );
+  });
+
+  group("Given Serverpod's language, as its VS Code extension adds it,", () {
+    test(
+      'when the marks drawn for model.spy.yaml, model.spy.yml and model.spy are picked, '
+      "then each is Serverpod's own, in place of Seti's plain one.",
+      () {
+        expect([
+          languageMarkOf('lib/src/data/model.spy.yaml'),
+          languageMarkOf('lib/src/data/model.spy.yml'),
+          languageMarkOf('lib/src/data/model.spy'),
+        ], List.filled(3, 'assets/marks/serverpod/serverpod.png'));
+      },
+    );
+
+    test('when the mark drawn for pubspec.yaml is picked, '
+        "then it is no language's own, Seti's YAML mark standing.", () {
+      expect(languageMarkOf('pubspec.yaml'), isNull);
+    });
   });
 }

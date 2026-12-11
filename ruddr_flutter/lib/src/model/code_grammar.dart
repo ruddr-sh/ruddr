@@ -6,6 +6,7 @@ import 'package:shiki_flutter/langs.dart' as shiki;
 import 'grammars/serverpod.dart';
 import 'highlight.dart';
 import 'review.dart' show CodeTokens;
+import 'seti.dart' show languageOf;
 
 // Every file's colours at once (A129; review/p1 A): VS Code's TextMate
 // grammars, read by Shiki's tokenizer as shiki_flutter ports it to Dart,
@@ -68,12 +69,13 @@ const _serverpod = shiki.CodeLanguage(
   json: serverpodGrammar,
 );
 
-/// The grammar of the file at [path], by its id, as the first design picks one: by
-/// its name, else by its extension; none for plain text.
+/// The grammar of the file at [path], by its id, as the first design picks one:
+/// Serverpod's for its language's files ([languageOf]); else by its name,
+/// else by its extension; none for plain text.
 String? grammarOf(String path) {
   final name = path.substring(path.lastIndexOf('/') + 1);
   final lower = name.toLowerCase();
-  if (RegExp(r'\.spy(\.ya?ml)?$').hasMatch(lower)) return 'serverpod';
+  if (languageOf(path) == 'serverpod') return 'serverpod';
   switch (name) {
     case 'Dockerfile':
       return 'docker';

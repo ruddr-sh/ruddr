@@ -1,5 +1,6 @@
 // Serverpod's grammar for its protocol files (`.spy.yaml`), from its VS
-// Code extension, as the first design carries it (A129). Its notice:
+// Code extension, as the first design carries it (A129). Its notice, which ships
+// beside the extension's mark (assets/marks/serverpod/LICENSE.txt):
 //
 // Copyright 2023 The Serverpod authors
 //
