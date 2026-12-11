@@ -341,6 +341,38 @@ void main() {
       );
 
       testWidgets(
+        "when the thread's card shows and its row says pausing, its turn open since 15:45:54 as its machine tells it, at rest though, hc reporting it idle since 15:45:59, "
+        "then the card's line counts that turn, 6 s, not from hc's idle report (S404).",
+        (tester) async {
+          await startThreaded(tester, backend);
+          await goThrough(tester, PanelKind.threads);
+
+          backend.chats = [
+            Threaded.chat.copyWith(
+              state: AgentState.idle,
+              since: Threaded.at(15, 45).add(const Duration(seconds: 59)),
+              status: 'Renaming the files',
+              step: StepWords(
+                'Renaming the files',
+                thread: Threaded.context.id,
+              ),
+              pausing: true,
+              machineAtWork: false,
+              machineTurnOpen: true,
+              turnSince: Threaded.at(15, 45).add(const Duration(seconds: 54)),
+            ),
+            Threaded.syncV2,
+          ];
+          await deliver(tester);
+
+          expect(lineIn(tester, cardOf(Threaded.context)), [
+            'Renaming the files…',
+            '6 s',
+          ]);
+        },
+      );
+
+      testWidgets(
         "when the thread's card shows, folded, "
         'then it reads its first message, 3 more, its latest reply, then the line, top to bottom.',
         (tester) async {

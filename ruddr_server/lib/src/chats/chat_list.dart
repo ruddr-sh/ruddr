@@ -796,6 +796,7 @@ final class ChatList {
         forYouAt: agents.forYouAtOf(chatId),
         atWork: agents.atWorkOf(chatId),
         turnOpen: agents.turnOpenOf(chatId),
+        turnSince: agents.turnSinceOf(chatId),
       ),
     );
     _update(
@@ -1126,6 +1127,7 @@ final class ChatList {
     _readSignIn(chatId, event.moved.record.liveTerminal);
     final atWork = agents.atWorkOf(chatId);
     final turnOpen = agents.turnOpenOf(chatId);
+    final turnSince = agents.turnSinceOf(chatId);
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
     final stopped = _stopOf(chatId, hasAgent: row.agentId != null);
@@ -1135,6 +1137,7 @@ final class ChatList {
     final subscriptionPick = agents.subscriptionPickOf(chatId);
     if (row.atWork == atWork &&
         row.turnOpen == turnOpen &&
+        row.turnSince == turnSince &&
         row.forYouAt == forYouAt &&
         row.newsAt == newsAt &&
         row.stopped == stopped &&
@@ -1147,6 +1150,7 @@ final class ChatList {
       row.copyWith(
         atWork: atWork,
         turnOpen: turnOpen,
+        turnSince: turnSince,
         forYouAt: forYouAt,
         newsAt: newsAt,
         stopped: stopped,
@@ -2464,6 +2468,7 @@ final class ChatList {
         forYouAt: agents.forYouAtOf(chat.id!),
         atWork: agents.atWorkOf(chat.id!),
         turnOpen: agents.turnOpenOf(chat.id!),
+        turnSince: agents.turnSinceOf(chat.id!),
       ),
     );
   }

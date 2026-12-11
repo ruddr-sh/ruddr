@@ -98,6 +98,14 @@ abstract final class _Recovery {
         lastWorking: works && moved ? reports : null,
         asks: found.asks,
         shells: found.shells,
+        // Back to work from a wait on you while hc was away, or while no
+        // server ran, by hc's date (S404).
+        backAt: terminal.returnsAt(
+          status,
+          asks: found.asks,
+          since: found.since,
+          now: s.now,
+        ),
         // Blocked on its own still, its block's date kept, or, one the
         // server before S213 kept no date of, dated by hc's word, as that
         // server called it (S213).

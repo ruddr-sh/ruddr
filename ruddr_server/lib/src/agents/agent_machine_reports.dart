@@ -1135,6 +1135,9 @@ abstract final class _Handle {
           t.blockedAt != null &&
           t.blockLooked,
       firstStatus: true,
+      // Back to work from a wait on you, by hc's date for the word that
+      // left it (S404): a turn's count starts over there.
+      backAt: t.returnsAt(status, asks: asks, since: since, now: opens.now),
     );
     final wasWorking = t.status == AgentState.working && !t.shells;
     if (working && !wasWorking && !belongs) {

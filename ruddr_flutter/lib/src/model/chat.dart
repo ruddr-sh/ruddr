@@ -764,6 +764,7 @@ class Chat {
     this.wroteAt,
     this.machineAtWork,
     this.machineTurnOpen,
+    this.turnSince,
     this.role,
     this.runsOn,
     this.pick,
@@ -1054,6 +1055,14 @@ class Chat {
   /// that turn's end, as its transcript reads it, whatever hc says. Null
   /// from a server before it ([turnOpen]).
   final bool? machineTurnOpen;
+
+  /// While its turn is open, when its agent went to work on it, as its
+  /// machine tells it (S404; ChatListRow.turnSince; chat.md, *Its next
+  /// step*, 4): the turn's start, or its return from a wait on you. Its live
+  /// line counts from it, hc's word never moving it while the turn is open.
+  /// Null while none is, and from a server before it, where hc's [since]
+  /// stands for it.
+  final DateTime? turnSince;
 
   /// The role its agent started in, as `coordinator`; null for none, and
   /// where the server doesn't say.
@@ -1347,6 +1356,7 @@ class Chat {
     DateTime? wroteAt,
     bool? machineAtWork,
     bool? machineTurnOpen,
+    Object? turnSince = _same,
     RunsOn? runsOn,
     Object? role = _same,
     Object? pick = _same,
@@ -1422,6 +1432,9 @@ class Chat {
     wroteAt: wroteAt ?? this.wroteAt,
     machineAtWork: machineAtWork ?? this.machineAtWork,
     machineTurnOpen: machineTurnOpen ?? this.machineTurnOpen,
+    turnSince: identical(turnSince, _same)
+        ? this.turnSince
+        : turnSince as DateTime?,
     role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,

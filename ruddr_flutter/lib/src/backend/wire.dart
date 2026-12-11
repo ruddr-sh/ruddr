@@ -203,6 +203,9 @@ Chat chatOf(
     // (S379): null from a server before it, where at work or pausing
     // stands for it.
     machineTurnOpen: row.turnOpen,
+    // When its agent went to work on its open turn, as its machine tells
+    // it (S404): its live line's count; null from a server before it.
+    turnSince: row.turnSince,
     // When your last message in it went in, which keeps it in Focus for a
     // while (S292; A217): null from a server before it.
     wroteAt: row.wroteAt,

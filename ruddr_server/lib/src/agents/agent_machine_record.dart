@@ -1304,6 +1304,22 @@ final class AgentRecord {
   /// ([atWork], rule 1), and not blocked on you.
   bool get _turnOpen => liveTerminal?.turnOpen ?? false;
 
+  /// While its turn is open ([turnOpen]), when its agent went to work on
+  /// it, as its machine knows it (S404; chat.md, *Its next step*, 4): the
+  /// turn's start its transcript read ([TerminalRec.begunAt]), or its
+  /// return from its latest wait on you ([TerminalRec.backAt]), the later.
+  /// hc's word on its own never moves it, so a turn that hc reports idle
+  /// before its transcript ends it, as a pause waits on, keeps its count.
+  /// Null while no turn is open.
+  DateTime? get turnSince {
+    final live = liveTerminal;
+    if (!turnOpen || live == null) return null;
+    return switch ((live.begunAt, live.backAt)) {
+      (final begun?, final back?) when back.isAfter(begun) => back,
+      (final begun, _) => begun,
+    };
+  }
+
   AgentRecord copyWith({
     DateTime? since,
     Cause? cause,

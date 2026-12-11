@@ -91,6 +91,7 @@ abstract class ChatListRow
     this.forYouAt,
     this.atWork,
     this.turnOpen,
+    this.turnSince,
     this.subscription,
     this.subscriptionPick,
     this.pinnedAt,
@@ -157,6 +158,7 @@ abstract class ChatListRow
     DateTime? forYouAt,
     bool? atWork,
     bool? turnOpen,
+    DateTime? turnSince,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
@@ -351,6 +353,9 @@ abstract class ChatListRow
       turnOpen: jsonSerialization['turnOpen'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['turnOpen']),
+      turnSince: jsonSerialization['turnSince'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['turnSince']),
       subscription: jsonSerialization['subscription'] as String?,
       subscriptionPick: jsonSerialization['subscriptionPick'] as String?,
       pinnedAt: jsonSerialization['pinnedAt'] == null
@@ -672,6 +677,16 @@ abstract class ChatListRow
   /// word read it. Null from a server before it.
   bool? turnOpen;
 
+  /// While its turn is open (turnOpen), when its agent went to work on it,
+  /// as its machine knows it (S404; chat.md, Its next step, 4): the turn's
+  /// start its transcript read, or its return from an Allow? or a
+  /// question, as hc's word dates it, the later, kept through a lost
+  /// connection and a restart. The live line's count runs from it; no
+  /// other word of hc's moves it, so a turn hc reports idle before its
+  /// transcript ends it, as a pause waits on, keeps its count. Null while
+  /// no turn is open, and from a server before it.
+  DateTime? turnSince;
+
   /// The subscription its agent's process runs on, by its name (S221;
   /// subscriptions.md, Pin a subscription): its card's Subscription row.
   /// Null for an agent that takes no subscription, and from a server
@@ -761,6 +776,7 @@ abstract class ChatListRow
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     bool? atWork,
     bool? turnOpen,
+    DateTime? turnSince = const _isc.$UndefinedDateTime(),
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
@@ -835,6 +851,7 @@ abstract class ChatListRow
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
       if (turnOpen != null) 'turnOpen': turnOpen,
+      if (turnSince != null) 'turnSince': turnSince?.toJson(),
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
@@ -912,6 +929,7 @@ abstract class ChatListRow
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
       if (turnOpen != null) 'turnOpen': turnOpen,
+      if (turnSince != null) 'turnSince': turnSince?.toJson(),
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
@@ -1023,6 +1041,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? forYouAt,
     bool? atWork,
     bool? turnOpen,
+    DateTime? turnSince,
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
@@ -1087,6 +1106,7 @@ class _ChatListRowImpl extends ChatListRow {
          forYouAt: forYouAt,
          atWork: atWork,
          turnOpen: turnOpen,
+         turnSince: turnSince,
          subscription: subscription,
          subscriptionPick: subscriptionPick,
          pinnedAt: pinnedAt,
@@ -1160,6 +1180,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     Object? atWork = _Undefined,
     Object? turnOpen = _Undefined,
+    DateTime? turnSince = const _isc.$UndefinedDateTime(),
     Object? subscription = _Undefined,
     Object? subscriptionPick = _Undefined,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
@@ -1271,6 +1292,9 @@ class _ChatListRowImpl extends ChatListRow {
       forYouAt: forYouAt is _isc.UndefinedSentinel ? this.forYouAt : forYouAt,
       atWork: atWork is bool? ? atWork : this.atWork,
       turnOpen: turnOpen is bool? ? turnOpen : this.turnOpen,
+      turnSince: turnSince is _isc.UndefinedSentinel
+          ? this.turnSince
+          : turnSince,
       subscription: subscription is String? ? subscription : this.subscription,
       subscriptionPick: subscriptionPick is String?
           ? subscriptionPick

@@ -158,7 +158,11 @@ class LiveLine extends HookConsumerWidget {
       Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
       _ when left != null => leftSince,
       _ when !stepping => null,
-      _ => chat.since,
+      // One count for its turn, from when its agent went to work on it, as
+      // its machine tells it (S404; chat.md, *Its next step*, 4): hc's word
+      // never starts it over while the turn is open, as an idle report
+      // before a paused turn's end. hc's own from a server before it.
+      _ => chat.turnSince ?? chat.since,
     };
     final now = useTime(
       ref.watch(clockProvider),

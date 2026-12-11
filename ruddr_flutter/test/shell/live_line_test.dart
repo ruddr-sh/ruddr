@@ -1964,6 +1964,49 @@ void main() {
       },
     );
 
+    testWidgets(
+      'when its row says pausing, its turn open since 14:30:54 as its machine tells it, at rest though, and hc reports it idle at 14:30:59 before its transcript ends that turn, '
+      "then the line counts that turn from 14:30:54, 6 s, not from hc's idle report (S404).",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(
+          drawing.copyWith(
+            state: AgentState.idle,
+            since: DateTime(2026, 11, 6, 14, 30, 59),
+            pausing: true,
+            machineAtWork: false,
+            machineTurnOpen: true,
+            turnSince: DateTime(2026, 11, 6, 14, 30, 54),
+          ),
+        );
+        await deliver(tester);
+
+        expect(lineReads(tester), ['Ending its turn, then pausing…', '6 s']);
+      },
+    );
+
+    testWidgets(
+      'when its next turn, on your queued message, opens at 14:30:58 as its machine tells it, while hc still says it works since 14:30:54, '
+      'then the line counts that turn alone, 2 s (S404).',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        backend.chats = chatsWith(
+          drawing.copyWith(
+            machineAtWork: true,
+            machineTurnOpen: true,
+            turnSince: DateTime(2026, 11, 6, 14, 30, 58),
+          ),
+        );
+        await deliver(tester);
+
+        expect(lineReads(tester), ['Drawing the Projects view…', '2 s']);
+      },
+    );
+
     testWidgets('when its row says pausing, its turn still running, '
         'then its time alone ends the line, with no Stop.', (tester) async {
       await pumpApp(tester, backend: backend);

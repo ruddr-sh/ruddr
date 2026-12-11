@@ -3696,6 +3696,12 @@ final class AgentService {
   /// waits for that turn's end; false with no record.
   bool turnOpenOf(int chatId) => _moves.recordOf(chatId)?.turnOpen ?? false;
 
+  /// While chat [chatId]'s agent's turn is open ([turnOpenOf]), when its
+  /// agent went to work on it, as its machine knows it
+  /// ([m.AgentRecord.turnSince]; S404); null while none is, or with no
+  /// record.
+  DateTime? turnSinceOf(int chatId) => _moves.recordOf(chatId)?.turnSince;
+
   /// Moves chat [chatId]'s own newsAt to [at] (S89; ChatListRow.newsAt),
   /// with no event for you, and its wroteAt (S292; ChatListRow.wroteAt):
   /// you sent it a message, typed, queued or held, which the server took

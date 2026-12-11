@@ -200,6 +200,7 @@ final class TerminalRec extends AgentRec {
     this.endAsked = false,
     this.blockedAt,
     this.begunAt,
+    this.backAt,
     this.errorRead = false,
     this.blockLooked = false,
     this.inTurn = false,
@@ -252,6 +253,14 @@ final class TerminalRec extends AgentRec {
   /// (S211; AgentRecord.atWork, rule 1): its turn is open while it's after
   /// [endedAt], the newest end.
   final DateTime? begunAt;
+
+  /// When its agent went back to work from its latest wait on you, as hc's
+  /// word dated it (S404; chat.md, *Its next step*, 4; [returnsAt]), live
+  /// or as hc told it again after a lost connection or a restart. Null for
+  /// none since its launch. Its open turn counts from it or from [begunAt],
+  /// the later ([AgentRecord.turnSince]); kept with its record, as no
+  /// transcript tells a wait.
+  final DateTime? backAt;
 
   /// When its transcript marked the newest end or failure of a turn on it
   /// (S207): an ask taken before it was taken into a turn that is over; a
@@ -366,6 +375,22 @@ final class TerminalRec extends AgentRec {
     return begun != null && (ended == null || begun.isAfter(ended));
   }
 
+  /// When its agent goes back to work from a wait on you by hc's word
+  /// [status], an ask of its open as [asks], dated [since] or else [now]
+  /// (S404; chat.md, *Its next step*, 4): hc's word before it said it
+  /// waited on you, as hc told it ([blockedOnYou]) or as its record kept
+  /// it through a restart ([waitedOnYou]), and this one says it works, with
+  /// no ask open. Null for any other word: idle after a wait, as a dialog
+  /// dismissed, puts it to no work.
+  DateTime? returnsAt(
+    AgentState status, {
+    required bool asks,
+    required DateTime? since,
+    required DateTime now,
+  }) => (blockedOnYou || waitedOnYou) && status == AgentState.working && !asks
+      ? (since ?? now)
+      : null;
+
   @override
   bool get open => live;
 
@@ -395,6 +420,7 @@ final class TerminalRec extends AgentRec {
     bool? endAsked,
     Object? blockedAt = _keep,
     DateTime? begunAt,
+    DateTime? backAt,
     bool? errorRead,
     bool? blockLooked,
     bool? inTurn,
@@ -412,6 +438,7 @@ final class TerminalRec extends AgentRec {
     address: address,
     label: label,
     begunAt: begunAt ?? this.begunAt,
+    backAt: backAt ?? this.backAt,
     endedAt: endedAt ?? this.endedAt,
     proven: proven ?? this.proven,
     version: version ?? this.version,
@@ -463,6 +490,7 @@ final class TerminalRec extends AgentRec {
     if (firstStatus) 'firstStatus': true,
     'closedSeq': ?closedSeq,
     'begunAt': ?begunAt?.toUtc().toIso8601String(),
+    'backAt': ?backAt?.toUtc().toIso8601String(),
     'endedAt': ?endedAt?.toUtc().toIso8601String(),
     if (proven.isNotEmpty)
       'proven': {
@@ -512,6 +540,7 @@ final class TerminalRec extends AgentRec {
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
     begunAt: _time(json['begunAt']),
+    backAt: _time(json['backAt']),
     endedAt: _time(json['endedAt']),
     proven: {
       for (final MapEntry(:key, :value)

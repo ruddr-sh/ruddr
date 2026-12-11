@@ -251,6 +251,15 @@ fields:
   ### goes, the live line and its Stop, the composer and the team strip's
   ### word read it. Null from a server before it.
   turnOpen: bool?
+  ### While its turn is open (turnOpen), when its agent went to work on it,
+  ### as its machine knows it (S404; chat.md, Its next step, 4): the turn's
+  ### start its transcript read, or its return from an Allow? or a
+  ### question, as hc's word dates it, the later, kept through a lost
+  ### connection and a restart. The live line's count runs from it; no
+  ### other word of hc's moves it, so a turn hc reports idle before its
+  ### transcript ends it, as a pause waits on, keeps its count. Null while
+  ### no turn is open, and from a server before it.
+  turnSince: DateTime?
   ### The subscription its agent's process runs on, by its name (S221;
   ### subscriptions.md, Pin a subscription): its card's Subscription row.
   ### Null for an agent that takes no subscription, and from a server
