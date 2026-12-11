@@ -5249,15 +5249,17 @@ class EndpointUnits extends _isc.EndpointRef {
 
   /// `ruddr unit land <unit>…`, the commits' messages [message] piped in
   /// ([Units.land], S80; S227), flags retired (S367); put next with
-  /// [first], `--first` (S243), and a base with a unit over it taken alone
-  /// with [alone], `--alone` (L276). A CLI from before them lands in its
-  /// turn, and refuses such a base.
+  /// [first], `--first` (S243), a base with a unit over it taken alone
+  /// with [alone], `--alone` (L276), and by pull request with [pr], `--pr`
+  /// (S425). A CLI from before them lands in its turn, refuses such a
+  /// base, and lands by pull request as its place's settings say.
   _ida.Future<String> land(
     String token,
     List<String> units,
     String message, {
     bool? first,
     bool? alone,
+    bool? pr,
   }) => caller.callServerEndpoint<String>(
     'units',
     'land',
@@ -5267,20 +5269,24 @@ class EndpointUnits extends _isc.EndpointRef {
       'message': message,
       'first': first,
       'alone': alone,
+      'pr': pr,
     },
   );
 
   /// `ruddr unit commit`, the commit's message [message] piped in
-  /// ([Units.commit], S227).
+  /// ([Units.commit], S227), by pull request with [pr], `--pr` (S425); a
+  /// CLI from before it, as its place's settings say.
   _ida.Future<String> commit(
     String token,
-    String message,
-  ) => caller.callServerEndpoint<String>(
+    String message, {
+    bool? pr,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'commit',
     {
       'token': token,
       'message': message,
+      'pr': pr,
     },
   );
 }

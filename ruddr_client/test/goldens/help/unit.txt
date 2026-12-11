@@ -62,7 +62,7 @@ Usage:
       open on it.
   ruddr unit answer <unit> <<'MD'
       Answers the last question on the unit, to the member that asked.
-  ruddr unit land <unit>… [--first] [--alone] <<'MD'
+  ruddr unit land <unit>… [--first] [--alone] [--pr] <<'MD'
       Queues passed units to land on your project's branch, as the team's
       settings give it, each as a commit of its own, its message piped
       in: a line for each unit, in the order named. Each land is checked
@@ -86,8 +86,16 @@ Usage:
       `S80 · queued to land on <branch>, behind S79`, and the queue runs
       on: anything else that fails wakes you, and a land that passes shows
       in the units' items. `unit move` moves it while it waits, or takes
-      it back out with --out.
-  ruddr unit commit <<'MD'
+      it back out with --out. With --pr, or the project's `prs: true` for
+      one unit, it lands by pull request, a unit at a time: its commit is
+      pushed as `unit/<unit>` and its pull request opened at once, or the
+      unit's open one reused, its CI on GitHub standing for its check. It
+      waits in the queue while that runs, and a red run sends the unit
+      back with the failed jobs' log. At its turn, the first in the queue
+      whose CI passed, it's rebased and run again when the branch moved
+      since, then merged squashed with your message, which the branch
+      follows.
+  ruddr unit commit [--pr] <<'MD'
       Queues what your tree stages now to land on your project's branch as
       a commit of its own, its message piped in, in the land queue with
       the units: checked by the parts it touches, and going next, after
@@ -95,7 +103,9 @@ Usage:
       when it touches none, on the branch the lands before it moved, so
       no land meets a branch that moved. What you
       stage after it stays staged. Prints its place at once; a check that
-      fails wakes you, your files staged still.
+      fails wakes you, your files staged still. With --pr, or the
+      project's `prs: true`, it lands by pull request, from
+      `commit/<id>`, as `unit land --pr` does; one that fails is closed.
   ruddr unit show <unit>
       Prints a unit of your team, for anyone in it: its status, its member
       and reviewer, its steps and its brief.

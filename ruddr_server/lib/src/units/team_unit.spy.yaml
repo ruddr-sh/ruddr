@@ -47,6 +47,9 @@ fields:
   ### coordinator's wake says them (S157): what `ruddr wake land` answers
   ### until a land of it is called again; null for none, or once landed.
   landFailed: String?, scope=serverOnly
+  ### Its pull request on GitHub, once a land of it by pull request opened
+  ### it (S425).
+  pullRequest: UnitPullRequest?, scope=serverOnly
   ### When the one who holds it now was handed it: its member, its
   ### reviewer at a review, once its line was owed; null while it waits in
   ### a queue, or for the coordinator.

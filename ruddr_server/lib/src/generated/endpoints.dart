@@ -8298,6 +8298,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'pr': _is.ParameterDescription(
+              name: 'pr',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8310,6 +8315,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['message'],
                 first: params['first'],
                 alone: params['alone'],
+                pr: params['pr'],
               ),
         ),
         'commit': _is.MethodConnector(
@@ -8325,6 +8331,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'pr': _is.ParameterDescription(
+              name: 'pr',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8334,6 +8345,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['token'],
                 params['message'],
+                pr: params['pr'],
               ),
         ),
       },

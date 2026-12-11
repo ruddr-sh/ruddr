@@ -1,0 +1,190 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+
+/// A land by pull request (S425; lands.md, A unit's way to projects): its
+/// commit pushed to [branch] of its branch's remote, `unit/<name>` for a
+/// unit and `commit/<id>` for your own commit, its pull request to its
+/// land's branch, whose CI on GitHub stands for its check. It waits in
+/// the queue like any land while its CI runs; at its turn it's rebased
+/// three-way when its branch moved since its run, runs its CI again, and
+/// merges squashed, which its branch follows.
+abstract class LandPullRequest
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  LandPullRequest._({
+    required this.branch,
+    this.number,
+    this.head,
+    this.pushedAt,
+    this.startedAt,
+    this.unstartedWoke,
+    this.greenAt,
+    this.mergeStartedAt,
+  });
+
+  factory LandPullRequest({
+    required String branch,
+    int? number,
+    String? head,
+    DateTime? pushedAt,
+    DateTime? startedAt,
+    bool? unstartedWoke,
+    DateTime? greenAt,
+    DateTime? mergeStartedAt,
+  }) = _LandPullRequestImpl;
+
+  factory LandPullRequest.fromJson(Map<String, dynamic> jsonSerialization) {
+    return LandPullRequest(
+      branch: jsonSerialization['branch'] as String,
+      number: jsonSerialization['number'] as int?,
+      head: jsonSerialization['head'] as String?,
+      pushedAt: jsonSerialization['pushedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['pushedAt']),
+      startedAt: jsonSerialization['startedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['startedAt']),
+      unstartedWoke: jsonSerialization['unstartedWoke'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['unstartedWoke']),
+      greenAt: jsonSerialization['greenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['greenAt']),
+      mergeStartedAt: jsonSerialization['mergeStartedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['mergeStartedAt'],
+            ),
+    );
+  }
+
+  String branch;
+
+  /// Its pull request's number, once opened, or found open for [branch].
+  int? number;
+
+  /// The commit pushed as [branch]'s head, on its land's tip: what its CI
+  /// runs on and what merges, as its merge's head must match.
+  String? head;
+
+  /// When [head] was pushed, or found pushed already, its last run kept:
+  /// a run with no check started 10 minutes after it wakes its
+  /// coordinator, once ([unstartedWoke]).
+  DateTime? pushedAt;
+
+  DateTime? startedAt;
+
+  bool? unstartedWoke;
+
+  /// When [head]'s checks were first read all passed; null while they
+  /// run.
+  DateTime? greenAt;
+
+  /// When its merge was asked, written before it's asked, so a restart
+  /// reads whether it merged before it asks again.
+  DateTime? mergeStartedAt;
+
+  /// Returns a shallow copy of this [LandPullRequest]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  LandPullRequest copyWith({
+    String? branch,
+    int? number,
+    String? head,
+    DateTime? pushedAt = const _is.$UndefinedDateTime(),
+    DateTime? startedAt = const _is.$UndefinedDateTime(),
+    bool? unstartedWoke,
+    DateTime? greenAt = const _is.$UndefinedDateTime(),
+    DateTime? mergeStartedAt = const _is.$UndefinedDateTime(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'LandPullRequest',
+      'branch': branch,
+      if (number != null) 'number': number,
+      if (head != null) 'head': head,
+      if (pushedAt != null) 'pushedAt': pushedAt?.toJson(),
+      if (startedAt != null) 'startedAt': startedAt?.toJson(),
+      if (unstartedWoke != null) 'unstartedWoke': unstartedWoke,
+      if (greenAt != null) 'greenAt': greenAt?.toJson(),
+      if (mergeStartedAt != null) 'mergeStartedAt': mergeStartedAt?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {};
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _LandPullRequestImpl extends LandPullRequest {
+  _LandPullRequestImpl({
+    required String branch,
+    int? number,
+    String? head,
+    DateTime? pushedAt,
+    DateTime? startedAt,
+    bool? unstartedWoke,
+    DateTime? greenAt,
+    DateTime? mergeStartedAt,
+  }) : super._(
+         branch: branch,
+         number: number,
+         head: head,
+         pushedAt: pushedAt,
+         startedAt: startedAt,
+         unstartedWoke: unstartedWoke,
+         greenAt: greenAt,
+         mergeStartedAt: mergeStartedAt,
+       );
+
+  /// Returns a shallow copy of this [LandPullRequest]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  LandPullRequest copyWith({
+    String? branch,
+    Object? number = _Undefined,
+    Object? head = _Undefined,
+    DateTime? pushedAt = const _is.$UndefinedDateTime(),
+    DateTime? startedAt = const _is.$UndefinedDateTime(),
+    Object? unstartedWoke = _Undefined,
+    DateTime? greenAt = const _is.$UndefinedDateTime(),
+    DateTime? mergeStartedAt = const _is.$UndefinedDateTime(),
+  }) {
+    return LandPullRequest(
+      branch: branch ?? this.branch,
+      number: number is int? ? number : this.number,
+      head: head is String? ? head : this.head,
+      pushedAt: pushedAt is _is.UndefinedSentinel ? this.pushedAt : pushedAt,
+      startedAt: startedAt is _is.UndefinedSentinel
+          ? this.startedAt
+          : startedAt,
+      unstartedWoke: unstartedWoke is bool?
+          ? unstartedWoke
+          : this.unstartedWoke,
+      greenAt: greenAt is _is.UndefinedSentinel ? this.greenAt : greenAt,
+      mergeStartedAt: mergeStartedAt is _is.UndefinedSentinel
+          ? this.mergeStartedAt
+          : mergeStartedAt,
+    );
+  }
+}

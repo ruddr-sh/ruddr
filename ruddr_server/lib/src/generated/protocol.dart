@@ -379,9 +379,11 @@ import 'units/land_entry.dart' as _igor8ojn;
 import 'units/land_part.dart' as _imflvbqj;
 import 'units/land_phase.dart' as _i5xd60fo;
 import 'units/land_place.dart' as _io7bxb8w;
+import 'units/land_pull_request.dart' as _i15z8yln;
 import 'units/team_unit.dart' as _i3jseyln;
 import 'units/unit_land.dart' as _ix6kcl5o;
 import 'units/unit_line.dart' as _ij5p11qa;
+import 'units/unit_pull_request.dart' as _i2ojpafs;
 import 'units/unit_status.dart' as _ifp8tk3f;
 import 'units/unit_step.dart' as _ilhkkugp;
 import 'units/unit_step_kind.dart' as _ixpy1uf2;
@@ -710,9 +712,11 @@ export 'units/land_entry.dart';
 export 'units/land_part.dart';
 export 'units/land_phase.dart';
 export 'units/land_place.dart';
+export 'units/land_pull_request.dart';
 export 'units/team_unit.dart';
 export 'units/unit_land.dart';
 export 'units/unit_line.dart';
+export 'units/unit_pull_request.dart';
 export 'units/unit_status.dart';
 export 'units/unit_step.dart';
 export 'units/unit_step_kind.dart';
@@ -1055,9 +1059,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imflvbqj.LandPart>,
           _is.getType<_i5xd60fo.LandPhase>,
           _is.getType<_io7bxb8w.LandPlace>,
+          _is.getType<_i15z8yln.LandPullRequest>,
           _is.getType<_i3jseyln.TeamUnit>,
           _is.getType<_ix6kcl5o.UnitLand>,
           _is.getType<_ij5p11qa.UnitLine>,
+          _is.getType<_i2ojpafs.UnitPullRequest>,
           _is.getType<_ifp8tk3f.UnitStatus>,
           _is.getType<_ilhkkugp.UnitStep>,
           _is.getType<_ixpy1uf2.UnitStepKind>,
@@ -1386,9 +1392,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imflvbqj.LandPart?>,
           _is.getType<_i5xd60fo.LandPhase?>,
           _is.getType<_io7bxb8w.LandPlace?>,
+          _is.getType<_i15z8yln.LandPullRequest?>,
           _is.getType<_i3jseyln.TeamUnit?>,
           _is.getType<_ix6kcl5o.UnitLand?>,
           _is.getType<_ij5p11qa.UnitLine?>,
+          _is.getType<_i2ojpafs.UnitPullRequest?>,
           _is.getType<_ifp8tk3f.UnitStatus?>,
           _is.getType<_ilhkkugp.UnitStep?>,
           _is.getType<_ixpy1uf2.UnitStepKind?>,
@@ -1897,9 +1905,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'LandPart',
           'LandPhase',
           'LandPlace',
+          'LandPullRequest',
           'TeamUnit',
           'UnitLand',
           'UnitLine',
+          'UnitPullRequest',
           'UnitStatus',
           'UnitStep',
           'UnitStepKind',
@@ -6045,6 +6055,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String?',
         ),
         _isp.ColumnDefinition(
+          name: 'pullRequest',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:UnitPullRequest?',
+        ),
+        _isp.ColumnDefinition(
           name: 'handedAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
@@ -6613,6 +6629,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pullRequest',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:LandPullRequest?',
         ),
         _isp.ColumnDefinition(
           name: 'deletedAt',
@@ -8087,6 +8109,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _io7bxb8w.LandPlace) {
       return _io7bxb8w.LandPlace.fromJson(data) as T;
     }
+    if (t == _i15z8yln.LandPullRequest) {
+      return _i15z8yln.LandPullRequest.fromJson(data) as T;
+    }
     if (t == _i3jseyln.TeamUnit) {
       return _i3jseyln.TeamUnit.fromJson(data) as T;
     }
@@ -8095,6 +8120,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ij5p11qa.UnitLine) {
       return _ij5p11qa.UnitLine.fromJson(data) as T;
+    }
+    if (t == _i2ojpafs.UnitPullRequest) {
+      return _i2ojpafs.UnitPullRequest.fromJson(data) as T;
     }
     if (t == _ifp8tk3f.UnitStatus) {
       return _ifp8tk3f.UnitStatus.fromJson(data) as T;
@@ -9223,6 +9251,10 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_io7bxb8w.LandPlace?>()) {
       return (data != null ? _io7bxb8w.LandPlace.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i15z8yln.LandPullRequest?>()) {
+      return (data != null ? _i15z8yln.LandPullRequest.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_i3jseyln.TeamUnit?>()) {
       return (data != null ? _i3jseyln.TeamUnit.fromJson(data) : null) as T;
     }
@@ -9231,6 +9263,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ij5p11qa.UnitLine?>()) {
       return (data != null ? _ij5p11qa.UnitLine.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i2ojpafs.UnitPullRequest?>()) {
+      return (data != null ? _i2ojpafs.UnitPullRequest.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ifp8tk3f.UnitStatus?>()) {
       return (data != null ? _ifp8tk3f.UnitStatus.fromJson(data) : null) as T;
@@ -10779,9 +10815,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _imflvbqj.LandPart => 'LandPart',
       _i5xd60fo.LandPhase => 'LandPhase',
       _io7bxb8w.LandPlace => 'LandPlace',
+      _i15z8yln.LandPullRequest => 'LandPullRequest',
       _i3jseyln.TeamUnit => 'TeamUnit',
       _ix6kcl5o.UnitLand => 'UnitLand',
       _ij5p11qa.UnitLine => 'UnitLine',
+      _i2ojpafs.UnitPullRequest => 'UnitPullRequest',
       _ifp8tk3f.UnitStatus => 'UnitStatus',
       _ilhkkugp.UnitStep => 'UnitStep',
       _ixpy1uf2.UnitStepKind => 'UnitStepKind',
@@ -11447,12 +11485,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'LandPhase';
       case _io7bxb8w.LandPlace():
         return 'LandPlace';
+      case _i15z8yln.LandPullRequest():
+        return 'LandPullRequest';
       case _i3jseyln.TeamUnit():
         return 'TeamUnit';
       case _ix6kcl5o.UnitLand():
         return 'UnitLand';
       case _ij5p11qa.UnitLine():
         return 'UnitLine';
+      case _i2ojpafs.UnitPullRequest():
+        return 'UnitPullRequest';
       case _ifp8tk3f.UnitStatus():
         return 'UnitStatus';
       case _ilhkkugp.UnitStep():
@@ -12446,6 +12488,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'LandPlace') {
       return deserialize<_io7bxb8w.LandPlace>(data['data']);
     }
+    if (dataClassName == 'LandPullRequest') {
+      return deserialize<_i15z8yln.LandPullRequest>(data['data']);
+    }
     if (dataClassName == 'TeamUnit') {
       return deserialize<_i3jseyln.TeamUnit>(data['data']);
     }
@@ -12454,6 +12499,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'UnitLine') {
       return deserialize<_ij5p11qa.UnitLine>(data['data']);
+    }
+    if (dataClassName == 'UnitPullRequest') {
+      return deserialize<_i2ojpafs.UnitPullRequest>(data['data']);
     }
     if (dataClassName == 'UnitStatus') {
       return deserialize<_ifp8tk3f.UnitStatus>(data['data']);

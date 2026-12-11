@@ -624,6 +624,8 @@ final class Units implements OwedLines, TeamUnits {
     }
     _gathers.clear();
     _stallTimer?.cancel();
+    _pullTimer?.cancel();
+    _pullTimer = null;
     for (final timer in _hostAgain.values) {
       timer.cancel();
     }
@@ -1221,10 +1223,18 @@ final class Units implements OwedLines, TeamUnits {
   /// unit landed or dropped; `notFound` for a unit the team hasn't.
   Future<String> drop(String token, String unit) async {
     final caller = await _coordinator(token);
-    return _locked(() async {
+    final line = await _locked(() async {
       final dropped = _unitIn(caller.id!, unit);
       if (_isOver(dropped)) {
         throw _invalid('${dropped.name} is ${dropped.status.name} already');
+      }
+      // Its merge asked on GitHub, outside the units' lock, it may land
+      // still (S425).
+      if (_landOfUnit(dropped.id!) case final land?
+          when land.pullRequest?.mergeStartedAt != null) {
+        throw _invalid(
+          '${dropped.name} merges on GitHub now: drop it once its land ends',
+        );
       }
       final rows = this.rows;
       final saved = await _write(
@@ -1266,6 +1276,27 @@ final class Units implements OwedLines, TeamUnits {
       ], (_) => 'was dropped');
       return '${saved.name} · dropped';
     });
+    // Its pull request, which no land of it will reuse, closes (S425):
+    // the one its lands opened, never another of its branch's.
+    final dropped = _unitIn(caller.id!, unit);
+    if (dropped.pullRequest?.number case final number?) {
+      await _closePullOf(caller, dropped.name, number);
+    }
+    return line;
+  }
+
+  /// Closes pull request [number], unit [name]'s, in [coordinator]'s place,
+  /// with nothing said on it, while it's open (S425): a dropped unit's,
+  /// which no land of it reuses. What fails is logged.
+  Future<void> _closePullOf(Chat coordinator, String name, int number) async {
+    try {
+      final folder = (await _placeOf(coordinator, checked: false)).folder;
+      if ((await landing.pullOf(folder, '$number'))?.state != 'OPEN') return;
+      await landing.closePull(folder, number);
+      _log('closed pull request #$number of $name');
+    } on Object catch (error) {
+      _log('could not close pull request #$number of $name: $error');
+    }
   }
 
   /// Holds the caller's team's units [units] where they are: one in hand
@@ -2256,13 +2287,19 @@ final class Units implements OwedLines, TeamUnits {
   /// that didn't take the commits' files, a push, the after-land script or
   /// an after-step; once committed, what follows doesn't run, and the
   /// units that start after their land are held, for the coordinator to
-  /// release. A land that passes shows in the units' items alone. Returns
+  /// release. A land that passes shows in the units' items alone. With
+  /// [pr], `--pr`, or its place's `prs: true` for one unit, it lands by
+  /// pull request (S425; lands.md): its pull request opened at once, its
+  /// CI on GitHub its check, its turn the first whose CI passed among
+  /// those that wait, merged there ([_readPulls], [_pullTurns]). Returns
   /// the CLI's line, as `S80 · landing on projects now`, or `S80 · queued
-  /// to land on projects, behind S78 and S79`.
+  /// to land on projects, behind S78 and S79`, or `S80 · landing on
+  /// projects by pull request`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, no message, or not one line
-  /// for each of several units, a unit not passed or
+  /// for each of several units, several units with [pr], no gh on this
+  /// machine for a land by pull request, a unit not passed or
   /// landing now, one built over a unit not landed that the land doesn't
   /// take, one that another unit not landed is built over, unless [alone]
   /// ([_refuseUnder], L276), a project the team's settings have no land for, a team they put
@@ -2277,6 +2314,7 @@ final class Units implements OwedLines, TeamUnits {
     required String message,
     bool first = false,
     bool alone = false,
+    bool pr = false,
   }) async {
     // Nothing is read or written before the start's cleanup ended (S164).
     if (!_cleaned.isCompleted) {
@@ -2314,6 +2352,16 @@ final class Units implements OwedLines, TeamUnits {
     };
     final place = await _placeOf(caller);
     final land = _landOf(place);
+    // By pull request with [pr], or its place's `prs: true` for one unit
+    // (S425): a squash merge makes one commit, so several land as before.
+    if (pr && units.length > 1) {
+      throw _invalid(
+        'a land by pull request takes one unit: land '
+        '${_namesOf(units)} one at a time, or without --pr',
+      );
+    }
+    final byPull = pr || (land.prs && units.length == 1);
+    if (byPull) _mayPull(pr);
     final cwd = place.folder;
     final tip =
         await landing.tipOf(cwd, land.branch) ??
@@ -2396,8 +2444,23 @@ final class Units implements OwedLines, TeamUnits {
       },
       parts: parts,
       next: first || parts.isEmpty,
+      pullRequest: byPull
+          ? LandPullRequest(branch: 'unit/${units.single.name}')
+          : null,
     );
     return '${_namesOf(units)} · ${_placeLine(asked)}';
+  }
+
+  /// Refuses a land by pull request, asked with [asked], `--pr`, else by
+  /// its place's `prs: true`, where no gh is (S425).
+  ///
+  /// Throws [AgentException] `invalid` with no gh.
+  void _mayPull(bool asked) {
+    if (landing.gh != null) return;
+    throw _invalid(
+      'gh isn\'t on this machine, so no land goes by pull request: '
+      '${asked ? 'land without --pr' : 'take prs: true out of its project\'s settings'}',
+    );
   }
 
   /// Queues the caller's staged files to land as a commit of its own, with
@@ -2409,8 +2472,12 @@ final class Units implements OwedLines, TeamUnits {
   /// no land meets a branch that moved; once
   /// landed, those staged files are the commit's, and what you stage later
   /// stays staged. A check that fails wakes the caller, nothing committed,
-  /// its files staged still. Returns the CLI's line, as `your commit ·
-  /// queued to land on projects, behind S80`.
+  /// its files staged still. With [pr], `--pr`, or its place's
+  /// `prs: true`, it lands by pull request, from `commit/<id>`, as a
+  /// unit's does (S425), and one that fails has its pull request closed.
+  /// Returns the
+  /// CLI's line, as `your commit · queued to land on projects, behind
+  /// S80`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, no message, a project the
@@ -2418,7 +2485,11 @@ final class Units implements OwedLines, TeamUnits {
   /// a branch no worktree has checked out or one that isn't the caller's
   /// folder's, nothing staged, or what's staged not applying on the
   /// branch.
-  Future<String> commit(String token, {required String message}) async {
+  Future<String> commit(
+    String token, {
+    required String message,
+    bool pr = false,
+  }) async {
     if (!_cleaned.isCompleted) await _cleaned.future;
     final caller = await _coordinator(token);
     final teamId = caller.id!;
@@ -2455,7 +2526,11 @@ final class Units implements OwedLines, TeamUnits {
         "unit commit <<'MD'",
       );
     }
-    final kept = await files.keepCommit(teamId, _newKey(), staged);
+    // By pull request with [pr], or its place's `prs: true` (S425).
+    final byPull = pr || land.prs;
+    if (byPull) _mayPull(pr);
+    final id = _newKey();
+    final kept = await files.keepCommit(teamId, id, staged);
     final tip =
         await landing.tipOf(cwd, land.branch) ??
         (throw _invalid('$cwd has no branch ${land.branch} to land on'));
@@ -2491,6 +2566,7 @@ final class Units implements OwedLines, TeamUnits {
       () {},
       parts: parts,
       next: parts.isEmpty,
+      pullRequest: byPull ? LandPullRequest(branch: 'commit/$id') : null,
     );
     return 'your commit · ${_placeLine(asked)}';
   }
@@ -2558,7 +2634,9 @@ final class Units implements OwedLines, TeamUnits {
   /// holds within the units' lock, where a free checker takes it at once
   /// when it can (S280). It takes the last turn, and goes before the lands
   /// that don't go next with [next] ([_byTurn], S243), and before those
-  /// that do too with no [parts] (S311).
+  /// that do too with no [parts] (S311). With [pullRequest], it lands by
+  /// pull request (S425): it's opened at once, and waits for its CI and
+  /// its turn ([_readPulls]).
   Future<UnitLand> _queued(
     int teamId,
     _Place place,
@@ -2567,6 +2645,7 @@ final class Units implements OwedLines, TeamUnits {
     void Function() ready, {
     required List<String> parts,
     required bool next,
+    LandPullRequest? pullRequest,
   }) async {
     final land = place.land!;
     final asked = await _locked(() async {
@@ -2612,6 +2691,7 @@ final class Units implements OwedLines, TeamUnits {
               turn: turn,
               goesNext: next,
               parts: parts,
+              pullRequest: pullRequest,
             ),
             entries,
           ),
@@ -2640,9 +2720,14 @@ final class Units implements OwedLines, TeamUnits {
           each,
     ];
     final branch = land.place.branch;
+    // By pull request, it waits for its CI and its turn (S425).
+    final how = land.pullRequest == null ? '' : ' by pull request';
     // A checker took it at once (S280); one that none took waits, if only
     // for the checker another project's land holds.
-    if (_taken.containsKey(land.key)) return 'landing on $branch now';
+    if (_taken.containsKey(land.key)) return 'landing on $branch$how now';
+    if (land.pullRequest != null && before.isEmpty) {
+      return 'landing on $branch$how';
+    }
     final names = [
       for (final each in before) ...[
         for (final entry in _entriesOf(each))
@@ -2651,7 +2736,7 @@ final class Units implements OwedLines, TeamUnits {
               : _units[entry.unit]?.name ?? '#${entry.unit}',
       ],
     ];
-    return 'queued to land on $branch, behind ${switch (names) {
+    return 'queued to land on $branch$how, behind ${switch (names) {
       [] => 'the lands before it',
       [final only] => only,
       [...final rest, final last] => '${rest.join(', ')} and $last',
@@ -2774,6 +2859,12 @@ final class Units implements OwedLines, TeamUnits {
       if (land.phase == LandPhase.queued || _taken.containsKey(land.key)) {
         continue;
       }
+      // One by pull request under way is GitHub's (S425): its CI's run
+      // again, read on, or its commit, in the commits' run.
+      if (land.pullRequest != null) {
+        _taken[land.key] = _onGitHub;
+        continue;
+      }
       _taken[land.key] = land.checker ?? _checkersOf(land).first.name;
       if (land.phase == LandPhase.checking) _run(() => _checkRun(land));
     }
@@ -2787,6 +2878,8 @@ final class Units implements OwedLines, TeamUnits {
         _run(() => _checkRun(land));
         continue;
       }
+      // No checker takes one by pull request: its turn comes below.
+      if (land.pullRequest != null) continue;
       (waiting[_poolOf(land)] ??= []).add(land);
     }
     for (final MapEntry(key: pool, value: lands) in waiting.entries) {
@@ -2807,6 +2900,8 @@ final class Units implements OwedLines, TeamUnits {
         _run(() => _checkRun(picked));
       }
     }
+    _pullTurns(open);
+    _readPulls();
     _runCommits();
   }
 
@@ -3125,7 +3220,8 @@ final class Units implements OwedLines, TeamUnits {
           land,
     ]..sort(_byPassed);
     if (checked.where(_commitsStarted).firstOrNull case final started?) {
-      return started;
+      // A merge read again in a minute holds the commits till then (S425).
+      return _mergeUnread.contains(started.key) ? null : started;
     }
     _held.retainAll(_open.keys);
     for (final land in checked) {
@@ -3134,8 +3230,9 @@ final class Units implements OwedLines, TeamUnits {
       if (_held.add(land.key)) {
         _log(
           'the land of ${_landNames(land).join(' ')} waits to commit: '
-          '${_landNames(by).join(' ')}, checked before it, checks '
-          '${wordList(_rechecked(by, _partsOf(land).toSet()).toList())} again',
+          '${_landNames(by).join(' ')}, checked before it, '
+          '${by.pullRequest == null ? 'checks ${wordList(_rechecked(by, _partsOf(land).toSet()).toList())}' : 'runs its CI on GitHub'} '
+          'again',
         );
       }
     }
@@ -3165,6 +3262,10 @@ final class Units implements OwedLines, TeamUnits {
   /// would send back again, as it touches a part that land checks again,
   /// or one that part reads ([_rechecked]); null for none. Else a stream
   /// of lands of one part could send one back for ever.
+  ///
+  /// One by pull request whose CI runs again at its turn (S425) holds back
+  /// each land on its branch it passed before, as any commit there would
+  /// have it run again ([_pullRebased]).
   UnitLand? _heldBack(UnitLand land) => _open.values
       .where(
         (other) =>
@@ -3173,7 +3274,8 @@ final class Units implements OwedLines, TeamUnits {
             other.phase != LandPhase.committing &&
             _byPassed(other, land) < 0 &&
             _sameBranch(other, land) &&
-            _rechecked(other, _partsOf(land).toSet()).isNotEmpty,
+            (other.pullRequest != null ||
+                _rechecked(other, _partsOf(land).toSet()).isNotEmpty),
       )
       .firstOrNull;
 
@@ -3189,7 +3291,9 @@ final class Units implements OwedLines, TeamUnits {
     var ran = false;
     try {
       ran = await _landStage(first, (land, names) async {
-        final rebased = await _rebased(land, names);
+        final rebased = land.pullRequest == null
+            ? await _rebased(land, names)
+            : await _pullRebased(land, names);
         if (rebased == null) return true;
         var at = await _landCommitted(rebased, names);
         at = await _landSynced(at);
@@ -3199,7 +3303,15 @@ final class Units implements OwedLines, TeamUnits {
         return false;
       });
     } finally {
-      _taken.remove(first.key);
+      // One by pull request whose CI runs again, or whose merge is read
+      // again, stays GitHub's (S425).
+      if (_open[first.key] case final now?
+          when now.pullRequest != null &&
+              (now.phase == LandPhase.checking ||
+                  _mergeUnread.contains(now.key))) {
+      } else {
+        _taken.remove(first.key);
+      }
       if (!ran) _stuck = true;
       await _dispatch();
     }
@@ -3366,6 +3478,9 @@ final class Units implements OwedLines, TeamUnits {
         ],
         // Its project's checkers check its lands (S280).
         checkers: land.checkers,
+        // By pull request on its project's own branch alone (S425), as
+        // its push.
+        prs: !own && land.prs,
       ),
       folder: worktree,
       head: '$branch\'s HEAD in $named',
@@ -3488,6 +3603,10 @@ final class Units implements OwedLines, TeamUnits {
       if (await stage(land, names)) return true;
     } on _Stopped {
       return false;
+    } on _Ended {
+      return true;
+    } on _MergeUnread {
+      return true;
     } on _Forgotten {
       await _letGo(land, names);
       return true;
@@ -3521,6 +3640,12 @@ final class Units implements OwedLines, TeamUnits {
         tail: '',
       );
     }
+    // One by pull request that ended while its pull request was read, its
+    // unit no longer passed, or taken out of the queue, ends no more
+    // (S425).
+    if (land.pullRequest != null && !_open.containsKey(land.key)) {
+      return true;
+    }
     try {
       final now = _open[land.key] ?? land;
       if (refused != null && !_stillPassed(now)) {
@@ -3540,9 +3665,15 @@ final class Units implements OwedLines, TeamUnits {
         await _givenBack(now, refused);
       }
       await _halfEnded(now);
+      await _closeFailedCommit(now);
       return true;
     } on _Stopped {
       return false;
+    } on _Forgotten {
+      // Its row went as it ended, as a land by pull request taken out of
+      // the queue while its pull request was read (S425).
+      await _letGo(land, names);
+      return true;
     } on Object catch (error) {
       if (_isForgotten(land)) {
         await _letGo(land, names);
@@ -3958,7 +4089,7 @@ final class Units implements OwedLines, TeamUnits {
     _uncount(land.key);
     _log(
       'the land of ${names.join(' ')} in ${land.place.project} went with '
-      'its coordinator\'s chat',
+      '${_isForgotten(land) ? 'its coordinator\'s chat' : 'its row'}',
     );
     await _deleteLand(stood, names);
   }
@@ -4579,6 +4710,739 @@ final class Units implements OwedLines, TeamUnits {
     return _saveLand(land.copyWith(tip: now));
   }
 
+  // A land by pull request's (S425; lands.md, A unit's way to projects).
+
+  /// What takes each land by pull request at its turn, as [_taken] names
+  /// its checker: GitHub, whose CI stands for its check, one at a time on
+  /// each branch.
+  static const _onGitHub = 'on GitHub';
+
+  /// How often each land's pull request whose CI runs is read (S425;
+  /// lands.md): about once a minute.
+  static const pullReadEvery = Duration(minutes: 1);
+
+  /// How long a pull request's CI may take to start once its head was
+  /// pushed before its coordinator is woken, once (S425).
+  static const pullStartWait = Duration(minutes: 10);
+
+  /// The lands whose pull requests are opened or read now, by their keys
+  /// (S425): one at a time for each.
+  final _pullsRead = <String>{};
+
+  /// What reads the lands' pull requests whose CI runs next (S425).
+  Timer? _pullTimer;
+
+  /// What each land's last read of its pull request that failed said, by
+  /// its key (S425): logged once, read again in a minute.
+  final _pullTrouble = <String, String>{};
+
+  /// The lands by pull request whose merge was asked and couldn't be read
+  /// since, by their keys (S425): each holds the commits' run, as its
+  /// branch may have moved on GitHub, till the next minute reads it again
+  /// ([_readPulls]).
+  final _mergeUnread = <String>{};
+
+  /// Starts the turn of each land by pull request whose CI passed, the
+  /// first in the queue's order among those that wait ([_byTurn]), on each
+  /// branch where none of them is under way (S425; lands.md: the oldest
+  /// green merges first, and Ruddr rebases only the one whose turn it
+  /// is). [open] are the open lands in that order. Within the units' lock.
+  ///
+  /// One whose CI is read now, as a minute's reads go together, holds the
+  /// lands after it on its branch till its read ends: it may be green.
+  void _pullTurns(List<UnitLand> open) {
+    final read = <UnitLand>[];
+    for (final land in open) {
+      if (land.pullRequest == null || _waits(land) == 0) continue;
+      if (_pullsRead.contains(land.key)) {
+        read.add(land);
+        continue;
+      }
+      if (land.pullRequest!.greenAt == null ||
+          read.any((other) => _sameBranch(other, land)) ||
+          _open.values.any(
+            (other) =>
+                other.pullRequest != null &&
+                _taken.containsKey(other.key) &&
+                _sameBranch(other, land),
+          )) {
+        continue;
+      }
+      _taken[land.key] = _onGitHub;
+      _run(() => _pullTurn(land));
+    }
+  }
+
+  /// [first]'s turn (S425): it goes to the commits' run, passed when its
+  /// CI first passed, as a land checked when its check did ([_byPassed]).
+  /// One that can't be written stops the lands ([_stuck]).
+  Future<void> _pullTurn(UnitLand first) async {
+    var ran = false;
+    try {
+      ran = await _landStage(first, (land, names) async {
+        await _saveLand(
+          land.copyWith(
+            phase: LandPhase.committing,
+            // Under way from its turn, as the state shows it (S367).
+            checkingAt: _now().toUtc(),
+            committingAt: land.pullRequest!.greenAt,
+          ),
+        );
+        return true;
+      });
+    } finally {
+      if (!ran) {
+        _taken.remove(first.key);
+        _stuck = true;
+      }
+      await _dispatch();
+    }
+  }
+
+  /// Opens at once each land's pull request still to open, and arms the
+  /// next read of those whose CI runs ([_runsCi]), unless armed (S425).
+  /// Within the units' lock.
+  void _readPulls() {
+    if (_closed || _stuck) return;
+    for (final land in _open.values) {
+      if (land.pullRequest case final pr?
+          when pr.number == null &&
+              land.phase == LandPhase.queued &&
+              !_isForgotten(land) &&
+              _pullsRead.add(land.key)) {
+        _run(() => _pullRead(land.key));
+      }
+    }
+    if (_pullTimer != null ||
+        (!_open.values.any(_runsCi) && _mergeUnread.isEmpty)) {
+      return;
+    }
+    _pullTimer = _timer(pullReadEvery, () {
+      _pullTimer = null;
+      // Counted from its fire, so [lands] waits for the reads it starts.
+      _run(
+        () => _locked(() async {
+          if (_closed || _stuck) return;
+          for (final land in _open.values.where(_runsCi)) {
+            if (_pullsRead.add(land.key)) _run(() => _pullRead(land.key));
+          }
+          _mergeUnread.retainAll(_open.keys);
+          if (_mergeUnread.isNotEmpty) {
+            _mergeUnread.clear();
+            _runCommits();
+          }
+          _readPulls();
+        }),
+      );
+    });
+  }
+
+  /// Whether [land]'s pull request is open with its CI running (S425): as
+  /// it waits its turn, or as it runs again at its turn.
+  static bool _runsCi(UnitLand land) => switch (land.pullRequest) {
+    final pr? =>
+      pr.number != null &&
+          pr.greenAt == null &&
+          (land.phase == LandPhase.queued || land.phase == LandPhase.checking),
+    null => false,
+  };
+
+  /// Opens the pull request of the land whose key is [key], or reads its
+  /// CI, from where it stands (S425; [_landStage]): one that fails ends
+  /// it, as a check that fails does; a read that fails, as when GitHub
+  /// can't be reached, is read again in a minute. Then the lands are
+  /// handed on.
+  Future<void> _pullRead(String key) async {
+    try {
+      final first = _open[key];
+      if (first == null) return;
+      final ran = await _landStage(first, (land, names) async {
+        if (land.pullRequest!.number == null) {
+          await _pullOpened(land, names);
+        } else {
+          await _pullChecked(land, names);
+        }
+        return true;
+      });
+      if (!ran) _stuck = true;
+    } finally {
+      _pullsRead.remove(key);
+      await _dispatch();
+    }
+  }
+
+  /// [land], queued, with its pull request open (S425): its commit made in
+  /// its worktree at its branch's tip, its patch applied as a land's is,
+  /// pushed as its pull request's branch, forced, and its pull request to
+  /// its branch opened, its title its message's first line and its body
+  /// its changelog's lines ([Landing.entriesOf]); or, open already for that
+  /// branch, as its unit's last land left it ([TeamUnit.pullRequest]),
+  /// given them. Its head stays when it's this tree on this tip and its
+  /// run is kept ([_keepsRun]), its push's time with it; a branch that
+  /// moved since starts over (the coordinator's ruling on S425's round 3).
+  ///
+  /// Throws [_CheckFails] for a patch that doesn't apply, or tests it
+  /// changes unnamed; [LandException] for a push, or gh, that failed, or a
+  /// branch whose pull request isn't its unit's.
+  Future<void> _pullOpened(UnitLand land, List<String> names) async {
+    final place = land.place;
+    final pr = land.pullRequest!;
+    final tip =
+        await landing.tipOf(place.folder, place.branch) ??
+        (throw LandException(
+          '${place.folder} has no branch ${place.branch} now',
+        ));
+    await _onRemote(place, tip);
+    // The unit's own pull request, as its last land opened it, open still;
+    // another open on its branch, as another team's unit of its name, is
+    // never pushed over.
+    final unit = _units[_entriesOf(land).first.unit];
+    final own = unit?.pullRequest;
+    final found = switch (await landing.pullOf(place.folder, pr.branch)) {
+      final found? when found.state == 'OPEN' => found,
+      _ => null,
+    };
+    if (found != null && found.number != own?.number) {
+      throw LandException(
+        'its branch ${pr.branch} has pull request #${found.number} open, '
+        'not one a land of ${_namesOrCommit(land)} opened, so it wasn\'t '
+        'pushed over: close that one, or land without --pr',
+      );
+    }
+    final ({String path, GitHome home}) placed;
+    try {
+      placed = await worktrees.landPathOf(place.folder, land.key);
+    } on ReviewWorktreeException catch (error) {
+      throw LandException(error.message);
+    }
+    land = await _pullSaved(
+      land,
+      (now) => now.copyWith(tip: tip, worktree: placed.path),
+    );
+    final ({String path, List<String> threeWay, List<String> trees}) prepared;
+    try {
+      prepared = await worktrees.prepareLand(
+        place.folder,
+        land.key,
+        names,
+        tip,
+        land.patches,
+        home: placed.home,
+      );
+    } on ReviewWorktreeException catch (error) {
+      throw _CheckFails(
+        'its patch doesn\'t apply',
+        tail: error.message,
+        lines: error.message,
+        patch: error.patch,
+      );
+    }
+    // The tests it changes as it lands (S373; checks.md, check 5).
+    await _refusePinned(land, prepared.path, tip, prepared.trees);
+    final message = _entriesOf(land).first.message;
+    final tree = await landing.stagedTree(prepared.path);
+    final String head;
+    if (found != null &&
+        await landing.parentOf(place.folder, found.head) == tip &&
+        await landing.treeOf(place.folder, found.head) == tree &&
+        await _keepsRun(
+          place,
+          found.number,
+          sameRound: own != null && own.round == unit!.round,
+        )) {
+      head = found.head;
+    } else {
+      head = await landing.commit(prepared.path, message);
+      if (await landing.push(
+            place.folder,
+            place.branch,
+            [pr.branch],
+            head,
+            forced: true,
+          )
+          case final words?) {
+        throw LandException('its branch ${pr.branch} wasn\'t pushed: $words');
+      }
+    }
+    // A head kept was pushed when its unit's land pushed it, from which a
+    // run not started counts its 10 minutes.
+    final pushedAt = own != null && own.head == head
+        ? own.pushedAt
+        : _now().toUtc();
+    final title = message.split('\n').first;
+    final body = await landing.entriesOf(place.folder, tip, head);
+    final int number;
+    if (found != null) {
+      await landing.editPull(
+        place.folder,
+        found.number,
+        title: title,
+        body: body,
+      );
+      number = found.number;
+    } else {
+      number = await landing.openPull(
+        place.folder,
+        base: place.branch,
+        head: pr.branch,
+        title: title,
+        body: body,
+      );
+    }
+    await _pullSaved(
+      land,
+      (now) => _appliedThreeWay(now, prepared.threeWay).copyWith(
+        pullRequest: now.pullRequest!.copyWith(
+          number: number,
+          head: head,
+          pushedAt: pushedAt,
+        ),
+      ),
+    );
+    await _ownPull(land, number, head, pushedAt);
+  }
+
+  /// Keeps [number], [head] and [pushedAt] as [land]'s unit's pull request
+  /// (S425), its round the unit's now, when they changed: its next land's
+  /// and its drop's. A land of your own commits has none.
+  Future<void> _ownPull(
+    UnitLand land,
+    int number,
+    String head,
+    DateTime pushedAt,
+  ) => _locked(() async {
+    final id = _entriesOf(land).first.unit;
+    if (_units[id] case final unit?) {
+      final own = UnitPullRequest(
+        number: number,
+        head: head,
+        round: unit.round,
+        pushedAt: pushedAt,
+      );
+      if (unit.pullRequest case final was?
+          when was.number == own.number &&
+              was.head == own.head &&
+              was.round == own.round) {
+        return;
+      }
+      await _save(unit.copyWith(pullRequest: own));
+    }
+  });
+
+  /// Refuses a land by pull request on [tip], its branch's here, unless
+  /// its place's remote has its branch at [tip] too (S425): GitHub merges
+  /// a pull request into the remote's, so one opened on commits the
+  /// remote hasn't would carry them, squashed, under its unit's message.
+  ///
+  /// Throws [LandException] saying where each is.
+  Future<void> _onRemote(LandPlace place, String tip) async {
+    final there = await landing.remoteTipOf(place.folder, place.branch);
+    if (there == tip) return;
+    throw LandException(
+      '${place.branch} is at ${tip.substring(0, 7)} here, and '
+      '${there == null ? 'not on its remote' : 'at ${there.substring(0, 7)} on its remote'}, '
+      'so a pull request on it would carry what ${place.branch} there '
+      'hasn\'t: push ${place.branch}, or land without --pr',
+    );
+  }
+
+  /// Whether a land of the same tree on the same tip keeps pull request
+  /// [number]'s last run, on its head now (S425): one of the round that
+  /// pushed it ([sameRound]), as after `--out`, keeps it, a failed one too,
+  /// which gives its unit back with its log; one of a later round, handed
+  /// in on that failure, keeps it only when no job failed. A cancelled run
+  /// is kept by none, as it would end each land again. Else its head is
+  /// pushed again, as GitHub runs no CI on an edit.
+  Future<bool> _keepsRun(
+    LandPlace place,
+    int number, {
+    required bool sameRound,
+  }) async {
+    final checks = await landing.checksOf(place.folder, number);
+    return !checks.any(
+      (check) =>
+          check.bucket == 'cancel' || (!sameRound && check.bucket == 'fail'),
+    );
+  }
+
+  /// [land]'s pull request's CI, as GitHub reads it now (S425), its checks
+  /// trusted once its head is the commit pushed ([LandPullRequest.head]):
+  /// passed, it's green, which its turn waits for, or, run again at its
+  /// turn, it goes on to its commit; started, noted; not started
+  /// [pullStartWait] after its push, its coordinator is woken, once. A
+  /// read that fails is logged once, and read again.
+  ///
+  /// Throws [_CheckFails] for a job that failed, once its run ended, as its
+  /// failed log comes only then, its last lines its findings'
+  /// ([Landing.failedLog]); a log that can't be read is read again in a
+  /// minute. Throws [_LandEnds] for a run GitHub cancelled, or a pull
+  /// request closed or merged by hand.
+  Future<void> _pullChecked(UnitLand land, List<String> names) async {
+    final place = land.place;
+    final pr = land.pullRequest!;
+    final PullNow? seen;
+    final List<PullCheck> checks;
+    try {
+      seen = await landing.pullOf(place.folder, '${pr.number}');
+      checks = seen != null && seen.state == 'OPEN' && seen.head == pr.head
+          ? await landing.checksOf(place.folder, pr.number!)
+          : const [];
+    } on LandException catch (error) {
+      _pullTroubled(land, 'its pull request #${pr.number}', error);
+      return;
+    }
+    _pullTrouble.remove(land.key);
+    if (seen == null || seen.state != 'OPEN') {
+      throw _LandEnds(
+        'not landed: its pull request #${pr.number} is '
+        '${seen == null ? 'gone' : seen.state.toLowerCase()} on GitHub',
+      );
+    }
+    // GitHub has it at another head yet, as just after its push.
+    if (seen.head != pr.head) return;
+    final cancelled = [
+      for (final check in checks)
+        if (check.bucket == 'cancel') check,
+    ];
+    if (cancelled.isNotEmpty) {
+      throw _LandEnds(
+        'not landed: GitHub cancelled its CI run '
+        '(${wordList([for (final check in cancelled) check.name])})'
+        '${switch (_runOf(cancelled.first.link)) {
+          (:final url, run: _)? => ' · its run $url',
+          null => '',
+        }}',
+      );
+    }
+    final failed = [
+      for (final check in checks)
+        if (check.bucket == 'fail') check,
+    ];
+    // A run's failed jobs' log comes once the run ended, as gh gives none
+    // before (S425): one failed beside one still running waits for it.
+    final running = checks.any((check) => check.bucket == 'pending');
+    if (failed.isNotEmpty && !running) {
+      final run = _runOf(failed.first.link);
+      final String log;
+      try {
+        log = run == null ? '' : await landing.failedLog(place.folder, run.run);
+      } on LandException catch (error) {
+        _pullTroubled(land, 'its failed jobs\' log', error);
+        return;
+      }
+      final lines = const LineSplitter().convert(log);
+      throw _CheckFails(
+        'its CI failed on GitHub '
+        '(${wordList([for (final check in failed) check.name])})',
+        tail: lines
+            .skip(
+              lines.length > Landing.tailLines
+                  ? lines.length - Landing.tailLines
+                  : 0,
+            )
+            .join('\n'),
+        lines: log,
+        log: run?.url,
+      );
+    }
+    final at = _now().toUtc();
+    if (checks.isNotEmpty &&
+        checks.every(
+          (check) => check.bucket == 'pass' || check.bucket == 'skipping',
+        )) {
+      await _pullSaved(
+        land,
+        (now) => now.copyWith(
+          // Run again at its turn, it goes on to its commit, its place
+          // among the lands passed kept.
+          phase: now.phase == LandPhase.checking
+              ? LandPhase.committing
+              : now.phase,
+          pullRequest: now.pullRequest!.copyWith(
+            greenAt: at,
+            startedAt: now.pullRequest!.startedAt ?? at,
+          ),
+        ),
+      );
+      return;
+    }
+    if (checks.any((check) => check.started)) {
+      if (pr.startedAt == null) {
+        await _pullSaved(
+          land,
+          (now) => now.copyWith(
+            pullRequest: now.pullRequest!.copyWith(startedAt: at),
+          ),
+        );
+      }
+      return;
+    }
+    final pushed = pr.pushedAt;
+    if (pr.startedAt != null ||
+        (pr.unstartedWoke ?? false) ||
+        pushed == null ||
+        at.difference(pushed) < pullStartWait) {
+      return;
+    }
+    final url = seen.url;
+    await _locked(() async {
+      final now = _open[land.key] ?? (throw const _Ended());
+      await _stepWake(
+        now.copyWith(
+          pullRequest: now.pullRequest!.copyWith(unstartedWoke: true),
+        ),
+        'waits for its CI on GitHub, which didn\'t start within '
+            '${pullStartWait.inMinutes} minutes of its push · its pull '
+            'request $url',
+        '',
+      );
+    });
+  }
+
+  /// Logs that [what] of [land]'s couldn't be read for [error], once while
+  /// it says the same, read again in a minute (S425).
+  void _pullTroubled(UnitLand land, String what, LandException error) {
+    if (_pullTrouble[land.key] == error.message) return;
+    _pullTrouble[land.key] = error.message;
+    _log(
+      '$what, of ${_namesOrCommit(land)}, couldn\'t be read: $error; read '
+      'again in a minute',
+    );
+  }
+
+  /// [land], open, written changed by [change] from where it stands now
+  /// (S425), within the units' lock: one by pull request waits in the
+  /// queue as its pull request is read, so a move may have moved it since.
+  ///
+  /// Throws [_Ended] for one no longer open.
+  Future<UnitLand> _pullSaved(
+    UnitLand land,
+    UnitLand Function(UnitLand now) change,
+  ) => _locked(
+    () async => _saveLand(change(_open[land.key] ?? (throw const _Ended()))),
+  );
+
+  /// The run of a check's [link] on GitHub, `…/actions/runs/<run>/job/…`:
+  /// its id and its URL; null for none.
+  static ({String run, String url})? _runOf(String link) {
+    final found = RegExp(r'^(.*/actions/runs/(\d+))').firstMatch(link);
+    return found == null ? null : (run: found[2]!, url: found[1]!);
+  }
+
+  /// [land]'s units' names, or `your commit` for yours (S425).
+  String _namesOrCommit(UnitLand land) =>
+      land.units.isEmpty ? 'your commit' : _landNames(land).join(' ');
+
+  /// [land], by pull request, at its turn, on its branch's tip now (S425;
+  /// lands.md: CI runs again at its turn only if something merged since):
+  /// as it stands when its branch didn't move since its run, or its merge
+  /// started; else rebased there, its patch applied three-way as a land
+  /// applies it ([_rebased]), committed, and pushed, forced, its CI run
+  /// again, and null: it stays under way, GitHub's, ahead of the lands on
+  /// its branch it passed before ([_heldBack]), till its run passes, and
+  /// goes back to its member once it fails ([_pullChecked]).
+  ///
+  /// Throws [_CheckFails] for a patch that doesn't apply on the new tip;
+  /// [LandException] for a branch gone, or a push that failed.
+  Future<UnitLand?> _pullRebased(UnitLand land, List<String> names) async {
+    if (_commitsStarted(land)) return land;
+    final place = land.place;
+    final pr = land.pullRequest!;
+    final tip = land.tip!;
+    final now =
+        await landing.tipOf(place.folder, place.branch) ??
+        (throw LandException(
+          '${place.folder} has no branch ${place.branch} now',
+        ));
+    if (now == tip) return land;
+    // Rebased on what its remote has, as GitHub merges into that.
+    await _onRemote(place, now);
+    final ({String path, List<String> threeWay, List<String> trees}) prepared;
+    try {
+      prepared = await worktrees.prepareLand(
+        place.folder,
+        land.key,
+        names,
+        now,
+        land.patches,
+      );
+    } on ReviewWorktreeException catch (error) {
+      await _saveLand(land.copyWith(tip: now));
+      throw _CheckFails(
+        'its patch doesn\'t apply',
+        tail: error.message,
+        lines: error.message,
+        patch: error.patch,
+      );
+    }
+    try {
+      await _refusePinned(land, prepared.path, now, prepared.trees);
+    } on _CheckFails {
+      await _saveLand(land.copyWith(tip: now));
+      rethrow;
+    }
+    final head = await landing.commit(
+      prepared.path,
+      _entriesOf(land).first.message,
+    );
+    if (await landing.push(
+          place.folder,
+          place.branch,
+          [pr.branch],
+          head,
+          forced: true,
+        )
+        case final words?) {
+      throw LandException('its branch ${pr.branch} wasn\'t pushed: $words');
+    }
+    final pushedAt = _now().toUtc();
+    await _saveLand(
+      _appliedThreeWay(land, prepared.threeWay).copyWith(
+        tip: now,
+        phase: LandPhase.checking,
+        rechecks: (land.rechecks ?? 0) + 1,
+        pullRequest: pr.copyWith(
+          head: head,
+          pushedAt: pushedAt,
+          startedAt: null,
+          unstartedWoke: null,
+          greenAt: null,
+        ),
+      ),
+    );
+    await _ownPull(land, pr.number!, head, pushedAt);
+    _log(
+      'the land of ${_namesOrCommit(land)} runs its CI on GitHub again: '
+      '${place.branch} moved since its run, from ${tip.substring(0, 7)} to '
+      '${now.substring(0, 7)}',
+    );
+    return null;
+  }
+
+  /// [land], by pull request, ready to merge (S425): refused while
+  /// [holder]'s index stages changes to its files, as a land's commit is,
+  /// or while its branch's remote isn't at its tip ([_onRemote]), as
+  /// GitHub squashes it onto the remote's.
+  ///
+  /// Throws [LandException] saying why nothing was merged.
+  Future<void> _mergeReady(UnitLand land, String? holder) async {
+    final tip = land.tip!;
+    if (holder != null) {
+      final (:changed, :already) = await landing.alreadyIn(
+        holder,
+        from: tip,
+        to: land.pullRequest!.head!,
+      );
+      if (await landing.staged(holder, [
+        for (final path in changed)
+          if (!already.contains(path)) path,
+      ])) {
+        throw LandException(
+          '$holder\'s index holds staged changes to its files, so nothing '
+          'was merged: commit or unstage them, then land again',
+        );
+      }
+    }
+    await _onRemote(land.place, tip);
+  }
+
+  /// [land], by pull request, its merge's start written ([_mergeReady],
+  /// [_stillToLand]), merged on GitHub (S425; lands.md: each merge is one
+  /// squashed commit with the unit's message): merged squashed, its
+  /// commit's message its own, its head still the one its CI passed on,
+  /// unless it reads as merged already, as a restart after the ask finds
+  /// it. Then its merge fetched, its commit and its entry's that merge,
+  /// which its branch moves to, once its parent is its tip. A read of
+  /// GitHub or a fetch that fails once the merge was asked leaves it
+  /// committing, read again in a minute ([_mergeUnread]): it may have
+  /// merged.
+  ///
+  /// Throws [LandException] for one that didn't merge, or that merged
+  /// anywhere but on its tip; [_MergeUnread] for one to read again.
+  Future<UnitLand> _merged(UnitLand land) async {
+    final place = land.place;
+    final pr = land.pullRequest!;
+    final tip = land.tip!;
+    final number = pr.number!;
+    Future<T> read<T>(String what, Future<T> Function() reading) async {
+      try {
+        return await reading();
+      } on LandException catch (error) {
+        _pullTroubled(land, what, error);
+        _mergeUnread.add(land.key);
+        throw const _MergeUnread();
+      }
+    }
+
+    var seen = await read(
+      'the merge of its pull request #$number',
+      () => landing.pullOf(place.folder, '$number'),
+    );
+    LandException? refused;
+    if (seen?.state == 'OPEN') {
+      final [subject, ...body] = _entriesOf(land).first.message.split('\n');
+      try {
+        await landing.mergePull(
+          place.folder,
+          number,
+          subject: subject,
+          body: body.join('\n').trim(),
+          head: pr.head!,
+        );
+      } on LandException catch (error) {
+        refused = error;
+      }
+      // Merged all the same, its answer lost, it reads as merged.
+      seen = await read(
+        'the merge of its pull request #$number',
+        () => landing.pullOf(place.folder, '$number'),
+      );
+    }
+    final merged = seen?.merged;
+    if (seen?.state != 'MERGED' || merged == null) {
+      throw LandException(
+        'its pull request #$number didn\'t merge'
+        '${refused == null ? ', ${seen?.state.toLowerCase() ?? 'gone'} on GitHub' : ': ${refused.message}'}',
+      );
+    }
+    await read(
+      'the fetch of its merge',
+      () => landing.fetch(place.folder, place.branch),
+    );
+    _pullTrouble.remove(land.key);
+    if (await landing.parentOf(place.folder, merged) != tip) {
+      throw LandException(
+        'it merged on GitHub as ${merged.substring(0, 7)}, but not on '
+        '${place.branch}\'s tip ${tip.substring(0, 7)}, so '
+        '${place.branch} didn\'t follow the merge',
+      );
+    }
+    return _saveLand(
+      _withEntries(land.copyWith(commit: merged), [
+        for (final entry in _entriesOf(land)) entry.copyWith(commit: merged),
+      ]),
+    );
+  }
+
+  /// Closes [land]'s pull request once it ended failed, unmerged, when it
+  /// lands your own commits alone (S425): your next commit is a land of
+  /// its own, on a branch of its own, so none reuses it. A unit's stays
+  /// for its next land.
+  Future<void> _closeFailedCommit(UnitLand land) async {
+    final number = land.pullRequest?.number;
+    if (number == null ||
+        land.movedAt != null ||
+        _entriesOf(land).any((entry) => entry.unit != null)) {
+      return;
+    }
+    try {
+      await landing.closePull(land.place.folder, number);
+      _log('closed pull request #$number of your commit');
+    } on Object catch (error) {
+      _log('could not close pull request #$number of your commit: $error');
+    }
+  }
+
   /// How many of a failed check's last lines the findings that give its
   /// unit back and its split's wake carry (S227; S240), of its log, and
   /// under a guard, of the guard's own words too.
@@ -4638,34 +5502,30 @@ final class Units implements OwedLines, TeamUnits {
         }
       }
     }
+    // By pull request, it merges on GitHub, outside the units' lock, as
+    // gh's answer may take a while, once its units are still to land
+    // (S425).
+    if (land.pullRequest case final pr? when land.commit == null) {
+      if (pr.mergeStartedAt == null) {
+        await _mergeReady(land, holder);
+        // Its units checked and its start written at once, so a drop
+        // comes before both or finds it merging ([drop]).
+        land = await _locked(() async {
+          await _stillToLand(land, 'merged');
+          final at = _now().toUtc();
+          return _saveLand(
+            land.copyWith(
+              commitStartedAt: at,
+              pullRequest: pr.copyWith(mergeStartedAt: at),
+            ),
+          );
+        });
+      }
+      land = await _merged(land);
+    }
     return _locked(() async {
-      if (land.moveStartedAt == null) {
-        for (final entry in _entriesOf(land)) {
-          final id = entry.unit;
-          if (id == null) continue;
-          final current = _units[id]!;
-          if (current.status != UnitStatus.passed ||
-              current.patchSha != entry.sha) {
-            throw LandException(
-              '${current.name} is ${_statusOf(current)} now, so nothing was '
-              'committed',
-            );
-          }
-          // What it leaves, as its check began, may have lost its unit
-          // since, dropped while it ran (S373; checks.md, check 2).
-          final left = _leftToNone(current, [
-            (await _lastStep(current, UnitStepKind.done))?.text,
-            (await _lastStep(current, UnitStepKind.passed))?.text,
-          ]);
-          if (left.isNotEmpty) {
-            throw LandException(
-              '${_leavesWords(current.name, left)} now, so nothing was '
-              'committed: add the unit that takes it, then give '
-              '${current.name} back for a done that names it: ruddr unit '
-              "findings ${current.name} <<'MD'",
-            );
-          }
-        }
+      if (land.moveStartedAt == null && land.pullRequest == null) {
+        await _stillToLand(land, 'committed');
       }
       if (land.commit == null) {
         if (land.commitStartedAt == null) {
@@ -4677,7 +5537,8 @@ final class Units implements OwedLines, TeamUnits {
       }
       final made = land.commit!;
       if (land.moveStartedAt == null) {
-        if (holder != null) {
+        // A pull request's index was read before its merge ([_merged]).
+        if (holder != null && land.pullRequest == null) {
           // Your own commit's staged files are its already (S227): the
           // files the commit changes, and which of them, read at once
           // (S312).
@@ -4702,9 +5563,14 @@ final class Units implements OwedLines, TeamUnits {
       if (!await landing.holds(cwd, place.branch, made)) {
         if (await landing.move(cwd, place.branch, made, tip) case final now?) {
           throw LandException(
-            '${place.branch} moved while its check ran, from '
-            '${tip.substring(0, 7)} to ${now.substring(0, 7)}, so nothing '
-            'was committed: land again',
+            land.pullRequest == null
+                ? '${place.branch} moved while its check ran, from '
+                      '${tip.substring(0, 7)} to ${now.substring(0, 7)}, so '
+                      'nothing was committed: land again'
+                : 'it merged on GitHub as ${made.substring(0, 7)}, but '
+                      '${place.branch} moved meanwhile, from '
+                      '${tip.substring(0, 7)} to ${now.substring(0, 7)}, so '
+                      'it didn\'t follow the merge',
           );
         }
       }
@@ -4715,6 +5581,40 @@ final class Units implements OwedLines, TeamUnits {
       ]);
       return land = await _saveLand(land.copyWith(movedAt: _now().toUtc()));
     });
+  }
+
+  /// Refuses to land [land] once one of its units isn't passed with the
+  /// patch it was called with, or leaves what no unit takes now, so
+  /// nothing is [what], `committed`, or `merged` by pull request (S425).
+  ///
+  /// Throws [LandException] saying which.
+  Future<void> _stillToLand(UnitLand land, String what) async {
+    for (final entry in _entriesOf(land)) {
+      final id = entry.unit;
+      if (id == null) continue;
+      final current = _units[id]!;
+      if (current.status != UnitStatus.passed ||
+          current.patchSha != entry.sha) {
+        throw LandException(
+          '${current.name} is ${_statusOf(current)} now, so nothing was '
+          '$what',
+        );
+      }
+      // What it leaves, as its check began, may have lost its unit
+      // since, dropped while it ran (S373; checks.md, check 2).
+      final left = _leftToNone(current, [
+        (await _lastStep(current, UnitStepKind.done))?.text,
+        (await _lastStep(current, UnitStepKind.passed))?.text,
+      ]);
+      if (left.isNotEmpty) {
+        throw LandException(
+          '${_leavesWords(current.name, left)} now, so nothing was '
+          '$what: add the unit that takes it, then give '
+          '${current.name} back for a done that names it: ruddr unit '
+          "findings ${current.name} <<'MD'",
+        );
+      }
+    }
   }
 
   /// [land] with its commits made in its worktree (S227), each entry's in
@@ -5303,6 +6203,8 @@ final class Units implements OwedLines, TeamUnits {
     if (written == null) throw const _Forgotten();
     final (row, owed) = written;
     if (_stepping.containsKey(row.key)) _stepping[row.key] = row;
+    // One by pull request whose CI didn't start, open still (S425).
+    if (_open.containsKey(row.key)) _open[row.key] = row;
     _keep([owed]);
     return row;
   }
@@ -7642,6 +8544,19 @@ final class _Stopped implements Exception {
 /// more, and is let go.
 final class _Forgotten implements Exception {
   const _Forgotten();
+}
+
+/// A land by pull request whose merge was asked and couldn't be read
+/// (S425): it stays committing, read again in a minute ([_mergeUnread]).
+final class _MergeUnread implements Exception {
+  const _MergeUnread();
+}
+
+/// A land by pull request that ended while its pull request was read, its
+/// unit no longer passed, or taken out of the queue (S425): it writes
+/// nothing more.
+final class _Ended implements Exception {
+  const _Ended();
 }
 
 /// A land's failure in its own [words], with [tail], the last lines of

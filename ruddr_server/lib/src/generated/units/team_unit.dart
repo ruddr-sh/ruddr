@@ -11,8 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../state/state_item_kind.dart' as _id0ql02t;
+import '../units/unit_pull_request.dart' as _itu1ttjt;
 import '../units/unit_status.dart' as _ix36hgqv;
 
 /// A unit of a coordinator's team (S79; design page 10, The team through
@@ -45,6 +47,7 @@ abstract class TeamUnit
     this.passedAt,
     this.landedAt,
     this.landFailed,
+    this.pullRequest,
     this.handedAt,
     required this.steppedAt,
     this.stalledAt,
@@ -74,6 +77,7 @@ abstract class TeamUnit
     DateTime? passedAt,
     DateTime? landedAt,
     String? landFailed,
+    _itu1ttjt.UnitPullRequest? pullRequest,
     DateTime? handedAt,
     required DateTime steppedAt,
     DateTime? stalledAt,
@@ -122,6 +126,11 @@ abstract class TeamUnit
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['landedAt']),
       landFailed: jsonSerialization['landFailed'] as String?,
+      pullRequest: jsonSerialization['pullRequest'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_itu1ttjt.UnitPullRequest>(
+              jsonSerialization['pullRequest'],
+            ),
       handedAt: jsonSerialization['handedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['handedAt']),
@@ -206,6 +215,10 @@ abstract class TeamUnit
   /// until a land of it is called again; null for none, or once landed.
   String? landFailed;
 
+  /// Its pull request on GitHub, once a land of it by pull request opened
+  /// it (S425).
+  _itu1ttjt.UnitPullRequest? pullRequest;
+
   /// When the one who holds it now was handed it: its member, its
   /// reviewer at a review, once its line was owed; null while it waits in
   /// a queue, or for the coordinator.
@@ -253,6 +266,8 @@ abstract class TeamUnit
     DateTime? passedAt = const _is.$UndefinedDateTime(),
     DateTime? landedAt = const _is.$UndefinedDateTime(),
     String? landFailed,
+    _itu1ttjt.UnitPullRequest? pullRequest =
+        const _UndefinedTeamUnit$pullRequest(),
     DateTime? handedAt = const _is.$UndefinedDateTime(),
     DateTime? steppedAt,
     DateTime? stalledAt = const _is.$UndefinedDateTime(),
@@ -284,6 +299,7 @@ abstract class TeamUnit
       if (passedAt != null) 'passedAt': passedAt?.toJson(),
       if (landedAt != null) 'landedAt': landedAt?.toJson(),
       if (landFailed != null) 'landFailed': landFailed,
+      if (pullRequest != null) 'pullRequest': pullRequest?.toJson(),
       if (handedAt != null) 'handedAt': handedAt?.toJson(),
       'steppedAt': steppedAt.toJson(),
       if (stalledAt != null) 'stalledAt': stalledAt?.toJson(),
@@ -352,6 +368,11 @@ abstract class TeamUnit
 
 class _Undefined {}
 
+class _UndefinedTeamUnit$pullRequest extends _is.UndefinedSentinel
+    implements _itu1ttjt.UnitPullRequest {
+  const _UndefinedTeamUnit$pullRequest();
+}
+
 class _TeamUnitImpl extends TeamUnit {
   _TeamUnitImpl({
     int? id,
@@ -376,6 +397,7 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? passedAt,
     DateTime? landedAt,
     String? landFailed,
+    _itu1ttjt.UnitPullRequest? pullRequest,
     DateTime? handedAt,
     required DateTime steppedAt,
     DateTime? stalledAt,
@@ -403,6 +425,7 @@ class _TeamUnitImpl extends TeamUnit {
          passedAt: passedAt,
          landedAt: landedAt,
          landFailed: landFailed,
+         pullRequest: pullRequest,
          handedAt: handedAt,
          steppedAt: steppedAt,
          stalledAt: stalledAt,
@@ -436,6 +459,8 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? passedAt = const _is.$UndefinedDateTime(),
     DateTime? landedAt = const _is.$UndefinedDateTime(),
     Object? landFailed = _Undefined,
+    _itu1ttjt.UnitPullRequest? pullRequest =
+        const _UndefinedTeamUnit$pullRequest(),
     DateTime? handedAt = const _is.$UndefinedDateTime(),
     DateTime? steppedAt,
     DateTime? stalledAt = const _is.$UndefinedDateTime(),
@@ -466,6 +491,9 @@ class _TeamUnitImpl extends TeamUnit {
       passedAt: passedAt is _is.UndefinedSentinel ? this.passedAt : passedAt,
       landedAt: landedAt is _is.UndefinedSentinel ? this.landedAt : landedAt,
       landFailed: landFailed is String? ? landFailed : this.landFailed,
+      pullRequest: pullRequest is _is.UndefinedSentinel
+          ? this.pullRequest?.copyWith()
+          : pullRequest,
       handedAt: handedAt is _is.UndefinedSentinel ? this.handedAt : handedAt,
       steppedAt: steppedAt ?? this.steppedAt,
       stalledAt: stalledAt is _is.UndefinedSentinel
@@ -595,6 +623,12 @@ class TeamUnitUpdateTable extends _is.UpdateTable<TeamUnitTable> {
     value,
   );
 
+  _is.ColumnValue<_itu1ttjt.UnitPullRequest, _itu1ttjt.UnitPullRequest>
+  pullRequest(_itu1ttjt.UnitPullRequest? value) => _is.ColumnValue(
+    table.pullRequest,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> handedAt(DateTime? value) =>
       _is.ColumnValue(
         table.handedAt,
@@ -711,6 +745,10 @@ class TeamUnitTable extends _is.Table<int?> {
       'landFailed',
       this,
     );
+    pullRequest = _is.ColumnSerializable<_itu1ttjt.UnitPullRequest>(
+      'pullRequest',
+      this,
+    );
     handedAt = _is.ColumnDateTime(
       'handedAt',
       this,
@@ -793,6 +831,10 @@ class TeamUnitTable extends _is.Table<int?> {
   /// until a land of it is called again; null for none, or once landed.
   late final _is.ColumnString landFailed;
 
+  /// Its pull request on GitHub, once a land of it by pull request opened
+  /// it (S425).
+  late final _is.ColumnSerializable<_itu1ttjt.UnitPullRequest> pullRequest;
+
   /// When the one who holds it now was handed it: its member, its
   /// reviewer at a review, once its line was owed; null while it waits in
   /// a queue, or for the coordinator.
@@ -835,6 +877,7 @@ class TeamUnitTable extends _is.Table<int?> {
     passedAt,
     landedAt,
     landFailed,
+    pullRequest,
     handedAt,
     steppedAt,
     stalledAt,

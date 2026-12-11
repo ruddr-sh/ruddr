@@ -533,6 +533,8 @@ Future<Serverpod> run(List<String> args) async {
     // A land's commands at a low CPU weight (S155).
     landing: Landing(
       git: git,
+      // A land by pull request's gh, as your login (S425).
+      gh: thisMachine[Tool.gh],
       environment: thisMachine.toolEnvironment,
       lowered: await Landing.lowFound(),
       shell: loginShell,

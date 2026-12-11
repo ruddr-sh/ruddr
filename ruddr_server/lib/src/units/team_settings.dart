@@ -78,6 +78,10 @@ enum LaneSource {
 /// touch, in the order their checks run (S227; [LandPartSetting]).
 /// [checkers] check its lands, a pool, in the order the settings give them
 /// (S280; [LandChecker]): none for the one here, as before ([checkerHere]).
+/// With [prs], `prs: true`, each land of one unit on its branch, and each
+/// commit of yours, goes by pull request, as `--pr` sends one (S425;
+/// lands.md): a team on a branch of its own takes it no more than its
+/// push.
 typedef ProjectLand = ({
   String branch,
   List<String> push,
@@ -87,6 +91,7 @@ typedef ProjectLand = ({
   Map<String, TeamLand> teams,
   List<LandPartSetting> parts,
   List<LandChecker> checkers,
+  bool prs,
 });
 
 /// A checker of a project's lands (S280; SPEC §19, Checkers, a pool): its
@@ -261,6 +266,7 @@ final class TeamWorkflow {
 ///     branch: projects
 ///     push: [projects, main]
 ///     check: …
+///     prs: true # each land of one unit by pull request, CI on GitHub
 ///     parts: # by the paths a land's patches touch, in this order
 ///       server: { paths: [ruddr_server/], check: …, after: … }
 ///       client: { paths: [ruddr_client/], check: … }
@@ -497,6 +503,7 @@ ProjectLand _project(YamlNode node, String name) {
     'parts',
     'teams',
     'checkers',
+    'prs',
   });
   final branch = fields.nodes['branch'];
   if (branch == null) {
@@ -591,8 +598,20 @@ ProjectLand _project(YamlNode node, String name) {
     teams: teams,
     parts: parts,
     checkers: checkers,
+    prs: switch (fields.nodes['prs']) {
+      null => false,
+      final node => _flag(node, 'project $name\'s prs'),
+    },
   );
 }
+
+/// [node]'s `true` or `false`, as [what] (S425).
+///
+/// Throws [TeamSettingsException] for anything else.
+bool _flag(YamlNode node, String what) => switch (node.value) {
+  final bool flag => flag,
+  _ => throw TeamSettingsException('${_at(node)}: $what is true or false'),
+};
 
 /// Checker [name], as its line under its project's `checkers:` gives it
 /// (S280), the parts it takes among [parts], its project's.

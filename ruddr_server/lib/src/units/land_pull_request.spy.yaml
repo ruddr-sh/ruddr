@@ -1,0 +1,28 @@
+### A land by pull request (S425; lands.md, A unit's way to projects): its
+### commit pushed to [branch] of its branch's remote, `unit/<name>` for a
+### unit and `commit/<id>` for your own commit, its pull request to its
+### land's branch, whose CI on GitHub stands for its check. It waits in
+### the queue like any land while its CI runs; at its turn it's rebased
+### three-way when its branch moved since its run, runs its CI again, and
+### merges squashed, which its branch follows.
+class: LandPullRequest
+serverOnly: true
+fields:
+  branch: String
+  ### Its pull request's number, once opened, or found open for [branch].
+  number: int?
+  ### The commit pushed as [branch]'s head, on its land's tip: what its CI
+  ### runs on and what merges, as its merge's head must match.
+  head: String?
+  ### When [head] was pushed, or found pushed already, its last run kept:
+  ### a run with no check started 10 minutes after it wakes its
+  ### coordinator, once ([unstartedWoke]).
+  pushedAt: DateTime?
+  startedAt: DateTime?
+  unstartedWoke: bool?
+  ### When [head]'s checks were first read all passed; null while they
+  ### run.
+  greenAt: DateTime?
+  ### When its merge was asked, written before it's asked, so a restart
+  ### reads whether it merged before it asks again.
+  mergeStartedAt: DateTime?

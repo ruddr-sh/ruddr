@@ -210,6 +210,45 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose project herdr lands on projects by pull request, prs: true, and project heron names no prs, '
+    'when the server reads it, then herdr lands by pull request, and heron as before (S425).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    prs: true
+  heron:
+    branch: main
+''');
+
+      final projects = TeamSettings(path: path).current.projects;
+
+      expect([projects['herdr']?.prs, projects['heron']?.prs], [true, false]);
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project herdr says prs: often, '
+    'when the server reads it, then it is refused on that line: prs is true or false (S425).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    prs: often
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 4: project herdr\'s prs is true or false',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose team Payments gives its worktree in full, /work/herdr-cloud, '
     'when the server reads it, then it is refused on that line: a worktree is its path from the repository\'s parent.',
     () async {

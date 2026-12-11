@@ -175,12 +175,17 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'land',
-      // The units, --first and --alone; flags are retired (S367).
+      // The units, --first, --alone and --pr (S425); flags are retired
+      // (S367).
       const ArgumentShape(
         rest: 'unit',
         minimumRest: 1,
         intermixed: true,
-        options: {'first': CliOption.flag, 'alone': CliOption.flag},
+        options: {
+          'first': CliOption.flag,
+          'alone': CliOption.flag,
+          'pr': CliOption.flag,
+        },
       ),
       (client, token, args) async => client.units.land(
         token,
@@ -188,15 +193,19 @@ final class UnitCommand extends RuddrFamily {
         await context.piped(),
         first: args.flag('first'),
         alone: args.flag('alone'),
+        pr: args.flag('pr'),
       ),
       // The patches are tried on the branch's tip first; the queue runs on.
       timeout: (_) => const Duration(minutes: 2),
     );
     action(
       'commit',
-      const ArgumentShape(),
-      (client, token, args) async =>
-          client.units.commit(token, await context.piped()),
+      const ArgumentShape(options: {'pr': CliOption.flag}),
+      (client, token, args) async => client.units.commit(
+        token,
+        await context.piped(),
+        pr: args.flag('pr'),
+      ),
       // What's staged is tried on the branch's tip first; the queue runs on.
       timeout: (_) => const Duration(minutes: 2),
     );

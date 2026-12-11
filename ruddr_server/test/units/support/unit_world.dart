@@ -75,6 +75,8 @@ final class UnitWorld {
     this._gitEnvironment,
     this._landGit,
     this._landSsh,
+    this._landGh,
+    this._landGhWait,
     this._languages,
     this._tools,
     this._landRunner,
@@ -91,7 +93,9 @@ final class UnitWorld {
   /// [gitEnvironment] too, as a HeldGit's script and its folder (S131),
   /// and read a review's code in [languages] (S162); a land runs
   /// [landGit], as a script that holds one of its steps (S164), and
-  /// reaches a checker's host with [landSsh], as a stand-in's (S281); a
+  /// reaches a checker's host with [landSsh], as a stand-in's (S281), and
+  /// GitHub's pull requests with [landGh], as a stand-in's, none unless
+  /// given, each of its calls killed once [landGhWait] passed (S425); a
   /// land's git and its worktrees' run with [tools] too, as `run` gives
   /// them the machine's (S303; ThisMachine .toolEnvironment); its runner
   /// is the compiled one, as the service's is (S306). A unit's review
@@ -113,6 +117,8 @@ final class UnitWorld {
     Map<String, String> gitEnvironment = const {},
     String landGit = 'git',
     String landSsh = 'ssh',
+    String? landGh,
+    Duration landGhWait = const Duration(minutes: 2),
     String reviewGit = 'git',
     Map<String, String> reviewGitEnvironment = const {},
     Languages languages = Languages.none,
@@ -195,6 +201,8 @@ final class UnitWorld {
       gitEnvironment,
       landGit,
       landSsh,
+      landGh,
+      landGhWait,
       languages,
       tools,
       // The runner compiled, as the service runs its own (S306): from its
@@ -281,6 +289,12 @@ final class UnitWorld {
   /// The ssh a land reaches a checker's host with (S281).
   final String _landSsh;
 
+  /// The gh a land by pull request runs (S425); null for none.
+  final String? _landGh;
+
+  /// How long its gh may take (S425).
+  final Duration _landGhWait;
+
   /// What a land's git and its worktrees' run with of the machine's
   /// (S303).
   final Map<String, String> _tools;
@@ -331,6 +345,8 @@ final class UnitWorld {
       landing: Landing(
         git: _landGit,
         ssh: _landSsh,
+        gh: _landGh,
+        ghWait: _landGhWait,
         environment: _landEnvironment,
         runner: _landRunner,
       ),

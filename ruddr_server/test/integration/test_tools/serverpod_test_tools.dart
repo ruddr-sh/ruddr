@@ -10988,6 +10988,7 @@ class _UnitsEndpoint {
     String message, {
     bool? first,
     bool? alone,
+    bool? pr,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -11006,6 +11007,7 @@ class _UnitsEndpoint {
             'message': message,
             'first': first,
             'alone': alone,
+            'pr': pr,
           }),
           serializationManager: _serializationManager,
         );
@@ -11025,8 +11027,9 @@ class _UnitsEndpoint {
   _ida.Future<String> commit(
     _ist.TestSessionBuilder sessionBuilder,
     String token,
-    String message,
-  ) async {
+    String message, {
+    bool? pr,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -11041,6 +11044,7 @@ class _UnitsEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'message': message,
+            'pr': pr,
           }),
           serializationManager: _serializationManager,
         );

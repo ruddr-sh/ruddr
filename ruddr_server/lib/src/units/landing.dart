@@ -24,6 +24,23 @@ final class LandException implements Exception {
 /// What a land's command did: its exit and its output's last lines.
 typedef LandRun = ({int exit, String tail});
 
+/// A land's pull request as GitHub has it now (S425): its [number], its
+/// [state], `OPEN`, `CLOSED` or `MERGED`, the commit its branch's [head]
+/// is at, its merge's commit once [merged], and its [url].
+typedef PullNow = ({
+  int number,
+  String state,
+  String head,
+  String? merged,
+  String url,
+});
+
+/// A check of a pull request's head as GitHub reads it (S425; `gh pr
+/// checks`): its job's [name], its [bucket], `pass`, `fail`, `pending`,
+/// `skipping` or `cancel`, the [link] to its job, in its run, and whether
+/// it [started].
+typedef PullCheck = ({String name, String bucket, String link, bool started});
+
 /// Where a land's command keeps what outlives the server (S164): the lock
 /// its runner holds while it runs, the status it writes once the command
 /// ended, and the command's output.
@@ -45,6 +62,8 @@ final class Landing {
   Landing({
     this.git = 'git',
     this.ssh = 'ssh',
+    this.gh,
+    this.ghWait = const Duration(minutes: 2),
     this.environment,
     this.lowered = const [],
     this.shell = LoginShell.bash,
@@ -55,6 +74,11 @@ final class Landing {
 
   /// The `ssh` that reaches a checker's host (S281).
   final String ssh;
+
+  /// The `gh` that opens, reads, merges and closes a land's pull request
+  /// (S425), by its full path as the server found it, as your login: null
+  /// for none, which lands no unit by pull request.
+  final String? gh;
 
   /// How long asking a checker's host whether it takes a land may take
   /// (S281): its connection's 15 seconds ([sshOptions]) and the asking.
@@ -580,30 +604,358 @@ final class Landing {
   }
 
   /// Pushes [sha] as [branches] to the remote of [cwd]'s repository's
-  /// [branch], else `origin`; null once pushed, else git's words.
+  /// [branch], else `origin`, each forced with [forced]: a land's pull
+  /// request's branch, pushed again on another tip (S425); null once
+  /// pushed, else git's words.
   Future<String?> push(
     String cwd,
     String branch,
     List<String> branches,
-    String sha,
-  ) async {
-    final remote = await _git(cwd, [
-      'config',
-      '--get',
-      'branch.$branch.remote',
-    ]);
-    final name = remote.exitCode == 0 ? '${remote.stdout}'.trim() : 'origin';
+    String sha, {
+    bool forced = false,
+  }) async {
     final pushed = await _git(cwd, [
       'push',
       '-q',
-      name,
-      for (final each in branches) '$sha:refs/heads/$each',
+      await _remoteOf(cwd, branch),
+      for (final each in branches) '${forced ? '+' : ''}$sha:refs/heads/$each',
     ]);
     if (pushed.exitCode == 0) return null;
     return [
       for (final line in _words(pushed).split('\n'))
         if (!line.startsWith('hint:')) line,
     ].join('\n').trim();
+  }
+
+  /// The remote of [cwd]'s repository's [branch], else `origin`.
+  Future<String> _remoteOf(String cwd, String branch) async {
+    final remote = await _git(cwd, [
+      'config',
+      '--get',
+      'branch.$branch.remote',
+    ]);
+    return remote.exitCode == 0 ? '${remote.stdout}'.trim() : 'origin';
+  }
+
+  /// Fetches [branch] of [cwd]'s repository from its remote, else
+  /// `origin` (S425): its pull request's merge, which the branch follows.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<void> fetch(String cwd, String branch) async {
+    final fetched = await _git(cwd, [
+      'fetch',
+      '-q',
+      await _remoteOf(cwd, branch),
+      'refs/heads/$branch',
+    ]);
+    if (fetched.exitCode != 0) throw LandException(_words(fetched));
+  }
+
+  /// The commit [branch] of [cwd]'s repository is at on its remote, else
+  /// `origin`'s, as the remote says now (S425); null for none there.
+  ///
+  /// Throws [LandException] with git's words for a remote it can't ask.
+  Future<String?> remoteTipOf(String cwd, String branch) async {
+    final listed = await _git(cwd, [
+      'ls-remote',
+      '--exit-code',
+      await _remoteOf(cwd, branch),
+      'refs/heads/$branch',
+    ]);
+    // 2 is ls-remote's "no such ref".
+    if (listed.exitCode == 2) return null;
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    return '${listed.stdout}'.split('\t').first.trim();
+  }
+
+  /// [commit]'s tree in [cwd]'s repository; null for no such commit there.
+  Future<String?> treeOf(String cwd, String commit) async {
+    final tree = await _git(cwd, [
+      'rev-parse',
+      '--verify',
+      '-q',
+      '$commit^{tree}',
+    ]);
+    return tree.exitCode == 0 ? '${tree.stdout}'.trim() : null;
+  }
+
+  /// The tree [worktree]'s index would commit (S425).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> stagedTree(String worktree) async {
+    final tree = await _git(worktree, ['write-tree']);
+    if (tree.exitCode != 0) throw LandException(_words(tree));
+    return '${tree.stdout}'.trim();
+  }
+
+  /// The lines of the changelog's entries [from] to [to] adds or changes
+  /// in [cwd]'s repository (S425; changelog.d/README.md), each file
+  /// whole, in their paths' order: a land's pull request's body. Empty for
+  /// none.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> entriesOf(String cwd, String from, String to) async {
+    final diff = await _git(cwd, [
+      'diff',
+      '--name-only',
+      '--no-renames',
+      '--diff-filter=AM',
+      '-z',
+      from,
+      to,
+      '--',
+      'changelog.d/',
+    ]);
+    if (diff.exitCode != 0) throw LandException(_words(diff));
+    final lines = <String>[];
+    for (final path in '${diff.stdout}'.split('\u0000')) {
+      if (!_entryFile.hasMatch(path)) continue;
+      final shown = await _git(cwd, ['show', '$to:$path']);
+      if (shown.exitCode != 0) throw LandException(_words(shown));
+      lines.add('${shown.stdout}'.trim());
+    }
+    return lines.where((each) => each.isNotEmpty).join('\n');
+  }
+
+  /// A changelog entry's file, as changelog.d/README.md names it.
+  static final _entryFile = RegExp(
+    r'^changelog\.d/\d{14}-[A-Z][1-9]\d*[a-z]?\.md$',
+  );
+
+  /// The pull request of [which], its number or its branch, in [cwd]'s
+  /// repository on GitHub, as [gh] reads it (S425): for a branch, the one
+  /// gh finds for it, open first; null for none.
+  ///
+  /// Throws [LandException] with gh's words for one it can't read.
+  Future<PullNow?> pullOf(String cwd, String which) async {
+    final viewed = await _gh(cwd, [
+      'pr',
+      'view',
+      which,
+      '--json',
+      'number,state,headRefOid,mergeCommit,url',
+    ]);
+    if (viewed.exitCode != 0) {
+      if (_words(viewed).contains('no pull requests found')) return null;
+      throw LandException(_words(viewed));
+    }
+    try {
+      final json = jsonDecode('${viewed.stdout}') as Map<String, Object?>;
+      return (
+        number: json['number']! as int,
+        state: json['state']! as String,
+        head: json['headRefOid']! as String,
+        merged: switch (json['mergeCommit']) {
+          {'oid': final String oid} => oid,
+          _ => null,
+        },
+        url: json['url'] as String? ?? '',
+      );
+    } on Object catch (error) {
+      throw LandException('gh\'s view of $which can\'t be read: $error');
+    }
+  }
+
+  /// Opens a pull request in [cwd]'s repository on GitHub from [head], a
+  /// branch pushed, to [base], with [title] and [body], as [gh] does
+  /// (S425); returns its number.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<int> openPull(
+    String cwd, {
+    required String base,
+    required String head,
+    required String title,
+    required String body,
+  }) async {
+    final opened = await _gh(cwd, [
+      'pr',
+      'create',
+      '--base',
+      base,
+      '--head',
+      head,
+      '--title',
+      title,
+      '--body',
+      body,
+    ]);
+    if (opened.exitCode != 0) throw LandException(_words(opened));
+    final url = '${opened.stdout}'.trim().split('\n').last.trim();
+    return int.tryParse(url.split('/').last) ??
+        (throw LandException('gh opened no pull request it names: $url'));
+  }
+
+  /// Gives pull request [number] of [cwd]'s repository [title] and [body]
+  /// (S425), as a unit's next land reuses it.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> editPull(
+    String cwd,
+    int number, {
+    required String title,
+    required String body,
+  }) async {
+    final edited = await _gh(cwd, [
+      'pr',
+      'edit',
+      '$number',
+      '--title',
+      title,
+      '--body',
+      body,
+    ]);
+    if (edited.exitCode != 0) throw LandException(_words(edited));
+  }
+
+  /// The checks of pull request [number]'s head in [cwd]'s repository, as
+  /// [gh] reads them (S425): none while none is reported.
+  ///
+  /// Throws [LandException] with gh's words for checks it can't read.
+  Future<List<PullCheck>> checksOf(String cwd, int number) async {
+    final read = await _gh(cwd, [
+      'pr',
+      'checks',
+      '$number',
+      '--json',
+      'name,state,bucket,link,startedAt',
+    ]);
+    final Object? json;
+    try {
+      json = jsonDecode('${read.stdout}');
+    } on FormatException {
+      // gh says so on its errors, with no JSON, while none is reported.
+      if (_words(read).contains('no checks reported')) return const [];
+      throw LandException(_words(read));
+    }
+    if (json is! List<Object?>) throw LandException(_words(read));
+    return [
+      for (final each in json)
+        if (each case {
+          'name': final String name,
+          'bucket': final String bucket,
+        })
+          (
+            name: name,
+            bucket: bucket,
+            link: each['link'] as String? ?? '',
+            started:
+                bucket != 'pending' ||
+                each['state'] == 'IN_PROGRESS' ||
+                switch (each['startedAt']) {
+                  final String at => at.isNotEmpty && !at.startsWith('0001-'),
+                  _ => false,
+                },
+          ),
+    ];
+  }
+
+  /// The last [runLogLines] lines of the log of the jobs that failed in
+  /// run [run] of [cwd]'s repository on GitHub, as [gh] prints it (S425):
+  /// what a land's findings carry.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<String> failedLog(String cwd, String run) async {
+    final viewed = await _gh(cwd, ['run', 'view', run, '--log-failed']);
+    if (viewed.exitCode != 0) throw LandException(_words(viewed));
+    final lines = const LineSplitter().convert('${viewed.stdout}');
+    return lines
+        .skip(lines.length > runLogLines ? lines.length - runLogLines : 0)
+        .join('\n')
+        .trim();
+  }
+
+  /// How many of a failed run's last lines a land's findings carry
+  /// (S425).
+  static const runLogLines = 200;
+
+  /// Merges pull request [number] of [cwd]'s repository squashed, its
+  /// commit's message [subject] and [body], once its head is still [head],
+  /// as [gh] does (S425).
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> mergePull(
+    String cwd,
+    int number, {
+    required String subject,
+    required String body,
+    required String head,
+  }) async {
+    final merged = await _gh(cwd, [
+      'pr',
+      'merge',
+      '$number',
+      '--squash',
+      '--subject',
+      subject,
+      '--body',
+      body,
+      '--match-head-commit',
+      head,
+    ]);
+    if (merged.exitCode != 0) throw LandException(_words(merged));
+  }
+
+  /// Closes pull request [number] of [cwd]'s repository, with nothing
+  /// said on it, as [gh] does (S425).
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> closePull(String cwd, int number) async {
+    final closed = await _gh(cwd, ['pr', 'close', '$number']);
+    if (closed.exitCode != 0) throw LandException(_words(closed));
+  }
+
+  /// How long a call of [gh] may take (S425), 2 minutes unless given:
+  /// one that hasn't ended by then is killed, by its pid, so a read waits
+  /// a minute for the next, and a merge that stalls holds the commits'
+  /// run no longer.
+  final Duration ghWait;
+
+  /// Runs [gh] in [cwd] with [args], never asking, as the server runs it,
+  /// for [ghWait] at most.
+  ///
+  /// Throws [LandException] with no [gh], or one that didn't end in time.
+  Future<ProcessResult> _gh(String cwd, List<String> args) async {
+    final gh =
+        this.gh ?? (throw const LandException('gh isn\'t on this machine'));
+    final Process process;
+    try {
+      process = await Process.start(
+        gh,
+        args,
+        workingDirectory: cwd,
+        environment: {
+          ...?environment,
+          'GH_PROMPT_DISABLED': '1',
+          'GH_NO_UPDATE_NOTIFIER': '1',
+          'NO_COLOR': '1',
+        },
+      );
+    } on ProcessException catch (error) {
+      throw LandException('gh didn\'t run: ${error.message}');
+    }
+    unawaited(process.stdin.close());
+    final output = process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    final errors = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    var late = false;
+    final waited = Timer(ghWait, () {
+      late = true;
+      process.kill(ProcessSignal.sigkill);
+    });
+    final exit = await process.exitCode;
+    waited.cancel();
+    final (out, err) = await (output, errors).wait;
+    if (late) {
+      throw LandException(
+        'gh ${args.take(2).join(' ')} didn\'t answer within '
+        '${ghWait.inSeconds} s',
+      );
+    }
+    return ProcessResult(process.pid, exit, out, err);
   }
 
   /// Starts the shell [script] in [cwd] with [args] after it, as `$1` on,

@@ -787,6 +787,7 @@ void main() {
               "message": "feat: Keep a chat's threads\nfix: Show its threads",
               "first": false,
               "alone": false,
+              "pr": false,
             },
           },
         ],
@@ -834,6 +835,7 @@ void main() {
               "message": "fix: Keep the queue going",
               "first": true,
               "alone": false,
+              "pr": false,
             },
           },
         ],
@@ -863,6 +865,64 @@ void main() {
               "message": "feat: Tell a lost connection",
               "first": false,
               "alone": true,
+              "pr": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a feature's message piped in, when unit land names a unit with --pr, then its request lands it by pull request, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "land", "S425", "--pr"],
+        replies: ["S425 · landing on projects by pull request"],
+        input: "feat: Land by pull request\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S425 · landing on projects by pull request\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/land",
+            "body": {
+              "token": "test-token",
+              "units": ["S425"],
+              "message": "feat: Land by pull request",
+              "first": false,
+              "alone": false,
+              "pr": true,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a commit's message piped in, when unit commit is called with --pr, then its request commits it by pull request, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "commit", "--pr"],
+        replies: ["your commit · landing on projects by pull request"],
+        input: "docs: Settle the land queue\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "your commit · landing on projects by pull request\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/commit",
+            "body": {
+              "token": "test-token",
+              "message": "docs: Settle the land queue",
+              "pr": true,
             },
           },
         ],
@@ -889,6 +949,7 @@ void main() {
             "body": {
               "token": "test-token",
               "message": "docs: Settle the land queue",
+              "pr": false,
             },
           },
         ],

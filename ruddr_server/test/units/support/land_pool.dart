@@ -16,14 +16,17 @@ import 'unit_world.dart';
 /// server-implementer and its reviewer server-reviewer; main holding
 /// [start]'s `committed` files first, when given; and each of [passed], by
 /// its name, passed, writing the files it names. Its lands
-/// reach a checker's host with [start]'s `landSsh`, and its units' timers
-/// are [start]'s `timers`, held till the test fires them, when given
-/// (S281).
+/// reach a checker's host with [start]'s `landSsh`, and GitHub with its
+/// `landGh`, each call killed once its `landGhWait` passed (S425), and its
+/// units' timers are [start]'s `timers`, held
+/// till the test fires them, when given (S281), and their clock its
+/// `now`, the wall clock's unless given.
 final class LandPool {
   LandPool._(
     this.world,
     this.coordinator,
     this.implementer,
+    this.reviewer,
     this.scripts,
     this.repository,
     this.before,
@@ -32,6 +35,7 @@ final class LandPool {
   final UnitWorld world;
   final Teammate coordinator;
   final Teammate implementer;
+  final Teammate reviewer;
 
   /// The folder its checks' gates are made in ([ownGateCheck]).
   final String scripts;
@@ -46,13 +50,19 @@ final class LandPool {
     required Map<String, Map<String, String>> passed,
     Map<String, String> committed = const {},
     String landSsh = 'ssh',
+    String? landGh,
+    Duration landGhWait = const Duration(minutes: 2),
     HeldTimers? timers,
+    DateTime Function()? now,
   }) async {
     final world = await UnitWorld.start(
       sessionBuilder,
       team: quietTeam,
       landSsh: landSsh,
+      landGh: landGh,
+      landGhWait: landGhWait,
       timers: timers,
+      now: now,
     );
     final coordinator = await world.coordinator();
     final scripts = await scratchFolder('gates');
@@ -78,11 +88,16 @@ final class LandPool {
       ]);
     }
     final before = await world.git(repository, ['rev-parse', 'main']);
-    final implementer = await _passed(world, coordinator, passed);
+    final (:implementer, :reviewer) = await _passed(
+      world,
+      coordinator,
+      passed,
+    );
     return LandPool._(
       world,
       coordinator,
       implementer,
+      reviewer,
       scripts,
       repository,
       before,
@@ -92,8 +107,8 @@ final class LandPool {
   /// [coordinator]'s implementer server-implementer and its reviewer
   /// server-reviewer, and each of [passed], by its name, passed, writing
   /// the files it names, its patch written in [writer]'s repository, its
-  /// own unless given; returns the implementer (mechanics only).
-  static Future<Teammate> _passed(
+  /// own unless given; returns them (mechanics only).
+  static Future<({Teammate implementer, Teammate reviewer})> _passed(
     UnitWorld world,
     Teammate coordinator,
     Map<String, Map<String, String>> passed, {
@@ -118,7 +133,7 @@ final class LandPool {
         await world.patchWriting(writer ?? coordinator, files),
       );
     }
-    return implementer;
+    return (implementer: implementer, reviewer: reviewer);
   }
 
   /// Another coordinator's team, its chat started in folder [cwd], with

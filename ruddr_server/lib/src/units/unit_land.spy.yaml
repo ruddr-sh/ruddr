@@ -110,6 +110,10 @@ fields:
   stepStartedAt: DateTime?
   stepsRun: int?
   stepsEndedAt: DateTime?
+  ### Its pull request, for a land by pull request (S425): its commit
+  ### checked by CI on GitHub and merged there, in place of a check here
+  ### and a commit of its own; null for a land as before.
+  pullRequest: LandPullRequest?
   ### When its delete began, its coordinator's chat deleted: then its
   ### worktree and its files go, then its row, so a stop between finishes
   ### it at the next start.

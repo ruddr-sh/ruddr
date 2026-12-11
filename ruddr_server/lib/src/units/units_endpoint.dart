@@ -148,9 +148,10 @@ class UnitsEndpoint extends Endpoint {
 
   /// `ruddr unit land <unit>…`, the commits' messages [message] piped in
   /// ([Units.land], S80; S227), flags retired (S367); put next with
-  /// [first], `--first` (S243), and a base with a unit over it taken alone
-  /// with [alone], `--alone` (L276). A CLI from before them lands in its
-  /// turn, and refuses such a base.
+  /// [first], `--first` (S243), a base with a unit over it taken alone
+  /// with [alone], `--alone` (L276), and by pull request with [pr], `--pr`
+  /// (S425). A CLI from before them lands in its turn, refuses such a
+  /// base, and lands by pull request as its place's settings say.
   Future<String> land(
     Session session,
     String token,
@@ -158,16 +159,23 @@ class UnitsEndpoint extends Endpoint {
     String message, {
     bool? first,
     bool? alone,
+    bool? pr,
   }) => RuddrServices.units.land(
     token,
     units,
     message: message,
     first: first ?? false,
     alone: alone ?? false,
+    pr: pr ?? false,
   );
 
   /// `ruddr unit commit`, the commit's message [message] piped in
-  /// ([Units.commit], S227).
-  Future<String> commit(Session session, String token, String message) =>
-      RuddrServices.units.commit(token, message: message);
+  /// ([Units.commit], S227), by pull request with [pr], `--pr` (S425); a
+  /// CLI from before it, as its place's settings say.
+  Future<String> commit(
+    Session session,
+    String token,
+    String message, {
+    bool? pr,
+  }) => RuddrServices.units.commit(token, message: message, pr: pr ?? false);
 }

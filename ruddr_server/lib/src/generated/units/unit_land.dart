@@ -17,6 +17,7 @@ import '../units/land_entry.dart' as _iiwuxc51;
 import '../units/land_part.dart' as _i2ra9aj0;
 import '../units/land_phase.dart' as _izitdmjb;
 import '../units/land_place.dart' as _iwbg9ei3;
+import '../units/land_pull_request.dart' as _iaaxl27l;
 
 /// A land of a coordinator's units (S164; S80), from `ruddr unit land` to
 /// its end: what it was asked, where it stands, and each of its steps'
@@ -72,6 +73,7 @@ abstract class UnitLand
     this.stepStartedAt,
     this.stepsRun,
     this.stepsEndedAt,
+    this.pullRequest,
     this.deletedAt,
   });
 
@@ -118,6 +120,7 @@ abstract class UnitLand
     DateTime? stepStartedAt,
     int? stepsRun,
     DateTime? stepsEndedAt,
+    _iaaxl27l.LandPullRequest? pullRequest,
     DateTime? deletedAt,
   }) = _UnitLandImpl;
 
@@ -242,6 +245,11 @@ abstract class UnitLand
           ? null
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['stepsEndedAt'],
+            ),
+      pullRequest: jsonSerialization['pullRequest'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iaaxl27l.LandPullRequest>(
+              jsonSerialization['pullRequest'],
             ),
       deletedAt: jsonSerialization['deletedAt'] == null
           ? null
@@ -396,6 +404,11 @@ abstract class UnitLand
 
   DateTime? stepsEndedAt;
 
+  /// Its pull request, for a land by pull request (S425): its commit
+  /// checked by CI on GitHub and merged there, in place of a check here
+  /// and a commit of its own; null for a land as before.
+  _iaaxl27l.LandPullRequest? pullRequest;
+
   /// When its delete began, its coordinator's chat deleted: then its
   /// worktree and its files go, then its row, so a stop between finishes
   /// it at the next start.
@@ -452,6 +465,8 @@ abstract class UnitLand
     DateTime? stepStartedAt = const _is.$UndefinedDateTime(),
     int? stepsRun,
     DateTime? stepsEndedAt = const _is.$UndefinedDateTime(),
+    _iaaxl27l.LandPullRequest? pullRequest =
+        const _UndefinedUnitLand$pullRequest(),
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   });
   @override
@@ -501,6 +516,7 @@ abstract class UnitLand
       if (stepStartedAt != null) 'stepStartedAt': stepStartedAt?.toJson(),
       if (stepsRun != null) 'stepsRun': stepsRun,
       if (stepsEndedAt != null) 'stepsEndedAt': stepsEndedAt?.toJson(),
+      if (pullRequest != null) 'pullRequest': pullRequest?.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
     };
   }
@@ -539,6 +555,11 @@ abstract class UnitLand
 }
 
 class _Undefined {}
+
+class _UndefinedUnitLand$pullRequest extends _is.UndefinedSentinel
+    implements _iaaxl27l.LandPullRequest {
+  const _UndefinedUnitLand$pullRequest();
+}
 
 class _UnitLandImpl extends UnitLand {
   _UnitLandImpl({
@@ -584,6 +605,7 @@ class _UnitLandImpl extends UnitLand {
     DateTime? stepStartedAt,
     int? stepsRun,
     DateTime? stepsEndedAt,
+    _iaaxl27l.LandPullRequest? pullRequest,
     DateTime? deletedAt,
   }) : super._(
          id: id,
@@ -628,6 +650,7 @@ class _UnitLandImpl extends UnitLand {
          stepStartedAt: stepStartedAt,
          stepsRun: stepsRun,
          stepsEndedAt: stepsEndedAt,
+         pullRequest: pullRequest,
          deletedAt: deletedAt,
        );
 
@@ -680,6 +703,8 @@ class _UnitLandImpl extends UnitLand {
     DateTime? stepStartedAt = const _is.$UndefinedDateTime(),
     Object? stepsRun = _Undefined,
     DateTime? stepsEndedAt = const _is.$UndefinedDateTime(),
+    _iaaxl27l.LandPullRequest? pullRequest =
+        const _UndefinedUnitLand$pullRequest(),
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   }) {
     return UnitLand(
@@ -753,6 +778,9 @@ class _UnitLandImpl extends UnitLand {
       stepsEndedAt: stepsEndedAt is _is.UndefinedSentinel
           ? this.stepsEndedAt
           : stepsEndedAt,
+      pullRequest: pullRequest is _is.UndefinedSentinel
+          ? this.pullRequest?.copyWith()
+          : pullRequest,
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
           : deletedAt,
@@ -997,6 +1025,12 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
         value,
       );
 
+  _is.ColumnValue<_iaaxl27l.LandPullRequest, _iaaxl27l.LandPullRequest>
+  pullRequest(_iaaxl27l.LandPullRequest? value) => _is.ColumnValue(
+    table.pullRequest,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> deletedAt(DateTime? value) =>
       _is.ColumnValue(
         table.deletedAt,
@@ -1172,6 +1206,10 @@ class UnitLandTable extends _is.Table<int?> {
       'stepsEndedAt',
       this,
     );
+    pullRequest = _is.ColumnSerializable<_iaaxl27l.LandPullRequest>(
+      'pullRequest',
+      this,
+    );
     deletedAt = _is.ColumnDateTime(
       'deletedAt',
       this,
@@ -1320,6 +1358,11 @@ class UnitLandTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime stepsEndedAt;
 
+  /// Its pull request, for a land by pull request (S425): its commit
+  /// checked by CI on GitHub and merged there, in place of a check here
+  /// and a commit of its own; null for a land as before.
+  late final _is.ColumnSerializable<_iaaxl27l.LandPullRequest> pullRequest;
+
   /// When its delete began, its coordinator's chat deleted: then its
   /// worktree and its files go, then its row, so a stop between finishes
   /// it at the next start.
@@ -1369,6 +1412,7 @@ class UnitLandTable extends _is.Table<int?> {
     stepStartedAt,
     stepsRun,
     stepsEndedAt,
+    pullRequest,
     deletedAt,
   ];
 }

@@ -1,0 +1,299 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../../projects/support/folders.dart';
+import '../../support/executables.dart' show writeExecutable;
+
+// GitHub's pull requests, stood in for on this machine (S425; mechanics
+// only): a stand-in `gh` that keeps each pull request in a folder of its
+// own, reads its branch's head from the repository's `origin`, a bare one
+// here, answers its checks as the test writes them for that head, and
+// merges one squashed there, as GitHub merges into the base branch. It
+// runs in the Linux tests alone, as a stand-in for a system tool does
+// (AGENTS.md).
+
+/// The stand-in `gh`: each call's arguments noted, NUL-separated, in a
+/// file of its own under `calls/`, numbered in their order, one call at a
+/// time under a lock; its pull requests under `prs/<number>/`; its answers
+/// to `pr checks` in `checks/<head>.json`, and to `run view --log-failed`
+/// in `runs/<run>.log`, none until the run ended; `read-fails-once` making
+/// the first read of a merged pull request fail, as GitHub briefly
+/// unreachable; a pull request's `shown` holding the head GitHub
+/// shows for it yet, as just after a push; and `merge-hangs` making a
+/// merge answer never.
+const _standInGh = r'''#!/bin/bash
+here=$(cd "$(dirname "$0")" && pwd)
+exec 9> "$here/lock"
+flock 9
+mkdir -p "$here/calls" "$here/prs" "$here/checks" "$here/runs"
+count=$(find "$here/calls" -type f | wc -l)
+printf '%s\0' "$@" > "$here/calls/$(printf '%06d' "$count")"
+origin=$(git remote get-url origin) || exit 1
+
+# The value after option $1 among the arguments after it.
+option() {
+  local name=$1
+  shift
+  while (( $# > 0 )); do
+    if [[ $1 == "$name" ]]; then printf '%s' "$2"; return; fi
+    shift
+  done
+}
+
+# The pull request of $1, its number or its branch: an open one first,
+# else the last.
+find_pr() {
+  if [[ $1 =~ ^[0-9]+$ ]]; then
+    [[ -d $here/prs/$1 ]] && echo "$1"
+    return
+  fi
+  local last= number
+  for number in $(ls "$here/prs" | sort -n); do
+    [[ $(cat "$here/prs/$number/branch") == "$1" ]] || continue
+    last=$number
+    [[ $(cat "$here/prs/$number/state") == OPEN ]] && open=$number
+  done
+  echo "${open:-$last}"
+}
+
+# The head of pull request $1: its branch's on origin while it's open,
+# unless GitHub shows another yet, as its `shown` says.
+head_of() {
+  if [[ -f $here/prs/$1/head ]]; then cat "$here/prs/$1/head"; return; fi
+  if [[ -f $here/prs/$1/shown ]]; then cat "$here/prs/$1/shown"; return; fi
+  git -C "$origin" rev-parse --verify -q "refs/heads/$(cat "$here/prs/$1/branch")"
+}
+
+case "$1 $2" in
+  'pr view')
+    number=$(find_pr "$3")
+    if [[ -z $number ]]; then
+      echo "no pull requests found for branch \"$3\"" >&2
+      exit 1
+    fi
+    if [[ -f $here/prs/$number/merged && -f $here/read-fails-once ]]; then
+      rm "$here/read-fails-once"
+      echo 'HTTP 502: Bad Gateway (https://api.github.com/graphql)' >&2
+      exit 1
+    fi
+    merged=null
+    if [[ -f $here/prs/$number/merged ]]; then
+      merged="{\"oid\":\"$(cat "$here/prs/$number/merged")\"}"
+    fi
+    printf '{"number":%s,"state":"%s","headRefOid":"%s","mergeCommit":%s,"url":"https://github.com/owner/app/pull/%s"}\n' \
+      "$number" "$(cat "$here/prs/$number/state")" "$(head_of "$number")" \
+      "$merged" "$number"
+    ;;
+  'pr create')
+    shift 2
+    number=$(( $(ls "$here/prs" | wc -l) + 1 ))
+    mkdir "$here/prs/$number"
+    option --base "$@" > "$here/prs/$number/base"
+    option --head "$@" > "$here/prs/$number/branch"
+    option --title "$@" > "$here/prs/$number/title"
+    option --body "$@" > "$here/prs/$number/body"
+    echo OPEN > "$here/prs/$number/state"
+    echo "https://github.com/owner/app/pull/$number"
+    ;;
+  'pr edit')
+    number=$3
+    shift 3
+    option --title "$@" > "$here/prs/$number/title"
+    option --body "$@" > "$here/prs/$number/body"
+    ;;
+  'pr checks')
+    head=$(head_of "$3")
+    if [[ ! -f $here/checks/$head.json ]]; then
+      echo "no checks reported on the '$(cat "$here/prs/$3/branch")' branch" >&2
+      exit 1
+    fi
+    cat "$here/checks/$head.json"
+    ;;
+  'run view')
+    # GitHub gives a run's log once the run ended.
+    if [[ ! -f $here/runs/$3.log ]]; then
+      echo "run $3 is still in progress; logs will be available when it is complete" >&2
+      exit 1
+    fi
+    cat "$here/runs/$3.log"
+    ;;
+  'pr merge')
+    number=$3
+    shift 3
+    if [[ -f $here/merge-hangs ]]; then
+      # It answers never, as a stalled call, its lock held till it's killed.
+      exec sleep 600
+    fi
+    if [[ $(cat "$here/prs/$number/state") != OPEN ]]; then
+      echo "GraphQL: Pull request #$number is not open." >&2
+      exit 1
+    fi
+    head=$(head_of "$number")
+    if [[ $head != "$(option --match-head-commit "$@")" ]]; then
+      echo 'GraphQL: Head branch was modified. Review and try the merge again.' >&2
+      exit 1
+    fi
+    base=refs/heads/$(cat "$here/prs/$number/base")
+    parent=$(git -C "$origin" rev-parse "$base")
+    subject=$(option --subject "$@")
+    body=$(option --body "$@")
+    commit=$(git -C "$origin" commit-tree "$head^{tree}" -p "$parent" \
+      -m "$subject" ${body:+-m "$body"}) || exit 1
+    git -C "$origin" update-ref "$base" "$commit" "$parent" || exit 1
+    echo "$head" > "$here/prs/$number/head"
+    echo "$commit" > "$here/prs/$number/merged"
+    echo MERGED > "$here/prs/$number/state"
+    ;;
+  'pr close')
+    echo CLOSED > "$here/prs/$3/state"
+    ;;
+  *)
+    echo "stand-in gh: $*" >&2
+    exit 2
+    ;;
+esac
+''';
+
+/// A pull request the stand-in `gh` keeps (mechanics only): its branch,
+/// the branch it goes to, its title, its body and its state, `OPEN`,
+/// `CLOSED` or `MERGED`.
+typedef StandInPull = ({
+  String branch,
+  String base,
+  String title,
+  String body,
+  String state,
+});
+
+/// The stand-in `gh` and what it keeps, in a scratch folder of their own
+/// (mechanics only).
+final class StandInGh {
+  StandInGh._(this.folder);
+
+  final String folder;
+
+  /// Makes the stand-in `gh` and its scratch folder.
+  static Future<StandInGh> make() async {
+    final folder = await scratchFolder('gh');
+    writeExecutable('$folder/gh', _standInGh);
+    return StandInGh._(folder);
+  }
+
+  /// The stand-in's path, a land's `gh`.
+  String get gh => '$folder/gh';
+
+  /// The arguments of each call made of it, in their order.
+  List<List<String>> get calls {
+    final calls = Directory('$folder/calls');
+    if (!calls.existsSync()) return const [];
+    final files = calls.listSync().whereType<File>().toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    return [
+      for (final file in files)
+        (file.readAsStringSync().split('\u0000')..removeLast()),
+    ];
+  }
+
+  /// The calls made of it whose first two arguments are [command], as
+  /// `pr merge`, in their order.
+  List<List<String>> callsOf(String command) => [
+    for (final call in calls)
+      if (call.take(2).join(' ') == command) call,
+  ];
+
+  /// Pull request [number] as the stand-in keeps it.
+  StandInPull pull(int number) {
+    String read(String name) =>
+        File('$folder/prs/$number/$name').readAsStringSync().trim();
+    return (
+      branch: read('branch'),
+      base: read('base'),
+      title: read('title'),
+      body: read('body'),
+      state: read('state'),
+    );
+  }
+
+  /// Answers `pr checks` for a pull request whose head is [head] with a
+  /// check of each of [jobs], by its name, of run [run]: `pass`, `fail`,
+  /// `cancel` or `skipping`, `running` for one under way, or `queued` for
+  /// one not started.
+  Future<void> checksOn(
+    String head,
+    Map<String, String> jobs, {
+    String run = '7',
+  }) async {
+    await Directory('$folder/checks').create(recursive: true);
+    await File('$folder/checks/$head.json').writeAsString(
+      jsonEncode([
+        for (final (at, MapEntry(key: name, value: state))
+            in jobs.entries.indexed)
+          {
+            'name': name,
+            'bucket': switch (state) {
+              'running' || 'queued' => 'pending',
+              final bucket => bucket,
+            },
+            'state': switch (state) {
+              'pass' => 'SUCCESS',
+              'fail' => 'FAILURE',
+              'cancel' => 'CANCELLED',
+              'skipping' => 'SKIPPED',
+              'running' => 'IN_PROGRESS',
+              _ => 'QUEUED',
+            },
+            'link':
+                'https://github.com/owner/app/actions/runs/$run/job/${at + 1}',
+            'startedAt': state == 'queued'
+                ? '0001-01-01T00:00:00Z'
+                : '2026-12-10T10:00:00Z',
+          },
+      ]),
+    );
+  }
+
+  /// Has GitHub show pull request [number] at [head] yet, whatever its
+  /// branch was pushed as since, as just after a push.
+  Future<void> showsAt(int number, String head) =>
+      File('$folder/prs/$number/shown').writeAsString('$head\n');
+
+  /// Has GitHub show pull request [number] at its branch's head again.
+  Future<void> catchesUp(int number) =>
+      File('$folder/prs/$number/shown').delete();
+
+  /// Has the next read of a merged pull request fail once, as GitHub
+  /// briefly unreachable just after it merged.
+  Future<void> readFailsOnceMerged() =>
+      File('$folder/read-fails-once').create();
+
+  /// Opens a pull request from [branch] to [base], as someone else's,
+  /// none of Ruddr's lands.
+  Future<void> openedByOthers(
+    String repository, {
+    required String branch,
+    required String base,
+  }) async {
+    final opened = await Process.run(gh, [
+      'pr',
+      'create',
+      '--base',
+      base,
+      '--head',
+      branch,
+      '--title',
+      'Another team\'s',
+      '--body',
+      '',
+    ], workingDirectory: repository);
+    if (opened.exitCode != 0) throw StateError('${opened.stderr}');
+  }
+
+  /// Has each merge asked from now on answer never, as a stalled call.
+  Future<void> mergesHang() => File('$folder/merge-hangs').create();
+
+  /// Answers `run view <run> --log-failed` with [log].
+  Future<void> failedLogOf(String run, String log) async {
+    await Directory('$folder/runs').create(recursive: true);
+    await File('$folder/runs/$run.log').writeAsString(log);
+  }
+}

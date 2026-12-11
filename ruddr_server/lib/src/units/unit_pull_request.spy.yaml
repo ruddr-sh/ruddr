@@ -1,0 +1,18 @@
+### A unit's pull request on GitHub, as its lands by pull request opened it
+### and pushed its head (S425): the one its next land reuses and its drop
+### closes, never another of its branch's.
+class: UnitPullRequest
+serverOnly: true
+fields:
+  number: int
+  ### The commit its lands last pushed as its head, or found it at.
+  head: String
+  ### The round of its unit whose land pushed [head]: a land of that round
+  ### again, as after `--out`, keeps [head] and its run, a failed one too,
+  ### whose log gives the unit back, on the tip it ran on, as its turn
+  ### rebases it once its branch moved; a later round's keeps it only when
+  ### no job of it failed.
+  round: int
+  ### When [head] was pushed, from which a run with no check started
+  ### counts its 10 minutes, a land that keeps it included.
+  pushedAt: DateTime
