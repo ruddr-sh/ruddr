@@ -184,6 +184,97 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a checkout with the SDK of Grok\'s reader copied from Linux, whose server\'s programs and library read as Mach-O, and whose codesign keeps what it\'s asked,',
+    () {
+      late String root;
+
+      setUpAll(() async {
+        root = await _checkout(
+          'carry-signs',
+          tools: {
+            'file':
+                'case \$2 in\n'
+                '  */bin/main | */server/ruddr) echo "Mach-O 64-bit executable arm64" ;;\n'
+                '  *.dylib) echo "Mach-O 64-bit dynamically linked shared library arm64" ;;\n'
+                '  *) echo "ASCII text" ;;\n'
+                'esac\n',
+            // Beside its tools folder, in the checkout.
+            'codesign':
+                'printf \'%s\\n\' "\$*" >> "\$(dirname "\$0")/../codesign-asked"\n',
+          },
+        );
+        await writeFiles('$root/ruddr_server/grok/node_modules', {
+          '.ruddr-lock': '${hashOf(_lock)}\n',
+          '@cursor/sdk/index.js': '// the SDK\n',
+        });
+      });
+
+      group(
+        'when a Release build signed by "Developer ID Application: Example (ABCDE12345)", with the hardened runtime and --timestamp, carries it,',
+        () {
+          late ProcessResult carried;
+
+          setUpAll(() async {
+            carried = await _carry(
+              root,
+              into: 'release',
+              configuration: 'Release',
+              defines: ['RUDDR_BUILD=b1'],
+              signing: {
+                'EXPANDED_CODE_SIGN_IDENTITY':
+                    'Developer ID Application: Example (ABCDE12345)',
+                'ENABLE_HARDENED_RUNTIME': 'YES',
+                'OTHER_CODE_SIGN_FLAGS': '--timestamp',
+              },
+            );
+          });
+
+          test('then the build ends well.', () {
+            expect(carried.exitCode, 0, reason: '${carried.stderr}');
+          });
+
+          test(
+            'then the server\'s two programs are signed by that Developer ID, with the hardened runtime, a secure timestamp and Server.entitlements.',
+            () {
+              final server =
+                  '$root/release/Ruddr.app/Contents/Resources/server';
+              expect(
+                textAt('$root/codesign-asked')!
+                    .split('\n')
+                    .where(
+                      (line) => line.isNotEmpty && !line.endsWith('.dylib'),
+                    )
+                    .toSet(),
+                {
+                  '--force --sign Developer ID Application: Example (ABCDE12345) --options runtime --timestamp --entitlements $root/ruddr_flutter/macos/Runner/Server.entitlements $server/bundle/bin/main',
+                  '--force --sign Developer ID Application: Example (ABCDE12345) --options runtime --timestamp --entitlements $root/ruddr_flutter/macos/Runner/Server.entitlements $server/ruddr',
+                },
+              );
+            },
+          );
+
+          test(
+            'then its library is signed by that Developer ID, with the hardened runtime and a secure timestamp, and no entitlements.',
+            () {
+              final server =
+                  '$root/release/Ruddr.app/Contents/Resources/server';
+              expect(
+                textAt('$root/codesign-asked')!
+                    .split('\n')
+                    .where((line) => line.endsWith('.dylib'))
+                    .toList(),
+                [
+                  '--force --sign Developer ID Application: Example (ABCDE12345) --options runtime --timestamp $server/bundle/lib/libsqlite3.dylib',
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
 }
 
 /// Whether anything is at [path].
@@ -197,9 +288,13 @@ const _lock = '{"lockfileVersion": 3}\n';
 /// A scratch checkout, named for [prefix], as carry_server.sh reaches it:
 /// the server's build scripts and the Mac project's phase and LaunchAgent,
 /// as they are here, with the server's sources each a line; a Dart that
-/// builds each program as a script; and an npm that says it ran, in
-/// `npm-ran`. The SDK of Grok's reader isn't there.
-Future<String> _checkout(String prefix) async {
+/// builds each program as a script, and a library beside the server's; an
+/// npm that says it ran, in `npm-ran`; and [tools], each a script's body by
+/// its name, first on PATH. The SDK of Grok's reader isn't there.
+Future<String> _checkout(
+  String prefix, {
+  Map<String, String> tools = const {},
+}) async {
   final root = await newScratch(prefix);
   await writeFiles(
     '$root/ruddr_server',
@@ -227,6 +322,9 @@ Future<String> _checkout(String prefix) async {
       'Runner/sh.ruddr.server.plist': await File(
         '../ruddr_flutter/macos/Runner/sh.ruddr.server.plist',
       ).readAsString(),
+      'Runner/Server.entitlements': await File(
+        '../ruddr_flutter/macos/Runner/Server.entitlements',
+      ).readAsString(),
     },
     runnable: {'carry_server.sh'},
   );
@@ -234,13 +332,15 @@ Future<String> _checkout(String prefix) async {
     root,
     {
       'tools/npm': '#!/bin/sh\ntouch "$root/npm-ran"\nmkdir -p node_modules\n',
-      // `dart build cli … --output <folder>` makes <folder>/bundle/bin/main;
+      // `dart build cli … --output <folder>` makes <folder>/bundle/bin/main
+      // and a library in <folder>/bundle/lib;
       // `dart compile exe … -o <file>` makes <file>.
       'flutter/bin/dart':
           '#!/bin/sh\n'
           'for arg do out=\$arg; done\n'
           'if [ "\$1" = build ]; then\n'
-          '  mkdir -p "\$out/bundle/bin"\n'
+          '  mkdir -p "\$out/bundle/bin" "\$out/bundle/lib"\n'
+          '  printf \'a library\\n\' > "\$out/bundle/lib/libsqlite3.dylib"\n'
           '  out="\$out/bundle/bin/main"\n'
           'fi\n'
           'printf \'#!/bin/sh\\n\' > "\$out"\n'
@@ -248,18 +348,28 @@ Future<String> _checkout(String prefix) async {
     },
     runnable: {'tools/npm', 'flutter/bin/dart'},
   );
+  await writeFiles(
+    '$root/tools',
+    {
+      for (final MapEntry(:key, :value) in tools.entries)
+        key: '#!/bin/sh\n$value',
+    },
+    runnable: tools.keys.toSet(),
+  );
   return root;
 }
 
 /// Runs [root]'s carry_server.sh as Xcode runs it for a build of
 /// [configuration], Flutter giving it [defines], each `KEY=VALUE`, as its
 /// DART_DEFINES, with the app's bundle in `<into>/Ruddr.app` and Xcode's
-/// own scratch in `<into>.temp`, so each build has its own.
+/// own scratch in `<into>.temp`, so each build has its own, and Xcode's
+/// [signing] settings, such as EXPANDED_CODE_SIGN_IDENTITY.
 Future<ProcessResult> _carry(
   String root, {
   required String into,
   required String configuration,
   required List<String> defines,
+  Map<String, String> signing = const {},
 }) => Process.run(
   '$root/ruddr_flutter/macos/carry_server.sh',
   const [],
@@ -275,6 +385,7 @@ Future<ProcessResult> _carry(
     'CONTENTS_FOLDER_PATH': 'Ruddr.app/Contents',
     'TARGET_TEMP_DIR': '$root/$into.temp',
     'FLUTTER_ROOT': '$root/flutter',
+    ...signing,
   },
   includeParentEnvironment: false,
 );

@@ -35,15 +35,22 @@ since the wire never names the package.
 
 ## macOS
 
-`macos/` builds `Ruddr.app` (`io.github.marcelomendoncasoares.ruddr`), for
-macOS 12 and later, signed ad hoc for now; real signing and notarizing come
-with its installer. On a Mac, with CocoaPods on PATH for the web view's
-plugin:
+`macos/` builds `Ruddr.app` (`sh.ruddr.app`), for
+macOS 13 and later on Apple silicon. A Release build is signed by the Developer ID of the
+project's team, with the hardened runtime and a secure timestamp, so it
+needs that identity in your login keychain; a Debug or Profile build is
+signed ad hoc, for its own Mac. On a Mac, with CocoaPods on PATH for the
+web view's plugin:
 
 ```sh
 FLUTTER_XCODE_ARCHS=arm64 flutter build macos
 FLUTTER_XCODE_ARCHS=arm64 flutter build macos --dart-define=RUDDR_SERVER=http://<host>.ts.net:8740/
 ```
+
+What you hand out comes from `macos/release.sh <folder>` (S413): the
+Release build, each program in it checked, notarized by Apple and stapled,
+assessed as Gatekeeper assesses a download, then zipped. Its header says
+what it needs once, and how to run it over SSH, through `in_session.sh`.
 
 With no server named, it talks to the server on the same Mac; with one, to
 that one, plain HTTP to a `*.ts.net` host included, as dart:io's sockets
@@ -52,14 +59,16 @@ build the universal app: its check of the framework's architectures runs
 `lipo -verify_arch` with two, which Xcode 27's lipo refuses, so
 `FLUTTER_XCODE_ARCHS=arm64` builds it for Apple silicon alone.
 
-It runs in the sandbox, with what it needs and no more: connections out, a
-server on 127.0.0.1 (each page version is served to the web view from
-there), and files you pick, to read. So its home is its container,
-`~/Library/Containers/io.github.marcelomendoncasoares.ruddr/Data`, where it
-keeps its own files, and it reads nothing of yours outside it, the server's
-data folder included. Its web view, WKWebView, loads local addresses and
-plain HTTP pages, as a browser does (`NSAppTransportSecurity` in
-`Info.plist`).
+A Release build runs outside the App Sandbox, with the hardened runtime, as
+a Developer ID app may (S413): macOS registers a sandboxed app's login item
+only when the program it runs is sandboxed too, and the server it carries,
+which runs your agents, your login shell and hc, can't be. So it keeps its
+own files in `~/Library/Application Support/sh.ruddr.app`. A Debug or
+Profile build still runs in the sandbox (`DebugProfile.entitlements`), its
+home its container, `~/Library/Containers/sh.ruddr.app/Data`. Its web view,
+WKWebView, loads local addresses and plain HTTP pages, as a browser does
+(`NSAppTransportSecurity` in `Info.plist`); each page version is served to
+it from a server of the app's on 127.0.0.1.
 
 Every key that takes Ctrl on Windows takes ⌘ on a Mac, and every label names
 it as macOS writes it: ⌘N, ⇧⌘N, ⌥←

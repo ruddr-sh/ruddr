@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The entitlements of the Dart programs the Mac app carries, its server and
+  ruddr (S413; carry_server.sh signs them). Under the hardened runtime, which
+  a notarized app's programs run with, the Mac kills a Dart program at its
+  start unless it may run unsigned executable memory: S413's probe on
+  macOS 27 with Dart 3.12.2 found it killed with allow-jit or with
+  disable-library-validation, and running with this. It's the one they take:
+  no sandbox, which would keep the server from your agents' folders, your
+  login shell and hc.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+</dict>
+</plist>

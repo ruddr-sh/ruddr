@@ -61,10 +61,29 @@ mkdir -p "$(dirname "$server")" "$agents"
 mv "$built" "$server"
 cp "$PROJECT_DIR/Runner/sh.ruddr.server.plist" "$agents/sh.ruddr.server.plist"
 
-# Each program in it signed as the app is, so the Mac runs it: Xcode signs
-# the app, which seals these as its resources, but no program in them.
+# Each program and library in it signed as the app is, so the Mac runs it
+# and Apple notarizes it: Xcode signs the app, which seals these as its
+# resources, but no program in them. A Release build signs with the
+# Developer ID (S413): with the build's own flags, a secure timestamp
+# among them, and the hardened runtime where the app has it. The programs,
+# the server and ruddr, take Server.entitlements, without which the
+# hardened runtime kills a Dart program at its start.
+runtime=
+if [ "${ENABLE_HARDENED_RUNTIME:-NO}" = YES ]; then
+  runtime='--options runtime'
+fi
 find "$server" -type f | while IFS= read -r file; do
-  if file -b "$file" | grep -q '^Mach-O'; then
-    codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$file"
-  fi
+  # The flags are words, as Xcode gives them, so they're split.
+  # shellcheck disable=SC2086
+  case $(file -b "$file") in
+    Mach-O*executable*)
+      codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" \
+        $runtime ${OTHER_CODE_SIGN_FLAGS:-} \
+        --entitlements "$PROJECT_DIR/Runner/Server.entitlements" "$file"
+      ;;
+    Mach-O*)
+      codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" \
+        $runtime ${OTHER_CODE_SIGN_FLAGS:-} "$file"
+      ;;
+  esac
 done
