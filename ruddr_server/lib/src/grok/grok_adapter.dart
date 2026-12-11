@@ -12,8 +12,10 @@ import 'grok_reads.dart' show grokWrites;
 ///
 /// - the reader's lines (`grok/transcript_lines.mjs`), each by its `type`:
 ///   `title`, its session's title; `userText`, what went in, as any
-///   agent's message; `assistantText`, its words, a progress note when a
-///   later call of its turn follows them (`note`), a line of the run
+///   agent's message; `notice`, a message Grok wrote itself, never yours
+///   (S429), a notice worded by its kind, each beginning its own turn;
+///   `assistantText`, its words, a progress note
+///   when a later call of its turn follows them (`note`), a line of the run
 ///   (other-agents.md, part 3), else its turn's reply; `thinking`, its
 ///   thought, when it says one; `toolCall`, a call of a tool's, its
 ///   shell's by its command, Ruddr's own calls as their lines, any other
@@ -40,10 +42,11 @@ final class GrokAdapter implements TranscriptAdapter {
   @override
   List<String> get queueHints => const [];
 
-  /// What went in, its words, or its turn's end.
+  /// What went in, yours or Grok's own, its words, or its turn's end.
   @override
   bool mayTellAnswer(String line) =>
       line.contains('"userText"') ||
+      line.contains('"notice"') ||
       line.contains('"assistantText"') ||
       line.contains('"grok":"turn"');
 
@@ -79,6 +82,7 @@ final class GrokAdapter implements TranscriptAdapter {
         _ => const Skipped(),
       },
       'userText' => messageEntry(id: id, at: at, text: text),
+      'notice' => _notice(id, at, json),
       'assistantText' when text.trim().isEmpty || isQuietEnd(text) =>
         const Skipped(),
       'assistantText' when json['note'] == true => ItemEntry(
@@ -100,6 +104,91 @@ final class GrokAdapter implements TranscriptAdapter {
       'runsOn' => WindowEntry(_windowOf(json['context'])),
       _ => const Skipped(),
     };
+  }
+
+  /// A message Grok wrote itself (S429), never yours: a notice, which
+  /// begins a turn of its own, as Claude's notice does, tied to its task's
+  /// call where its reader names one, and worded by its kind
+  /// ([_noticeText]).
+  static TranscriptEntry _notice(
+    String id,
+    DateTime at,
+    Map<String, Object?> json,
+  ) => ItemEntry(
+    chatItem(
+      id: id,
+      kind: ChatItemKind.notice,
+      at: at,
+      text: _noticeText(json),
+      toolCallId: stringOf(json['call']),
+    ),
+    startsTurn: true,
+  );
+
+  /// What a message Grok wrote itself reads, as its reader's line, [json],
+  /// tells its kind, named by its task's title where it gives one: a
+  /// background task's end as Claude's line for the same end reads
+  /// ([_endedText]); a match of a command's output as Claude's monitor
+  /// event, `Monitor event: "…"`; a worker's message, or one that needs
+  /// you, and another agent's of its project, by the reason its task
+  /// gives; its goal's and its plan's own next steps by theirs; and any
+  /// other as Claude's plain notice reads, `A background task ended`.
+  static String _noticeText(Map<String, Object?> json) {
+    final title = switch (stringOf(json['title'])?.trim()) {
+      final title? when title.isNotEmpty => title,
+      _ => null,
+    };
+    String named(String what, String how) =>
+        title == null ? '$what $how' : '$what "$title" $how';
+    return switch (json) {
+      {'ended': final Map<String, Object?> ended} => _endedText(ended, title),
+      {'event': true} =>
+        title == null ? 'Monitor event' : 'Monitor event: "$title"',
+      {'taskReason': 'worker_message'} => named(
+        'Background agent',
+        'sent a message',
+      ),
+      {'taskReason': 'worker_needs_attention'} => named(
+        'Background agent',
+        'needs you',
+      ),
+      {'taskReason': 'project_session_message'} =>
+        'Another agent of the project sent a message',
+      {'reason': 'GOAL_CONTINUATION'} => 'Grok goes on toward its goal',
+      {'reason': 'PLAN_EXECUTION'} => 'Grok carries out its plan',
+      _ => 'A background task ended',
+    };
+  }
+
+  /// What a background task's end reads, its task [title]'s, as [ended],
+  /// its reader's line's, tells it: a command's as Claude's reads,
+  /// `Background command "…" completed (exit code 0)` or `… failed with
+  /// exit code 1`, `completed` or `failed` alone by its status where no
+  /// exit code is told, and `was stopped`; a subagent's `Background agent
+  /// "…" completed` or `failed`.
+  static String _endedText(Map<String, Object?> ended, String? title) {
+    final status = stringOf(ended['status']);
+    final code = ended['exitCode'];
+    final (what, how) = switch (stringOf(ended['kind'])) {
+      'subagent' => (
+        'Background agent',
+        status == 'success' ? 'completed' : 'failed',
+      ),
+      final kind => (
+        kind == 'shell' ? 'Background command' : 'Background task',
+        switch ((code, status)) {
+          (0, _) => 'completed (exit code 0)',
+          (final int code, _) => 'failed with exit code $code',
+          (_, 'success' || 'completed') => 'completed',
+          (_, 'aborted') => 'was stopped',
+          (_, 'error') => 'failed',
+          _ => 'ended',
+        },
+      ),
+    };
+    return title == null || title.trim().isEmpty
+        ? '$what $how'
+        : '$what "${title.trim()}" $how';
   }
 
   /// The window, in tokens, [context] names, as Grok's `context` setting

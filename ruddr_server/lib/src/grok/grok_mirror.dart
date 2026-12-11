@@ -125,14 +125,15 @@ final class GrokMirror implements TranscriptMirror {
     return files;
   }
 
-  /// The times its messages went in, its transcript's `userText` lines', in
-  /// order.
+  /// The times its messages went in, in order: its transcript's `userText`
+  /// lines', yours, and its `notice` lines', Grok's own (S429), each of
+  /// which begins a turn of its store's, as yours do.
   @override
   List<DateTime> sentIn(List<String> transcript) => [
     for (final line in transcript)
-      if (line.contains('"userText"'))
+      if (line.contains('"userText"') || line.contains('"notice"'))
         if (_json(line) case {
-          'type': 'userText',
+          'type': 'userText' || 'notice',
           'at': final String at,
         } when DateTime.tryParse(at) != null)
           DateTime.parse(at).toUtc(),

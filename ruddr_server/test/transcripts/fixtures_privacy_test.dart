@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are seventy-seven of them.', () {
-      expect(fixtures.length, 77);
+        'then there are seventy-nine of them.', () {
+      expect(fixtures.length, 79);
     });
 
     test(
@@ -260,9 +260,12 @@ void main() {
         };
         // Grok's (S317): its reader's lines, from its store, what draws
         // them, its words, its calls and its title, none of a call's
-        // result; and the server's own, each turn's end, with its tokens
-        // and model calls, and its context, its compactions, what it runs
-        // on, and a stop's cause, its login's (S318).
+        // result, and a notice's task's title, its call's line and what
+        // it is (S429): what ended, a match of a command's output, or the
+        // reason its task or its store gives, none of Grok's words to its
+        // model; and the server's own, each turn's end, with its tokens and
+        // model calls, and its context, its compactions, what it runs on,
+        // and a stop's cause, its login's (S318).
         const grok = {
           'type',
           'id',
@@ -272,6 +275,11 @@ void main() {
           'note',
           'tool',
           'args.*',
+          'call',
+          'ended.*',
+          'event',
+          'taskReason',
+          'reason',
           'grok',
           'turn',
           'sent',

@@ -388,6 +388,32 @@ void main() {
   );
 
   test(
+    'Given Grok\'s recorded notices session as its reader wrote it (notices.jsonl), your six messages and Grok\'s seven of its own, '
+    'when its mirror reads when its messages went in, '
+    'then they are all thirteen\'s times, in order, as each of Grok\'s begins a turn of its own (S429).',
+    () {
+      expect(
+        mirror.sentIn(Kit.named('grok').lines('transcripts/notices.jsonl')),
+        [
+          DateTime.utc(2026, 12, 11, 13, 27, 23, 765),
+          DateTime.utc(2026, 12, 11, 13, 27, 50, 664),
+          DateTime.utc(2026, 12, 11, 13, 28, 24, 119),
+          DateTime.utc(2026, 12, 11, 13, 28, 47, 32),
+          DateTime.utc(2026, 12, 11, 13, 29, 0, 302),
+          DateTime.utc(2026, 12, 11, 13, 29, 31, 944),
+          DateTime.utc(2026, 12, 11, 13, 29, 35, 92),
+          DateTime.utc(2026, 12, 11, 13, 34, 6, 252),
+          DateTime.utc(2026, 12, 11, 13, 34, 16, 922),
+          DateTime.utc(2026, 12, 11, 13, 36, 37, 947),
+          DateTime.utc(2026, 12, 11, 13, 36, 49, 972),
+          DateTime.utc(2026, 12, 11, 13, 36, 56, 184),
+          DateTime.utc(2026, 12, 11, 13, 37, 0, 636),
+        ],
+      );
+    },
+  );
+
+  test(
     'Given a Grok home that keeps no folder of session c0ffee00-0000-4000-8000-000000000317, as before its first turn, '
     'when its mirror reads it, '
     'then it reads nothing.',

@@ -114,14 +114,15 @@ LineWork? grokWork(String line) {
 /// output, keyed by the line's id, none for a turn that counts none, with
 /// how many messages went in before it, as its `sent` counts them
 /// ([TurnRead]), which go by when the turn began; and a message's line,
-/// `userText`, its going in ([MessageIn]): the reader may write the next
-/// turn's message before the line of the turn before, which its rest
-/// writes, so a sum takes its messages by count and time, never by where
-/// their lines stand. Null for any other line.
+/// `userText`, yours, or `notice`, Grok's own (S429), its going in
+/// ([MessageIn]): the reader may write the next turn's message before the
+/// line of the turn before, which its rest writes, so a sum takes its
+/// messages by count and time, never by where their lines stand. Null for
+/// any other line.
 LineTokens? grokTokens(String line) {
-  if (line.contains('"userText"')) {
+  if (line.contains('"userText"') || line.contains('"notice"')) {
     return switch (jsonObject(line)) {
-      {'type': 'userText', 'at': final String at}
+      {'type': 'userText' || 'notice', 'at': final String at}
           when DateTime.tryParse(at) != null =>
         MessageIn(DateTime.parse(at).toUtc()),
       _ => null,

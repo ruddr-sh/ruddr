@@ -4,7 +4,11 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_adapter.dart';
+import 'package:ruddr_server/src/grok/grok_mirror.dart';
+import 'package:ruddr_server/src/grok/grok_reader.dart';
 import 'package:ruddr_server/src/grok/grok_sessions.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
 import 'package:test/test.dart';
 
@@ -494,6 +498,102 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded notices session (history/notices), which no terminal runs, its transcript written before S429, each of Grok\'s seven messages there a userText line, and marked as of its mirror\'s lines\' version 1,',
+    () {
+      const notices = '2c217070-d26e-4b03-8120-0cc0de1d631e';
+      late GrokMirrors grok;
+      late Set<String> grokOwn;
+      late List<DateTime> sentBefore;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(notices, 'notices');
+        final read = await GrokReader(
+          node: grokNode(),
+          sessions: await sessionsAt('notices', notices),
+        ).read(notices);
+        grokOwn = {
+          for (final line in read)
+            if (line['type'] == 'notice') line['id']! as String,
+        };
+        final before = [
+          for (final line in read)
+            jsonEncode(switch (line) {
+              {'type': 'notice', 'id': final id, 'at': final at} => {
+                'type': 'userText',
+                'id': id,
+                'at': at,
+                'text':
+                    '<system-reminder>\nA task of Grok\'s\n</system-reminder>',
+              },
+              _ => line,
+            }),
+        ];
+        await Directory(grok.mirrors.folder).create(recursive: true);
+        await writeLines(grok.mirrors.fileOf(notices), before);
+        await File(grok.mirrors.versionOf(notices)).writeAsString('1');
+        sentBefore = const GrokMirror().sentIn(before);
+      });
+
+      group('when its transcript is caught up,', () {
+        setUp(() async {
+          await grok.mirrors.catchUp(AgentKind.grok, notices);
+        });
+
+        test(
+          'then each of Grok\'s seven messages is still the one userText line it was written as, with no notice line beside it.',
+          () {
+            expect(
+              [
+                for (final line in grok.linesOf(notices))
+                  if (jsonDecode(line)
+                      case {'id': final String id} && final json
+                      when grokOwn.contains(id))
+                    json['type'],
+              ],
+              List.filled(7, 'userText'),
+            );
+          },
+        );
+
+        test(
+          'then its mirror reads the thirteen messages that went in before, each once.',
+          () {
+            expect(
+              [
+                sentBefore.length,
+                const GrokMirror().sentIn(grok.linesOf(notices)),
+              ],
+              [13, sentBefore],
+            );
+          },
+        );
+
+        test(
+          'then a page of it draws each of Grok\'s seven messages once.',
+          () async {
+            final page = await const TranscriptPager(adapter: GrokAdapter())
+                .page([
+                  TranscriptFile(
+                    key: notices,
+                    path: grok.mirrors.fileOf(notices),
+                  ),
+                ]);
+
+            expect(
+              [
+                for (final item in page.items)
+                  if (grokOwn.contains(item.id)) item.id,
+              ],
+              grokOwn.toList(),
+            );
+          },
+        );
+      });
     },
   );
 

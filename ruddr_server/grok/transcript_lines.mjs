@@ -11,6 +11,19 @@
 //   context it gives them, as its `context` setting names it, `272k`,
 //   where it does (S348).
 // - `userText`: what you sent, by its message's id.
+// - `notice`: a message Grok wrote itself, by its message's id, never
+//   yours (S429's probe of 2.0.15): its store marks each such message
+//   `isSimulatedMsg`, and none of yours, whatever it wraps around them. Of
+//   it, the title its `simulatedMessageMetadata` names (`title`), and the
+//   line of the call its call id there names (`call`), where the
+//   conversation holds it; then what it is: a background task's end, what
+//   ended (`ended`): the task's `kind`, `shell` or `subagent`, its
+//   `status`, and a command's `exitCode`, as the message's own labelled
+//   lines give them; a match of a command's output, `event`; a task's
+//   message that isn't an end, the reason its `<task>` gives
+//   (`taskReason`), as `worker_message`; another, the reason its store
+//   gives (`reason`), as `GOAL_CONTINUATION`. Its words, Grok's to its
+//   model, stay out.
 // - `thinking`, `assistantText`: the agent's thought and words, each by
 //   its turn's message and its place in the turn; words a later call of
 //   their turn follows marked a progress note (`note`), as the contract
@@ -38,23 +51,28 @@ export function linesOf(chat, turns) {
       ...(chat.context ? { context: chat.context } : {}),
     });
   }
+  // Each call's line, by the call's id in the store.
+  const calls = new Map();
   turns.forEach((turn, index) => {
     const json = typeof turn?.toJson === 'function' ? turn.toJson() : turn;
     const last = index === turns.length - 1;
     if (json?.agentConversationTurn) {
-      lines.push(...agentTurn(json.agentConversationTurn, index, last));
+      lines.push(...agentTurn(json.agentConversationTurn, index, last, calls));
     }
   });
   return lines;
 }
 
 // [turn]'s lines, the [index]th of its conversation; its end too when
-// it isn't the [last].
-function agentTurn(turn, index, last) {
+// it isn't the [last]. Each call's line it gives goes in [calls], by the
+// call's id in the store, which a notice of its task's names.
+function agentTurn(turn, index, last, calls) {
   const user = turn.userMessage ?? {};
   const base = user.messageId ?? `turn-${index}`;
   const lines = [];
-  if (user.text !== undefined) {
+  if (user.isSimulatedMsg === true) {
+    lines.push(noticeOf(user, base, calls));
+  } else if (user.text !== undefined) {
     lines.push({ type: 'userText', id: base, at: timeOf(user.startedAtMs), text: user.text });
   }
   const steps = turn.steps ?? [];
@@ -78,6 +96,7 @@ function agentTurn(turn, index, last) {
       });
     } else if (step.toolCall) {
       const call = step.toolCall;
+      if (call.toolCallId) calls.set(call.toolCallId, id);
       const [tool, value] = Object.entries(call).find(
         ([key, held]) => key.endsWith('ToolCall') && held && typeof held === 'object',
       ) ?? ['unknownToolCall', {}];
@@ -94,6 +113,70 @@ function agentTurn(turn, index, last) {
   });
   if (!last) lines.push({ type: 'turnEnded', id: `${base}:end`, model: null, tokens: null });
   return lines;
+}
+
+// The prefix of the reasons Grok's store gives a message it wrote itself
+// (`simulatedMsgReason`), and the one of a background task's, its end's,
+// its output's match's or a worker's message (S429's probe).
+const reasonPrefix = 'SIMULATED_MSG_REASON_';
+const taskReason = `${reasonPrefix}BACKGROUND_TASK_COMPLETION`;
+
+// What Grok's own ids of a command's output matches hold, its
+// TASK_PROGRESS_MARKER: the command still runs.
+const progressMark = ':task_progress:';
+
+// [user], a message Grok wrote itself, as a `notice` line by [id], with
+// what its kind is worded by: the title its task's metadata names; the
+// line of the call that metadata names among [calls], where the
+// conversation holds it, as `call`; and one of, for a background task's
+// end, what ended (`ended`); for a match of a command's output, `event`;
+// for a task's message that isn't an end, its `<task>`'s reason
+// (`taskReason`), as `worker_message`; and for a message of another
+// reason, that reason (`reason`), as `GOAL_CONTINUATION`.
+function noticeOf(user, id, calls) {
+  const metadata = user.simulatedMessageMetadata ?? {};
+  const call = metadata.toolCallId ? calls.get(metadata.toolCallId) : undefined;
+  return {
+    type: 'notice',
+    id,
+    at: timeOf(user.startedAtMs),
+    ...(metadata.title ? { title: metadata.title } : {}),
+    ...(call ? { call } : {}),
+    ...kindOf(user, metadata),
+  };
+}
+
+// What [user], a message Grok wrote itself, is, as [metadata], its
+// store's, names its task: of a background task's, its end (`ended`), its
+// output's match (`event`), or the reason its `<task>` gives for a message
+// that isn't an end (`taskReason`); of another, the reason its store gives
+// (`reason`). A task's text tells what ended in one of two forms, by
+// Grok's own labelled lines (S429's probe): a `<system_notification>`
+// whose `<task>` begins with its `kind:` and `status:` lines, then a
+// `reason:` line for what isn't an end, as a worker's message; or a
+// command's `<system-reminder>`, whose first line reads `Background task
+// "<id>" completed (exit code: <n>).`. None for one that tells neither.
+function kindOf(user, metadata) {
+  const reason = typeof user.simulatedMsgReason === 'string' ? user.simulatedMsgReason : '';
+  if (reason !== taskReason) {
+    return reason.startsWith(reasonPrefix) ? { reason: reason.slice(reasonPrefix.length) } : {};
+  }
+  if (String(metadata.taskId ?? '').includes(progressMark)) return { event: true };
+  const text = typeof user.text === 'string' ? user.text : '';
+  const task = /<task>\nkind: ([^\n]*)\nstatus: ([^\n]*)\n(?:reason: ([^\n]*)\n)?/.exec(text);
+  if (task) {
+    return task[3] ? { taskReason: task[3] } : { ended: { kind: task[1], status: task[2] } };
+  }
+  const reminder = /^Background task "[^"\n]*" ([a-z]+)(?: \(([^)\n]*)\))?\.$/m.exec(text);
+  if (!reminder) return {};
+  const code = /^exit code: (-?\d+)$/.exec(reminder[2] ?? '');
+  return {
+    ended: {
+      kind: 'shell',
+      status: reminder[1],
+      ...(code ? { exitCode: Number(code[1]) } : {}),
+    },
+  };
 }
 
 // [ms], the protocol's milliseconds since the epoch as a string, as ISO

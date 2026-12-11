@@ -250,7 +250,9 @@ const antigravityClassified = {
 
 /// The fields the Grok adapter reads of its reader's line to draw it
 /// (S317; GrokAdapter, `grok/transcript_lines.mjs`): its words, a call's
-/// tool and arguments, its title.
+/// tool and arguments, its title; a notice's task's title, its call's
+/// line and what it is: what ended, a match of a command's output, or the
+/// reason its task or its store gives (S429).
 const grokDrawn = {
   'type',
   'id',
@@ -260,6 +262,11 @@ const grokDrawn = {
   'note',
   'tool',
   'args.*',
+  'ended.*',
+  'event',
+  'taskReason',
+  'reason',
+  'call',
 };
 
 /// The fields the Grok adapter reads of its reader's line it draws nothing

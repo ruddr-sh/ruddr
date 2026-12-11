@@ -387,7 +387,11 @@ final class TranscriptMirrors {
   }
 
   /// Writes each of [lines] its transcript doesn't hold as it is now after
-  /// what it holds, by its id, within [session]'s writes.
+  /// what it holds, by its id, within [session]'s writes. A line keeps the
+  /// type it was first written with (S429): every reader takes each line
+  /// of an id, so one given again under another, as a message Grok wrote
+  /// itself that its reader gave as yours before S429, would read twice,
+  /// and stays as written.
   ///
   /// Throws [FileSystemException] when its transcript can't be read or
   /// written.
@@ -401,7 +405,9 @@ final class TranscriptMirrors {
       final id = line['id'];
       if (id is! String) continue;
       final text = jsonEncode(line);
-      if (given[id] == text) continue;
+      final held = given[id];
+      if (held == text) continue;
+      if (held != null && _typeOf(held) != line['type']) continue;
       given[id] = text;
       out.writeln(text);
     }
@@ -481,6 +487,18 @@ final class TranscriptMirrors {
     try {
       return switch (jsonDecode(line)) {
         {'id': final String id} => id,
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The type [line], as written, names, as `userText`; null for none.
+  static Object? _typeOf(String line) {
+    try {
+      return switch (jsonDecode(line)) {
+        {'type': final Object? type} => type,
         _ => null,
       };
     } on FormatException {
