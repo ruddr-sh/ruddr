@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.257.4
+<!-- at 526ea336 -->
+
+- fix: Selects a drag beside a code block or a table in a message by its row first: pressed below the block and to its left, it starts where it was pressed rather than at the block's start, and let go there, it holds the whole block rather than none of it. <!-- 20261209212406-A266.md -->
+
 ## 0.257.3
 <!-- at 80ed56be -->
 
