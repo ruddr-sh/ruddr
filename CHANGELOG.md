@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.267.0
+<!-- at 292c1e87 -->
+
+- feat: Takes a reply queued in a thread back into the thread's box, with ↑ in its empty box on the desktop, and on the phone with a long press on it or a tap on its Queued line. <!-- 20261209194618-A282.md -->
+
 ## 0.266.0
 <!-- at 9c69c3ba -->
 
