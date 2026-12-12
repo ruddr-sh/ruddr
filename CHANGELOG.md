@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.263.1
+<!-- at 98ba0a64 -->
+
+- fix: Says on a Grok chat's card whether one of its subscriptions ran out of its week or its month, as a pick refused to it says, where the card called every Grok window a month. <!-- 20261210163435-S421.md -->
+
 ## 0.263.0
 <!-- at 616bb94e -->
 
