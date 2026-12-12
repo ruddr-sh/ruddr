@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.261.0
+<!-- at 8b0feb38 -->
+
+- feat: Opens a chat's own terminals from Terminals in its head, in the side panel on the desktop and in a sheet on the phone, and starts one from New terminal in its ⋯, + in their tabs, or `` Ctrl+Shift+` ``. <!-- 20261209214616-A257.md -->
+
 ## 0.260.1
 <!-- at 14bca80f -->
 
