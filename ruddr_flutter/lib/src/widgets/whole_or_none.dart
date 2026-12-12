@@ -90,20 +90,57 @@ class RenderWholeOrNone extends RenderProxyBox {
 }
 
 /// [whole], as wide as it is, where it has the room, else [instead]: one
-/// of the two, the other not drawn, touched or read, as a door in the
-/// phone's doors row turns from its name and count to its icon with the
-/// count at its corner (phone.md, *A chat's head, in two rows*), where
+/// of the two, the other not drawn, touched, read or found, as a door in
+/// the phone's doors row turns from its name and count to its icon with
+/// the count at its corner (phone.md, *A chat's head, in two rows*), where
 /// [WholeOrNone] leaves nothing. Its least width is [instead]'s, and its
 /// most [whole]'s. Given a width between the two, as on its way from one
 /// to the other, it is that wide, and the two cross-fade there, [whole]
 /// showing as much as the width has come to it, cut at its edges; the one
-/// that shows more is touched and read.
+/// that shows more is touched, read and found, and its baseline is its.
+///
+/// Given [shows], [whole] shows as much as that says instead, from none,
+/// 0, to all, 1, as a tab's words fade from one ink to the other as it's
+/// chosen (A244, A267): each laid out once in the room it's given, as its
+/// words are, and the fade only paints them, unless the two differ in
+/// size, as much between them as it shows.
 class WholeOrElse extends MultiChildRenderObjectWidget {
-  WholeOrElse({super.key, required Widget whole, required Widget instead})
-    : super(children: [whole, instead]);
+  WholeOrElse({
+    super.key,
+    required Widget whole,
+    required Widget instead,
+    this.shows,
+  }) : assert(shows == null || (shows >= 0 && shows <= 1)),
+       super(children: [whole, instead]);
+
+  /// How much of [whole] shows, from 0 to 1; null for as much as the width
+  /// has come to it.
+  final double? shows;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => RenderWholeOrElse();
+  MultiChildRenderObjectElement createElement() => _WholeOrElseElement(this);
+
+  @override
+  RenderWholeOrElse createRenderObject(BuildContext context) =>
+      RenderWholeOrElse(shows: shows);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderWholeOrElse renderObject,
+  ) => renderObject.shows = shows;
+}
+
+/// Finders find the one that shows more alone, as it alone is touched and
+/// read.
+class _WholeOrElseElement extends MultiChildRenderObjectElement {
+  _WholeOrElseElement(WholeOrElse super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) {
+    final whole = (renderObject as RenderWholeOrElse)._wholeShown;
+    visitor(whole ? children.first : children.last);
+  }
 }
 
 class _Either extends ContainerBoxParentData<RenderBox> {}
@@ -114,19 +151,59 @@ class RenderWholeOrElse extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _Either>,
         RenderBoxContainerDefaultsMixin<RenderBox, _Either> {
+  RenderWholeOrElse({double? shows}) : _shows = shows, _whole = shows ?? 1;
+
+  /// How much of the whole one shows as [WholeOrElse.shows] gives it; null
+  /// while the width says.
+  double? _shows;
+  set shows(double? value) {
+    if (value == _shows) return;
+    final given = _shows != null;
+    _shows = value;
+    // The same size whatever shows: the fade only paints them.
+    if (value != null && given && _sameSize) {
+      _take(value);
+    } else {
+      markNeedsLayout();
+    }
+  }
+
   /// How much of the whole one shows: all of it where it has the room,
   /// none with only the other's, and as much as the width has come to it
-  /// between.
-  var _whole = 1.0;
+  /// between; or as much as [_shows] says.
+  double _whole;
 
   /// Whether the two cross-fade, on its way from one to the other.
   bool get _between => _whole > 0 && _whole < 1;
 
-  RenderBox get _shown => _whole >= .5 ? firstChild! : lastChild!;
+  /// Whether the whole one shows more than the other.
+  bool get _wholeShown => _whole >= .5;
+
+  RenderBox get _shown => _wholeShown ? firstChild! : lastChild!;
+
+  /// Whether one of the two is larger than it, so cut at its edges as the
+  /// two cross-fade.
+  var _cuts = false;
+
+  bool get _sameSize =>
+      hasSize &&
+      firstChild!.hasSize &&
+      lastChild!.hasSize &&
+      firstChild!.size == lastChild!.size;
 
   final _cut = LayerHandle<ClipRectLayer>();
   final _wholeFade = LayerHandle<OpacityLayer>();
   final _insteadFade = LayerHandle<OpacityLayer>();
+
+  /// Shows [share] of the whole one, the rest of the other.
+  void _take(double share) {
+    if (share == _whole) return;
+    if ((share >= .5) != _wholeShown) markNeedsSemanticsUpdate();
+    final between = _between;
+    _whole = share;
+    if (_between != between) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
 
   @override
   bool get alwaysNeedsCompositing => _between;
@@ -172,6 +249,15 @@ class RenderWholeOrElse extends RenderBox
     lastChild!.getMaxIntrinsicHeight(width),
   );
 
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) {
+    final shown = _shown;
+    return switch (shown.getDistanceToActualBaseline(baseline)) {
+      final at? => at + (shown.parentData! as _Either).offset.dy,
+      null => null,
+    };
+  }
+
   /// Its size, given [whole]'s and [instead]'s, and how much of the whole
   /// one shows, [share].
   static Size _sizeOf(Size whole, Size instead, double share) =>
@@ -181,17 +267,21 @@ class RenderWholeOrElse extends RenderBox
         _ => Size.lerp(instead, whole, share)!,
       };
 
+  /// The room the whole one is laid out in: all the width it takes, unless
+  /// [_shows] says how much of it shows.
+  BoxConstraints _roomOf(BoxConstraints constraints) => _shows == null
+      ? BoxConstraints(maxHeight: constraints.maxHeight)
+      : constraints.loosen();
+
   @override
   Size computeDryLayout(BoxConstraints constraints) {
-    final whole = firstChild!.getDryLayout(
-      BoxConstraints(maxHeight: constraints.maxHeight),
-    );
+    final whole = firstChild!.getDryLayout(_roomOf(constraints));
     final instead = lastChild!.getDryLayout(constraints.loosen());
     return constraints.constrain(
       _sizeOf(
         whole,
         instead,
-        _wholeIn(constraints.maxWidth, whole.width, instead.width),
+        _shows ?? _wholeIn(constraints.maxWidth, whole.width, instead.width),
       ),
     );
   }
@@ -200,29 +290,22 @@ class RenderWholeOrElse extends RenderBox
   void performLayout() {
     final whole = firstChild!;
     final instead = lastChild!;
-    whole.layout(
-      BoxConstraints(maxHeight: constraints.maxHeight),
-      parentUsesSize: true,
-    );
+    whole.layout(_roomOf(constraints), parentUsesSize: true);
     instead.layout(constraints.loosen(), parentUsesSize: true);
-    final share = _wholeIn(
-      constraints.maxWidth,
-      whole.size.width,
-      instead.size.width,
-    );
-    if (share != _whole) {
-      if ((share >= .5) != (_whole >= .5)) markNeedsSemanticsUpdate();
-      final between = _between;
-      _whole = share;
-      if (_between != between) markNeedsCompositingBitsUpdate();
-      markNeedsPaint();
-    }
+    final share =
+        _shows ??
+        _wholeIn(constraints.maxWidth, whole.size.width, instead.size.width);
+    _take(share);
     size = constraints.constrain(_sizeOf(whole.size, instead.size, share));
+    _cuts = false;
     for (final child in [whole, instead]) {
       (child.parentData! as _Either).offset = Offset(
         0,
         (size.height - child.size.height) / 2,
       );
+      _cuts |=
+          child.size.width > size.width + precisionErrorTolerance ||
+          child.size.height > size.height + precisionErrorTolerance;
     }
   }
 
@@ -236,7 +319,8 @@ class RenderWholeOrElse extends RenderBox
       context.paintChild(shown, offset + (shown.parentData! as _Either).offset);
       return;
     }
-    // On its way, the two cross-fade, cut at its edges.
+    // On its way, the two cross-fade, cut at its edges where one is larger
+    // than it.
     void fade(
       PaintingContext context,
       Offset offset,
@@ -252,14 +336,21 @@ class RenderWholeOrElse extends RenderBox
       ),
       oldLayer: handle.layer,
     );
+    void both(PaintingContext context, Offset offset) {
+      fade(context, offset, lastChild!, _insteadFade, 1 - _whole);
+      fade(context, offset, firstChild!, _wholeFade, _whole);
+    }
+
+    if (!_cuts) {
+      _cut.layer = null;
+      both(context, offset);
+      return;
+    }
     _cut.layer = context.pushClipRect(
       needsCompositing,
       offset,
       Offset.zero & size,
-      (context, offset) {
-        fade(context, offset, lastChild!, _insteadFade, 1 - _whole);
-        fade(context, offset, firstChild!, _wholeFade, _whole);
-      },
+      both,
       oldLayer: _cut.layer,
     );
   }

@@ -109,6 +109,24 @@ Widget _word(Color colour) => Directionality(
   ),
 );
 
+/// The word [words] twice, one under the widget watched, [_kept], the other
+/// beside it, each in [colour].
+Widget _twice(String words, Color colour) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        KeyedSubtree(
+          key: _kept,
+          child: Text(words, style: TextStyle(color: colour)),
+        ),
+        Text(words, style: TextStyle(color: colour)),
+      ],
+    ),
+  ),
+);
+
 void main() {
   group(
     'Given a box kept under the widget watched, and a box of the same type and name beside it,',
@@ -261,5 +279,22 @@ void main() {
     );
 
     expect(measured, ['Today']);
+  });
+
+  // A267: the same words elsewhere, as Next's head beside the tab Next,
+  // don't count for the widget watched.
+  testWidgets('Given Next twice, once under the widget watched, '
+      'when both change colour, '
+      'then the words measured under the widget watched are its Next, once.', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_twice('Next', const Color(0xFF494B54)));
+
+    final measured = await wordsMeasured(
+      under: find.byKey(_kept),
+      () => tester.pumpWidget(_twice('Next', const Color(0xFF191A1E))),
+    );
+
+    expect(measured, ['Next']);
   });
 }

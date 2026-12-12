@@ -320,14 +320,14 @@ Finder get nextOverColumn => inToday(
   }),
 );
 
+/// The selector over Today and Next, its choices 1 h, 4 h, Today and Next.
+Finder get zoomTabs =>
+    inToday(find.byWidgetPredicate((widget) => widget is Tabs));
+
 /// The selector's choice labelled [label] over Today and Next: 1 h, 4 h,
 /// Today or Next.
-Finder zoomTab(String label) => inToday(
-  find.descendant(
-    of: find.byWidgetPredicate((widget) => widget is Tabs),
-    matching: find.text(label),
-  ),
-);
+Finder zoomTab(String label) =>
+    find.descendant(of: zoomTabs, matching: find.text(label));
 
 /// Where [at] stands across the day, as its axis reads, from the hours
 /// [early] and [late] it names, as `17:00` and `18:00`.

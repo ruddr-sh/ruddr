@@ -12,6 +12,7 @@ import 'glyph.dart';
 import 'state_fade.dart';
 import 'tip.dart';
 import 'touch_target.dart';
+import 'whole_or_none.dart';
 import 'whole_pixels.dart';
 import 'unselected.dart';
 
@@ -634,11 +635,15 @@ class Tabs<T> extends StatelessWidget {
                           ],
                         )
                       : null,
+                  // Its words fade from one ink to the other as it's
+                  // chosen, each set out once, as its words are, the fade
+                  // only painting them: a Text whose colour changed would
+                  // set its words out again at each frame (A244).
                   child: takes
-                      ? _Inks(
-                          t: t,
-                          off: label(palette.ink2),
-                          on: label(palette.ink),
+                      ? WholeOrElse(
+                          shows: t,
+                          whole: label(palette.ink),
+                          instead: label(palette.ink2),
                         )
                       : label(palette.ink4),
                 ),
@@ -852,159 +857,5 @@ class TabMark extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// A tab's words in the ink it takes unchosen, [off], and in the one it
-/// takes chosen, [on], over them, chosen by [t] from 0 to 1 as a small
-/// change of state fades it (A244). Each is set out once, as its words are,
-/// and the fade only paints them, each as much as [t] shows it: a [Text]
-/// whose colour changed would set its words out again as it painted them,
-/// at each frame of the fade. Finders, taps and screen readers find the
-/// words in the ink that shows most.
-class _Inks extends MultiChildRenderObjectWidget {
-  _Inks({required this.t, required Widget off, required Widget on})
-    : super(children: [off, on]);
-
-  final double t;
-
-  @override
-  MultiChildRenderObjectElement createElement() => _InksElement(this);
-
-  @override
-  _RenderInks createRenderObject(BuildContext context) => _RenderInks(t);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderInks renderObject) =>
-      renderObject.t = t;
-}
-
-class _InksElement extends MultiChildRenderObjectElement {
-  _InksElement(_Inks super.widget);
-
-  @override
-  void debugVisitOnstageChildren(ElementVisitor visitor) {
-    final shows = (widget as _Inks).t < .5 ? children.first : children.last;
-    visitor(shows);
-  }
-}
-
-class _InksData extends ContainerBoxParentData<RenderBox> {}
-
-class _RenderInks extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _InksData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _InksData> {
-  _RenderInks(this._t);
-
-  double _t;
-  set t(double value) {
-    if (value == _t) return;
-    final (composited, shown) = (_fading, _shows);
-    _t = value;
-    if (_fading != composited) markNeedsCompositingBitsUpdate();
-    markNeedsPaint();
-    if (_shows != shown) markNeedsSemanticsUpdate();
-  }
-
-  /// How much of each ink shows, from none, 0, to whole, 255.
-  int get _offAlpha => Color.getAlphaFromOpacity(1 - _t);
-  int get _onAlpha => Color.getAlphaFromOpacity(_t);
-
-  /// Whether both inks show, each faded.
-  bool get _fading => _onAlpha > 0 && _onAlpha < 255;
-
-  /// The words in the ink that shows most.
-  RenderBox? get _shows => _t < .5 ? firstChild : lastChild;
-
-  final _offLayer = LayerHandle<OpacityLayer>();
-  final _onLayer = LayerHandle<OpacityLayer>();
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _InksData) child.parentData = _InksData();
-  }
-
-  @override
-  bool get alwaysNeedsCompositing => _fading;
-
-  @override
-  double computeMinIntrinsicWidth(double height) =>
-      firstChild?.getMinIntrinsicWidth(height) ?? 0;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) =>
-      firstChild?.getMaxIntrinsicWidth(height) ?? 0;
-
-  @override
-  double computeMinIntrinsicHeight(double width) =>
-      firstChild?.getMinIntrinsicHeight(width) ?? 0;
-
-  @override
-  double computeMaxIntrinsicHeight(double width) =>
-      firstChild?.getMaxIntrinsicHeight(width) ?? 0;
-
-  @override
-  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
-      firstChild?.getDistanceToActualBaseline(baseline);
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) =>
-      firstChild?.getDryLayout(constraints) ?? constraints.smallest;
-
-  @override
-  void performLayout() {
-    var child = firstChild;
-    while (child != null) {
-      child.layout(constraints, parentUsesSize: true);
-      child = childAfter(child);
-    }
-    size = firstChild?.size ?? constraints.smallest;
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    void ink(RenderBox? child, int alpha, LayerHandle<OpacityLayer> layer) {
-      if (child == null || alpha == 0) {
-        layer.layer = null;
-      } else if (alpha == 255) {
-        layer.layer = null;
-        context.paintChild(child, offset);
-      } else {
-        layer.layer = context.pushOpacity(
-          offset,
-          alpha,
-          (context, offset) => context.paintChild(child, offset),
-          oldLayer: layer.layer,
-        );
-      }
-    }
-
-    ink(firstChild, _offAlpha, _offLayer);
-    ink(lastChild, _onAlpha, _onLayer);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      switch (_shows) {
-        final shows? => result.addWithPaintOffset(
-          offset: Offset.zero,
-          position: position,
-          hitTest: (result, position) =>
-              shows.hitTest(result, position: position),
-        ),
-        null => false,
-      };
-
-  @override
-  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_shows case final shows?) visitor(shows);
-  }
-
-  @override
-  void dispose() {
-    _offLayer.layer = null;
-    _onLayer.layer = null;
-    super.dispose();
   }
 }

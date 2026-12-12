@@ -251,14 +251,38 @@ Future<int> paintsOf<T extends RenderObject>(
 /// as Flutter's debug hooks for each tell them, and those a paragraph set
 /// out again as it painted them, as one whose colour changed does, which
 /// no hook tells: what each paragraph draws after each frame does.
-Future<List<String>> wordsMeasured(Future<void> Function() during) async {
+///
+/// With [under], only the words of what it finds as [during] starts, so
+/// that the same words elsewhere don't count: its paragraphs', laid out or
+/// set out again, and the painters made as something under it lays out. A
+/// painter made as nothing lays out, as a new paragraph's, belongs to no
+/// place; its paragraph's own layout counts its words.
+Future<List<String>> wordsMeasured(
+  Future<void> Function() during, {
+  Finder? under,
+}) async {
   final measured = <String>[];
+  final roots = switch (under) {
+    final under? => {
+      for (final element in under.evaluate()) element.renderObject!,
+    },
+    null => null,
+  };
+  // Whether [object]'s words count: all do with no [under].
+  bool counts(RenderObject? object) {
+    if (roots == null) return true;
+    for (var at = object; at != null; at = at.parent) {
+      if (roots.contains(at)) return true;
+    }
+    return false;
+  }
+
   // Each paragraph laid out since the last frame's end, counted already.
   final laidOut = <RenderParagraph>{};
   // The paragraph a layout names, as [workUnder] finds the object laid
   // out: the layout under way when it lays out on its own, else one of
   // that layout's children. Its name alone could be another's.
-  String wordsOf(String name, {required bool onItsOwn}) {
+  RenderParagraph? paragraphOf(String name, {required bool onItsOwn}) {
     final active = RenderObject.debugActiveLayout;
     final laid = <RenderObject>[?active];
     if (!onItsOwn) {
@@ -268,10 +292,10 @@ Future<List<String>> wordsMeasured(Future<void> Function() during) async {
     for (final object in laid) {
       if (object is RenderParagraph && describeIdentity(object) == name) {
         laidOut.add(object);
-        return object.text.toPlainText();
+        return object;
       }
     }
-    return name;
+    return null;
   }
 
   // The words each paragraph draws, set out, as a recording canvas
@@ -300,7 +324,8 @@ Future<List<String>> wordsMeasured(Future<void> Function() during) async {
         if (was != null &&
             now != null &&
             !identical(was, now) &&
-            !laidOut.contains(object)) {
+            !laidOut.contains(object) &&
+            counts(object)) {
           measured.add(object.text.toPlainText());
         }
         drawn[object] = now;
@@ -322,7 +347,9 @@ Future<List<String>> wordsMeasured(Future<void> Function() during) async {
   }
 
   void made(ObjectEvent event) {
-    if (event case ObjectCreated(object: final TextPainter painter)) {
+    if (event case ObjectCreated(
+      object: final TextPainter painter,
+    ) when counts(RenderObject.debugActiveLayout)) {
       measured.add(painter.text?.toPlainText() ?? '');
     }
   }
@@ -336,9 +363,15 @@ Future<List<String>> wordsMeasured(Future<void> Function() during) async {
   debugPrintLayouts = true;
   debugPrint = (message, {wrapWidth}) {
     if (laying.firstMatch(message ?? '') case final match?) {
-      measured.add(
-        wordsOf(match.group(2)!, onItsOwn: match.group(1) == 'without resize'),
+      final name = match.group(2)!;
+      final paragraph = paragraphOf(
+        name,
+        onItsOwn: match.group(1) == 'without resize',
       );
+      // One that can't be found can't be placed under [under].
+      if (roots == null || paragraph != null && counts(paragraph)) {
+        measured.add(paragraph?.text.toPlainText() ?? name);
+      }
       return;
     }
     if ((message ?? '').startsWith('Laying out')) return;

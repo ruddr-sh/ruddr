@@ -441,6 +441,41 @@ void main() {
       );
     });
 
+    testWidgets(
+      "when you choose Next and motion.md's limit passes, "
+      "then none of the selector's words is measured again on the way (A244, A267).",
+      (tester) async {
+        await openToday(tester, backend);
+
+        final measured = await wordsMeasured(under: zoomTabs, () async {
+          await tester.tap(zoomTab('Next'));
+          await tester.pump();
+          await tester.pump(midMotion);
+          await tester.pump(motionLimit);
+        });
+
+        expect(measured, isEmpty);
+      },
+    );
+
+    testWidgets(
+      "when you choose 4 h after Next and motion.md's limit passes, "
+      "then none of the selector's words is measured again on the way (A244, A267).",
+      (tester) async {
+        await openToday(tester, backend);
+        await tapAndLetEnd(tester, zoomTab('Next'));
+
+        final measured = await wordsMeasured(under: zoomTabs, () async {
+          await tester.tap(zoomTab('4 h'));
+          await tester.pump();
+          await tester.pump(midMotion);
+          await tester.pump(motionLimit);
+        });
+
+        expect(measured, isEmpty);
+      },
+    );
+
     testWidgets('when you choose Next and half a short motion passes, '
         'then the day is on its way out, half faded.', (tester) async {
       await openToday(tester, backend);
