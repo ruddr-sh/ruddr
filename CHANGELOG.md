@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.265.2
+<!-- at b28ccef2 -->
+
+- fix: On the phone, Threads on a file with notes lists them instead of crashing <!-- 20261211034347-L393.md -->
+
 ## 0.265.1
 <!-- at 7654bc23 -->
 
