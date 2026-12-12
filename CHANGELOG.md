@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.264.0
+<!-- at 4d642a8d -->
+
+- feat: Leads each call's line in a chat with an icon for what it did, run, read, edit, search, web, agent, plan or skill, in place of its tool's name, which resting the pointer on the icon shows. <!-- 20261211001423-A287.md -->
+
 ## 0.263.1
 <!-- at 98ba0a64 -->
 
