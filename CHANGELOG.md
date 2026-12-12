@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.266.0
+<!-- at 9c69c3ba -->
+
+- feat: Asks you to sign in to ruddr.sh while Ruddr is signed out, the window holding only the sign-in and the bar only its figures, and brings back your chats as you left them once your browser has signed you in. <!-- 20261210183201-A285.md -->
+- feat: Adds the R at the end of the status bar, whose menu names your plan and signs you out. <!-- 20261210183201-A285.md -->
+
 ## 0.265.2
 <!-- at b28ccef2 -->
 
