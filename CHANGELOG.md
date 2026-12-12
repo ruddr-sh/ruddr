@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.268.2
+<!-- at 5176b9a1 -->
+
+- fix: Shows Today and Next in a team's chat before its first unit, saying nothing landed today and no units queued. <!-- 20261211134025-A288.md -->
+- fix: Keeps only Installed at the foot of a team's chat's state. <!-- 20261211134025-A288.md -->
+
 ## 0.268.1
 <!-- at e5cca13e -->
 
