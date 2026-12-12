@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../shell/agent_card_test.dart' show agentValue, openAgents, openRoles;
-import '../support/app.dart' show newChatDoor;
+import '../support/app.dart' show floatingMenus;
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -33,7 +33,7 @@ SemanticsNode readChoice(WidgetTester tester, String label) =>
 /// What a screen reader is told of the open menu's item that reads [label].
 SemanticsNode readItem(WidgetTester tester, String label) =>
     tester.getSemantics(
-      find.descendant(of: find.byType(MenuPanel), matching: find.text(label)),
+      find.descendant(of: floatingMenus, matching: find.text(label)),
     );
 
 void main() {
@@ -125,8 +125,6 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(newChatDoor);
-      await settle(tester);
       await openRoles(tester);
       await settle(tester);
       final chosen = readItem(tester, 'No role');
@@ -171,8 +169,6 @@ void main() {
         await tester.pump();
         await settle(tester);
 
-        await tester.tap(newChatDoor);
-        await settle(tester);
         await openAgents(tester);
         await settle(tester);
         final claude = readChoice(tester, 'Claude');
@@ -296,8 +292,6 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(newChatDoor);
-      await settle(tester);
       await openRoles(tester);
       await settle(tester);
       final chosen = readItem(tester, 'No role');
@@ -342,8 +336,6 @@ void main() {
         await tester.pump();
         await settle(tester);
 
-        await tester.tap(newChatDoor);
-        await settle(tester);
         await openAgents(tester);
         await settle(tester);
         final claude = readChoice(tester, 'Claude');
@@ -409,7 +401,7 @@ void main() {
       final chosenWhileClosing = readItem(tester, 'herdr').getSemanticsData();
       final previousWhileClosing = readItem(tester, 'Larch').getSemanticsData();
       await settle(tester);
-      final closed = find.byType(MenuPanel).evaluate().isEmpty;
+      final closed = floatingMenus.evaluate().isEmpty;
       await tester.tap(find.widgetWithText(HeaderChip, 'herdr'));
       await settle(tester);
       final chosen = readItem(tester, 'herdr');
@@ -443,7 +435,7 @@ void main() {
   testWidgets(
     "Given a new chat opened from Search on the phone with the agents on its card open, "
     'when a screen reader activates Codex, '
-    'then its card stays open, Codex in its Agent row.',
+    'then its card stays, Codex in its Agent row.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
@@ -461,8 +453,6 @@ void main() {
       await settle(tester);
       container.read(newChatProvider.notifier).open();
       await tester.pump();
-      await settle(tester);
-      await tester.tap(newChatDoor);
       await settle(tester);
       await openAgents(tester);
       await settle(tester);
@@ -507,7 +497,7 @@ void main() {
       final chosenWhileClosing = readItem(tester, 'herdr').getSemanticsData();
       final previousWhileClosing = readItem(tester, 'Larch').getSemanticsData();
       await settle(tester);
-      final closed = find.byType(MenuPanel).evaluate().isEmpty;
+      final closed = floatingMenus.evaluate().isEmpty;
       await tester.tap(find.widgetWithText(HeaderChip, 'herdr'));
       await settle(tester);
       final chosen = readItem(tester, 'herdr');
@@ -541,7 +531,7 @@ void main() {
   testWidgets(
     "Given a new chat opened from Search on the desktop with the agents on its card open, "
     'when a screen reader activates Codex, '
-    'then its card stays open, Codex in its Agent row.',
+    'then its card stays, Codex in its Agent row.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setDesktopDrawingSize(tester);
@@ -559,8 +549,6 @@ void main() {
       await settle(tester);
       container.read(newChatProvider.notifier).open();
       await tester.pump();
-      await settle(tester);
-      await tester.tap(newChatDoor);
       await settle(tester);
       await openAgents(tester);
       await settle(tester);

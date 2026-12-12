@@ -636,7 +636,6 @@ void main() {
 
           await chooseNewChat(tester);
           await settle(tester);
-          await openRunsOn(tester);
           await openRoles(tester);
 
           expect(menuItemsOf(tester), [
@@ -906,7 +905,6 @@ void main() {
           await settle(tester);
           held.complete();
           await settle(tester);
-          await openRunsOn(tester);
           await openRoles(tester);
 
           expect(menuItemsOf(tester), [

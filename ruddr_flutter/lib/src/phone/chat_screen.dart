@@ -145,9 +145,10 @@ class ChatScreen extends ConsumerWidget {
       ],
       title: Row(
         children: [
-          // Its agent's, which opens its card as a sheet, a new chat's
-          // too, whose corner draws it another face before its first
-          // message (picker.md, *It lives with the agent*; A177; A140).
+          // Its agent's, which opens its card as a sheet (picker.md, *It
+          // lives with the agent*); a new chat's draws it another face
+          // before its first message, its card standing in its chat area
+          // (polish.md, *6*; A262).
           if (draft == null)
             AgentAvatar(chat: chat, ring: palette.page)
           else
@@ -260,7 +261,12 @@ class ChatScreen extends ConsumerWidget {
             // size, in a row of its own 10 px under its name, over the
             // thread's top border (design page 21, New chat; L128).
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              padding: const EdgeInsets.fromLTRB(
+                ChatBody.phoneSide,
+                10,
+                ChatBody.phoneSide,
+                12,
+              ),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: NewChatProjectChip(draft: draft, large: true),

@@ -1,6 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -134,7 +133,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
-    expect(find.byType(MenuPanel), findsNothing);
+    expect(floatingMenus, findsNothing);
     expect(tester.hasRunningAnimations, isFalse);
   });
 

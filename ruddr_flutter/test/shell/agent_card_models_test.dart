@@ -801,10 +801,9 @@ void main() {
           ..models = const [claudeBeyondItsTabs];
       });
 
-      /// Opens the new chat and its card, and picks [effort] on it.
+      /// Opens the new chat, and picks [effort] on its card.
       Future<void> openPicking(WidgetTester tester, String effort) async {
         await openNewChat(tester, backend);
-        await openRunsOn(tester);
         await tester.tap(tabOf(effort));
         await tester.pump();
         await tester.pump(motionLimit);
@@ -818,9 +817,6 @@ void main() {
 
           await searchModels(tester);
           await pickFound(tester, 'Haiku 4.5');
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-          await tester.pump();
-          await tester.pump(motionLimit);
           await sendFromComposer(tester, 'Next: the empty state for Search.');
           await tester.pump();
 
@@ -927,12 +923,8 @@ void main() {
         ],
       )..models = const [claudeBeyondItsTabs];
       await openCoordinatorChat(tester, backend);
-      await openRunsOn(tester);
 
       await tester.tap(tabOf('Opus'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(motionLimit);
       await sendFromComposer(tester, 'Next: the empty state for Search.');
@@ -958,12 +950,8 @@ void main() {
         ],
       )..models = const [claudeBeyondItsTabs];
       await openCoordinatorChat(tester, backend);
-      await openRunsOn(tester);
 
       await tester.tap(tabOf('Opus'));
-      await tester.pump();
-      await tester.pump(motionLimit);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(motionLimit);
       await sendFromComposer(tester, 'Next: the empty state for Search.');

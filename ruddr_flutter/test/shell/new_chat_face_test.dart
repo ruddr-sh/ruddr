@@ -3,8 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart'
-    show AgentAvatar, NewChatCard;
-import 'package:ruddr_flutter/src/theme/motion.dart';
+    show AgentAvatar, RunsOnCard;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/new_chat_face.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
@@ -14,15 +13,17 @@ import '../support/app.dart';
 import '../support/captures.dart' show paintWindow;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/system.dart';
 import '../support/threads.dart' show restOn;
 import 'new_chat_test.dart' show SlowStarts, rowOf;
 
-// Another face for a new chat (design page 40, the polish page's 6;
-// polish.md, *6*; A177; A140's ruling): until its first message goes, ↻ on
-// its avatar's corner, which shows as the pointer rests on the avatar,
-// draws it another face; the avatar itself opens its card, as a running
-// chat's does (picker.md, *It lives with the agent*).
+// Another face for a new chat (polish.md, *6*; the owner, 2026-12-07:
+// "Clicking on the avatar on a new chat should only be the change of the
+// avatar, with the entire avatar overlayed by the change button"; design
+// page 70, section 1; A262): until its first message goes, its avatar in
+// its header draws it another face, and only that, its whole face dimming
+// under ↻ as the pointer rests on it; its card stands in its chat area.
 
 /// The new chat's avatar in its header.
 final headerFace = find.descendant(
@@ -57,22 +58,6 @@ double spinShown(WidgetTester tester) => tester
     )
     .opacity;
 
-/// Rests the mouse on the new chat's avatar until ↻ shows on its corner,
-/// then clicks ↻ with it.
-Future<void> clickAnotherFace(WidgetTester tester) async {
-  await settle(tester);
-  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-  await mouse.addPointer(location: tester.getCenter(headerFace));
-  await tester.pump();
-  await tester.pump(motionLimit);
-  final spin = tester.getCenter(spinOnFace);
-  await mouse.moveTo(spin);
-  await tester.pump();
-  await mouse.down(spin);
-  await mouse.up();
-  await mouse.removePointer();
-}
-
 /// Opens Search, then a new chat with +, on [backend], drawing new faces
 /// from [seeds] in turn.
 Future<void> openNewChat(
@@ -100,7 +85,7 @@ void main() {
       setUp(() => backend = FakeBackend(chats: ChatState.atRest));
 
       testWidgets('when the pointer rests on its avatar, '
-          'then ↻ shows whole on its corner.', (tester) async {
+          'then ↻ shows whole over its face.', (tester) async {
         await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
 
         await restOn(tester, headerFace);
@@ -108,34 +93,54 @@ void main() {
         expect(spinShown(tester), 1);
       });
 
-      testWidgets('when the pointer rests on ↻ on its avatar\'s corner, '
+      testWidgets('when the pointer rests on its avatar, '
+          'then ↻ stands over its whole face, centred on it.', (tester) async {
+        await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
+
+        await restOn(tester, headerFace);
+
+        final face = tester.getRect(headerFace);
+        final spin = tester.getRect(spinOnFace);
+        expect(
+          (
+            inside:
+                face.contains(spin.topLeft) && face.contains(spin.bottomRight),
+            centred: (spin.center - face.center).distance < 1,
+          ),
+          (inside: true, centred: true),
+        );
+      });
+
+      testWidgets('when the pointer rests on its avatar, '
           'then its tip says "Another face".', (tester) async {
         await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
-        final mouse = await restOn(tester, headerFace);
 
-        await mouse.moveTo(tester.getCenter(spinOnFace));
-        await tester.pump();
-        await tester.pump(Motion.cardRest);
-        await tester.pump(motionLimit);
+        await restOn(tester, headerFace);
 
         expect(find.text('Another face'), findsOneWidget);
       });
 
-      testWidgets('when its avatar is clicked, '
-          'then its card opens, its face still drawn from the seed "as56".', (
-        tester,
-      ) async {
-        await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
+      testWidgets(
+        'when its avatar is clicked, '
+        'then its face is drawn from the seed "b7k2", and no card opens beside the one in its chat area.',
+        (tester) async {
+          await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
 
-        await tester.tap(headerFace);
-        await settle(tester);
+          await tester.tap(headerFace);
+          await settle(tester);
 
-        expect(find.byType(NewChatCard), findsOneWidget);
-        expect(seedsIn(tester, headerFace), ['as56']);
-      });
+          expect(
+            (
+              seeds: seedsIn(tester, headerFace).join(', '),
+              cards: find.byType(RunsOnCard).evaluate().length,
+            ),
+            (seeds: 'b7k2', cards: 1),
+          );
+        },
+      );
 
       testWidgets('when the pointer comes onto its avatar, '
-          'then ↻ fades in on its corner.', (tester) async {
+          'then ↻ fades in over its face.', (tester) async {
         await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         addTearDown(mouse.removePointer);
@@ -148,23 +153,13 @@ void main() {
         expect(spinShown(tester), inExclusiveRange(0, 1));
       });
 
-      testWidgets('when ↻ on its avatar\'s corner is clicked, '
-          'then its face is drawn from the seed "b7k2".', (tester) async {
-        await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
-
-        await clickAnotherFace(tester);
-        await settle(tester);
-
-        expect(seedsIn(tester, headerFace), ['b7k2']);
-      });
-
       testWidgets(
-        "when ↻ on its avatar's corner is clicked, "
+        "when its avatar is clicked, "
         'then its face from the seed "as56" fades out as the one from "b7k2" fades in.',
         (tester) async {
           await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
 
-          await clickAnotherFace(tester);
+          await tester.tap(headerFace);
           await tester.pump();
           await tester.pump(midMotion);
 
@@ -187,45 +182,42 @@ void main() {
         },
       );
 
-      testWidgets('when ↻ on its avatar\'s corner is clicked twice, '
+      testWidgets('when its avatar is clicked twice, '
           'then its face is drawn from the seed "c3m9".', (tester) async {
         await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
 
-        await clickAnotherFace(tester);
+        await tester.tap(headerFace);
         await settle(tester);
-        await clickAnotherFace(tester);
+        await tester.tap(headerFace);
         await settle(tester);
 
         expect(seedsIn(tester, headerFace), ['c3m9']);
       });
 
       testWidgets(
-        "when ↻ on its avatar's corner is clicked, "
+        "when its avatar is clicked, "
         'then in the next frame its row in the list fades from its face from the seed "as56" to the one from "b7k2".',
         (tester) async {
           await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
 
-          await clickAnotherFace(tester);
+          await tester.tap(headerFace);
           await tester.pump();
 
           expect(seedsIn(tester, rowOf('New chat · Larch')), ['as56', 'b7k2']);
         },
       );
 
-      testWidgets(
-        "when ↻ on its avatar's corner is clicked and its first message sent, "
-        'then its agent starts with the seed "b7k2".',
-        (tester) async {
-          await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
-          await clickAnotherFace(tester);
-          await settle(tester);
+      testWidgets("when its avatar is clicked and its first message sent, "
+          'then its agent starts with the seed "b7k2".', (tester) async {
+        await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
+        await tester.tap(headerFace);
+        await settle(tester);
 
-          await sendFromComposer(tester, 'Next: the empty state for Search.');
-          await tester.pump();
+        await sendFromComposer(tester, 'Next: the empty state for Search.');
+        await tester.pump();
 
-          expect(backend.launched.single.$4, 'b7k2');
-        },
-      );
+        expect(backend.launched.single.$4, 'b7k2');
+      });
     },
   );
 
@@ -233,7 +225,7 @@ void main() {
     'Given Search open, and a new chat opened with +, its face drawn from the seed "as56", then "b7k2" and "c3m9" drawn next, its first message sent while its agent starts slowly,',
     () {
       testWidgets('when the pointer rests on its avatar, '
-          'then no ↻ shows on its corner.', (tester) async {
+          'then no ↻ shows over its face.', (tester) async {
         final backend = SlowStarts(chats: ChatState.atRest);
         await openNewChat(tester, backend, seeds: ['as56', 'b7k2', 'c3m9']);
         await sendFromComposer(tester, 'Next: the empty state for Search.');
@@ -304,9 +296,29 @@ void main() {
   );
 
   testWidgets(
+    "Given a desktop window narrowed to the phone's layout, and a new chat chosen from Home, "
+    'when the pointer rests on its avatar, '
+    'then its tip says "Another face", as the pointer still rests there (A186).',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        onPhone: false,
+      );
+      await chooseNewChat(tester);
+      await settle(tester);
+
+      await restOn(tester, newChatFace);
+
+      expect(find.text('Another face'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Given the dark theme, Search open, and a new chat opened with +, its face drawn from the seed "as56", '
     'when the pointer rests on its avatar, '
-    'then its face stays as bright, with no ↻ over it.',
+    'then its face darkens under ↻.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await openNewChat(
@@ -315,20 +327,20 @@ void main() {
         seeds: ['as56', 'b7k2'],
       );
       final avatar = tester.getRect(headerFace);
-      // On its face, clear of ↻ on its corner.
+      // On its face, clear of ↻ at its middle.
       final cheek = Offset(avatar.center.dx, avatar.top + avatar.height / 6);
       final atRest = (await paintWindow(tester)).at(cheek);
 
       await restOn(tester, headerFace);
       final onHover = (await paintWindow(tester)).at(cheek);
 
-      expect(onHover, atRest);
+      expect(onHover.computeLuminance(), lessThan(atRest.computeLuminance()));
     },
   );
 
   testWidgets(
     'Given reduced motion, Search open, and a new chat opened with +, its face drawn from the seed "as56", then "b7k2" drawn next, and then motion turned back on, '
-    "when ↻ on its avatar's corner is clicked, "
+    "when its avatar is clicked, "
     'then midway its face from "as56" fades out as the one from "b7k2" fades in, in its header and in its row in the list.',
     (tester) async {
       setReducedMotion(tester);
@@ -340,7 +352,7 @@ void main() {
       setMotionBackOn(tester);
       await settle(tester);
 
-      await clickAnotherFace(tester);
+      await tester.tap(headerFace);
       await tester.pump();
       await tester.pump(midMotion);
 
@@ -371,7 +383,7 @@ void main() {
 
   testWidgets(
     'Given Search open, and a new chat opened with +, its face drawn from the seed "as56", then "b7k2" drawn next, and then reduced motion turned on, '
-    "when ↻ on its avatar's corner is clicked, "
+    "when its avatar is clicked, "
     'then in the next frame only its face from "b7k2" shows, in its header and in its row in the list.',
     (tester) async {
       await openNewChat(
@@ -382,7 +394,7 @@ void main() {
       setReducedMotion(tester);
       await settle(tester);
 
-      await clickAnotherFace(tester);
+      await tester.tap(headerFace);
       await tester.pump();
 
       expect(

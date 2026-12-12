@@ -26,7 +26,7 @@ void main() {
   testWidgets(
     'Given a server role of thirty-two wide letters and a new chat on the phone, '
     'when that role is chosen from its card, '
-    'then its Role row ends its name in …, inside the sheet.',
+    'then its Role row ends its name in …, inside the card.',
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
@@ -35,7 +35,6 @@ void main() {
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await openRunsOn(tester);
 
       await pickRole(tester, Role.labelOf(wideRole));
       await settle(tester);
@@ -79,7 +78,6 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await settle(tester);
-    await openRunsOn(tester);
 
     await openRoles(tester);
 
@@ -106,7 +104,6 @@ void main() {
       );
       await tapPlus(tester);
       await settle(tester);
-      await openRunsOn(tester);
 
       await openRoles(tester);
       final overflow = tester.takeException();

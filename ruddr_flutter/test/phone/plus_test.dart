@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 
 import '../shell/projects_rail_test.dart' show viewLink;
 import '../support/app.dart';
@@ -35,7 +34,7 @@ void main() {
         expect(
           (
             pebbleSync: chipSaying('pebble_sync').evaluate().length,
-            sheets: find.byType(MenuPanel).evaluate().length,
+            sheets: floatingMenus.evaluate().length,
           ),
           (pebbleSync: 1, sheets: 0),
         );

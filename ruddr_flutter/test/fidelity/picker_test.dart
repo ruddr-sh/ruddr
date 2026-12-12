@@ -108,7 +108,8 @@ Future<void> drawPhoneSheet(WidgetTester tester, Brightness brightness) async {
   await openSheet(tester);
 }
 
-/// A new chat opened from Design pages, in herdr, at rest.
+/// A new chat opened from Design pages, in herdr, at rest, its card
+/// standing in its chat area (picker.md, *A new chat*; A262).
 Future<void> drawNew(WidgetTester tester, Brightness brightness) async {
   await drawRest(tester, brightness);
   await tapPlus(tester);
@@ -116,17 +117,17 @@ Future<void> drawNew(WidgetTester tester, Brightness brightness) async {
   await tester.pump();
 }
 
-/// The new chat's card open from its avatar, on Claude.
-Future<void> drawNewOpen(WidgetTester tester, Brightness brightness) async {
+/// The new chat with the pointer resting on its avatar, its face dimmed
+/// under ↻ and its tip saying Another face (design page 70, Over its
+/// avatar).
+Future<void> drawNewOver(WidgetTester tester, Brightness brightness) async {
   await drawNew(tester, brightness);
-  await tester.tap(newChatDoor);
-  await tester.pump();
-  await tester.pump(motionLimit);
+  await restOn(tester, newChatFace);
 }
 
 /// The new chat's card with Codex chosen as its agent.
 Future<void> drawNewCodex(WidgetTester tester, Brightness brightness) async {
-  await drawNewOpen(tester, brightness);
+  await drawNew(tester, brightness);
   await chooseAgent(tester, 'Codex');
 }
 
@@ -387,25 +388,31 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given a new chat's card in the light theme, "
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawNewOpen(tester, Brightness.light);
+  testWidgets(
+    "Given a new chat with the pointer on its avatar in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawNewOver(tester, Brightness.light);
 
-    final size = await captureWindow(tester, 'picker-newopen.light');
+      final size = await captureWindow(tester, 'picker-newover.light');
 
-    expect(size, desktopDrawing);
-  });
+      expect(size, desktopDrawing);
+    },
+  );
 
-  testWidgets("Given a new chat's card in the dark theme, "
-      'when the window is captured, '
-      'then the capture is the size of a desktop drawing.', (tester) async {
-    await drawNewOpen(tester, Brightness.dark);
+  testWidgets(
+    "Given a new chat with the pointer on its avatar in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawNewOver(tester, Brightness.dark);
 
-    final size = await captureWindow(tester, 'picker-newopen.dark');
+      final size = await captureWindow(tester, 'picker-newover.dark');
 
-    expect(size, desktopDrawing);
-  });
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets("Given a new chat's card on Codex in the light theme, "
       'when the window is captured, '

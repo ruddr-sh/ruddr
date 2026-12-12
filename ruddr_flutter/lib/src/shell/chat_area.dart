@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -22,6 +23,7 @@ import '../widgets/least_height.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/laid_out.dart';
 import 'agent_card.dart';
@@ -94,6 +96,10 @@ class ChatArea extends HookConsumerWidget {
   /// How tall the header row of each of its views is: a chat's, its agent's
   /// screen's and a project's view's.
   static const header = 49.0;
+
+  /// How far a chat's head stands its row in from its sides, its avatar
+  /// first, on whose edge a new chat's card stands (A262).
+  static const side = 20.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -587,9 +593,9 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
         ),
         const SizedBox(width: 8),
       ],
-      // Its agent's, which opens its card, a new chat's too, whose corner
-      // draws it another face before its first message (picker.md, *It
-      // lives with the agent*; A177; A140).
+      // Its agent's, which opens its card (picker.md, *It lives with the
+      // agent*); a new chat's draws it another face before its first
+      // message, its card standing in its chat area (polish.md, *6*; A262).
       if (draft == null)
         AgentAvatar(chat: chat, ring: palette.page)
       else
@@ -641,7 +647,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     // kind), each its icon at every width (newchat/p1 A).
     Widget oneLine() => Container(
       height: _ChatView.header,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: ChatArea.side),
       decoration: decoration,
       child: WindowRow(
         children: [
@@ -682,7 +688,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
         children: [
           Container(
             height: _ChatView.header,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: ChatArea.side),
             child: WindowRow(
               children: [
                 ...lead,
@@ -922,7 +928,7 @@ class _RenderHeadForms extends RenderBox
 /// An open chat's thread, or a new chat's hint that your first message
 /// starts it in its place, over the composer: what a chat holds under its
 /// header, in the window's chat area as on the phone.
-class ChatBody extends ConsumerWidget {
+class ChatBody extends HookConsumerWidget {
   const ChatBody({
     super.key,
     required this.known,
@@ -939,39 +945,101 @@ class ChatBody extends ConsumerWidget {
   /// The new chat it is, until its agent starts.
   final NewChat? draft;
 
+  /// How far a new chat's card stands under its head, and in from the
+  /// phone's sides, as its project chip's row does (design page 70's
+  /// `.ncard.inl`; A262); on the desktop its left edge is on its avatar's,
+  /// [ChatArea.side] in.
+  static const cardTop = 16.0;
+  static const phoneSide = 16.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = this.draft;
-    final thread = draft == null
-        // The chat's state opens over its thread.
-        ? StateOverThread(
-            chat: chat,
-            child: ThreadView(chat: chat),
-          )
-        : Padding(
-            padding: Sizes.of(context).threadPadding,
-            // Centred on whole pixels, as the thread's column is.
-            child: WholePixelAlign(
-              alignment: Alignment.bottomCenter,
-              // It names the role the message starts, as the page names the
-              // coordinator, and fades to another's as it is chosen.
-              child: AnimatedSwitcher(
-                duration: Motion.of(context).short,
-                switchInCurve: Motion.curve,
-                switchOutCurve: Motion.reverseCurve,
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.bottomCenter,
-                  children: [...previous, ?current],
-                ),
-                child: Text(
-                  "Your first message starts this chat's ${draft.role ?? 'agent'}.",
-                  key: ValueKey(draft.role),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    // A new chat's card stands under its head from the start, with no click
+    // (picker.md, *A new chat*; design page 70, section 1), until its first
+    // message starts its agent, and then it folds away as what leaves does
+    // (motion.md), the thread gliding up into its room. Its fold is one,
+    // by its key, which the chat carries on with as its agent starts, as
+    // soon as that comes, so that it folds whole in either.
+    final cardFold = useMemoized(GlobalKey.new);
+    // Whether one of its fields has the focus, as its model's search does
+    // as you type in it.
+    final inCard = useValueNotifier(false);
+    final card = Fold(
+      key: cardFold,
+      child: draft == null || draft.starting != null
+          ? null
+          : Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                phone ? phoneSide : ChatArea.side,
+                cardTop,
+                phone ? phoneSide : 0,
+                0,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onFocusChange: (focused) => inCard.value = focused,
+                  child: const NewChatCard(),
                 ),
               ),
             ),
+    );
+    final thread = draft == null
+        // The chat's state opens over its thread.
+        ? Column(
+            children: [
+              card,
+              Expanded(
+                child: StateOverThread(
+                  chat: chat,
+                  child: ThreadView(chat: chat),
+                ),
+              ),
+            ],
+          )
+        // The hint that your first message starts it stands at the foot.
+        // Where the room under the head is less than it and the card need,
+        // as over the phone's keyboard, they scroll together.
+        : GlideScrollView.slivers(
+            slivers: [
+              SliverToBoxAdapter(child: card),
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: Sizes.of(context).threadPadding,
+                  // Centred on whole pixels, as the thread's column is.
+                  child: WholePixelAlign(
+                    alignment: Alignment.bottomCenter,
+                    // It names the role the message starts, as the page
+                    // names the coordinator, and fades to another's as it
+                    // is chosen.
+                    child: AnimatedSwitcher(
+                      duration: Motion.of(context).short,
+                      switchInCurve: Motion.curve,
+                      switchOutCurve: Motion.reverseCurve,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.bottomCenter,
+                        children: [...previous, ?current],
+                      ),
+                      child: Text(
+                        "Your first message starts this chat's ${draft.role ?? 'agent'}.",
+                        key: ValueKey(draft.role),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           );
     final composer = ChatComposer(
       known: known,
@@ -1088,11 +1156,10 @@ class ChatBody extends ConsumerWidget {
           LayoutId(
             id: ComposerPart.composer,
             child: BoxPlace(
-              child: Fold(
-                cutsOpen: false,
-                child: draft == null && fullStateIn(context, ref, chat.id)
-                    ? null
-                    : foot,
+              child: _BoxFold(
+                gone: draft == null && fullStateIn(context, ref, chat.id),
+                inCard: inCard,
+                child: foot,
               ),
             ),
           ),
@@ -1104,6 +1171,39 @@ class ChatBody extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A chat's box, [child], folding out of sight while it is [gone], and
+/// opening again as it comes back: its state full screen on a phone turned
+/// sideways (L148), or, while a field of a new chat's card has the focus
+/// with the keyboard up, [inCard], as its model's search does as you type
+/// in it, so that the card has the room over the keyboard, upright or
+/// sideways (picker.md, *A new chat*; A262). What it held stays in its
+/// draft. Only it hears the keyboard's steps, so that they build nothing
+/// else (A178).
+class _BoxFold extends StatelessWidget {
+  const _BoxFold({
+    required this.gone,
+    required this.inCard,
+    required this.child,
+  });
+
+  final bool gone;
+  final ValueNotifier<bool> inCard;
+  final Widget child;
+
+  // The same pieces before its chat starts and after, so that its box
+  // carries on as it was, the keyboard's focus too.
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: inCard,
+    builder: (context, typing, _) => Fold(
+      cutsOpen: false,
+      child: gone || (typing && MediaQuery.viewInsetsOf(context).bottom > 0)
+          ? null
+          : child,
+    ),
+  );
 }
 
 /// Preview, by the name of a chat shown as the pointer rests on its row
@@ -1347,8 +1447,8 @@ class _NewChatHeader extends StatelessWidget {
 
 /// A new chat's project chip (the shell page, new): the project it starts
 /// in, or No project after no project's grey dot (design page 64, pin 3),
-/// opening its menu. Its role and what it runs on are its avatar's card's
-/// ([NewChatCard]; picker.md, *A new chat*; A140).
+/// opening its menu. Its role and what it runs on are its card's, standing
+/// in its chat area ([NewChatCard]; picker.md, *A new chat*; A262).
 ///
 /// Its menu reads what it shows itself, so a choice shows in the frame it
 /// is made, in the phone's sheet too, which comes again with its chip only

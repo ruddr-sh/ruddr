@@ -40,7 +40,8 @@ double raisedOf(WidgetTester tester, String name) {
 
 /// Opens Home on the phone at [size] with page 17's roles and team
 /// templates, then a new chat from Chats' +, moved to herdr by its project
-/// chip, and its card's Role, letting each come.
+/// chip, and the Role of its card, standing in its chat area (A262),
+/// letting each come.
 Future<void> showBuildTeamsChat(WidgetTester tester, Size size) async {
   await showAgentsPageOnPhone(tester, TemplatesPage.backend());
   setWindowSize(tester, size);
@@ -52,7 +53,6 @@ Future<void> showBuildTeamsChat(WidgetTester tester, Size size) async {
     from: Projects.pebbleSync.name,
     project: Projects.herdr.name,
   );
-  await openRunsOn(tester);
   await openRoles(tester);
 }
 
@@ -68,7 +68,6 @@ void main() {
         await showAgentsPageOnPhone(tester, backend);
         await chooseNewChat(tester);
         await settle(tester);
-        await openRunsOn(tester);
       }
 
       testWidgets(
@@ -385,7 +384,6 @@ void main() {
           await showAgentsPageOnPhone(tester, backend);
           await chooseNewChat(tester);
           await settle(tester);
-          await openRunsOn(tester);
           await openRoles(tester);
           await pickInRole(tester, 'Navigator');
           await openRoles(tester);
@@ -412,7 +410,6 @@ void main() {
           await showAgentsPageOnPhone(tester, backend);
           await chooseNewChat(tester);
           await settle(tester);
-          await openRunsOn(tester);
           await openRoles(tester);
           await pickInRole(tester, 'Navigator');
           await openRoles(tester);
@@ -446,7 +443,6 @@ void main() {
       await showAgentsPageOnPhone(tester, TemplatesPage.backend());
       await chooseNewChat(tester);
       await settle(tester);
-      await openRunsOn(tester);
       await openRoles(tester);
       await pickInRole(tester, 'Small team');
       await tester.tap(teamRowOf('reviewer'));
@@ -659,7 +655,6 @@ void main() {
         from: Projects.pebbleSync.name,
         project: Projects.herdr.name,
       );
-      await openRunsOn(tester);
 
       await openRoles(tester);
 

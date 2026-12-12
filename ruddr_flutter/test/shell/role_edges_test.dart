@@ -16,7 +16,7 @@ import '../support/phone.dart';
 import '../support/system.dart';
 
 void main() {
-  testWidgets("Given a new chat's card open in no role, with full motion, "
+  testWidgets("Given a new chat in no role, with full motion, "
       'when Reviewer is chosen from its roles, '
       'then its Role row moves to its new width before settling.', (
     tester,
@@ -25,7 +25,6 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await settle(tester);
-    await openRunsOn(tester);
     await openRoles(tester);
     final before = tester.getSize(roleValue).width;
 
@@ -45,7 +44,7 @@ void main() {
     expect(roleValueOf(tester), 'Reviewer');
   });
 
-  testWidgets("Given reduced motion and a new chat's card open in no role, "
+  testWidgets("Given reduced motion and a new chat in no role, "
       'when Reviewer is chosen from its roles, '
       'then its Role row is at its final width on the next frame.', (
     tester,
@@ -54,7 +53,6 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await settle(tester);
-    await openRunsOn(tester);
     await openRoles(tester);
 
     await tester.tap(fresh.item('Reviewer'));
@@ -76,7 +74,6 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await settle(tester);
-    await openRunsOn(tester);
     await openRoles(tester);
     final reviewer = find.text(
       "Your first message starts this chat's reviewer.",
@@ -105,7 +102,6 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await settle(tester);
-    await openRunsOn(tester);
     await openRoles(tester);
 
     await tester.tap(fresh.item('Reviewer'));
@@ -134,7 +130,6 @@ void main() {
       await pumpApp(tester, backend: backend);
       await tapPlus(tester);
       await settle(tester);
-      await openRunsOn(tester);
       await pickRole(tester, 'Implementer');
       await settle(tester);
       await chooseAgent(tester, 'Codex');
@@ -153,7 +148,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the roles on a new chat's card open on the phone while the server roles are pending, "
+    "Given the roles on a new chat's card dropped down on the phone while the server roles are pending, "
     'when a Codex reviewer arrives and is chosen, '
     'then the roles go down and that role and agent launch together.',
     (tester) async {
@@ -168,7 +163,6 @@ void main() {
       await pumpApp(tester, backend: backend);
       await chooseNewChat(tester);
       await settle(tester);
-      await openRunsOn(tester);
       await openRoles(tester);
 
       backend.letThrough();

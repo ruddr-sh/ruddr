@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart' show RailPlus;
 import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
-import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 
 import '../support/app.dart';
 import '../support/bring_in.dart' show bringInShown, letBringInCome;
@@ -55,7 +54,7 @@ void main() {
             (
               herdr: chipSaying('herdr').evaluate().length,
               pebbleSync: chipSaying('pebble_sync').evaluate().length,
-              menus: find.byType(MenuPanel).evaluate().length,
+              menus: floatingMenus.evaluate().length,
             ),
             (herdr: 1, pebbleSync: 0, menus: 0),
           );

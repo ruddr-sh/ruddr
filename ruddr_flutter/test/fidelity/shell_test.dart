@@ -51,8 +51,8 @@ Future<void> showEmergency(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Opens a new chat from Search with +, then its card from its avatar and
-/// the card's roles, as the page draws the new state.
+/// Opens a new chat from Search with +, then the roles on its card,
+/// standing in its chat area, as the page draws the new state.
 Future<void> openNewChatsRoles(
   WidgetTester tester, {
   required ChatId from,
@@ -65,7 +65,6 @@ Future<void> openNewChatsRoles(
   await tester.pump();
   await tester.pump();
   await tester.pump(motionLimit);
-  await openRunsOn(tester);
   await openRoles(tester);
   await tester.pump();
 }

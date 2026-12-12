@@ -88,9 +88,6 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(newChatDoor);
-    await tester.pump();
-    await tester.pump(motionLimit);
     await openAgents(tester);
     final store = races.containerOf(tester);
 
@@ -161,9 +158,6 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(newChatDoor);
-    await tester.pump();
-    await tester.pump(motionLimit);
     await openAgents(tester);
     final store = races.containerOf(tester);
 
@@ -191,9 +185,6 @@ void main() {
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
-    await tester.pump(motionLimit);
-    await tester.tap(newChatDoor);
-    await tester.pump();
     await tester.pump(motionLimit);
     await openAgents(tester);
     final press = await tester.startGesture(

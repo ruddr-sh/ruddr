@@ -31,9 +31,9 @@ import 'note_to_agent_test.dart' show herdrsNotes, openNotesOnThePhone;
 // in the touch room it takes, past what it draws, as its press is
 // (navigation.md, *Doors, menus and keys*, rule 1; L270; A250): a chat's
 // doors and its team's faces under its app bar, its agent's avatar, the
-// buttons to the latest and to your previous message, a new chat's avatar
-// and its ↻, a note's Copy and a code block's, and a page's Threads, as its
-// Back and ⋮ have.
+// buttons to the latest and to your previous message, a new chat's avatar,
+// the ↻ on it (A262), a note's Copy and a code block's, and a page's
+// Threads, as its Back and ⋮ have.
 
 /// The thread's round button [label].
 Finder jumpButton(String label) => find.byWidgetPredicate(
@@ -148,22 +148,6 @@ void main() {
     await pressLongAt(tester, justUnder(tester, spin));
 
     expect(tipSays(spin, 'Another face'), findsOneWidget);
-  });
-
-  testWidgets('Given a new chat opened with + on the phone, '
-      'when its avatar is pressed long just above it, '
-      'then its tip names what it will run on, Claude · Opus · high.', (
-    tester,
-  ) async {
-    await openNewChatDrawing(tester, seeds: ['as56', 'b7k2']);
-    final avatar = find.descendant(
-      of: appBarFace,
-      matching: find.byType(CardDoor),
-    );
-
-    await pressLongAt(tester, justAbove(tester, avatar));
-
-    expect(tipSays(avatar, 'Claude · Opus · high'), findsOneWidget);
   });
 
   testWidgets(

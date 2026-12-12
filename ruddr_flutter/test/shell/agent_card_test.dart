@@ -149,6 +149,13 @@ Future<void> pickRole(WidgetTester tester, String label) async {
 /// The open card's Agent row's value: its agent, locked or a dropdown.
 Finder get agentValue => inCard(find.byType(AgentValue));
 
+/// The agents dropped down from the card's Agent row, as a menu, or as the
+/// phone's sheet.
+final agentMenu = find.ancestor(
+  of: find.widgetWithText(MenuItem, 'Codex'),
+  matching: find.byType(MenuPanel),
+);
+
 /// Clicks the card's Agent row's value, and waits for its agents to drop
 /// down.
 Future<void> openAgents(WidgetTester tester) async {
@@ -244,6 +251,32 @@ void main() {
               above: project.bottom < rows.top,
             ),
             (after: true, inLine: true, above: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its avatar is clicked, '
+        "then its card opens, its rows their rows' distance apart, Agent to Role, Role to Model and Model to Effort.",
+        (tester) async {
+          await openDesignPages(
+            tester,
+            PickerPage.backend(PickerPage.designPages),
+          );
+
+          await openCard(tester);
+
+          final tops = [
+            for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+              tester.getRect(inCard(find.text(label))).top,
+          ];
+          expect(
+            [tops[1] - tops[0], tops[2] - tops[1], tops[3] - tops[2]],
+            [
+              moreOrLessEquals(RunsOnCard.apart),
+              moreOrLessEquals(RunsOnCard.apart),
+              moreOrLessEquals(RunsOnCard.apart),
+            ],
           );
         },
       );

@@ -17,7 +17,7 @@ import 'picker_test.dart' show startDesk;
 // knows no agent's own.
 
 /// Design page 12's new chat, opened from Design pages, on [backend], in
-/// no role, its card open from its avatar.
+/// no role, its card standing in its chat area.
 Future<void> drawNoRole(
   WidgetTester tester,
   Brightness brightness,
@@ -27,7 +27,6 @@ Future<void> drawNoRole(
   await tapPlus(tester);
   await tester.pump(motionLimit);
   await tester.pump();
-  await openRunsOn(tester);
 }
 
 /// The server's lists naming Claude's own Opus · high and Codex's own terra
@@ -49,8 +48,8 @@ Future<void> drawOwnCodex(WidgetTester tester, Brightness brightness) async {
   await chooseAgent(tester, 'Codex');
 }
 
-/// The new chat in no role, its card open while the server knows no agent's
-/// own.
+/// The new chat in no role, its card standing while the server knows no
+/// agent's own.
 Future<void> drawOwnNone(WidgetTester tester, Brightness brightness) =>
     drawNoRole(
       tester,

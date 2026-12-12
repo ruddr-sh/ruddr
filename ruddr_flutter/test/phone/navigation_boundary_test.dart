@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../shell/agent_card_test.dart' show agentMenu, openAgents;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -29,7 +30,7 @@ Future<void> backGesture(WidgetTester tester, MethodCall event) async {
 
 void main() {
   testWidgets(
-    'Given a new chat with its card open as a sheet and keyboard hidden, '
+    'Given a new chat with the agents on its card open as a sheet and keyboard hidden, '
     'when Android Back is pressed twice, '
     'then it closes the sheet before it discards the chat.',
     (tester) async {
@@ -38,12 +39,12 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
       tester.testTextInput.hide();
-      await tester.tap(newChatDoor);
+      await openAgents(tester);
       await settle(tester);
 
       await tester.binding.handlePopRoute();
       await settle(tester);
-      final sheetAfterFirstBack = find.byType(MenuPanel).evaluate().length;
+      final sheetAfterFirstBack = agentMenu.evaluate().length;
       final chatAfterFirstBack = find.byType(ChatScreen).evaluate().length;
       await tester.binding.handlePopRoute();
       await settle(tester);
@@ -156,7 +157,7 @@ void main() {
       await tester.tap(chip);
       await settle(tester);
 
-      final menu = tester.getRect(find.byType(MenuPanel));
+      final menu = tester.getRect(floatingMenus);
       expect(menu.top - titleBar.bottom, greaterThan(72 * PhoneShell.zoom));
       expect(menu.bottom, moreOrLessEquals(window.height));
       expect(tester.getRect(chip).bottom, lessThanOrEqualTo(menu.top));
@@ -190,6 +191,6 @@ void main() {
     await settle(tester);
 
     expect(tester.takeException(), isNull);
-    expect(tester.getSize(find.byType(MenuPanel)).height, 0);
+    expect(tester.getSize(floatingMenus).height, 0);
   });
 }

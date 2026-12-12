@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/change.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show AvatarButton;
 import 'package:ruddr_flutter/src/shell/new_chat_face.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
@@ -33,6 +34,7 @@ import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 import 'package:ruddr_flutter/src/widgets/state_fade.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -198,20 +200,21 @@ Future<void> showProject(
   await tester.pump();
 }
 
-/// A new chat's avatar in its header, the door to its card, as a running
-/// chat's is (picker.md, *A new chat*; A140).
-Finder get newChatDoor => find.descendant(
+/// A new chat's avatar in its header, which draws it another face
+/// (polish.md, *6*; A262).
+Finder get newChatFace => find.descendant(
   of: find.byType(NewChatFace),
   matching: find.byType(AvatarButton),
 );
 
-/// Opens the new chat's card from its avatar, and waits for it to grow, or
-/// its sheet to rise on the phone.
-Future<void> openRunsOn(WidgetTester tester) async {
-  await tester.tap(newChatDoor);
-  await tester.pump();
-  await tester.pump(motionLimit);
-}
+/// The new chat's card, which stands in its chat area from the start
+/// (picker.md, *A new chat*; A262).
+Finder get newChatCard => find.byType(NewChatCard);
+
+/// The menus and sheets that float over the window, the new chat's card
+/// standing in its chat area left out (A262).
+Finder get floatingMenus =>
+    find.byWidgetPredicate((widget) => widget is MenuPanel && widget.raised);
 
 /// The open chat's composer's field.
 Finder get composerField => find.descendant(

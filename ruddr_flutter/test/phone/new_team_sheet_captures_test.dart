@@ -17,14 +17,13 @@ import '../support/templates.dart';
 // (`#ph-team`, Its members); and its reviewer's card (A member tapped).
 
 /// Opens Home on the phone with page 17's roles and team templates in
-/// [brightness], then a new chat from Chats' +, in pebble_sync, its card
-/// and its Role, letting each come.
+/// [brightness], then a new chat from Chats' +, in pebble_sync, and the
+/// Role of its card, standing in its chat area (A262), letting each come.
 Future<void> showRoleSheet(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   await showAgentsPageOnPhone(tester, TemplatesPage.backend());
   await chooseNewChat(tester);
   await settle(tester);
-  await openRunsOn(tester);
   await openRoles(tester);
 }
 

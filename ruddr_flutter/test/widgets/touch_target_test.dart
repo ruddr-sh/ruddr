@@ -26,7 +26,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 
 import '../shell/agent_card_test.dart' show agentValue, openAgents;
-import '../support/app.dart' show newChatDoor;
 import '../support/fixtures.dart';
 import '../support/keys.dart' show justAbove, tipSays;
 import '../support/motion.dart';
@@ -1038,13 +1037,10 @@ void main() {
     });
 
     testWidgets(
-      'when you open its card and its agents, and tap 10 px below Codex, '
+      'when you open the agents on its card, and tap 10 px below Codex, '
       'then the new chat runs on Codex.',
       (tester) async {
         await pumpNewChat(tester);
-        await tester.tap(newChatDoor);
-        await tester.pump();
-        await tester.pump(motionLimit);
         await openAgents(tester);
 
         await tester.tapAt(

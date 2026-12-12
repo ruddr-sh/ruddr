@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/app.dart' show openRunsOn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -42,7 +41,7 @@ void main() {
   });
 
   testWidgets('Given a new chat on the phone with a screen reader, '
-      'when its card opens and its agents drop down, '
+      'when the agents on its card drop down, '
       'then the screen reader can find the Codex choice and its press.', (
     tester,
   ) async {
@@ -50,7 +49,6 @@ void main() {
     final semantics = tester.ensureSemantics();
     await sheet.pumpNewChat(tester);
 
-    await openRunsOn(tester);
     await openAgents(tester);
 
     final choices = tester.semantics
@@ -65,7 +63,7 @@ void main() {
   });
 
   testWidgets('Given a new chat on the desktop with a screen reader, '
-      'when its card opens and its agents drop down, '
+      'when the agents on its card drop down, '
       'then the screen reader can find the Codex choice and its press.', (
     tester,
   ) async {
@@ -73,7 +71,6 @@ void main() {
     final semantics = tester.ensureSemantics();
     await sheet.pumpNewChat(tester);
 
-    await openRunsOn(tester);
     await openAgents(tester);
     final choices = tester.semantics
         .simulatedAccessibilityTraversal()

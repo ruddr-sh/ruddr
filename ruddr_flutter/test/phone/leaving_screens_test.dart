@@ -285,8 +285,6 @@ void main() {
     );
     await chooseNewChat(tester);
     await settle(tester);
-    await tester.tap(newChatDoor);
-    await settle(tester);
     await openAgents(tester);
     await settle(tester);
     final store = storeOf(tester);

@@ -15,8 +15,9 @@ import '../shell/new_chat_runs_on_test.dart' show chooseRole, inNewCard;
 import 'compaction_test.dart' show openOnPhone;
 
 // The agent's card on the phone (design page 12, the phone; design page
-// 28, pick; A140): a tap on the app bar's avatar opens it as a sheet, a
-// running chat's and a new chat's alike, its rows as tall as a thumb wants.
+// 28, pick; A140): a tap on the app bar's avatar opens a running chat's as
+// a sheet, and a new chat's stands in its chat area at the sheet's sizes
+// (picker.md, *A new chat*; A262), its rows as tall as a thumb wants.
 
 /// Taps the app bar's avatar, and waits for its sheet to have risen.
 Future<void> openSheet(WidgetTester tester) async {
@@ -137,16 +138,14 @@ void main() {
   });
 
   testWidgets(
-    "Given a new chat on the phone, its server's coordinator on Claude running Opus · max, "
-    "when its avatar is tapped, "
-    "then its card rises as a sheet, its Agent row above Claude's four models and five efforts.",
+    "Given Home on the phone, its server's coordinator on Claude running Opus · max, "
+    'when New chat is chosen, '
+    "then its card stands in its chat area, its Agent row above Claude's four models and five efforts.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await chooseNewChat(tester);
-      await settle(tester);
 
-      await tester.tap(newChatDoor);
+      await chooseNewChat(tester);
       await settle(tester);
 
       expect(
@@ -164,16 +163,14 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat on the phone, its server's coordinator on Claude running Opus · max, "
-    'when its avatar is tapped, '
-    "then its sheet's Agent row is named in line with its Model row.",
+    "Given Home on the phone, its server's coordinator on Claude running Opus · max, "
+    'when New chat is chosen, '
+    "then its card's Agent row is named in line with its Model row.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-      await chooseNewChat(tester);
-      await settle(tester);
 
-      await tester.tap(newChatDoor);
+      await chooseNewChat(tester);
       await settle(tester);
 
       expect(
@@ -184,9 +181,9 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat chosen as its coordinator, its sheet risen on the phone, its server's coordinator on Claude running Opus · max, "
-    'when Codex is tapped in it, '
-    "then midway the sheet's top stands between where it stood on Claude and where it comes to on Codex.",
+    "Given a new chat chosen as its coordinator on the phone, its server's coordinator on Claude running Opus · max, "
+    'when Codex is tapped in its agents, '
+    'then midway its card stands between its height on Claude and its height on Codex.',
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
@@ -194,19 +191,18 @@ void main() {
       await settle(tester);
       await chooseRole(tester, 'Coordinator');
       await settle(tester);
-      await openRunsOn(tester);
       final card = find.byType(NewChatCard);
-      final onClaude = tester.getRect(card).top;
+      final onClaude = tester.getSize(card).height;
       await openAgents(tester);
 
       await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
       await tester.pump();
       await tester.pump(midMotion);
-      final midway = tester.getRect(card).top;
+      final midway = tester.getSize(card).height;
       await tester.pump(motionLimit);
-      final onCodex = tester.getRect(card).top;
+      final onCodex = tester.getSize(card).height;
 
-      expect(midway, inExclusiveRange(onCodex, onClaude));
+      expect(midway, inExclusiveRange(onClaude, onCodex));
     },
   );
 

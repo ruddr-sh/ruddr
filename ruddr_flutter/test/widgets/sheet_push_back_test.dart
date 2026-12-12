@@ -3,7 +3,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,7 +38,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.widgetWithText(HeaderChip, 'Folder 0'));
       await settle(tester);
-      final menu = find.byType(MenuPanel);
+      final menu = floatingMenus;
       final risen = tester.getRect(menu).top;
       final scroll = tester
           .state<ScrollableState>(

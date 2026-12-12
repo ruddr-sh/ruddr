@@ -9,13 +9,20 @@ import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/phone/roles_screen.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show AvatarButton;
 import 'package:ruddr_flutter/src/shell/chat_name.dart' show NameField;
 import 'package:ruddr_flutter/src/shell/roles_view.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../shell/agent_card_test.dart'
-    show agentValue, openCard, openRoles, rolesOf, tabOf;
+    show
+        agentValue,
+        openCard,
+        openRoles,
+        roleMenu,
+        roleValueOf,
+        rolesOf,
+        rowsOf,
+        tabOf;
 import '../shell/team_from_role_test.dart' show moveNewChat;
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
@@ -43,8 +50,8 @@ Finder on(Finder screen, Finder finder) =>
 
 /// Opens Home on the phone with [backend], then a new chat from Chats' +,
 /// which opens in pebble_sync, moved to [project] by its project chip
-/// unless that's pebble_sync, then its card and its Role, letting each
-/// come.
+/// unless that's pebble_sync, then the Role of its card, standing in its
+/// chat area (A262), letting each come.
 Future<void> openNewChatsRoleIn(
   WidgetTester tester,
   FakeBackend backend, {
@@ -60,7 +67,6 @@ Future<void> openNewChatsRoleIn(
       project: project,
     );
   }
-  await openRunsOn(tester);
   await openRoles(tester);
 }
 
@@ -402,23 +408,24 @@ void main() {
         },
       );
 
-      testWidgets('when Back is pressed, '
-          'then the new chat shows again, its card and its Role closed.', (
-        tester,
-      ) async {
-        await show(tester);
+      testWidgets(
+        'when Back is pressed, '
+        'then the new chat shows again, its card standing in it, its Role closed (A262).',
+        (tester) async {
+          await show(tester);
 
-        await back(tester, rolesScreen);
+          await back(tester, rolesScreen);
 
-        expect(
-          (
-            screen: rolesScreen.evaluate().length,
-            card: find.byType(NewChatCard).evaluate().length,
-            door: newChatDoor.hitTestable().evaluate().length,
-          ),
-          (screen: 0, card: 0, door: 1),
-        );
-      });
+          expect(
+            (
+              screen: rolesScreen.evaluate().length,
+              card: find.byType(NewChatCard).hitTestable().evaluate().length,
+              role: roleMenu.evaluate().length,
+            ),
+            (screen: 0, card: 1, role: 0),
+          );
+        },
+      );
     },
   );
 
@@ -682,20 +689,30 @@ void main() {
         await openRoles(tester);
       }
 
-      testWidgets('when Roles and teams… is picked and Back pressed, '
-          'then the new chat stands in navigator still, as its avatar says.', (
-        tester,
-      ) async {
-        await show(tester);
+      testWidgets(
+        'when Roles and teams… is picked and Back pressed, '
+        'then the new chat stands in navigator still, on Codex, terra and high, as its card says (A262).',
+        (tester) async {
+          await show(tester);
 
-        await pickInRole(tester, 'Roles and teams…');
-        await back(tester, rolesScreen);
+          await pickInRole(tester, 'Roles and teams…');
+          await back(tester, rolesScreen);
 
-        expect(
-          tester.widget<AvatarButton>(newChatDoor).label,
-          'navigator · Codex · terra · high',
-        );
-      });
+          expect(
+            (
+              role: roleValueOf(tester),
+              agent: find
+                  .descendant(of: agentValue, matching: find.text('Codex'))
+                  .evaluate()
+                  .length,
+              runsOn: [
+                for (final row in rowsOf(tester)) row.chosen,
+              ].join(' · '),
+            ),
+            (role: 'Navigator', agent: 1, runsOn: 'terra · high'),
+          );
+        },
+      );
 
       testWidgets(
         "when Roles and teams… is picked, critic made by + by Roles, Back pressed twice and the new chat's card's Role opened again, "
@@ -711,7 +728,6 @@ void main() {
           await settle(tester);
           await back(tester, templateScreen);
           await back(tester, rolesScreen);
-          await openRunsOn(tester);
           await openRoles(tester);
 
           expect(
@@ -768,7 +784,6 @@ void main() {
         from: Projects.herdr.name,
         project: Projects.pebbleSync.name,
       );
-      await openRunsOn(tester);
       await openRoles(tester);
       await pickInRole(tester, 'Roles and teams…');
       await tester.tap(on(rolesScreen, find.text('reviewer')).first);

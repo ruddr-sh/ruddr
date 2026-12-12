@@ -28,7 +28,7 @@ Finder chip(String label) => find.widgetWithText(HeaderChip, label);
 Finder item(String label) => find.widgetWithText(MenuItem, label);
 
 /// The open menu's panel.
-final menu = find.byType(MenuPanel);
+final menu = floatingMenus;
 
 /// The labels a screen reader reaches, in its order.
 List<String> readLabels(WidgetTester tester) => [
@@ -370,7 +370,7 @@ void main() {
   // changes, as the phone's stack does: there a menu fed by its chip would
   // show a choice a frame late.
   group('Given a new chat on the phone,', () {
-    testWidgets('when you open its card and choose Codex from its agents, '
+    testWidgets('when you choose Codex from the agents on its card, '
         'then the next frame shows Codex in its Agent row.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpFrame(
@@ -387,8 +387,6 @@ void main() {
       await settle(tester);
       container.read(newChatProvider.notifier).open();
       await tester.pump();
-      await settle(tester);
-      await tester.tap(newChatDoor);
       await settle(tester);
       await openAgents(tester);
 
@@ -485,8 +483,6 @@ void main() {
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(newChatDoor);
-      await settle(tester);
       await openAgents(tester);
 
       tester.semantics.tap(find.semantics.byLabel('Codex'));
@@ -499,7 +495,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat on the phone with text entered and its card open as a sheet, '
+    'Given a new chat on the phone with text entered and the agents on its card open as a sheet, '
     'when hardware Ctrl+Enter submits that text and starts the agent, '
     'then the sheet leaves and the same chat screen carries on with the message.',
     (tester) async {
@@ -517,18 +513,19 @@ void main() {
         matching: find.byType(EditableText),
       );
       await tester.enterText(field, 'Review the empty state.');
-      await tester.tap(newChatDoor);
+      await openAgents(tester);
       await settle(tester);
 
       await ctrlEnter(tester);
-      // The backend stream, the chat rebuild, and the route leaving each need a frame.
+      // The backend stream and the chat rebuild each need a frame; the sheet
+      // goes with the card it floats from, once that has folded away as the
+      // agent starts (A262).
       await tester.pump();
       await tester.pump();
-      await tester.pump();
-      await tester.pump(motionLimit);
+      await settle(tester);
 
       expect(find.text('Review the empty state.'), findsOneWidget);
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(floatingMenus, findsNothing);
       expect(find.byType(AnimatedModalBarrier), findsNothing);
       expect(tester.element(find.byType(ChatScreen)), same(screen));
       expect(

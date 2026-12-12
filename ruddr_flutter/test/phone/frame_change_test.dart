@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../shell/agent_card_test.dart' show agentMenu, openAgents;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -244,7 +245,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat in a desktop window, with a draft and its card open, '
+    'Given a new chat in a desktop window, with a draft and the agents on its card open, '
     'when the window narrows to a phone\'s width, '
     'then the new chat shows in place with its draft and no sheet, with nothing thrown.',
     (tester) async {
@@ -257,7 +258,7 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
-      await tester.tap(newChatDoor);
+      await openAgents(tester);
       await settle(tester);
 
       tester.view.physicalSize = phoneDrawing;
@@ -267,13 +268,13 @@ void main() {
 
       expect(left, 0);
       expect(typedOn(tester, ChatScreen), 'Keep this draft.');
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(agentMenu, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'Given a new chat in a desktop window, with a draft and its card open, '
+    'Given a new chat in a desktop window, with a draft and the agents on its card open, '
     'when the window narrows to a phone\'s width and widens back, '
     'then the chat area shows the new chat with its draft and no menu, with nothing thrown.',
     (tester) async {
@@ -286,7 +287,7 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
-      await tester.tap(newChatDoor);
+      await openAgents(tester);
       await settle(tester);
 
       tester.view.physicalSize = phoneDrawing;
@@ -298,7 +299,7 @@ void main() {
 
       expect(find.byType(Shell), findsOneWidget);
       expect(typedOn(tester, Composer), 'Keep this draft.');
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(agentMenu, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -325,7 +326,7 @@ void main() {
 
       expect(find.byType(Shell), findsOneWidget);
       expect(find.widgetWithText(HeaderChip, 'pebble_sync'), findsOneWidget);
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(floatingMenus, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'agent_card_test.dart' show openAgents;
-import '../support/app.dart' show openRunsOn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -36,7 +35,7 @@ ProviderContainer storeOf(WidgetTester tester) =>
 
 void main() {
   testWidgets(
-    'Given Back held while a new chat\'s card goes down on the phone, '
+    'Given Back held while the agents of a new chat\'s card go down on the phone, '
     'when Retry fix opens before Back is released, '
     'then releasing Back still taps it.',
     (tester) async {
@@ -52,7 +51,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await openRunsOn(tester);
+      await openAgents(tester);
       await tester.tapAt(const Offset(200, 300));
       await tester.pump();
       final back = await tester.startGesture(
@@ -113,7 +112,6 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await openRunsOn(tester);
       await openAgents(tester);
       final press = await tester.startGesture(
         tester.getCenter(find.text('Codex')),
@@ -155,7 +153,6 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(motionLimit);
-    await openRunsOn(tester);
     await openAgents(tester);
 
     store.read(openChatIdProvider.notifier).open(ChatState.search.id);

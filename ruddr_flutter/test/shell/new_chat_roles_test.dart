@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -117,30 +116,14 @@ double opened(WidgetTester tester, String label) => tester
     .sizeFactor
     .value;
 
-/// Opens the new chat's card from its avatar, unless it's open, and waits
-/// for it to grow.
-Future<void> showCard(WidgetTester tester) async {
-  if (find.byType(NewChatCard).evaluate().isEmpty) await openRunsOn(tester);
-}
-
-/// Opens the new chat's card, unless it's open, then its roles, and waits
-/// for them to drop down.
-Future<void> openRoles(WidgetTester tester) async {
-  await showCard(tester);
-  await card.openRoles(tester);
-}
-
-/// Closes the open menu or card with Escape, and waits for it to fold.
-Future<void> closeMenu(WidgetTester tester) async {
-  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-  await tester.pump();
-  await tester.pump(motionLimit);
-}
+/// Opens the roles on the new chat's card, standing in its chat area, and
+/// waits for them to drop down.
+Future<void> openRoles(WidgetTester tester) => card.openRoles(tester);
 
 /// Taps what the open menu reads as [label], and waits for what it moves.
 Future<void> choose(WidgetTester tester, String label) async {
   await tester.tap(
-    find.descendant(of: find.byType(MenuPanel), matching: find.text(label)),
+    find.descendant(of: floatingMenus, matching: find.text(label)),
   );
   await tester.pump();
   await tester.pump(motionLimit);
@@ -167,7 +150,7 @@ void main() {
     });
 
     testWidgets('when you choose Reviewer from the roles on its card, '
-        'then the roles fold away, and its card stays open.', (tester) async {
+        'then the roles fold away, and its card stays.', (tester) async {
       final backend = FakeBackend(
         chats: ChatState.atRest,
         roleFiles: FakeBackend.shippedRoles,
@@ -229,7 +212,6 @@ void main() {
         await openRoles(tester);
 
         await choose(tester, 'Reviewer');
-        await showCard(tester);
 
         expect(runsOn(tester), AgentKind.codex);
       },
@@ -300,9 +282,7 @@ void main() {
         await openRoles(tester);
 
         await choose(tester, 'Reviewer');
-        await showCard(tester);
         await chooseAgent(tester, 'Claude');
-        await closeMenu(tester);
         await fresh.sendFromComposer(tester, 'Review the change below.');
         await tester.pump();
 
@@ -326,13 +306,10 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await showCard(tester);
 
         await chooseAgent(tester, 'Codex');
-        await closeMenu(tester);
         await openRoles(tester);
         await choose(tester, 'Implementer');
-        await showCard(tester);
 
         expect(runsOn(tester), AgentKind.claude);
       },
@@ -354,7 +331,6 @@ void main() {
       await choose(tester, 'Reviewer');
       await openRoles(tester);
       await choose(tester, 'No role');
-      await showCard(tester);
 
       expect(runsOn(tester), AgentKind.codex);
     });
@@ -454,7 +430,7 @@ void main() {
   group(
     'Given the phone at Home, on a server with its shipped roles, the coordinator\'s among them,',
     () {
-      testWidgets('when New chat is chosen from Home\'s + and its card opens, '
+      testWidgets('when New chat is chosen from Home\'s +, '
           'then the Role row on its card reads Add a role.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(
@@ -467,7 +443,6 @@ void main() {
 
         await chooseNewChat(tester);
         await settle(tester);
-        await showCard(tester);
 
         expect(roleValueOf(tester), 'Add a role');
       });
@@ -495,7 +470,7 @@ void main() {
   );
 
   group('Given a server whose roles have no coordinator\'s,', () {
-    testWidgets('when you open a new chat from Search and its card, '
+    testWidgets('when you open a new chat from Search, '
         'then the Role row on its card reads Add a role.', (tester) async {
       final backend = FakeBackend(
         chats: ChatState.atRest,
@@ -509,7 +484,6 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await showCard(tester);
 
       expect(roleValueOf(tester), 'Add a role');
     });
@@ -590,7 +564,6 @@ void main() {
 
         await openRoles(tester);
         await choose(tester, 'Coordinator');
-        await showCard(tester);
 
         expect(runsOn(tester), AgentKind.codex);
       },
@@ -624,7 +597,7 @@ void main() {
   });
 
   group('Given a server whose roles are yet to come,', () {
-    testWidgets('when you open a new chat from Search and its card, '
+    testWidgets('when you open a new chat from Search, '
         'then the Role row on its card reads Add a role.', (tester) async {
       final backend = HeldRoles(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -632,7 +605,6 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await showCard(tester);
 
       expect(roleValueOf(tester), 'Add a role');
     });
@@ -682,7 +654,7 @@ void main() {
   });
 
   group(
-    'Given a new chat opened from Search with the roles on its card open, its server\'s shipped roles yet to come,',
+    'Given a new chat opened from Search with the roles on its card dropped down, its server\'s shipped roles yet to come,',
     () {
       testWidgets('when they come, '
           'then the server\'s other roles start opening in place.', (
@@ -741,7 +713,7 @@ void main() {
   );
 
   group(
-    'Given a new chat opened from Search with the roles on its card open, its server\'s roles yet to come, with no coordinator\'s among them,',
+    'Given a new chat opened from Search with the roles on its card dropped down, its server\'s roles yet to come, with no coordinator\'s among them,',
     () {
       testWidgets('when they come, '
           'then Coordinator starts folding away in place.', (tester) async {
@@ -826,7 +798,7 @@ void main() {
   );
 
   testWidgets(
-    'Given reduced motion and a new chat opened from Search with the roles on its card open, its server\'s shipped roles yet to come, '
+    'Given reduced motion and a new chat opened from Search with the roles on its card dropped down, its server\'s shipped roles yet to come, '
     'when they come, '
     'then the next frame shows the server\'s other roles in full.',
     (tester) async {
@@ -864,7 +836,6 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await showCard(tester);
 
         await chooseAgent(tester, 'Codex');
         backend.letThrough();
@@ -908,15 +879,12 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await showCard(tester);
 
           await chooseAgent(tester, 'Codex');
-          await closeMenu(tester);
           await openRoles(tester);
           await choose(tester, 'Coordinator');
           backend.letThrough();
           await deliver(tester);
-          await showCard(tester);
 
           expect(runsOn(tester), AgentKind.claude);
         },
@@ -1061,22 +1029,6 @@ void main() {
           ),
           (view: 1, card: 0),
         );
-      },
-    );
-
-    testWidgets(
-      'when you click Roles and teams… in the roles on its card on the desktop and half a short motion passes, '
-      'then its card is folding back into its avatar (L374).',
-      (tester) async {
-        await onDesktop(tester, Brightness.light);
-        await openRoles(tester);
-
-        await tester.tap(fresh.item('Roles and teams…'));
-        await tester.pump();
-        await tester.pump(midMotion);
-        final grown = grownOf(tester, find.byType(NewChatCard));
-
-        expect(grown > 0 && grown < 1, isTrue);
       },
     );
 

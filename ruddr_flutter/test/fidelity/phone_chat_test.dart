@@ -457,7 +457,7 @@ void main() {
   });
 
   testWidgets(
-    "Given a new chat's card open on the phone, its roles dropped down, in the light theme, "
+    "Given a new chat on the phone, the roles on its card dropped down, in the light theme, "
     'when the screen is captured, '
     'then the capture is the size of the phone\'s screen.',
     (tester) async {
@@ -472,7 +472,6 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRunsOn(tester);
       await openRoles(tester);
       await tester.pump();
 
@@ -483,7 +482,7 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat's card open on the phone, its roles dropped down, in the dark theme, "
+    "Given a new chat on the phone, the roles on its card dropped down, in the dark theme, "
     'when the screen is captured, '
     'then the capture is the size of the phone\'s screen.',
     (tester) async {
@@ -498,7 +497,6 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRunsOn(tester);
       await openRoles(tester);
       await tester.pump();
 

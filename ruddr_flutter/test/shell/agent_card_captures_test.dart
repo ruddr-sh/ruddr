@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../fidelity/picker_test.dart'
-    show drawNewOpen, drawPhoneRoles, drawRoles;
+import '../fidelity/picker_test.dart' show drawNew, drawPhoneRoles, drawRoles;
 import '../support/captures.dart';
 import '../support/motion.dart';
 import '../support/phone_screen.dart';
@@ -86,10 +85,10 @@ void main() {
 
   testWidgets(
     'Given a new chat opened with + from Design pages, in the light theme, '
-    'when its card opens, Codex is chosen as its agent and the window is captured, '
+    'when Codex is chosen as its agent on its card and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
-      await drawNewOpen(tester, Brightness.light);
+      await drawNew(tester, Brightness.light);
       await chooseAgent(tester, 'Codex');
       await settle(tester);
 
@@ -101,10 +100,10 @@ void main() {
 
   testWidgets(
     'Given a new chat opened with + from Design pages, in the dark theme, '
-    'when its card opens, Codex is chosen as its agent and the window is captured, '
+    'when Codex is chosen as its agent on its card and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
-      await drawNewOpen(tester, Brightness.dark);
+      await drawNew(tester, Brightness.dark);
       await chooseAgent(tester, 'Codex');
       await settle(tester);
 

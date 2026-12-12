@@ -179,6 +179,11 @@ class Popover extends StatefulWidget {
   /// spans the screen and stands on its foot.
   static bool inSheet(BuildContext context) => _Sheet.of(context) != null;
 
+  /// Whether [context] takes the phone's sheets' sizes ([SheetSizes]): in a
+  /// popover's sheet, or under [SheetSized] outside one.
+  static bool sheetSized(BuildContext context) =>
+      inSheet(context) || SheetSized.of(context);
+
   /// The scroll for what scrolls in the phone's sheet [context] is in, which
   /// hands the sheet a pull down past its top, as a menu's items take it;
   /// null outside a sheet.
@@ -1623,6 +1628,21 @@ class _SheetPageState extends State<_SheetPage>
   }
 }
 
+/// [child] at the phone's sheets' sizes ([SheetSizes]) outside a sheet, as
+/// a new chat's card standing in the phone's chat area as its sheet drew it
+/// (picker.md, *A new chat*; A262): [Popover.sheetSized] holds in it, and
+/// [Popover.inSheet] doesn't, as it has no sheet's grab, scroll or ground.
+class SheetSized extends InheritedWidget {
+  const SheetSized({super.key, required super.child});
+
+  /// Whether [context] is under one.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SheetSized>() != null;
+
+  @override
+  bool updateShouldNotify(SheetSized oldWidget) => false;
+}
+
 /// Marks a popover's panel as the phone's sheet, with the scroll that hands
 /// the sheet a pull past its menu's top.
 class _Sheet extends InheritedWidget {
@@ -1752,8 +1772,14 @@ class MenuPanel extends StatelessWidget {
     this.width,
     this.least = 216,
     this.sheetTitle,
+    this.raised = true,
     required this.children,
   });
+
+  /// Whether it floats on its shadow, as a menu does; one that doesn't
+  /// stands where it is drawn, on its line alone, as a new chat's card in
+  /// its chat area (design page 70's `.ncard.inl`; A262).
+  final bool raised;
 
   /// Its surface's width, as the page gives a menu's, or as wide as its
   /// widest item, from [least]. Its line goes around it, as the page's
@@ -1860,7 +1886,7 @@ class MenuPanel extends StatelessWidget {
         border: sheet != null
             ? null
             : PixelBorder.allOf(context, color: palette.line, width: _line),
-        boxShadow: Shadows.float(Theme.of(context).brightness),
+        boxShadow: raised ? Shadows.float(Theme.of(context).brightness) : null,
       ),
       child: DefaultTextStyle.merge(
         style: TextStyle(

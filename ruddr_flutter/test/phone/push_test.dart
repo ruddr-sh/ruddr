@@ -273,7 +273,7 @@ void main() {
       await tester.tap(find.widgetWithText(HeaderChip, 'pebble_sync'));
       await settle(tester);
 
-      final menu = find.byType(MenuPanel);
+      final menu = floatingMenus;
       expect(Popover.inSheet(tester.element(menu)), isTrue);
       expect(tester.getRect(menu).bottom, phoneDrawing.height);
     });
@@ -361,7 +361,7 @@ void main() {
         await settle(tester);
 
         expect(
-          tester.getRect(find.byType(MenuPanel)).bottom,
+          tester.getRect(floatingMenus).bottom,
           moreOrLessEquals(phoneDrawing.height),
         );
       });
@@ -408,8 +408,7 @@ void main() {
           await settle(tester);
 
           expect(
-            tester.getRect(find.byType(MenuPanel)).top -
-                tester.getRect(chip).bottom,
+            tester.getRect(floatingMenus).top - tester.getRect(chip).bottom,
             inExclusiveRange(0, 72 * PhoneShell.zoom),
           );
         },
@@ -452,7 +451,7 @@ void main() {
 
         expect(
           tester.getRect(chip).bottom,
-          lessThanOrEqualTo(tester.getRect(find.byType(MenuPanel)).top),
+          lessThanOrEqualTo(tester.getRect(floatingMenus).top),
         );
       });
 
@@ -491,13 +490,13 @@ void main() {
           await settle(tester);
 
           final tap = tester.getCenter(chip);
-          final menuTop = tester.getRect(find.byType(MenuPanel)).top;
+          final menuTop = tester.getRect(floatingMenus).top;
 
           await tester.tapAt(tap);
           await settle(tester);
 
           expect(tap.dy, lessThan(menuTop));
-          expect(find.byType(MenuPanel), findsNothing);
+          expect(floatingMenus, findsNothing);
         },
       );
     },

@@ -75,8 +75,7 @@ final field = find.descendant(
 );
 
 /// How far the open menu has grown from its chip, from 0 to 1.
-double menuGrowth(WidgetTester tester) =>
-    grownOf(tester, find.byType(MenuPanel));
+double menuGrowth(WidgetTester tester) => grownOf(tester, floatingMenus);
 
 /// Opens [chat] and waits for it to fade in.
 Future<void> showChat(WidgetTester tester, ChatId chat) async {
@@ -94,7 +93,7 @@ Future<void> sendFromComposer(WidgetTester tester, String text) async {
 
 /// The project chip's field for a folder's path.
 final pathField = find.descendant(
-  of: find.byType(MenuPanel),
+  of: floatingMenus,
   matching: find.byType(EditableText),
 );
 
@@ -207,8 +206,13 @@ void main() {
         expect(inChatArea('New chat'), findsOneWidget);
         expect(chip('Larch'), findsOneWidget);
         expect(
-          tester.widget<AvatarButton>(newChatDoor).label,
-          'Claude · Opus · high',
+          find.descendant(
+            of: newChatCard,
+            matching: find.text(
+              "No role: Claude's own. From your first message.",
+            ),
+          ),
+          findsOneWidget,
         );
         expect(inChatArea('named after your first message'), findsOneWidget);
       },
@@ -468,7 +472,7 @@ void main() {
       await typePath(tester, '~/code/herdr');
 
       expect(chip('herdr'), findsOneWidget);
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(floatingMenus, findsNothing);
     });
 
     testWidgets('when you type a folder\'s path and send its first message, '
@@ -587,7 +591,7 @@ void main() {
       await tester.pump(motionLimit);
 
       final checks = find.descendant(
-        of: find.byType(MenuPanel),
+        of: floatingMenus,
         matching: findGlyph(Glyphs.check),
       );
       expect(checks, findsOneWidget);
@@ -630,7 +634,7 @@ void main() {
 
       expect(moved, lessThanOrEqualTo(motionLimit));
       expect(menuGrowth(tester), 1);
-      final menu = tester.getRect(find.byType(MenuPanel));
+      final menu = tester.getRect(floatingMenus);
       final anchor = tester.getRect(chip('Larch'));
       expect(menu.left, anchor.left);
       expect(menu.top, greaterThanOrEqualTo(anchor.bottom));
@@ -666,7 +670,7 @@ void main() {
                   (widget.decoration as BoxDecoration).color == palette.well,
             ),
           ),
-          find.byType(MenuPanel),
+          floatingMenus,
         );
         expect(corner, Radii.inside(Radii.float, inset));
       },
@@ -704,7 +708,7 @@ void main() {
       await tester.tap(chip('Larch'));
       await tester.pump();
       await tester.pump(motionLimit);
-      final menu = tester.getRect(find.byType(MenuPanel));
+      final menu = tester.getRect(floatingMenus);
       final another = tester.getRect(item('Another folder…'));
 
       await tester.tap(item('Another folder…'));
@@ -715,7 +719,7 @@ void main() {
       expect(item('Another folder…'), findsNothing);
       expect(fieldOpening(tester), 1);
       expect(tester.getRect(fieldFold).top, another.top);
-      expect(tester.getRect(find.byType(MenuPanel)).width, menu.width);
+      expect(tester.getRect(floatingMenus).width, menu.width);
     });
 
     testWidgets('when you choose herdr from its project menu, '
@@ -759,7 +763,7 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(folding, inExclusiveRange(0, 1));
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(floatingMenus, findsNothing);
     });
 
     testWidgets(
@@ -801,7 +805,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(floatingMenus, findsNothing);
     });
 
     testWidgets('when you open its project chip, '
@@ -838,7 +842,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(find.byType(MenuPanel), findsNothing);
+      expect(floatingMenus, findsNothing);
       expect(chip('Larch'), findsOneWidget);
     });
 
@@ -853,7 +857,6 @@ void main() {
         await tester.pump(motionLimit);
         await tester.pump();
 
-        await openRunsOn(tester);
         await openRoles(tester);
 
         expect(
@@ -879,7 +882,7 @@ void main() {
       },
     );
 
-    testWidgets('when you open its card and its agents, '
+    testWidgets('when you open the agents on its card, '
         'then they offer Claude, checked, or Codex.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -888,9 +891,6 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      await tester.tap(newChatDoor);
-      await tester.pump();
-      await tester.pump(motionLimit);
       await openAgents(tester);
 
       final agents = tester.widgetList<MenuItem>(find.byType(MenuItem));
@@ -908,9 +908,6 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(newChatDoor);
-      await tester.pump();
-      await tester.pump(motionLimit);
 
       await chooseAgent(tester, 'Codex');
 
@@ -927,9 +924,6 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await tester.tap(newChatDoor);
-        await tester.pump();
-        await tester.pump(motionLimit);
         await chooseAgent(tester, 'Codex');
 
         await sendFromComposer(tester, 'Next: the empty state for Search.');

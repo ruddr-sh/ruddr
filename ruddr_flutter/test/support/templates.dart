@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart'
-    show NewChatCard, RoleValue, RunsOnCard;
+    show RoleValue, RunsOnCard;
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/role_menu.dart' show RoleMenuPanel;
@@ -117,12 +117,11 @@ Finder iconButtonSaying(String label) => find.byWidgetPredicate(
   (widget) => widget is IconButtonGhost && widget.label == label,
 );
 
-/// Opens a new chat by Chats' +, unless one is open, its card from its
-/// avatar, unless it shows, and the card's Role, letting each come.
+/// Opens a new chat by Chats' +, unless one is open, and the Role of its
+/// card, standing in its chat area, letting each come.
 Future<void> openNewChatsRole(WidgetTester tester) async {
   await tapPlus(tester);
   await settle(tester);
-  if (find.byType(NewChatCard).evaluate().isEmpty) await openRunsOn(tester);
   await tester.tap(
     find.descendant(
       of: find.byType(RunsOnCard),

@@ -234,7 +234,6 @@ void main() {
         await settle(tester);
         await roles.openRoles(tester);
         await roles.choose(tester, 'Planner');
-        await roles.closeMenu(tester);
       }
 
       testWidgets('when you move it to No project and send its first message, '

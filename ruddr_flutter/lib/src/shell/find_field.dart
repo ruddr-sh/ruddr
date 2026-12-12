@@ -175,6 +175,13 @@ class FindField extends HookWidget {
       panel,
       apart,
     ]);
+    // In place, the cursor is in it as it shows, wherever it stands: in a
+    // new chat's card too, under a box that holds the focus, where asking
+    // it of its scope would leave it with the box (picker.md, *Model*).
+    useEffect(() {
+      if (onLeave != null) focus.requestFocus();
+      return null;
+    }, [focus]);
     // What its place clears or sets elsewhere comes into the field.
     useEffect(() {
       if (controller.text != text) controller.text = text;

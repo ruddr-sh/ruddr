@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
@@ -16,7 +15,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/app.dart' show openRunsOn;
+import '../shell/agent_card_test.dart' show agentMenu, openAgents;
+import '../support/app.dart' show floatingMenus;
 import '../support/corners.dart' show cornerIn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -30,7 +30,7 @@ Finder chip(String label) => find.widgetWithText(HeaderChip, label);
 Finder item(String label) => find.widgetWithText(MenuItem, label);
 
 /// The open menu's panel.
-final menu = find.byType(MenuPanel);
+final menu = floatingMenus;
 
 /// The composer's field.
 final composerField = find.descendant(
@@ -394,13 +394,13 @@ void main() {
     );
 
     testWidgets(
-      'when you open its card, dismiss it and immediately tap the project chip, '
-      'then the project menu opens as the card goes down.',
+      'when you open the agents on its card, dismiss them and immediately tap the project chip, '
+      'then the project menu opens as the agents go down.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openRunsOn(tester);
+        await openAgents(tester);
 
         await tester.tapAt(const Offset(200, 300));
         await tester.pump();
@@ -409,7 +409,7 @@ void main() {
         await settle(tester);
 
         expect(item('Another folder…'), findsOneWidget);
-        expect(find.byType(NewChatCard), findsNothing);
+        expect(agentMenu, findsNothing);
       },
     );
   });

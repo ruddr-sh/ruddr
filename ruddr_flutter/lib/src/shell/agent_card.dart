@@ -161,10 +161,10 @@ String _labelOf(AgentDescriptor agent, String? model, String? effort) =>
       (null, null) => agent.name,
     };
 
-/// Each ask to open a chat's agent's card, by its chat, a new chat's by
-/// [NewChat.id] (A175; shortcuts.md, *The box's four lists*): /model and
-/// /effort typed whole in its box open the card, which does what they do.
-/// Each ask opens it once.
+/// Each ask to open a chat's agent's card, by its chat (A175; shortcuts.md,
+/// *The box's four lists*): /model and /effort typed whole in its box open
+/// the card, which does what they do. Each ask opens it once. A new chat's
+/// stands open in its chat area already (A262).
 final agentCardAsksProvider = NotifierProvider<AgentCardAsks, Map<ChatId, int>>(
   AgentCardAsks.new,
 );
@@ -545,8 +545,10 @@ class CardTitle {
 ///
 /// Its [title] stands clear of its rows: who it is, its role or its chat's
 /// name, in its project; on the phone's sheet, under the chat's avatar.
-/// Then its rows, each named at its start, with room between them (n22:
-/// "The app has a calm and comfortable UI"):
+/// Then its rows, each named at its start, [apart] from line to line (the
+/// owner, 2026-12-07: "The avatar model/effort/role selection dialog was
+/// supposed to be a bit smaller. Seems there is too much space in-between
+/// each option"; picker.md):
 /// - **Agent:** [kind], by its mark and its name; locked with its
 ///   [version] when known while [onKind] is null, as a running chat's;
 ///   else a dropdown of the agents installed, and choosing one redraws the
@@ -564,10 +566,15 @@ class CardTitle {
 ///
 /// A click on any value picks it, and the card stays open for the others.
 /// [foot] says when a pick counts, under a line.
+///
+/// One [standing] in a new chat's area stands there on its line alone, and
+/// on the phone spans that area at its sheet's sizes ([SheetSized]); else
+/// it floats from its avatar.
 class RunsOnCard extends ConsumerWidget {
   const RunsOnCard({
     super.key,
     required this.kind,
+    this.standing = false,
     this.onKind,
     this.version,
     this.title,
@@ -582,6 +589,11 @@ class RunsOnCard extends ConsumerWidget {
   });
 
   final AgentKind kind;
+
+  /// Whether it stands in a new chat's area from the start (picker.md, *A
+  /// new chat*; design page 70's `.ncard.inl`; A262), rather than floating
+  /// from its avatar.
+  final bool standing;
 
   /// Takes another agent, chosen from its dropdown; null for one locked, as
   /// a running chat keeps its own.
@@ -624,25 +636,39 @@ class RunsOnCard extends ConsumerWidget {
   /// The least room its rows' labels take (`.pk3`'s first column).
   static const labels = 52.0;
 
-  /// The room between a row's label and its value, and between its rows.
+  /// How far apart its rows stand on the desktop, from line to line
+  /// (design page 70; A262).
+  static const apart = 36.0;
+
+  /// How tall a row's line is on the desktop, as a value is.
+  static const _line = 30.0;
+
+  /// The room between a row's label and its value; between its rows, so
+  /// that they stand [apart] on the desktop, and as near at the phone's
+  /// sizes; and under its title, clear of its rows as before they drew
+  /// nearer (n22: "The app has a calm and comfortable UI").
   static const _beside = 12.0;
-  static const _between = 16.0;
+  static const _between = apart - _line;
+  static const _underTitle = 16.0;
 
   /// How tall a row's line is, on which its label stands: as a value is
-  /// on the desktop, and in the phone's sheet as a thumb's tabs in their
-  /// well.
+  /// on the desktop, and at the phone's sheets' sizes as a thumb's tabs in
+  /// their well.
   static double lineOf(BuildContext context) =>
-      Popover.inSheet(context) ? Tabs.inWell(SheetSizes.tabs) : 30;
+      Popover.sheetSized(context) ? Tabs.inWell(SheetSizes.tabs) : _line;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final sheet = Popover.inSheet(context);
+    // At the phone's sizes in its sheet, or standing in its chat area.
+    final sheet = Popover.sheetSized(context);
+    final inSheet = Popover.inSheet(context);
     final lists = this.lists;
     final agent = ref.watch(agentProvider(kind));
     final role = this.role;
     final title = this.title;
-    final inset = sheet ? MenuPanel.wordsInset(context) : 14.0;
+    final titled = title != null && !inSheet;
+    final inset = inSheet ? MenuPanel.wordsInset(context) : 14.0;
     final labelStyle = TextStyle(
       fontSize: sheet ? SheetSizes.words : FontSizes.s,
       height: 1,
@@ -693,7 +719,11 @@ class RunsOnCard extends ConsumerWidget {
       ),
     );
     return MenuPanel(
-      width: width - 2,
+      // Standing in the phone's chat area, as wide as that area gives it.
+      width: standing && FormFactor.of(context) == FormFactor.phone
+          ? double.infinity
+          : width - 2,
+      raised: !standing,
       sheetTitle: title == null
           ? null
           : SheetTitle(
@@ -720,7 +750,7 @@ class RunsOnCard extends ConsumerWidget {
       children: [
         // Who it is (`.ag-who`), clear of the rows: its role or its name,
         // then its project, muted.
-        if (title != null && !sheet)
+        if (titled)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
             child: DefaultTextStyle.merge(
@@ -744,7 +774,12 @@ class RunsOnCard extends ConsumerWidget {
         GlideSize(
           alignment: Alignment.topLeft,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(inset, 2, inset, _between),
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              2 + (titled ? _underTitle - _between : 0),
+              inset,
+              _between,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1185,7 +1220,7 @@ class _CardValueState extends State<_CardValue> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final sheet = Popover.inSheet(context);
+    final sheet = Popover.sheetSized(context);
     final words = sheet ? SheetSizes.words : FontSizes.s;
     final glyph = sheet ? 16.0 : 13.0;
     final locked = widget.onTap == null;
@@ -1444,7 +1479,7 @@ class SubscriptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sheet = Popover.inSheet(context);
+    final sheet = Popover.sheetSized(context);
     final byName = {
       for (final subscription in subscriptions) subscription.name: subscription,
     };
@@ -1506,10 +1541,10 @@ class RunsOnFoot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final sheet = Popover.inSheet(context);
+    final sheet = Popover.sheetSized(context);
     return Container(
       margin: const EdgeInsets.only(top: 2),
-      padding: sheet
+      padding: Popover.inSheet(context)
           ? EdgeInsets.fromLTRB(
               MenuPanel.wordsInset(context),
               14,
@@ -1538,41 +1573,23 @@ class RunsOnFoot extends StatelessWidget {
 AgentKind _standsOn(WidgetRef ref, NewChat draft) =>
     agentOn(draft.kind, ref.watch(agentsProvider).value) ?? AgentKind.unknown;
 
-/// What resting on a new chat's avatar says, before its first message: its
-/// role, its agent and what it will run on where that's known, as a
-/// running chat's does ([agentTip]): `coordinator · Claude · Opus · max`,
-/// `Claude · high`, or `Claude` alone.
-String newChatTip(WidgetRef ref, NewChat draft) {
-  final kind = _standsOn(ref, draft);
-  final lists = _listsOf(ref, kind);
-  return [
-    ?draft.role,
-    runsOnLine(
-      ref.watch(agentProvider(kind)),
-      draft.modelOf(lists),
-      draft.effortOf(lists),
-    ),
-  ].join(' · ');
-}
-
-/// A new chat's card ([RunsOnCard]; picker.md, *A new chat*), opened from
-/// its avatar: New chat, in its project, then its agent's dropdown, which
-/// choosing another agent redraws the rows with its models and efforts,
-/// its role, its models and its efforts; its foot says whose they are, the
-/// role's or the agent's own, and that they count from your first message.
+/// A new chat's card ([RunsOnCard]; picker.md, *A new chat*; design page
+/// 70; A262), standing in its chat area from the start, with no title, as
+/// its head names the chat: its agent's dropdown, which choosing another
+/// agent redraws the rows with its models and efforts, its role, its
+/// models and its efforts; its foot says whose they are, the role's or the
+/// agent's own, and that they count from your first message. On the phone
+/// it stands there at its sheet's sizes ([SheetSized]).
 /// In a project, its Role offers your team templates under the roles once
 /// both are read, then Empty, even with none, and one picked opens New
 /// team's sheet on it, in the chat's project, growing from it on the
 /// desktop (navigation.md, *One + per page*; the coordinator's ruling on
 /// A234), rising over the card on the phone (agents.md, *On the phone*).
 /// It reads what it shows itself, and keeps it while it goes with the chat
-/// that started. Roles and teams… leaves it: it [close]s, then the view
-/// takes the chat area (L374).
+/// that started. Roles and teams… leaves it standing where it is, under
+/// the view that takes the chat area or the screen over it (L374).
 class NewChatCard extends ConsumerStatefulWidget {
-  const NewChatCard({super.key, required this.close});
-
-  /// Closes it, folding back into its avatar.
-  final VoidCallback close;
+  const NewChatCard({super.key});
 
   @override
   ConsumerState<NewChatCard> createState() => _NewChatCardState();
@@ -1597,20 +1614,21 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     final notifier = ref.read(newChatProvider.notifier);
     final kind = _standsOn(ref, draft);
     final lists = _listsOf(ref, kind);
-    final chat = draft.chat;
     final roles = draft.roles;
     final project = draft.project;
     // Your team templates in its project, under the roles once they're
     // read too, on the phone as on the desktop (doors/p2 A); none in no
     // project, as a team runs in a project (agents.md, *Chats with no
-    // project*).
-    final teams = roles == null || project == null
+    // project*). They're read from the start, as the card stands, so that
+    // its Role opens with them whole (L215).
+    final teamsRead = project == null
         ? null
         : ref.watch(teamsToStartProvider(project.id)).value;
+    final teams = roles == null ? null : teamsRead;
     final card = RunsOnCard(
       kind: kind,
+      standing: true,
       onKind: notifier.runOn,
-      title: CardTitle.ofChat(chat.name, chat),
       role: RoleChoice(
         roles: roles,
         chosen: draft.role,
@@ -1623,20 +1641,14 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
               .openOn(team, project: project, folder: draft.folder);
           _team.ask();
         },
-        // At the project its chip chose, whose roles these are, the card
-        // folding away as the view takes its place (L374): the chat area's
-        // on the desktop, leaving the new chat; on the phone a screen of
-        // its own over it, which Back takes off, its Role as it was
-        // (agents.md, *On the phone*).
+        // At the project its chip chose, whose roles these are: the view
+        // takes the chat area on the desktop, leaving the new chat, its
+        // card standing in it still (L374); on the phone a screen of its
+        // own over it, which Back takes off, its Role as it was (agents.md,
+        // *On the phone*).
         onRolesAndTeams: FormFactor.of(context) == FormFactor.phone
-            ? () {
-                widget.close();
-                ref.read(rolesViewProvider.notifier).openOver(draft.project);
-              }
-            : () {
-                widget.close();
-                ref.read(rolesViewProvider.notifier).openAt(draft.project);
-              },
+            ? () => ref.read(rolesViewProvider.notifier).openOver(project)
+            : () => ref.read(rolesViewProvider.notifier).openAt(project),
       ),
       lists: lists,
       model: draft.modelOf(lists),
@@ -1654,12 +1666,15 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     );
     // New team's sheet stands in the card, so that it closes no more than
     // itself, and takes no room in it.
-    return Stack(
+    final stack = Stack(
       children: [
         card,
         Positioned(left: 0, top: 0, child: NewTeamPopover(asks: _team)),
       ],
     );
+    return FormFactor.of(context) == FormFactor.phone
+        ? SheetSized(child: stack)
+        : stack;
   }
 
   /// Whose model and effort the rows start on, the role's or the agent's

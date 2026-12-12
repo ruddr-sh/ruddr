@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/captures.dart';
-import '../support/app.dart' show newChatDoor;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -75,9 +74,9 @@ Future<void> pumpFailed(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Starts a new chat opened from Search on the phone, with its card open
-/// from its avatar as a sheet, as the new-chat drawing has it.
-Future<void> pumpSheet(WidgetTester tester) async {
+/// Starts a new chat opened from Search on the phone, its card standing in
+/// its chat area (picker.md, *A new chat*; A262).
+Future<void> pumpNewChat(WidgetTester tester) async {
   await pumpFrame(
     tester,
     const Ground(child: ChatArea()),
@@ -92,9 +91,6 @@ Future<void> pumpSheet(WidgetTester tester) async {
   await tester.pump(motionLimit);
   container.read(newChatProvider.notifier).open();
   await tester.pump();
-  await tester.pump();
-  await tester.pump(motionLimit);
-  await tester.tap(newChatDoor);
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
@@ -179,33 +175,27 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given a new chat's card open as a sheet on the phone in the light theme, "
-    'when the screen is captured, '
-    'then the capture is the size of the phone\'s drawing.',
-    (tester) async {
-      setPhoneDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.light);
-      await pumpSheet(tester);
+  testWidgets("Given a new chat on the phone in the light theme, "
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s drawing.', (tester) async {
+    setPhoneDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.light);
+    await pumpNewChat(tester);
 
-      final size = await captureWindow(tester, 'phone-sheet.light');
+    final size = await captureWindow(tester, 'phone-new-chat.light');
 
-      expect(size, phoneDrawing);
-    },
-  );
+    expect(size, phoneDrawing);
+  });
 
-  testWidgets(
-    "Given a new chat's card open as a sheet on the phone in the dark theme, "
-    'when the screen is captured, '
-    'then the capture is the size of the phone\'s drawing.',
-    (tester) async {
-      setPhoneDrawingSize(tester);
-      setSystemBrightness(tester, Brightness.dark);
-      await pumpSheet(tester);
+  testWidgets("Given a new chat on the phone in the dark theme, "
+      'when the screen is captured, '
+      'then the capture is the size of the phone\'s drawing.', (tester) async {
+    setPhoneDrawingSize(tester);
+    setSystemBrightness(tester, Brightness.dark);
+    await pumpNewChat(tester);
 
-      final size = await captureWindow(tester, 'phone-sheet.dark');
+    final size = await captureWindow(tester, 'phone-new-chat.dark');
 
-      expect(size, phoneDrawing);
-    },
-  );
+    expect(size, phoneDrawing);
+  });
 }

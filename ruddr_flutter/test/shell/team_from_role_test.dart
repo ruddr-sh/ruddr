@@ -125,12 +125,11 @@ void main() {
       });
 
       testWidgets(
-        "when Design pages is saved as a team template from its row with a new chat's card open, and the roles on that card open, "
+        "when Design pages is saved as a team template from its row with a new chat open, and the roles on its card open, "
         "then they list Design pages among herdr's templates, before your Small team.",
         (tester) async {
           await show(tester);
           await openNewChat(tester);
-          await openRunsOn(tester);
 
           await openSaveFromRow(tester, 'Design pages');
           await tapSave(tester);
@@ -669,7 +668,6 @@ void main() {
 
       await chooseNewChat(tester);
       await settle(tester);
-      await openRunsOn(tester);
       await card.openRoles(tester);
 
       expect(
@@ -745,7 +743,6 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
 
-      await openRunsOn(tester);
       await card.openRoles(tester);
 
       expect(

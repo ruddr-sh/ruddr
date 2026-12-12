@@ -78,7 +78,8 @@ class ChatComposer extends ConsumerWidget {
               .send(draft.key, text, images: images, chips: chips);
     // Its `$`, `/` and `#` list for its agent, a new chat's as its Agent
     // row stands (shortcuts.md, *Whose lists*), and /model and /effort open
-    // its agent's card.
+    // its agent's card; a new chat's stands open already in its chat area,
+    // so they empty its box and do nothing more (A262).
     final cards = ref.read(agentCardAsksProvider.notifier);
     final lists = switch (draft) {
       null => listsForChat(
@@ -102,7 +103,7 @@ class ChatComposer extends ConsumerWidget {
           final project? => (project: project, chat: null, folder: folder),
           null => null,
         },
-        openCard: () => cards.ask(NewChat.id),
+        openCard: () {},
       ),
     };
     return Composer(
