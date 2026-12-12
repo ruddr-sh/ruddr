@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
@@ -254,6 +256,28 @@ class FilesEndpoint extends Endpoint {
       changes,
     );
   });
+
+  /// The page the server draws of the Markdown file at [path] of
+  /// [worktree] as it stands (S433; docs.md, A Markdown file in Files), as
+  /// a page's version draws its file: its HTML. A file that isn't
+  /// Markdown is refused, as [save] refuses it.
+  Future<String> page(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+  ) => RuddrServices.files.page(projectId, worktree, path);
+
+  /// The bytes of the file at [path] of [worktree], which a page [page]
+  /// draws loads by a relative address, as an image beside it (S433), as
+  /// `pages.file` gives a page's version's; its type is its
+  /// path's. A path out of [worktree], through `..` or a link, is refused.
+  Future<ByteData> pageFile(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+  ) => RuddrServices.files.pageFile(projectId, worktree, path);
 
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.

@@ -2249,6 +2249,42 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// The page the server draws of the Markdown file at [path] of
+  /// [worktree] as it stands (S433; docs.md, A Markdown file in Files), as
+  /// a page's version draws its file: its HTML. A file that isn't
+  /// Markdown is refused, as [save] refuses it.
+  _ida.Future<String> page(
+    int projectId,
+    String worktree,
+    String path,
+  ) => caller.callServerEndpoint<String>(
+    'files',
+    'page',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+    },
+  );
+
+  /// The bytes of the file at [path] of [worktree], which a page [page]
+  /// draws loads by a relative address, as an image beside it (S433), as
+  /// `pages.file` gives a page's version's; its type is its
+  /// path's. A path out of [worktree], through `..` or a link, is refused.
+  _ida.Future<_idt.ByteData> pageFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) => caller.callServerEndpoint<_idt.ByteData>(
+    'files',
+    'pageFile',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+    },
+  );
+
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.
   _ida.Stream<_ijywb9rf.ThreadEvent> notes(

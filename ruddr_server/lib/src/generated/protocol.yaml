@@ -127,6 +127,8 @@ files:
   - findWordsInReview:
   - note:
   - save:
+  - page:
+  - pageFile:
   - notes:
 machine:
   - watch:

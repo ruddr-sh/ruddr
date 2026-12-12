@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
@@ -13,6 +14,7 @@ import '../decisions/ref_follow.dart';
 import '../generated/protocol.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
+import '../pages/markdown_page.dart';
 import '../pages/markdown_save.dart';
 import '../pages/save_lines.dart';
 import '../projects/project_service.dart';
@@ -34,7 +36,8 @@ import '../units/team_units.dart';
 /// and a definition, from its language's server, as a review's lines have
 /// them; a file found by its name, or words in every file by `git grep`;
 /// and a note on any lines, a thread of the chat working in that worktree,
-/// or of one you name.
+/// or of one you name; and a Markdown file drawn as its page, with the
+/// files it loads beside it (S433).
 ///
 /// A project's folder in no repository is read the same, as its one
 /// worktree, of no branch (S212): every file in it but those under a
@@ -1006,6 +1009,46 @@ final class FilesService {
     return MarkdownSaved(saved: saved, refused: refused);
   }
 
+  /// The page the server draws of the Markdown file at [path] of
+  /// [worktree] as it stands (S433; docs.md, A Markdown file in Files), as
+  /// a page's version draws its file ([markdownPage]): its HTML, in the
+  /// app's look, each block naming its lines for Edit. What it loads by a
+  /// relative address, as an image beside it, [pageFile] gives.
+  ///
+  /// Throws [AgentException]: as [file] does; `invalid` for a file that
+  /// isn't Markdown, or one of no text, as [save] refuses them.
+  Future<String> page(int projectId, String worktree, String path) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final local = _local(path);
+    if (!isMarkdownFile(local)) {
+      throw _invalid(
+        '$local is no Markdown file: Ruddr draws a doc as it reads, and '
+        'shows code as its lines',
+      );
+    }
+    final text = (await _read(top, local)).text;
+    if (text == null) throw _invalid('$local has no text to draw');
+    return markdownPage(text);
+  }
+
+  /// The bytes of the file at [path] of [worktree] as it stands, which a
+  /// page [page] draws loads by a relative address, as an image beside it
+  /// (S433), as a page's version gives the files it keeps: any file of
+  /// [worktree] Files reads ([_reached]), at any size. Its type is its
+  /// path's, as the app serves a page's files (`contentTypeOf`).
+  ///
+  /// Throws [AgentException] as [file] does: `invalid` for a path out of
+  /// [worktree], through `..` or a link that leads out of it.
+  Future<ByteData> pageFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final real = await _reached(top, _local(path));
+    return ByteData.sublistView(await File(real).readAsBytes());
+  }
+
   /// The threads on lines of [worktree]'s files, each chat's (Files'
   /// margin), in the order they were started, then each change to one, a
   /// new one included ([ThreadService.watchAt]).
@@ -1332,15 +1375,37 @@ final class FilesService {
   /// The file at [path] of worktree [top] as it stands: its size, and its
   /// text, its hash and its bytes, none for a binary file or one over
   /// [mostBytes].
-  /// One its kept files hold is one git doesn't ignore; git is asked of
-  /// another.
   ///
-  /// Throws [AgentException] `invalid` for no file of [top]'s there, one
-  /// whose link leads out of it, or one git ignores.
+  /// Throws [AgentException] as [_reached] does.
   Future<({int size, String? text, String? hash, List<int>? bytes})> _read(
     String top,
     String path,
   ) async {
+    final file = File(await _reached(top, path));
+    final size = await file.length();
+    if (size > mostBytes) {
+      return (size: size, text: null, hash: null, bytes: null);
+    }
+    final bytes = await file.readAsBytes();
+    if (bytes.take(8000).contains(0)) {
+      return (size: size, text: null, hash: null, bytes: null);
+    }
+    return (
+      size: size,
+      text: utf8.decode(bytes, allowMalformed: true),
+      hash: sha256.convert(bytes).toString(),
+      bytes: bytes,
+    );
+  }
+
+  /// Where the file at [path] of worktree [top] really is, as Files reads
+  /// it: inside [top], its links followed, and not one git ignores. One
+  /// its kept files hold is one git doesn't ignore; git is asked of
+  /// another.
+  ///
+  /// Throws [AgentException] `invalid` for no file of [top]'s there, one
+  /// whose link leads out of it, or one git ignores.
+  Future<String> _reached(String top, String path) async {
     final String real;
     final String root;
     try {
@@ -1366,21 +1431,7 @@ final class FilesService {
         '$path is a file git ignores in $top: Files reads those it doesn\'t',
       );
     }
-    final file = File(real);
-    final size = await file.length();
-    if (size > mostBytes) {
-      return (size: size, text: null, hash: null, bytes: null);
-    }
-    final bytes = await file.readAsBytes();
-    if (bytes.take(8000).contains(0)) {
-      return (size: size, text: null, hash: null, bytes: null);
-    }
-    return (
-      size: size,
-      text: utf8.decode(bytes, allowMalformed: true),
-      hash: sha256.convert(bytes).toString(),
-      bytes: bytes,
-    );
+    return real;
   }
 
   /// Project [projectId], its repository as its folder holds it now: a
