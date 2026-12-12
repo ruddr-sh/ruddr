@@ -10,13 +10,15 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as _imtqc230;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../account/ruddr_account_stage.dart' as _i6v8bnpl;
 
 /// Where this machine stands with its Ruddr account (S418; payments.md,
 /// Signing in and the pass), for the app's watch: signed out; signing in,
 /// with the link its browser opens and when that ends; or signed in, to its
-/// account, with the plan and the end of the pass it holds, or with none.
+/// account, with the plan and the end of the pass it holds, or with none,
+/// and the plan its account holds, as the R reads it (S419).
 /// Never the credential the server calls the cloud with, nor the secret it
 /// collects its sign-in with.
 abstract class RuddrAccount
@@ -29,6 +31,7 @@ abstract class RuddrAccount
     this.plan,
     this.email,
     this.until,
+    this.planHeld,
   });
 
   factory RuddrAccount({
@@ -39,6 +42,7 @@ abstract class RuddrAccount
     String? plan,
     String? email,
     DateTime? until,
+    _imtqc230.MachinePlan? planHeld,
   }) = _RuddrAccountImpl;
 
   factory RuddrAccount.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -58,6 +62,9 @@ abstract class RuddrAccount
       until: jsonSerialization['until'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['until']),
+      planHeld: jsonSerialization['planHeld'] == null
+          ? null
+          : _imtqc230.MachinePlan.fromJson(jsonSerialization['planHeld']),
     );
   }
 
@@ -86,6 +93,16 @@ abstract class RuddrAccount
   /// Signed in: when its pass ends; none while it holds no pass.
   DateTime? until;
 
+  /// Signed in: the plan its account holds, as Ruddr's cloud last read it
+  /// for the R (S419; payments.md, Your plan, in the app): the cloud's own
+  /// model (ruddr_cloud_client), with its plan and cycle, how it's held,
+  /// its status, its next charge, its trial's end, and its card with its
+  /// last decline; an ended one keeps its plan and cycle. Read as it signs
+  /// in, as the server starts, with each renewal, and as the app asks
+  /// (`account.readPlan`); none while its account never held one, and
+  /// until it's first read. Never kept in the server's file.
+  _imtqc230.MachinePlan? planHeld;
+
   /// Returns a shallow copy of this [RuddrAccount]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -97,6 +114,7 @@ abstract class RuddrAccount
     String? plan,
     String? email,
     DateTime? until = const _is.$UndefinedDateTime(),
+    _imtqc230.MachinePlan? planHeld,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -109,6 +127,7 @@ abstract class RuddrAccount
       if (plan != null) 'plan': plan,
       if (email != null) 'email': email,
       if (until != null) 'until': until?.toJson(),
+      if (planHeld != null) 'planHeld': planHeld?.toJson(),
     };
   }
 
@@ -123,6 +142,14 @@ abstract class RuddrAccount
       if (plan != null) 'plan': plan,
       if (email != null) 'email': email,
       if (until != null) 'until': until?.toJson(),
+      if (planHeld != null)
+        'planHeld':
+            // ignore: unnecessary_type_check
+            planHeld is _is.ProtocolSerialization
+            ? (planHeld as _is.ProtocolSerialization).toJsonForProtocol()
+            :
+              // ignore: dead_code
+              planHeld?.toJson(),
     };
   }
 
@@ -143,6 +170,7 @@ class _RuddrAccountImpl extends RuddrAccount {
     String? plan,
     String? email,
     DateTime? until,
+    _imtqc230.MachinePlan? planHeld,
   }) : super._(
          stage: stage,
          link: link,
@@ -151,6 +179,7 @@ class _RuddrAccountImpl extends RuddrAccount {
          plan: plan,
          email: email,
          until: until,
+         planHeld: planHeld,
        );
 
   /// Returns a shallow copy of this [RuddrAccount]
@@ -165,6 +194,7 @@ class _RuddrAccountImpl extends RuddrAccount {
     Object? plan = _Undefined,
     Object? email = _Undefined,
     DateTime? until = const _is.$UndefinedDateTime(),
+    Object? planHeld = _Undefined,
   }) {
     return RuddrAccount(
       stage: stage ?? this.stage,
@@ -176,6 +206,9 @@ class _RuddrAccountImpl extends RuddrAccount {
       plan: plan is String? ? plan : this.plan,
       email: email is String? ? email : this.email,
       until: until is _is.UndefinedSentinel ? this.until : until,
+      planHeld: planHeld is _imtqc230.MachinePlan?
+          ? planHeld
+          : this.planHeld?.copyWith(),
     );
   }
 }

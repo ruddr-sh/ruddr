@@ -18,8 +18,9 @@ import '../server_start_test.dart' show StartedServer;
 /// a project's colour (S106), a watch of a chat's live terminal, which
 /// shows whatever its agent saw (S142), and a note posted as an issue
 /// (S150), a phone's push target and a code that pairs another device
-/// (S269), a restart from the Mac app's build (S309), and this machine's
-/// account's watch, sign-in, its cancel and sign-out (S418). Then a launch
+/// (S269), a restart from the Mac app's build (S309), this machine's
+/// account's watch, sign-in, its cancel and sign-out (S418), and its plan's
+/// read, its move to Anywhere and a link to the site (S419). Then a launch
 /// with no task and a read of the server's changes (S90), which speak for
 /// no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -149,6 +150,15 @@ Future<void> main(List<String> args) async {
     await call('account.signIn', () => client.account.signIn());
     await call('account.cancelSignIn', () => client.account.cancelSignIn());
     await call('account.signOut', () => client.account.signOut());
+    await call('account.readPlan', () => client.account.readPlan());
+    await call(
+      'account.moveToAnywhere',
+      () => client.account.moveToAnywhere(),
+    );
+    await call(
+      'account.siteLink',
+      () => client.account.siteLink(SiteLinkPage.account),
+    );
     await call(
       'agents.launch with no task',
       () => client.agents.launch(
@@ -201,6 +211,9 @@ const spoken = [
   'account.signIn',
   'account.cancelSignIn',
   'account.signOut',
+  'account.readPlan',
+  'account.moveToAnywhere',
+  'account.siteLink',
 ];
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for

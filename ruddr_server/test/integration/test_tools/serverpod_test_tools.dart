@@ -15,6 +15,12 @@ import 'dart:async' as _ida;
 import 'dart:convert' as _idc;
 import 'dart:io' as _idi;
 import 'dart:typed_data' as _idt;
+import 'package:ruddr_cloud_client/src/protocol/machines/site_link_page.dart'
+    as _ijnyggib;
+import 'package:ruddr_cloud_client/src/protocol/plans/machine_plan_cycle.dart'
+    as _iywzmq32;
+import 'package:ruddr_cloud_client/src/protocol/plans/machine_plan_name.dart'
+    as _isb09lma;
 import 'package:ruddr_server/src/generated/account/ruddr_account.dart'
     as _igz9nmnx;
 import 'package:ruddr_server/src/generated/agents/agent_descriptor.dart'
@@ -537,7 +543,11 @@ class _AccountEndpoint {
     return _localTestStreamManager.outputStreamController.stream;
   }
 
-  _ida.Future<String> signIn(_ist.TestSessionBuilder sessionBuilder) async {
+  _ida.Future<String> signIn(
+    _ist.TestSessionBuilder sessionBuilder, {
+    _isb09lma.MachinePlanName? plan,
+    _iywzmq32.MachinePlanCycle? cycle,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -549,7 +559,10 @@ class _AccountEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'account',
           methodName: 'signIn',
-          parameters: _ist.testObjectToJson({}),
+          parameters: _ist.testObjectToJson({
+            'plan': plan,
+            'cycle': cycle,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -614,6 +627,101 @@ class _AccountEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> readPlan(_ist.TestSessionBuilder sessionBuilder) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'account',
+            method: 'readPlan',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'account',
+          methodName: 'readPlan',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> moveToAnywhere(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'account',
+            method: 'moveToAnywhere',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'account',
+          methodName: 'moveToAnywhere',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> siteLink(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ijnyggib.SiteLinkPage page, {
+    _isb09lma.MachinePlanName? plan,
+    _iywzmq32.MachinePlanCycle? cycle,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'account',
+            method: 'siteLink',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'account',
+          methodName: 'siteLink',
+          parameters: _ist.testObjectToJson({
+            'page': page,
+            'plan': plan,
+            'cycle': cycle,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

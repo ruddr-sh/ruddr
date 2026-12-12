@@ -185,12 +185,20 @@ import 'package:ruddr_client/src/protocol/transcripts/chat_map.dart'
     as _iudd7tjh;
 import 'package:ruddr_client/src/protocol/transcripts/chat_page.dart'
     as _iddko62d;
+import 'package:ruddr_cloud_client/src/protocol/machines/site_link_page.dart'
+    as _ijnyggib;
+import 'package:ruddr_cloud_client/src/protocol/plans/machine_plan_cycle.dart'
+    as _iywzmq32;
+import 'package:ruddr_cloud_client/src/protocol/plans/machine_plan_name.dart'
+    as _isb09lma;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'protocol.dart' as _il2as5qe;
 
 /// This machine's Ruddr account (S418; payments.md, Signing in and the
 /// pass): where it stands, its sign-in through your browser, and its
-/// sign-out, for the owner alone. Errors are [AgentException]s:
+/// sign-out; and its plan, as the R reads it, the site opened signed in,
+/// and the move from Desk to Anywhere (S419; payments.md, Your plan, in the
+/// app). For the owner alone. Errors are [AgentException]s:
 /// `unauthorized` for an agent's process.
 /// {@category Endpoint}
 class EndpointAccount extends _isc.EndpointRef {
@@ -201,7 +209,8 @@ class EndpointAccount extends _isc.EndpointRef {
 
   /// Where the machine stands now, then again at each change: signed out;
   /// signing in, with its link and when that ends; or signed in, with its
-  /// account, and its pass's plan and end, or none.
+  /// account, its pass's plan and end, or none, and the plan its account
+  /// holds, as Ruddr's cloud last read it.
   _ida.Stream<_ilrcjoq0.RuddrAccount> watch() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ilrcjoq0.RuddrAccount>,
@@ -214,17 +223,26 @@ class EndpointAccount extends _isc.EndpointRef {
       );
 
   /// Starts signing the machine in: the link for the app to open in your
-  /// browser and show to copy. The server collects the sign-in once your
-  /// browser finished it, which [watch] tells. A sign-in under way gives
-  /// its own link again.
+  /// browser and show to copy. With [plan] and [cycle], as the paywall's
+  /// Start asks, the site goes on from your account to that plan's
+  /// checkout; without, it's a plain sign-in. The server collects the
+  /// sign-in once your browser finished it, which [watch] tells. A sign-in
+  /// under way gives its own link again.
   ///
-  /// Throws `invalid` while it's signed in, or when Ruddr's cloud refused
-  /// it, in its words; `unavailable` when the machine's id couldn't be
-  /// read, or the cloud couldn't be reached.
-  _ida.Future<String> signIn() => caller.callServerEndpoint<String>(
+  /// Throws `invalid` for a plan or a cycle this server doesn't know, while
+  /// it's signed in, or when Ruddr's cloud refused it, in its words;
+  /// `unavailable` when the machine's id couldn't be read, or the cloud
+  /// couldn't be reached.
+  _ida.Future<String> signIn({
+    _isb09lma.MachinePlanName? plan,
+    _iywzmq32.MachinePlanCycle? cycle,
+  }) => caller.callServerEndpoint<String>(
     'account',
     'signIn',
-    {},
+    {
+      'plan': plan,
+      'cycle': cycle,
+    },
   );
 
   /// Cancels the sign-in under way: signed out, nothing kept.
@@ -240,6 +258,51 @@ class EndpointAccount extends _isc.EndpointRef {
     'account',
     'signOut',
     {},
+  );
+
+  /// Reads the plan your account holds again, as the R opens: [watch]
+  /// tells it once read. Nothing happens while the machine isn't signed
+  /// in; a read that failed leaves the plan as it was.
+  _ida.Future<void> readPlan() => caller.callServerEndpoint<void>(
+    'account',
+    'readPlan',
+    {},
+  );
+
+  /// Moves your account from Desk to Anywhere, in one click, then renews
+  /// its pass at once; done once [watch] tells Anywhere.
+  ///
+  /// Throws `invalid` while the machine isn't signed in, when Ruddr's cloud
+  /// refused the move, in its words, or no longer knows the machine's
+  /// sign-in, signed out; `unavailable` when the cloud couldn't be reached,
+  /// or couldn't make it.
+  _ida.Future<void> moveToAnywhere() => caller.callServerEndpoint<void>(
+    'account',
+    'moveToAnywhere',
+    {},
+  );
+
+  /// A link that opens the site's [page] once, signed in as your account:
+  /// your plan's page, for Manage your plan and Update card, its fragment
+  /// carrying what you've built here after its own part, for Cancel's
+  /// lines ([BuiltHere]); or the checkout, for [plan] each [cycle], for
+  /// Renew, with nothing more.
+  ///
+  /// Throws `invalid` for a plan or a cycle this server doesn't know, while
+  /// the machine isn't signed in, or when Ruddr's cloud no longer knows its
+  /// sign-in, signed out; `unavailable` when the cloud couldn't be reached.
+  _ida.Future<String> siteLink(
+    _ijnyggib.SiteLinkPage page, {
+    _isb09lma.MachinePlanName? plan,
+    _iywzmq32.MachinePlanCycle? cycle,
+  }) => caller.callServerEndpoint<String>(
+    'account',
+    'siteLink',
+    {
+      'page': page,
+      'plan': plan,
+      'cycle': cycle,
+    },
   );
 }
 

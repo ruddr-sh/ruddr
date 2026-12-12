@@ -37,7 +37,18 @@ import '../whole_file.dart';
 /// - **Signing out** ([signOut]) tells the cloud, then forgets the
 ///   credential and the pass, even when the cloud can't be reached. A
 ///   renewal the cloud refuses the credential for forgets them too, as the
-///   cloud says to sign in again.
+///   cloud says to sign in again, and so does any call of the cloud's that
+///   carries it.
+/// - **The plan** its account holds (S419; payments.md, Your plan, in the
+///   app), as the app's R reads it: read from the cloud with each renewal,
+///   once its pass is in or failed, the one right after signing in among
+///   them, as the server starts signed in unless its renewal is due then,
+///   and as the app asks ([readPlan]). One read that failed leaves the
+///   last, until the next; one asked before another already shown is
+///   dropped. It is never kept in the file. [moveToAnywhere] moves Desk to
+///   Anywhere, then renews the pass once more, after the pass's renewal
+///   under way, if any; [siteLink] gives a link to the site signed in; and
+///   a sign-in may start for a plan's checkout.
 ///
 /// Where the machine stands changes at once, and the app's [watch] tells
 /// it then; nothing waits on the cloud to change it. What the cloud answers
@@ -107,13 +118,23 @@ final class CloudAccount {
   final _timers = <Timer>[];
   Future<String>? _starting;
 
-  /// The credentials whose renewal is under way: one at a time for each.
+  /// The credentials whose renewal is under way, its pass, then its plan:
+  /// one at a time for each.
   final _renewing = <String>{};
+
+  /// Each credential's latest renewal of its pass, under way or done: one
+  /// after another for each.
+  final _passRenewals = <String, Future<_Passed>>{};
+
+  /// How many plan reads were asked, and which of them was shown last.
+  var _planAsks = 0;
+  var _planShown = 0;
   var _closed = false;
 
   /// Reads what was kept, as the server starts: the account signed in, its
   /// pass kept while it's accepted, and its renewal due as it was, or now
-  /// when that's past. With nothing kept, it's signed out.
+  /// when that's past; its plan read then, or now when its renewal isn't
+  /// due, without waiting for it. With nothing kept, it's signed out.
   Future<void> start() async {
     final kept = await _readKept();
     if (kept == null) return;
@@ -126,8 +147,10 @@ final class CloudAccount {
         account: kept.account,
         pass: pass,
         renewAt: kept.renewAt,
+        plan: null,
       ),
     );
+    if (kept.renewAt.isAfter(_now())) unawaited(readPlan());
     await written;
   }
 
@@ -139,13 +162,21 @@ final class CloudAccount {
       keptThenTold(snapshot: () => _shown, told: [_changes.stream]);
 
   /// Starts signing the machine in, as the app asks: the link its browser
-  /// opens, which [watch] gives too, with when it ends. A sign-in under way
-  /// gives its own link again.
+  /// opens, which [watch] gives too, with when it ends. With [plan] and
+  /// [cycle], as the paywall's Start asks, the site goes on from the
+  /// account to that plan's checkout; without, it's a plain sign-in. A
+  /// sign-in under way gives its own link again.
   ///
-  /// Throws [AgentException]: `invalid` while it's signed in, or when the
-  /// cloud refused it, in its words; `unavailable` when the machine's id
-  /// couldn't be read, or the cloud couldn't be reached.
-  Future<String> signIn() async {
+  /// Throws [AgentException]: `invalid` for a plan or a cycle this server
+  /// doesn't know, while it's signed in, or when the cloud refused it, in
+  /// its words; `unavailable` when the machine's id couldn't be read, or
+  /// the cloud couldn't be reached.
+  Future<String> signIn({
+    cloud.MachinePlanName? plan,
+    cloud.MachinePlanCycle? cycle,
+  }) async {
+    final wanted = _planOf(plan);
+    final every = _cycleOf(cycle);
     switch (_stage) {
       case _SigningIn(:final link):
         return link;
@@ -155,11 +186,17 @@ final class CloudAccount {
           message: 'this machine is signed in already: sign out first',
         );
       case _SignedOut():
-        return _starting ??= _start().whenComplete(() => _starting = null);
+        return _starting ??= _start(
+          plan: wanted,
+          cycle: every,
+        ).whenComplete(() => _starting = null);
     }
   }
 
-  Future<String> _start() async {
+  Future<String> _start({
+    required Plan? plan,
+    required cloud.BillingCycle? cycle,
+  }) async {
     final id = await machineId();
     if (id == null) {
       throw AgentException(
@@ -169,7 +206,12 @@ final class CloudAccount {
     }
     final cloud.MachineSignInStarted started;
     try {
-      started = await client.machineSignIn.start(machineId: id, name: name);
+      started = await client.machineSignIn.start(
+        machineId: id,
+        name: name,
+        plan: plan,
+        cycle: cycle,
+      );
     } on cloud.MachineSignInRefused catch (refused) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
@@ -222,6 +264,107 @@ final class CloudAccount {
           );
         }
         await _forget(credential, 'signed out');
+    }
+  }
+
+  /// Reads the plan the account holds again, as the app asks once its R
+  /// opens: [watch] tells it once read. Nothing happens while it isn't
+  /// signed in; a read that failed is logged, and leaves the plan as it
+  /// was.
+  Future<void> readPlan() async {
+    if (_stage case _SignedIn(:final credential)) await _showPlan(credential);
+  }
+
+  /// Moves the account from Desk to Anywhere, as the app asks at the
+  /// moment of the limit, then renews the pass once more, after the pass's
+  /// renewal under way, if any, which may have been asked before the move,
+  /// so the Anywhere pass comes before the cloud hears of it from Paddle;
+  /// done once that pass is in, its plan read after it.
+  ///
+  /// Throws [AgentException]: `invalid` while it isn't signed in, when the
+  /// cloud refused the move, in its words, or the credential, signed out;
+  /// `unavailable` when the cloud couldn't be reached, or couldn't make it,
+  /// and when it made it but no pass the machine keeps came after: one
+  /// whose renewal failed is tried again [retryAfter] later.
+  Future<void> moveToAnywhere() async {
+    final credential = _credentialNow();
+    try {
+      await client.machine.moveToAnywhere(credential: credential);
+    } on cloud.MachineCredentialRefused {
+      await _forget(credential, _noLongerKnown);
+      throw _signInAgain();
+    } on cloud.SubscriptionRefused catch (refused) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: _moveRefusedWords(refused.reason),
+      );
+    } on Object catch (error) {
+      _log('the move to Anywhere couldn\'t be made: ${_why(error)}');
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'Ruddr\'s cloud couldn\'t make the move now: try again',
+      );
+    }
+    _log('moved to Anywhere');
+    final now = _heldNow(credential);
+    if (now == null) return;
+    final pass = _renewPass(now);
+    unawaited(_thenPlan(now, pass));
+    switch (await pass) {
+      case _Passed.kept:
+        return;
+      case _Passed.forgotten:
+        throw _signInAgain();
+      case _Passed.failed:
+        throw AgentException(
+          kind: AgentErrorKind.unavailable,
+          message:
+              'your account moved to Anywhere, but this machine\'s pass '
+              'couldn\'t be renewed now: it\'s tried again within the hour',
+        );
+      case _Passed.none || _Passed.refused:
+        throw AgentException(
+          kind: AgentErrorKind.unavailable,
+          message:
+              'your account moved to Anywhere, but this machine didn\'t get '
+              'a pass it can keep: see the server\'s log',
+        );
+    }
+  }
+
+  /// A link to the site's [page], which opens it once, signed in as the
+  /// account, as the app's Manage your plan, Update card and Renew ask:
+  /// its plan's page, or the checkout, for [plan] each [cycle]. It's never
+  /// logged.
+  ///
+  /// Throws [AgentException]: `invalid` for a plan or a cycle this server
+  /// doesn't know, while it isn't signed in, or when the cloud refused the
+  /// credential, signed out; `unavailable` when the cloud couldn't be
+  /// reached.
+  Future<String> siteLink(
+    cloud.SiteLinkPage page, {
+    cloud.MachinePlanName? plan,
+    cloud.MachinePlanCycle? cycle,
+  }) async {
+    final wanted = _planOf(plan);
+    final every = _cycleOf(cycle);
+    final credential = _credentialNow();
+    try {
+      return await client.machine.siteLink(
+        credential: credential,
+        page: page,
+        plan: wanted,
+        cycle: every,
+      );
+    } on cloud.MachineCredentialRefused {
+      await _forget(credential, _noLongerKnown);
+      throw _signInAgain();
+    } on Object catch (error) {
+      _log('a link to the site couldn\'t be made: ${_why(error)}');
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'Ruddr\'s cloud can\'t be reached: try again',
+      );
     }
   }
 
@@ -326,6 +469,7 @@ final class CloudAccount {
             account: account,
             pass: accepted,
             renewAt: _now(),
+            plan: null,
           ),
         );
       case cloud.MachineSignInCollected():
@@ -333,52 +477,84 @@ final class CloudAccount {
     }
   }
 
-  /// Renews the pass of the machine signed in: the cloud's new one kept
-  /// while it's accepted, none while its account holds nothing; the next
-  /// due [renewEvery] from now. One that failed is tried again [retryAfter]
-  /// later; one the cloud refused the credential for forgets the sign-in.
-  /// What the cloud answers counts only while the same credential is held:
-  /// the machine may have signed out, or its pass ended, meanwhile. A
-  /// credential's renewal under way is its only one, which sets its next
-  /// as it ends; another credential's, as after signing out and in again,
-  /// goes on beside it.
-  Future<void> _renew() async {
+  /// Renews the pass of the machine signed in, as its renewal comes due:
+  /// its pass, then its plan ([_thenPlan]). Nothing happens while it isn't
+  /// signed in, nor while its credential's renewal is under way, which is
+  /// its only one; another credential's, as after signing out and in
+  /// again, goes on beside it.
+  void _renew() {
     final asked = _stage;
     if (asked is! _SignedIn || !_renewing.add(asked.credential)) return;
+    unawaited(
+      _thenPlan(
+        asked,
+        _renewPass(asked),
+      ).whenComplete(() => _renewing.remove(asked.credential)),
+    );
+  }
+
+  /// Renews [asked]'s pass, once its credential's renewal of it under way,
+  /// if any, is done: the cloud's new one kept at once while it's accepted,
+  /// none while its account holds nothing. One the cloud refused the
+  /// credential for forgets the sign-in. What the cloud answers counts only
+  /// while the same credential is held: the machine may have signed out,
+  /// or its pass ended, meanwhile.
+  Future<_Passed> _renewPass(_SignedIn asked) {
+    final before = _passRenewals[asked.credential];
+    return _passRenewals[asked.credential] = _passAfter(before, asked);
+  }
+
+  Future<_Passed> _passAfter(Future<_Passed>? before, _SignedIn asked) async {
+    await before?.then<void>((_) {}, onError: (Object _) {});
+    if (_heldNow(asked.credential) == null) return _Passed.forgotten;
+    final String? token;
     try {
-      final String? token;
-      try {
-        token = await client.machine.renewPass(credential: asked.credential);
-      } on cloud.MachineCredentialRefused {
-        await _forget(
-          asked.credential,
-          'Ruddr\'s cloud no longer knows this machine\'s sign-in: signed '
-          'out, to sign in again',
-        );
-        return;
-      } on Object catch (error) {
-        if (_heldNow(asked.credential) case final now?) {
-          _log(
-            'the pass couldn\'t be renewed now: ${_why(error)}; tried again',
-          );
-          _enter(now.copy(renewAt: _now().add(retryAfter)));
-        }
-        return;
+      token = await client.machine.renewPass(credential: asked.credential);
+    } on cloud.MachineCredentialRefused {
+      await _forget(asked.credential, _noLongerKnown);
+      return _Passed.forgotten;
+    } on Object catch (error) {
+      if (_heldNow(asked.credential) != null) {
+        _log('the pass couldn\'t be renewed now: ${_why(error)}; tried again');
       }
-      final renewed = token == null
-          ? null
-          : await _accepted(token, asked.account);
-      final now = _heldNow(asked.credential);
-      if (now == null) return;
-      if (token == null) _log('the account holds nothing: no pass is kept');
-      _enter(
-        now.copy(
-          pass: token == null ? null : renewed ?? now.pass,
-          renewAt: _now().add(renewEvery),
-        ),
-      );
-    } finally {
-      _renewing.remove(asked.credential);
+      return _Passed.failed;
+    }
+    final accepted = token == null
+        ? null
+        : await _accepted(token, asked.account);
+    final now = _heldNow(asked.credential);
+    if (now == null) return _Passed.forgotten;
+    if (token == null) _log('the account holds nothing: no pass is kept');
+    _enter(now.copy(pass: token == null ? null : accepted ?? now.pass));
+    return switch ((token, accepted)) {
+      (null, _) => _Passed.none,
+      (_, null) => _Passed.refused,
+      _ => _Passed.kept,
+    };
+  }
+
+  /// Once [pass], [asked]'s renewal of its pass, is done, whatever it did:
+  /// its plan read and shown, then its next renewal due [renewEvery] from
+  /// now, or [retryAfter] when [pass] failed, unless a later renewal of its
+  /// pass is its credential's latest, which sets it. Nothing more once the
+  /// sign-in is forgotten. What fails is logged.
+  Future<void> _thenPlan(_SignedIn asked, Future<_Passed> pass) async {
+    try {
+      final passed = await pass;
+      if (passed == _Passed.forgotten) return;
+      await _showPlan(asked.credential);
+      if (_heldNow(asked.credential) case final now?
+          when identical(_passRenewals[asked.credential], pass)) {
+        _enter(
+          now.copy(
+            renewAt: _now().add(
+              passed == _Passed.failed ? retryAfter : renewEvery,
+            ),
+          ),
+        );
+      }
+    } on Object catch (error) {
+      _log('the account\'s work failed: ${_why(error)}');
     }
   }
 
@@ -390,6 +566,46 @@ final class CloudAccount {
       _enter(signedIn.copy(pass: null));
     }
   }
+
+  /// The plan [credential]'s account holds now, as the cloud reads it, or
+  /// none when it never held one; null when it couldn't be read, which is
+  /// logged while [credential] is held, and the sign-in forgotten when the
+  /// cloud refused [credential].
+  Future<({cloud.MachinePlan? plan})?> _readPlan(String credential) async {
+    try {
+      return (plan: await client.machine.plan(credential: credential));
+    } on cloud.MachineCredentialRefused {
+      await _forget(credential, _noLongerKnown);
+    } on Object catch (error) {
+      if (_heldNow(credential) != null) {
+        _log('the plan couldn\'t be read now: ${_why(error)}');
+      }
+    }
+    return null;
+  }
+
+  /// Reads [credential]'s plan, and shows it while [credential] is held,
+  /// unless a read asked after it was shown first.
+  Future<void> _showPlan(String credential) async {
+    final ask = ++_planAsks;
+    final read = await _readPlan(credential);
+    if (read == null || ask < _planShown) return;
+    if (_heldNow(credential) case final now?) {
+      _planShown = ask;
+      _enter(now.copy(plan: read.plan));
+    }
+  }
+
+  /// The credential the machine is signed in with now.
+  ///
+  /// Throws [AgentException] `invalid` while it isn't signed in.
+  String _credentialNow() => switch (_stage) {
+    _SignedIn(:final credential) => credential,
+    _SignedOut() || _SigningIn() => throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message: 'this machine isn\'t signed in: sign in first',
+    ),
+  };
 
   /// Where the machine stands while it holds [credential]; null once it
   /// doesn't.
@@ -422,6 +638,7 @@ final class CloudAccount {
   Future<void> _forget(String credential, String why) async {
     if (_heldNow(credential) == null) return;
     _log(why);
+    _passRenewals.remove(credential)?.ignore();
     _enter(const _SignedOut());
     await written;
   }
@@ -504,6 +721,59 @@ final class CloudAccount {
     _ => 'its answer couldn\'t be read (${error.runtimeType})',
   };
 
+  /// Why a credential the cloud refused was forgotten, in the log.
+  static const _noLongerKnown =
+      'Ruddr\'s cloud no longer knows this machine\'s sign-in: signed out, '
+      'to sign in again';
+
+  /// What a call the cloud refused the credential for tells the app.
+  static AgentException _signInAgain() => AgentException(
+    kind: AgentErrorKind.invalid,
+    message:
+        'Ruddr\'s cloud no longer knows this machine\'s sign-in: sign in '
+        'again',
+  );
+
+  /// The pass's plan for the app's [plan]; null for none.
+  ///
+  /// Throws [AgentException] `invalid` for one this server doesn't know.
+  static Plan? _planOf(cloud.MachinePlanName? plan) => switch (plan) {
+    null => null,
+    cloud.MachinePlanName.desk => Plan.desk,
+    cloud.MachinePlanName.anywhere => Plan.anywhere,
+    cloud.MachinePlanName.unknown => throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message: 'this Ruddr doesn\'t know that plan',
+    ),
+  };
+
+  /// The cloud's cycle for the app's [cycle]; null for none.
+  ///
+  /// Throws [AgentException] `invalid` for one this server doesn't know.
+  static cloud.BillingCycle? _cycleOf(
+    cloud.MachinePlanCycle? cycle,
+  ) => switch (cycle) {
+    null => null,
+    cloud.MachinePlanCycle.monthly => cloud.BillingCycle.monthly,
+    cloud.MachinePlanCycle.yearly => cloud.BillingCycle.yearly,
+    cloud.MachinePlanCycle.unknown => throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message: 'this Ruddr doesn\'t know that cycle',
+    ),
+  };
+
+  static String _moveRefusedWords(
+    cloud.SubscriptionRefusal reason,
+  ) => switch (reason) {
+    cloud.SubscriptionRefusal.samePlan => 'your account holds Anywhere already',
+    cloud.SubscriptionRefusal.noSubscription =>
+      'your account doesn\'t hold Desk through a subscription, so it can\'t '
+          'move to Anywhere here',
+    cloud.SubscriptionRefusal.cancelScheduled =>
+      'your plan has a cancel ahead: keep your plan on the site first',
+    _ => 'Ruddr\'s cloud refused the move (${reason.name})',
+  };
+
   static String _wordsOf(cloud.MachineSignInRefusal reason) => switch (reason) {
     cloud.MachineSignInRefusal.tooManyAttempts =>
       'Ruddr\'s cloud took too many sign-ins from this address: try '
@@ -512,6 +782,25 @@ final class CloudAccount {
       'Ruddr\'s cloud doesn\'t take this machine\'s name',
     _ => 'Ruddr\'s cloud refused the sign-in (${reason.name})',
   };
+}
+
+/// How a renewal of the pass went.
+enum _Passed {
+  /// A new pass came, and is kept.
+  kept,
+
+  /// None came, as while the account holds nothing: none is kept.
+  none,
+
+  /// One came that the check refused: the one before it stays.
+  refused,
+
+  /// The cloud couldn't be reached, or failed: tried again later.
+  failed,
+
+  /// The cloud refused the credential, or the machine signed out: nothing
+  /// is held.
+  forgotten,
 }
 
 /// What the file keeps.
@@ -581,6 +870,7 @@ final class _SignedIn extends _Stage {
     required this.account,
     required this.pass,
     required this.renewAt,
+    required this.plan,
   });
 
   /// What it calls the cloud's `machine` calls with, which nothing else
@@ -594,11 +884,20 @@ final class _SignedIn extends _Stage {
   /// When its next renewal is due.
   final DateTime renewAt;
 
-  _SignedIn copy({Object? pass = _same, DateTime? renewAt}) => _SignedIn(
+  /// The plan its account holds, as the cloud last read it; none while it
+  /// never held one, and until it's first read.
+  final cloud.MachinePlan? plan;
+
+  _SignedIn copy({
+    Object? pass = _same,
+    DateTime? renewAt,
+    Object? plan = _same,
+  }) => _SignedIn(
     credential: credential,
     account: account,
     pass: identical(pass, _same) ? this.pass : pass as _KeptPass?,
     renewAt: renewAt ?? this.renewAt,
+    plan: identical(plan, _same) ? this.plan : plan as cloud.MachinePlan?,
   );
 
   @override
@@ -608,6 +907,7 @@ final class _SignedIn extends _Stage {
     plan: pass?.read.plan.name,
     email: pass?.read.email,
     until: pass?.endsAt,
+    planHeld: plan,
   );
 }
 

@@ -3,6 +3,9 @@ account:
   - signIn:
   - cancelSignIn:
   - signOut:
+  - readPlan:
+  - moveToAnywhere:
+  - siteLink:
 agents:
   - watchFleet:
   - launch:

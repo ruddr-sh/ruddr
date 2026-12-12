@@ -53,6 +53,7 @@ import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
 import 'package:ruddr_client/src/protocol/transcripts/artifact_link.dart'
     as _i5uuxpii;
+import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as _imtqc230;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'account/ruddr_account.dart' as _irb0gbfv;
 import 'account/ruddr_account_stage.dart' as _id8disx5;
@@ -1245,6 +1246,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ixpy1uf2.UnitStepKind?>,
           _isc.getType<_ixdf9z7o.WakeAsk?>,
           _isc.getType<_ikwwsa28.WakeKind?>,
+          _isc.getType<_imtqc230.MachinePlan?>,
           _isc.getType<List<_ifg6cgrg.AgentCan>>,
           _isc.getType<List<String>>,
           _isc.getType<List<_ieu4puon.ListedAgentModel>>,
@@ -1403,9 +1405,21 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iw9hxjwp.TeamTemplate>>,
           _isc.getType<List<String>?>,
           _isc.getType<List<_iliqunfn.TeamMemberView>>,
+          _isc.getType<_imtqc230.MachinePlan>,
+          _isc.getType<_imtqc230.MachinePlanName>,
+          _isc.getType<_imtqc230.MachinePlanCycle>,
+          _isc.getType<_imtqc230.SiteLinkPage>,
+          _isc.getType<_imtqc230.MachinePlan?>,
+          _isc.getType<_imtqc230.MachinePlanName?>,
+          _isc.getType<_imtqc230.MachinePlanCycle?>,
+          _isc.getType<_imtqc230.SiteLinkPage?>,
         ],
         modules: const [],
         classNames: const [
+          'MachinePlan',
+          'MachinePlanName',
+          'MachinePlanCycle',
+          'SiteLinkPage',
           'RuddrAccount',
           'RuddrAccountStage',
           'AgentCan',
@@ -3621,6 +3635,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ikwwsa28.WakeKind?>()) {
       return (data != null ? _ikwwsa28.WakeKind.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_imtqc230.MachinePlan?>()) {
+      return (data != null ? _imtqc230.MachinePlan.fromJson(data) : null) as T;
+    }
     if (t == List<_ifg6cgrg.AgentCan>) {
       return (data as List)
               .map((e) => deserialize<_ifg6cgrg.AgentCan>(e))
@@ -4665,11 +4682,41 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == _imtqc230.MachinePlan) {
+      return _imtqc230.MachinePlan.fromJson(data) as T;
+    }
+    if (t == _imtqc230.MachinePlanName) {
+      return _imtqc230.MachinePlanName.fromJson(data) as T;
+    }
+    if (t == _imtqc230.MachinePlanCycle) {
+      return _imtqc230.MachinePlanCycle.fromJson(data) as T;
+    }
+    if (t == _imtqc230.SiteLinkPage) {
+      return _imtqc230.SiteLinkPage.fromJson(data) as T;
+    }
+    if (t == _isc.getType<_imtqc230.MachinePlan?>()) {
+      return (data != null ? _imtqc230.MachinePlan.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_imtqc230.MachinePlanName?>()) {
+      return (data != null ? _imtqc230.MachinePlanName.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_imtqc230.MachinePlanCycle?>()) {
+      return (data != null ? _imtqc230.MachinePlanCycle.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_imtqc230.SiteLinkPage?>()) {
+      return (data != null ? _imtqc230.SiteLinkPage.fromJson(data) : null) as T;
+    }
     return super.deserialize<T>(data, t);
   }
 
   static String? getClassNameForType(Type type) {
     return switch (type) {
+      _imtqc230.MachinePlan => 'MachinePlan',
+      _imtqc230.MachinePlanName => 'MachinePlanName',
+      _imtqc230.MachinePlanCycle => 'MachinePlanCycle',
+      _imtqc230.SiteLinkPage => 'SiteLinkPage',
       _irb0gbfv.RuddrAccount => 'RuddrAccount',
       _id8disx5.RuddrAccountStage => 'RuddrAccountStage',
       _ifg6cgrg.AgentCan => 'AgentCan',
@@ -4978,6 +5025,14 @@ class Protocol extends _isc.SerializationManager
     }
 
     switch (data) {
+      case _imtqc230.MachinePlan():
+        return 'MachinePlan';
+      case _imtqc230.MachinePlanName():
+        return 'MachinePlanName';
+      case _imtqc230.MachinePlanCycle():
+        return 'MachinePlanCycle';
+      case _imtqc230.SiteLinkPage():
+        return 'SiteLinkPage';
       case _irb0gbfv.RuddrAccount():
         return 'RuddrAccount';
       case _id8disx5.RuddrAccountStage():
@@ -5575,6 +5630,18 @@ class Protocol extends _isc.SerializationManager
     var dataClassName = data['className'];
     if (dataClassName is! String) {
       return super.deserializeByClassName(data);
+    }
+    if (dataClassName == 'MachinePlan') {
+      return deserialize<_imtqc230.MachinePlan>(data['data']);
+    }
+    if (dataClassName == 'MachinePlanName') {
+      return deserialize<_imtqc230.MachinePlanName>(data['data']);
+    }
+    if (dataClassName == 'MachinePlanCycle') {
+      return deserialize<_imtqc230.MachinePlanCycle>(data['data']);
+    }
+    if (dataClassName == 'SiteLinkPage') {
+      return deserialize<_imtqc230.SiteLinkPage>(data['data']);
     }
     if (dataClassName == 'RuddrAccount') {
       return deserialize<_irb0gbfv.RuddrAccount>(data['data']);

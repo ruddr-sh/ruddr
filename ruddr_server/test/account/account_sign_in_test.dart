@@ -114,13 +114,14 @@ void main() {
             );
 
             test(
-              'then the cloud was asked to collect twice, then to renew the pass at once.',
+              'then the cloud was asked to collect twice, then to renew the pass at once, and to read its plan (S419).',
               () {
                 expect(world.cloud.calls, [
                   'machineSignIn.start',
                   'machineSignIn.collect',
                   'machineSignIn.collect',
                   'machine.renewPass',
+                  'machine.plan',
                 ]);
               },
             );
@@ -294,7 +295,7 @@ void main() {
 
         test(
           'when a day passes, '
-          'then the server renews the pass, which the app reads until 14 days from then.',
+          'then the server renews the pass, which the app reads until 14 days from then, and reads its plan after it (S419).',
           () async {
             world.clock.moveTo(DateTime.utc(2026, 12, 11, 9, 0, 3));
             await until(
@@ -302,10 +303,14 @@ void main() {
                   world.seen.last.until == DateTime.utc(2026, 12, 25, 9, 0, 3),
               what: 'the renewed pass',
             );
+            await world.serverWaitsFor(DateTime.utc(2026, 12, 12, 9, 0, 3));
 
             expect(
-              [world.seen.last.plan, world.cloud.calls.last],
-              ['desk', 'machine.renewPass'],
+              [
+                world.seen.last.plan,
+                ...world.cloud.calls.skip(world.cloud.calls.length - 2),
+              ],
+              ['desk', 'machine.renewPass', 'machine.plan'],
             );
           },
         );
@@ -392,6 +397,10 @@ void main() {
                     world.seen.last.until ==
                     DateTime.utc(2026, 12, 25, 10, 0, 3),
                 what: 'the renewed pass',
+              );
+              await world.serverWaitsBetween(
+                DateTime.utc(2026, 12, 11, 10, 0, 3),
+                DateTime.utc(2026, 12, 25, 10, 0, 3),
               );
             });
 

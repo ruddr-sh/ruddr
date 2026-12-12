@@ -6,16 +6,17 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import 'package:ruddr_pass/ruddr_pass.dart';
 import 'package:test/test.dart';
 
-/// Ruddr's cloud, stood in for the account's tests (S418; mechanics only):
-/// an HTTP server on a free port of 127.0.0.1 that answers the calls
+/// Ruddr's cloud, stood in for the account's tests (S418, S419; mechanics
+/// only): an HTTP server on a free port of 127.0.0.1 that answers the calls
 /// ruddr_cloud_client makes of the cloud's machine endpoints, in the
-/// client's own encoding, as ruddr_cloud_server's machines.dart answers
-/// them, with no database. It holds one sign-in at a time, whose link lasts
-/// 15 minutes on the test's clock ([now]), and signs each pass for 14 days
-/// from then, for the account its browser finished it for, with [key]
-/// unless [signer] names another. Its `machine` calls take the credential
-/// its collect gave alone, as the cloud's do. What it was asked is in
-/// [calls], [starts] and [credentials].
+/// client's own encoding, as ruddr_cloud_server's machines.dart and
+/// machine_endpoints.dart answer them, with no database. It holds one
+/// sign-in at a time, whose link lasts 15 minutes on the test's clock
+/// ([now]), and signs each pass for 14 days from then, for the account its
+/// browser finished it for, with [key] unless [signer] names another. Its
+/// `machine` calls take the credential its collect gave alone, as the
+/// cloud's do; its plan is [machinePlan]. What it was asked is in [calls],
+/// [starts], [startedFor], [siteLinks] and [credentials].
 final class StandInCloud {
   StandInCloud._(this._server, {required this.now, required this.key});
 
@@ -48,6 +49,9 @@ final class StandInCloud {
   /// The secret a sign-in it starts answers with.
   static const secret = 'a-sign-in-secret';
 
+  /// The token in the fragment of each link to the site it makes.
+  static const siteToken = 'a-site-token';
+
   /// How long a sign-in's link lasts, as the cloud's.
   static const signInLasts = Duration(minutes: 15);
 
@@ -61,12 +65,32 @@ final class StandInCloud {
   /// Each sign-in it started, by the machine's id and name.
   final starts = <({String machineId, String name})>[];
 
+  /// The plan and cycle each sign-in it started was for, as the client
+  /// sent their words; none for a plain one.
+  final startedFor = <({String? plan, String? cycle})>[];
+
+  /// Each link to the site it made: its page, and the plan and cycle, as
+  /// the client sent their words.
+  final siteLinks = <({String page, String? plan, String? cycle})>[];
+
   /// The credential each of the `machine` calls carried, in order.
   final credentials = <String>[];
 
   /// The plan the account holds, which its passes name; none while it
   /// holds nothing, and its passes are none.
   Plan? holding;
+
+  /// What `machine.plan` answers: the plan the account holds as the app's
+  /// R reads it; none while it never held one.
+  cloud.MachinePlan? machinePlan;
+
+  /// The word [machinePlan]'s plan is sent as, when set, such as one a
+  /// later cloud sells.
+  String? planWord;
+
+  /// Why each move to Anywhere is refused, while set; else it moves
+  /// [holding] and [machinePlan] to Anywhere.
+  cloud.SubscriptionRefusal? moveRefused;
 
   /// The email its passes name; none, as a pass the cloud signed before
   /// its passes named one.
@@ -91,9 +115,17 @@ final class StandInCloud {
   /// string, which the client can't read.
   var malformedCollects = false;
 
-  /// While set, each renewal waits for it to complete before it's
-  /// answered.
+  /// While set as a renewal arrives, its answer, made as it arrives,
+  /// waits for it to complete before it's sent.
   Completer<void>? renewalsHeld;
+
+  /// While set as a plan read arrives, its answer, made as it arrives,
+  /// waits for it to complete before it's sent, as while Paddle is slow.
+  Completer<void>? plansHeld;
+
+  /// The calls answered 503, as by a cloud's server that fails, while
+  /// named here, such as `machine.renewPass`.
+  final failing = <String>{};
 
   /// Whether it refuses every credential, as one no machine's.
   var refusesCredentials = false;
@@ -149,8 +181,18 @@ final class StandInCloud {
       await request.response.close();
       return;
     }
-    if (call == 'machine.renewPass') await renewalsHeld?.future;
-    final Object? answer;
+    if (failing.contains(call)) {
+      request.response.statusCode = HttpStatus.serviceUnavailable;
+      await request.response.close();
+      return;
+    }
+    final held = switch (call) {
+      'machine.renewPass' => renewalsHeld,
+      'machine.plan' => plansHeld,
+      _ => null,
+    };
+    Object? answer;
+    cloud.SerializableException? refusal;
     try {
       answer = switch (call) {
         'machineSignIn.start' => _start(arguments),
@@ -167,12 +209,22 @@ final class StandInCloud {
           _collected = null;
           return null;
         }),
+        'machine.plan' => _holding(arguments, (_) => _plan()),
+        'machine.moveToAnywhere' => _holding(arguments, (_) => _move()),
+        'machine.siteLink' => _holding(
+          arguments,
+          (_) => _siteLink(arguments),
+        ),
         _ => throw StateError('the stand-in has no $call'),
       };
-    } on cloud.MachineCredentialRefused catch (refused) {
+    } on cloud.SerializableException catch (refused) {
+      refusal = refused;
+    }
+    await held?.future;
+    if (refusal != null) {
       request.response
         ..statusCode = HttpStatus.badRequest
-        ..write(cloud.Protocol().encodeWithType(refused));
+        ..write(cloud.Protocol().encodeWithType(refusal));
       await request.response.close();
       return;
     }
@@ -186,6 +238,10 @@ final class StandInCloud {
     starts.add((
       machineId: arguments['machineId'] as String,
       name: arguments['name'] as String,
+    ));
+    startedFor.add((
+      plan: arguments['plan'] as String?,
+      cycle: arguments['cycle'] as String?,
     ));
     _machine = arguments['machineId'] as String;
     _endsAt = now().add(signInLasts);
@@ -214,6 +270,33 @@ final class StandInCloud {
       account: finished.account,
       pass: passFor(_machine!, finished.account),
     );
+  }
+
+  /// [machinePlan], its plan sent as [planWord] when set.
+  Map<String, dynamic>? _plan() => switch (machinePlan) {
+    null => null,
+    final plan => {...plan.toJson(), 'plan': planWord ?? plan.plan.name},
+  };
+
+  /// Moves the account to Anywhere, unless the move is [moveRefused].
+  Object? _move() {
+    if (moveRefused case final reason?) {
+      throw cloud.SubscriptionRefused(reason: reason);
+    }
+    holding = Plan.anywhere;
+    machinePlan = machinePlan?.copyWith(plan: cloud.MachinePlanName.anywhere);
+    return null;
+  }
+
+  /// A link to the page the arguments name, [siteToken] in its fragment.
+  String _siteLink(Map<String, dynamic> arguments) {
+    final page = arguments['page'] as String;
+    siteLinks.add((
+      page: page,
+      plan: arguments['plan'] as String?,
+      cycle: arguments['cycle'] as String?,
+    ));
+    return 'https://ruddr.sh/$page#$siteToken';
   }
 
   /// [answer]'s for the sign-in collected, for a call that carries its

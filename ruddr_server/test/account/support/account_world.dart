@@ -108,6 +108,29 @@ final class AccountWorld {
     return seen.last;
   }
 
+  /// Waits until the app's latest read is where the server stands now,
+  /// and the server's file holds it.
+  Future<RuddrAccount> appReadsNow() async {
+    final now = (await account.watch().first).toString();
+    await until(
+      () => seen.isNotEmpty && seen.last.toString() == now,
+      what: 'the app to read where the server stands',
+    );
+    await account.written;
+    return seen.last;
+  }
+
+  /// Waits until the app's latest read is one [holds] is true of, which
+  /// [what] names, and the server's file holds where it stands.
+  Future<RuddrAccount> appReadsWhen(
+    bool Function(RuddrAccount read) holds, {
+    required String what,
+  }) async {
+    await until(() => seen.isNotEmpty && holds(seen.last), what: what);
+    await account.written;
+    return seen.last;
+  }
+
   /// Waits until the server waits for its next turn, such as its next
   /// collect.
   Future<void> serverWaits() =>
@@ -130,10 +153,23 @@ final class AccountWorld {
     await account.written;
   }
 
+  /// Waits until the server waits for a turn after [after] and before
+  /// [before], such as its next renewal once the one under way, its plan
+  /// read too, is done; and its file holds where it stands.
+  Future<void> serverWaitsBetween(DateTime after, DateTime before) async {
+    await until(
+      () => clock.waiting.any(
+        (at) => at.isAfter(after) && at.isBefore(before),
+      ),
+      what: 'the server to wait for a turn between $after and $before',
+    );
+    await account.written;
+  }
+
   /// Signs the server in with [signIn], the app's call, the browser
   /// finishing it for [account] as the cloud gives it [credential], and
   /// waits until the app reads it signed in, and its renewal right after
-  /// is done, the next due a day on.
+  /// is done, its plan read and the next due a day on.
   Future<void> signsIn(
     Future<String> Function() signIn, {
     required String credential,
@@ -144,6 +180,7 @@ final class AccountWorld {
     await nextWait();
     await appReads(RuddrAccountStage.signedIn);
     await serverWaitsFor(clock.now().add(const Duration(days: 1)));
+    await appReadsNow();
   }
 
   /// [path]'s mode, as `ls` shows its permissions.

@@ -10,6 +10,12 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_cloud_client/src/protocol/machines/site_link_page.dart'
+    as _ijnyggib;
+import 'package:ruddr_cloud_client/src/protocol/plans/machine_plan_cycle.dart'
+    as _iywzmq32;
+import 'package:ruddr_cloud_client/src/protocol/plans/machine_plan_name.dart'
+    as _isb09lma;
 import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
@@ -243,13 +249,28 @@ class Endpoints extends _is.EndpointDispatch {
       methodConnectors: {
         'signIn': _is.MethodConnector(
           name: 'signIn',
-          params: {},
+          params: {
+            'plan': _is.ParameterDescription(
+              name: 'plan',
+              type: _is.getType<_isb09lma.MachinePlanName?>(),
+              nullable: true,
+            ),
+            'cycle': _is.ParameterDescription(
+              name: 'cycle',
+              type: _is.getType<_iywzmq32.MachinePlanCycle?>(),
+              nullable: true,
+            ),
+          },
           call:
               (
                 _is.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
-                  .signIn(session),
+              ) async =>
+                  (endpoints['account'] as _it9bm8zx.AccountEndpoint).signIn(
+                    session,
+                    plan: params['plan'],
+                    cycle: params['cycle'],
+                  ),
         ),
         'cancelSignIn': _is.MethodConnector(
           name: 'cancelSignIn',
@@ -270,6 +291,57 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
                   .signOut(session),
+        ),
+        'readPlan': _is.MethodConnector(
+          name: 'readPlan',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
+                  .readPlan(session),
+        ),
+        'moveToAnywhere': _is.MethodConnector(
+          name: 'moveToAnywhere',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
+                  .moveToAnywhere(session),
+        ),
+        'siteLink': _is.MethodConnector(
+          name: 'siteLink',
+          params: {
+            'page': _is.ParameterDescription(
+              name: 'page',
+              type: _is.getType<_ijnyggib.SiteLinkPage>(),
+              nullable: false,
+            ),
+            'plan': _is.ParameterDescription(
+              name: 'plan',
+              type: _is.getType<_isb09lma.MachinePlanName?>(),
+              nullable: true,
+            ),
+            'cycle': _is.ParameterDescription(
+              name: 'cycle',
+              type: _is.getType<_iywzmq32.MachinePlanCycle?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['account'] as _it9bm8zx.AccountEndpoint).siteLink(
+                    session,
+                    params['page'],
+                    plan: params['plan'],
+                    cycle: params['cycle'],
+                  ),
         ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
