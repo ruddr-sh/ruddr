@@ -14,7 +14,9 @@ import 'pending_approvals.dart';
 ///
 /// An approval is pending while the fleet lists it: a hook's ask, or
 /// Claude's own dialog once shown (§10). Its row is written as it comes,
-/// at the time the server first listed it, and its end as it goes:
+/// at the time the server first listed it, with what its card shows on
+/// one line, which a card whose words came later takes on while it waits
+/// (S430), and its end as it goes:
 ///
 /// - a hook's ask comes to what its ack names, Allow or Deny, and to No
 ///   answer with none, or one of `expired`;
@@ -197,7 +199,9 @@ final class ApprovalLines {
   }
 
   /// Takes [views]' pending approvals as the fleet lists them now: each
-  /// new one came, and each [among] the open ones that isn't listed went.
+  /// new one came, and each [among] the open ones that isn't listed went,
+  /// but a dialog whose card waits for what its screen asks, which still
+  /// asks (S430; dialogAwaitsItsAsk).
   void _follow(List<AgentView> views, bool Function(_Open open) among) {
     final pending = {
       for (final view in views)
@@ -205,17 +209,33 @@ final class ApprovalLines {
           _keyOf(view.chatId, approval.id): (view.chatId, approval),
     };
     for (final MapEntry(:key, value: open) in _open.entries.toList()) {
-      if (!open.went && among(open) && !pending.containsKey(key)) {
+      if (!open.went &&
+          among(open) &&
+          !pending.containsKey(key) &&
+          !_awaitsItsAsk(open.row)) {
         _went(key, open);
       }
     }
     for (final MapEntry(:key, value: (chatId, approval)) in pending.entries) {
-      if (!_open.containsKey(key)) _came(key, chatId, approval);
+      switch (_open[key]) {
+        case final open?:
+          _shows(open, approval);
+        case null:
+          _came(key, chatId, approval);
+      }
     }
   }
 
+  /// Whether [row]'s dialog still asks, its card waiting for what its
+  /// screen asks (dialogAwaitsItsAsk).
+  bool _awaitsItsAsk(ApprovalLine row) {
+    if (row.kind != ApprovalKind.dialog) return false;
+    final terminal = agents.gateway.terminals[row.agentId];
+    return terminal != null &&
+        dialogAwaitsItsAsk(terminal, row.approvalId, agents.dialogAfter);
+  }
+
   void _came(String key, int chatId, ApprovalRequest approval) {
-    final summary = approval.summary;
     final open = _open[key] = _Open(
       ApprovalLine(
         chatId: chatId,
@@ -223,9 +243,7 @@ final class ApprovalLines {
         agentId: approval.agentId,
         kind: approval.kind,
         tool: approval.tool,
-        summary: summary.length > summaryMax
-            ? summary.substring(0, summaryMax)
-            : summary,
+        summary: summaryLine(approval.summary, summaryMax),
         requestedAt: approval.requestedAt,
         at: _now().toUtc(),
       ),
@@ -242,6 +260,40 @@ final class ApprovalLines {
             );
           },
         );
+  }
+
+  /// Keeps what [approval]'s card shows now on [open]'s line, waiting:
+  /// the tool and what it asks of a card whose words came after its line,
+  /// as a Grok dialog's, read off its screen once a server that never read
+  /// it gave way to one that does (S430). Written once its row is.
+  void _shows(_Open open, ApprovalRequest approval) {
+    final tool = approval.tool;
+    final summary = summaryLine(approval.summary, summaryMax);
+    if (open.went || (open.row.tool == tool && open.row.summary == summary)) {
+      return;
+    }
+    ApprovalLine shown(ApprovalLine row) =>
+        row.copyWith(tool: tool, summary: summary);
+    open.row = shown(open.row);
+    open.written = open.written
+        .then((_) async {
+          final row = open.row = shown(open.row);
+          // One whose insert failed is written whole at its end.
+          if (row.id == null) return;
+          await withSession(
+            (session) => ApprovalLine.db.updateRow(
+              session,
+              row,
+              columns: (t) => [t.tool, t.summary],
+            ),
+          );
+        })
+        .catchError((Object error) {
+          _log(
+            'could not keep what chat ${open.row.chatId}\'s Allow? '
+            '${approval.id} shows: $error',
+          );
+        });
   }
 
   void _went(String key, _Open open) {

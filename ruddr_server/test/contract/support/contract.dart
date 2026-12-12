@@ -1460,7 +1460,8 @@ void contract(Kit kit) {
 
               test(
                 'then its card names the tool and the command it asked, '
-                'as its words to hc name them.',
+                'as its words to hc name them, or its screen, for an agent '
+                'whose card reads it there (S430).',
                 () {
                   final words = [
                     for (final line in kit.lines('events/permission.jsonl'))
@@ -1470,7 +1471,12 @@ void contract(Kit kit) {
                             as String,
                   ].first;
 
-                  final (tool, summary) = _dialogAsk(words);
+                  final (tool, summary) = switch (kit.way('dialogAsk')) {
+                    'screen' => _screenAsk(
+                      kit.json('screens/permission.json')['text']! as String,
+                    ),
+                    _ => _dialogAsk(words),
+                  };
 
                   expect(
                     (card.kind, card.tool, card.summary),
@@ -1515,10 +1521,12 @@ void contract(Kit kit) {
           });
 
           group(
-            'when its screen and its block play, and you deny its card with your words,',
+            'when its screen and its block play, you deny its card with your words, and the rest of its recorded turn plays,',
             () {
               late List<String> pressed;
               late List<Map<String, Object?>> sent;
+              late String? endedAt;
+              late ApprovalEnd? end;
 
               setUpAll(() async {
                 player.screen(world.terminals, agent.id, 'screens/deny.json');
@@ -1546,6 +1554,37 @@ void contract(Kit kit) {
                         params['terminal'] == agent.id)
                       params,
                 ];
+                player.events(
+                  world.terminals,
+                  agent.id,
+                  'events/deny.jsonl',
+                  after: _blocks,
+                );
+                await until(
+                  () =>
+                      world.agents.agents[agent.id]?.status?.word != 'blocked',
+                  what: 'the end of its block',
+                );
+                end = (await world.lineOnce(agent.chatId, card.id)).approvalEnd;
+                await until(
+                  () => switch (world.agents.agents[agent.id]?.status?.word) {
+                    'done' || 'idle' => true,
+                    _ => false,
+                  },
+                  what: 'its rest',
+                );
+                endedAt = world.agents.agents[agent.id]!.status!.word;
+              });
+
+              test(
+                'then its turn goes on with your words to its end, done, never cancelled at the deny.',
+                () {
+                  expect(endedAt, 'done');
+                },
+              );
+
+              test('then its Allow?\'s line reads Denied.', () {
+                expect(end, ApprovalEnd.denied);
               });
 
               test(
@@ -1946,6 +1985,43 @@ bool _blocks(Map<String, Object?> event) => switch (event) {
 /// `approve <tool>: <what>`, Claude's and Antigravity's;
 /// `Allow <tool> to <what>?`, Grok's to change a file; else no tool, its
 /// words whole, as its card shows them.
+/// What a dialog asks, as the screen [screen] shows it, read by none of
+/// the server's code: the last head of its frame, `┃  ›  <words>`, a
+/// file's `Allow <tool> to <what>?`, else the command its `│` lines show
+/// under it, each one's `┆` lines after it, a `·` at a wrap its space,
+/// each of its lines on a line of its own, Run.
+(String, String) _screenAsk(String screen) {
+  final framed = [
+    for (final line in screen.split('\n'))
+      if (RegExp(r'^\s*┃\s?(.*)$').firstMatch(line) case final match?)
+        match[1]!.trim(),
+  ];
+  final head = framed.lastIndexWhere((line) => line.startsWith('›'));
+  final words = framed[head].substring(1).trim();
+  if (RegExp(r'^Allow (\S+) to (.+)\?$').firstMatch(words) case final match?) {
+    return (match[1]!, match[2]!);
+  }
+  final lines = <String>[];
+  for (final line in framed.skip(head + 1)) {
+    if (line.startsWith('│')) {
+      lines.add(line.substring(1).trim());
+    } else if (line.startsWith('┆') && lines.isNotEmpty) {
+      final part = line.substring(1).trim();
+      final last = lines.removeLast();
+      lines.add(
+        last.endsWith('·')
+            ? '${last.substring(0, last.length - 1)} $part'
+            : part.startsWith('·')
+            ? '$last ${part.substring(1)}'
+            : '$last$part',
+      );
+    } else {
+      break;
+    }
+  }
+  return ('Run', lines.join('\n'));
+}
+
 (String, String) _dialogAsk(String words) {
   if (RegExp(
         r'^approve ([^:]+):\s*(.*)$',

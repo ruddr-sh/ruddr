@@ -19,6 +19,39 @@ const whyPrefix = 'ruddr.why.';
 /// `ruddr.dialog.<turn>=allow|deny`, set before its key is pressed (§10).
 const dialogPrefix = 'ruddr.dialog.';
 
+/// What an agent's own dialog at a turn asks, as the server read it off
+/// its screen for an agent whose words to hc don't name it, as Grok's for
+/// a command (S430; AgentProgram.dialogAskOn): `ruddr.asked.<turn>`, its
+/// `{"tool", "summary"}`, or `{}` for a screen that named neither, or
+/// that couldn't be read within [dialogReadWait]. Its card waits for it,
+/// and a restart finds it.
+const askedPrefix = 'ruddr.asked.';
+
+/// How long the server waits to read a dialog's screen before its card
+/// reads its words instead ([askedPrefix]).
+const dialogReadWait = Duration(seconds: 2);
+
+/// What [value], an [askedPrefix] label's, names the dialog asking: its
+/// tool and what it asks, or null for neither.
+({String tool, String summary})? askedIn(String value) {
+  try {
+    return switch (jsonDecode(value)) {
+      {'tool': final String tool, 'summary': final String summary} => (
+        tool: tool,
+        summary: summary,
+      ),
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  }
+}
+
+/// [asked] as an [askedPrefix] label's value.
+String askedLabel(({String tool, String summary})? asked) => jsonEncode(
+  asked == null ? const {} : {'tool': asked.tool, 'summary': asked.summary},
+);
+
 /// How long hc must report Claude blocked on a permission with no ask
 /// before its own dialog shows, by default. hc names the action about 30 ms
 /// before the hook's ask lands (SPEC Appendix A), so a dialog card shown at
@@ -47,7 +80,8 @@ String dialogId(String address, int turn) => 'dialog:$address:$turn';
 /// per `ruddr.ask.<id>` label the agent hasn't moved past
 /// ([askMovedPast]), and Claude's own dialog while hc reports it blocked on
 /// a permission with no ask pending, once that has lasted [dialogAfter]
-/// ([dialogFrom]). A finished terminal asks nothing.
+/// ([dialogFrom]), and, for an agent whose card reads its screen, once
+/// the server read it ([askedPrefix]). A finished terminal asks nothing.
 List<ApprovalRequest> approvalsOf(
   HcTerminal terminal, {
   required DateTime now,
@@ -70,11 +104,20 @@ List<ApprovalRequest> approvalsOf(
   final from = dialogFrom(terminal, dialogAfter);
   if (from == null || now.isBefore(from)) return const [];
   final status = terminal.status!;
-  // What its words name of its ask, as its program reads them
+  final program = programLabelled(terminal.labels);
+  // What its screen showed of its ask, for an agent whose words don't name
+  // it, once read (AgentProgram.dialogAskOn; S430); else, and where its
+  // screen named neither, what its words name, as its program reads them
   // (AgentProgram.dialogAskIn).
-  final asked = programLabelled(
-    terminal.labels,
-  )?.dialogAskIn(status.msg ?? '');
+  final ({String tool, String summary})? onScreen;
+  if (program?.dialogAskOn != null) {
+    final read = terminal.labels['$askedPrefix${terminal.turn}'];
+    if (read == null) return const [];
+    onScreen = askedIn(read);
+  } else {
+    onScreen = null;
+  }
+  final asked = onScreen ?? program?.dialogAskIn(status.msg ?? '');
   return [
     ApprovalRequest(
       id: dialogId(terminal.address, terminal.turn),
@@ -85,6 +128,26 @@ List<ApprovalRequest> approvalsOf(
       requestedAt: _at(terminal.statusMs ?? terminal.createdMs),
     ),
   ];
+}
+
+/// Whether the dialog [id] still asks on [terminal], its card held back
+/// until the server reads what it asks off its screen ([askedPrefix];
+/// S430): listed nowhere meanwhile, and not gone, as after a start, or an
+/// upgrade from a server that never read it. Its own program's card reads
+/// its screen, hc reports the same turn's block, and no label tells its
+/// read yet.
+bool dialogAwaitsItsAsk(
+  HcTerminal terminal,
+  String id,
+  Duration dialogAfter,
+) {
+  final dialog = dialogOf(id);
+  return dialog != null &&
+      dialog.address == terminal.address &&
+      dialog.turn == terminal.turn &&
+      programLabelled(terminal.labels)?.dialogAskOn != null &&
+      !terminal.labels.containsKey('$askedPrefix${terminal.turn}') &&
+      dialogFrom(terminal, dialogAfter) != null;
 }
 
 /// When Claude's own dialog on [terminal] shows, or null while there is
@@ -218,13 +281,11 @@ ApprovalRequest _askOf(HcTerminal terminal, String id, String value) {
         final String tool when tool.isNotEmpty => tool,
         _ => '?',
       },
-      summary: String.fromCharCodes(
-        switch (what) {
-          null => '',
-          final String text => text,
-          _ => jsonEncode(what),
-        }.replaceAll('\n', ' ').runes.take(whatLength),
-      ),
+      summary: summaryLine(switch (what) {
+        null => '',
+        final String text => text,
+        _ => jsonEncode(what),
+      }, whatLength),
     );
   }
   return _ask(
@@ -243,6 +304,12 @@ ApprovalRequest _askOf(HcTerminal terminal, String id, String value) {
 
 /// How many characters of what a call does its ask shows.
 const whatLength = 160;
+
+/// [text], what an Allow? asks, on one line, as its ask and its line keep
+/// it (SPEC §6): each of its line breaks a space, its first [max]
+/// characters.
+String summaryLine(String text, int max) =>
+    String.fromCharCodes(text.replaceAll('\n', ' ').runes.take(max));
 
 ApprovalRequest _ask(
   HcTerminal terminal,

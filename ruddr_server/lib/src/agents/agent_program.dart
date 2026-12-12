@@ -442,6 +442,16 @@ abstract base class AgentProgram {
     caseSensitive: false,
   );
 
+  /// What its own dialog asks, read off its screen as hc reads it while the
+  /// dialog shows, for an agent whose words to hc don't name it, as
+  /// Grok's for a command (S430): null for one whose card reads its words
+  /// alone ([dialogAskIn]), as Claude's and Antigravity's. Its card waits
+  /// for that read, which the server keeps in its terminal's
+  /// `ruddr.asked.<turn>` label (pending_approvals.dart, [askedPrefix]),
+  /// and reads its words where the screen names neither.
+  ({String tool, String summary})? Function(String screen)? get dialogAskOn =>
+      null;
+
   /// The state hc reports its agent in while its permission hook holds an
   /// ask on Allow?'s card (S31): Claude's `blocked`, as it shows its
   /// question as it asks; Codex's `working`, as its hook runs before any

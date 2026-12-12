@@ -316,6 +316,15 @@ final class AgentService {
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
   final _readiness = <String, Timer>{};
   final _dialogs = <String, ({DateTime at, Timer timer})>{};
+
+  /// The dialogs whose screen is being read for what they ask
+  /// ([_readDialogAsk]), by terminal and label; and, by terminal, the
+  /// next try of one whose label hc refused.
+  final _askReads = <String>{};
+  final _askRetries = <String, Timer>{};
+
+  /// How long after hc refused a dialog's label the server tries again.
+  static const _askRetryAfter = Duration(seconds: 1);
   final _strangers = <String>{};
 
   /// The chats whose session's wait to come in this server takes up now
@@ -2308,6 +2317,10 @@ final class AgentService {
       timer.cancel();
     }
     _readiness.clear();
+    for (final retry in _askRetries.values) {
+      retry.cancel();
+    }
+    _askRetries.clear();
     for (final dialog in _dialogs.values) {
       dialog.timer.cancel();
     }
@@ -12570,6 +12583,7 @@ final class AgentService {
     _keepLabelled(terminal, chatId);
     _watchReadiness(terminal);
     _watchDialog(terminal);
+    _readDialogAsk(terminal);
     return agentViewOf(
       terminal,
       chatId: chatId,
@@ -12606,6 +12620,63 @@ final class AgentService {
         if (now != null) _update(now);
       }),
     );
+  }
+
+  /// Reads what [terminal]'s agent's own dialog asks off its screen once
+  /// its card falls due ([dialogFrom]), for an agent whose card reads it
+  /// there (AgentProgram.dialogAskOn; S430), into its
+  /// `ruddr.asked.<turn>` label, which its card waits for: `{}` when its
+  /// screen names neither, or can't be read within [dialogReadWait], so
+  /// its card reads its words. Nothing once that dialog has gone, its turn
+  /// moved on or its block ended while its screen was read. A label hc
+  /// refuses is tried again [_askRetryAfter] on, as hc may tell nothing
+  /// more of a terminal that stays blocked.
+  void _readDialogAsk(HcTerminal terminal) {
+    if (_closed) return;
+    final read = programLabelled(terminal.labels)?.dialogAskOn;
+    if (read == null) return;
+    final from = dialogFrom(terminal, dialogAfter);
+    if (from == null || _now().isBefore(from)) return;
+    final turn = terminal.turn;
+    final key = '$askedPrefix$turn';
+    final address = terminal.address;
+    if (terminal.labels.containsKey(key)) return;
+    if (!_askReads.add('$address $key')) return;
+    unawaited(() async {
+      try {
+        ({String tool, String summary})? asked;
+        try {
+          asked = read(
+            (await gateway.read(address).timeout(dialogReadWait)).text,
+          );
+        } on Object catch (error) {
+          _log('could not read $address\'s dialog: $error');
+        }
+        final now = gateway.terminals[address];
+        if (_closed ||
+            now == null ||
+            now.turn != turn ||
+            dialogFrom(now, dialogAfter) == null) {
+          return;
+        }
+        await gateway.label(address, {key: askedLabel(asked)});
+      } on Object catch (error) {
+        _log(
+          'could not label what $address\'s dialog asks: $error; trying '
+          'again in ${_askRetryAfter.inSeconds} s',
+        );
+        if (!_closed) {
+          _askRetries.remove(address)?.cancel();
+          _askRetries[address] = Timer(_askRetryAfter, () {
+            _askRetries.remove(address);
+            final now = gateway.terminals[address];
+            if (now != null) _update(now);
+          });
+        }
+      } finally {
+        _askReads.remove('$address $key');
+      }
+    }());
   }
 
   /// Rechecks [terminal] when its time to report a status runs out (§8.3).

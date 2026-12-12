@@ -290,18 +290,19 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get dialogTakesWords => true;
 
-  /// Its words while its dialog asks to change a file,
-  /// `Allow Edit to <path>?` (S317's probe): the tool and the file. Those
-  /// of a command, its own words for it, as `Write notes.txt`, name no
-  /// tool.
+  /// What its words name while its dialog asks ([GrokDialog.askIn]): a
+  /// file's tool and the file; a command's, nothing. Its card reads its
+  /// screen ([dialogAskOn]), these where that names neither.
   @override
   ({String tool, String summary})? dialogAskIn(String words) =>
-      switch (_allow.firstMatch(words)) {
-        final match? => (tool: match[1]!, summary: match[2]!),
-        null => null,
-      };
+      const GrokDialog().askIn(words);
 
-  static final _allow = RegExp(r'^Allow (\S+) to (.+)\?$');
+  /// What its dialog asks, as its screen shows it ([GrokDialog.askOn];
+  /// S430's probe, 2.0.15): Edit and the file, or Run and the command,
+  /// whole.
+  @override
+  ({String tool, String summary})? Function(String screen)? get dialogAskOn =>
+      const GrokDialog().askOn;
 
   // 6. Its commands.
 

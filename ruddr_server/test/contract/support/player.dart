@@ -97,8 +97,9 @@ final class Player {
 
   /// Plays [recording], hc's events for one terminal, on [terminal] of
   /// [terminals], in order, through the first that [through] holds of when
-  /// given, and keeps their labels and status as [terminal]'s, as hc keeps
-  /// what it sent. With [transcript] and [session], the replay's own, the
+  /// given, or, given [after], those after the first it holds of, and
+  /// keeps their labels and status as [terminal]'s, as hc keeps what it
+  /// sent. With [transcript] and [session], the replay's own, the
   /// labels naming where the agent wrote its transcript and which session
   /// it ran name those instead.
   void events(
@@ -106,9 +107,11 @@ final class Player {
     String terminal,
     String recording, {
     bool Function(Map<String, Object?> event)? through,
+    bool Function(Map<String, Object?> event)? after,
     String? transcript,
     String? session,
   }) {
+    var playing = after == null;
     final own = {
       for (final MapEntry(:key, :value)
           in ((terminals.records[terminal]!['labels'] as Map?) ?? const {})
@@ -117,6 +120,10 @@ final class Player {
     };
     for (final line in kit.lines(recording)) {
       final event = jsonDecode(line) as Map<String, Object?>;
+      if (!playing) {
+        playing = after!(event);
+        continue;
+      }
       final type = event['type'] as String;
       if (!played.contains(type)) continue;
       final data = switch ((type, event['data'])) {

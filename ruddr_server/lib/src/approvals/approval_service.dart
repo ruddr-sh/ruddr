@@ -526,7 +526,9 @@ final class ApprovalService {
   ///   the blocked stretch began after its ask, as a snapshot can show;
   /// - an ask the agent moved past, which expires, with its reply (§10);
   /// - a reply whose ask is gone;
-  /// - a dialog's answer once the turn changed.
+  /// - a dialog's answer once the turn changed;
+  /// - what a dialog asked, as its screen showed it, once the turn changed
+  ///   (S430): its card's line keeps its own.
   void _tidy(HcTerminal terminal) {
     if (!_ours(terminal) || !terminal.live) {
       _expiries.remove(terminal.address)?.timer.cancel();
@@ -570,6 +572,9 @@ final class ApprovalService {
       if (idOf(key, askPrefix) case final id?) return movedPast.contains(id);
       if (idOf(key, replyPrefix) ?? idOf(key, whyPrefix) case final id?) {
         return !labels.containsKey('$askPrefix$id') || movedPast.contains(id);
+      }
+      if (idOf(key, askedPrefix) case final turn?) {
+        return turn != '${terminal.turn}';
       }
       if (idOf(key, dialogPrefix) case final turn?) {
         final number = int.tryParse(turn);
