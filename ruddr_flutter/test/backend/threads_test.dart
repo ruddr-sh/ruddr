@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
 
@@ -75,6 +76,29 @@ void main() {
         ],
       );
     });
+
+    test(
+      'when its snapshot comes with a thread on the words "the composer" of your ask, '
+      'then the list holds the thread on those words, where they start.',
+      () async {
+        api.threadStreams[3]!.last.add(
+          wire.ThreadEvent(
+            kind: wire.ThreadEventKind.snapshot,
+            threads: [
+              contextRow().copyWith(
+                words: wire.QuotedWords(text: 'the composer', start: 14),
+              ),
+            ],
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(
+          lists.last.single.words,
+          const QuotedWords(text: 'the composer', start: 14),
+        );
+      },
+    );
   });
 
   group('Given the server,', () {
@@ -102,6 +126,29 @@ void main() {
           'Now the threads page',
           'ask-threads',
           0,
+        ]);
+      },
+    );
+
+    test(
+      'when a thread is started on the words "the levels" you selected in your message, '
+      'then the server is asked for it with your words, the message and the words, where they start.',
+      () async {
+        await backendOver(api).startThread(
+          const ChatId(3),
+          'Which first?',
+          fromItem: 'ask-threads',
+          quoted: const QuotedWords(text: 'the levels', start: 12),
+        );
+
+        expect(api.calls.last, [
+          'startThread',
+          3,
+          'Which first?',
+          null,
+          'ask-threads',
+          0,
+          ['words', 'the levels', 12],
         ]);
       },
     );

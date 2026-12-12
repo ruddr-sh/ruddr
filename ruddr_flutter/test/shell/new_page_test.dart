@@ -911,11 +911,11 @@ void main() {
     ]);
   });
 
-  group("Given Design pages, its agent's line saying what a test selects,", () {
-    testWidgets('when the line is selected, and Search clicked in its menu, '
-        "then the panel holds a live page of Google's results for its words.", (
-      tester,
-    ) async {
+  testWidgets(
+    "Given Design pages, its agent's line saying what a test selects, "
+    'when the line is selected, and Search clicked in its menu, '
+    "then the panel holds a live page of Google's results for its words.",
+    (tester) async {
       final web = await openPages(tester, const []);
       await selectWithMouse(tester, from: find.text(said), to: find.text(said));
       final words = tester.getCenter(find.text(said));
@@ -925,7 +925,7 @@ void main() {
         buttons: kSecondaryMouseButton,
       );
       await mouse.up();
-      await tester.pump();
+      await settle(tester);
 
       await tester.tap(find.text('Search'));
       await letPageSettle(tester);
@@ -937,8 +937,8 @@ void main() {
         ),
       ]);
       expect(find.byType(ThreadView), findsOneWidget);
-    });
-  });
+    },
+  );
 
   group(
     "Given drift's page live in Design pages' panel, "

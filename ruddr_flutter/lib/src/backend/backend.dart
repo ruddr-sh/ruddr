@@ -25,6 +25,7 @@ import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
+import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
@@ -742,10 +743,11 @@ abstract interface class Backend {
   /// *S52's rule* 4), with the [images] it carries, each where its token
   /// stands in [words], kept with the page's chat's (S84), and the skills
   /// and files you picked in them, its [chips], which its agent gets in its
-  /// own form (S230). Returns its entry, which the page's thread gains too,
-  /// as its chat gains a line for it; the server types it in to the page's
-  /// agent once, each image's path after it. One the server refuses is
-  /// [Refused].
+  /// own form (S230). On the [quoted] words you selected in the element
+  /// (S409; docs.md, *A note on words*), its agent's line quotes them.
+  /// Returns its entry, which the page's thread gains too, as its chat
+  /// gains a line for it; the server types it in to the page's agent once,
+  /// each image's path after it. One the server refuses is [Refused].
   Future<PageEntry> noteOnPage(
     PageId id, {
     required int version,
@@ -755,6 +757,7 @@ abstract interface class Backend {
     required String words,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    QuotedWords? quoted,
   });
 
   /// Your [words] in page [id]'s note [note], as `n3`, with the [images]
@@ -1252,8 +1255,10 @@ abstract interface class Backend {
   /// Starts a thread in [chat] with your [text] and its [images], sent to
   /// its agent tagged with it: from the chat's item [fromItem], by its id,
   /// else from nothing; titled [topic], else by your first words. Its
-  /// [chips] reach the agent in its own form (S230). Returns the thread.
-  /// One the server refuses is [Refused].
+  /// [chips] reach the agent in its own form (S230). On the [quoted] words
+  /// you selected in [fromItem] (S409; docs.md, *A note on words*), the
+  /// thread keeps them and its agent is told them. Returns the thread. One
+  /// the server refuses is [Refused].
   Future<ChatThread> startThread(
     ChatId chat,
     String text, {
@@ -1261,6 +1266,7 @@ abstract interface class Backend {
     String? fromItem,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    QuotedWords? quoted,
   });
 
   /// Your [text] and its [images] in [thread], sent to its agent tagged

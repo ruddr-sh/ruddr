@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
+import 'package:ruddr_flutter/src/shell/read_selection.dart' show SelectionMenu;
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 
 import '../support/calls.dart' show containerOf;
 import '../support/changes_fixtures.dart';
@@ -88,6 +90,27 @@ void main() {
         await tester.pump();
 
         expect(copied, [PageChanges.bold.text]);
+      },
+    );
+
+    testWidgets(
+      'when its first change is selected and right-clicked in its middle, '
+      'then its menu stands with its corner where the pointer is.',
+      (tester) async {
+        await startWith(tester, PageChanges.afterReopen);
+
+        await dragAcross(tester, from: firstChange, to: firstChange);
+        await rightClick(tester, firstChange);
+
+        expect(
+          tester.getTopLeft(
+            find.descendant(
+              of: find.byType(SelectionMenu),
+              matching: find.byType(MenuPanel),
+            ),
+          ),
+          offsetMoreOrLessEquals(tester.getCenter(firstChange), epsilon: .5),
+        );
       },
     );
 

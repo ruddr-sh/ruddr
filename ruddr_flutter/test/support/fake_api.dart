@@ -499,6 +499,15 @@ class FakeApi implements ServerApi {
           ],
         ];
 
+  /// The [words] a note or a thread is on, when there are any, as a call
+  /// names them: `words`, their text and where they start (S409).
+  static List<Object?>? wordsNamed(wire.QuotedWords? words) => switch (words) {
+    wire.QuotedWords(:final text, :final start) => [
+      ['words', text, start],
+    ],
+    null => null,
+  };
+
   /// Each watch of a chat's lists, by its chat, each opening in order
   /// (S230).
   final shortcutsStreams = <int, List<StreamController<wire.ShortcutsEvent>>>{};
@@ -1604,6 +1613,7 @@ class FakeApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    wire.QuotedWords? words,
   }) async {
     calls.add([
       'notePage',
@@ -1615,6 +1625,7 @@ class FakeApi implements ServerApi {
       text,
       ...?_imagesNamed(images),
       ...?chipsNamed(chips),
+      ...?wordsNamed(words),
     ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
@@ -1625,6 +1636,7 @@ class FakeApi implements ServerApi {
       path: path,
       element: element,
       address: address,
+      words: words,
       text: text,
     );
   }
@@ -2498,6 +2510,7 @@ class FakeApi implements ServerApi {
     String? fromItem,
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    wire.QuotedWords? words,
   }) {
     calls.add([
       'startThread',
@@ -2507,6 +2520,7 @@ class FakeApi implements ServerApi {
       fromItem,
       images?.length ?? 0,
       ...?chipsNamed(chips),
+      ...?wordsNamed(words),
     ]);
     return _thread();
   }

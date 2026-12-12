@@ -6,6 +6,7 @@ import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 import 'chat.dart';
 import 'decision.dart' show topicLabelOf;
 import 'project.dart';
+import 'quoted_words.dart';
 import 'review.dart' show reviewDraftsOf;
 import 'shortcuts.dart';
 import 'work.dart' show WorkWaits;
@@ -375,6 +376,7 @@ class PageEntry {
     this.path,
     this.text,
     this.address,
+    this.quoted,
     this.answers = const [],
     this.opened = const [],
     this.upTo,
@@ -430,6 +432,11 @@ class PageEntry {
   /// The page's address as a note was written, with its state, as
   /// `#d-card`.
   final String? address;
+
+  /// The words you selected in a note's element that it is on (S409;
+  /// docs.md, *A note on words*): its card's head quotes them, and they
+  /// stay marked while it's open; null for a note on the whole element.
+  final QuotedWords? quoted;
 
   /// A version's: the notes it answers, which it resolves.
   final List<String> answers;
@@ -509,6 +516,7 @@ class PageEntry {
     path: path,
     text: text,
     address: address,
+    quoted: quoted,
     answers: answers,
     opened: opened,
     upTo: upTo,
@@ -540,6 +548,7 @@ class PageEntry {
       other.path == path &&
       other.text == text &&
       other.address == address &&
+      other.quoted == quoted &&
       listEquals(other.answers, answers) &&
       listEquals(other.opened, opened) &&
       other.upTo == upTo &&
@@ -567,7 +576,7 @@ class PageEntry {
     version,
     path,
     text,
-    address,
+    Object.hash(address, quoted),
     Object.hashAll(answers),
     Object.hashAll(opened),
     upTo,
@@ -816,6 +825,10 @@ class PageNote {
 
   /// The page's address as it was written, with its state.
   String get address => first.address ?? '';
+
+  /// The words in its element it is on, its card's head quoting them;
+  /// null for one on the whole element.
+  QuotedWords? get quoted => first.quoted;
 
   /// Its words as the note has them: yours, or its agent's in its own
   /// (S333).

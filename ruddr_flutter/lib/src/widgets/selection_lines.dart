@@ -18,9 +18,18 @@ import 'package:flutter/widgets.dart';
 /// pointer is, however far the pointer goes in one move, up or down
 /// ([_Lines.handleSelectionEdgeUpdate]).
 class SelectionLines extends StatefulWidget {
-  const SelectionLines({super.key, required this.child, this.row = false});
+  const SelectionLines({
+    super.key,
+    required this.child,
+    this.row = false,
+    this.held,
+  });
 
   final Widget child;
+
+  /// What reads the selection it holds, as a chat's message's words do to
+  /// start a thread on them (docs.md, *A note on words*); none for none.
+  final SelectionHeld? held;
 
   /// Whether it is a row of a list, as a `GlideList`'s, whose line break
   /// after it parts it from the rows after it: written only where the
@@ -38,16 +47,24 @@ class _SelectionLinesState extends State<SelectionLines> {
   void initState() {
     super.initState();
     _lines.row = widget.row;
+    widget.held?._lines = _lines;
   }
 
   @override
   void didUpdateWidget(SelectionLines oldWidget) {
     super.didUpdateWidget(oldWidget);
     _lines.row = widget.row;
+    if (oldWidget.held != widget.held) {
+      if (identical(oldWidget.held?._lines, _lines)) {
+        oldWidget.held?._lines = null;
+      }
+      widget.held?._lines = _lines;
+    }
   }
 
   @override
   void dispose() {
+    if (identical(widget.held?._lines, _lines)) widget.held?._lines = null;
     _lines.dispose();
     super.dispose();
   }
@@ -55,6 +72,31 @@ class _SelectionLinesState extends State<SelectionLines> {
   @override
   Widget build(BuildContext context) =>
       SelectionContainer(delegate: _lines, child: widget.child);
+}
+
+/// The words a [SelectionLines] holds of the selection, read as they're
+/// asked for.
+class SelectionHeld {
+  _Lines? _lines;
+
+  /// The words it holds, as they copy, their whitespace at either end left
+  /// out, and where they start in its parts' own text, joined with nothing
+  /// between, as Flutter's containers count it
+  /// (`MultiSelectableSelectionContainerDelegate.getSelection`); null while
+  /// it holds none, or isn't built.
+  ({String text, int start})? get words {
+    final lines = _lines;
+    final range = lines?.getSelection();
+    if (lines == null || range == null) return null;
+    final copied = lines.getSelectedContent()?.plainText ?? '';
+    final text = copied.trim();
+    if (text.isEmpty) return null;
+    final lead = copied.length - copied.trimLeft().length;
+    return (
+      text: text,
+      start: math.min(range.startOffset, range.endOffset) + lead,
+    );
+  }
 }
 
 class _Lines extends StaticSelectionContainerDelegate {

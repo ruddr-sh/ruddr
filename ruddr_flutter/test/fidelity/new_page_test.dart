@@ -70,8 +70,7 @@ Future<void> drawSelected(WidgetTester tester, Brightness brightness) async {
     buttons: kSecondaryMouseButton,
   );
   await mouse.up();
-  await tester.pump();
-  await tester.pump(motionLimit);
+  await settle(tester);
 }
 
 void main() {

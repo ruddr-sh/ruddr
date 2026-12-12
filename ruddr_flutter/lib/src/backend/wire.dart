@@ -22,6 +22,7 @@ import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
@@ -381,6 +382,7 @@ ChatThread chatThreadOf(wire.ChatThread thread) => ChatThread(
   openedAt: thread.openedAt,
   fromItem: thread.fromItem,
   fromAt: thread.fromAt,
+  words: quotedOf(thread.words),
   byAgent: thread.byAgent,
   replies: thread.replies,
   lastAt: thread.lastAt,
@@ -404,6 +406,25 @@ ChatThread chatThreadOf(wire.ChatThread thread) => ChatThread(
     _ => null,
   },
 );
+
+/// [words], the words a note or a thread is on, as the app has them; null
+/// for none (S409).
+QuotedWords? quotedOf(wire.QuotedWords? words) => switch (words) {
+  wire.QuotedWords(:final text, :final start) => QuotedWords(
+    text: text,
+    start: start,
+  ),
+  null => null,
+};
+
+/// [words] as the server takes them; null for none (S409).
+wire.QuotedWords? wireQuotedOf(QuotedWords? words) => switch (words) {
+  QuotedWords(:final text, :final start) => wire.QuotedWords(
+    text: text,
+    start: start,
+  ),
+  null => null,
+};
 
 /// [runsOn], a model by its name and an effort, as the app has it; null for
 /// none (S85).
@@ -856,6 +877,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     path: entry.path,
     text: entry.element,
     address: entry.address,
+    quoted: quotedOf(entry.words),
     answers: List.unmodifiable(entry.answers ?? const <String>[]),
     opened: List.unmodifiable(entry.questions ?? const <String>[]),
     upTo: entry.upTo,

@@ -19,6 +19,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveHead;
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
+import 'package:ruddr_flutter/src/theme/css.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -222,9 +223,11 @@ void main() {
 
         final palette = Palette.light;
         expect(
-          web.shown.themes.last.map(
-            (name, css) => MapEntry(name, cssColor(css).toARGB32()),
-          ),
+          {
+            for (final MapEntry(key: name, value: css)
+                in web.shown.themes.last.entries)
+              if (name != 'shadow2') name: cssColor(css).toARGB32(),
+          },
           {
             'accent': palette.accent.toARGB32(),
             'ink': palette.ink.toARGB32(),
@@ -232,6 +235,8 @@ void main() {
             'ink3': palette.ink3.toARGB32(),
             'surface': palette.surface.toARGB32(),
             'line2': palette.line2.toARGB32(),
+            'ink4': palette.ink4.toARGB32(),
+            'accentSoft': palette.accentSoft.toARGB32(),
           },
         );
       },
@@ -250,9 +255,11 @@ void main() {
 
       final palette = Palette.dark;
       expect(
-        web.shown.themes.last.map(
-          (name, css) => MapEntry(name, cssColor(css).toARGB32()),
-        ),
+        {
+          for (final MapEntry(key: name, value: css)
+              in web.shown.themes.last.entries)
+            if (name != 'shadow2') name: cssColor(css).toARGB32(),
+        },
         {
           'accent': palette.accent.toARGB32(),
           'ink': palette.ink.toARGB32(),
@@ -260,9 +267,27 @@ void main() {
           'ink3': palette.ink3.toARGB32(),
           'surface': palette.surface.toARGB32(),
           'line2': palette.line2.toARGB32(),
+          'ink4': palette.ink4.toARGB32(),
+          'accentSoft': palette.accentSoft.toARGB32(),
         },
       );
     });
+
+    testWidgets(
+      'when the page opens in the dark theme, '
+      "then the page's layer takes the theme's second shadow, for its Note chip.",
+      (tester) async {
+        setSystemBrightness(tester, Brightness.dark);
+        await startWithPage(tester, backend, web);
+
+        await openPageIn(tester);
+
+        expect(
+          web.shown.themes.last['shadow2'],
+          cssShadow(Palette.dark.shadow2),
+        );
+      },
+    );
 
     testWidgets(
       'when the page opens and Threads is clicked, '

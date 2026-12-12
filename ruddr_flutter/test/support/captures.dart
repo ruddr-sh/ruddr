@@ -119,12 +119,31 @@ Future<Size> captureWindow(WidgetTester tester, String name) async {
 /// then (A216): a surface alone, as a design page's kit draws it (L305).
 ///
 /// Returns the size of the capture, in pixels.
-Future<Size> captureElement(
+Future<Size> captureElement(WidgetTester tester, Finder finder, String name) =>
+    _captureWithin(
+      tester,
+      tester.getRect(finder),
+      Zoom.factorOf(tester.element(finder)),
+      name,
+    );
+
+/// Paints the part of the test's window that [area] covers, in the
+/// window's points, out to whole pixels, as [captureElement] paints a
+/// widget's: a stage of a design page that no one widget spans, as the
+/// chat and its side panel beside it (design page 73's).
+///
+/// Returns the size of the capture, in pixels.
+Future<Size> captureArea(WidgetTester tester, Rect area, String name) =>
+    _captureWithin(tester, area, _zoomOf(tester), name);
+
+/// Paints [rect] of the test's window, in its points, the app drawing
+/// them [zoom] times their size, as [captureElement] says.
+Future<Size> _captureWithin(
   WidgetTester tester,
-  Finder finder,
+  Rect rect,
+  double zoom,
   String name,
 ) async {
-  final rect = tester.getRect(finder);
   final device = tester.view.devicePixelRatio;
   // Out to whole pixels, an edge a rounding error past one kept on it, as
   // 220.00000000000003 under a zoom of 1.1.
@@ -141,7 +160,7 @@ Future<Size> captureElement(
     outward(rect.bottom * device, up: true),
   );
   // In the surface's own points, as its zoom draws them (`Shell.zoom`).
-  final ratio = device * Zoom.factorOf(tester.element(finder));
+  final ratio = device * zoom;
   final png = await _paint(
     tester,
     (image) async => capturesFolder.isEmpty

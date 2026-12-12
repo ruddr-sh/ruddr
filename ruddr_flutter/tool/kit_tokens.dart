@@ -16,51 +16,51 @@ library;
 
 import 'dart:io';
 
-import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/theme/css.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
 /// The palette's colours as custom properties, in the palette's order:
 /// `--ink-3` is [Palette.ink3].
 final Map<String, String Function(Palette)> paletteTokens = {
-  '--page': (p) => _colour(p.page),
-  '--surface': (p) => _colour(p.surface),
-  '--hover': (p) => _colour(p.hover),
-  '--hover-raised': (p) => _colour(p.hoverRaised),
-  '--well': (p) => _colour(p.well),
-  '--line': (p) => _colour(p.line),
-  '--line-2': (p) => _colour(p.line2),
-  '--ink': (p) => _colour(p.ink),
-  '--ink-2': (p) => _colour(p.ink2),
-  '--ink-3': (p) => _colour(p.ink3),
-  '--ink-4': (p) => _colour(p.ink4),
-  '--accent': (p) => _colour(p.accent),
-  '--on-accent': (p) => _colour(p.onAccent),
-  '--accent-soft': (p) => _colour(p.accentSoft),
-  '--flash': (p) => _colour(p.flash),
-  '--negative': (p) => _colour(p.negative),
-  '--on-negative': (p) => _colour(p.onNegative),
-  '--negative-soft': (p) => _colour(p.negativeSoft),
-  '--positive': (p) => _colour(p.positive),
-  '--positive-soft': (p) => _colour(p.positiveSoft),
-  '--level-ok': (p) => _colour(p.levelOk),
-  '--level-warn': (p) => _colour(p.levelWarn),
-  '--level-bad': (p) => _colour(p.levelBad),
-  '--kind-1': (p) => _colour(p.kind1),
-  '--kind-2': (p) => _colour(p.kind2),
-  '--kind-3': (p) => _colour(p.kind3),
-  '--kind-4': (p) => _colour(p.kind4),
-  '--me': (p) => _colour(p.me),
-  '--code': (p) => _colour(p.code),
-  '--scrim': (p) => _colour(p.scrim),
-  '--shadow-1': (p) => _shadow(p.shadow1),
-  '--shadow-2': (p) => _shadow(p.shadow2),
-  '--knob': (p) => _colour(p.knob),
-  '--screen-bg': (p) => _colour(p.screenBg),
-  '--screen-ink': (p) => _colour(p.screenInk),
-  '--screen-dim': (p) => _colour(p.screenDim),
-  '--screen-hi': (p) => _colour(p.screenHi),
-  '--screen-sel': (p) => _colour(p.screenSel),
+  '--page': (p) => cssColour(p.page),
+  '--surface': (p) => cssColour(p.surface),
+  '--hover': (p) => cssColour(p.hover),
+  '--hover-raised': (p) => cssColour(p.hoverRaised),
+  '--well': (p) => cssColour(p.well),
+  '--line': (p) => cssColour(p.line),
+  '--line-2': (p) => cssColour(p.line2),
+  '--ink': (p) => cssColour(p.ink),
+  '--ink-2': (p) => cssColour(p.ink2),
+  '--ink-3': (p) => cssColour(p.ink3),
+  '--ink-4': (p) => cssColour(p.ink4),
+  '--accent': (p) => cssColour(p.accent),
+  '--on-accent': (p) => cssColour(p.onAccent),
+  '--accent-soft': (p) => cssColour(p.accentSoft),
+  '--flash': (p) => cssColour(p.flash),
+  '--negative': (p) => cssColour(p.negative),
+  '--on-negative': (p) => cssColour(p.onNegative),
+  '--negative-soft': (p) => cssColour(p.negativeSoft),
+  '--positive': (p) => cssColour(p.positive),
+  '--positive-soft': (p) => cssColour(p.positiveSoft),
+  '--level-ok': (p) => cssColour(p.levelOk),
+  '--level-warn': (p) => cssColour(p.levelWarn),
+  '--level-bad': (p) => cssColour(p.levelBad),
+  '--kind-1': (p) => cssColour(p.kind1),
+  '--kind-2': (p) => cssColour(p.kind2),
+  '--kind-3': (p) => cssColour(p.kind3),
+  '--kind-4': (p) => cssColour(p.kind4),
+  '--me': (p) => cssColour(p.me),
+  '--code': (p) => cssColour(p.code),
+  '--scrim': (p) => cssColour(p.scrim),
+  '--shadow-1': (p) => cssShadow(p.shadow1),
+  '--shadow-2': (p) => cssShadow(p.shadow2),
+  '--knob': (p) => cssColour(p.knob),
+  '--screen-bg': (p) => cssColour(p.screenBg),
+  '--screen-ink': (p) => cssColour(p.screenInk),
+  '--screen-dim': (p) => cssColour(p.screenDim),
+  '--screen-hi': (p) => cssColour(p.screenHi),
+  '--screen-sel': (p) => cssColour(p.screenSel),
 };
 
 /// The palette's tokens the page kit takes: those it had when it was
@@ -240,38 +240,6 @@ typedef TokenDifference = ({
   String? written,
   String? palette,
 });
-
-/// [colour] as CSS writes it: `#RRGGBB` when opaque, else `rgba()`.
-String _colour(Color colour) {
-  int channel(double value) => (value * 255).round();
-  final (r, g, b) = (channel(colour.r), channel(colour.g), channel(colour.b));
-  if (colour.a == 1) {
-    return '#${[r, g, b].map((c) => c.toRadixString(16).padLeft(2, '0')).join().toUpperCase()}';
-  }
-  final alpha = ((colour.a * 1000).round() / 1000).toString();
-  return 'rgba($r, $g, $b, ${alpha.startsWith('0.') ? alpha.substring(1) : alpha})';
-}
-
-/// [shadows] as CSS writes them, each blur as `_cssShadow` took it.
-String _shadow(List<BoxShadow> shadows) => [
-  for (final shadow in shadows)
-    [
-      _length(shadow.offset.dx),
-      _length(shadow.offset.dy),
-      _length(2 * (shadow.blurRadius * 0.57735 + 0.5)),
-      if (shadow.spreadRadius != 0) _length(shadow.spreadRadius),
-      _colour(shadow.color),
-    ].join(' '),
-].join(', ');
-
-String _length(double value) {
-  final rounded = (value * 100).round() / 100;
-  if (rounded == 0) return '0';
-  final text = rounded == rounded.roundToDouble()
-      ? rounded.toInt().toString()
-      : rounded.toString();
-  return '${text}px';
-}
 
 void main() {
   test("writes the kit's tokens from palette.dart", () {

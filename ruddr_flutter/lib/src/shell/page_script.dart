@@ -22,6 +22,13 @@ import '../widgets/primary_key.dart';
 ///   outline goes at once, and clicks are the page's until Ctrl is let go
 ///   (decisions.md, *Ctrl to note*). On the phone, a long press notes what
 ///   it's on, unless the page took its context menu for itself (L56).
+/// - **Words you select** (docs.md, *A note on words*): a Note chip comes
+///   beside them, in the layer, once the pointer lets go, and a click on
+///   it notes them, as a Ctrl-click inside them does: `ruddrNote` as for
+///   their element, with the words and where they start in its text, their
+///   place for its rect. A Ctrl-click elsewhere notes its element, as
+///   before. A note's words stay marked while it's open, in the ring's
+///   place, and its place is theirs, found again by the words first.
 /// - **The layer:** the app's own, in a shadow root outside the page's
 ///   body, which the page's styles never reach: the ring on what you have
 ///   open, which glides to the next as that changes, and the outlines of
@@ -109,6 +116,8 @@ const _script = r'''
   const theme = {
     accent: '#F7A400', ink2: '#A1A1AA', ink3: '#71717A', surface: '#1C1D21',
     line2: '#3F3F46', ink: '#F4F4F5', shadow: '0 1px 2px rgba(0,0,0,.3)',
+    ink4: '#52525B', accentSoft: 'rgba(247, 164, 0, .13)',
+    shadow2: '0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35)',
   };
 
   // ---- Where an element is, and its words.
@@ -156,6 +165,134 @@ const _script = r'''
     }
     try { return document.querySelector(path); } catch (_) { return null; }
   }
+
+  // ---- Words in an element (docs.md, A note on words).
+
+  // Where [words] stand in [whole] nearest [at]: the start of the one of
+  // them closest to it, the earlier of two as close; -1 for none.
+  function nearest(whole, words, at) {
+    let best = -1;
+    for (let i = whole.indexOf(words); i >= 0; i = whole.indexOf(words, i + 1)) {
+      if (best < 0 || Math.abs(i - at) < Math.abs(best - at)) best = i;
+      if (i >= at) break;
+    }
+    return best;
+  }
+  // [el]'s text as [norm] reads it, with where each of its characters
+  // stands: a text node of [el]'s, and an offset in it.
+  function textMap(el) {
+    let text = '';
+    const at = [];
+    let space = true;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const value = node.nodeValue;
+      for (let i = 0; i < value.length; i++) {
+        const blank = /\s/.test(value[i]);
+        if (blank && space) continue;
+        space = blank;
+        text += blank ? ' ' : value[i];
+        at.push([node, i]);
+      }
+    }
+    if (text.endsWith(' ')) { text = text.slice(0, -1); at.pop(); }
+    return { text, at };
+  }
+  // The range of [words] in [el], the one nearest where they started;
+  // null where [el] doesn't hold them.
+  function rangeIn(el, words) {
+    const map = textMap(el);
+    const i = nearest(map.text, words.text, words.start);
+    if (i < 0) return null;
+    const [first, from] = map.at[i];
+    const [last, to] = map.at[i + words.text.length - 1];
+    const range = document.createRange();
+    range.setStart(first, from);
+    range.setEnd(last, to + 1);
+    return range;
+  }
+  // The innermost element around [node], a text node's own or [node].
+  const elementOf = (node) => (node.nodeType === 1 ? node : node.parentElement);
+  // What text in the page never shows, whose words no note is on.
+  const unseen = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'TITLE']);
+  // The page's text as [textMap] reads it, kept until the page changes.
+  let pageText = null;
+  // The elements that hold [words] now, wherever they are in the page,
+  // their own tag or not: for each time they stand in the page's text, the
+  // innermost element around them, then each around that up to the page's
+  // body, which holds words that run across its own children; in the
+  // page's order.
+  function holdersOf(words) {
+    const map = pageText ??= textMap(document.body);
+    const out = [];
+    for (let i = map.text.indexOf(words); i >= 0; i = map.text.indexOf(words, i + 1)) {
+      let el = elementOf(map.at[i][0]);
+      const last = map.at[i + words.length - 1][0];
+      while (el && !el.contains(last)) el = el.parentElement;
+      if (!el || inLayer(el) || unseen.has(el.tagName)) continue;
+      for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+        if (!out.includes(e)) out.push(e);
+      }
+    }
+    return out;
+  }
+  // A note's words again, by its words first (docs.md, A note on words):
+  // of the elements that hold them now, of any tag, around them however
+  // closely, the one with its element's text, the one at its path first,
+  // as its element is found; else the one at its path; else the innermost
+  // around them where they first stand; then its element as [find] finds
+  // it, with no words in it.
+  function findWords(path, text, words) {
+    const holding = holdersOf(words.text);
+    const alike = holding.filter((e) => textOf(e) === text);
+    const el = alike.find((e) => cssPath(e) === path) || alike[0] ||
+      holding.find((e) => cssPath(e) === path) || holding[0];
+    const range = el ? rangeIn(el, words) : null;
+    if (range) return { el, range };
+    return { el: find(path, text), range: null };
+  }
+  // Finds what a layer's [item] is on again: its element, and its words'
+  // range in it when it is on words.
+  function refound(item) {
+    const at = item.words ? findWords(item.path, item.text, item.words)
+      : { el: find(item.path, item.text), range: null };
+    item.el = at.el;
+    item.range = at.range;
+  }
+  // Where [range] is in the window, as [rectOf] gives an element's: the
+  // box around its lines; null while it shows none.
+  function rangeRect(range) {
+    const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 || r.height > 0);
+    if (!rects.length) return null;
+    const left = Math.min(...rects.map((r) => r.left));
+    const top = Math.min(...rects.map((r) => r.top));
+    const right = Math.max(...rects.map((r) => r.right));
+    const bottom = Math.max(...rects.map((r) => r.bottom));
+    return [left, top, right - left, bottom - top].map((v) => Math.round(v * 10) / 10);
+  }
+  // Brings [range] to the middle of each region of the page that scrolls
+  // around it, down and across, at once, the innermost first, so that the
+  // window's own scroll then brings it in sight.
+  function reveal(range) {
+    const scrolls = (overflow) => /(auto|scroll|overlay)/.test(overflow);
+    for (let e = elementOf(range.commonAncestorContainer); e && e !== document.body
+        && e !== document.documentElement; e = e.parentElement) {
+      const style = getComputedStyle(e);
+      const down = scrolls(style.overflowY) && e.scrollHeight > e.clientHeight;
+      const across = scrolls(style.overflowX) && e.scrollWidth > e.clientWidth;
+      if (!down && !across) continue;
+      const box = e.getBoundingClientRect();
+      const r = range.getBoundingClientRect();
+      e.scrollBy({
+        top: down ? r.top - box.top - Math.max(0, (e.clientHeight - r.height) / 2) : 0,
+        left: across ? r.left - box.left - Math.max(0, (e.clientWidth - r.width) / 2) : 0,
+        behavior: 'instant',
+      });
+    }
+  }
+  // Where an item of the layer is in the window: its words', else its
+  // element's; null while it doesn't show.
+  const placeOf = (item) => (item.range ? rangeRect(item.range) : shows(item.el) ? rectOf(item.el) : null);
 
   // ---- A state's name: the page's tab for its address.
 
@@ -222,6 +359,19 @@ const _script = r'''
          page 29's .hl) */
       .ring.moment { border: 2px solid var(--accent); border-radius: 11px; }
       .chg { border: 2px solid var(--accent); }
+      /* the Note chip beside the words you select (design page 73's .ntc):
+         it takes the pointer, as nothing else in the layer does, and comes
+         in over motion.md's short time */
+      .chip { position: fixed; left: 0; top: 0; display: inline-flex; align-items: center; gap: 7px;
+        box-sizing: border-box; height: 30px; padding: 0 12px 0 10px; border-radius: 8px;
+        background: var(--surface); border: 1px solid var(--line2); box-shadow: var(--shadow2);
+        font: 600 12.5px/1 var(--font-ui, Geist, system-ui, sans-serif); color: var(--ink); white-space: nowrap;
+        pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; }
+      .chip svg { flex: none; width: 14px; height: 14px; color: var(--ink2); }
+      .chip .k { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--ink4); }
+      .chip.fades { transition: opacity ${times.fade}ms cubic-bezier(.2, 0, 0, 1); }
+      .chip.out { opacity: 0; }
+      @media (prefers-reduced-motion: reduce) { .chip.fades { transition: none; } }
       .off { display: none; }`;
     root.appendChild(style);
     paint();
@@ -238,7 +388,9 @@ const _script = r'''
   // place it tells, and each box over an element of the page, as the app
   // gave them. Each finds its element again whenever the page changes or
   // goes to another state, never keeping the one it found: a page's script
-  // may build a state anew, with the same path and text.
+  // may build a state anew, with the same path and text. A note, the ring
+  // and the anchor on words find their words in it too, and stand where
+  // the words stand.
   const layer = { notes: [], marks: [], changes: [], ring: null, anchor: null, anchorRect: '' };
   // Whether the page changed since the layer's elements were found, and
   // what the app was last told it found, and where.
@@ -259,7 +411,7 @@ const _script = r'''
     const order = orderOf();
     const out = { notes: {}, questions: {}, changes: 0 };
     for (const n of layer.notes) {
-      n.el = find(n.path, n.text);
+      refound(n);
       out.notes[n.id] = n.el ? { order: order.get(n.el), path: cssPath(n.el) } : null;
     }
     for (const m of layer.marks) {
@@ -272,8 +424,8 @@ const _script = r'''
       c.el = el && el !== document.documentElement && el !== document.body ? el : null;
       if (c.el) out.changes++;
     }
-    if (layer.ring) layer.ring.el = find(layer.ring.path, layer.ring.text);
-    if (layer.anchor) layer.anchor.el = find(layer.anchor.path, layer.anchor.text);
+    if (layer.ring) refound(layer.ring);
+    if (layer.anchor) refound(layer.anchor);
     for (const item of layer.changes) boxed(item);
     return out;
   }
@@ -308,11 +460,12 @@ const _script = r'''
     item.box.style.width = (r.width + 2 * pad) + 'px';
     item.box.style.height = (r.height + 2 * pad) + 'px';
   }
-  // Where each note's and question's element is in the window, or null
-  // while it doesn't show, as the app's cards stand level with them, and
-  // how far down the page is, which the app keeps as it leaves the page.
+  // Where each note's and question's element is in the window, a note's
+  // words where it is on words, or null while it doesn't show, as the
+  // app's cards stand level with them, and how far down the page is, which
+  // the app keeps as it leaves the page.
   function tellPlaces() {
-    const at = (item) => (shows(item.el) ? rectOf(item.el) : null);
+    const at = placeOf;
     const places = {
       notes: {}, questions: {}, viewport: [innerWidth, innerHeight], y: scrollY,
       height: document.scrollingElement ? document.scrollingElement.scrollHeight : innerHeight,
@@ -331,9 +484,10 @@ const _script = r'''
     for (const c of layer.changes) boxOver(c, 3);
     ringed();
     outlined();
+    chipped();
     tellPlaces();
     if (layer.anchor) {
-      const rect = shows(layer.anchor.el) ? rectOf(layer.anchor.el) : null;
+      const rect = placeOf(layer.anchor);
       const said = JSON.stringify(rect);
       if (said !== layer.anchorRect) {
         layer.anchorRect = said;
@@ -361,6 +515,7 @@ const _script = r'''
     const page = records.filter((r) => !inLayer(r.target));
     if (!page.length) return;
     tellTitle();
+    if (page.some((r) => r.type !== 'attributes')) pageText = null;
     if (page.some((r) => r.type !== 'attributes' || r.attributeName === 'id')) stale = true;
     soon();
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -389,7 +544,10 @@ const _script = r'''
     }, times.fade);
   }
   function ringed() {
-    const el = layer.ring ? layer.ring.el : null;
+    // On words it found, the words are marked in its place.
+    const words = layer.ring ? layer.ring.range : null;
+    marked(words);
+    const el = layer.ring && !words ? layer.ring.el : null;
     if (!el || !shows(el)) {
       ring.el = null;
       ring.at = '';
@@ -434,6 +592,33 @@ const _script = r'''
     box.style.transform = 'translate(' + at[0] + 'px, ' + at[1] + 'px)';
     box.style.width = at[2] + 'px';
     box.style.height = at[3] + 'px';
+  }
+
+  // The words of what you have open, when it is on words, marked where
+  // they stand in the ring's place, as long as it's open (design page 73's
+  // `.mkw`): the accent's soft ground under them and its line beneath, as
+  // a highlight of the page's own text, painted under its letters as its
+  // selection is, by a sheet the document adopts, which is no element of
+  // the page's. They come and go at once, as that ring does. The same
+  // sheet grounds the page's selection in the accent's soft colour, as the
+  // app's own selection is (ReadSelection), in a layer of its own, so that
+  // a page that draws its own selection keeps it.
+  const mark = { sheet: null, range: null };
+  function markSheet() {
+    if (!mark.sheet) {
+      mark.sheet = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, mark.sheet];
+    }
+    mark.sheet.replaceSync('@layer ruddr { ::selection { background-color: ' + theme.accentSoft +
+      '; } } ::highlight(ruddr-words) { background-color: ' + theme.accentSoft +
+      '; text-decoration: underline 1.5px ' + theme.accent + '; }');
+  }
+  function marked(range) {
+    if (range === mark.range || !window.Highlight || !CSS.highlights) return;
+    mark.range = range;
+    if (!range) { CSS.highlights.delete('ruddr-words'); return; }
+    markSheet();
+    CSS.highlights.set('ruddr-words', new Highlight(range));
   }
 
   // The outline on what's under the pointer, with note mode on or Ctrl
@@ -520,12 +705,127 @@ const _script = r'''
       viewport: [innerWidth, innerHeight],
     });
   }
+  // A click to note inside the words you selected notes them; anywhere
+  // else, what it is on.
   addEventListener('click', (e) => {
     if (inLayer(e.target) || !noting(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.button !== 0) return;
-    noteOn(e);
+    const words = selectedWords();
+    if (words && inside(words.range, e.clientX, e.clientY)) noteWords(words);
+    else noteOn(e);
+  }, true);
+
+  // ---- Words you select (docs.md, A note on words): the Note chip beside
+  // them, which notes them, as a click to note inside them does.
+
+  // The words the page's selection holds, as a note on them keeps them
+  // (S409's QuotedWords): the element that holds them all, their range,
+  // their text, each run of whitespace one space, and where they start in
+  // that element's text, as [textOf] reads it; null for none, and for a
+  // selection in a box you write in, whose words are the box's.
+  function selectedWords() {
+    const selection = getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount || boxHasCursor()) return null;
+    const range = selection.getRangeAt(0);
+    const text = norm(range.toString());
+    let el = range.commonAncestorContainer;
+    if (el.nodeType !== 1) el = el.parentElement;
+    if (!text || !el || inLayer(el)) return null;
+    const lead = document.createRange();
+    lead.setStart(el, 0);
+    lead.setEnd(range.startContainer, range.startOffset);
+    const before = lead.toString().replace(/\s+/g, ' ').replace(/^ /, '');
+    const start = nearest(norm(el.textContent), text, before.length);
+    return start < 0 ? null : { el, range, text, start };
+  }
+  // Whether [x], [y] in the window falls on one of [range]'s lines.
+  const inside = (range, x, y) => Array.from(range.getClientRects()).some(
+    (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+  // Tells the app of a note on [words], as on their element, with the
+  // words and where they start in it, and their place for its rect; the
+  // selection goes, the words marked once the app opens their note.
+  function noteWords(words) {
+    const el = words.el;
+    send('ruddrNote', {
+      path: cssPath(el), tag: el.localName, text: textOf(el),
+      rect: rangeRect(words.range) || rectOf(el),
+      address: location.hash, name: nameOf(location.hash) || nearestName(el),
+      viewport: [innerWidth, innerHeight],
+      words: { text: words.text, start: words.start },
+    });
+    getSelection().removeAllRanges();
+    chipped();
+  }
+  // The chip: one for the page's life, above the selection's first line,
+  // in from its start, or under its last where the window has no room
+  // above (design page 73's `.ntc`), once the pointer that selects lets go,
+  // never for a touch's selection, as the phone notes by a long press. It
+  // comes in over motion.md's short time, follows the words as the page
+  // scrolls, and goes at once with them.
+  const chip = { box: null, pressing: false, shown: false };
+  // How far the chip stands above the words and in from their start.
+  const chipGap = 3;
+  const chipIn = 8;
+  function chipBox() {
+    if (chip.box) return chip.box;
+    const box = made('chip off', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12.5V9.2C3 6.6 4.2 5 ' +
+      '6.4 4.4M3 9.2h3.2v3.3H3zM9.4 12.5V9.2c0-2.6 1.2-4.2 3.4-4.8M9.4 9.2h3.2v3.3H9.4z" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span>Note</span>' +
+      '<span class="k">on these words</span>');
+    box.setAttribute('role', 'button');
+    // Its press keeps the selection, and the page never sees it.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+      box.addEventListener(type, (e) => { e.preventDefault(); e.stopPropagation(); });
+    }
+    box.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const words = selectedWords();
+      if (words) noteWords(words);
+    });
+    chip.box = box;
+    return box;
+  }
+  function chipped() {
+    const words = chip.pressing || touched ? null : selectedWords();
+    const lines = words ? Array.from(words.range.getClientRects()).filter((r) => r.width > 0) : [];
+    if (!lines.length) {
+      chip.shown = false;
+      if (chip.box) chip.box.classList.add('off');
+      return;
+    }
+    const box = chipBox();
+    const anew = !chip.shown;
+    chip.shown = true;
+    box.classList.remove('off');
+    const first = lines[0];
+    const last = lines[lines.length - 1];
+    const above = first.top - chipGap - box.offsetHeight;
+    const top = above >= 0 ? above : last.bottom + chipGap;
+    const left = Math.max(0, Math.min(first.left + chipIn, innerWidth - box.offsetWidth));
+    box.style.transform = 'translate(' + left + 'px, ' + top + 'px)';
+    if (anew) {
+      box.classList.remove('fades');
+      box.classList.add('out');
+      box.getBoundingClientRect();
+      box.classList.add('fades');
+      box.classList.remove('out');
+    }
+  }
+  // A selection that changes moves the chip at the next frame; the
+  // pointer's press holds it back until it lets go.
+  document.addEventListener('selectionchange', () => soon());
+  addEventListener('pointerdown', (e) => {
+    if (inLayer(e.target) || e.button !== 0) return;
+    chip.pressing = true;
+    soon();
+  }, true);
+  addEventListener('pointerup', () => {
+    if (!chip.pressing) return;
+    chip.pressing = false;
+    soon();
   }, true);
   // A long press notes what it's on, as a touch's context menu comes after
   // the page's own handlers, unless one of them took it for the page
@@ -1039,7 +1339,7 @@ const _script = r'''
       return state.noting;
     },
     // The layer's colours: the app's, in its theme.
-    theme(colors) { Object.assign(theme, colors); paint(); return true; },
+    theme(colors) { Object.assign(theme, colors); paint(); markSheet(); return true; },
     // Ctrl as the app's window holds it, where the page has no keys: held
     // alone, or not, let go or gone with another key, until the pointer
     // tells it was let go.
@@ -1049,13 +1349,14 @@ const _script = r'''
     },
     // Puts the layer as the app has it: each note's element and each
     // question's, whose places it tells, the outlines of what changed, by
-    // their paths as rendered, and the ring. Says which it found, and where
-    // each is in the page's order.
+    // their paths as rendered, and the ring; a note and the ring on words
+    // with them. Says which it found, and where each is in the page's
+    // order.
     layer(spec) {
       layerRoot();
       clear(layer.notes); clear(layer.marks); clear(layer.changes);
       for (const n of spec.notes || []) {
-        layer.notes.push({ id: n.id, path: n.path, text: n.text, el: null });
+        layer.notes.push({ id: n.id, path: n.path, text: n.text, words: n.words || null, el: null, range: null });
       }
       for (const q of spec.questions || []) {
         layer.marks.push({ id: q.id, on: q.on, el: null });
@@ -1064,7 +1365,8 @@ const _script = r'''
         layer.changes.push({ path: p, make: () => made('box chg'), box: null, el: null });
       }
       layer.ring = spec.ring
-        ? { path: spec.ring.path, text: spec.ring.text, moment: spec.ring.moment ?? null, el: null }
+        ? { path: spec.ring.path, text: spec.ring.text, words: spec.ring.words || null,
+          moment: spec.ring.moment ?? null, el: null, range: null }
         : null;
       const out = refind();
       foundSaid = JSON.stringify(out);
@@ -1072,23 +1374,32 @@ const _script = r'''
       return out;
     },
     // Goes to [address], as the page's own links do, then brings the
-    // element at [path] with [text] to the window's middle, or, with the
-    // share [covered] of the window under the app's sheet at its foot, to
-    // the middle of the room above it (L55), its top there once it is
-    // taller than that room.
-    async go(address, path, text, covered) {
+    // element at [path] with [text], or its [words] in it, to the window's
+    // middle, or, with the share [covered] of the window under the app's
+    // sheet at its foot, to the middle of the room above it (L55), its top
+    // there once it is taller than that room. [words] come to the middle
+    // across too, of each region that scrolls around them and of the
+    // window, whose whole width the sheet leaves them.
+    async go(address, path, text, covered, words) {
       if (address && address !== location.hash) {
         location.hash = address;
         await new Promise((r) => setTimeout(r, 0));
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       }
-      const el = path ? find(path, text) : null;
+      const at = { path, text, words: words || null, el: null, range: null };
+      if (path) refound(at);
+      const el = at.el;
       if (el && shows(el)) {
-        if (covered > 0) {
-          el.scrollIntoView({ block: 'center', behavior: 'instant' });
-          const r = el.getBoundingClientRect();
+        if (covered > 0 || at.range) {
+          if (at.range) reveal(at.range);
+          else el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const [left, top, width, height] = placeOf(at) || rectOf(el);
           const room = innerHeight * (1 - covered);
-          scrollBy({ top: r.top - Math.max(0, (room - r.height) / 2), behavior: 'instant' });
+          scrollBy({
+            top: top - Math.max(0, (room - height) / 2),
+            left: at.range ? left - Math.max(0, (innerWidth - width) / 2) : 0,
+            behavior: covered > 0 ? 'instant' : 'auto',
+          });
         } else {
           el.scrollIntoView({ block: 'center' });
         }
@@ -1104,10 +1415,11 @@ const _script = r'''
       if (c) c.el.scrollIntoView({ block: 'center' });
       return !!c;
     },
-    // Tells the app where the element at [path] is, now and as it moves,
-    // for what the app floats over it; none stops.
-    anchor(path, text) {
-      layer.anchor = path ? { path, text, el: find(path, text) } : null;
+    // Tells the app where the element at [path] is, or its [words] in it,
+    // now and as it moves, for what the app floats over it; none stops.
+    anchor(path, text, words) {
+      layer.anchor = path ? { path, text, words: words || null, el: null, range: null } : null;
+      if (layer.anchor) refound(layer.anchor);
       layer.anchorRect = '';
       place();
       return !!(layer.anchor && layer.anchor.el);

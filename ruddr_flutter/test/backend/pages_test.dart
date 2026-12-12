@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/work.dart';
 
@@ -662,6 +663,24 @@ void main() {
       },
     );
 
+    test(
+      'when your note on the words "the App tab" in the rule is sent, '
+      'then the server is asked to note it with the words, where they start in the rule.',
+      () async {
+        await backend.noteOnPage(
+          const PageId(1),
+          version: 2,
+          path: '#rules > li:nth-child(3)',
+          text: "Try it opens that option in the App tab, at the bar's state.",
+          address: '#d-card',
+          words: 'Does it keep its tab?',
+          quoted: const QuotedWords(text: 'the App tab', start: 28),
+        );
+
+        expect(api.calls.single.last, ['words', 'the App tab', 28]);
+      },
+    );
+
     test('when your note is sent at no state, '
         'then the server is asked to note it with no address.', () async {
       await backend.noteOnPage(
@@ -692,6 +711,24 @@ void main() {
         (PageEntryKind.note, 'n3', 'n3'),
       );
     });
+
+    test(
+      'when your note on the words "the App tab" in the rule is sent, '
+      "then its entry is on the words, as the server's note keeps them.",
+      () async {
+        final entry = await backend.noteOnPage(
+          const PageId(1),
+          version: 2,
+          path: '#rules > li:nth-child(3)',
+          text: "Try it opens that option in the App tab, at the bar's state.",
+          address: '#d-card',
+          words: 'Does it keep its tab?',
+          quoted: const QuotedWords(text: 'the App tab', start: 28),
+        );
+
+        expect(entry.quoted, const QuotedWords(text: 'the App tab', start: 28));
+      },
+    );
 
     test('when your words in n1 are sent, '
         'then the server is asked to write them in n1.', () async {

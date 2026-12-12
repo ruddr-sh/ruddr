@@ -28,6 +28,7 @@ import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/project.dart';
+import '../model/quoted_words.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
 import '../model/role.dart';
@@ -1473,6 +1474,7 @@ class FakeBackend implements Backend {
     String? fromItem,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    QuotedWords? quoted,
   }) async {
     threadsStarted.add((chat, text, topic: topic, fromItem: fromItem));
     if (chips.isNotEmpty) chipsSent.add((chat, chips));
@@ -1482,6 +1484,7 @@ class FakeBackend implements Backend {
       _inAgentsForm(chat, text, chips),
       topic: topic,
       fromItem: fromItem,
+      words: quoted,
     );
   }
 
@@ -1492,6 +1495,7 @@ class FakeBackend implements Backend {
     String text, {
     String? topic,
     String? fromItem,
+    QuotedWords? words,
     FilesLines? lines,
   }) {
     final now = _clock.now();
@@ -1512,6 +1516,8 @@ class FakeBackend implements Backend {
       openedAt: now,
       fromItem: from < 0 ? null : fromItem,
       fromAt: from < 0 ? null : items[from].at,
+      // The server keeps them only on a thread from a message (S409).
+      words: from < 0 ? null : words,
       replies: from < 0 ? 0 : 1,
       lastAt: now,
       yoursIn: true,
@@ -1561,6 +1567,7 @@ class FakeBackend implements Backend {
       openedAt: row.openedAt,
       fromItem: row.fromItem,
       fromAt: row.fromAt,
+      words: row.words,
       byAgent: row.byAgent,
       replies: row.replies + 1,
       lastAt: now,
@@ -1592,6 +1599,7 @@ class FakeBackend implements Backend {
       openedAt: row.openedAt,
       fromItem: row.fromItem,
       fromAt: row.fromAt,
+      words: row.words,
       byAgent: row.byAgent,
       replies: row.replies,
       lastAt: row.lastAt,
@@ -1620,6 +1628,7 @@ class FakeBackend implements Backend {
       openedAt: row.openedAt,
       fromItem: row.fromItem,
       fromAt: row.fromAt,
+      words: row.words,
       byAgent: row.byAgent,
       replies: row.replies,
       lastAt: row.lastAt,
@@ -1663,6 +1672,7 @@ class FakeBackend implements Backend {
       openedAt: row.openedAt,
       fromItem: row.fromItem,
       fromAt: row.fromAt,
+      words: row.words,
       byAgent: row.byAgent,
       replies: row.replies,
       lastAt: row.lastAt,
@@ -5484,6 +5494,7 @@ class FakeBackend implements Backend {
     required String words,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    QuotedWords? quoted,
   }) {
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
@@ -5506,6 +5517,7 @@ class FakeBackend implements Backend {
         path: path,
         text: itself ? null : text,
         address: itself ? null : address,
+        quoted: itself ? null : quoted,
       ),
     );
   }

@@ -22,11 +22,13 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/markdown_edits.dart';
 import '../model/page_changes.dart';
+import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart' show UnitStatus;
 import '../model/thread.dart' show AgentMessage, Bubble, YourImage, YourMessage;
 import '../phone/app_bar.dart';
+import '../theme/css.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -470,7 +472,7 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Gives the page's layer the app's colours, once they changed.
   Future<void> _theme() => _quietly(
-    _life.theme(_colorsOf(Palette.of(context))),
+    _life.theme(pageLayerColors(Palette.of(context))),
     "while giving a page the app's colours",
   );
 
@@ -628,29 +630,6 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Whether it is the phone's whole screen.
   bool get _phone => FormFactor.of(context) == FormFactor.phone;
-
-  /// The layer's colours, the app's own in its theme, as CSS: a
-  /// translucent one, as the lines are, keeps its alpha.
-  static Map<String, String> _colorsOf(Palette palette) {
-    String css(Color color) {
-      final argb = color.toARGB32();
-      final alpha = argb >>> 24;
-      if (alpha == 0xFF) {
-        return '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-      }
-      final rgb = [(argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF];
-      return 'rgba(${rgb.join(', ')}, ${(alpha / 255).toStringAsFixed(2)})';
-    }
-
-    return {
-      'accent': css(palette.accent),
-      'ink': css(palette.ink),
-      'ink2': css(palette.ink2),
-      'ink3': css(palette.ink3),
-      'surface': css(palette.surface),
-      'line2': css(palette.line2),
-    };
-  }
 
   void _hear(PageEvent event) {
     if (!mounted) return;
@@ -956,6 +935,7 @@ class _PagePaneState extends ConsumerState<PagePane>
           to(found.address),
           path: found.path,
           text: found.text,
+          words: found.quoted,
           covered: _sheeted ? _sheetShareIn(context, _pageRoom) : 0,
         );
       case PageQuestionShows(:final question):
@@ -1066,7 +1046,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _life.hold(true);
     unawaited(
       _quietly(
-        _life.surface.anchor(click.path, text: click.text),
+        _life.surface.anchor(click.path, text: click.text, words: click.words),
         'while following a note',
       ),
     );
@@ -1091,6 +1071,7 @@ class _PagePaneState extends ConsumerState<PagePane>
             null,
             path: click.path,
             text: click.text,
+            words: click.words,
             covered: _sheetShareIn(context, _pageRoom),
           ),
           'while taking a page to a note',
@@ -1149,6 +1130,7 @@ class _PagePaneState extends ConsumerState<PagePane>
           words: kept.text,
           images: images,
           chips: kept.chips,
+          quoted: click.words,
         );
     if (!mounted) return;
     _sent(switch (entry.note) {
@@ -1255,7 +1237,12 @@ class _PagePaneState extends ConsumerState<PagePane>
     _wanted = PageLayer(
       notes: [
         for (final note in notes)
-          LayerNote(id: note.id, path: note.path, text: note.text),
+          LayerNote(
+            id: note.id,
+            path: note.path,
+            text: note.text,
+            words: note.quoted,
+          ),
       ],
       questions: [
         for (final question in questions)
@@ -1295,6 +1282,14 @@ class _PagePaneState extends ConsumerState<PagePane>
           !_composing && widget.shows is PageQuestionShows && _optionAt != null
           ? _moments
           : null,
+      // A note on words, new or open, marks them in the ring's place
+      // (docs.md, *A note on words*).
+      ringWords: switch (widget.shows) {
+        _ when _composing && click != null => click.words,
+        PageNoteShows(:final note) =>
+          notes.where((each) => each.id == note).firstOrNull?.quoted,
+        _ => null,
+      },
     );
     _scheduleSync();
 
@@ -1497,7 +1492,12 @@ class _PagePaneState extends ConsumerState<PagePane>
                       : switch (widget.shows) {
                           _ when _composing && click != null => NewNoteCard(
                             key: const ValueKey('note'),
-                            element: elementTitleOf(click.text, click.path),
+                            element: noteTitleOf(
+                              click.text,
+                              click.path,
+                              click.words,
+                            ),
+                            onWords: click.words != null,
                             name: click.name ?? reading.nameOf(click.address),
                             page: widget.page,
                             agent: agent,
@@ -1689,10 +1689,12 @@ class _PagePaneState extends ConsumerState<PagePane>
                                           open: _composing,
                                           onGone: _composerGone,
                                           child: NewNoteCard(
-                                            element: elementTitleOf(
+                                            element: noteTitleOf(
                                               click.text,
                                               click.path,
+                                              click.words,
                                             ),
+                                            onWords: click.words != null,
                                             name:
                                                 click.name ??
                                                 reading.nameOf(click.address),
@@ -1874,4 +1876,22 @@ ViewWait? pageFailedWait(
     why: whyOf(failure) ?? (failure is LoadFailed ? failure.reason : null),
     again: again,
   );
+}
+
+/// The colours of the app's layer on a page (page_script.dart), the app's
+/// own in [palette], as CSS writes them ([cssColour], as the kit's): a
+/// translucent one, as the lines are, keeps its alpha.
+Map<String, String> pageLayerColors(Palette palette) {
+  return {
+    'accent': cssColour(palette.accent),
+    'ink': cssColour(palette.ink),
+    'ink2': cssColour(palette.ink2),
+    'ink3': cssColour(palette.ink3),
+    'surface': cssColour(palette.surface),
+    'line2': cssColour(palette.line2),
+    // The Note chip's and the marked words' (design page 73).
+    'ink4': cssColour(palette.ink4),
+    'accentSoft': cssColour(palette.accentSoft),
+    'shadow2': cssShadow(palette.shadow2),
+  };
 }

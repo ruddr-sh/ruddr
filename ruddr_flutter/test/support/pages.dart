@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
@@ -126,7 +127,15 @@ class FakePageSurface implements PageSurface {
   final layers = <PageLayer>[];
   final wentTo =
       <({String? address, String? path, String? text, double covered})>[];
+
+  /// The words in its element each go of [wentTo] was to, in turn: null
+  /// for the whole element (docs.md, *A note on words*).
+  final wentToWords = <QuotedWords?>[];
   final anchors = <String?>[];
+
+  /// The words in its element each of [anchors] follows, in turn: null for
+  /// the whole element, or for none.
+  final anchoredWords = <QuotedWords?>[];
   final scrolledTo = <double>[];
   final scrolledDown = <({double by, bool glides})>[];
 
@@ -292,9 +301,11 @@ class FakePageSurface implements PageSurface {
     String? address, {
     String? path,
     String? text,
+    QuotedWords? words,
     double covered = 0,
   }) async {
     wentTo.add((address: address, path: path, text: text, covered: covered));
+    wentToWords.add(words);
     if (address != null) tell(PageAt(address: address));
     return true;
   }
@@ -303,7 +314,10 @@ class FakePageSurface implements PageSurface {
   Future<void> firstChange() async => firstChanges++;
 
   @override
-  Future<void> anchor(String? path, {String? text}) async => anchors.add(path);
+  Future<void> anchor(String? path, {String? text, QuotedWords? words}) async {
+    anchors.add(path);
+    anchoredWords.add(words);
+  }
 
   @override
   Future<Map<String, String?>> names(List<String> addresses) async => {

@@ -1268,7 +1268,7 @@ class _FromNote extends StatelessWidget {
               Glyph(Glyphs.message, size: _glyph, color: palette.ink4),
               Flexible(
                 child: Text(
-                  'From your note on ${elementTitleOf(note.text, note.path)}',
+                  'From your note on ${noteTitleOf(note.text, note.path, note.quoted)}',
                   style: const TextStyle(fontWeight: FontWeight.w500),
                 ),
               ),

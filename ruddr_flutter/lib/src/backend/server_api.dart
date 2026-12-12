@@ -410,7 +410,7 @@ abstract interface class ServerApi {
   Future<void> setPagesStyle(bool phone, wire.PagesStyle style);
 
   /// `pages.note(pageId, version, path, element, address, text, images:,
-  /// chips:)`: its entry.
+  /// chips:, words:)`: its entry.
   Future<wire.PageEntry> notePage(
     int pageId,
     int version,
@@ -420,6 +420,7 @@ abstract interface class ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    wire.QuotedWords? words,
   });
 
   /// `pages.write(pageId, note, text, images:, chips:)`: its entry.
@@ -775,7 +776,8 @@ abstract interface class ServerApi {
   /// `threads.page(threadId, before)`.
   Future<wire.ChatPage> threadPage(int threadId, String? before);
 
-  /// `threads.start(chatId, text, topic:, fromItem:, images:, chips:)`.
+  /// `threads.start(chatId, text, topic:, fromItem:, images:, chips:,
+  /// words:)`.
   Future<wire.ChatThread> startThread(
     int chatId,
     String text, {
@@ -783,6 +785,7 @@ abstract interface class ServerApi {
     String? fromItem,
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    wire.QuotedWords? words,
   });
 
   /// `threads.write(threadId, text, images:, chips:, sendId:)`.
@@ -1462,6 +1465,7 @@ class ClientApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    wire.QuotedWords? words,
   }) => client.pages.note(
     pageId,
     version,
@@ -1471,6 +1475,7 @@ class ClientApi implements ServerApi {
     text,
     images: images,
     chips: chips,
+    words: words,
   );
 
   @override
@@ -1879,6 +1884,7 @@ class ClientApi implements ServerApi {
     String? fromItem,
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    wire.QuotedWords? words,
   }) => client.threads.start(
     chatId,
     text,
@@ -1886,6 +1892,7 @@ class ClientApi implements ServerApi {
     fromItem: fromItem,
     images: images,
     chips: chips,
+    words: words,
   );
 
   @override

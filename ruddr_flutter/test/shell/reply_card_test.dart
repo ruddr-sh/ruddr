@@ -11,6 +11,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
+import 'chat_threads_test.dart' show headingOf;
 
 // A new thread's card holds its message in the thread's own scroll, as
 // every thread's card does (L288; threads.md, *One core*): a message
@@ -204,6 +205,32 @@ void main() {
             ),
             (scrolls: 0.0, focused: true),
           );
+        },
+      );
+
+      testWidgets("when the ask's Reply in thread is clicked, "
+          'then its card stands under New in Threads (page 73, #words-c).', (
+        tester,
+      ) async {
+        await startThreaded(tester, backend);
+
+        await replyInThreadFrom(tester, Threaded.askThreads.text);
+
+        expect(
+          tester.getTopLeft(replyCard).dy,
+          greaterThan(tester.getBottomLeft(headingOf('New')).dy),
+        );
+      });
+
+      testWidgets(
+        "when the ask's Reply in thread is clicked, "
+        'then A context with no window, waiting on you, folds to its line while you write (page 73, #words-c).',
+        (tester) async {
+          await startThreaded(tester, backend);
+
+          await replyInThreadFrom(tester, Threaded.askThreads.text);
+
+          expect(lookOf(tester, Threaded.context), ThreadCardLook.line);
         },
       );
     },

@@ -63,21 +63,60 @@ class Floating extends StatelessWidget {
         info.childPaintTransform,
         Offset.zero & info.childSize,
       );
-      final floated = _Float(
-        anchor: anchor,
-        place: place(context),
-        margin: margin,
-        growth: growth,
-        rises: rises,
-        child: rises
-            ? floating(context)
-            : FadeTransition(opacity: growth, child: floating(context)),
+      if (!rises) {
+        return FloatingAt(
+          anchor: anchor,
+          place: place(context),
+          margin: margin,
+          growth: growth,
+          child: floating(context),
+        );
+      }
+      return ClipRect(
+        clipper: _Above(anchor.top),
+        child: _Float(
+          anchor: anchor,
+          place: place(context),
+          margin: margin,
+          growth: growth,
+          rises: true,
+          child: floating(context),
+        ),
       );
-      return rises
-          ? ClipRect(clipper: _Above(anchor.top), child: floated)
-          : floated;
     },
     child: child,
+  );
+}
+
+/// [child], floating at [anchor] as [Floating] stands what floats at its
+/// anchor's widget, growing from its corner and fading in as [growth]
+/// grows: for what floats from a place with no widget of its own, as a
+/// selection's menu at the pointer (`SelectionMenu`), [anchor] in the space
+/// of what holds it, which it spans, keeping [margin] to its edges.
+class FloatingAt extends StatelessWidget {
+  const FloatingAt({
+    super.key,
+    required this.anchor,
+    required this.place,
+    required this.growth,
+    required this.child,
+    this.margin = 8,
+  });
+
+  final Rect anchor;
+  final FloatPlace place;
+  final Animation<double> growth;
+  final Widget child;
+  final double margin;
+
+  @override
+  Widget build(BuildContext context) => _Float(
+    anchor: anchor,
+    place: place,
+    margin: margin,
+    growth: growth,
+    rises: false,
+    child: FadeTransition(opacity: growth, child: child),
   );
 }
 

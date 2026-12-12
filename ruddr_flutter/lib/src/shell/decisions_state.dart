@@ -11,6 +11,7 @@ import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/quoted_words.dart';
 import 'chat_models.dart' show liveChatModelsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
@@ -180,17 +181,20 @@ final class ThreadFocus extends ThreadShows {
 }
 
 /// A new thread from the chat's message [from], by its id, its card on
-/// top of the others: Reply in thread's (threads.md).
+/// top of the others: Reply in thread's (threads.md), or Start a thread's
+/// on the [words] you selected in it (docs.md, *A note on words*).
 final class ThreadReply extends ThreadShows {
-  const ThreadReply(this.from);
+  const ThreadReply(this.from, {this.words});
 
   final String from;
+  final QuotedWords? words;
 
   @override
-  bool operator ==(Object other) => other is ThreadReply && other.from == from;
+  bool operator ==(Object other) =>
+      other is ThreadReply && other.from == from && other.words == words;
 
   @override
-  int get hashCode => Object.hash(ThreadReply, from);
+  int get hashCode => Object.hash(ThreadReply, from, words);
 }
 
 /// The page's open questions in page order, then its notes.
@@ -1376,9 +1380,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       _panel = state._threading(chat, ThreadFocus(thread, panel: panel));
 
   /// Puts a new thread's card on top of chat [chat]'s threads, from its
-  /// message [from], by its id: Reply in thread's.
-  void replyInThread(ChatId chat, String from) =>
-      _panel = state._threading(chat, ThreadReply(from));
+  /// message [from], by its id: Reply in thread's, or Start a thread's on
+  /// the [words] you selected in it (docs.md, *A note on words*).
+  void replyInThread(ChatId chat, String from, {QuotedWords? words}) =>
+      _panel = state._threading(chat, ThreadReply(from, words: words));
 
   /// Shows what [shows] says of the threads Threads holds.
   void showThreads(ThreadShows shows) {

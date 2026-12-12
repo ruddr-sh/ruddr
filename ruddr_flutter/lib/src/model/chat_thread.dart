@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
 import 'files.dart';
+import 'quoted_words.dart';
 
 /// A chat's thread, by its row's id on the server (S94).
 extension type const ChatThreadId(int value) {}
@@ -21,6 +22,7 @@ class ChatThread {
     required this.openedAt,
     this.fromItem,
     this.fromAt,
+    this.words,
     this.byAgent = false,
     this.replies = 0,
     this.lastAt,
@@ -54,6 +56,12 @@ class ChatThread {
   /// that came; null for one started from nothing.
   final String? fromItem;
   final DateTime? fromAt;
+
+  /// The words you selected in that item that it started on (S409; docs.md,
+  /// *A note on words*): its card's head quotes them, and they stay marked
+  /// in the message while it's open; null for one on a whole message or on
+  /// nothing.
+  final QuotedWords? words;
 
   /// Whether its agent started it, else you did.
   final bool byAgent;
@@ -109,6 +117,7 @@ class ChatThread {
       other.openedAt == openedAt &&
       other.fromItem == fromItem &&
       other.fromAt == fromAt &&
+      other.words == words &&
       other.byAgent == byAgent &&
       other.replies == replies &&
       other.lastAt == lastAt &&
@@ -130,7 +139,7 @@ class ChatThread {
     topic,
     openedAt,
     fromItem,
-    fromAt,
+    Object.hash(fromAt, words),
     byAgent,
     replies,
     lastAt,

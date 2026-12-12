@@ -13,6 +13,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/quoted_words.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -25,6 +26,8 @@ import '../widgets/fold.dart' show RestsOnFoot;
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/marked_words.dart';
+import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -41,6 +44,7 @@ import 'info_run.dart';
 import 'list_groups.dart';
 import 'margin.dart';
 import 'mentions.dart';
+import 'message_text.dart' show MessageText;
 import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
 import 'thread_view.dart' show ThreadNote, pressStopKey;
@@ -233,7 +237,9 @@ class ThreadRenameAsk extends Notifier<ChatThreadId?> {
 /// threads.md, *A title that holds its first message whole stands
 /// alone*): Enter keeps it, Escape leaves it as it was, and kept blank it
 /// goes back to its first message's first words. Its number, which its tag
-/// and its agent's calls name it by, stays.
+/// and its agent's calls name it by, stays. One on words you selected shows
+/// them quoted in its title's place ([onWordsLabel]; docs.md, *A note on
+/// words*), and its field renames its title all the same.
 class ThreadTitle extends ConsumerWidget {
   const ThreadTitle({
     super.key,
@@ -251,7 +257,10 @@ class ThreadTitle extends ConsumerWidget {
     final title = titleOf(ref, chat, thread);
     final id = thread.id;
     return NameInPlace(
-      name: title,
+      name: switch (thread.words) {
+        final words? => onWordsLabel(words),
+        null => title,
+      },
       opening: title,
       style: style,
       onKeep: (typed) =>
@@ -518,7 +527,8 @@ class _LinePill extends HookWidget {
 /// [child], chat [chat]'s message holding [items], by their ids, ringed
 /// while the new thread's card it starts is open (design page 11's
 /// `.msg.hl`): a light ring at its [corners], fading in and out as a
-/// small change of state does.
+/// small change of state does. A card on words you selected in it marks
+/// them instead ([QuotableWords]), with no ring.
 class ThreadFromRing extends ConsumerWidget {
   const ThreadFromRing({
     super.key,
@@ -541,7 +551,7 @@ class ThreadFromRing extends ConsumerWidget {
         (panel) =>
             panel.threadsShown == chat &&
             switch (panel.threadShows) {
-              ThreadReply(:final from) => items.contains(from),
+              ThreadReply(:final from, words: null) => items.contains(from),
               _ => false,
             },
       ),
@@ -561,6 +571,83 @@ class ThreadFromRing extends ConsumerWidget {
         child: child,
       ),
       child: child,
+    );
+  }
+}
+
+/// [child], chat [chat]'s message [item]'s words, which a selection in them
+/// can start a thread on, as [ReadSelection]'s menu offers it (docs.md, *A
+/// note on words*; design page 73's #chat-b): the selection it holds read
+/// through a [SelectionLines] of its own, so that what it copies stays as
+/// the chat copies it. The words a thread from it is on stay marked in it
+/// while that thread is open, Start a thread's new card or the thread shown
+/// whole (#chat-c's `.mkw`), fading in and out as a small change of state
+/// does, as the ring of a message a whole thread is on does.
+class QuotableWords extends HookConsumerWidget {
+  const QuotableWords({
+    super.key,
+    required this.chat,
+    required this.item,
+    required this.child,
+  });
+
+  final ChatId chat;
+  final String item;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final held = useMemoized(SelectionHeld.new);
+    final messages = ReadSelection.quotablesOf(context);
+    useEffect(() {
+      final message = (chat: chat, item: item, held: held);
+      messages?.add(message);
+      return () => messages?.remove(message);
+    }, [messages, chat, item, held]);
+    // What it reads of the panel and of the thread open, its own words and
+    // no more, so that nothing else of them builds it again.
+    final shows = ref.watch(
+      sidePanelProvider.select(
+        (panel) => panel.threadsShown != chat
+            ? null
+            : switch (panel.threadShows) {
+                ThreadReply(:final from, :final words) when from == item => (
+                  words: words,
+                  thread: null,
+                ),
+                ThreadFocus(:final thread) => (words: null, thread: thread),
+                _ => null,
+              },
+      ),
+    );
+    final words = switch (shows) {
+      (:final QuotedWords words, thread: _) => words,
+      (words: _, :final thread?) => ref.watch(
+        chatThreadProvider((chat, thread)).select(
+          (focused) => focused?.fromItem == item ? focused?.words : null,
+        ),
+      ),
+      _ => null,
+    };
+    // The words it marked last, which it keeps as the mark fades out.
+    final last = useRef<QuotedWords?>(null);
+    if (words != null) last.value = words;
+    return SelectionLines(
+      held: held,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: words == null ? 0 : 1),
+        duration: Motion.of(context).short,
+        curve: Motion.curve,
+        builder: (context, shown, child) => MarkedWords(
+          words: last.value,
+          ground: palette.accentSoft,
+          line: palette.accent,
+          shown: shown,
+          child: child,
+        ),
+        child: child,
+      ),
     );
   }
 }
@@ -883,9 +970,9 @@ class _MarginThreads extends HookConsumerWidget {
     };
     final reading = _useReadPlace(threads, focused, held);
     final groups = _grouped(threads, held, reading: reading);
-    final reply = switch (shows) {
-      ThreadReply(:final from) => from,
-      _ => null,
+    final (reply, quoted) = switch (shows) {
+      ThreadReply(:final from, :final words) => (from, words),
+      _ => (null, null),
     };
     String keyOf(ChatThread thread) => 'thread:${thread.id.value}';
     MarginCard cardOf(ChatThread thread) => MarginCard(
@@ -893,25 +980,33 @@ class _MarginThreads extends HookConsumerWidget {
       (resting) => ThreadCard(
         chat: chat,
         thread: thread,
-        look: _lookOf(
-          thread,
-          whole: thread.id == focused || resting,
-          held: held,
-        ),
+        // The others fold while a new thread is written, as a page's cards
+        // do while a note is (design page 73, #chat-c).
+        look: reply != null
+            ? (resting ? ThreadCardLook.whole : ThreadCardLook.line)
+            : _lookOf(
+                thread,
+                whole: thread.id == focused || resting,
+                held: held,
+              ),
         focused: thread.id == focused,
         raised: resting && thread.id != focused,
         // Waiting on you stands open with its box, to answer in place.
         restsBoxed:
+            reply == null &&
             _lookOf(thread, whole: false, held: held) == ThreadCardLook.open,
       ),
     );
     final cards = [
-      if (reply != null)
+      // A new thread's card stands under New, over the others (#chat-c).
+      if (reply != null) ...[
+        MarginCard('group:new', (_) => const _NewHead(), rests: false),
         MarginCard(
-          'reply:$reply',
-          (_) => ReplyCard(chat: chat, from: reply),
+          _replyKey(reply, quoted),
+          (_) => ReplyCard(chat: chat, from: reply, quoted: quoted),
           rests: false,
         ),
+      ],
       for (final (head, group) in _filtered(
         groups,
         shown,
@@ -932,7 +1027,7 @@ class _MarginThreads extends HookConsumerWidget {
       ],
     ];
     final whole = switch ((reply, focused)) {
-      (final from?, _) => 'reply:$from',
+      (final from?, _) => _replyKey(from, quoted),
       (_, final thread?) => 'thread:${thread.value}',
       _ => null,
     };
@@ -958,6 +1053,16 @@ class _MarginThreads extends HookConsumerWidget {
       ],
     );
   }
+}
+
+/// The head of a new thread's card, over it, as a group's (design page
+/// 73's #chat-c `.grp`): New, with no count.
+class _NewHead extends StatelessWidget {
+  const _NewHead({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const ListSection('New', null, padding: EdgeInsets.fromLTRB(2, 10, 2, 0));
 }
 
 /// A chat's Threads' filter at its head (patches/c6, rule 10), in the
@@ -1093,9 +1198,9 @@ class _PhoneCards extends HookConsumerWidget {
       focused: focused,
       reading: reading,
     );
-    final reply = switch (shows) {
-      ThreadReply(:final from) => from,
-      _ => null,
+    final (reply, quoted) = switch (shows) {
+      ThreadReply(:final from, :final words) => (from, words),
+      _ => (null, null),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1108,12 +1213,15 @@ class _PhoneCards extends HookConsumerWidget {
             child: GlideColumn(
               gap: marginGap,
               children: [
-                if (reply != null)
+                if (reply != null) ...[
+                  const _NewHead(key: ValueKey('group:new')),
                   ReplyCard(
-                    key: ValueKey('reply:$reply'),
+                    key: ValueKey(_replyKey(reply, quoted)),
                     chat: chat,
                     from: reply,
+                    quoted: quoted,
                   ),
+                ],
                 if (parts.isEmpty &&
                     reply == null &&
                     shown == ThreadsFilter.resolved)
@@ -1131,11 +1239,14 @@ class _PhoneCards extends HookConsumerWidget {
                       key: ValueKey(thread.id),
                       chat: chat,
                       thread: thread,
-                      look: _lookOf(
-                        thread,
-                        whole: thread.id == focused,
-                        held: held,
-                      ),
+                      // The others fold while a new thread is written.
+                      look: reply != null
+                          ? ThreadCardLook.line
+                          : _lookOf(
+                              thread,
+                              whole: thread.id == focused,
+                              held: held,
+                            ),
                       focused: thread.id == focused,
                     ),
                 ],
@@ -1299,6 +1410,8 @@ class _CardHead extends ConsumerWidget {
         size: 13,
         color: palette.ink3,
       ),
+      // One on words you selected quotes them in its topic's place (docs.md,
+      // *A note on words*), its line in the chat keeping the topic.
       title: OwnClick(
         opens: true,
         child: ThreadTitle(
@@ -1832,11 +1945,23 @@ class ThreadBox extends ConsumerWidget {
 /// which stay in sight, and the card takes no more than the room it has.
 /// Enter sends to the chat's agent tagged with the new thread, which then
 /// shows whole in its card; Escape closes it.
+///
+/// On [quoted] words you selected in the message, Start a thread's (docs.md,
+/// *A note on words*; design page 73's #chat-c), its head quotes them in
+/// the title's place, `On “…”`, the message stands quoted under it, and its
+/// box asks for your thread on them: the thread is titled by your first
+/// words, as one with no title is.
 class ReplyCard extends HookConsumerWidget {
-  const ReplyCard({super.key, required this.chat, required this.from});
+  const ReplyCard({
+    super.key,
+    required this.chat,
+    required this.from,
+    this.quoted,
+  });
 
   final ChatId chat;
   final String from;
+  final QuotedWords? quoted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1857,7 +1982,7 @@ class ReplyCard extends HookConsumerWidget {
         if (box.context != null) box.requestFocus();
       });
       return null;
-    }, [from]);
+    }, [from, quoted]);
     // A click on the title selects its words, so that typing replaces
     // them (the coordinator's p1).
     useEffect(() {
@@ -1876,8 +2001,11 @@ class ReplyCard extends HookConsumerWidget {
     final panel = ref.read(sidePanelProvider.notifier);
     final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final now = ref.watch(clockProvider).now();
-    // The chat's message, as the thread's own are drawn.
+    // The chat's message, as the thread's own are drawn, or quoted under the
+    // words it's on.
     final message = switch (item) {
+      final ThreadItem _ when quoted != null && words.isNotEmpty =>
+        QuotedMessage(key: ValueKey(from), text: words),
       final ThreadItem shown
           when shown is YourMessage || shown is AgentMessage =>
         ThreadNote(
@@ -1901,23 +2029,28 @@ class ReplyCard extends HookConsumerWidget {
         child: CardGround(
           focused: true,
           child: ThreadCardBody(
-            head: NewThreadTitle(
-              controller: title,
-              focus: titleFocus,
-              onSubmitted: box.requestFocus,
-            ),
+            head: switch (quoted) {
+              final quoted? => ThreadOnWords(words: quoted),
+              null => NewThreadTitle(
+                controller: title,
+                focus: titleFocus,
+                onSubmitted: box.requestFocus,
+              ),
+            },
             entries: [?message],
             opensAtFoot: false,
             box: MessageBox(
-              draft: ('reply in thread', chat, from),
+              draft: ('reply in thread', chat, from, quoted),
               look: BoxLook.card,
               send: BoxSend.whileWritten,
               growsUp: false,
               focus: box,
-              hint: 'Start the thread…',
+              hint: quoted == null
+                  ? 'Start the thread…'
+                  : 'Your thread on these words…',
               lists: listsForChat(ref, chat),
               onSend: (text, images, chips) async {
-                final topic = title.text.trim();
+                final topic = quoted == null ? title.text.trim() : '';
                 final started = await ref
                     .read(backendProvider)
                     .startThread(
@@ -1927,11 +2060,94 @@ class ReplyCard extends HookConsumerWidget {
                       fromItem: from,
                       images: images,
                       chips: chips,
+                      quoted: quoted,
                     );
                 panel.openThread(chat, started.id);
               },
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What a new thread's card is known by: the message it's from, and the
+/// words in it it's on, so that a new thread on other words of the same
+/// message is a card of its own, its box taking the keyboard.
+String _replyKey(String from, QuotedWords? quoted) => switch (quoted) {
+  final quoted? => 'reply:$from:${quoted.start}:${quoted.text}',
+  null => 'reply:$from',
+};
+
+/// What a thread on words you selected is called in its title's place
+/// (design page 73's #chat-c `.tc-h`; the coordinator's answer on A270):
+/// the words quoted, `On “…”`.
+String onWordsLabel(QuotedWords words) => 'On “${words.text}”';
+
+/// A new thread's head on words you selected in a chat's message (design
+/// page 73's #chat-c `.tc-h`): the thread's icon, then the words quoted
+/// ([onWordsLabel]) on one line, cut at its end, as a card's title is.
+class ThreadOnWords extends StatelessWidget {
+  const ThreadOnWords({super.key, required this.words});
+
+  final QuotedWords words;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      spacing: 8,
+      children: [
+        Glyph(Glyphs.thread, size: 13, color: palette.ink3),
+        Expanded(
+          child: Text(
+            onWordsLabel(words),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              fontWeight: FontWeight.w500,
+              color: palette.ink,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A chat's message a new thread on words in it is from, quoted under its
+/// head (design page 73's `.qt`): its words as a message's are drawn, a
+/// size smaller and in the second ink, the accent's bar along their start.
+class QuotedMessage extends StatelessWidget {
+  const QuotedMessage({super.key, required this.text});
+
+  final String text;
+
+  /// How thick the bar is, and how far its words stand from it.
+  static const bar = 2.0;
+  static const inset = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: palette.accent, width: bar),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: inset - bar),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            fontSize: FontSizes.s,
+            height: 1.5,
+            color: palette.ink2,
+          ),
+          child: MessageText(text, onPage: true),
         ),
       ),
     );

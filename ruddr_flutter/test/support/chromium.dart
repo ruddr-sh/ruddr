@@ -313,6 +313,60 @@ class ChromiumPage {
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
+  /// Where [words] stand in the text of the page's element at [selector],
+  /// their first time there, in CSS pixels: the box around their lines.
+  Future<Rect> rectOfWords(String selector, String words) async {
+    final rect =
+        await evaluate('''(() => {
+          const el = document.querySelector(${jsonEncode(selector)});
+          const words = ${jsonEncode(words)};
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          let text = '';
+          const at = [];
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            for (let i = 0; i < node.nodeValue.length; i++) {
+              text += node.nodeValue[i];
+              at.push([node, i]);
+            }
+          }
+          const i = text.indexOf(words);
+          const range = document.createRange();
+          range.setStart(...at[i]);
+          const [last, end] = at[i + words.length - 1];
+          range.setEnd(last, end + 1);
+          const r = range.getBoundingClientRect();
+          return [r.left, r.top, r.right, r.bottom];
+        })()''')
+            as List<Object?>;
+    final [left, top, right, bottom] = [
+      for (final edge in rect) (edge! as num).toDouble(),
+    ];
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  /// Presses the mouse's main button at [from], moves it to [to] in one
+  /// move, and lets go there, in CSS pixels, as a drag over the page's
+  /// words selects them.
+  Future<void> drag(Offset from, Offset to) async {
+    for (final (type, at, buttons) in [
+      ('mousePressed', from, 1),
+      ('mouseMoved', to, 1),
+      ('mouseReleased', to, 0),
+    ]) {
+      await _send(
+        'Input.dispatchMouseEvent',
+        params: {
+          'type': type,
+          'x': at.dx,
+          'y': at.dy,
+          'button': 'left',
+          'buttons': buttons,
+          'clickCount': 1,
+        },
+      );
+    }
+  }
+
   /// Moves the mouse to [at], in CSS pixels, as the system's pointer does.
   Future<void> movePointer(Offset at) => _send(
     'Input.dispatchMouseEvent',

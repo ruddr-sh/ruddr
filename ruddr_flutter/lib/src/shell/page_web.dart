@@ -24,6 +24,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../model/quoted_words.dart';
 import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
 import 'out_of_reach.dart' show serverAddressProvider;
@@ -55,7 +56,9 @@ final class PageReady extends PageEvent {
 /// path, tag and text, where it is in the page's window, which is
 /// [viewport] big, and the page's address and state's name then. Its note
 /// is the page's, on a question's element too (decisions.md, A note on any
-/// element starts its own thread).
+/// element starts its own thread). A note on [words] you selected in it, by
+/// its chip or a click to note inside them (docs.md, *A note on words*),
+/// has them, and [rect] is theirs.
 final class PageNoteClick extends PageEvent {
   const PageNoteClick({
     required this.path,
@@ -65,7 +68,21 @@ final class PageNoteClick extends PageEvent {
     required this.viewport,
     required this.address,
     this.name,
+    this.words,
   });
+
+  /// The note as the page's script tells it (`ruddrNote`): the element's
+  /// place and words, and the words you selected in it, when it's on some.
+  factory PageNoteClick.fromJson(Map<String, dynamic> json) => PageNoteClick(
+    path: json['path'] as String? ?? '',
+    tag: json['tag'] as String? ?? '',
+    text: json['text'] as String? ?? '',
+    rect: _WebSurface._rectOf(json['rect']) ?? Rect.zero,
+    viewport: _WebSurface._sizeOf(json['viewport']),
+    address: json['address'] as String? ?? '',
+    name: json['name'] as String?,
+    words: QuotedWords.fromJson(json['words']),
+  );
 
   final String path;
   final String tag;
@@ -74,6 +91,7 @@ final class PageNoteClick extends PageEvent {
   final Size viewport;
   final String address;
   final String? name;
+  final QuotedWords? words;
 }
 
 /// One of the window's keys was pressed in the page, which hands it on, as
@@ -332,26 +350,39 @@ final _reasons = [
 ];
 
 /// A note as the layer follows it: its element, found again by its text
-/// first, then its path.
+/// first, then its path; a note on [words] in it, by the words first, its
+/// place theirs (docs.md, *A note on words*).
 @immutable
 class LayerNote {
-  const LayerNote({required this.id, required this.path, required this.text});
+  const LayerNote({
+    required this.id,
+    required this.path,
+    required this.text,
+    this.words,
+  });
 
   final String id;
   final String path;
   final String text;
+  final QuotedWords? words;
 
-  Map<String, Object?> toJson() => {'id': id, 'path': path, 'text': text};
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'path': path,
+    'text': text,
+    if (words case final words?) 'words': words.toJson(),
+  };
 
   @override
   bool operator ==(Object other) =>
       other is LayerNote &&
       other.id == id &&
       other.path == path &&
-      other.text == text;
+      other.text == text &&
+      other.words == words;
 
   @override
-  int get hashCode => Object.hash(id, path, text);
+  int get hashCode => Object.hash(id, path, text, words);
 }
 
 /// A question as the layer follows it: the element it decides.
@@ -380,7 +411,7 @@ class LayerQuestion {
 /// you last looked, by their paths as rendered, and the ring on the element
 /// of what you have open, by its path and text: one that comes and goes at
 /// once, or, in its [ringMoment], a moment's, which fades in and out
-/// (asks/p1 n3).
+/// (asks/p1 n3); on [ringWords], the words in it marked in its place.
 @immutable
 class PageLayer {
   const PageLayer({
@@ -389,6 +420,7 @@ class PageLayer {
     this.changes = const [],
     this.ring,
     this.ringMoment,
+    this.ringWords,
   });
 
   final List<LayerNote> notes;
@@ -402,6 +434,11 @@ class PageLayer {
   /// ring stood there before. Null for a ring that comes and goes at once.
   final int? ringMoment;
 
+  /// The words in [ring]'s element that what you have open is on (docs.md,
+  /// *A note on words*): they stay marked in the ring's place while it's
+  /// open, found again by the words first; null for a whole element.
+  final QuotedWords? ringWords;
+
   Map<String, Object?> toJson() => {
     'notes': [for (final note in notes) note.toJson()],
     'questions': [for (final question in questions) question.toJson()],
@@ -411,6 +448,7 @@ class PageLayer {
         'path': path,
         'text': text,
         'moment': ringMoment,
+        if (ringWords case final words?) 'words': words.toJson(),
       },
       null => null,
     },
@@ -423,7 +461,8 @@ class PageLayer {
       listEquals(other.questions, questions) &&
       listEquals(other.changes, changes) &&
       other.ring == ring &&
-      other.ringMoment == ringMoment;
+      other.ringMoment == ringMoment &&
+      other.ringWords == ringWords;
 
   @override
   int get hashCode => Object.hash(
@@ -432,6 +471,7 @@ class PageLayer {
     Object.hashAll(changes),
     ring,
     ringMoment,
+    ringWords,
   );
 }
 
@@ -557,22 +597,23 @@ abstract class PageSurface implements WebSurface {
   Future<LayerFound> layer(PageLayer layer);
 
   /// Takes the page to [address], as its own links do, then the element at
-  /// [path] with [text] to the window's middle, or, with the share
-  /// [covered] of the window under a sheet at its foot, to the middle of
-  /// the room above it. Whether it found it.
+  /// [path] with [text], or its [words] in it, to the window's middle, or,
+  /// with the share [covered] of the window under a sheet at its foot, to
+  /// the middle of the room above it. Whether it found it.
   Future<bool> go(
     String? address, {
     String? path,
     String? text,
+    QuotedWords? words,
     double covered = 0,
   });
 
   /// Brings the first change outlined to the window's middle.
   Future<void> firstChange();
 
-  /// Follows the element at [path] with [text], telling where it is as it
-  /// moves ([PageRect]); none stops.
-  Future<void> anchor(String? path, {String? text});
+  /// Follows the element at [path] with [text], or its [words] in it,
+  /// telling where it is as it moves ([PageRect]); none stops.
+  Future<void> anchor(String? path, {String? text, QuotedWords? words});
 
   /// The names of the states at [addresses], by the page's tabs for them.
   Future<Map<String, String?>> names(List<String> addresses);
@@ -1553,18 +1594,7 @@ class _WebSurface implements PageSurface {
       _titled(json['title'] as String? ?? '');
       return null;
     });
-    on(
-      'ruddrNote',
-      (json) => PageNoteClick(
-        path: json['path'] as String? ?? '',
-        tag: json['tag'] as String? ?? '',
-        text: json['text'] as String? ?? '',
-        rect: _rectOf(json['rect']) ?? Rect.zero,
-        viewport: _sizeOf(json['viewport']),
-        address: json['address'] as String? ?? '',
-        name: json['name'] as String?,
-      ),
-    );
+    on('ruddrNote', PageNoteClick.fromJson);
     on(
       'ruddrAddress',
       (json) => PageAt(
@@ -1761,13 +1791,15 @@ class _WebSurface implements PageSurface {
     String? address, {
     String? path,
     String? text,
+    QuotedWords? words,
     double covered = 0,
   }) async {
-    final went = await _call('go(address, path, text, covered)', {
+    final went = await _call('go(address, path, text, covered, words)', {
       'address': address,
       'path': path,
       'text': text,
       'covered': covered,
+      'words': words?.toJson(),
     });
     return went is Map && went['found'] == true;
   }
@@ -1776,8 +1808,12 @@ class _WebSurface implements PageSurface {
   Future<void> firstChange() => _call('firstChange()');
 
   @override
-  Future<void> anchor(String? path, {String? text}) =>
-      _call('anchor(path, text)', {'path': path, 'text': text});
+  Future<void> anchor(String? path, {String? text, QuotedWords? words}) =>
+      _call('anchor(path, text, words)', {
+        'path': path,
+        'text': text,
+        'words': words?.toJson(),
+      });
 
   @override
   Future<Map<String, String?>> names(List<String> addresses) async {

@@ -1981,6 +1981,7 @@ class NewNoteCard extends StatelessWidget {
     required this.onNotSent,
     required this.onClose,
     this.boxed = true,
+    this.onWords = false,
   });
 
   /// The page it notes on, whose new note its box keeps.
@@ -1991,9 +1992,13 @@ class NewNoteCard extends StatelessWidget {
   /// has the page.
   final String? agent;
 
-  /// What it notes on, as `On “…”` says it: the element clicked, or a
-  /// review's file and lines (A101).
+  /// What it notes on, as `On “…”` says it: the element clicked, the
+  /// words you selected in it, or a review's file and lines (A101).
   final String element;
+
+  /// Whether it notes on words you selected (docs.md, *A note on words*),
+  /// its box asking for your note on them (design page 73's #words-c).
+  final bool onWords;
 
   /// The name of the state it notes at; none for a review's lines.
   final String? name;
@@ -2048,6 +2053,7 @@ class NewNoteCard extends StatelessWidget {
             growsUp: false,
             focus: focus,
             hint: switch (agent) {
+              _ when onWords => 'Your note on these words…',
               final agent? => 'Write a note for $agent',
               null => 'Write a note',
             },

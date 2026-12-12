@@ -1951,6 +1951,9 @@ class _BubbleViewState extends State<BubbleView> {
           if (widget.arrivals.contains(block.id) && !_shown.contains(block.id))
             block.id,
       },
+      // In the chat, a message the server holds, as Reply in thread offers
+      // a thread on it (docs.md, *A note on words*).
+      quotable: !note && sending == null && bubble.held == null && !queued,
     );
     _shown.addAll(bubble.blocks.map((block) => block.id));
     // A note's words take the note's type.
@@ -2240,7 +2243,13 @@ class MessageWords extends StatelessWidget {
     required this.onPage,
     this.drawnAs = const {},
     this.joins = const {},
+    this.quotable = false,
   });
+
+  /// Whether a selection in each block's words can start a thread on them,
+  /// as in its [chat]'s own thread, once the server holds it
+  /// ([QuotableWords]).
+  final bool quotable;
 
   /// The chat that keeps the images: null while it isn't known yet
   /// ([MessageImages.chat]).
@@ -2280,6 +2289,10 @@ class MessageWords extends StatelessWidget {
             // as their chips (A175).
             picks: block is YourMessage,
             joins: joins.contains(block.id),
+            quotedIn: switch (chat) {
+              final chat? when quotable => (chat: chat, item: block.id),
+              _ => null,
+            },
           ),
     ];
     // Your images under your words (the shell page's `.shot`), 6 px under
@@ -2523,9 +2536,14 @@ class _Paragraph extends StatefulWidget {
     required this.images,
     required this.joins,
     this.picks = false,
+    this.quotedIn,
   });
 
   final String text;
+
+  /// The chat and its message, by its id, whose words a selection in it can
+  /// start a thread on ([QuotableWords]); null where none can.
+  final ({ChatId chat, String item})? quotedIn;
 
   /// The room above it.
   final double gap;
@@ -2611,13 +2629,23 @@ class _ParagraphState extends State<_Paragraph> with TickerProviderStateMixin {
       fixedCrossAxisSizeFactor: 1,
       child: Padding(
         padding: EdgeInsets.only(top: widget.gap),
-        child: MessageText(
-          widget.text,
-          onPage: widget.onPage,
-          images: widget.images,
-          picks: widget.picks,
-        ),
+        child: switch (widget.quotedIn) {
+          (:final chat, :final item) => QuotableWords(
+            chat: chat,
+            item: item,
+            child: text,
+          ),
+          null => text,
+        },
       ),
     );
   }
+
+  /// Its words, as a message's are drawn.
+  Widget get text => MessageText(
+    widget.text,
+    onPage: widget.onPage,
+    images: widget.images,
+    picks: widget.picks,
+  );
 }

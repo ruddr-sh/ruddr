@@ -21,6 +21,12 @@ class NoteAsks extends ChangeNotifier {
 String elementTitleOf(String text, String path) =>
     elementNameOf(text, tagOfPath(path));
 
+/// What a note is on, as its card's `On “…”` quotes it: the [words] you
+/// selected in its element (docs.md, *A note on words*), else the element
+/// at [path], as [elementTitleOf] says it from its [text].
+String noteTitleOf(String text, String path, QuotedWords? words) =>
+    words?.text ?? elementTitleOf(text, path);
+
 /// What [note]'s thread is called for a screen reader, on [element]: your
 /// note on it, or, a unit's reviewer's finding (S131), the reviewer's, or,
 /// its agent's own note (S333), the agent's, by the name of the chat that
@@ -85,7 +91,7 @@ String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
   }
   final reading = ref.watch(pageReadingProvider(page));
   return (
-    element: elementTitleOf(note.text, note.path),
+    element: noteTitleOf(note.text, note.path, note.quoted),
     rest: reading.gone(note.id) ? 'Gone' : reading.nameOf(note.address),
   );
 }

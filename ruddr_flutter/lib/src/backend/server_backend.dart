@@ -24,6 +24,7 @@ import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
+import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
@@ -2023,6 +2024,7 @@ final class ServerBackend implements Backend {
     required String words,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    QuotedWords? quoted,
   }) => _takenOnPage(
     () => _api.notePage(
       id.value,
@@ -2033,6 +2035,7 @@ final class ServerBackend implements Backend {
       words,
       images: _noteImagesOf(images),
       chips: wireChipsOf(chips),
+      words: wireQuotedOf(quoted),
     ),
   );
 
@@ -2849,6 +2852,7 @@ final class ServerBackend implements Backend {
     String? fromItem,
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    QuotedWords? quoted,
   }) => _thread(
     () => _api.startThread(
       chat.value,
@@ -2857,6 +2861,7 @@ final class ServerBackend implements Backend {
       fromItem: fromItem,
       images: wireImagesOf(images),
       chips: wireChipsOf(chips),
+      words: wireQuotedOf(quoted),
     ),
   );
 
