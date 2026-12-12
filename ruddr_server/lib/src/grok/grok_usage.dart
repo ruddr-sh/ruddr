@@ -55,7 +55,7 @@ final class GrokAccount extends AccountPart {
   /// Its month, which has no kind of its own (S319); its week is named by
   /// its kind (S414).
   @override
-  String get roomWindowName => 'month';
+  RoomWindow get roomWindow => RoomWindow.month;
 
   @override
   AccountRead readOf(DateTime Function() now) => (talk) async {

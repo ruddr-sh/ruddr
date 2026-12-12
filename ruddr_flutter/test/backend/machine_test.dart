@@ -311,6 +311,101 @@ void main() {
     );
 
     test(
+      "when a reading comes as the server's JSON with Grok's Second out of its month until Mon 09:00, Third out of its week until Sun 02:31, and Fourth out of a window this app doesn't know until Tue 10:00, "
+      'then the machine has Second out of its month, and Third and Fourth out of their week (S421).',
+      () async {
+        final secondBack = DateTime.utc(2026, 11, 9, 9);
+        final thirdBack = DateTime.utc(2026, 11, 8, 2, 31);
+        final fourthBack = DateTime.utc(2026, 11, 10, 10);
+        await api.tellMachine(
+          wire.MachineEvent.fromJson({
+            'kind': 'reading',
+            'machine': {
+              'providers': [
+                {
+                  'vendor': 'grok',
+                  'loginSubscriptions': [
+                    {'name': 'Main'},
+                    {
+                      'id': 2,
+                      'name': 'Second',
+                      'outUntil': secondBack.toIso8601String(),
+                      'weekOutUntil': secondBack.toIso8601String(),
+                      'weekOutWindow': 'month',
+                    },
+                    {
+                      'id': 3,
+                      'name': 'Third',
+                      'outUntil': thirdBack.toIso8601String(),
+                      'weekOutUntil': thirdBack.toIso8601String(),
+                      'weekOutWindow': 'week',
+                    },
+                    {
+                      'id': 4,
+                      'name': 'Fourth',
+                      'outUntil': fourthBack.toIso8601String(),
+                      'weekOutUntil': fourthBack.toIso8601String(),
+                      'weekOutWindow': 'fortnight',
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions.skip(1))
+              (each.name, each.weekOutUntil, each.weekOutWindow),
+          ],
+          [
+            ('Second', secondBack, RoomWindow.month),
+            ('Third', thirdBack, RoomWindow.week),
+            ('Fourth', fourthBack, RoomWindow.week),
+          ],
+        );
+      },
+    );
+
+    test(
+      "when a reading comes as the JSON of a server before S421 with Claude's Second out of its week until Mon 09:00, naming no window, "
+      'then the machine has Second out of its week.',
+      () async {
+        final secondBack = DateTime.utc(2026, 11, 9, 9);
+        await api.tellMachine(
+          wire.MachineEvent.fromJson({
+            'kind': 'reading',
+            'machine': {
+              'providers': [
+                {
+                  'vendor': 'claude',
+                  'subscriptions': [
+                    {'name': 'Main'},
+                    {
+                      'id': 1,
+                      'name': 'Second',
+                      'outUntil': secondBack.toIso8601String(),
+                      'weekOutUntil': secondBack.toIso8601String(),
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions.skip(1))
+              (each.name, each.weekOutUntil, each.weekOutWindow),
+          ],
+          [('Second', secondBack, RoomWindow.week)],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Claude's Main on Ultra, Second on Max, Third on a plan this app doesn't know and Fourth with none set, "
       'then the machine has Main on Ultra, Second on Max, and Third and Fourth with no plan.',
       () async {

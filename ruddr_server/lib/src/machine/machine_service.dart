@@ -1604,6 +1604,7 @@ $out.Flush()
       },
       fiveHoursOutUntil: _outOf(vendor, id, UsageWindowKind.fiveHours, now),
       outUntil: _outOf(vendor, id, null, now),
+      allOutWindow: programOf(vendor)?.account?.roomWindow ?? RoomWindow.week,
       // Each source leaves the five hours out for an account with none:
       // its status line's label, its account's `rate_limits` and a turn's
       // `unifiedWindows` alike.
@@ -1813,6 +1814,7 @@ $out.Flush()
         tokenEndsAt: tokenEndsAt,
         outUntil: room.until,
         weekOutUntil: room.weekBack,
+        weekOutWindow: room.weekOutWindow,
         startsNew: false,
         plan: plan,
       );

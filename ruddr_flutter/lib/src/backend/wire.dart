@@ -1917,7 +1917,8 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
 /// [vendor]'s [subscription] as Providers shows it (S203, S383), or null
 /// for one with no name: Main, the stored login, the one with no id; its
 /// windows as [usageWindowOf] reads them; [readApart] for one read under
-/// its own login file, apart from its agent's account (S319).
+/// its own login file, apart from its agent's account (S319); the window
+/// out of it as the server names it (S421).
 Subscription? subscriptionOf(
   wire.ProviderSubscription subscription, {
   required AgentKind vendor,
@@ -1940,6 +1941,15 @@ Subscription? subscriptionOf(
     tokenEnds: subscription.tokenEndsAt,
     outUntil: subscription.outUntil,
     weekOutUntil: subscription.weekOutUntil,
+    weekOutWindow: switch (subscription.weekOutWindow) {
+      wire.RoomWindow.month => RoomWindow.month,
+      // Its week, by its kind or a limit of no known window's; and the
+      // week from a server before S421, whose cards named Claude's alone,
+      // or one a newer server names.
+      wire.RoomWindow.week ||
+      wire.RoomWindow.unknown ||
+      null => RoomWindow.week,
+    },
     startsNew: subscription.startsNew ?? false,
     plan: switch (subscription.plan) {
       wire.SubscriptionPlan.pro => SubscriptionPlan.pro,
@@ -2015,9 +2025,6 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
           skillMark: descriptor.skillMark,
           commandMark: descriptor.commandMark,
           fileMark: descriptor.fileMark,
-          // None from a server before S383, whose subscriptions shown were
-          // Claude's alone, out of their week.
-          roomWindow: descriptor.roomWindow ?? AgentDescriptor.week,
         ),
   ]),
 );

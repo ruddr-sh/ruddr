@@ -313,11 +313,24 @@ enum SubscriptionPlan {
   final int weeks;
 }
 
+/// The window whose use leaves a subscription no room, as the server names
+/// it, one rule for a pick refused to it and its chat's card (S414, S421):
+/// its week, or Grok's month.
+enum RoomWindow {
+  week('week'),
+  month('month');
+
+  const RoomWindow(this.word);
+
+  /// Its name in a card's words: "Main has no week left".
+  final String word;
+}
+
 /// One of an agent's subscriptions (subscriptions.md, *One setup*; S383):
 /// Main, the stored login, or another, Claude's by its token from `claude
 /// setup-token`, Grok's by its login file; with its windows, how many chats
-/// run on it, until when it has no room, until when its week is out, and
-/// its plan.
+/// run on it, until when it has no room, until when its week is out and
+/// which window that is, and its plan.
 @immutable
 class Subscription {
   const Subscription({
@@ -332,6 +345,7 @@ class Subscription {
     this.tokenEnds,
     this.outUntil,
     this.weekOutUntil,
+    this.weekOutWindow = RoomWindow.week,
     this.startsNew = false,
     this.plan,
     this.stale = const [],
@@ -381,6 +395,7 @@ class Subscription {
     tokenEnds: tokenEnds,
     outUntil: outUntil,
     weekOutUntil: weekOutUntil,
+    weekOutWindow: weekOutWindow,
     startsNew: startsNew,
     plan: plan,
     stale: stale,
@@ -401,6 +416,12 @@ class Subscription {
   /// agent's card grays it and takes no move to it until then; null while
   /// its week has room, and from a server before it.
   final DateTime? weekOutUntil;
+
+  /// The window out until [weekOutUntil], as the server names it (S421;
+  /// wire's ProviderSubscription.weekOutWindow), read while that's set:
+  /// its week, else the one its agent's account names a window of no kind
+  /// of its own by, as Grok's month. The week from a server before it.
+  final RoomWindow weekOutWindow;
 
   /// Whether new chats start on it now (p1 A): Main while it has room, then
   /// the next with room.
@@ -436,6 +457,7 @@ class Subscription {
     tokenEnds: tokenEnds,
     outUntil: outUntil,
     weekOutUntil: weekOutUntil,
+    weekOutWindow: weekOutWindow,
     startsNew: startsNew,
     plan: plan,
     stale: stale,
@@ -457,6 +479,7 @@ class Subscription {
       other.tokenEnds == tokenEnds &&
       other.outUntil == outUntil &&
       other.weekOutUntil == weekOutUntil &&
+      other.weekOutWindow == weekOutWindow &&
       listEquals(other.stale, stale);
 
   @override
@@ -472,6 +495,7 @@ class Subscription {
     tokenEnds,
     outUntil,
     weekOutUntil,
+    weekOutWindow,
     startsNew,
     plan,
     Object.hashAll(stale),

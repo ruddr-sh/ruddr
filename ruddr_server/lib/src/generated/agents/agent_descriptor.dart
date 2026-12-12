@@ -30,7 +30,6 @@ abstract class AgentDescriptor
     this.skillMark,
     this.commandMark,
     this.fileMark,
-    this.roomWindow,
   });
 
   factory AgentDescriptor({
@@ -43,7 +42,6 @@ abstract class AgentDescriptor
     String? skillMark,
     String? commandMark,
     String? fileMark,
-    String? roomWindow,
   }) = _AgentDescriptorImpl;
 
   factory AgentDescriptor.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -61,7 +59,6 @@ abstract class AgentDescriptor
       skillMark: jsonSerialization['skillMark'] as String?,
       commandMark: jsonSerialization['commandMark'] as String?,
       fileMark: jsonSerialization['fileMark'] as String?,
-      roomWindow: jsonSerialization['roomWindow'] as String?,
     );
   }
 
@@ -99,11 +96,6 @@ abstract class AgentDescriptor
 
   String? fileMark;
 
-  /// The window whose use leaves one of its subscriptions no room, as its
-  /// card names one out of it (S221, S383): Claude's week, Grok's month;
-  /// null for an agent that takes none ([AgentCan.subscriptions]).
-  String? roomWindow;
-
   /// Returns a shallow copy of this [AgentDescriptor]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -117,7 +109,6 @@ abstract class AgentDescriptor
     String? skillMark,
     String? commandMark,
     String? fileMark,
-    String? roomWindow,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -132,7 +123,6 @@ abstract class AgentDescriptor
       if (skillMark != null) 'skillMark': skillMark,
       if (commandMark != null) 'commandMark': commandMark,
       if (fileMark != null) 'fileMark': fileMark,
-      if (roomWindow != null) 'roomWindow': roomWindow,
     };
   }
 
@@ -149,7 +139,6 @@ abstract class AgentDescriptor
       if (skillMark != null) 'skillMark': skillMark,
       if (commandMark != null) 'commandMark': commandMark,
       if (fileMark != null) 'fileMark': fileMark,
-      if (roomWindow != null) 'roomWindow': roomWindow,
     };
   }
 
@@ -172,7 +161,6 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     String? skillMark,
     String? commandMark,
     String? fileMark,
-    String? roomWindow,
   }) : super._(
          kind: kind,
          name: name,
@@ -183,7 +171,6 @@ class _AgentDescriptorImpl extends AgentDescriptor {
          skillMark: skillMark,
          commandMark: commandMark,
          fileMark: fileMark,
-         roomWindow: roomWindow,
        );
 
   /// Returns a shallow copy of this [AgentDescriptor]
@@ -200,7 +187,6 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     Object? skillMark = _Undefined,
     Object? commandMark = _Undefined,
     Object? fileMark = _Undefined,
-    Object? roomWindow = _Undefined,
   }) {
     return AgentDescriptor(
       kind: kind ?? this.kind,
@@ -212,7 +198,6 @@ class _AgentDescriptorImpl extends AgentDescriptor {
       skillMark: skillMark is String? ? skillMark : this.skillMark,
       commandMark: commandMark is String? ? commandMark : this.commandMark,
       fileMark: fileMark is String? ? fileMark : this.fileMark,
-      roomWindow: roomWindow is String? ? roomWindow : this.roomWindow,
     );
   }
 }

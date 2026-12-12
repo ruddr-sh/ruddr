@@ -178,17 +178,21 @@ class AgentCardAsks extends Notifier<Map<ChatId, int>> {
 }
 
 /// An agent's subscriptions the machine lists, compared by what its card
-/// shows of them alone, each one's name, its id and its week's end, so
-/// that a reading of their usage, their chats or when they were read
-/// rebuilds no card.
+/// shows of them alone, each one's name, its id, its week's end and the
+/// window it names (S421), so that a reading of their usage, their chats or
+/// when they were read rebuilds no card.
 @immutable
 class _Subscriptions {
   const _Subscriptions(this.all);
 
   final List<Subscription> all;
 
-  static Object _shown(Subscription subscription) =>
-      (subscription.name, subscription.id, subscription.weekOutUntil);
+  static Object _shown(Subscription subscription) => (
+    subscription.name,
+    subscription.id,
+    subscription.weekOutUntil,
+    subscription.weekOutWindow,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -206,24 +210,24 @@ class _Subscriptions {
 /// once"; [pinned], what the pin holds, "Pinned to Second: each of
 /// Second's limits waits for its reset"; else where it runs, [runsOn],
 /// "It runs on Second". Whichever it says, then each of [subscriptions]
-/// whose [window] is out, its agent's week or month (S383), until when at
-/// [now], its five hours apart, "Main has no week left until Mon 11:00",
-/// on the phone as on the desktop. Null where it runs, unpinned with no
-/// pick waiting, with none out: the model's words stay.
+/// out of the window the server names, its week or Grok's month, as a pick
+/// to it is refused naming it (S421; [Subscription.weekOutWindow]), until
+/// when at [now], its five hours apart, "Main has no week left until Mon
+/// 11:00", on the phone as on the desktop. Null where it runs, unpinned
+/// with no pick waiting, with none out: the model's words stay.
 String? subscriptionFoot({
   required String runsOn,
   required String? movesTo,
   required bool pinned,
   required bool paused,
   required List<Subscription> subscriptions,
-  required String window,
   required DateTime now,
 }) {
   final out = [
     for (final subscription in subscriptions)
       if (subscription.weekOutUntil case final until?)
-        '${subscription.name} has no $window left until '
-            '${tryLabel(until, now)}.',
+        '${subscription.name} has no ${subscription.weekOutWindow.word} '
+            'left until ${tryLabel(until, now)}.',
   ];
   final says = switch ((movesTo, pinned)) {
     (final to?, _) =>
@@ -377,8 +381,8 @@ class AgentCard extends ConsumerWidget {
     // only with two or more, for an agent that takes one, Claude or Grok
     // (the limits page's `#pin`, pin 1; S383): the one you picked marked
     // while it waits, and its pin, as you clicked them until the server
-    // answers. One out of the window that holds it, its agent's week or
-    // month, says so.
+    // answers. One out of the window the server names, its week or Grok's
+    // month, says so (S421).
     final kind = row?.kind;
     final subscriptions = ref
         .watch(
@@ -391,13 +395,6 @@ class AgentCard extends ConsumerWidget {
           ),
         )
         .all;
-    final roomWindow = kind == null
-        ? AgentDescriptor.week
-        : ref.watch(
-            agentsProvider.select(
-              (agents) => (agents.value ?? Agents.none).of(kind).roomWindow,
-            ),
-          );
     final runsOnSubscription = row?.subscription;
     final keptSubscription = ref.watch(
       keptSubscriptionsProvider.select((kept) => kept[chat]),
@@ -417,7 +414,6 @@ class AgentCard extends ConsumerWidget {
             pinned: pinned,
             paused: row.paused,
             subscriptions: subscriptions,
-            window: roomWindow,
             now: ref.watch(clockProvider).now(),
           )
         : null;
@@ -459,7 +455,6 @@ class AgentCard extends ConsumerWidget {
       subscription: subscriptionRow
           ? SubscriptionRow(
               subscriptions: subscriptions,
-              window: roomWindow,
               chosen: movesTo ?? runsOnSubscription,
               runsOn: runsOnSubscription,
               pinned: pinned,
@@ -1417,16 +1412,15 @@ class _RoleValueState extends ConsumerState<RoleValue> {
 /// A166), named at its start as the card's other rows are ([RunsOnCard]):
 /// the [subscriptions] it can run on, [chosen] marked, where it runs or the
 /// one picked for it; a click on another moves it there at its next rest
-/// ([onChosen]). One whose [window] is out, its agent's week or month
-/// (S383), is grayed and takes no pick, its five hours apart, and resting
-/// on it says when it resets, at [now]. After
-/// them, the pin, on while [pinned], holds it on [runsOn] through every
-/// limit; a click turns it on or off ([onPin]).
+/// ([onChosen]). One out of the window the server names, its week or
+/// Grok's month (S421; [Subscription.weekOutWindow]), is grayed and takes
+/// no pick, its five hours apart, and resting on it says which and when it
+/// resets, at [now]. After them, the pin, on while [pinned], holds it on
+/// [runsOn] through every limit; a click turns it on or off ([onPin]).
 class SubscriptionRow extends StatelessWidget {
   const SubscriptionRow({
     super.key,
     required this.subscriptions,
-    required this.window,
     required this.chosen,
     required this.runsOn,
     required this.pinned,
@@ -1436,10 +1430,6 @@ class SubscriptionRow extends StatelessWidget {
   });
 
   final List<Subscription> subscriptions;
-
-  /// The window whose use leaves a subscription no room, as its agent
-  /// names it ([AgentDescriptor.roomWindow]): week, or month.
-  final String window;
 
   /// The subscription marked, by its name.
   final String chosen;
@@ -1474,10 +1464,14 @@ class SubscriptionRow extends StatelessWidget {
               chosen: chosen,
               labelOf: (name) => name!,
               takes: (name) => byName[name]?.weekOutUntil == null,
-              tipOf: (name) => switch (byName[name]?.weekOutUntil) {
-                final until? =>
-                  'No $window left · resets ${tryLabel(until, now)}',
-                null => null,
+              tipOf: (name) => switch (byName[name]) {
+                Subscription(
+                  weekOutUntil: final until?,
+                  :final weekOutWindow,
+                ) =>
+                  'No ${weekOutWindow.word} left · resets '
+                      '${tryLabel(until, now)}',
+                _ => null,
               },
               onChosen: (picked) {
                 if (byName[picked] case final subscription?

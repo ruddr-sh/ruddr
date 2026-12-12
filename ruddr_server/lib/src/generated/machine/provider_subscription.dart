@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../machine/room_window.dart' as _im272a0p;
 import '../machine/subscription_plan.dart' as _idjx4ap3;
 import '../machine/usage_window.dart' as _iig8yivk;
 
@@ -30,6 +31,7 @@ abstract class ProviderSubscription
     this.tokenEndsAt,
     this.outUntil,
     this.weekOutUntil,
+    this.weekOutWindow,
     this.startsNew,
     this.plan,
   });
@@ -43,6 +45,7 @@ abstract class ProviderSubscription
     DateTime? tokenEndsAt,
     DateTime? outUntil,
     DateTime? weekOutUntil,
+    _im272a0p.RoomWindow? weekOutWindow,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   }) = _ProviderSubscriptionImpl;
@@ -74,6 +77,11 @@ abstract class ProviderSubscription
           ? null
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['weekOutUntil'],
+            ),
+      weekOutWindow: jsonSerialization['weekOutWindow'] == null
+          ? null
+          : _im272a0p.RoomWindow.fromJson(
+              (jsonSerialization['weekOutWindow'] as String),
             ),
       startsNew: jsonSerialization['startsNew'] == null
           ? null
@@ -122,6 +130,13 @@ abstract class ProviderSubscription
   /// takes no move to it until then.
   DateTime? weekOutUntil;
 
+  /// The window out until [weekOutUntil], as a pick to it is refused naming
+  /// it (S414, S421; [Room.weekOutWindow]): its week while that's out, else
+  /// the one its account names a window of no kind of its own by, Claude's
+  /// week, Grok's month; null while its week has room. A chat's card names
+  /// it.
+  _im272a0p.RoomWindow? weekOutWindow;
+
   /// Whether a new chat starts on it now (p1 A, limits/p2 A): the first
   /// with room in the order chats take them, the one whose week resets
   /// first, Providers' order on a tie; Main when none has.
@@ -144,6 +159,7 @@ abstract class ProviderSubscription
     DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
     DateTime? outUntil = const _is.$UndefinedDateTime(),
     DateTime? weekOutUntil = const _is.$UndefinedDateTime(),
+    _im272a0p.RoomWindow? weekOutWindow,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   });
@@ -160,6 +176,7 @@ abstract class ProviderSubscription
       if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
       if (weekOutUntil != null) 'weekOutUntil': weekOutUntil?.toJson(),
+      if (weekOutWindow != null) 'weekOutWindow': weekOutWindow?.toJson(),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
     };
@@ -178,6 +195,7 @@ abstract class ProviderSubscription
       if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
       if (weekOutUntil != null) 'weekOutUntil': weekOutUntil?.toJson(),
+      if (weekOutWindow != null) 'weekOutWindow': weekOutWindow?.toJson(),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
     };
@@ -201,6 +219,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? tokenEndsAt,
     DateTime? outUntil,
     DateTime? weekOutUntil,
+    _im272a0p.RoomWindow? weekOutWindow,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   }) : super._(
@@ -212,6 +231,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
          tokenEndsAt: tokenEndsAt,
          outUntil: outUntil,
          weekOutUntil: weekOutUntil,
+         weekOutWindow: weekOutWindow,
          startsNew: startsNew,
          plan: plan,
        );
@@ -230,6 +250,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
     DateTime? outUntil = const _is.$UndefinedDateTime(),
     DateTime? weekOutUntil = const _is.$UndefinedDateTime(),
+    Object? weekOutWindow = _Undefined,
     Object? startsNew = _Undefined,
     Object? plan = _Undefined,
   }) {
@@ -248,6 +269,9 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
       weekOutUntil: weekOutUntil is _is.UndefinedSentinel
           ? this.weekOutUntil
           : weekOutUntil,
+      weekOutWindow: weekOutWindow is _im272a0p.RoomWindow?
+          ? weekOutWindow
+          : this.weekOutWindow,
       startsNew: startsNew is bool? ? startsNew : this.startsNew,
       plan: plan is _idjx4ap3.SubscriptionPlan? ? plan : this.plan,
     );

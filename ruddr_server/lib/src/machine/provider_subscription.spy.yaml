@@ -32,6 +32,12 @@ fields:
   ### week has room, its five hours out or not. A chat's card grays it and
   ### takes no move to it until then.
   weekOutUntil: DateTime?
+  ### The window out until [weekOutUntil], as a pick to it is refused naming
+  ### it (S414, S421; [Room.weekOutWindow]): its week while that's out, else
+  ### the one its account names a window of no kind of its own by, Claude's
+  ### week, Grok's month; null while its week has room. A chat's card names
+  ### it.
+  weekOutWindow: RoomWindow?
   ### Whether a new chat starts on it now (p1 A, limits/p2 A): the first
   ### with room in the order chats take them, the one whose week resets
   ### first, Providers' order on a tie; Main when none has.

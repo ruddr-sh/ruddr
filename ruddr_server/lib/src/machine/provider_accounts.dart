@@ -128,13 +128,11 @@ abstract base class AccountPart {
   bool holdsAllOut(UsageWindow window) => false;
 
   /// The window of no kind of its own whose use leaves one of its
-  /// subscriptions no room, as a refused pick names it (S221, S319): a
-  /// limit's of no known window, which Claude's week holds; Grok's month. A
-  /// week out is named by its kind, "week" (S414).
-  String get roomWindowName => weekName;
-
-  /// The week's name, as [roomWindowName] gives it.
-  static const weekName = 'week';
+  /// subscriptions no room, as a refused pick and its chat's card name it
+  /// (S221, S319, S421; Room.weekOutWindow): a limit's of no known window,
+  /// which Claude's week holds; Grok's month. A week out is named by its
+  /// kind (S414).
+  RoomWindow get roomWindow => RoomWindow.week;
 }
 
 /// Each agent's account, read through its own program (S145; machine.md,

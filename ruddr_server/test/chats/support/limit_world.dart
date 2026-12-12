@@ -203,18 +203,24 @@ final class LimitWorld {
 
   /// Ends [agent]'s turn on its usage limit at [at], resetting at [resetsAt],
   /// the window [rateLimitType] labels, as Claude Code 2.1.332 writes it,
-  /// then hc says error: its interruption once it's decided.
+  /// then hc says error: its interruption once it's decided. A null
+  /// [resetsAt] and [rateLimitType] write a limit that names neither, its
+  /// words "You've hit your limit" alone.
   Future<Interruption> limitOf(
     ({String agentId, int chatId, String path}) agent, {
     required String id,
     required DateTime at,
-    required DateTime resetsAt,
-    required String rateLimitType,
+    required DateTime? resetsAt,
+    required String? rateLimitType,
   }) async {
     await chats.writes(agent.path, [
       claudeApiError(
         id,
-        'You\'ve hit your limit · resets ${resetsAt.toIso8601String()}',
+        switch (resetsAt) {
+          final reset? =>
+            'You\'ve hit your limit · resets ${reset.toIso8601String()}',
+          null => 'You\'ve hit your limit',
+        },
         at,
         error: 'rate_limit',
         apiError: 'usage_limit_reached',

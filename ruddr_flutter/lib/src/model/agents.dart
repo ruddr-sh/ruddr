@@ -60,7 +60,6 @@ class AgentDescriptor {
     this.skillMark,
     this.commandMark,
     this.fileMark,
-    this.roomWindow = week,
   });
 
   /// What the app shows for [kind] when no descriptor describes it (A147):
@@ -74,8 +73,7 @@ class AgentDescriptor {
       compactsWhenIdle = false,
       skillMark = null,
       commandMark = null,
-      fileMark = null,
-      roomWindow = week;
+      fileMark = null;
 
   final AgentKind kind;
 
@@ -107,13 +105,6 @@ class AgentDescriptor {
   final String? commandMark;
   final String? fileMark;
 
-  /// The window whose use leaves one of its subscriptions no room, as its
-  /// card names one out of it (S221, S383): Claude's week, Grok's month.
-  final String roomWindow;
-
-  /// The week's name, as [roomWindow] gives it.
-  static const week = 'week';
-
   @override
   bool operator ==(Object other) =>
       other is AgentDescriptor &&
@@ -125,8 +116,7 @@ class AgentDescriptor {
       other.compactsWhenIdle == compactsWhenIdle &&
       other.skillMark == skillMark &&
       other.commandMark == commandMark &&
-      other.fileMark == fileMark &&
-      other.roomWindow == roomWindow;
+      other.fileMark == fileMark;
 
   @override
   int get hashCode => Object.hash(
@@ -139,7 +129,6 @@ class AgentDescriptor {
     skillMark,
     commandMark,
     fileMark,
-    roomWindow,
   );
 
   @override

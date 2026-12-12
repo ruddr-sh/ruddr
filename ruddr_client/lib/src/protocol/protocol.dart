@@ -201,6 +201,7 @@ import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/provider_read_state.dart' as _ijnubevn;
 import 'machine/provider_reading.dart' as _inj1xnrb;
 import 'machine/provider_subscription.dart' as _i1vr4tis;
+import 'machine/room_window.dart' as _ilb53s7p;
 import 'machine/subscription_plan.dart' as _im21a5qh;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
@@ -495,6 +496,7 @@ export 'machine/project_disk.dart';
 export 'machine/provider_read_state.dart';
 export 'machine/provider_reading.dart';
 export 'machine/provider_subscription.dart';
+export 'machine/room_window.dart';
 export 'machine/subscription_plan.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
@@ -804,6 +806,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ijnubevn.ProviderReadState>,
           _isc.getType<_inj1xnrb.ProviderReading>,
           _isc.getType<_i1vr4tis.ProviderSubscription>,
+          _isc.getType<_ilb53s7p.RoomWindow>,
           _isc.getType<_im21a5qh.SubscriptionPlan>,
           _isc.getType<_i8oxjd3o.UsageWindow>,
           _isc.getType<_ipmz32v8.UsageWindowKind>,
@@ -1098,6 +1101,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ijnubevn.ProviderReadState?>,
           _isc.getType<_inj1xnrb.ProviderReading?>,
           _isc.getType<_i1vr4tis.ProviderSubscription?>,
+          _isc.getType<_ilb53s7p.RoomWindow?>,
           _isc.getType<_im21a5qh.SubscriptionPlan?>,
           _isc.getType<_i8oxjd3o.UsageWindow?>,
           _isc.getType<_ipmz32v8.UsageWindowKind?>,
@@ -1566,6 +1570,7 @@ class Protocol extends _isc.SerializationManager
           'ProviderReadState',
           'ProviderReading',
           'ProviderSubscription',
+          'RoomWindow',
           'SubscriptionPlan',
           'UsageWindow',
           'UsageWindowKind',
@@ -2178,6 +2183,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i1vr4tis.ProviderSubscription) {
       return _i1vr4tis.ProviderSubscription.fromJson(data) as T;
+    }
+    if (t == _ilb53s7p.RoomWindow) {
+      return _ilb53s7p.RoomWindow.fromJson(data) as T;
     }
     if (t == _im21a5qh.SubscriptionPlan) {
       return _im21a5qh.SubscriptionPlan.fromJson(data) as T;
@@ -3127,6 +3135,9 @@ class Protocol extends _isc.SerializationManager
               ? _i1vr4tis.ProviderSubscription.fromJson(data)
               : null)
           as T;
+    }
+    if (t == _isc.getType<_ilb53s7p.RoomWindow?>()) {
+      return (data != null ? _ilb53s7p.RoomWindow.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_im21a5qh.SubscriptionPlan?>()) {
       return (data != null ? _im21a5qh.SubscriptionPlan.fromJson(data) : null)
@@ -4863,6 +4874,7 @@ class Protocol extends _isc.SerializationManager
       _ijnubevn.ProviderReadState => 'ProviderReadState',
       _inj1xnrb.ProviderReading => 'ProviderReading',
       _i1vr4tis.ProviderSubscription => 'ProviderSubscription',
+      _ilb53s7p.RoomWindow => 'RoomWindow',
       _im21a5qh.SubscriptionPlan => 'SubscriptionPlan',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
@@ -5325,6 +5337,8 @@ class Protocol extends _isc.SerializationManager
         return 'ProviderReading';
       case _i1vr4tis.ProviderSubscription():
         return 'ProviderSubscription';
+      case _ilb53s7p.RoomWindow():
+        return 'RoomWindow';
       case _im21a5qh.SubscriptionPlan():
         return 'SubscriptionPlan';
       case _i8oxjd3o.UsageWindow():
@@ -6080,6 +6094,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ProviderSubscription') {
       return deserialize<_i1vr4tis.ProviderSubscription>(data['data']);
+    }
+    if (dataClassName == 'RoomWindow') {
+      return deserialize<_ilb53s7p.RoomWindow>(data['data']);
     }
     if (dataClassName == 'SubscriptionPlan') {
       return deserialize<_im21a5qh.SubscriptionPlan>(data['data']);

@@ -26,6 +26,7 @@ abstract final class LimitsPin {
     login: true,
     outUntil: mainBack,
     weekOutUntil: mainBack,
+    weekOutWindow: RoomWindow.week,
   );
 
   /// Main, with room.

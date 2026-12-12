@@ -14,6 +14,14 @@ import '../machine/support/subscriptions.dart';
 import '../team/support/team_support.dart' show runOf;
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 
+/// Grok's subscriptions in [world]'s Providers, Main first.
+List<ProviderSubscription> grokRowOf(MachineWorld world) => world
+    .machine
+    .machine
+    .providers!
+    .singleWhere((row) => row.vendor == AgentKind.grok)
+    .loginSubscriptions!;
+
 /// Grok's subscriptions (S319; subscriptions.md, One machine for every
 /// agent): each one a login file of its own, which a chat on it launches
 /// with in `GROK_AUTH_PATH`, a path and no secret, its process reading and
@@ -352,6 +360,7 @@ void main() {
         'Given Grok\'s Second kept, its login file reading its month all used until Dec 20, not read yet, and a Grok chat on Main,',
         () {
           late PauseWorld world;
+          late MachineWorld machine;
           late int second;
           late AgentView agent;
 
@@ -367,7 +376,7 @@ void main() {
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
             );
-            final machine = await MachineWorld.start(
+            machine = await MachineWorld.start(
               now: () => DateTime.utc(2026, 12, 6, 9),
               subscriptions: subscriptions,
               accounts: GivenAccounts()
@@ -406,6 +415,20 @@ void main() {
               );
             },
           );
+
+          test(
+            'when Providers reads, '
+            'then it has Second out of its month until Dec 20, as its refused pick names it (S421).',
+            () async {
+              await machine.machine.readProviders();
+
+              final second = grokRowOf(machine).last;
+              expect(
+                (second.name, second.weekOutUntil, second.weekOutWindow),
+                ('Second', DateTime.utc(2026, 12, 20), RoomWindow.month),
+              );
+            },
+          );
         },
       );
 
@@ -413,6 +436,7 @@ void main() {
         'Given Grok\'s Second kept, its login file reading its week all used until Dec 13, not read yet, and a Grok chat on Main,',
         () {
           late PauseWorld world;
+          late MachineWorld machine;
           late int second;
           late AgentView agent;
 
@@ -428,7 +452,7 @@ void main() {
               subscriptions: subscriptions,
               credentials: '${(await scratchFolder()).path}/credentials',
             );
-            final machine = await MachineWorld.start(
+            machine = await MachineWorld.start(
               now: () => DateTime.utc(2026, 12, 9, 9),
               subscriptions: subscriptions,
               accounts: GivenAccounts()
@@ -464,6 +488,20 @@ void main() {
                   ),
                   isNull,
                 ],
+              );
+            },
+          );
+
+          test(
+            'when Providers reads, '
+            'then it has Second out of its week until Dec 13, as its refused pick names it (S421).',
+            () async {
+              await machine.machine.readProviders();
+
+              final second = grokRowOf(machine).last;
+              expect(
+                (second.name, second.weekOutUntil, second.weekOutWindow),
+                ('Second', DateTime.utc(2026, 12, 13), RoomWindow.week),
               );
             },
           );

@@ -87,6 +87,38 @@ Chat grokChatOn(String subscription) => Chat(
   subscription: subscription,
 );
 
+/// The fake with a Grok chat in Design pages' place running on Main, and
+/// Grok's Second out of [window] until [until], as the server names it
+/// (S421).
+FakeBackend grokSecondOut({
+  required RoomWindow window,
+  required DateTime until,
+}) => FakeBackend(
+  chats: [grokChatOn('Main'), ...PickerPage.others],
+  threads: {PickerPage.designPages.id: PickerPage.thread},
+  described: FakeAgents.withGrok,
+  machine: ProvidersDrawn.machine.copyWith(
+    subscriptions: [
+      const Subscription(vendor: grok, name: 'Main', login: true),
+      Subscription(
+        vendor: grok,
+        name: 'Second',
+        id: 4,
+        outUntil: until,
+        weekOutUntil: until,
+        weekOutWindow: window,
+      ),
+    ],
+  ),
+);
+
+/// How many times the open card's tab [name] sits in a tip that reads
+/// [tip]: one while that tab, and not another, says it.
+int tabsWithTip(WidgetTester tester, String name, String tip) => find
+    .ancestor(of: subscriptionTab(name), matching: find.byTooltip(tip))
+    .evaluate()
+    .length;
+
 void main() {
   group(
     "Given Claude on Main alone, and Grok's Main, its month 40% used, and Second, its month 20% used, both read 1 min ago and resetting Nov 18, new chats starting on Main, in the registry Claude, Codex and Grok,",
@@ -543,35 +575,136 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given a Grok chat running on Main, and Grok's Second with no month left until Mon 11:00, on the desktop, "
-    'when its card opens, '
-    'then its foot says it runs on Main, and Second has no month left until Mon 11:00.',
-    (tester) async {
-      final backend = FakeBackend(
-        chats: [grokChatOn('Main'), ...PickerPage.others],
-        threads: {PickerPage.designPages.id: PickerPage.thread},
-        described: FakeAgents.withGrok,
-        machine: ProvidersDrawn.machine.copyWith(
-          subscriptions: [
-            const Subscription(vendor: grok, name: 'Main', login: true),
-            Subscription(
-              vendor: grok,
-              name: 'Second',
-              id: 4,
-              outUntil: LimitsPin.mainBack,
-              weekOutUntil: LimitsPin.mainBack,
-            ),
-          ],
+  group(
+    "Given a Grok chat running on Main, and Grok's Second with no month left until Mon 11:00,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = grokSecondOut(
+          window: RoomWindow.month,
+          until: LimitsPin.mainBack,
         ),
       );
-      await openOn(tester, backend, PickerPage.designPages.id);
 
-      await openCard(tester);
+      testWidgets(
+        'when its card opens on the desktop, '
+        'then its foot says it runs on Main, and Second has no month left until Mon 11:00 (S421).',
+        (tester) async {
+          await openOn(tester, backend, PickerPage.designPages.id);
 
-      expect(
-        footOf(tester),
-        'It runs on Main. Second has no month left until Mon 11:00.',
+          await openCard(tester);
+
+          expect(
+            footOf(tester),
+            'It runs on Main. Second has no month left until Mon 11:00.',
+          );
+        },
+      );
+
+      testWidgets(
+        'when its card opens on the desktop, '
+        "then Second's tab alone says it has no month left, and resets Mon 11:00 (S421).",
+        (tester) async {
+          await openOn(tester, backend, PickerPage.designPages.id);
+
+          await openCard(tester);
+
+          expect(
+            [
+              tabsWithTip(tester, 'Main', 'No month left · resets Mon 11:00'),
+              tabsWithTip(tester, 'Second', 'No month left · resets Mon 11:00'),
+            ],
+            [0, 1],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its sheet opens on the phone, '
+        'then its foot says it runs on Main, and Second has no month left until Mon 11:00 (S421).',
+        (tester) async {
+          await openOnPhone(
+            tester,
+            backend,
+            now: LimitsPin.now,
+            row: 'Design pages · herdr',
+          );
+
+          await openSheet(tester);
+
+          expect(
+            footOf(tester),
+            'It runs on Main. Second has no month left until Mon 11:00.',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a Grok chat running on Main, and Grok's Second with no week left until Mon 11:00,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = grokSecondOut(
+          window: RoomWindow.week,
+          until: LimitsPin.mainBack,
+        ),
+      );
+
+      testWidgets(
+        'when its card opens on the desktop, '
+        'then its foot says it runs on Main, and Second has no week left until Mon 11:00 (S421).',
+        (tester) async {
+          await openOn(tester, backend, PickerPage.designPages.id);
+
+          await openCard(tester);
+
+          expect(
+            footOf(tester),
+            'It runs on Main. Second has no week left until Mon 11:00.',
+          );
+        },
+      );
+
+      testWidgets(
+        'when its card opens on the desktop, '
+        "then Second's tab alone says it has no week left, and resets Mon 11:00 (S421).",
+        (tester) async {
+          await openOn(tester, backend, PickerPage.designPages.id);
+
+          await openCard(tester);
+
+          expect(
+            [
+              tabsWithTip(tester, 'Main', 'No week left · resets Mon 11:00'),
+              tabsWithTip(tester, 'Second', 'No week left · resets Mon 11:00'),
+            ],
+            [0, 1],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its sheet opens on the phone, '
+        'then its foot says it runs on Main, and Second has no week left until Mon 11:00 (S421).',
+        (tester) async {
+          await openOnPhone(
+            tester,
+            backend,
+            now: LimitsPin.now,
+            row: 'Design pages · herdr',
+          );
+
+          await openSheet(tester);
+
+          expect(
+            footOf(tester),
+            'It runs on Main. Second has no week left until Mon 11:00.',
+          );
+        },
       );
     },
   );

@@ -111,9 +111,6 @@ abstract base class AgentProgram {
     skillMark: shortcuts == null ? null : skillMark,
     commandMark: shortcuts == null ? null : commandMark,
     fileMark: fileMark,
-    roomWindow: credentialVariable == null
-        ? null
-        : account?.roomWindowName ?? AccountPart.weekName,
   );
 
   // 1. Launch and resume.

@@ -41,6 +41,15 @@ void main() {
     weekWindow(used: 20, resetsAt: secondWeekBack),
   ];
 
+  /// Claude's subscriptions in [world]'s Providers, Main first.
+  List<ProviderSubscription> claudeRowOf(LimitWorld world) => world
+      .machine
+      .machine
+      .machine
+      .providers!
+      .singleWhere((row) => row.vendor == AgentKind.claude)
+      .subscriptions!;
+
   /// The `terminal.run`s [world]'s hc was asked for chat [chatId], in order.
   List<Map<String, Object?>> runsFor(LimitWorld world, int chatId) => [
     for (final (method, params) in world.machine.core.calls)
@@ -396,6 +405,85 @@ void main() {
                   Subscriptions.main,
                   isEmpty,
                 ],
+              );
+            },
+          );
+
+          test(
+            'when Providers reads, '
+            'then it has Second out of its week until Nov 29 at 04:00, as its refused pick names it (S421).',
+            () async {
+              await world.machine.machine.readProviders();
+
+              final second = claudeRowOf(world).last;
+              expect(
+                (second.name, second.weekOutUntil, second.weekOutWindow),
+                ('Second', secondWeekBack, RoomWindow.week),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main and Second with room, a Claude chat on Second whose turn stopped at 09:00 on a usage limit naming neither its window nor its reset, and a Claude chat on Main,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: mainWeekOnly,
+              others: {'Second': bothWithRoom},
+            );
+            final onSecond = await world.chatOn('Second', 's421-stopped');
+            agent = await world.chatOn('Main', 's421-picks');
+            await world.limitOf(
+              onSecond,
+              id: 'limit',
+              at: at,
+              resetsAt: null,
+              rateLimitType: null,
+            );
+          });
+
+          test(
+            'when you pick Second for the chat on Main, '
+            'then it\'s refused naming Second\'s week, out until 09:15, its chat staying on Main (S421).',
+            () async {
+              final failure = await failureOf(
+                () => world.chats.chats.agents.pickSubscription(
+                  agent.chatId,
+                  world.idOf('Second'),
+                ),
+              );
+
+              expect(
+                [failure, world.subscriptionOf(agent.chatId)],
+                [
+                  agentError(
+                    AgentErrorKind.invalid,
+                    'Second has no week left until '
+                    '${DateTime.utc(2026, 11, 27, 9, 15).toIso8601String()}',
+                  ),
+                  Subscriptions.main,
+                ],
+              );
+            },
+          );
+
+          test(
+            'when Providers reads, '
+            'then it has Second out of its week until 09:15, as its refused pick names it (S421).',
+            () async {
+              await world.machine.machine.readProviders();
+
+              final second = claudeRowOf(world).last;
+              expect(
+                (second.name, second.weekOutUntil, second.weekOutWindow),
+                ('Second', DateTime.utc(2026, 11, 27, 9, 15), RoomWindow.week),
               );
             },
           );

@@ -213,6 +213,7 @@ import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/provider_read_state.dart' as _ijnubevn;
 import 'machine/provider_reading.dart' as _inj1xnrb;
 import 'machine/provider_subscription.dart' as _i1vr4tis;
+import 'machine/room_window.dart' as _ilb53s7p;
 import 'machine/subscription_limit.dart' as _ie5ocawp;
 import 'machine/subscription_plan.dart' as _im21a5qh;
 import 'machine/usage_window.dart' as _i8oxjd3o;
@@ -546,6 +547,7 @@ export 'machine/project_disk.dart';
 export 'machine/provider_read_state.dart';
 export 'machine/provider_reading.dart';
 export 'machine/provider_subscription.dart';
+export 'machine/room_window.dart';
 export 'machine/subscription_limit.dart';
 export 'machine/subscription_plan.dart';
 export 'machine/usage_window.dart';
@@ -893,6 +895,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ijnubevn.ProviderReadState>,
           _is.getType<_inj1xnrb.ProviderReading>,
           _is.getType<_i1vr4tis.ProviderSubscription>,
+          _is.getType<_ilb53s7p.RoomWindow>,
           _is.getType<_ie5ocawp.SubscriptionLimit>,
           _is.getType<_im21a5qh.SubscriptionPlan>,
           _is.getType<_i8oxjd3o.UsageWindow>,
@@ -1226,6 +1229,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ijnubevn.ProviderReadState?>,
           _is.getType<_inj1xnrb.ProviderReading?>,
           _is.getType<_i1vr4tis.ProviderSubscription?>,
+          _is.getType<_ilb53s7p.RoomWindow?>,
           _is.getType<_ie5ocawp.SubscriptionLimit?>,
           _is.getType<_im21a5qh.SubscriptionPlan?>,
           _is.getType<_i8oxjd3o.UsageWindow?>,
@@ -1752,6 +1756,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ProviderReadState',
           'ProviderReading',
           'ProviderSubscription',
+          'RoomWindow',
           'SubscriptionLimit',
           'SubscriptionPlan',
           'UsageWindow',
@@ -7628,6 +7633,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i1vr4tis.ProviderSubscription) {
       return _i1vr4tis.ProviderSubscription.fromJson(data) as T;
     }
+    if (t == _ilb53s7p.RoomWindow) {
+      return _ilb53s7p.RoomWindow.fromJson(data) as T;
+    }
     if (t == _ie5ocawp.SubscriptionLimit) {
       return _ie5ocawp.SubscriptionLimit.fromJson(data) as T;
     }
@@ -8698,6 +8706,9 @@ class Protocol extends _is.DatabaseSerializationManager
               ? _i1vr4tis.ProviderSubscription.fromJson(data)
               : null)
           as T;
+    }
+    if (t == _is.getType<_ilb53s7p.RoomWindow?>()) {
+      return (data != null ? _ilb53s7p.RoomWindow.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ie5ocawp.SubscriptionLimit?>()) {
       return (data != null ? _ie5ocawp.SubscriptionLimit.fromJson(data) : null)
@@ -10701,6 +10712,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ijnubevn.ProviderReadState => 'ProviderReadState',
       _inj1xnrb.ProviderReading => 'ProviderReading',
       _i1vr4tis.ProviderSubscription => 'ProviderSubscription',
+      _ilb53s7p.RoomWindow => 'RoomWindow',
       _ie5ocawp.SubscriptionLimit => 'SubscriptionLimit',
       _im21a5qh.SubscriptionPlan => 'SubscriptionPlan',
       _i8oxjd3o.UsageWindow => 'UsageWindow',
@@ -11212,6 +11224,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ProviderReading';
       case _i1vr4tis.ProviderSubscription():
         return 'ProviderSubscription';
+      case _ilb53s7p.RoomWindow():
+        return 'RoomWindow';
       case _ie5ocawp.SubscriptionLimit():
         return 'SubscriptionLimit';
       case _im21a5qh.SubscriptionPlan():
@@ -12059,6 +12073,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ProviderSubscription') {
       return deserialize<_i1vr4tis.ProviderSubscription>(data['data']);
+    }
+    if (dataClassName == 'RoomWindow') {
+      return deserialize<_ilb53s7p.RoomWindow>(data['data']);
     }
     if (dataClassName == 'SubscriptionLimit') {
       return deserialize<_ie5ocawp.SubscriptionLimit>(data['data']);

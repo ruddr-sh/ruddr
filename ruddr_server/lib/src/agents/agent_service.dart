@@ -8924,12 +8924,11 @@ final class AgentService {
         (await room.rooms()).where((each) => each.id == id).firstOrNull,
       null => null,
     };
-    if (week != null && !week.hasWeek) {
-      // The window that ran out, by its kind: its week, else the one of no
-      // kind of its own its account names, as Grok's month (S414).
-      final window = week.weekOutUntil != null
-          ? 'week'
-          : programOf(chat.agentKind)?.account?.roomWindowName ?? 'week';
+    // Refused naming the window that ran out, as its card names it: its
+    // week, else the one of no kind of its own its account names, as Grok's
+    // month (S414, S421; Room.weekOutWindow).
+    if (week case Room(weekOutWindow: final out?)) {
+      final window = out.name;
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message: switch (week.weekBack) {

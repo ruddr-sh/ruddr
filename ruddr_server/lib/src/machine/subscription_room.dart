@@ -12,6 +12,7 @@ final class Room {
     this.weekResetsAt,
     this.fiveHoursOutUntil,
     this.outUntil,
+    this.allOutWindow = RoomWindow.week,
     this.fiveHourWindow,
   });
 
@@ -35,6 +36,11 @@ final class Room {
   /// Until when a limit whose window is unknown holds all of it out.
   final DateTime? outUntil;
 
+  /// The window [outUntil] holds out while its week has room, as its
+  /// account names one of no kind of its own (AccountPart.roomWindow):
+  /// Claude's week, for a limit of no known window; Grok's month.
+  final RoomWindow allOutWindow;
+
   /// Whether its readings carry a five-hour window: false when each of
   /// them leaves it out, as Main's account reads; null while nothing was
   /// read of it, which counts as having one.
@@ -56,6 +62,15 @@ final class Room {
 
   /// The reset of its week it knows: its week's, else an unknown window's.
   DateTime? get weekBack => weekOutUntil ?? outUntil;
+
+  /// The window out until [weekBack], as a pick to it is refused naming it
+  /// and its chat's card names it, one rule for both (S414, S421): its week
+  /// while that's out, else [allOutWindow]; null while its week has room.
+  RoomWindow? get weekOutWindow => switch ((weekOutUntil, outUntil)) {
+    (_?, _) => RoomWindow.week,
+    (null, _?) => allOutWindow,
+    (null, null) => null,
+  };
 
   /// The window that holds it out until [until] (S221): its week while
   /// that's the latest, else its five hours while they are; null while it

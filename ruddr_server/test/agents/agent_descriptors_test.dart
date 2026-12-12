@@ -94,16 +94,6 @@ void main() {
       );
 
       test(
-        'then Claude\'s subscriptions run out of their week and Grok\'s of their month, and Codex and Antigravity take none (S383).',
-        () {
-          expect(
-            [for (final descriptor in descriptors) descriptor.roomWindow],
-            ['week', null, null, 'month'],
-          );
-        },
-      );
-
-      test(
         'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Antigravity\'s /, / and none, Grok\'s /, / and @.',
         () {
           expect(

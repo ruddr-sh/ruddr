@@ -585,6 +585,16 @@ void main() {
               );
             },
           );
+
+          test(
+            'when the app reads the machine, '
+            'then Second names no window out of its week, its five hours apart (S421).',
+            () {
+              final second = claudeIn(world.machine.machine).last;
+
+              expect((second.name, second.weekOutWindow), ('Second', null));
+            },
+          );
         },
       );
 

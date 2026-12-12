@@ -8193,6 +8193,7 @@ class FakeBackend implements Backend {
               tokenEnds: each.tokenEnds,
               outUntil: each.outUntil,
               weekOutUntil: each.weekOutUntil,
+              weekOutWindow: each.weekOutWindow,
               startsNew: each.startsNew,
               plan: plan,
             )
@@ -8429,9 +8430,9 @@ abstract final class FakeAgents {
 
   /// Grok's agent, as the server's registry describes it (S318, S383),
   /// which the fake describes where it's given: its own dialog's Allow?,
-  /// its subscriptions, login files on no plan, each out of its month, and
-  /// its lists, its own mark, the server's SVG, and `/`, `/` and `@` before
-  /// a skill, a command and a file.
+  /// its subscriptions, login files on no plan, and its lists, its own
+  /// mark, the server's SVG, and `/`, `/` and `@` before a skill, a command
+  /// and a file.
   static const grok = AgentDescriptor(
     kind: AgentKind('grok'),
     name: 'Grok',
@@ -8441,7 +8442,6 @@ abstract final class FakeAgents {
     skillMark: '/',
     commandMark: '/',
     fileMark: '@',
-    roomWindow: 'month',
   );
 
   /// Claude, Codex and Grok, in the registry's order.

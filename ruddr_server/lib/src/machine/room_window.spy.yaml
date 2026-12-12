@@ -1,0 +1,14 @@
+### The window whose use leaves one of an agent's subscriptions no room, as
+### a pick to it is refused naming it and its chat's card names it (S414,
+### S421; subscriptions.md, Pin a subscription): its week, Claude's and
+### Grok's on a `weekly` answer, as a limit of no known window is named on
+### Claude; Grok's month, which has no kind of its own among the windows
+### read (UsageWindowKind.unknown). Unknown is one a newer side names (SPEC
+### §12.1).
+enum: RoomWindow
+serialized: byName
+default: unknown
+values:
+  - week
+  - month
+  - unknown
