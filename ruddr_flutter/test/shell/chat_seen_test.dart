@@ -22,6 +22,7 @@ import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/retry_fix.dart';
 import '../support/focus.dart';
+import '../support/system.dart' show moveAppTo;
 import '../support/thread_fixtures.dart';
 import '../support/wire_fixtures.dart';
 import 'chat_avatar_test.dart' show avatarOf;
@@ -174,13 +175,9 @@ void main() {
       tester,
     ) async {
       await showBrief(tester);
-      addTearDown(
-        () => tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        ),
-      );
+      addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
 
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await moveAppTo(tester, AppLifecycleState.paused);
       await deliver(tester);
 
       expect(backend.seenChats, [

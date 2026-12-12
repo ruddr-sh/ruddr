@@ -1,3 +1,5 @@
+import 'dart:ui' show AppLifecycleState;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,3 +43,21 @@ void setReducedMotion(WidgetTester tester) {
 /// Android's animations do once switched on again.
 void setMotionBackOn(WidgetTester tester) =>
     tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+
+/// Moves the app's life cycle to [state] as a device does: the state sent
+/// on the system's lifecycle channel, as Android and the desktop send it,
+/// so that the binding steps through each state between, as every
+/// listener, a text field's among them, expects. An app the test hasn't
+/// moved yet stands in front first, where a device starts it.
+Future<void> moveAppTo(WidgetTester tester, AppLifecycleState state) async {
+  Future<void> send(AppLifecycleState state) =>
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.lifecycle.name,
+        SystemChannels.lifecycle.codec.encodeMessage(state.toString()),
+        (_) {},
+      );
+  if (tester.binding.lifecycleState == null) {
+    await send(AppLifecycleState.resumed);
+  }
+  await send(state);
+}

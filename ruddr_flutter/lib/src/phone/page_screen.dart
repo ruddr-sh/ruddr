@@ -105,7 +105,7 @@ String? _nameOf(WidgetRef ref, ChatId chat) => ref.watch(
 /// [find] and [actions] at its end; then [child], the list, which ends at
 /// the keyboard's top while it is up, as a chat's screen and a decision's
 /// do, so that what you write there scrolls into sight.
-class ListScreen extends HookWidget {
+class ListScreen extends StatelessWidget {
   const ListScreen({
     super.key,
     required this.title,
@@ -142,18 +142,9 @@ class ListScreen extends HookWidget {
   final List<Widget> actions;
   final Widget child;
 
-  /// What stands between the title and [find].
-  static const _gap = 8.0;
-
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
-    final written = useState(false);
-    final focused = useState(false);
-    final holds = useCallback((bool now) {
-      if (context.mounted) written.value = now;
-    }, const []);
     final words = PhoneBarTitle(
       title: this.title,
       detail: detail,
@@ -170,7 +161,6 @@ class ListScreen extends HookWidget {
       ),
       null => words,
     };
-    final find = this.find;
     // The keyboard's steps lay it out again and build none of it (A178).
     return OverKeyboard(
       child: Column(
@@ -180,48 +170,7 @@ class ListScreen extends HookWidget {
             onBack: () => Navigator.of(context).maybePop(),
             title: switch (find) {
               null => title,
-              final find => LayoutBuilder(
-                builder: (context, room) {
-                  // Whether the keyboard is up reads here, where it widens
-                  // Find, so that its steps build the title's row alone.
-                  final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-                  final widens = written.value || (focused.value && keyboard);
-                  final whole = room.maxWidth;
-                  final resting = FindField.besideTitle(whole - _gap);
-                  return TweenAnimationBuilder<double>(
-                    tween: Tween(end: widens ? 1 : 0),
-                    duration: motion.medium,
-                    curve: Motion.curve,
-                    builder: (context, t, find) {
-                      final findWidth = lerpDouble(resting, whole, t)!;
-                      final gap = _gap * (1 - t);
-                      return Row(
-                        children: [
-                          SizedBox(
-                            width: math.max(0, whole - findWidth - gap),
-                            child: ClipRect(
-                              child: Opacity(opacity: 1 - t, child: title),
-                            ),
-                          ),
-                          SizedBox(width: gap),
-                          SizedBox(width: findWidth, child: find),
-                        ],
-                      );
-                    },
-                    child: FindHolder(
-                      holds: holds,
-                      child: Focus(
-                        canRequestFocus: false,
-                        skipTraversal: true,
-                        onFocusChange: (now) {
-                          if (context.mounted) focused.value = now;
-                        },
-                        child: find,
-                      ),
-                    ),
-                  );
-                },
-              ),
+              final find => FindBesideTitle(title: title, find: find),
             },
             actions: actions,
           ),
@@ -229,6 +178,103 @@ class ListScreen extends HookWidget {
           Expanded(child: child),
         ],
       ),
+    );
+  }
+}
+
+/// A phone app bar's [title] with its list's [find] after it, a list's
+/// screen's ([ListScreen]) and Home's: Find half the room they share at the
+/// most, and all of it while it holds words or has the keyboard, the title
+/// going as it widens and coming back as it narrows (L155; L391). A title
+/// that [keepsWidth], as Home's Chats and Projects, which can't end in …,
+/// keeps its own width at rest, Find taking what it leaves, up to its half;
+/// any other gives way to Find's half.
+class FindBesideTitle extends HookWidget {
+  const FindBesideTitle({
+    super.key,
+    required this.title,
+    required this.find,
+    this.keepsWidth = false,
+  });
+
+  final Widget title;
+  final Widget find;
+
+  /// Whether [title] keeps its own width at rest, Find narrowing to what it
+  /// leaves.
+  final bool keepsWidth;
+
+  /// What stands between the title and [find].
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = Motion.of(context);
+    final written = useState(false);
+    final focused = useState(false);
+    final holds = useCallback((bool now) {
+      if (context.mounted) written.value = now;
+    }, const []);
+    return LayoutBuilder(
+      builder: (context, room) {
+        // Whether the keyboard is up reads here, where it widens Find, so
+        // that its steps build the title's row alone.
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final widens = written.value || (focused.value && keyboard);
+        final whole = room.maxWidth;
+        final resting = FindField.besideTitle(whole - _gap);
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: widens ? 1 : 0),
+          duration: motion.medium,
+          curve: Motion.curve,
+          builder: (context, t, find) {
+            // The title at rest, as wide as it is, or as Find's half leaves
+            // it; going, it narrows from its end as it fades.
+            final title = ClipRect(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: 1 - t,
+                child: Opacity(opacity: 1 - t, child: this.title),
+              ),
+            );
+            return Row(
+              children: [
+                if (keepsWidth)
+                  title
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.max(0, whole - resting - _gap),
+                    ),
+                    child: title,
+                  ),
+                SizedBox(width: _gap * (1 - t)),
+                // Find at its end, as wide as it is, or as the title leaves.
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: SizedBox(
+                      width: lerpDouble(resting, whole, t),
+                      child: find,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+          child: FindHolder(
+            holds: holds,
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onFocusChange: (now) {
+                if (context.mounted) focused.value = now;
+              },
+              child: find,
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -42,7 +42,7 @@ class ProjectScreen extends StatelessWidget {
         ? ProjectColourDot(project: project)
         : null,
     find: switch (page) {
-      ProjectPage.overview => null,
+      ProjectPage.overview => OverviewFind(project: project),
       ProjectPage.decisions => DecisionsFind(project: project),
       ProjectPage.pages => PagesFind(project: project.id),
       ProjectPage.notes => NotesFind(project: project),

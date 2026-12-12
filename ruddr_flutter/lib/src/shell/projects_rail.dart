@@ -20,6 +20,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_doors.dart' show projectPagesWaitingProvider;
 import 'chat_list.dart' show rowGround;
+import 'find_field.dart' show findsIn;
 import 'needs_you.dart';
 import 'project_work.dart' show workWaitingProvider;
 import 'project_menu.dart';
@@ -290,9 +291,15 @@ class ProjectViewRow extends HookWidget {
 /// its dot; unfolded, each dot is on its own project, so no dot moves.
 /// Another project's row opens it, on its Overview; on the phone, where
 /// it sits at Home's foot under your thumb, on its views and chats (the
-/// shell page's phone, note 3).
+/// shell page's phone, note 3). While Home's Find looks for [find] in
+/// Projects, every project whose name holds it, folded or not, and those
+/// alone (L391).
 class ProjectList extends ConsumerWidget {
-  const ProjectList({super.key});
+  const ProjectList({super.key, this.find = ''});
+
+  /// What Home's Find looks for in Projects on the phone; nothing on the
+  /// desktop's rail, which has no Find.
+  final String find;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -307,9 +314,13 @@ class ProjectList extends ConsumerWidget {
         if (needsYouIn(project.id, chats, decisions)) project.id,
     };
     final count = needing.where((id) => id != open?.id).length;
+    final looks = find.trim().isNotEmpty;
     final shown = [
       for (final project in projects)
-        if (!folded || project.id == open?.id) project,
+        if (looks
+            ? findsIn(find, [project.name])
+            : !folded || project.id == open?.id)
+          project,
     ];
     return Semantics(
       container: true,

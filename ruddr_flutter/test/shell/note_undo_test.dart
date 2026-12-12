@@ -366,15 +366,10 @@ void main() {
     testWidgets('when you delete the first and the app leaves the screen, '
         'then the server forgets it.', (tester) async {
       final backend = await openOnPhone(tester);
-      addTearDown(
-        () => tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        ),
-      );
+      addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
 
       await deleteNote(tester, emulator);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await moveAppTo(tester, AppLifecycleState.hidden);
       await tester.pump();
 
       expect(backend.deletedNotes, [NotesState.emulator.id]);

@@ -385,7 +385,9 @@ class _OverviewHeader extends ConsumerWidget {
 /// them, its archived chats' foot, the list's own ([ArchivedFoot]), folded
 /// until you open it, which opens their rows under it, the latest archived
 /// first, and folds them back (polish.md, *14*); another project's starts
-/// folded.
+/// folded. While its Find looks on the phone, the chats and agents whose
+/// names or roles hold what it looks for, each with its team around it
+/// ([overviewFound]; L391).
 class ProjectOverview extends HookConsumerWidget {
   const ProjectOverview({super.key, required this.project});
 
@@ -406,7 +408,9 @@ class ProjectOverview extends HookConsumerWidget {
           ),
         )
         .chats;
-    final all = listedChats(byActivity(chats));
+    final find = ref.watch(overviewFindProvider(project.id));
+    final found = overviewFound(chats, find);
+    final all = listedChats(byActivity(found));
     final listed = [
       for (final chat in all)
         if (!chat.archived) chat,
@@ -439,7 +443,7 @@ class ProjectOverview extends HookConsumerWidget {
                     color: palette.line,
                   ),
                 TreeRow(key: ValueKey(('chat', chat.id)), chat: chat),
-                for (final member in membersOf(chat, chats))
+                for (final member in membersOf(chat, found))
                   TreeRow(
                     key: ValueKey(('member', member.id)),
                     chat: member,
@@ -475,7 +479,7 @@ class ProjectOverview extends HookConsumerWidget {
                                       _ArchivedRow(
                                         key: ValueKey(chat.id),
                                         chat: chat,
-                                        members: membersOf(chat, chats).length,
+                                        members: membersOf(chat, found).length,
                                       ),
                                   ],
                                 )
@@ -980,6 +984,61 @@ List<Note> notesFound(Notes notes, String find) => [
         (note.id == notes.open || findsIn(find, [note.title, note.text])))
       note,
 ];
+
+/// What project [ProjectId]'s Overview's Find looks for, while its
+/// Overview shows on the phone (L391).
+final overviewFindProvider = NotifierProvider.autoDispose
+    .family<FindText, String, ProjectId>((_) => FindText());
+
+/// [chats] as the Overview's Find narrows them to those looking for [find]
+/// (L391): a chat or an agent whose name, its name in its team, or role
+/// holds it, with its team around it ([teamsFound]); all of them while it
+/// looks for nothing.
+List<Chat> overviewFound(List<Chat> chats, String find) {
+  if (find.trim().isEmpty) return chats;
+  return teamsFound(chats, (chat) => _overviewHolds(chat, chats, find));
+}
+
+/// Whether [chat]'s name, its name in its team, or its role holds what
+/// [find] looks for.
+bool _overviewHolds(Chat chat, List<Chat> chats, String find) {
+  final coordinator = chats
+      .where((each) => each.id == chat.coordinator)
+      .firstOrNull;
+  return findsIn(find, [chat.name, teamNameOf(chat, coordinator), ?chat.role]);
+}
+
+/// The Overview's Find, in the phone's app bar over it (L391; navigation.md,
+/// *Doors, menus and keys*, the phone: every list Find): "Find", whole at
+/// rest beside Overview, which already says what it finds, its chats and
+/// agents, and how many of them hold what it looks for while it looks.
+class OverviewFind extends ConsumerWidget {
+  const OverviewFind({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(overviewFindProvider(project.id));
+    final found = ref.watch(
+      chatsProvider.select((listed) {
+        if (find.trim().isEmpty) return null;
+        final chats = [
+          for (final chat in listed.value ?? const <Chat>[])
+            if (chat.projectId == project.id) chat,
+        ];
+        return chats.where((chat) => _overviewHolds(chat, chats, find)).length;
+      }),
+    );
+    return FindField(
+      hint: 'Find',
+      text: find,
+      onChanged: ref.read(overviewFindProvider(project.id).notifier).look,
+      found: found,
+      maxWidth: double.infinity,
+    );
+  }
+}
 
 /// Notes' Find, at the right of its header, as Decisions' is, and in the
 /// phone's app bar (L153): "Find a note", and how many it shows while it

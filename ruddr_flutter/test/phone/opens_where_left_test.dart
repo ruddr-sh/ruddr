@@ -21,6 +21,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/system.dart' show moveAppTo;
 
 // L191 on the phone: a kept chat opens where you left it, nothing gliding
 // to what came while it was closed, and the phone keeps its chats' pages
@@ -191,21 +192,9 @@ void main() {
           await startOnHome(tester, backend);
           await openFromHome(tester, rowOf(releaseNotes.id));
           await backHome(tester);
-          for (final state in [
-            AppLifecycleState.inactive,
-            AppLifecycleState.hidden,
-            AppLifecycleState.paused,
-          ]) {
-            tester.binding.handleAppLifecycleStateChanged(state);
-          }
+          await moveAppTo(tester, AppLifecycleState.paused);
           tester.binding.handleMemoryPressure();
-          for (final state in [
-            AppLifecycleState.hidden,
-            AppLifecycleState.inactive,
-            AppLifecycleState.resumed,
-          ]) {
-            tester.binding.handleAppLifecycleStateChanged(state);
-          }
+          await moveAppTo(tester, AppLifecycleState.resumed);
           await tester.pump();
           holdNextRead(backend, releaseNotes);
 

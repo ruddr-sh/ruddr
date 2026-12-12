@@ -13,6 +13,7 @@ import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/system.dart' show moveAppTo;
 
 /// Starts the app on [backend] in [frame], a desktop window, with the PC's
 /// [presence] when given, and lets its first place reach the server.
@@ -255,7 +256,7 @@ void main() {
     final backend = callsBackend();
     await startOnPhone(tester, backend);
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await moveAppTo(tester, AppLifecycleState.paused);
     await deliver(tester);
 
     expect(
@@ -269,10 +270,10 @@ void main() {
       'then it tells the server it is in front again.', (tester) async {
     final backend = callsBackend();
     await startOnPhone(tester, backend);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await moveAppTo(tester, AppLifecycleState.paused);
     await deliver(tester);
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await moveAppTo(tester, AppLifecycleState.resumed);
     await deliver(tester);
 
     expect(

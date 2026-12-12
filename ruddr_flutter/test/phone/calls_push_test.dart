@@ -20,6 +20,7 @@ import '../support/decision_fixtures.dart';
 import '../support/fake_api.dart';
 import '../support/fixtures.dart';
 import '../support/phone.dart';
+import '../support/system.dart' show moveAppTo;
 
 /// Starts the app on [backend] at the phone drawing's size, with [push],
 /// and lets it read its lists.
@@ -233,7 +234,7 @@ void main() {
       final push = FakePush(first: 'fcm-1');
       final backend = callsBackend();
       await startWithPush(tester, backend, push);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await moveAppTo(tester, AppLifecycleState.paused);
       await tester.pump(const Duration(minutes: 1));
       backend.decisions = DecisionsPage.decisionsWith(
         DecisionsPage.search.copyWith(state: DecisionState.settled),
@@ -259,7 +260,7 @@ void main() {
         ),
       ]);
 
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await moveAppTo(tester, AppLifecycleState.resumed);
       await deliver(tester);
       await deliver(tester);
 

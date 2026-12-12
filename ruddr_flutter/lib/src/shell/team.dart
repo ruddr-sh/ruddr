@@ -47,6 +47,29 @@ List<Chat> listedChats(List<Chat> chats) {
   ];
 }
 
+/// [chats] as a Find narrows them to those [holds] (L391), each with its
+/// team around it: a coordinator that holds it keeps its members under it,
+/// and a member that holds it keeps its coordinator over it, so that no
+/// member's row stands apart from its team's.
+List<Chat> teamsFound(List<Chat> chats, bool Function(Chat chat) holds) {
+  final found = {
+    for (final chat in chats)
+      if (holds(chat)) chat.id,
+  };
+  final kept = {
+    ...found,
+    for (final chat in chats)
+      if (found.contains(chat.id)) ...[
+        ?chat.coordinator,
+        for (final member in chat.members) member.chat,
+      ],
+  };
+  return [
+    for (final chat in chats)
+      if (kept.contains(chat.id)) chat,
+  ];
+}
+
 /// [coordinator]'s members as [chats] have them, the oldest first, ended ones
 /// too.
 List<Chat> membersOf(Chat coordinator, List<Chat> chats) {

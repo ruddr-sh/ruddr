@@ -12,6 +12,7 @@ import '../model/project.dart';
 import '../shell/chat_filter.dart';
 import '../shell/chat_list.dart';
 import '../shell/empty_states.dart';
+import '../shell/find_field.dart';
 import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
@@ -20,6 +21,7 @@ import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
 import '../shell/rail_choices.dart';
 import '../shell/rail_state.dart';
+import '../shell/team.dart' show teamsFound;
 import '../shell/whats_new.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -32,6 +34,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'app_bar.dart';
 import 'machine_foot.dart';
+import 'page_screen.dart' show FindBesideTitle;
 
 /// Home, the phone's only root (shell.md, *Home is the phone's only root*): its
 /// app bar, then the rail's view, at touch size, scrolling under the app bar:
@@ -42,7 +45,8 @@ import 'machine_foot.dart';
 /// thumb (the shell page's phone, notes 1 to 3). Going from one to the other
 /// moves as the rail's views do (motion.md, *Rail views*), and a swipe
 /// across the list moves to the next view, All ⇆ Focus ⇆ Projects
-/// ([_Swipes]). Its app bar holds Chats and Projects, the list's filter
+/// ([_Swipes]). Its app bar holds Chats and Projects, then the view's Find,
+/// as every list on the phone has it ([HomeFind]; L391), the list's filter
 /// ([ChatFilter]), and Bring in and + ([RailPlus]): a new chat in Chats,
 /// New project's sheet in Projects, as the desktop's rail has them
 /// (small/p2 A: its ⋮ went; navigation.md, *One + per page*). After an
@@ -73,9 +77,14 @@ class Home extends HookConsumerWidget {
     final toFocus = useValueNotifier<double?>(null);
     final toProjects = useValueNotifier<double?>(null);
     final bar = PhoneAppBar(
-      title: ValueListenableBuilder(
-        valueListenable: toProjects,
-        builder: (context, at, _) => ViewLinks(toProjects: at),
+      title: FindBesideTitle(
+        title: ValueListenableBuilder(
+          valueListenable: toProjects,
+          builder: (context, at, _) => ViewLinks(toProjects: at),
+        ),
+        find: HomeFind(projects: projects),
+        // Chats and Projects stand whole, Find taking what they leave.
+        keepsWidth: true,
       ),
       actions: const [
         // The filter, its sheet holding the projects' ticks and Group by
@@ -107,6 +116,7 @@ class Home extends HookConsumerWidget {
             projects: projects,
             project: project,
             choices: ref.watch(railChoicesProvider),
+            find: projects ? '' : ref.watch(homeChatsFindProvider),
             toFocus: toFocus,
           ),
         ),
@@ -139,7 +149,12 @@ class Home extends HookConsumerWidget {
           machine,
           Fold(
             fades: true,
-            child: projects ? _ProjectsFoot(most: room.maxHeight / 2) : null,
+            child: projects
+                ? _ProjectsFoot(
+                    most: room.maxHeight / 2,
+                    find: ref.watch(homeProjectsFindProvider),
+                  )
+                : null,
           ),
           lostFoot,
         ],
@@ -152,10 +167,14 @@ class Home extends HookConsumerWidget {
 /// machine is in Chats (app.css's `.phone .plist`), under a line: half of
 /// Home at most, scrolling when they need more, as the rail's do.
 class _ProjectsFoot extends StatelessWidget {
-  const _ProjectsFoot({required this.most});
+  const _ProjectsFoot({required this.most, required this.find});
 
   /// How tall it can be at most.
   final double most;
+
+  /// What Projects' Find looks for, the projects whose names hold it alone
+  /// showing (L391).
+  final String find;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -167,8 +186,83 @@ class _ProjectsFoot extends StatelessWidget {
       ),
     ),
     constraints: BoxConstraints(maxHeight: most),
-    child: const GlideScrollView(child: ProjectList()),
+    child: GlideScrollView(child: ProjectList(find: find)),
   );
+}
+
+/// What Home's Find looks for in Chats, and in Projects, each keeping its
+/// own words as you go from one to the other (L391), as Pages and Threads
+/// keep theirs, for as long as Home is, the phone's only root.
+final homeChatsFindProvider = NotifierProvider<FindText, String>(FindText.new);
+final homeProjectsFindProvider = NotifierProvider<FindText, String>(
+  FindText.new,
+);
+
+/// [chats] as Home's Find in Chats narrows them to those looking for [find]
+/// (L391): those whose name, name in their team, or row's latest words hold
+/// it, each with its team around it ([teamsFound]); all of them while it
+/// looks for nothing.
+List<Chat> homeChatsFound(List<Chat> chats, String find) => find.trim().isEmpty
+    ? chats
+    : teamsFound(chats, (chat) => _holds(chat, find));
+
+/// Whether [chat]'s name, its name in its team, or its latest words hold
+/// what [find] looks for.
+bool _holds(Chat chat, String find) =>
+    findsIn(find, [chat.name, ?chat.memberName, ?chat.latest]);
+
+/// Home's Find, in its app bar after Chats and Projects (navigation.md,
+/// *Doors, menus and keys*, the phone: every list Find; L391): "Find",
+/// whole at rest beside them, which already say what it finds: in Chats,
+/// among the chats the list shows; in Projects, among the projects at its
+/// foot; and how many it found while it looks.
+class HomeFind extends ConsumerWidget {
+  const HomeFind({super.key, required this.projects});
+
+  /// Whether it finds in Projects.
+  final bool projects;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = projects
+        ? homeProjectsFindProvider
+        : homeChatsFindProvider;
+    final find = ref.watch(provider);
+    final looks = find.trim().isNotEmpty;
+    final int? found;
+    if (!looks) {
+      found = null;
+    } else if (projects) {
+      found = ref.watch(
+        projectsProvider.select(
+          (projects) => (projects.value ?? const <Project>[])
+              .where((project) => findsIn(find, [project.name]))
+              .length,
+        ),
+      );
+    } else {
+      final choices = ref.watch(railChoicesProvider);
+      found = ref.watch(
+        chatsProvider.select(
+          (chats) => listedIn(
+            chats.value ?? const <Chat>[],
+            projects: false,
+            project: null,
+            choices: choices,
+          ).where((chat) => _holds(chat, find)).length,
+        ),
+      );
+    }
+    // Each view's own field, with its own words.
+    return FindField(
+      key: ValueKey(projects),
+      hint: 'Find',
+      text: find,
+      onChanged: ref.read(provider.notifier).look,
+      found: found,
+      maxWidth: double.infinity,
+    );
+  }
 }
 
 /// What's new after an update, once, with what the server's first answer
@@ -214,6 +308,7 @@ class _HomeList extends HookWidget {
     required this.projects,
     required this.project,
     required this.choices,
+    required this.find,
     required this.toFocus,
   });
 
@@ -228,6 +323,10 @@ class _HomeList extends HookWidget {
   /// How the list shows in Chats.
   final RailChoices choices;
 
+  /// What Find looks for in Chats, the chats it narrows the list to alone
+  /// showing ([homeChatsFound]).
+  final String find;
+
   /// Where a swipe across it holds the lens's raised ground, from All to
   /// Focus ([_Swipes]).
   final ValueListenable<double?> toFocus;
@@ -241,11 +340,9 @@ class _HomeList extends HookWidget {
     final motion = Motion.of(context);
     final palette = Palette.of(context);
     final project = this.project;
-    final listed = listedIn(
-      chats,
-      projects: projects,
-      project: project,
-      choices: choices,
+    final listed = homeChatsFound(
+      listedIn(chats, projects: projects, project: project, choices: choices),
+      find,
     );
     final scroll = useViewsScroll(
       projects ? RailView.projects : RailView.chats,

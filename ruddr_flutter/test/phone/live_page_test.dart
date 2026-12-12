@@ -770,13 +770,7 @@ void main() {
       await showDesignPages(tester, web);
       await openArtifact(tester);
 
-      for (final state in [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.paused,
-      ]) {
-        tester.binding.handleAppLifecycleStateChanged(state);
-      }
+      await moveAppTo(tester, AppLifecycleState.paused);
       await tester.pump();
 
       expect(web.timersRunning, [false]);
@@ -787,16 +781,8 @@ void main() {
       await showDesignPages(tester, web);
       await openArtifact(tester);
 
-      for (final state in [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.paused,
-        AppLifecycleState.hidden,
-        AppLifecycleState.inactive,
-        AppLifecycleState.resumed,
-      ]) {
-        tester.binding.handleAppLifecycleStateChanged(state);
-      }
+      await moveAppTo(tester, AppLifecycleState.paused);
+      await moveAppTo(tester, AppLifecycleState.resumed);
       await tester.pump();
 
       expect(web.timersRunning, [false, true]);

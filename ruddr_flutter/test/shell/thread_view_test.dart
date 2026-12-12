@@ -2055,13 +2055,9 @@ void main() {
     await showChat(tester, asking.id);
     final before = inThread('23:59 · in Needs you').evaluate().length;
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await moveAppTo(tester, AppLifecycleState.paused);
     now = DateTime(2026, 11, 7, 8);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await moveAppTo(tester, AppLifecycleState.resumed);
     await tester.pump();
     await tester.pump(motionLimit);
 

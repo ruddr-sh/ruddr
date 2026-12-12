@@ -235,15 +235,11 @@ void main() {
     'when Code is clicked and 600 ms pass, '
     "then Ruddr's face holds still in its ring.",
     (tester) async {
-      addTearDown(
-        () => tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        ),
-      );
+      addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
       final backend = CodeWork.backend();
       holdWork(backend);
       await startOnHerdr(tester, backend);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await moveAppTo(tester, AppLifecycleState.inactive);
 
       await clickCode(tester, const Duration(milliseconds: 600));
       final rises = await risesOver(tester, ruddrFace);

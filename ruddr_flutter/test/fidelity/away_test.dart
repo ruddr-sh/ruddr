@@ -40,14 +40,10 @@ Future<void> leaveChatDrawing(WidgetTester tester) async {
 /// behind the system's.
 Future<void> leaveHome(WidgetTester tester) async {
   setWindowSize(tester, phoneScreen);
-  addTearDown(
-    () => tester.binding.handleAppLifecycleStateChanged(
-      AppLifecycleState.resumed,
-    ),
-  );
+  addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
   await pumpApp(tester, backend: FakeBackend(chats: ChatState.chats));
   await tester.pump(motionLimit);
-  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  await moveAppTo(tester, AppLifecycleState.inactive);
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

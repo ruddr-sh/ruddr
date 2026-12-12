@@ -696,14 +696,10 @@ void main() {
       'when the app is no longer in front, '
       'then its avatar wears its ink ring.', (tester) async {
     setPhoneDrawingSize(tester);
-    addTearDown(
-      () => tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      ),
-    );
+    addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
     await pumpApp(tester, backend: FakeBackend(chats: [ChatState.designPages]));
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await moveAppTo(tester, AppLifecycleState.inactive);
     await tester.pump();
     await tester.pump(motionLimit);
 
