@@ -15,6 +15,9 @@ fields:
   ### Its command as the chat shows it, its call's one-line summary; none
   ### for a script that names none.
   command: String?
+  ### Whether [command] is code, as its call's adapter marks its words
+  ### (S426; ChatItem.toolSummaryCode); none for a scan kept before S426.
+  code: bool?
   ### When its call was made.
   since: DateTime
   ### Codex's: where its call's line starts.

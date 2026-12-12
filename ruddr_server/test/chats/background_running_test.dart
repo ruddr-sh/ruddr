@@ -129,6 +129,14 @@ void main() {
           );
 
           test(
+            'when its row is read, '
+            'then the summary it shows running, the call\'s description, is words, never code (S426).',
+            () {
+              expect(rowOf(world, agent.chatId).runningCommandCode, isFalse);
+            },
+          );
+
+          test(
             'when hc says it works beside its shell, "1 shell still running", '
             'then its row reads at rest, the command and its time still on it: a command left running is no work (S211).',
             () async {
@@ -190,6 +198,43 @@ void main() {
               await untilRunning(world, agent.chatId, null);
 
               expect(runningIn(world, agent.chatId), (null, null));
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose agent left `sleep 20; echo probe-done` running in the background, its Bash call with no description, its turn ended (the probe up to line 56, the call\'s description taken out),',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            (agent, _) = await withTranscript(world, AgentKind.claude, [
+              for (final line in lines(tasks, 1, 56))
+                line.replaceAll(
+                  '"command":"sleep 20; echo probe-done",'
+                      '"description":"Run a 20-second background sleep probe",',
+                  '"command":"sleep 20; echo probe-done",',
+                ),
+            ]);
+            await untilRunning(
+              world,
+              agent.chatId,
+              'sleep 20; echo probe-done',
+            );
+          });
+
+          test(
+            'when its row is read, '
+            'then it shows the command running, as code (S426).',
+            () {
+              final row = rowOf(world, agent.chatId);
+              expect(
+                (row.runningCommand, row.runningCommandCode),
+                ('sleep 20; echo probe-done', true),
+              );
             },
           );
         },
@@ -374,6 +419,14 @@ void main() {
           );
 
           test(
+            'when its row is read, '
+            'then the command it shows running is code (S426).',
+            () {
+              expect(rowOf(world, agent.chatId).runningCommandCode, isTrue);
+            },
+          );
+
+          test(
             'when its CommandExecution comes (line 29), '
             'then nothing shows running.',
             () async {
@@ -418,6 +471,21 @@ void main() {
                 'sleep 10; echo waited',
                 DateTime.parse('2026-11-10T21:06:49.846Z'),
               ));
+            },
+          );
+
+          test(
+            'when the agent polls it with write_stdin (lines 42 to 45), '
+            'then the command the row shows running is code, as its exec call marks it (S426).',
+            () async {
+              await appendRead(
+                world,
+                agent.chatId,
+                path,
+                lines(commands, 42, 45),
+              );
+
+              expect(rowOf(world, agent.chatId).runningCommandCode, isTrue);
             },
           );
 

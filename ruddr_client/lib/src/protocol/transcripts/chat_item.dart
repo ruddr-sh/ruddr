@@ -40,12 +40,14 @@ abstract class ChatItem
     this.toolAsCalled,
     this.toolCallId,
     this.toolSummary,
+    this.toolSummaryCode,
     this.toolFiles,
     this.artifactUrl,
     this.artifactTitle,
     required this.running,
     this.noStep,
     this.waitsOn,
+    this.waitsOnCode,
     required this.queued,
     bool? held,
     this.ruddrResume,
@@ -96,12 +98,14 @@ abstract class ChatItem
     String? toolAsCalled,
     String? toolCallId,
     String? toolSummary,
+    bool? toolSummaryCode,
     List<String>? toolFiles,
     String? artifactUrl,
     String? artifactTitle,
     required bool running,
     bool? noStep,
     String? waitsOn,
+    bool? waitsOnCode,
     required bool queued,
     bool? held,
     bool? ruddrResume,
@@ -161,6 +165,11 @@ abstract class ChatItem
       toolAsCalled: jsonSerialization['toolAsCalled'] as String?,
       toolCallId: jsonSerialization['toolCallId'] as String?,
       toolSummary: jsonSerialization['toolSummary'] as String?,
+      toolSummaryCode: jsonSerialization['toolSummaryCode'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(
+              jsonSerialization['toolSummaryCode'],
+            ),
       toolFiles: jsonSerialization['toolFiles'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
@@ -173,6 +182,9 @@ abstract class ChatItem
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['noStep']),
       waitsOn: jsonSerialization['waitsOn'] as String?,
+      waitsOnCode: jsonSerialization['waitsOnCode'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['waitsOnCode']),
       queued: _isc.BoolJsonExtension.fromJson(jsonSerialization['queued']),
       held: jsonSerialization['held'] == null
           ? null
@@ -315,6 +327,15 @@ abstract class ChatItem
 
   String? toolSummary;
 
+  /// Whether [toolSummary], a call's words, is code (S426; other-agents.md,
+  /// *A call's name*), as its adapter reads its tool: a command, a path's
+  /// pattern, a URL or a patch, which its line sets as code; false for
+  /// words, set in Geist: the agent's own, as Claude's description of a
+  /// Bash call, a search's query, a task's description, a to-do, and those
+  /// of any tool its adapter doesn't know. Null for any other item, and
+  /// from a server before S426.
+  bool? toolSummaryCode;
+
   /// The files a call names by their paths, as its adapter reads them
   /// (L272; chat.md, *A file's line leads with its name*): Claude's Read,
   /// Write, Edit, MultiEdit and NotebookEdit, Artifact's file or each of
@@ -349,6 +370,11 @@ abstract class ChatItem
   /// named the session it polls left running, as that call names it. Null
   /// for any other item, and for a poll whose session no call read names.
   String? waitsOn;
+
+  /// Whether [waitsOn] is code (S426), as the call that left its command
+  /// running marks its words ([toolSummaryCode]). Null with no [waitsOn],
+  /// for one whose mark no reading kept, and from a server before S426.
+  bool? waitsOnCode;
 
   /// A message you sent mid-turn that the agent hasn't taken yet: live
   /// only, never on a page. Its id starts with `live:q:`, or `held:` for
@@ -527,12 +553,14 @@ abstract class ChatItem
     String? toolAsCalled,
     String? toolCallId,
     String? toolSummary,
+    bool? toolSummaryCode,
     List<String>? toolFiles = const _isc.$UndefinedList<String>(),
     String? artifactUrl,
     String? artifactTitle,
     bool? running,
     bool? noStep,
     String? waitsOn,
+    bool? waitsOnCode,
     bool? queued,
     bool? held,
     bool? ruddrResume,
@@ -587,12 +615,14 @@ abstract class ChatItem
       if (toolAsCalled != null) 'toolAsCalled': toolAsCalled,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
+      if (toolSummaryCode != null) 'toolSummaryCode': toolSummaryCode,
       if (toolFiles != null) 'toolFiles': toolFiles?.toJson(),
       if (artifactUrl != null) 'artifactUrl': artifactUrl,
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
       if (noStep != null) 'noStep': noStep,
       if (waitsOn != null) 'waitsOn': waitsOn,
+      if (waitsOnCode != null) 'waitsOnCode': waitsOnCode,
       'queued': queued,
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
@@ -648,12 +678,14 @@ abstract class ChatItem
       if (toolAsCalled != null) 'toolAsCalled': toolAsCalled,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
+      if (toolSummaryCode != null) 'toolSummaryCode': toolSummaryCode,
       if (toolFiles != null) 'toolFiles': toolFiles?.toJson(),
       if (artifactUrl != null) 'artifactUrl': artifactUrl,
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
       if (noStep != null) 'noStep': noStep,
       if (waitsOn != null) 'waitsOn': waitsOn,
+      if (waitsOnCode != null) 'waitsOnCode': waitsOnCode,
       'queued': queued,
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
@@ -751,12 +783,14 @@ class _ChatItemImpl extends ChatItem {
     String? toolAsCalled,
     String? toolCallId,
     String? toolSummary,
+    bool? toolSummaryCode,
     List<String>? toolFiles,
     String? artifactUrl,
     String? artifactTitle,
     required bool running,
     bool? noStep,
     String? waitsOn,
+    bool? waitsOnCode,
     required bool queued,
     bool? held,
     bool? ruddrResume,
@@ -805,12 +839,14 @@ class _ChatItemImpl extends ChatItem {
          toolAsCalled: toolAsCalled,
          toolCallId: toolCallId,
          toolSummary: toolSummary,
+         toolSummaryCode: toolSummaryCode,
          toolFiles: toolFiles,
          artifactUrl: artifactUrl,
          artifactTitle: artifactTitle,
          running: running,
          noStep: noStep,
          waitsOn: waitsOn,
+         waitsOnCode: waitsOnCode,
          queued: queued,
          held: held,
          ruddrResume: ruddrResume,
@@ -865,12 +901,14 @@ class _ChatItemImpl extends ChatItem {
     Object? toolAsCalled = _Undefined,
     Object? toolCallId = _Undefined,
     Object? toolSummary = _Undefined,
+    Object? toolSummaryCode = _Undefined,
     List<String>? toolFiles = const _isc.$UndefinedList<String>(),
     Object? artifactUrl = _Undefined,
     Object? artifactTitle = _Undefined,
     bool? running,
     Object? noStep = _Undefined,
     Object? waitsOn = _Undefined,
+    Object? waitsOnCode = _Undefined,
     bool? queued,
     bool? held,
     Object? ruddrResume = _Undefined,
@@ -922,6 +960,9 @@ class _ChatItemImpl extends ChatItem {
       toolAsCalled: toolAsCalled is String? ? toolAsCalled : this.toolAsCalled,
       toolCallId: toolCallId is String? ? toolCallId : this.toolCallId,
       toolSummary: toolSummary is String? ? toolSummary : this.toolSummary,
+      toolSummaryCode: toolSummaryCode is bool?
+          ? toolSummaryCode
+          : this.toolSummaryCode,
       toolFiles: toolFiles is _isc.UndefinedSentinel
           ? this.toolFiles?.map((e0) => e0).toList()
           : toolFiles,
@@ -932,6 +973,7 @@ class _ChatItemImpl extends ChatItem {
       running: running ?? this.running,
       noStep: noStep is bool? ? noStep : this.noStep,
       waitsOn: waitsOn is String? ? waitsOn : this.waitsOn,
+      waitsOnCode: waitsOnCode is bool? ? waitsOnCode : this.waitsOnCode,
       queued: queued ?? this.queued,
       held: held ?? this.held,
       ruddrResume: ruddrResume is bool? ? ruddrResume : this.ruddrResume,

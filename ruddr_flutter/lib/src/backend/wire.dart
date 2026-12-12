@@ -166,6 +166,8 @@ Chat chatOf(
     running: row.runningCommand != null,
     command: row.runningCommand,
     commandSince: row.runningSince,
+    // A server before S426 marks none: its line reads it as before.
+    commandCode: row.runningCommandCode,
     coordinator: switch (row.coordinatorChatId) {
       final chat? => ChatId(chat),
       null => null,
@@ -2349,8 +2351,9 @@ LiveStep? liveStepOf(wire.ChatStep? step) {
       final call? => StepCall(call, thread: thread),
       null => null,
     },
-    (wire.ChatStepKind.waits, final command?, _) => StepWaits(
+    (wire.ChatStepKind.waits, final command?, final poll) => StepWaits(
       command,
+      code: poll?.waitsOnCode,
       thread: thread,
     ),
     (wire.ChatStepKind.thinking, _, _) => StepThinking(thread: thread),
@@ -2430,11 +2433,14 @@ ThreadItem? itemOf(wire.ChatItem item) {
       kind: toolKindOf(item.toolKind),
       asCalled: item.toolAsCalled,
       summary: item.toolSummary,
+      // A server before S426 marks none: its line reads it as before.
+      summaryCode: item.toolSummaryCode,
       files: item.toolFiles,
       callId: item.toolCallId,
       running: item.running,
       noStep: item.noStep ?? false,
       waitsOn: item.waitsOn,
+      waitsOnCode: item.waitsOnCode,
     ),
     wire.ChatItemKind.artifact => Artifact(
       id: id,

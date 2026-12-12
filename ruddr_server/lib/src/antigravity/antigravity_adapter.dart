@@ -234,11 +234,12 @@ final class AntigravityAdapter implements TranscriptAdapter {
   }
 
   /// A tool it called: its shell's, `run_command`, by the command it ran,
-  /// Ruddr's own calls as their lines; `read_file` as `read`; any other by
-  /// its tool, each by the summary agy gives it, else the first text its
-  /// arguments hold, with the files it names ([filesOf]), which lead its
-  /// line, as Claude's and Codex's do (L272). A tool's call runs until its result, as Claude's
-  /// do; Ruddr's own calls are their lines.
+  /// code (S426), Ruddr's own calls as their lines; `read_file` as `read`;
+  /// any other by its tool, each by the summary agy gives it, words, else
+  /// the first text its arguments hold, with the files it names
+  /// ([filesOf]), which lead its line, as Claude's and Codex's do (L272).
+  /// A tool's call runs until its result, as Claude's do; Ruddr's own
+  /// calls are their lines.
   static ChatItem _call(
     String tool,
     Map<dynamic, dynamic> args,
@@ -279,6 +280,7 @@ final class AntigravityAdapter implements TranscriptAdapter {
         toolAsCalled: tool,
         toolCallId: callId,
         toolSummary: oneLine(script),
+        toolSummaryCode: true,
         running: true,
       );
     }

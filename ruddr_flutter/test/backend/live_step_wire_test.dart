@@ -81,6 +81,40 @@ void main() {
   );
 
   test(
+    "Given Retry fix's row at work, its step its poll of sleep 10; echo waited, which its poll marks as code, "
+    'when the app maps it, '
+    'then its chat waits on sleep 10; echo waited, as code (S426).',
+    () {
+      final chat = chatOf(
+        atWorkWith(
+          wire.ChatStep(
+            kind: wire.ChatStepKind.waits,
+            text: 'sleep 10; echo waited',
+            item: wire.ChatItem(
+              id: 'call-poll',
+              at: DateTime.utc(2026, 11, 6, 14, 30, 59),
+              kind: wire.ChatItemKind.toolCall,
+              toolName: 'exec',
+              toolSummary:
+                  'const r = await tools.write_stdin({session_id: 9292});',
+              toolSummaryCode: true,
+              toolCallId: 'call-poll',
+              running: true,
+              noStep: true,
+              waitsOn: 'sleep 10; echo waited',
+              waitsOnCode: true,
+              truncated: false,
+              queued: false,
+            ),
+          ),
+        ),
+      );
+
+      expect(chat.step, const StepWaits('sleep 10; echo waited', code: true));
+    },
+  );
+
+  test(
     "Given Retry fix's row at work, its step of a kind the app doesn't know, from a newer server, "
     'when the app maps it, '
     'then its chat has no step, its line read from its thread.',

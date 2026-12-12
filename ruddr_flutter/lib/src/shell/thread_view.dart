@@ -262,9 +262,11 @@ class ThreadView extends HookConsumerWidget {
       // alone name it (S336; chat.md, *One machine decides it*).
       atWorkSince: chat.since,
       command: chat.command,
+      commandCode: chat.commandCode,
       status: chat.status,
       step: chat.step,
       left: chat.runsInBackground ? chat.command : null,
+      leftCode: chat.runsInBackground ? chat.commandCode : null,
       leftSince: chat.runsInBackground ? chat.commandSince : null,
       createdAt: chat.createdAt,
     );
@@ -1652,8 +1654,10 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             :final thinking,
             :final call,
             :final waitsOn,
+            :final waitsOnCode,
             :final words,
             :final left,
+            :final leftCode,
             :final leftSince,
           ) =>
             LiveLine(
@@ -1666,8 +1670,10 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
               thinking: thinking,
               call: widget.leaving ? null : call,
               waitsOn: widget.leaving ? null : waitsOn,
+              waitsOnCode: waitsOnCode,
               words: words,
               left: widget.leaving ? null : left,
+              leftCode: leftCode,
               leftSince: leftSince,
               // As it folds away, it says what it said: the step of the
               // agent as it was, or nothing, as at rest.

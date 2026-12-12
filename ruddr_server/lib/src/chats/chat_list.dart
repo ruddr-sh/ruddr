@@ -1845,16 +1845,17 @@ final class ChatList {
     return row.copyWith(
       runningCommand: newest?.command,
       runningSince: newest?.since,
+      runningCommandCode: newest?.code,
     );
   }
 
   /// The newest of what [chatId]'s agent runs, its calls' and what it left
-  /// running in the background, as its row shows it; none for nothing.
-  /// While its agent's latest step is a poll, the command that poll waits
-  /// on, as its live line names it, from the same record of the commands
-  /// left running, and since when that command runs (S336; chat.md, *One
-  /// machine decides it*, 2).
-  ({String command, DateTime since})? _runningOf(int chatId) {
+  /// running in the background, as its row shows it, and whether it's code
+  /// (S426); none for nothing. While its agent's latest step is a poll, the
+  /// command that poll waits on, as its live line names it, from the same
+  /// record of the commands left running, and since when that command runs
+  /// (S336; chat.md, *One machine decides it*, 2).
+  ({String command, bool? code, DateTime since})? _runningOf(int chatId) {
     final tail = _tails[chatId];
     if (tail?.step case ChatStep(
       kind: ChatStepKind.waits,
@@ -1863,6 +1864,7 @@ final class ChatList {
     )) {
       return (
         command: command,
+        code: poll.waitsOnCode,
         since: tail!.polledBy(poll.id)?.since ?? poll.at,
       );
     }
@@ -1871,11 +1873,11 @@ final class ChatList {
     // newest named one does meanwhile.
     final running = [
       for (final call in _running[chatId]?.values ?? <ChatItem>[])
-        if (_commandOf(call) case final command?)
-          (command: command, since: call.at),
-      for (final (:command, :since)
+        if (_commandOf(call) case (:final command, :final code))
+          (command: command, code: code, since: call.at),
+      for (final (:command, :code, :since)
           in _background[chatId] ?? <BackgroundCommand>[])
-        if (command != null) (command: command, since: since),
+        if (command != null) (command: command, code: code, since: since),
     ];
     running.sort((a, b) => a.since.compareTo(b.since));
     return running.lastOrNull;
@@ -1940,11 +1942,16 @@ final class ChatList {
     );
   }
 
-  static String? _commandOf(ChatItem? call) => switch (call) {
-    null => null,
-    ChatItem(:final toolSummary?) when toolSummary.isNotEmpty => toolSummary,
-    ChatItem(:final toolName) => toolName ?? 'tool',
-  };
+  /// What running [call] shows on its row: its words, and whether its
+  /// adapter marks them code (S426), else its tool's name, words.
+  static ({String command, bool? code})? _commandOf(ChatItem? call) =>
+      switch (call) {
+        null => null,
+        ChatItem(:final toolSummary?, :final toolSummaryCode)
+            when toolSummary.isNotEmpty =>
+          (command: toolSummary, code: toolSummaryCode),
+        ChatItem(:final toolName) => (command: toolName ?? 'tool', code: false),
+      };
 
   Future<void> _summarizeAll() async {
     if (_summarizing) {
@@ -2419,6 +2426,7 @@ final class ChatList {
         hasArtifacts: read?.hasArtifacts,
         runningCommand: running?.command,
         runningSince: running?.since,
+        runningCommandCode: running?.code,
         avatarSeed: chat.avatarSeed,
         cwd: chat.cwd,
         agentKind: chat.agentKind,

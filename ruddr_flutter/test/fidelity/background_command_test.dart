@@ -15,7 +15,7 @@ import '../support/system.dart';
 
 /// The team drawing's chats at rest, Search's reviewer done with dart test
 /// test/integration left running in the background since 14:19, 12 minutes
-/// before the drawing.
+/// before the drawing, a command its adapter marks as code (S426).
 final List<Chat> testingInBackground = [
   for (final chat in TeamState.atRest)
     if (chat.id == TeamState.reviewer.id)
@@ -23,6 +23,7 @@ final List<Chat> testingInBackground = [
         running: true,
         command: 'dart test test/integration',
         commandSince: DateTime(2026, 11, 6, 14, 19),
+        commandCode: true,
       )
     else
       chat,

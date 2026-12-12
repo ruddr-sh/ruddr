@@ -7,7 +7,7 @@ import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
-import 'claude_adapter.dart' show ClaudeAdapter, toolSummary;
+import 'claude_adapter.dart' show ClaudeAdapter, toolWordsOf;
 
 // What Claude Code's transcript tells beside its items (S180): its
 // work, its choices and its background tasks, read as before the
@@ -219,12 +219,12 @@ final class _TaskScan extends TranscriptScan {
   @override
   KeptScan kept(KeptScan row) => row.copyWith(
     commands: [
-      for (final MapEntry(key: call, value: (:command, :since))
+      for (final MapEntry(key: call, value: (:command, :code, :since))
           in _calls.entries)
-        ScannedCommand(call: call, command: command, since: since),
-      for (final MapEntry(key: task, value: (:command, :since))
+        ScannedCommand(call: call, command: command, code: code, since: since),
+      for (final MapEntry(key: task, value: (:command, :code, :since))
           in _running.entries)
-        ScannedCommand(task: task, command: command, since: since),
+        ScannedCommand(task: task, command: command, code: code, since: since),
     ],
     stopping: [..._stops],
     skills: [
@@ -238,12 +238,24 @@ final class _TaskScan extends TranscriptScan {
     place: _place,
   );
 
+  /// Whether [row] keeps the mark of each task it holds running (S426): a
+  /// task kept before it, named by its call, reads its transcript whole.
+  @override
+  bool marksKept(KeptScan row) => !row.commands.any(
+    (command) =>
+        command.task != null && command.command != null && command.code == null,
+  );
+
   @override
   void restore(KeptScan row) {
     _running.clear();
     _calls.clear();
     for (final scanned in row.commands) {
-      final command = (command: scanned.command, since: scanned.since);
+      final command = (
+        command: scanned.command,
+        code: scanned.code,
+        since: scanned.since,
+      );
       if (scanned.task case final task?) {
         _running[task] = command;
       } else if (scanned.call case final call?) {
@@ -314,8 +326,10 @@ final class _TaskScan extends TranscriptScan {
             'id': final String id,
             'input': final Object? input,
           }:
+            final (:text, :code) = _summary('Bash', input);
             _calls[id] = (
-              command: _summary('Bash', input),
+              command: text,
+              code: code,
               since: entryTime(json['timestamp']),
             );
             if (_calls.length > _keptCalls) _calls.remove(_calls.keys.first);
@@ -337,7 +351,11 @@ final class _TaskScan extends TranscriptScan {
           ].firstOrNull;
           _running[id] =
               _calls.remove(call) ??
-              (command: 'Bash', since: entryTime(json['timestamp']));
+              (
+                command: 'Bash',
+                code: false,
+                since: entryTime(json['timestamp']),
+              );
         }
       }
       if (stopped) {
@@ -448,15 +466,13 @@ final class _TaskScan extends TranscriptScan {
     }
   }
 
-  /// What a running call of [name] shows of its [input]: its summary, else
-  /// its name (S58).
-  static String _summary(String name, Object? input) => switch (toolSummary(
-    name,
-    input,
-  )) {
-    '' => name,
-    final summary => summary,
-  };
+  /// What a running call of [name] shows of its [input]: its words, else
+  /// its name (S58), and whether they're code (S426; [toolWordsOf]).
+  static ({String text, bool code}) _summary(String name, Object? input) =>
+      switch (toolWordsOf(name, input)) {
+        (text: '', code: _) => (text: name, code: false),
+        final words => words,
+      };
 
   /// The content blocks of [json]'s message: none when its content is
   /// text.

@@ -64,6 +64,7 @@ void main() {
           expect(running, [
             (
               command: 'sleep 15; echo probe-done',
+              code: true,
               since: DateTime.parse(firstAt),
             ),
           ]);
@@ -116,6 +117,7 @@ void main() {
           expect(await reader.running(), [
             (
               command: 'sleep 15; echo probe-done',
+              code: true,
               since: DateTime.parse(firstAt),
             ),
           ]);
@@ -182,6 +184,7 @@ void main() {
           expect(await reader.running(), [
             (
               command: 'sleep 15; echo probe-done',
+              code: true,
               since: DateTime.parse(firstAt),
             ),
           ]);
@@ -298,7 +301,11 @@ void main() {
       final running = await reader.running();
 
       expect(running, [
-        (command: null, since: DateTime.parse('2026-11-10T21:06:49.846Z')),
+        (
+          command: null,
+          code: null,
+          since: DateTime.parse('2026-11-10T21:06:49.846Z'),
+        ),
       ]);
     },
   );
@@ -380,7 +387,11 @@ void main() {
       ]);
 
       expect(await reader.running(), [
-        (command: sleep20, since: DateTime.parse('2026-12-06T20:30:00.000Z')),
+        (
+          command: sleep20,
+          code: true,
+          since: DateTime.parse('2026-12-06T20:30:00.000Z'),
+        ),
       ]);
     },
   );
@@ -406,6 +417,7 @@ void main() {
           expect(running, [
             (
               command: sleep30,
+              code: true,
               since: DateTime.parse('2026-12-06T20:20:50.841Z'),
             ),
           ]);
@@ -438,7 +450,11 @@ void main() {
       ]);
 
       expect(await reader.running(), [
-        (command: sleep30, since: DateTime.parse('2026-12-06T20:20:50.841Z')),
+        (
+          command: sleep30,
+          code: true,
+          since: DateTime.parse('2026-12-06T20:20:50.841Z'),
+        ),
       ]);
     },
   );

@@ -461,11 +461,12 @@ final class GrokAdapter implements TranscriptAdapter {
   static bool _searches(String tool) => grokToolKind(tool) == ToolKind.search;
 
   /// A tool it called: its shell's (`shellToolCall`) by the command it
-  /// ran, Ruddr's own calls as their lines, as Codex's commands read; any
-  /// other by its tool, `readToolCall` as `read`, and its words: a search's
-  /// query, `grepToolCall`'s `pattern` and `globToolCall`'s `globPattern`,
-  /// as Claude's Grep and Glob read (L388); else the file its `path` names
-  /// (L277), or the first text its arguments hold.
+  /// ran, code (S426), Ruddr's own calls as their lines, as Codex's
+  /// commands read; any other by its tool, `readToolCall` as `read`, and
+  /// its words: a search's query, `grepToolCall`'s `pattern` and
+  /// `globToolCall`'s `globPattern`, as Claude's Grep and Glob read (L388),
+  /// the pattern code as Glob's is (S426); else the file its `path` names
+  /// (L277), or the first text its arguments hold, words.
   /// Drawn ended: its store writes a call once it ended.
   static ChatItem _call(String id, Map<String, Object?> json, DateTime at) {
     final (:tool, :args, :file) = callOf(json);
@@ -502,6 +503,7 @@ final class GrokAdapter implements TranscriptAdapter {
         toolAsCalled: tool,
         toolCallId: id,
         toolSummary: oneLine(command),
+        toolSummaryCode: true,
       );
     }
     return chatItem(
@@ -519,6 +521,7 @@ final class GrokAdapter implements TranscriptAdapter {
         'globToolCall' => stringOf(args['globPattern']),
         _ => file ?? firstStringOf(args),
       },
+      toolSummaryCode: tool == 'globToolCall',
       toolFiles: file == null ? null : [file],
     );
   }

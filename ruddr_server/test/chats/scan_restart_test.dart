@@ -88,6 +88,7 @@ void main() {
                 expect(tasksOf(after, agent.chatId), {
                   AgentService.taskOf((
                     command: 'Wait five minutes',
+                    code: false,
                     since: startedAt,
                   )),
                 });
@@ -100,6 +101,96 @@ void main() {
                 isEmpty,
               );
             });
+          });
+        },
+      );
+
+      group(
+        'Given a live Claude chat on a server keeping its transcripts\' scans, whose agent started the background task "Wait five minutes", the description of its Bash call, '
+        'and the server stopped, its scan kept as a server before S426 kept it, the task\'s command with no mark,',
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+          late String path;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder, keepsScans: true);
+            agent = await before.launch();
+            final startedAt = DateTime.now().toUtc();
+            path = await before.recordFor(agent, [
+              claudePrompt('p1', 'Wait for the build.', startedAt),
+              claudeBackgroundCall(
+                'b1',
+                'sleep 300',
+                startedAt,
+                description: 'Wait five minutes',
+              ),
+              claudeTaskStarted('b1', startedAt),
+              claudeTurnEnd('e1', startedAt),
+            ], session: 'kept-scan-unmarked');
+            await until(
+              () => tasksOf(before, agent.chatId).isNotEmpty,
+              what: 'its record to hold its task',
+            );
+            await before.close();
+            final keeps = DatabaseScanKeeps(before.withSession);
+            final kept = (await keeps.load(path))!;
+            await keeps.keep([
+              kept.copyWith(
+                commands: [
+                  for (final command in kept.commands)
+                    command.copyWith(code: null),
+                ],
+              ),
+            ]);
+          });
+
+          group('when the server starts again,', () {
+            final logs = <String>[];
+            late ChatWorld after;
+
+            setUpAll(() async {
+              after = await ChatWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                keepsScans: true,
+                log: logs.add,
+              );
+              await until(
+                () => after.list.rows.any(
+                  (row) =>
+                      row.chatId == agent.chatId &&
+                      row.runningCommand == 'Wait five minutes',
+                ),
+                what: 'its row to show its task running',
+              );
+            });
+
+            test(
+              'then its row shows "Wait five minutes" running as words, as its call marks it, for its line to read in Geist (S426).',
+              () {
+                final row = after.list.rows.singleWhere(
+                  (row) => row.chatId == agent.chatId,
+                );
+                expect(
+                  (row.runningCommand, row.runningCommandCode),
+                  ('Wait five minutes', false),
+                );
+              },
+            );
+
+            test(
+              'then it reads its transcript whole, its scan kept before the mark of the command it holds running.',
+              () {
+                expect(
+                  logs,
+                  contains(
+                    'reading $path whole: kept before the marks of the commands it holds running',
+                  ),
+                );
+              },
+            );
           });
         },
       );

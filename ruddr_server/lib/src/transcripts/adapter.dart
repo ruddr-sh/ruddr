@@ -189,6 +189,8 @@ DateTime entryTime(Object? timestamp) =>
 /// A chat item with the flags the adapters rarely set: the one maker of
 /// the items an agent's transcript holds, each marked as its transcript's
 /// (S242; [ChatItem.fromTranscript]), which Ruddr's own lines never are.
+/// A call's words are words unless its adapter marks them code
+/// ([toolSummaryCode]; S426), as a tool it doesn't know gives.
 ChatItem chatItem({
   required String id,
   required ChatItemKind kind,
@@ -202,6 +204,7 @@ ChatItem chatItem({
   String? toolAsCalled,
   String? toolCallId,
   String? toolSummary,
+  bool toolSummaryCode = false,
   List<String>? toolFiles,
   String? artifactUrl,
   String? artifactTitle,
@@ -228,6 +231,7 @@ ChatItem chatItem({
   toolAsCalled: toolAsCalled,
   toolCallId: toolCallId,
   toolSummary: toolSummary,
+  toolSummaryCode: kind == ChatItemKind.toolCall ? toolSummaryCode : null,
   toolFiles: toolFiles,
   artifactUrl: artifactUrl,
   artifactTitle: artifactTitle,

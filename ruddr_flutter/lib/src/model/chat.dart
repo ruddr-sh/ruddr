@@ -731,6 +731,7 @@ class Chat {
     this.running = false,
     this.command,
     this.commandSince,
+    this.commandCode,
     this.seed,
     this.folder,
     this.kind = AgentKind.claude,
@@ -884,6 +885,13 @@ class Chat {
   /// within a turn only while the agent's latest call polls it (S58, S321).
   final String? command;
   final DateTime? commandSince;
+
+  /// Whether [command] is code, as its call's adapter marks its words
+  /// (S426): the live line sets it as code, else in Geist, as the agent's
+  /// words, as Claude's description of a Bash call it left running. Null
+  /// from a server before S426, whose command the line sets as code, as it
+  /// did before (chat.md, *One machine decides it*, 3).
+  final bool? commandCode;
 
   /// What its avatar is drawn from. Step 2 draws one at random when the agent
   /// starts (SPEC §6); until then the chat's id stands in.
@@ -1340,6 +1348,7 @@ class Chat {
     bool? running,
     String? command,
     DateTime? commandSince,
+    bool? commandCode,
     AgentStop? stop,
     String? word,
     String? status,
@@ -1401,6 +1410,7 @@ class Chat {
     running: running ?? this.running,
     command: command ?? this.command,
     commandSince: commandSince ?? this.commandSince,
+    commandCode: commandCode ?? this.commandCode,
     seed: seed,
     folder: folder ?? this.folder,
     kind: kind,
@@ -1504,6 +1514,7 @@ class Chat {
     running: running,
     command: command,
     commandSince: commandSince,
+    commandCode: commandCode,
     seed: seed,
     folder: folder,
     kind: kind,

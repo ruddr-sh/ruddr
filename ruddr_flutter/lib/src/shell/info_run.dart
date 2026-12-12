@@ -1067,14 +1067,13 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     _ => null,
   };
 
-  /// The tools whose call's summary is a command, a path or a URL, which its
-  /// line sets as code (chat.md, *A line's words in Geist*): Claude's Glob,
-  /// a path's pattern, and WebFetch, a URL; and Codex's commands, while it
-  /// calls them and once they've run, and its patches. A call the server
-  /// marks a file of draws a file's line ([_fileOf]). Every other tool's
-  /// summary is words, set
-  /// in the line's own: Bash's, its description, which Claude gives it; a
-  /// search's query; a task's description; a to-do.
+  /// The tools whose call's summary is a command, a path's pattern, a URL
+  /// or a patch, as the line read a call before its adapter marked its
+  /// words (S426): Claude's Glob and WebFetch, and Codex's commands and
+  /// patches. Only a call from a server before S426, unmarked, reads by
+  /// them, as a new app on a server from before keeps today's reading
+  /// (chat.md, *One machine decides it*, 3; startup.md, *The wire only
+  /// grows*). They go once no server from before S426 can serve an app.
   static const _codeTools = {
     'Glob',
     'WebFetch',
@@ -1086,22 +1085,29 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   };
 
   /// What [item]'s line says after what happened: a file's name and its
-  /// folder, from the chat's [folder], or the call's code or words, or the
-  /// start of a thinking's words.
+  /// folder, from the chat's [folder], or the call's words, code or words
+  /// as its adapter marks them (S426; chat.md, *A line's words in Geist*),
+  /// unmarked by its tool ([_codeTools]), or the start of a thinking's
+  /// words. A call the server marks a file of draws a file's line
+  /// ([_fileOf]).
   static InfoDetail? _detailOf(ThreadItem item, String? folder) {
     if (_fileOf(item) case final path?) {
       final (:name, folder: shown) = filePlaceOf(path, chatFolder: folder);
       return InfoDetail.file(name, folder: shown);
     }
     return switch (item) {
-      // A skill's name is set as code, as the box's lists set it. Blank
+      // A skill's name is set as code, as the box's lists set it, by its
+      // kind where the server marks no words (tool-icons/p1 A). Blank
       // words are none of its own, as Claude's TodoWrite of a list alone
       // gives them.
-      ToolCall(:final name, :final kind, summary: final summary?)
+      ToolCall(:final name, :final kind, :final summary?, :final summaryCode)
           when summary.trim().isNotEmpty =>
-        _codeTools.contains(name) || kind == ToolKind.skill
-            ? InfoDetail.code(summary)
-            : InfoDetail.plain(summary),
+        InfoDetail.called(
+          summary,
+          code:
+              summaryCode ??
+              (_codeTools.contains(name) || kind == ToolKind.skill),
+        ),
       Thinking(:final text) when text.trim().isNotEmpty => InfoDetail.quote(
         text,
       ),
@@ -1184,6 +1190,12 @@ class InfoDetail {
     : _kind = _Detail.plain,
       folder = null,
       lead = '';
+
+  /// A call's words, [text], as its adapter marks them (S426): [code], set
+  /// as code, a command, a path's pattern, a URL or a patch; else plain
+  /// words, in the line's own type (chat.md, *A line's words in Geist*).
+  factory InfoDetail.called(String text, {required bool code}) =>
+      code ? InfoDetail.code(text) : InfoDetail.plain(text);
 
   /// Words an agent wrote, [text], in the line's own type, after [lead], the
   /// app's own words, as written.

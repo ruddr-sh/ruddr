@@ -335,18 +335,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
               _ => _call(id, block, at, messageId),
             },
       'server_tool_use' => ItemEntry(
-        chatItem(
-          id: id,
-          kind: ChatItemKind.toolCall,
-          at: at,
-          messageId: messageId,
-          toolName: stringOf(block['name']),
-          toolKind: claudeToolKind(stringOf(block['name'])),
-          toolAsCalled: stringOf(block['name']),
-          toolCallId: stringOf(block['id']),
-          toolSummary: toolSummary(block['name'], block['input']),
-          running: true,
-        ),
+        _serverCall(id, block, at, messageId),
       ),
       final String result when result.endsWith('_tool_result') => _serverResult(
         id,
@@ -715,6 +704,31 @@ final class ClaudeAdapter implements TranscriptAdapter {
     return end < 0 ? null : content!.substring(start, end + close.length);
   }
 
+  /// A call of its API's own tool (`server_tool_use`), as `web_search`,
+  /// running until its result comes.
+  static ChatItem _serverCall(
+    String id,
+    Map<dynamic, dynamic> block,
+    DateTime at,
+    String? messageId,
+  ) {
+    final name = stringOf(block['name']);
+    final words = toolWordsOf(name, block['input']);
+    return chatItem(
+      id: id,
+      kind: ChatItemKind.toolCall,
+      at: at,
+      messageId: messageId,
+      toolName: name,
+      toolKind: claudeToolKind(name),
+      toolAsCalled: name,
+      toolCallId: stringOf(block['id']),
+      toolSummary: words.text,
+      toolSummaryCode: words.code,
+      running: true,
+    );
+  }
+
   /// A tool's call, running until its result comes, with the files it names
   /// ([toolFilesOf]), which lead its line (L272). One that names several,
   /// as Artifact's upload of a few, draws a line for each, as a Codex
@@ -729,6 +743,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final name = stringOf(block['name']);
     final files = toolFilesOf(name, block['input']);
     final kind = claudeToolKind(name);
+    final words = toolWordsOf(name, block['input']);
     return ItemEntry(
       chatItem(
         id: id,
@@ -739,7 +754,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
         toolKind: kind,
         toolAsCalled: name,
         toolCallId: stringOf(block['id']),
-        toolSummary: toolSummary(name, block['input']),
+        toolSummary: words.text,
+        toolSummaryCode: words.code,
         toolFiles: files.isEmpty ? null : [files.first],
         running: true,
       ),
@@ -863,7 +879,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
 /// Search `Grep` and `Glob`; Web `WebFetch` and `WebSearch`, and its API's
 /// own `web_search` and `web_fetch` (`server_tool_use`); Agent `Agent` and
 /// `Task`; Plan `TodoWrite`; Skill `Skill`, its words the skill it takes up
-/// ([toolSummary]). Any other is Other, by its name, an MCP server's
+/// ([toolWordsOf]). Any other is Other, by its name, an MCP server's
 /// `mcp__…` and its API's other tools among them.
 ToolKind claudeToolKind(String? name) => switch (name) {
   'Bash' => ToolKind.run,
@@ -899,24 +915,38 @@ List<String> toolFilesOf(String? name, Object? input) {
   };
 }
 
-/// What a Claude tool call works on, for its card: the command's
-/// description, the file, the pattern, the URL or the query.
-String toolSummary(Object? name, Object? input) {
-  if (input is! Map) return '';
+/// A Claude call's words, what it works on, for its card, and whether
+/// they're code (S426; other-agents.md, *A call's name*): Bash's command,
+/// when it gives no description, which names it else; Glob's pattern, a
+/// path's; WebFetch's URL, and its API's own `web_fetch`'s
+/// (`server_tool_use`); and the skill Skill takes up, set as the box's
+/// lists set a skill (tool-icons/p1 A). Any other's are words: Bash's
+/// description, a file's path, which its line draws as a file (L272),
+/// Grep's pattern and the query of WebSearch and of its API's
+/// `web_search`, a search's, a task's description, and the first text of
+/// a tool it doesn't know.
+({String text, bool code}) toolWordsOf(Object? name, Object? input) {
+  if (input is! Map) return (text: '', code: false);
   String? field(String key) => switch (input[key]) {
     final String value when value.trim().isNotEmpty => value,
     _ => null,
   };
-  final summary = switch (name) {
-    'Bash' => field('description') ?? field('command'),
-    'Read' || 'Write' || 'Edit' || 'MultiEdit' => field('file_path'),
-    'NotebookEdit' => field('notebook_path'),
-    'Grep' || 'Glob' => field('pattern'),
-    'WebFetch' => field('url'),
-    'WebSearch' => field('query'),
-    'Task' || 'Agent' => field('description'),
-    'Skill' => field('skill') ?? field('command'),
-    _ => null,
+  final (summary, code) = switch (name) {
+    'Bash' => switch (field('description')) {
+      final description? => (description, false),
+      null => (field('command'), true),
+    },
+    'Read' || 'Write' || 'Edit' || 'MultiEdit' => (field('file_path'), false),
+    'NotebookEdit' => (field('notebook_path'), false),
+    'Grep' => (field('pattern'), false),
+    'Glob' => (field('pattern'), true),
+    'WebFetch' || 'web_fetch' => (field('url'), true),
+    'WebSearch' || 'web_search' => (field('query'), false),
+    'Task' || 'Agent' => (field('description'), false),
+    'Skill' => (field('skill') ?? field('command'), true),
+    _ => (null, false),
   };
-  return summary == null ? firstStringOf(input) : oneLine(summary);
+  return summary == null
+      ? (text: firstStringOf(input), code: false)
+      : (text: oneLine(summary), code: code);
 }

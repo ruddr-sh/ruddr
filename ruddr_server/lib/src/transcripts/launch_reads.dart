@@ -113,10 +113,12 @@ DateTime? jsonTimeOf(Map<String, Object?>? json) =>
     };
 
 /// A command an agent left running in the background that hasn't reported
-/// back (S58): its call's summary, as a running call shows it, and when the
-/// call was made. Its command is null for one a script built, as through
-/// a variable, which nothing names until its record does (S336).
-typedef BackgroundCommand = ({String? command, DateTime since});
+/// back (S58): its call's summary, as a running call shows it, whether
+/// that is code, as its adapter marks it (S426; ChatItem.toolSummaryCode),
+/// and when the call was made. Its command is null for one a script built,
+/// as through a variable, which nothing names until its record does
+/// (S336); its mark null for one a scan kept before S426.
+typedef BackgroundCommand = ({String? command, bool? code, DateTime since});
 
 /// The skills an agent's session holds as it loaded them, and the lines
 /// that told it they changed since, as its transcript tells (S289):
@@ -292,6 +294,8 @@ abstract base class BackgroundReader {
       why = 'none kept';
     } else if (row.reading != _scan.reading) {
       why = 'kept by another reading, ${row.reading}';
+    } else if (!_scan.marksKept(row)) {
+      why = 'kept before the marks of the commands it holds running';
     } else if (await file.length() < row.readTo) {
       why = 'shorter than where its kept scan stopped';
     } else {
@@ -412,6 +416,14 @@ abstract base class TranscriptScan {
   /// Takes what [row], a scan kept by the same [reading], found where it
   /// stopped (S354).
   void restore(KeptScan row);
+
+  /// Whether [row], a scan kept by the same [reading], keeps the mark of
+  /// each command it holds running, whether its words are code (S426;
+  /// BackgroundCommand.code): one kept before the mark, with a command
+  /// running then, is read again whole, as one kept by another reading is,
+  /// so that the command reads as its call marks it. Only a transcript
+  /// with something running at the restart pays for it.
+  bool marksKept(KeptScan row) => true;
 
   /// The ones running, oldest first.
   Iterable<BackgroundCommand> get commands;

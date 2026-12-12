@@ -111,6 +111,30 @@ void main() {
     expect(chat.commandSince, DateTime.utc(2026, 11, 6, 14, 2));
   });
 
+  test(
+    'Given a row whose agent left dart test running, which its adapter marks as code, '
+    'when the app maps it, '
+    "then the chat's command is code (S426).",
+    () {
+      final chat = chatOf(
+        retryFixRow(runningCommand: 'dart test', runningCommandCode: true),
+      );
+
+      expect((chat.command, chat.commandCode), ('dart test', true));
+    },
+  );
+
+  test(
+    'Given a row from a server before S426, whose agent runs dart test, unmarked, '
+    'when the app maps it, '
+    "then the chat's command stays unmarked, for its line to read it as before (chat.md, One machine decides it, 3).",
+    () {
+      final chat = chatOf(retryFixRow(runningCommand: 'dart test'));
+
+      expect((chat.command, chat.commandCode), ('dart test', null));
+    },
+  );
+
   test("Given Retry fix's row at 31,200 tokens of a 600,000 window, "
       'when the app maps it, '
       "then its agent's context is 31,200 tokens of 600,000.", () {
@@ -735,6 +759,65 @@ void main() {
         ('Bash', 'git push origin fix/sync-retry'),
       );
     });
+
+    test('when the app maps a call whose words its adapter marks as code, '
+        'then its words are code (S426).', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.toolCall,
+          toolName: 'exec',
+          toolSummary: 'git push origin fix/sync-retry',
+          toolSummaryCode: true,
+        ),
+      );
+
+      expect(item, isA<ToolCall>());
+      item as ToolCall;
+      expect(
+        (item.summary, item.summaryCode),
+        ('git push origin fix/sync-retry', true),
+      );
+    });
+
+    test(
+      'when the app maps a call from a server before S426, unmarked, '
+      'then its words stay unmarked, for its line to read them as before (chat.md, One machine decides it, 3).',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.toolCall,
+            toolName: 'exec',
+            toolSummary: 'git push origin fix/sync-retry',
+          ),
+        );
+
+        expect(item, isA<ToolCall>());
+        expect((item! as ToolCall).summaryCode, isNull);
+      },
+    );
+
+    test(
+      'when the app maps a poll the server names the command of, dart test, which the call that left it running marks as code (S426), '
+      'then it waits on dart test, as code.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.toolCall,
+            toolName: 'exec',
+            toolSummary:
+                'const r = await tools.write_stdin({session_id: 9292});',
+            running: true,
+            noStep: true,
+            waitsOn: 'dart test',
+            waitsOnCode: true,
+          ),
+        );
+
+        expect(item, isA<ToolCall>());
+        final call = item! as ToolCall;
+        expect((call.waitsOn, call.waitsOnCode), ('dart test', true));
+      },
+    );
 
     test(
       "when the app maps a call the server gives the edit kind, its tool as Grok called it editToolCall (S424), "

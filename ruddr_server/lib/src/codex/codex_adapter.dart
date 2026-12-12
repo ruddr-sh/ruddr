@@ -31,6 +31,23 @@ ToolKind codexToolKind(String? name) => switch (name) {
   _ => ToolKind.other,
 };
 
+/// Whether a Codex call's words are code, by its call's name or its item's
+/// type (S426; other-agents.md, *A call's name*): a command, as
+/// `CommandExecution` ran it and `exec_command`, `exec` and `shell` give
+/// it, an `exec` script's own when it names none; a patch, `apply_patch`'s.
+/// Any other's are words: a poll's arguments, `write_stdin`'s and
+/// `wait`'s, a search's query, a plan, and those of a tool it doesn't know,
+/// an MCP server's among them. A patch's item, `FileChange`, draws its
+/// file's line (L272).
+bool codexWordsAreCode(String? name) => switch (name) {
+  'CommandExecution' ||
+  'exec_command' ||
+  'exec' ||
+  'shell' ||
+  'apply_patch' => true,
+  _ => false,
+};
+
 /// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
 /// comes from the typed items of `event_msg/item_completed`; `response_item`
 /// lines only mark a call running until its output, since their user
@@ -327,6 +344,7 @@ final class CodexAdapter implements TranscriptAdapter {
         toolAsCalled: 'CommandExecution',
         toolCallId: id,
         toolSummary: oneLine(script),
+        toolSummaryCode: codexWordsAreCode('CommandExecution'),
         text: output.text,
         truncated: output.truncated,
         wholeLength: output.whole,
@@ -457,6 +475,7 @@ final class CodexAdapter implements TranscriptAdapter {
         toolAsCalled: stringOf(payload['name']),
         toolCallId: callId,
         toolSummary: oneLine(callSummary(payload)),
+        toolSummaryCode: codexWordsAreCode(stringOf(payload['name'])),
         running: true,
         noStep: noStep ? true : null,
       ),

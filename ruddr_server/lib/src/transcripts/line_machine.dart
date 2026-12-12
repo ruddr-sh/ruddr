@@ -45,6 +45,7 @@ final class _Command {
   _Command({
     required this.call,
     required this.command,
+    required this.code,
     required this.since,
     required this.callAt,
   });
@@ -55,6 +56,11 @@ final class _Command {
   /// Its command as its call names it; null for a script that names none
   /// (chat.md, *One machine decides it*, 5).
   final String? command;
+
+  /// Whether [command] is code, as its call's adapter marks its words
+  /// (S426; [ChatItem.toolSummaryCode]); null for one a scan kept before
+  /// S426.
+  final bool? code;
 
   /// When its call was made.
   final DateTime since;
@@ -80,8 +86,13 @@ final class _Command {
 
   /// Another command its call started, on a session of its own, as a
   /// cell's script may start a second.
-  _Command another() =>
-      _Command(call: call, command: command, since: since, callAt: callAt);
+  _Command another() => _Command(
+    call: call,
+    command: command,
+    code: code,
+    since: since,
+    callAt: callAt,
+  );
 }
 
 /// A call that left something running past its output, as its ledger
@@ -235,6 +246,7 @@ final class CommandLedger {
           command: _Command(
             call: id,
             command: item.noStep == true ? null : item.toolSummary,
+            code: item.noStep == true ? null : item.toolSummaryCode,
             since: item.at,
             callAt: at,
           ),
@@ -330,13 +342,14 @@ final class CommandLedger {
 
   /// [item] as its marks stand: a command's record that landed late, no
   /// step ([ChatItem.noStep]); a poll naming the command it waits on
-  /// ([ChatItem.waitsOn]), as the call that left it running names it.
+  /// ([ChatItem.waitsOn]), as the call that left it running names it and
+  /// marks it, code or words ([ChatItem.waitsOnCode]; S426).
   ChatItem mark(ChatItem item) {
     if (_byRecord[item.id] case _Command(late: true)) {
       return item.copyWith(noStep: true);
     }
-    if (_byPoll[item.id]?.command case final command?) {
-      return item.copyWith(waitsOn: command);
+    if (_byPoll[item.id] case _Command(:final command?, :final code)) {
+      return item.copyWith(waitsOn: command, waitsOnCode: code);
     }
     return item;
   }
@@ -386,8 +399,9 @@ final class CommandLedger {
   /// The command poll [pollId] waits on, and when its call was made; null
   /// for one whose command it doesn't know, or that names none.
   BackgroundCommand? polledBy(String pollId) => switch (_byPoll[pollId]) {
-    _Command(:final command?, :final since) => (
+    _Command(:final command?, :final code, :final since) => (
       command: command,
+      code: code,
       since: since,
     ),
     _ => null,
@@ -399,7 +413,7 @@ final class CommandLedger {
   /// the same (shell.md, *Quiet marks, never calls*).
   List<BackgroundCommand> get running => [
     for (final command in _open.values)
-      (command: command.command, since: command.since),
+      (command: command.command, code: command.code, since: command.since),
   ];
 
   /// Its tail read its transcript on from the line at [from] to [to],
@@ -471,6 +485,7 @@ final class CommandLedger {
             call: command.call,
             task: command.session,
             command: command.command,
+            code: command.code,
             since: command.since,
             callAt: command.callAt,
             record: command.record,
@@ -489,6 +504,23 @@ final class CommandLedger {
     );
   }
 
+  /// Whether [row], kept where its reading stopped ([kept]), keeps the mark
+  /// of each command it holds running (S426; [_Command.code]): those its
+  /// sessions run, those whose call's output hasn't come, and the scripts
+  /// running on as cells. One kept before the mark reads its transcript
+  /// whole (TranscriptScan.marksKept).
+  static bool marksKept(KeptScan row) {
+    bool unmarked(int place) => switch (row.commands.elementAtOrNull(place)) {
+      ScannedCommand(command: _?, code: null) => true,
+      _ => false,
+    };
+    return ![
+      ...?row.open?.values,
+      for (final script in [...?row.pending?.values, ...?row.cells?.values])
+        script.command,
+    ].any(unmarked);
+  }
+
   /// Takes what [row], kept where its reading stopped ([kept]), holds, its
   /// lines read up to there (S354): each command once, linked as it was.
   void restore(KeptScan row) {
@@ -498,6 +530,7 @@ final class CommandLedger {
         _Command(
             call: scanned.call!,
             command: scanned.command,
+            code: scanned.code,
             since: scanned.since,
             callAt: scanned.callAt!,
           )

@@ -320,11 +320,13 @@ final class ToolCall extends ThreadItem {
     this.kind,
     this.asCalled,
     this.summary,
+    this.summaryCode,
     this.files,
     this.callId,
     this.running = false,
     this.noStep = false,
     this.waitsOn,
+    this.waitsOnCode,
   });
 
   /// Its tool's name, as its line says it: `command` for any agent's
@@ -341,6 +343,15 @@ final class ToolCall extends ThreadItem {
   final String? asCalled;
 
   final String? summary;
+
+  /// Whether [summary], its words, is code, as its adapter marks them
+  /// (S426; other-agents.md, *A call's name*): a command, a path's pattern,
+  /// a URL or a patch, which its line sets as code; else words, set in the
+  /// line's own (chat.md, *A line's words in Geist*), as Claude's
+  /// description of a Bash call, a search's query, or those of a tool no
+  /// adapter knows. Null from a server before S426, which marks none: its
+  /// line reads it as it did before (chat.md, *One machine decides it*, 3).
+  final bool? summaryCode;
 
   /// The files it names by their paths, as the server marks them (L272):
   /// its line leads with the first's name (chat.md, *A file's line leads
@@ -367,6 +378,10 @@ final class ToolCall extends ThreadItem {
   /// for any other call.
   final String? waitsOn;
 
+  /// Whether [waitsOn] is code, as the call that left its command running
+  /// marks its words ([summaryCode]; S426); null from a server before it.
+  final bool? waitsOnCode;
+
   /// Whether it polls a command its agent left running ([noStep]): a poll
   /// is drawn only while it runs, as a record is never.
   bool get polls => noStep && running;
@@ -383,10 +398,12 @@ final class ToolCall extends ThreadItem {
           kind: kind,
           asCalled: asCalled,
           summary: summary,
+          summaryCode: summaryCode,
           files: files,
           callId: callId,
           noStep: noStep,
           waitsOn: waitsOn,
+          waitsOnCode: waitsOnCode,
         )
       : this;
 }
@@ -1554,18 +1571,26 @@ final class StepCall extends LiveStep {
 }
 
 /// A poll of a command it left running: that command, as the call that
-/// left it running names it (S58).
+/// left it running names it (S58), and marks it, code or words ([code];
+/// S426).
 final class StepWaits extends LiveStep {
-  const StepWaits(this.command, {super.thread});
+  const StepWaits(this.command, {this.code, super.thread});
 
   final String command;
 
-  @override
-  bool operator ==(Object other) =>
-      other is StepWaits && other.command == command && other.thread == thread;
+  /// Whether [command] is code, as its call's adapter marks its words
+  /// ([ToolCall.summaryCode]); null from a server before S426.
+  final bool? code;
 
   @override
-  int get hashCode => Object.hash(command, thread);
+  bool operator ==(Object other) =>
+      other is StepWaits &&
+      other.command == command &&
+      other.code == code &&
+      other.thread == thread;
+
+  @override
+  int get hashCode => Object.hash(command, code, thread);
 }
 
 /// Thinking, before its first step since it went to work.
@@ -1602,8 +1627,10 @@ final class NowLine extends ThreadEntry {
     this.thinking = false,
     this.call,
     this.waitsOn,
+    this.waitsOnCode,
     this.words,
     this.left,
+    this.leftCode,
     this.leftSince,
   });
 
@@ -1628,11 +1655,16 @@ final class NowLine extends ThreadEntry {
   /// of its own (S321).
   final String? waitsOn;
 
+  /// Whether [waitsOn] is code, as its call's adapter marks its words
+  /// (S426); null from a server before it.
+  final bool? waitsOnCode;
+
   /// The command the agent left running once its turn ended, as its card
-  /// names it (A162), and since when, which counts from its own start; null
-  /// within a turn, whose steps the card never names (chat.md, *Its next
-  /// step*).
+  /// names it (A162), whether its adapter marks it code (S426), and since
+  /// when, which counts from its own start; null within a turn, whose steps
+  /// the card never names (chat.md, *Its next step*).
   final String? left;
+  final bool? leftCode;
   final DateTime? leftSince;
 
   @override
@@ -1688,7 +1720,8 @@ final class NowLine extends ThreadEntry {
 /// row names it, [command] (S321), its words the row's, [status]; the
 /// command it left running, [left], given only while it runs it in the
 /// background now. Both default to the [items] and the line's place, as at
-/// the foot.
+/// the foot. Each command is code as its adapter marks it, [commandCode]
+/// and [leftCode] (S426), else words; null from a server before S426.
 ///
 /// With the [step] the server's one machine decides (S336; chat.md, *One
 /// machine decides it*), what the line says is that step alone, read from
@@ -1754,11 +1787,13 @@ List<ThreadEntry> entriesOf(
   PageLead? lead,
   Set<String> untold = const {},
   String? left,
+  bool? leftCode,
   DateTime? leftSince,
   List<ThreadItem>? latest,
   bool? atWork,
   DateTime? atWorkSince,
   String? command,
+  bool? commandCode,
   String? status,
   LiveStep? step,
   ChatThreadId? sideThread,
@@ -1807,13 +1842,14 @@ List<ThreadEntry> entriesOf(
   // the one the poll names, else the chat's row's, the newest it left
   // running (S58), [command], as when the call that left it running came
   // before the server read the transcript, as after a restart.
-  final waitsOn = switch (foot
+  final (waitsOn, waitsOnCode) = switch (foot
       .takeWhile(_noStep)
       .whereType<ToolCall>()
       .where((call) => call.polls)
       .firstOrNull) {
-    final poll? => poll.waitsOn ?? command,
-    null => null,
+    ToolCall(waitsOn: final waits?, :final waitsOnCode) => (waits, waitsOnCode),
+    _? => (command, commandCode),
+    null => (null, null),
   };
   // Where [lead] holds from: the first item, or past what K2 reads.
   final leadAt = lead == null ? items.length : leadPast(items, untold);
@@ -1967,11 +2003,16 @@ List<ThreadEntry> entriesOf(
           StepWaits(:final command) => command,
           _ => null,
         },
+        waitsOnCode: switch (said) {
+          StepWaits(:final code) => code,
+          _ => null,
+        },
         words: switch (said) {
           StepWords(:final text) => text,
           _ => null,
         },
         left: stepping ? null : left,
+        leftCode: stepping ? null : leftCode,
         leftSince: stepping ? null : leftSince,
       )
     else if (stands)
@@ -1992,8 +2033,10 @@ List<ThreadEntry> entriesOf(
                 is Thinking,
         call: now,
         waitsOn: waitsOn,
+        waitsOnCode: waitsOnCode,
         words: status,
         left: stepping ? null : left,
+        leftCode: stepping ? null : leftCode,
         leftSince: stepping ? null : leftSince,
       ),
     ...queued,

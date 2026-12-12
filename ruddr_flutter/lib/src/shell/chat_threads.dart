@@ -1803,6 +1803,7 @@ useThreadNotes(
       :final thinking,
       :final call,
       :final waitsOn,
+      :final waitsOnCode,
       :final words,
     ) when row != null)
       LiveLine(
@@ -1811,6 +1812,7 @@ useThreadNotes(
         thinking: thinking,
         call: call,
         waitsOn: waitsOn,
+        waitsOnCode: waitsOnCode,
         words: words,
         // Its turn over or another thread's, as it stands while you read
         // above the foot, it says nothing and stops nothing.

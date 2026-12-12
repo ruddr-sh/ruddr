@@ -22,6 +22,7 @@ abstract class ScannedCommand
     this.call,
     this.task,
     this.command,
+    this.code,
     required this.since,
     this.callAt,
     this.record,
@@ -34,6 +35,7 @@ abstract class ScannedCommand
     String? call,
     String? task,
     String? command,
+    bool? code,
     required DateTime since,
     int? callAt,
     String? record,
@@ -47,6 +49,9 @@ abstract class ScannedCommand
       call: jsonSerialization['call'] as String?,
       task: jsonSerialization['task'] as String?,
       command: jsonSerialization['command'] as String?,
+      code: jsonSerialization['code'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['code']),
       since: _is.DateTimeJsonExtension.fromJson(jsonSerialization['since']),
       callAt: jsonSerialization['callAt'] as int?,
       record: jsonSerialization['record'] as String?,
@@ -73,6 +78,10 @@ abstract class ScannedCommand
   /// for a script that names none.
   String? command;
 
+  /// Whether [command] is code, as its call's adapter marks its words
+  /// (S426; ChatItem.toolSummaryCode); none for a scan kept before S426.
+  bool? code;
+
   /// When its call was made.
   DateTime since;
 
@@ -98,6 +107,7 @@ abstract class ScannedCommand
     String? call,
     String? task,
     String? command,
+    bool? code,
     DateTime? since,
     int? callAt,
     String? record,
@@ -112,6 +122,7 @@ abstract class ScannedCommand
       if (call != null) 'call': call,
       if (task != null) 'task': task,
       if (command != null) 'command': command,
+      if (code != null) 'code': code,
       'since': since.toJson(),
       if (callAt != null) 'callAt': callAt,
       if (record != null) 'record': record,
@@ -139,6 +150,7 @@ class _ScannedCommandImpl extends ScannedCommand {
     String? call,
     String? task,
     String? command,
+    bool? code,
     required DateTime since,
     int? callAt,
     String? record,
@@ -149,6 +161,7 @@ class _ScannedCommandImpl extends ScannedCommand {
          call: call,
          task: task,
          command: command,
+         code: code,
          since: since,
          callAt: callAt,
          record: record,
@@ -165,6 +178,7 @@ class _ScannedCommandImpl extends ScannedCommand {
     Object? call = _Undefined,
     Object? task = _Undefined,
     Object? command = _Undefined,
+    Object? code = _Undefined,
     DateTime? since,
     Object? callAt = _Undefined,
     Object? record = _Undefined,
@@ -176,6 +190,7 @@ class _ScannedCommandImpl extends ScannedCommand {
       call: call is String? ? call : this.call,
       task: task is String? ? task : this.task,
       command: command is String? ? command : this.command,
+      code: code is bool? ? code : this.code,
       since: since ?? this.since,
       callAt: callAt is int? ? callAt : this.callAt,
       record: record is String? ? record : this.record,

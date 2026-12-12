@@ -36,8 +36,11 @@ void main() {
 
       /// The task Claude's [claudeTaskStarted] line at [at] starts, as the
       /// record knows it: a Bash call's, with no call line before it.
-      String taskAt(DateTime at) =>
-          AgentService.taskOf((command: 'Bash', since: at.toUtc()));
+      String taskAt(DateTime at) => AgentService.taskOf((
+        command: 'Bash',
+        code: false,
+        since: at.toUtc(),
+      ));
 
       /// Has [agent]'s process start task [id] in the background now, its
       /// transcript writing it, and waits for its record to hold it.

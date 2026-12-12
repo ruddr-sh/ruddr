@@ -24,7 +24,7 @@ final createdAt = DateTime.utc(2026, 11, 6, 13);
 /// Retry fix's row as the server lists it, in pebble_sync, its project 5,
 /// with what [status], [stopped], [stopForward], [kind] and [approvals]
 /// say, running [runningCommand] since [runningSince], or since the chat
-/// was made.
+/// was made, code as [runningCommandCode] marks it (S426).
 wire.ChatListRow retryFixRow({
   String? name = 'Retry fix',
   wire.AgentKind kind = wire.AgentKind.claude,
@@ -36,6 +36,7 @@ wire.ChatListRow retryFixRow({
   DateTime? latestMessageAt,
   String? runningCommand,
   DateTime? runningSince,
+  bool? runningCommandCode,
 }) => wire.ChatListRow(
   chatId: 1,
   name: name,
@@ -53,6 +54,7 @@ wire.ChatListRow retryFixRow({
   latestLineAt: latestLineAt,
   runningCommand: runningCommand,
   runningSince: runningCommand == null ? null : runningSince ?? createdAt,
+  runningCommandCode: runningCommandCode,
   createdAt: createdAt,
 );
 
@@ -109,6 +111,7 @@ wire.ChatItem itemOfKind(
   wire.ToolKind? toolKind,
   String? toolAsCalled,
   String? toolSummary,
+  bool? toolSummaryCode,
   List<String>? toolFiles,
   String? artifactTitle,
   String? artifactUrl,
@@ -116,6 +119,7 @@ wire.ChatItem itemOfKind(
   bool running = false,
   bool? noStep,
   String? waitsOn,
+  bool? waitsOnCode,
   String? fromTerminal,
   String? fromName,
   int? fromChatId,
@@ -132,12 +136,14 @@ wire.ChatItem itemOfKind(
   toolKind: toolKind,
   toolAsCalled: toolAsCalled,
   toolSummary: toolSummary,
+  toolSummaryCode: toolSummaryCode,
   toolFiles: toolFiles,
   artifactTitle: artifactTitle,
   artifactUrl: artifactUrl,
   running: running,
   noStep: noStep,
   waitsOn: waitsOn,
+  waitsOnCode: waitsOnCode,
   queued: queued,
   fromTerminal: fromTerminal,
   fromName: fromName,

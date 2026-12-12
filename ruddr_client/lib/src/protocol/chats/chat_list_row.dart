@@ -48,6 +48,7 @@ abstract class ChatListRow
     this.latestLineAt,
     this.runningCommand,
     this.runningSince,
+    this.runningCommandCode,
     this.step,
     required this.createdAt,
     this.coordinatorChatId,
@@ -115,6 +116,7 @@ abstract class ChatListRow
     DateTime? latestLineAt,
     String? runningCommand,
     DateTime? runningSince,
+    bool? runningCommandCode,
     _ig7xoirr.ChatStep? step,
     required DateTime createdAt,
     int? coordinatorChatId,
@@ -209,6 +211,11 @@ abstract class ChatListRow
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['runningSince'],
+            ),
+      runningCommandCode: jsonSerialization['runningCommandCode'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(
+              jsonSerialization['runningCommandCode'],
             ),
       step: jsonSerialization['step'] == null
           ? null
@@ -422,6 +429,15 @@ abstract class ChatListRow
   String? runningCommand;
 
   DateTime? runningSince;
+
+  /// Whether [runningCommand] is code (S426; other-agents.md, *A call's
+  /// name*), as its call's adapter marks its words
+  /// ([ChatItem.toolSummaryCode]), or the poll's command, as the call that
+  /// left it running marks them ([ChatItem.waitsOnCode]): the live line
+  /// sets it as code, else in Geist, as the agent's words. False for a
+  /// call named by its tool alone. Null with no [runningCommand], for one
+  /// whose mark no reading kept, and from a server before S426.
+  bool? runningCommandCode;
 
   /// What names its live line while its agent works on a turn (S336;
   /// chat.md, *One machine decides it*): its words, a call, a poll's
@@ -730,6 +746,7 @@ abstract class ChatListRow
     DateTime? latestLineAt = const _isc.$UndefinedDateTime(),
     String? runningCommand,
     DateTime? runningSince = const _isc.$UndefinedDateTime(),
+    bool? runningCommandCode,
     _ig7xoirr.ChatStep? step = const _UndefinedChatListRow$step(),
     DateTime? createdAt,
     int? coordinatorChatId,
@@ -804,6 +821,7 @@ abstract class ChatListRow
       if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
+      if (runningCommandCode != null) 'runningCommandCode': runningCommandCode,
       if (step != null) 'step': step?.toJson(),
       'createdAt': createdAt.toJson(),
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
@@ -881,6 +899,7 @@ abstract class ChatListRow
       if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
+      if (runningCommandCode != null) 'runningCommandCode': runningCommandCode,
       if (step != null) 'step': step?.toJsonForProtocol(),
       'createdAt': createdAt.toJson(),
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
@@ -998,6 +1017,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? latestLineAt,
     String? runningCommand,
     DateTime? runningSince,
+    bool? runningCommandCode,
     _ig7xoirr.ChatStep? step,
     required DateTime createdAt,
     int? coordinatorChatId,
@@ -1063,6 +1083,7 @@ class _ChatListRowImpl extends ChatListRow {
          latestLineAt: latestLineAt,
          runningCommand: runningCommand,
          runningSince: runningSince,
+         runningCommandCode: runningCommandCode,
          step: step,
          createdAt: createdAt,
          coordinatorChatId: coordinatorChatId,
@@ -1134,6 +1155,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? latestLineAt = const _isc.$UndefinedDateTime(),
     Object? runningCommand = _Undefined,
     DateTime? runningSince = const _isc.$UndefinedDateTime(),
+    Object? runningCommandCode = _Undefined,
     _ig7xoirr.ChatStep? step = const _UndefinedChatListRow$step(),
     DateTime? createdAt,
     Object? coordinatorChatId = _Undefined,
@@ -1217,6 +1239,9 @@ class _ChatListRowImpl extends ChatListRow {
       runningSince: runningSince is _isc.UndefinedSentinel
           ? this.runningSince
           : runningSince,
+      runningCommandCode: runningCommandCode is bool?
+          ? runningCommandCode
+          : this.runningCommandCode,
       step: step is _isc.UndefinedSentinel ? this.step?.copyWith() : step,
       createdAt: createdAt ?? this.createdAt,
       coordinatorChatId: coordinatorChatId is int?

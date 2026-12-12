@@ -185,6 +185,9 @@ final class _CommandScan extends TranscriptScan {
   KeptScan kept(KeptScan row) => _ledger.kept(row);
 
   @override
+  bool marksKept(KeptScan row) => CommandLedger.marksKept(row);
+
+  @override
   void restore(KeptScan row) => _ledger.restore(row);
 
   @override

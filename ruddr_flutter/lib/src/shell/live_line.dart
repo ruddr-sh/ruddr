@@ -71,8 +71,10 @@ class LiveLine extends HookConsumerWidget {
     this.thinking = false,
     this.call,
     this.waitsOn,
+    this.waitsOnCode,
     this.words,
     this.left,
+    this.leftCode,
     this.leftSince,
     this.stepping,
     this.onTap,
@@ -100,13 +102,19 @@ class LiveLine extends HookConsumerWidget {
   /// latest call is a poll (S58, S321).
   final String? waitsOn;
 
+  /// Whether [waitsOn] is code, as its call's adapter marks its words
+  /// (S426), else words; null from a server before S426.
+  final bool? waitsOnCode;
+
   /// The agent's own words for what it does now ([NowLine.words]).
   final String? words;
 
   /// The command the agent left running once its turn ended, as its card
-  /// names it, and since when, which counts from its own start; null within
-  /// a turn.
+  /// names it, whether its adapter marks it code (S426), else words, null
+  /// from a server before S426, and since when, which counts from its own
+  /// start; null within a turn.
   final String? left;
+  final bool? leftCode;
   final DateTime? leftSince;
 
   /// Opens the run over it, or folds it back; null while none is there.
@@ -215,12 +223,21 @@ class LiveLine extends HookConsumerWidget {
     }
 
     // A command as its card names it, the one a poll waits on or the one
-    // left running once its turn ended, set as a call's line sets its
-    // command: as code (chat.md, *Its next step*, 6), or its file, alone,
-    // with no … after it.
-    Widget asCode(String command) =>
+    // left running once its turn ended, set whole as its run sets the
+    // call's words, by its adapter's mark, alone, with no … after it: code,
+    // a script's path too, or words in Geist, a description of it, a path
+    // it names too (S426). Unmarked, from a server before S426, it reads
+    // as it did before, its file or code (chat.md, *One machine decides
+    // it*, 3).
+    Widget asCalled(String command, {required bool? code}) => switch (code) {
+      final code? => InfoLineRow(
+        what: '',
+        detail: InfoDetail.called(command, code: code),
+      ),
+      null =>
         file(command) ??
-        InfoLineRow(what: '', detail: InfoDetail.code(command));
+            InfoLineRow(what: '', detail: InfoDetail.code(command)),
+    };
 
     final line = LineBox(
       fontSize: FontSizes.s,
@@ -250,9 +267,9 @@ class LiveLine extends HookConsumerWidget {
               (final step?, _, _, _) => words(
                 underwayLabel(step, chat.context),
               ),
-              (_, final left?, _, _) => asCode(left),
+              (_, final left?, _, _) => asCalled(left, code: leftCode),
               (_, _, final says?, _) => file(says) ?? agentWords(says),
-              _ when waitsOn != null => asCode(waitsOn),
+              _ when waitsOn != null => asCalled(waitsOn, code: waitsOnCode),
               (_, _, _, final call?) => InfoLine(
                 item: call,
                 chat: chat,

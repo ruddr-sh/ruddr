@@ -77,6 +77,7 @@ final thread = [
     at: DateTime(2026, 11, 6, 14, 30, 12),
     name: 'command',
     summary: 'ls',
+    summaryCode: true,
   ),
   AgentMessage(
     id: 'search-15',

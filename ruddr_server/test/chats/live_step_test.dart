@@ -195,6 +195,26 @@ void main() {
               expect((poll.waitsOn, poll.noStep), (sleep10, true));
             },
           );
+
+          test(
+            'when its poll of session 9292 comes (bc 45), '
+            'then the poll\'s item it tells marks `sleep 10; echo waited` as code, as its exec call marks its words (S426).',
+            () async {
+              final told = world.list.tailEvents
+                  .expand(
+                    (told) => switch (told.event) {
+                      TailItems(:final items) => items,
+                      _ => const <ChatItem>[],
+                    },
+                  )
+                  .firstWhere((item) => item.id == poll10);
+
+              await appendLines(path, [bc(45)]);
+
+              final poll = await told;
+              expect((poll.waitsOn, poll.waitsOnCode), (sleep10, true));
+            },
+          );
         },
       );
 

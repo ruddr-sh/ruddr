@@ -43,6 +43,14 @@ fields:
   ### Pairs a call with its result.
   toolCallId: String?
   toolSummary: String?
+  ### Whether [toolSummary], a call's words, is code (S426; other-agents.md,
+  ### *A call's name*), as its adapter reads its tool: a command, a path's
+  ### pattern, a URL or a patch, which its line sets as code; false for
+  ### words, set in Geist: the agent's own, as Claude's description of a
+  ### Bash call, a search's query, a task's description, a to-do, and those
+  ### of any tool its adapter doesn't know. Null for any other item, and
+  ### from a server before S426.
+  toolSummaryCode: bool?
   ### The files a call names by their paths, as its adapter reads them
   ### (L272; chat.md, *A file's line leads with its name*): Claude's Read,
   ### Write, Edit, MultiEdit and NotebookEdit, Artifact's file or each of
@@ -78,6 +86,10 @@ fields:
   ### named the session it polls left running, as that call names it. Null
   ### for any other item, and for a poll whose session no call read names.
   waitsOn: String?
+  ### Whether [waitsOn] is code (S426), as the call that left its command
+  ### running marks its words ([toolSummaryCode]). Null with no [waitsOn],
+  ### for one whose mark no reading kept, and from a server before S426.
+  waitsOnCode: bool?
   ### A message you sent mid-turn that the agent hasn't taken yet: live
   ### only, never on a page. Its id starts with `live:q:`, or `held:` for
   ### one [held].

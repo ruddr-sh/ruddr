@@ -219,7 +219,13 @@ void main() {
                   expect(
                     [running, skills.held.keys.toList()],
                     [
-                      [(command: 'Wait five minutes', since: at(1))],
+                      [
+                        (
+                          command: 'Wait five minutes',
+                          code: false,
+                          since: at(1),
+                        ),
+                      ],
                       ['/srv/ruddr/skills/plan'],
                     ],
                   );
@@ -246,7 +252,7 @@ void main() {
             });
 
             test(
-              'then it holds where its scan stopped and its mark, the task\'s id, command and time, and the skill\'s folder, hash and place alone.',
+              'then it holds where its scan stopped and its mark, the task\'s id, command, whether that is code (S426) and time, and the skill\'s folder, hash and place alone.',
               () {
                 expect(
                   [
@@ -270,7 +276,7 @@ void main() {
                       'place',
                       'at',
                     },
-                    {'task', 'command', 'since'},
+                    {'task', 'command', 'code', 'since'},
                     {'skill', 'hash', 'at'},
                   ],
                 );
@@ -582,7 +588,9 @@ void main() {
             test(
               'then the task "Wait one minute" alone runs, as a whole read finds.',
               () {
-                expect(running, [(command: 'Wait one minute', since: at(5))]);
+                expect(running, [
+                  (command: 'Wait one minute', code: false, since: at(5)),
+                ]);
               },
             );
 
@@ -641,7 +649,9 @@ void main() {
             test(
               'then the task "Wait nine minutes" alone runs, as a whole read finds.',
               () {
-                expect(running, [(command: 'Wait nine minutes', since: at(1))]);
+                expect(running, [
+                  (command: 'Wait nine minutes', code: false, since: at(1)),
+                ]);
               },
             );
 
@@ -771,7 +781,7 @@ void main() {
                 'then the task "Wait five minutes" runs since 09:01, as a whole read finds.',
                 () {
                   expect(running, [
-                    (command: 'Wait five minutes', since: at(1)),
+                    (command: 'Wait five minutes', code: false, since: at(1)),
                   ]);
                 },
               );
@@ -936,6 +946,7 @@ void main() {
                   expect(restored.map((link) => link.polledBy).nonNulls, [
                     (
                       command: 'sleep 10; echo waited',
+                      code: true,
                       since: DateTime.parse('2026-11-10T21:06:49.846Z'),
                     ),
                   ]);
@@ -1089,7 +1100,7 @@ void main() {
             });
 
             test(
-              'then it holds where its scan stopped and its mark, the command\'s call, session, command, time and place, and its links\' ids and places alone.',
+              'then it holds where its scan stopped and its mark, the command\'s call, session, command, whether that is code (S426), time and place, and its links\' ids and places alone.',
               () {
                 expect(
                   [
@@ -1123,6 +1134,7 @@ void main() {
                       'call',
                       'task',
                       'command',
+                      'code',
                       'since',
                       'callAt',
                       'passed',
@@ -1192,6 +1204,71 @@ void main() {
             test('then its record holds what a whole read\'s holds.', () {
               expect(heldBy(restored), heldBy(whole));
             });
+          });
+        },
+      );
+
+      group(
+        'Given the probe\'s rollout to `sleep 10; echo waited` left running in session 9292, its exec call\'s output naming it (lines 1 to 41), scanned to its end and kept as a server before S426 kept it, its commands with no mark, '
+        'and its poll of session 9292 written while the server was down (lines 42 to 45),',
+        () {
+          late int chatId;
+          late String path;
+
+          setUpAll(() async {
+            chatId = await chatOf(AgentKind.codex);
+            path = '${(await scratchFolder()).path}/rollout.jsonl';
+            await writeLines(path, probeLines(1, 41));
+            final keeping = keepingIn([]);
+            await (CodexCommands(path)..keepIn(keeping, chatId)).running();
+            await keeping.keepNow();
+            final keeps = DatabaseScanKeeps(withSession);
+            final kept = (await keeps.load(path))!;
+            await keeps.keep([
+              kept.copyWith(
+                commands: [
+                  for (final command in kept.commands)
+                    command.copyWith(code: null),
+                ],
+              ),
+            ]);
+            await appendLines(path, probeLines(42, 45));
+          });
+
+          group('when the server starts again and reads its commands,', () {
+            final logs = <String>[];
+            late List<BackgroundCommand> running;
+
+            setUpAll(() async {
+              running = await (CodexCommands(
+                path,
+              )..keepIn(keepingIn(logs), chatId)).running();
+            });
+
+            test(
+              'then `sleep 10; echo waited` runs since its exec call at 21:06:49, as code, as its call marks it (S426).',
+              () {
+                expect(running, [
+                  (
+                    command: 'sleep 10; echo waited',
+                    code: true,
+                    since: DateTime.parse('2026-11-10T21:06:49.846Z'),
+                  ),
+                ]);
+              },
+            );
+
+            test(
+              'then it reads its transcript whole, its scan kept before the mark of the command it holds running.',
+              () {
+                expect(
+                  logs,
+                  contains(
+                    'reading $path whole: kept before the marks of the commands it holds running',
+                  ),
+                );
+              },
+            );
           });
         },
       );
@@ -1340,6 +1417,7 @@ void main() {
               () {
                 final since20h30 = (
                   command: 'sleep 20; echo finished',
+                  code: true,
                   since: DateTime.parse('2026-12-06T20:30:00.000Z'),
                 );
                 expect(
