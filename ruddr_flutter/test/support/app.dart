@@ -13,6 +13,8 @@ import 'package:ruddr_flutter/src/shell/new_chat_face.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/files_state.dart'
+    show startFilesPlacesProvider;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart'
@@ -389,6 +391,7 @@ List<Override> startedWith(List<String> args) {
     startPhoneDecisionProvider.overrideWithValue(start.decision),
     startPhoneHistoryProvider.overrideWithValue(start.history),
     startCodeShowsProvider.overrideWithValue(start.code),
+    startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),
     startReviewPlacesProvider.overrideWithValue(start.places),
   ];

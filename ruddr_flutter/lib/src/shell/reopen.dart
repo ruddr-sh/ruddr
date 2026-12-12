@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/backend.dart' show chatsProvider;
 import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
@@ -16,6 +18,7 @@ import '../widgets/popover.dart';
 import 'changes_state.dart';
 import 'chat_terminals.dart' show shownTerminalsProvider;
 import 'decisions_state.dart';
+import 'files_state.dart' show FilesHanded, FilesPlace, filesPlaceProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'live_pages.dart';
 import 'open_chat.dart';
@@ -164,7 +167,9 @@ class InstalledApp implements Install {
 /// (A255); for a review a panel holds, where you stand in it, as [places]
 /// has it by its page (A251); and the rail's view (A255): the [project]
 /// open in Projects, while the rail shows it, the [page] of it the chat
-/// area shows, and what its Code shows, as [code] names it; and the
+/// area shows, and what its Code shows, as [code] names it; where each
+/// Files that shows stands (A278): its Code's, [files], and each chat's
+/// Code door's in a panel, as [doors] has it by its chat; and the
 /// [decision] on its own screen, over the chat or the project's view, as
 /// the phone's frame a narrow window takes shows one, with its [history]
 /// over it, and a version over that, as navigation.md's levels stand
@@ -180,6 +185,8 @@ List<String> reopenArgs({
   ProjectId? project,
   ProjectPage? page,
   CodeShows code = CodeShows.work,
+  FilesPlace? files,
+  Map<ChatId, FilesPlace> doors = const {},
   Map<PageId, ReviewPlace> places = const {},
   Map<ChatId, String> terminals = const {},
 }) => [
@@ -191,16 +198,89 @@ List<String> reopenArgs({
       if (version != null) '--decision-screen-version=$version',
     ],
   ],
-  ..._panelArgs(panel, places: places, terminals: terminals),
+  ..._panelArgs(panel, places: places, doors: doors, terminals: terminals),
   if (project != null) ...[
     '--project=${project.value}',
     if (page != null) '--project-page=${page.name}',
-    if (code == CodeShows.files) '--project-files',
+    if (code == CodeShows.files) ...[
+      '--project-files',
+      if (files != null)
+        ..._filesArgs(
+          files,
+          of: 'project',
+          flag: (name, [value]) => value == null ? '--$name' : '--$name=$value',
+        ),
+    ],
   ],
   for (final MapEntry(key: of, value: panel) in other.entries)
     if (of is! ChatId || of != chat)
-      ..._panelArgs(panel, of: of, places: places, terminals: terminals),
+      ..._panelArgs(
+        panel,
+        of: of,
+        places: places,
+        doors: doors,
+        terminals: terminals,
+      ),
 ];
+
+/// [place]'s flags, as Reopen hands a Files over (A278), each named [of]
+/// and what it holds, as [flag] writes it: the worktree picked, the chat
+/// whose worktree it reads, the file open, the tree's folders open, and the
+/// line in front of you; none for what it doesn't hold.
+List<String> _filesArgs(
+  FilesPlace place, {
+  required String of,
+  required String Function(String name, [Object? value]) flag,
+}) => [
+  if (place.worktree case final worktree?) flag('$of-worktree', worktree),
+  if (place.worksIn case final chat?) flag('$of-works-in', chat.value),
+  if (place.file case final file?) flag('$of-file', file),
+  // A folder's path can hold any character, a comma too.
+  if (place.open.isNotEmpty)
+    flag('$of-folders', jsonEncode([...place.open]..sort())),
+  if (place.line case final line?) flag('$of-line', line),
+];
+
+/// Where a Files stands as [named] names it with the flags of [of]
+/// ([_filesArgs]); null while they name nothing of it. What this build
+/// can't read of them it opens without.
+FilesPlace? _filesIn(Map<String, String> named, {required String of}) {
+  String? text(String name) => switch (named['$of-$name']) {
+    final text? when text.isNotEmpty => text,
+    _ => null,
+  };
+  final worktree = text('worktree');
+  final worksIn = int.tryParse(text('works-in') ?? '');
+  final file = text('file');
+  final folders = _foldersIn(text('folders'));
+  if (worktree == null && worksIn == null && file == null && folders.isEmpty) {
+    return null;
+  }
+  return FilesPlace(
+    worktree: worktree,
+    worksIn: worksIn == null ? null : ChatId(worksIn),
+    file: file,
+    open: folders,
+    line: file == null ? null : int.tryParse(text('line') ?? ''),
+  );
+}
+
+/// The folders [named] lists ([_filesArgs]); none for a list this build
+/// can't read.
+Set<String> _foldersIn(String? named) {
+  if (named == null) return const {};
+  try {
+    if (jsonDecode(named) case final List<Object?> folders) {
+      return {
+        for (final folder in folders)
+          if (folder is String) folder,
+      };
+    }
+  } on FormatException {
+    // Read as none.
+  }
+  return const {};
+}
 
 /// How a flag names [owner], what a panel belongs to: a chat by its id, as
 /// `12`, and a project's view by its project's id and the view, as
@@ -228,12 +308,14 @@ Object? _ownerNamed(String key) {
 
 /// [panel]'s flags, as Reopen hands it over, each named for [of], what it
 /// belongs to, when it is another's than the open chat's, where you stand
-/// in the review it holds as [places] has it, and the tab its terminals
-/// show as [terminals] has it: none for one that holds nothing.
+/// in the review it holds as [places] has it, where its Code door's Files
+/// stand as [doors] has it (A278), and the tab its terminals show as
+/// [terminals] has it: none for one that holds nothing.
 List<String> _panelArgs(
   SidePanel panel, {
   Object? of,
   required Map<PageId, ReviewPlace> places,
+  required Map<ChatId, FilesPlace> doors,
   required Map<ChatId, String> terminals,
 }) {
   if (!panel.open) return const [];
@@ -290,6 +372,10 @@ List<String> _panelArgs(
     // that asked for it answers.
     if (panel.code.of case final chat?) flag('code-of', chat.value),
     if (panel.code.shows == CodeShows.files) flag('code-files'),
+    // Where the chat's Files stand (A278).
+    if (panel.code case CodeHeld(shows: CodeShows.files, of: final chat?))
+      if (doors[chat] case final place?)
+        ..._filesArgs(place, of: 'code', flag: flag),
     // The chat whose Code door gave its review the window in the project's
     // Code, where Collapse docks it again (A255).
     if (panel.code.from case final chat?) flag('code-from', chat.value),
@@ -359,15 +445,17 @@ ReviewShows? _shownIn(String? named) {
 /// to: the open chat's, or none's while none is open, each other chat's,
 /// and the project's view's; and where you stand in each review they hold,
 /// by its page (A251); the tab each chat's terminals they hold show, by its
-/// chat (A257); and the decision on its own screen, with what shows of its
-/// history over it (A255). What [args] don't name, or name as this build
-/// can't read, it opens without.
+/// chat (A257); where each Files that shows stands, Code's by its project
+/// and a Code door's by its chat (A278); and the decision on its own
+/// screen, with what shows of its history over it (A255). What [args] don't
+/// name, or name as this build can't read, it opens without.
 ({
   ChatId? chat,
   DecisionId? decision,
   PhoneHistory? history,
   RailState rail,
   Map<ProjectId, CodeShows> code,
+  FilesHanded files,
   Map<Object?, SidePanel> panels,
   Map<PageId, ReviewPlace> places,
   Map<ChatId, String> terminals,
@@ -425,6 +513,20 @@ startViewOf(List<String> args) {
       if (project != null && named.containsKey('project-files'))
         project: CodeShows.files,
     },
+    files: (
+      code: {
+        if (project != null && named.containsKey('project-files'))
+          project: ?_filesIn(named, of: 'project'),
+      },
+      doors: {
+        for (final (owner: _, :flags, :panel) in handed)
+          if (panel?.code case CodeHeld(
+            shows: CodeShows.files,
+            of: final chat?,
+          ))
+            chat: ?_filesIn(flags, of: 'code'),
+      },
+    ),
     panels: <Object?, SidePanel>{
       for (final (:owner, flags: _, :panel) in handed) owner: ?panel,
     },
@@ -593,6 +695,14 @@ class Reopener extends Notifier<bool> {
         if (owner is ChatId && owner != chat) owner: await handed(owner),
       ?view: await handed(view),
     };
+    final code = project == null
+        ? CodeShows.work
+        : ref.read(codeShowsProvider(project));
+    // Where each Files that shows stands (A278): Code's, and each chat's
+    // Code door's in a panel, by the chat and its project.
+    final chats = ref.read(chatsProvider).value ?? const <Chat>[];
+    ProjectId? projectOf(ChatId chat) =>
+        chats.where((each) => each.id == chat).firstOrNull?.projectId;
     final args = reopenArgs(
       chat: chat,
       // The decision on its own screen, as the phone's frame shows one,
@@ -603,9 +713,18 @@ class Reopener extends Notifier<bool> {
       other: other,
       project: project,
       page: view?.$2,
-      code: project == null
-          ? CodeShows.work
-          : ref.read(codeShowsProvider(project)),
+      code: code,
+      files: project == null || code != CodeShows.files
+          ? null
+          : ref.read(filesPlaceProvider((project: project, chat: null))),
+      doors: {
+        for (final held in [panel, ...other.values])
+          if (held.code case CodeHeld(shows: CodeShows.files, of: final chat?))
+            if (projectOf(chat) case final project?)
+              chat: ref.read(
+                filesPlaceProvider((project: project, chat: chat)),
+              ),
+      },
       // Where you stand in each review a panel holds (A251).
       places: {
         for (final review in [

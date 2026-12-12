@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -98,10 +99,126 @@ class FilesPlace {
   );
 }
 
+/// Where each Files stands as a window opens, as Reopen handed them over
+/// from the window it replaced (A278): a project's Code's by its project,
+/// and a chat's Code door's by its chat.
+typedef FilesHanded = ({
+  Map<ProjectId, FilesPlace> code,
+  Map<ChatId, FilesPlace> doors,
+});
+
+/// Where each Files stands as a window opens ([FilesHanded]), which `main`
+/// sets from what started the app; none.
+final startFilesPlacesProvider = Provider<FilesHanded>(
+  (ref) => (code: const {}, doors: const {}),
+);
+
 /// Moves a Files ([FilesOf]).
 class FilesPlaces extends Notifier<FilesPlace> {
+  FilesPlaces(this.files);
+
+  /// Whose Files it moves.
+  final FilesOf files;
+
+  /// Where it stands as the window opens: where Reopen handed it over
+  /// ([startFilesPlacesProvider]), else at its worktree's top, no file
+  /// open. A file handed over opens once its worktree's tree holds it, as a
+  /// click on its row would open it, and never while that tree is on its
+  /// way ([_openOnceHeld]).
   @override
-  FilesPlace build() => const FilesPlace();
+  FilesPlace build() {
+    final start = ref.read(startFilesPlacesProvider);
+    final handed = switch (files.chat) {
+      final chat? => start.doors[chat],
+      null => start.code[files.project],
+    };
+    if (handed == null) return const FilesPlace();
+    if (handed.file == null) return handed;
+    final waiting = handed._with(noFile: true, noLine: true, noFocus: true);
+    var place = waiting;
+    var building = true;
+    _openOnceHeld(
+      handed,
+      open: () {
+        if (building) {
+          place = handed;
+        } else if (state == waiting) {
+          state = handed;
+        } else {
+          return false;
+        }
+        return true;
+      },
+    );
+    building = false;
+    return place;
+  }
+
+  /// Opens [handed]'s file once the tree of the worktree [handed] reads
+  /// holds it, through [open], which tells whether Files still waited for
+  /// it (A278): a file gone since the window that handed it over is never
+  /// read, and Files opens at its worktree with no file. A listing the
+  /// server kept can still hold a file gone since, so the listings after it
+  /// are followed while Files reads that tree, never keeping it read: the
+  /// first that drops the file closes it, while it still stands where it
+  /// was handed over. A tree that can't be read opens none.
+  void _openOnceHeld(FilesPlace handed, {required bool Function() open}) {
+    final file = handed.file!;
+    bool stands() =>
+        state.file == file &&
+        state.worktree == handed.worktree &&
+        state.worksIn == handed.worksIn;
+    _onValue(filesWorktreesProvider(files.project), (worktrees) {
+      final worktree = shownWorktreeOf(
+        worktrees,
+        handed,
+        chat: handed.worksIn ?? files.chat,
+      );
+      if (worktree == null) return;
+      final tree = filesTreeProvider((
+        project: files.project,
+        worktree: worktree.path,
+      ));
+      _onValue(tree, (listed) {
+        if (!listed.filePaths.contains(file) || !open()) return;
+        late final ProviderSubscription<AsyncValue<FilesTree>> following;
+        following = ref.listen(tree, weak: true, (_, next) {
+          final dropped = switch (next) {
+            AsyncData(value: final listed) => !listed.filePaths.contains(file),
+            _ => false,
+          };
+          if (!stands()) {
+            following.close();
+          } else if (dropped) {
+            following.close();
+            closeFile();
+          }
+        });
+      });
+    });
+  }
+
+  /// Calls [then] with what [provider] holds once it holds it, at once when
+  /// it does; never once it fails.
+  void _onValue<T>(
+    ProviderListenable<AsyncValue<T>> provider,
+    void Function(T value) then,
+  ) {
+    var done = false;
+    var listened = false;
+    late final ProviderSubscription<AsyncValue<T>> listening;
+    void take(AsyncValue<T> next) {
+      if (done || (!next.hasValue && !next.hasError)) return;
+      done = true;
+      if (listened) listening.close();
+      if (next case AsyncData(:final value)) then(value);
+    }
+
+    listening = ref.listen(provider, (_, next) => take(next));
+    listened = true;
+    take(ref.read(provider));
+    if (done) listening.close();
+  }
 
   /// Reads worktree [path]: its tree closed, no file open.
   void pick(String path) {
@@ -163,9 +280,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
 /// Where each Files stands, each project's and each chat's Code door's
 /// ([FilesOf]), for the window's life.
 final filesPlaceProvider =
-    NotifierProvider.family<FilesPlaces, FilesPlace, FilesOf>(
-      (_) => FilesPlaces(),
-    );
+    NotifierProvider.family<FilesPlaces, FilesPlace, FilesOf>(FilesPlaces.new);
 
 /// Project [ProjectId]'s repository's worktrees, its main one first, read
 /// as Files shows.

@@ -7388,6 +7388,10 @@ class FakeBackend implements Backend {
   final filesHeld = <(String, String), Future<void>>{};
   final filesTokensHeld = <(String, String), Future<void>>{};
 
+  /// What a worktree's tree waits for before its first listing, by the
+  /// worktree's path, as a slow connection.
+  final filesTreesHeld = <String, Future<void>>{};
+
   /// What your notes on a file's lines wait for before the server takes
   /// them, when set, as over a slow connection.
   Future<void>? filesNotedAfter;
@@ -7398,6 +7402,14 @@ class FakeBackend implements Backend {
     _files[(file.worktree, file.path)] = file;
     _filesTokens[(file.worktree, file.path)] = tokens;
     _filesCame.add(file.worktree);
+  }
+
+  /// The file at [path] of [worktree] gone, as one deleted: its tree's
+  /// watchers hear it, and its read is refused.
+  void tellFileGone(String worktree, String path) {
+    _files.remove((worktree, path));
+    _filesTokens.remove((worktree, path));
+    _filesCame.add(worktree);
   }
 
   @override
@@ -7446,7 +7458,8 @@ class FakeBackend implements Backend {
   }
 
   /// Each of its folders and files, in their paths' order, as git lists
-  /// the files, then again as one comes or changes ([tellFile]).
+  /// the files, once [filesTreesHeld] lets it, then again as one comes,
+  /// changes or goes ([tellFile], [tellFileGone]).
   @override
   Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree) =>
       Stream.multi((listener) {
@@ -7480,11 +7493,25 @@ class FakeBackend implements Backend {
           ];
         }
 
-        listener.add(tree());
-        final changes = _filesCame.stream
-            .where((each) => each == worktree)
-            .listen((_) => listener.add(tree()));
-        listener.onCancel = changes.cancel;
+        StreamSubscription<String>? changes;
+        var cancelled = false;
+        listener.onCancel = () {
+          cancelled = true;
+          return changes?.cancel();
+        };
+        void list() {
+          if (cancelled) return;
+          listener.add(tree());
+          changes = _filesCame.stream
+              .where((each) => each == worktree)
+              .listen((_) => listener.add(tree()));
+        }
+
+        if (filesTreesHeld[worktree] case final held?) {
+          unawaited(held.then((_) => list()));
+        } else {
+          list();
+        }
       });
 
   @override
