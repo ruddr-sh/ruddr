@@ -5083,16 +5083,20 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit hold <unit>…` ([Units.hold]).
+  /// `ruddr unit hold <unit>…` ([Units.hold]); with [untilLand],
+  /// `--until-land`, held until that unit lands (S428). A CLI from before
+  /// it holds until released.
   _ida.Future<String> hold(
     String token,
-    List<String> units,
-  ) => caller.callServerEndpoint<String>(
+    List<String> units, {
+    String? untilLand,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'hold',
     {
       'token': token,
       'units': units,
+      'untilLand': untilLand,
     },
   );
 

@@ -73,8 +73,18 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'hold',
-      const ArgumentShape(rest: 'unit', minimumRest: 1),
-      (client, token, args) => client.units.hold(token, args.tail(0)),
+      // --until-land before or after the units (S428).
+      const ArgumentShape(
+        rest: 'unit',
+        minimumRest: 1,
+        intermixed: true,
+        options: {'until-land': CliOption.value},
+      ),
+      (client, token, args) => client.units.hold(
+        token,
+        args.tail(0),
+        untilLand: args.value('until-land'),
+      ),
     );
     action(
       'release',

@@ -35,6 +35,7 @@ abstract class TeamUnit
     _id0ql02t.StateItemKind? kind,
     required this.status,
     this.heldFrom,
+    this.heldUntil,
     required this.place,
     this.overUnit,
     this.afterLand,
@@ -65,6 +66,7 @@ abstract class TeamUnit
     _id0ql02t.StateItemKind? kind,
     required _ix36hgqv.UnitStatus status,
     _ix36hgqv.UnitStatus? heldFrom,
+    String? heldUntil,
     required int place,
     String? overUnit,
     String? afterLand,
@@ -106,6 +108,7 @@ abstract class TeamUnit
           : _ix36hgqv.UnitStatus.fromJson(
               (jsonSerialization['heldFrom'] as String),
             ),
+      heldUntil: jsonSerialization['heldUntil'] as String?,
       place: jsonSerialization['place'] as int,
       overUnit: jsonSerialization['overUnit'] as String?,
       afterLand: jsonSerialization['afterLand'] as String?,
@@ -181,6 +184,12 @@ abstract class TeamUnit
   /// What it was before it was held, which its release brings back.
   _ix36hgqv.UnitStatus? heldFrom;
 
+  /// The unit whose land ends its hold, as `unit hold --until-land`
+  /// names it (S428): that land hands it on as `unit release` does, and
+  /// a release clears it. Null for a plain hold, which stays through any
+  /// land, or for a unit not held.
+  String? heldUntil;
+
   /// Its place in its member's queue: the lower first.
   int place;
 
@@ -254,6 +263,7 @@ abstract class TeamUnit
     _id0ql02t.StateItemKind? kind,
     _ix36hgqv.UnitStatus? status,
     _ix36hgqv.UnitStatus? heldFrom,
+    String? heldUntil,
     int? place,
     String? overUnit,
     String? afterLand,
@@ -287,6 +297,7 @@ abstract class TeamUnit
       'kind': kind.toJson(),
       'status': status.toJson(),
       if (heldFrom != null) 'heldFrom': heldFrom?.toJson(),
+      if (heldUntil != null) 'heldUntil': heldUntil,
       'place': place,
       if (overUnit != null) 'overUnit': overUnit,
       if (afterLand != null) 'afterLand': afterLand,
@@ -321,6 +332,7 @@ abstract class TeamUnit
       'kind': kind.toJson(),
       'status': status.toJson(),
       if (heldFrom != null) 'heldFrom': heldFrom?.toJson(),
+      if (heldUntil != null) 'heldUntil': heldUntil,
       'place': place,
       if (overUnit != null) 'overUnit': overUnit,
       if (afterLand != null) 'afterLand': afterLand,
@@ -385,6 +397,7 @@ class _TeamUnitImpl extends TeamUnit {
     _id0ql02t.StateItemKind? kind,
     required _ix36hgqv.UnitStatus status,
     _ix36hgqv.UnitStatus? heldFrom,
+    String? heldUntil,
     required int place,
     String? overUnit,
     String? afterLand,
@@ -413,6 +426,7 @@ class _TeamUnitImpl extends TeamUnit {
          kind: kind,
          status: status,
          heldFrom: heldFrom,
+         heldUntil: heldUntil,
          place: place,
          overUnit: overUnit,
          afterLand: afterLand,
@@ -447,6 +461,7 @@ class _TeamUnitImpl extends TeamUnit {
     _id0ql02t.StateItemKind? kind,
     _ix36hgqv.UnitStatus? status,
     Object? heldFrom = _Undefined,
+    Object? heldUntil = _Undefined,
     int? place,
     Object? overUnit = _Undefined,
     Object? afterLand = _Undefined,
@@ -477,6 +492,7 @@ class _TeamUnitImpl extends TeamUnit {
       kind: kind ?? this.kind,
       status: status ?? this.status,
       heldFrom: heldFrom is _ix36hgqv.UnitStatus? ? heldFrom : this.heldFrom,
+      heldUntil: heldUntil is String? ? heldUntil : this.heldUntil,
       place: place ?? this.place,
       overUnit: overUnit is String? ? overUnit : this.overUnit,
       afterLand: afterLand is String? ? afterLand : this.afterLand,
@@ -555,6 +571,11 @@ class TeamUnitUpdateTable extends _is.UpdateTable<TeamUnitTable> {
     _ix36hgqv.UnitStatus? value,
   ) => _is.ColumnValue(
     table.heldFrom,
+    value,
+  );
+
+  _is.ColumnValue<String, String> heldUntil(String? value) => _is.ColumnValue(
+    table.heldUntil,
     value,
   );
 
@@ -697,6 +718,10 @@ class TeamUnitTable extends _is.Table<int?> {
       this,
       _is.EnumSerialization.byName,
     );
+    heldUntil = _is.ColumnString(
+      'heldUntil',
+      this,
+    );
     place = _is.ColumnInt(
       'place',
       this,
@@ -797,6 +822,12 @@ class TeamUnitTable extends _is.Table<int?> {
   /// What it was before it was held, which its release brings back.
   late final _is.ColumnEnum<_ix36hgqv.UnitStatus> heldFrom;
 
+  /// The unit whose land ends its hold, as `unit hold --until-land`
+  /// names it (S428): that land hands it on as `unit release` does, and
+  /// a release clears it. Null for a plain hold, which stays through any
+  /// land, or for a unit not held.
+  late final _is.ColumnString heldUntil;
+
   /// Its place in its member's queue: the lower first.
   late final _is.ColumnInt place;
 
@@ -865,6 +896,7 @@ class TeamUnitTable extends _is.Table<int?> {
     kind,
     status,
     heldFrom,
+    heldUntil,
     place,
     overUnit,
     afterLand,

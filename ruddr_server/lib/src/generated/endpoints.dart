@@ -7962,6 +7962,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<String>>(),
               nullable: false,
             ),
+            'untilLand': _is.ParameterDescription(
+              name: 'untilLand',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7971,6 +7976,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['token'],
                 params['units'],
+                untilLand: params['untilLand'],
               ),
         ),
         'release': _is.MethodConnector(

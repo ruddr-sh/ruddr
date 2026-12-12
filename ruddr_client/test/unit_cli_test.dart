@@ -271,6 +271,33 @@ void main() {
             "body": {
               "token": "test-token",
               "units": ["S79", "S80"],
+              "untilLand": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit, when unit hold names it with --until-land, then its request carries the unit whose land it waits for and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "hold", "S79", "--until-land", "A244"],
+        replies: ["S79 · held until A244 lands"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · held until A244 lands\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/hold",
+            "body": {
+              "token": "test-token",
+              "units": ["S79"],
+              "untilLand": "A244",
             },
           },
         ],

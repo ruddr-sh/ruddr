@@ -1217,7 +1217,10 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Drops unit [unit] of the caller's team: it leaves its member's queue,
   /// its brief stays, and the rows it builds are open again, with no unit
-  /// (S372; [RuleRows.dropped]). Returns the CLI's line, `S80 · dropped`.
+  /// (S372; [RuleRows.dropped]). Those held until it lands stay held, as
+  /// a plain hold holds (S428). Returns the CLI's line, `S80 · dropped`, then for those, as
+  /// `S81 stays held, as it waited for S80's land · ruddr unit release
+  /// S81`.
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for a
   /// unit landed or dropped; `notFound` for a unit the team hasn't.
@@ -1237,10 +1240,25 @@ final class Units implements OwedLines, TeamUnits {
         );
       }
       final rows = this.rows;
+      // Those held until it lands stay held, as a plain hold holds, first,
+      // so a stop between leaves none waiting for a unit dropped; its
+      // drop's lines say so (S428).
+      final waiting = <String>[];
+      for (final unit in _units.values.toList()) {
+        if (unit.coordinatorChatId != dropped.coordinatorChatId ||
+            unit.status != UnitStatus.held ||
+            unit.heldUntil?.toLowerCase() != dropped.name.toLowerCase()) {
+          continue;
+        }
+        final held = await _write(unit.copyWith(heldUntil: null));
+        waiting.add(held.name);
+        _changed(held);
+      }
       final saved = await _write(
         dropped.copyWith(
           status: UnitStatus.dropped,
           heldFrom: null,
+          heldUntil: null,
           handedAt: null,
         ),
         steps: [_stepOf(UnitStepKind.dropped, TeamService.coordinator)],
@@ -1274,7 +1292,14 @@ final class Units implements OwedLines, TeamUnits {
             dropped.handedAt != null)
           (saved.reviewer!, saved),
       ], (_) => 'was dropped');
-      return '${saved.name} · dropped';
+      final names = waiting.join(' ');
+      return [
+        '${saved.name} · dropped',
+        if (waiting.isNotEmpty)
+          '$names ${waiting.length > 1 ? 'stay' : 'stays'} held, as '
+              '${waiting.length > 1 ? 'they' : 'it'} waited for '
+              '${saved.name}\'s land · ruddr unit release $names',
+      ].join('\n');
     });
     // Its pull request, which no land of it will reuse, closes (S425):
     // the one its lands opened, never another of its branch's.
@@ -1301,13 +1326,20 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Holds the caller's team's units [units] where they are: one in hand
   /// is taken from its member, who keeps its work as a patch, or its
-  /// reviewer, and none starts until released. Returns the CLI's line, as
-  /// `S79 S80 · held`.
+  /// reviewer, and none starts until released. With [untilLand], a unit
+  /// of the team not landed yet, they're held until it lands (S428;
+  /// [TeamUnit.heldUntil]): its land hands them on as [release] does
+  /// ([_releaseHeldUntil]). Returns the CLI's line, as `S79 S80 · held`,
+  /// or `S79 · held until A244 lands`.
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for a
-  /// unit held, landed or dropped; `notFound` for one the team hasn't.
-  /// None is held unless all can be.
-  Future<String> hold(String token, List<String> units) async {
+  /// unit held, landed or dropped, or an [untilLand] landed or dropped;
+  /// `notFound` for one the team hasn't. None is held unless all can be.
+  Future<String> hold(
+    String token,
+    List<String> units, {
+    String? untilLand,
+  }) async {
     final caller = await _coordinator(token);
     return _locked(() async {
       final held = [for (final name in units) _unitIn(caller.id!, name)];
@@ -1316,14 +1348,31 @@ final class Units implements OwedLines, TeamUnits {
           throw _invalid('${unit.name} is ${unit.status.name} already');
         }
       }
+      final base = untilLand == null ? null : _unitIn(caller.id!, untilLand);
+      if (base != null && _isOver(base)) {
+        throw _invalid(
+          '${base.name} is ${base.status.name} already: hold until a unit '
+          'not landed yet',
+        );
+      }
+      final comesBack = base == null
+          ? 'when it\'s released'
+          : 'once ${base.name} lands';
       for (final unit in held) {
         final saved = await _write(
           unit.copyWith(
             status: UnitStatus.held,
             heldFrom: unit.status,
+            heldUntil: base?.name,
             handedAt: null,
           ),
-          steps: [_stepOf(UnitStepKind.held, TeamService.coordinator)],
+          steps: [
+            _stepOf(
+              UnitStepKind.held,
+              TeamService.coordinator,
+              text: base == null ? null : 'until ${base.name} lands',
+            ),
+          ],
           lines: [
             if (unit.handedAt != null)
               ?_lineTo(
@@ -1331,16 +1380,17 @@ final class Units implements OwedLines, TeamUnits {
                 unit,
                 unit.status == UnitStatus.review
                     ? 'unit ${unit.name} is held: leave its review; it comes '
-                          'back when it\'s released'
+                          'back $comesBack'
                     : 'unit ${unit.name} is held: keep your work on it as a '
                           'patch and take it out of your tree; it comes back '
-                          'when it\'s released',
+                          '$comesBack',
               ),
           ],
         );
         _changed(saved);
       }
-      return '${[for (final unit in held) unit.name].join(' ')} · held';
+      return '${[for (final unit in held) unit.name].join(' ')} · held'
+          '${base == null ? '' : ' until ${base.name} lands'}';
     });
   }
 
@@ -1408,15 +1458,11 @@ final class Units implements OwedLines, TeamUnits {
       final printed = <String>[];
       for (final unit in released) {
         if (unit.status == UnitStatus.held) {
-          final saved = await _write(
-            unit.copyWith(
-              status: unit.heldFrom ?? UnitStatus.queued,
-              heldFrom: null,
-            ),
-            steps: [_stepOf(UnitStepKind.released, TeamService.coordinator)],
+          final saved = await _unheld(
+            unit,
+            _stepOf(UnitStepKind.released, TeamService.coordinator),
           );
           held.add(saved.name);
-          _changed(saved);
           continue;
         }
         final parking = await _lastStep(unit, UnitStepKind.findings);
@@ -5980,6 +6026,14 @@ final class Units implements OwedLines, TeamUnits {
     final committed = land.movedAt != null;
     if (failed == null) {
       final steps = await _stepsOf(land);
+      // Before its end is written, so a stop between hands them on as the
+      // land ends again.
+      await _locked(
+        () => _releaseHeldUntil(land.coordinatorChatId, [
+          for (final unit in units)
+            if (_units[unit.id]?.status == UnitStatus.landed) unit,
+        ]),
+      );
       final ended = await _saveLand(
         land.copyWith(
           phase: LandPhase.landed,
@@ -6211,8 +6265,10 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Ends team [teamId]'s land of [landed] for the units that start after
   /// it: they start now, or, with [hold], since what followed its commit
-  /// failed, they're held for the coordinator to release. Returns the names
-  /// of those held.
+  /// failed, they're held for the coordinator to release, as those held
+  /// until it lands stay, held as a plain hold holds (S428), and those held
+  /// while they waited to start after it, until another lands, stay held
+  /// when that one lands. Returns the names of those held.
   Future<List<String>> _afterLandEnded(
     int teamId,
     List<TeamUnit> landed, {
@@ -6232,6 +6288,25 @@ final class Units implements OwedLines, TeamUnits {
       }
       return const <String>[];
     }
+    final heldUntil = <String>[];
+    for (final unit in _units.values.toList()) {
+      if (unit.coordinatorChatId != teamId ||
+          unit.status != UnitStatus.held ||
+          unit.heldUntil == null) {
+        continue;
+      }
+      final waits =
+          names.contains(unit.heldUntil!.toLowerCase()) ||
+          (unit.heldFrom == UnitStatus.queued &&
+              names.contains(unit.afterLand?.toLowerCase()));
+      if (!waits) continue;
+      // Held from now on as `unit hold` holds, for you to release, so no
+      // hand-off waits for it ([_comingNext]), and no other land releases
+      // it to start after this one.
+      final saved = await _write(unit.copyWith(heldUntil: null));
+      heldUntil.add(saved.name);
+      _changed(saved);
+    }
     for (final unit in waiting) {
       final saved = await _write(
         unit.copyWith(
@@ -6243,8 +6318,50 @@ final class Units implements OwedLines, TeamUnits {
       );
       _changed(saved);
     }
-    return [for (final unit in waiting) unit.name];
+    return [for (final unit in waiting) unit.name, ...heldUntil];
   });
+
+  /// Hands on each unit of team [teamId] held until one of [landed] lands
+  /// (S428; [hold]), as [release] does, once that land has ended whole:
+  /// its release's step, by Ruddr, names the land and its commit, as
+  /// `A244 landed as abc1234`, which the line handing it on says
+  /// ([_landReleased]). Within the units' lock.
+  Future<void> _releaseHeldUntil(int teamId, List<TeamUnit> landed) async {
+    for (final base in landed) {
+      final name = base.name.toLowerCase();
+      final words = switch (_landedAs[base.id]) {
+        final commit? => '${base.name} landed as $commit',
+        null => '${base.name} landed',
+      };
+      for (final unit in _units.values.toList()) {
+        if (unit.coordinatorChatId != teamId ||
+            unit.status != UnitStatus.held ||
+            unit.heldUntil?.toLowerCase() != name) {
+          continue;
+        }
+        await _unheld(
+          unit,
+          _stepOf(UnitStepKind.released, 'ruddr', text: words),
+        );
+      }
+    }
+  }
+
+  /// Hands held [unit] on where it was held from, with its release's
+  /// [step]: as [release] does, or its land ([_releaseHeldUntil]). Within
+  /// the units' lock.
+  Future<TeamUnit> _unheld(TeamUnit unit, _Step step) async {
+    final saved = await _write(
+      unit.copyWith(
+        status: unit.heldFrom ?? UnitStatus.queued,
+        heldFrom: null,
+        heldUntil: null,
+      ),
+      steps: [step],
+    );
+    _changed(saved);
+    return saved;
+  }
 
   /// Wakes [units]' coordinator: `unit S80 <words>`, then [tail], the last
   /// lines of what failed, [ended], their land's row ended so, written in
@@ -6315,6 +6432,12 @@ final class Units implements OwedLines, TeamUnits {
       if (unit.status == UnitStatus.landed) continue;
       marked.add(unit);
       if (commit != null) _landedAs[unit.id!] = commit;
+      // Marked landed by no land, it has nothing still to end, so those
+      // held until it lands go on now, before its row says it landed, as
+      // a land's end hands them on before its own row ends (S428).
+      if (!_landsNow(unit.id!)) {
+        await _releaseHeldUntil(coordinatorChatId, [unit]);
+      }
       final audits = await _auditsAfter(unit);
       final saved = await _write(
         unit.copyWith(
@@ -6548,10 +6671,19 @@ final class Units implements OwedLines, TeamUnits {
 
   /// The unit member [name] of team [teamId] is handed next, now or once
   /// a land that has landed ends ([_nextToHand]); null for none, as for
-  /// one held, or one waiting for a unit not landed.
+  /// one held, or one waiting for a unit not landed. One held until a unit
+  /// that has landed comes, as that land's end hands it on (S428).
   TeamUnit? _comingNext(int teamId, String name) {
     for (final unit in _queueOf(teamId, name)) {
-      if (unit.handedAt != null || unit.status == UnitStatus.held) continue;
+      if (unit.handedAt != null) continue;
+      if (unit.status == UnitStatus.held) {
+        final until = unit.heldUntil;
+        if (until == null ||
+            _named(unit.coordinatorChatId, until)?.status !=
+                UnitStatus.landed) {
+          continue;
+        }
+      }
       if (unit.status == UnitStatus.queued && unit.afterLand != null) {
         final first = _named(unit.coordinatorChatId, unit.afterLand!);
         if (first?.status != UnitStatus.landed) continue;
@@ -6958,6 +7090,9 @@ final class Units implements OwedLines, TeamUnits {
       final at = _now().toUtc();
       final started = current.status == UnitStatus.queued;
       final rewrites = _laneOf(current).tests == 'reviewer';
+      // The land that ended its hold, which its line names (S428).
+      final released = line ? await _landReleased(current) : null;
+      final landed = released == null ? '' : ' · $released';
       // What a land or a drop asked it to remove, first (L228).
       final carried = _carried.remove(chatId) ?? const [];
       final saved = await _write(
@@ -6980,15 +7115,16 @@ final class Units implements OwedLines, TeamUnits {
               line: switch (current.status) {
                 UnitStatus.review =>
                   'unit ${current.name} to review, round ${current.round}, '
-                      'from ${current.member}'
+                      'from ${current.member}$landed'
                       '${rewrites ? ' · its lane, ${current.lane}, has you '
                                 'rewrite its tests' : ''} · ruddr unit next',
                 _ when !started =>
-                  'unit ${current.name} is released: put back the work you '
-                      'kept, then ruddr unit next',
+                  'unit ${current.name} is released: '
+                      '${released == null ? '' : '$released · '}put back the '
+                      'work you kept, then ruddr unit next',
                 _ =>
-                  'unit ${current.name} is yours: ${current.title} · ruddr '
-                      'unit next',
+                  'unit ${current.name} is yours: ${current.title}$landed · '
+                      'ruddr unit next',
               },
               wakes: false,
             ),
@@ -7617,6 +7753,45 @@ final class Units implements OwedLines, TeamUnits {
     }
   }
 
+  /// The land whose end handed [unit] on, as its release's step by Ruddr
+  /// names it, `A244 landed as abc1234` (S428; [_releaseHeldUntil]), when
+  /// that release is its last hold's or release's, and no done came since;
+  /// else null, as for one handed on by [release], or a review's new round.
+  Future<String?> _landReleased(TeamUnit unit) async => _landReleasedIn(
+    await withSession(
+      (session) => UnitStep.db.find(
+        session,
+        where: (t) =>
+            t.unitId.equals(unit.id!) &
+            t.kind.inSet({
+              UnitStepKind.held,
+              UnitStepKind.released,
+              UnitStepKind.done,
+            }),
+        orderBy: (t) => t.id,
+      ),
+    ),
+  );
+
+  /// What [steps], a unit's in their order, say of the land that ended its
+  /// hold ([_landReleased]): the text of its last hold's, release's or
+  /// done's step when that's a release by Ruddr; else null.
+  static String? _landReleasedIn(List<UnitStep> steps) {
+    final last = steps
+        .where(
+          (step) =>
+              step.kind == UnitStepKind.held ||
+              step.kind == UnitStepKind.released ||
+              step.kind == UnitStepKind.done,
+        )
+        .lastOrNull;
+    return last != null &&
+            last.kind == UnitStepKind.released &&
+            last.by == 'ruddr'
+        ? last.text
+        : null;
+  }
+
   /// [unit]'s last step of [kind], or null.
   Future<UnitStep?> _lastStep(TeamUnit unit, UnitStepKind kind) async =>
       (await withSession(
@@ -8232,6 +8407,10 @@ final class Units implements OwedLines, TeamUnits {
     final missed = review ? _missedBy(name, steps) : const <UnitStep>[];
     return [
       _headOf(unit),
+      // The land that ended its hold, as its hand-off's line names it
+      // (S428).
+      if (_landReleasedIn(steps) case final released?)
+        'its hold ended: $released',
       'brief ${files.briefOf(teamId, unit.name)}',
       ..._queueAfter(teamId, name, unit),
       if (review) ...[
@@ -8414,6 +8593,8 @@ final class Units implements OwedLines, TeamUnits {
     UnitStatus.fixing => 'fixing round ${unit.round}\'s findings',
     UnitStatus.passed => 'passed, round ${unit.round}',
     UnitStatus.parked => 'parked, round ${unit.round}',
+    UnitStatus.held when unit.heldUntil != null =>
+      'held until ${unit.heldUntil} lands',
     UnitStatus.held => 'held',
     final status => status.name,
   };

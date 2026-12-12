@@ -10585,8 +10585,9 @@ class _UnitsEndpoint {
   _ida.Future<String> hold(
     _ist.TestSessionBuilder sessionBuilder,
     String token,
-    List<String> units,
-  ) async {
+    List<String> units, {
+    String? untilLand,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -10601,6 +10602,7 @@ class _UnitsEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'units': units,
+            'untilLand': untilLand,
           }),
           serializationManager: _serializationManager,
         );

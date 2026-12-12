@@ -25,6 +25,11 @@ fields:
   status: UnitStatus
   ### What it was before it was held, which its release brings back.
   heldFrom: UnitStatus?
+  ### The unit whose land ends its hold, as `unit hold --until-land`
+  ### names it (S428): that land hands it on as `unit release` does, and
+  ### a release clears it. Null for a plain hold, which stays through any
+  ### land, or for a unit not held.
+  heldUntil: String?
   ### Its place in its member's queue: the lower first.
   place: int
   ### The unit not landed yet it's built over, whose patch its review

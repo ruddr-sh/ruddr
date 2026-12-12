@@ -495,10 +495,16 @@ const commandHelps = [
   $cliName unit drop <unit>
       Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.'''),
   CommandHelp('unit', 'hold', 'Holds units where they are.', '''
-  $cliName unit hold <unit>…
+  $cliName unit hold <unit>… [--until-land <unit>]
       Holds units where they are: a member that has one in hand keeps its
       work as a patch and takes it out of its tree, and none starts until
-      `unit release` hands it on again.'''),
+      `unit release` hands it on again. With --until-land, another unit
+      not landed yet, its land hands them on as `unit release` does, once
+      it has ended whole, each with a line naming that land and its
+      commit; until then `unit show` reads `held until <unit> lands`. A
+      land that fails after its commit leaves them held, as does a drop of
+      that unit, which says so. Prints `S79 S80 · held`, or `S79 · held
+      until A244 lands`.'''),
   CommandHelp(
     'unit',
     'release',

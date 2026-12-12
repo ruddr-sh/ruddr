@@ -62,9 +62,15 @@ class UnitsEndpoint extends Endpoint {
   Future<String> drop(Session session, String token, String unit) =>
       RuddrServices.units.drop(token, unit);
 
-  /// `ruddr unit hold <unit>…` ([Units.hold]).
-  Future<String> hold(Session session, String token, List<String> units) =>
-      RuddrServices.units.hold(token, units);
+  /// `ruddr unit hold <unit>…` ([Units.hold]); with [untilLand],
+  /// `--until-land`, held until that unit lands (S428). A CLI from before
+  /// it holds until released.
+  Future<String> hold(
+    Session session,
+    String token,
+    List<String> units, {
+    String? untilLand,
+  }) => RuddrServices.units.hold(token, units, untilLand: untilLand);
 
   /// `ruddr unit release <unit>…`, a parked one's repeat kept as a flag
   /// with [flag] ([Units.release]); a parked one's ruling the words

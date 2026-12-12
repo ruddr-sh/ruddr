@@ -42,10 +42,16 @@ Usage:
       holds doesn't move, nor a light unit's, nor one queued to land.
   ruddr unit drop <unit>
       Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.
-  ruddr unit hold <unit>…
+  ruddr unit hold <unit>… [--until-land <unit>]
       Holds units where they are: a member that has one in hand keeps its
       work as a patch and takes it out of its tree, and none starts until
-      `unit release` hands it on again.
+      `unit release` hands it on again. With --until-land, another unit
+      not landed yet, its land hands them on as `unit release` does, once
+      it has ended whole, each with a line naming that land and its
+      commit; until then `unit show` reads `held until <unit> lands`. A
+      land that fails after its commit leaves them held, as does a drop of
+      that unit, which says so. Prints `S79 S80 · held`, or `S79 · held
+      until A244 lands`.
   ruddr unit release <unit>… [--flag] [--decision <topic/pN>] [<<'MD']
       Hands held units on again. A unit parked on a repeat, released once
       the owner allows another fix, goes back to its member with its
