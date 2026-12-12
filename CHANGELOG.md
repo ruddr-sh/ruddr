@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.268.3
+<!-- at d70f3db4 -->
+
+- fix: Reads a Grok chat at rest once Grok rests, its avatar no longer behind the dashed ring, where its own messages had begun turns between two rests and its rest ended an older one. <!-- 20261212010535-S435.md -->
+
 ## 0.268.2
 <!-- at 5176b9a1 -->
 
