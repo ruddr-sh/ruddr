@@ -49,13 +49,18 @@ final class GrokMirrors {
 
   /// The server's mirrors stopped, as the server stops, then following
   /// [gateway], the restarted server's, on the same folders, as it starts
-  /// again: before [gateway] starts, so its first snapshot counts.
-  Future<GrokMirrors> restarted(HcGateway gateway) async {
+  /// again: before [gateway] starts, so its first snapshot counts; each
+  /// rest read told [onRead].
+  Future<GrokMirrors> restarted(
+    HcGateway gateway, {
+    void Function(String session, MirrorRest rest)? onRead,
+  }) async {
     await mirrors.close();
     final again = TranscriptMirrors(
       gateway: gateway,
       folder: mirrors.folder,
       homes: mirrors.homes,
+      onRead: onRead,
       log: printOnFailure,
     )..start();
     addTearDown(again.close);
@@ -157,6 +162,31 @@ MirrorRest grokOneCallRest(int index) {
     },
   );
 }
+
+/// A turn of Grok's `usage.json`: its number, its end, the model it ran
+/// on, its model's calls and their input tokens.
+typedef GrokUsageTurn = ({
+  int number,
+  DateTime ended,
+  String model,
+  int calls,
+  int tokens,
+});
+
+/// Grok's `usage.json` as Grok writes it, ending [turns], in order
+/// (mechanics only).
+String grokUsage(List<GrokUsageTurn> turns) => jsonEncode({
+  'turns': [
+    for (final turn in turns)
+      {
+        'turnNumber': turn.number,
+        'endedAt': turn.ended.toUtc().toIso8601String(),
+        'primaryModelId': turn.model,
+        'modelCalls': turn.calls,
+        'inputTokens': turn.tokens,
+      },
+  ],
+});
 
 /// Grok's recorded first session, whose store its kit keeps after its
 /// first turn (`turn`) and its second (`image`).

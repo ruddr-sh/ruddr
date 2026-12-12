@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/grok/grok_mirror.dart';
 import 'package:ruddr_server/src/grok/grok_reader.dart';
 import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
 import 'package:test/test.dart';
 
@@ -702,6 +703,155 @@ void main() {
           );
         });
       });
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and a Grok on Grok\'s recorded notices session (history/notices), labelled with it, your six messages and Grok\'s seven of its own going in from 13:27:23 to 13:37:00, '
+    'and whose usage.json ends three turns, at 13:27:34, 13:28:00 and 13:37:05,',
+    () {
+      const notices = '2c217070-d26e-4b03-8120-0cc0de1d631e';
+      late GrokMirrors grok;
+      late String address;
+      late List<MirrorRest> read;
+
+      setUp(() async {
+        read = [];
+        grok = await GrokMirrors.follow(
+          gateway,
+          onRead: (_, rest) => read.add(rest),
+        );
+        await grok.storesAsAt(notices, 'notices');
+        await grok.keeps(
+          notices,
+          'usage.json',
+          grokUsage([
+            (
+              number: 1,
+              ended: DateTime.utc(2026, 12, 11, 13, 27, 34),
+              model: 'grok-4.7',
+              calls: 2,
+              tokens: 20000,
+            ),
+            (
+              number: 2,
+              ended: DateTime.utc(2026, 12, 11, 13, 28),
+              model: 'grok-4.7',
+              calls: 2,
+              tokens: 21000,
+            ),
+            (
+              number: 3,
+              ended: DateTime.utc(2026, 12, 11, 13, 37, 5),
+              model: 'grok-4.7',
+              calls: 2,
+              tokens: 22000,
+            ),
+          ]),
+        );
+        address = await runs('grok', ['grok', '-s', notices, '--trust']);
+        await toldOn(address, notices);
+      });
+
+      test(
+        'when hc reports it working, then done, '
+        'then its rest lines end its turn at the newest\'s end, 13:37:05, after all thirteen messages, with what the three turns ran: 63,000 tokens over six calls.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 1, what: 'its rest read');
+          await grok.mirrors.settled;
+
+          expect(
+            [
+              for (final line in grok.restLinesOf(notices))
+                if (jsonDecode(line)
+                    case {
+                          'grok': 'turn',
+                          'turn': final turn,
+                          'sent': final sent,
+                          'at': final at,
+                        } &&
+                        final json)
+                  (turn, sent, at, json['tokens'], json['calls']),
+            ],
+            [(1, 13, '2026-12-11T13:37:05.000Z', 63000, 6)],
+          );
+        },
+      );
+
+      test(
+        'when hc reports it working, then done, and the server restarts, following it anew, which reads its rest again, '
+        'then its rest lines are those it wrote before the restart, each once.',
+        () async {
+          terminals.status(address, 'working');
+          terminals.status(address, 'done');
+          await until(() => read.length == 1, what: 'its rest read');
+          await grok.mirrors.settled;
+          final first = grok.restLinesOf(notices);
+          final restarted = HcGateway(
+            socketPath: core.socketPath,
+            filter: ServerHc.filter,
+            requiredFeatures: ServerHc.requiredFeatures,
+          );
+          final again = await grok.restarted(
+            restarted,
+            onRead: (_, rest) => read.add(rest),
+          );
+          restarted.start();
+          addTearDown(restarted.stop);
+          await until(
+            () => read.length == 2,
+            what: 'its rest read after the restart',
+          );
+          await again.mirrors.settled;
+
+          expect(
+            again.restLinesOf(notices),
+            allOf(equals(first), hasLength(1)),
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given the server following hc for the transcripts it writes, and a Grok on session da1e7074-c772-4c4f-8f3b-441078d7c7e0, labelled with it, whose store holds both its recorded turns, both replies written, and its files as its second turn\'s rest found them, '
+    'when hc reports it done once for both turns, and the rail reads its transcript, '
+    'then Grok last answered you at its second turn\'s end, 04:22:34.559800, the rest\'s one turn end, after both replies.',
+    () async {
+      final grok = await GrokMirrors.follow(gateway);
+      await grok.storesAsAt(session, 'image');
+      await grok.keepsAsAt(session, grokRest(2));
+      final address = await runs('grok', ['grok', '-s', session, '--trust']);
+      await toldOn(address, session);
+      terminals.status(address, 'working');
+      await until(
+        () =>
+            kinds(
+              grok.linesOf(session),
+            ).where((kind) => kind == 'assistantText').length ==
+            2,
+        what: 'both replies written',
+      );
+
+      terminals.status(address, 'done');
+      await until(
+        () => kinds(grok.linesOf(session)).contains('grok:turn'),
+        what: 'the rest\'s turn end',
+      );
+      await grok.mirrors.settled;
+      final read = await summarize([
+        TranscriptFile(key: session, path: grok.mirrors.fileOf(session)),
+      ], const GrokAdapter());
+
+      expect(
+        (read.lastTurnEndedAt, read.answeredAt),
+        (
+          DateTime.utc(2026, 12, 5, 4, 22, 34, 559, 800),
+          DateTime.utc(2026, 12, 5, 4, 22, 34, 559, 800),
+        ),
+      );
     },
   );
 

@@ -23,14 +23,30 @@ String grokReply(String session, int item, String text, DateTime at) =>
       'text': text,
     });
 
-/// Its turn [turn]'s end at [at], on [model] when it names one, as the
-/// server tells it at its rest.
-String grokTurn(String session, int turn, DateTime at, {String? model}) =>
+/// A message Grok wrote itself (S429), its background command [title]'s
+/// end, at [at].
+String grokNotice(String session, int item, String title, DateTime at) =>
     jsonEncode({
-      'grok': 'turn',
-      'id': 'grok:$session:turn:$turn',
-      'turn': turn,
-      'sent': turn,
+      'type': 'notice',
+      'id': '$session:$item',
       'at': at.toUtc().toIso8601String(),
-      'model': ?model,
+      'title': title,
+      'ended': {'kind': 'shell', 'status': 'completed', 'exitCode': 0},
     });
+
+/// Its turn [turn]'s end at [at], on [model] when it names one, as the
+/// server tells it at its rest, after [sent] messages, else [turn].
+String grokTurn(
+  String session,
+  int turn,
+  DateTime at, {
+  String? model,
+  int? sent,
+}) => jsonEncode({
+  'grok': 'turn',
+  'id': 'grok:$session:turn:$turn',
+  'turn': turn,
+  'sent': sent ?? turn,
+  'at': at.toUtc().toIso8601String(),
+  'model': ?model,
+});

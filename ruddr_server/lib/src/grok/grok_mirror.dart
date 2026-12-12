@@ -16,12 +16,19 @@ import 'grok_sessions.dart';
 /// fall among the store's, which [GrokAdapter] reads:
 ///
 /// - its turn's end (`turn`), at hc's `done` or `idle`, once a message
-///   went in since the last, as its `usage.json` ended it, with the model
-///   it ran on, its tokens, its model calls' input tokens, cached ones
-///   included, and those calls' count, else at the rest; and before it,
-///   for a turn of one call of its model's, its context (`context`), that
-///   call's input tokens: a turn of more calls gives their sum, which
-///   tells no request's;
+///   went in since the last, the end of the turn that rest ends (S435):
+///   the newest its `usage.json` ended by the rest, where that end came
+///   after the newest message that went in by then, by its time, else the
+///   rest's own time, so it never ends before the messages it follows;
+///   with what
+///   the `usage.json` turns that ended since the last line ran: the model
+///   of the newest that names one, their tokens, their model calls' input
+///   tokens, cached ones included, and those calls' count, as Grok's own
+///   messages begin turns of its own (S429), several of which may fall
+///   between two rests. Before it, where the line ends at a turn of one
+///   call of its model's, its context (`context`), that call's input
+///   tokens: a turn of more calls gives their sum, which tells no
+///   request's;
 /// - each compaction its `grok-compactions` lists (`compaction`), by its
 ///   id;
 /// - what its session runs on (`runs_on`), its `grok-session-model` and
@@ -147,20 +154,36 @@ final class GrokMirror implements TranscriptMirror {
   }) {
     final wrote = _Wrote.of(written);
     final lines = <Map<String, Object?>>[];
-    final sentBefore = [
+    final sent = [
       for (final at in rest.sent)
         if (!at.isAfter(rest.at)) at,
-    ].length;
-    if (rest.endsTurn && sentBefore > wrote.sent) {
+    ];
+    if (rest.endsTurn && sent.length > wrote.sent) {
       final turn = wrote.turns + 1;
-      // Its turn's end as its `usage.json` ended it, the turn's whose end
-      // came before the rest, as one that came after is a later turn's.
-      final usage = switch (_usageOf(rest.files['usage.json'])[turn]) {
-        final usage? when !usage.ended.isAfter(rest.at) => usage,
-        _ => null,
-      };
-      final at = _iso(usage?.ended ?? rest.at);
-      if (usage case (calls: 1, :final input, :final model, ended: _)) {
+      // The newest message by its time, whatever order their lines came
+      // in: the follow appends a line it reads late after those it wrote.
+      final newestSent = sent.reduce((a, b) => b.isAfter(a) ? b : a);
+      // The turns its `usage.json` ended by the rest, one that ended after
+      // it a later turn's; and of those, the ones since the last line.
+      final byRest = [
+        for (final usage in _usageOf(rest.files['usage.json']))
+          if (!usage.ended.isAfter(rest.at)) usage,
+      ];
+      final ended = [
+        for (final usage in byRest)
+          if (wrote.endedAt == null || usage.ended.isAfter(wrote.endedAt!))
+            usage,
+      ];
+      final newest = byRest.isEmpty
+          ? null
+          : byRest.reduce((a, b) => b.ended.isAfter(a.ended) ? b : a);
+      // The turn the line ends at: none where the newest came before the
+      // newest message, a turn its `usage.json` holds none of yet.
+      final ends = newest != null && newest.ended.isAfter(newestSent)
+          ? newest
+          : null;
+      final at = _iso(ends?.ended ?? rest.at);
+      if (ends case (calls: 1, :final input, :final model, ended: _)) {
         lines.add({
           'grok': 'context',
           'id': 'grok:$session:context:$turn',
@@ -173,11 +196,13 @@ final class GrokMirror implements TranscriptMirror {
         'grok': 'turn',
         'id': 'grok:$session:turn:$turn',
         'turn': turn,
-        'sent': sentBefore,
+        'sent': sent.length,
         'at': at,
-        'model': ?usage?.model,
-        'tokens': ?usage?.input,
-        'calls': ?usage?.calls,
+        'model': ?ended.map((usage) => usage.model).nonNulls.lastOrNull,
+        if (ended.isNotEmpty) ...{
+          'tokens': ended.fold<int>(0, (sum, usage) => sum + usage.input),
+          'calls': ended.fold<int>(0, (sum, usage) => sum + usage.calls),
+        },
       });
     }
     for (final id in LineSplitter.split(rest.files['grok-compactions'] ?? '')) {
@@ -215,12 +240,12 @@ final class GrokMirror implements TranscriptMirror {
     return [for (final line in lines) jsonEncode(line)];
   }
 
-  /// Each turn's end in [text], a `usage.json`, by its place among its
-  /// turns that called its model, from 1: the last entry's time and model
-  /// of a number, and its model's calls and their input tokens over all of
-  /// its entries, as a turn a dialog splits has two. A number whose entries
-  /// called no model is no turn: `/compact` writes one (S317's probe).
-  static Map<int, _TurnUsage> _usageOf(String? text) {
+  /// Each turn's end in [text], a `usage.json`, in order, those that
+  /// called its model alone: the last entry's time and model of a number,
+  /// and its model's calls and their input tokens over all of its entries,
+  /// as a turn a dialog splits has two. A number whose entries called no
+  /// model is no turn: `/compact` writes one (S317's probe).
+  static List<_TurnUsage> _usageOf(String? text) {
     final turns = <int, _TurnUsage>{};
     final json = _json(text);
     if (json case {'turns': final List<Object?> entries}) {
@@ -247,11 +272,10 @@ final class GrokMirror implements TranscriptMirror {
         }
       }
     }
-    final called = [
+    return [
       for (final turn in turns.values)
         if (turn.calls > 0) turn,
     ];
-    return {for (final (i, turn) in called.indexed) i + 1: turn};
   }
 
   static Object? _json(String? text) {
@@ -287,14 +311,15 @@ final class GrokMirror implements TranscriptMirror {
 /// A turn's end as `usage.json` tells it.
 typedef _TurnUsage = ({DateTime ended, String? model, int calls, int input});
 
-/// What a session's rest lines hold already: its turns ended, and how many
-/// of its messages they ended; its compactions; what it runs on, and how
+/// What a session's rest lines hold already: its turns ended, how many of
+/// its messages they ended, and the newest end among them; its compactions; what it runs on, and how
 /// many times it was told; how many times it stopped, and the time of its
 /// last stop.
 final class _Wrote {
   _Wrote({
     required this.turns,
     required this.sent,
+    required this.endedAt,
     required this.compactions,
     required this.runsOn,
     required this.picks,
@@ -305,6 +330,7 @@ final class _Wrote {
   factory _Wrote.of(List<String> lines) {
     var turns = 0;
     var sent = 0;
+    DateTime? endedAt;
     var picks = 0;
     var stops = 0;
     String? stoppedAt;
@@ -316,6 +342,12 @@ final class _Wrote {
           if (turn > turns) turns = turn;
           if (json['sent'] case final int ended when ended > sent) {
             sent = ended;
+          }
+          if (json['at'] case final String at) {
+            if (DateTime.tryParse(at)?.toUtc() case final at?
+                when endedAt == null || at.isAfter(endedAt)) {
+              endedAt = at;
+            }
           }
         case {'grok': 'compaction', 'id': final String id}:
           compactions.add(id.substring(id.lastIndexOf(':') + 1));
@@ -330,6 +362,7 @@ final class _Wrote {
     return _Wrote(
       turns: turns,
       sent: sent,
+      endedAt: endedAt,
       compactions: compactions,
       runsOn: runsOn,
       picks: picks,
@@ -340,6 +373,10 @@ final class _Wrote {
 
   final int turns;
   final int sent;
+
+  /// The newest of its turns' ends: the `usage.json` turns that ended by
+  /// it are those its lines took.
+  final DateTime? endedAt;
   final Set<String> compactions;
   final (String, String?)? runsOn;
   final int picks;

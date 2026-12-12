@@ -7,6 +7,8 @@ import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
+import 'support/grok_lines.dart';
+import 'support/grok_mirrors.dart';
 
 /// Grok's own lines in its transcript, which the server writes from its
 /// session's files at each rest hc reports (S317; grok/p2 B), as its kit's
@@ -363,6 +365,180 @@ void main() {
       expect(
         said(mirror.linesFor(sessions[3], written: written, rest: ended)),
         [('turn', '3 on gpt-6-luna at 2026-12-05T04:24:00.000Z')],
+      );
+    },
+  );
+
+  test(
+    'Given a Grok session whose mirror wrote its first turn\'s end at 13:00:05, then Grok\'s own message at 13:01:00, whose turn its usage.json ended at 13:01:03 on gpt-6-luna, then your message at 13:05:00, its usage.json not yet holding the turn that answered it, '
+    'when its mirror writes the rest at 13:05:10, '
+    'then its turn\'s end is the rest\'s, 13:05:10, after your message, on gpt-6-luna as the turn since its first line ran, with no context.',
+    () {
+      const session = 'c0ffee00-0000-4000-8000-000000000435';
+      final rest = MirrorRest(
+        state: 'done',
+        at: DateTime.utc(2026, 12, 11, 13, 5, 10),
+        sent: [
+          DateTime.utc(2026, 12, 11, 13),
+          DateTime.utc(2026, 12, 11, 13, 1),
+          DateTime.utc(2026, 12, 11, 13, 5),
+        ],
+        files: {
+          'usage.json': grokUsage([
+            (
+              number: 1,
+              ended: DateTime.utc(2026, 12, 11, 13, 0, 5),
+              model: 'gpt-6-luna',
+              calls: 2,
+              tokens: 20000,
+            ),
+            (
+              number: 2,
+              ended: DateTime.utc(2026, 12, 11, 13, 1, 3),
+              model: 'gpt-6-luna',
+              calls: 1,
+              tokens: 21000,
+            ),
+          ]),
+        },
+      );
+
+      expect(
+        said(
+          mirror.linesFor(
+            session,
+            written: [
+              grokTurn(session, 1, DateTime.utc(2026, 12, 11, 13, 0, 5)),
+            ],
+            rest: rest,
+          ),
+        ),
+        [('turn', '2 on gpt-6-luna at 2026-12-11T13:05:10.000Z')],
+      );
+    },
+  );
+
+  group(
+    'Given a Grok session whose mirror wrote its first turn\'s end at 13:00:05, then the line of its rest at 13:01:26, after Grok\'s own messages at 13:01:00, 13:01:10 and 13:01:20, its usage.json ending three turns more by then, the newest at 13:01:25,',
+    () {
+      const session = 'c0ffee00-0000-4000-8000-000000000435';
+      final sent = [
+        DateTime.utc(2026, 12, 11, 13),
+        DateTime.utc(2026, 12, 11, 13, 1),
+        DateTime.utc(2026, 12, 11, 13, 1, 10),
+        DateTime.utc(2026, 12, 11, 13, 1, 20),
+      ];
+      final turns = <GrokUsageTurn>[
+        (
+          number: 1,
+          ended: DateTime.utc(2026, 12, 11, 13, 0, 5),
+          model: 'grok-4.7',
+          calls: 2,
+          tokens: 20000,
+        ),
+        (
+          number: 2,
+          ended: DateTime.utc(2026, 12, 11, 13, 1, 3),
+          model: 'grok-4.7',
+          calls: 1,
+          tokens: 21000,
+        ),
+        (
+          number: 3,
+          ended: DateTime.utc(2026, 12, 11, 13, 1, 14),
+          model: 'grok-4.7',
+          calls: 1,
+          tokens: 22000,
+        ),
+        (
+          number: 4,
+          ended: DateTime.utc(2026, 12, 11, 13, 1, 25),
+          model: 'grok-4.7',
+          calls: 1,
+          tokens: 23000,
+        ),
+      ];
+      late MirrorRest rest;
+      late List<String> written;
+
+      setUpAll(() {
+        rest = MirrorRest(
+          state: 'done',
+          at: DateTime.utc(2026, 12, 11, 13, 1, 26),
+          sent: sent,
+          files: {'usage.json': grokUsage(turns)},
+        );
+        written = writes(
+          session,
+          [rest],
+          written: [grokTurn(session, 1, DateTime.utc(2026, 12, 11, 13, 0, 5))],
+        );
+      });
+
+      test(
+        'when its mirror reads the same rest again, '
+        'then it adds none.',
+        () {
+          expect(
+            mirror.linesFor(session, written: written, rest: rest),
+            isEmpty,
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a Grok session whose transcript holds your message at 15:00:20, then Grok\'s own notice at 15:00:10, appended after it as the follow appends a line it reads late, and a usage.json ending one turn, at 15:00:15, '
+    'when its mirror writes the rest at 15:00:30, '
+    'then its turn\'s end is the rest\'s, 15:00:30, after your message, the newest by its time, which that turn ended before.',
+    () {
+      const session = 'c0ffee00-0000-4000-8000-000000000435';
+      final rest = MirrorRest(
+        state: 'done',
+        at: DateTime.utc(2026, 12, 11, 15, 0, 30),
+        sent: mirror.sentIn([
+          grokUser(
+            session,
+            0,
+            'Summarize the output.',
+            DateTime.utc(2026, 12, 11, 15, 0, 20),
+          ),
+          grokNotice(
+            session,
+            1,
+            'Build',
+            DateTime.utc(2026, 12, 11, 15, 0, 10),
+          ),
+        ]),
+        files: {
+          'usage.json': grokUsage([
+            (
+              number: 1,
+              ended: DateTime.utc(2026, 12, 11, 15, 0, 15),
+              model: 'grok-4.7',
+              calls: 2,
+              tokens: 9000,
+            ),
+          ]),
+        },
+      );
+
+      expect(
+        [
+          for (final line in mirror.linesFor(
+            session,
+            written: const [],
+            rest: rest,
+          ))
+            if (jsonDecode(line) case {
+              'grok': 'turn',
+              'sent': final sent,
+              'at': final at,
+            })
+              (sent, at),
+        ],
+        [(2, '2026-12-11T15:00:30.000Z')],
       );
     },
   );
