@@ -239,8 +239,13 @@ abstract final class CodeFiles {
       filesSymbols: symbols,
       filesPlaces: places,
       filesBlames: blames,
+      // Each chat's notes, all of them, two in one chat included.
       chatThreads: {
-        for (final thread in notes) thread.chat: [thread],
+        for (final chat in {for (final thread in notes) thread.chat})
+          chat: [
+            for (final thread in notes)
+              if (thread.chat == chat) thread,
+          ],
       },
       threadItems: said,
       clock: drawingClock(CodeWork.now),

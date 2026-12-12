@@ -155,11 +155,12 @@ class FilesFileScreen extends HookConsumerWidget {
       places.focus(null);
     }
 
+    // Keyed by its thread, as GlideColumn keys each of its children.
     Widget cardOf(ChatThread thread, {required bool whole}) => MentionsFor(
+      key: ValueKey(thread.id),
       chat: thread.chat,
       note: true,
       child: ThreadCard(
-        key: ValueKey(thread.id),
         chat: thread.chat,
         thread: thread,
         look: whole ? ThreadCardLook.whole : ThreadCardLook.line,
