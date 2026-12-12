@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.263.0
+<!-- at 616bb94e -->
+
+- feat: Lets a drag on the line between a review's list and its code set the list's width, which every review keeps, and a double click bring back the width drawn. <!-- 20261210082528-A271.md -->
+- feat: Rings the box of the change in front of you in the accent, in place of the bar down its start. <!-- 20261210082528-A271.md -->
+- feat: Writes the blame at the cursor's line as VS Code does, who (when) • what, in the code's own type and muted, and marks that line with two faint edges alone. <!-- 20261210082528-A271.md -->
+- feat: Shares a review list's width evenly between its keys while every key's words fit. <!-- 20261210082528-A271.md -->
+- feat: Rounds the code's pill to follow its button's corners. <!-- 20261210082528-A271.md -->
+
 ## 0.262.0
 <!-- at 8a759127 -->
 
