@@ -8,6 +8,7 @@ import 'package:xterm2/xterm.dart' as xterm;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/live_terminal.dart' show AgentTerminal, TerminalOf;
 import '../shell/chat_composer.dart';
 import '../shell/composer.dart';
 import '../shell/live_terminal.dart';
@@ -59,7 +60,8 @@ class EmergencyScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    LiveTerminal live() => ref.read(liveTerminalProvider(chat.id).notifier);
+    final terminal = AgentTerminal(chat.id);
+    LiveTerminal live() => ref.read(liveTerminalProvider(terminal).notifier);
     final asking = useState(false);
     // Where the phone's keyboard types into the terminal, no one seeing it:
     // its focus is the keys being yours.
@@ -75,7 +77,7 @@ class EmergencyScreen extends HookConsumerWidget {
       if (key == 'ctrl+c') {
         // With something selected, it copies that, as on the desktop.
         if (!copyTerminalSelection(
-          ref.read(liveTerminalProvider(chat.id)).terminal,
+          ref.read(liveTerminalProvider(terminal)).terminal,
           selection,
         )) {
           asking.value = true;
@@ -101,7 +103,7 @@ class EmergencyScreen extends HookConsumerWidget {
     final least =
         PhoneAppBar.height +
         _keysTop +
-        _Keys.height +
+        TerminalKeysRow.height +
         _boxTop +
         stagedRoom +
         Composer.least(context);
@@ -159,8 +161,8 @@ class EmergencyScreen extends HookConsumerWidget {
                     onTapOutside: (_) {
                       if (typing.hasFocus) typing.unfocus();
                     },
-                    child: _Terminal(
-                      chat: chat.id,
+                    child: PhoneTerminal(
+                      terminal: terminal,
                       selection: selection,
                       typing: typing,
                       waiting: asking.value,
@@ -193,7 +195,10 @@ class EmergencyScreen extends HookConsumerWidget {
                                 child: row,
                               ),
                             ),
-                            child: _Keys(onKey: press, enabled: !asking.value),
+                            child: TerminalKeysRow(
+                              onKey: press,
+                              enabled: !asking.value,
+                            ),
                           ),
                         ),
                       ),
@@ -275,23 +280,26 @@ class EmergencyScreen extends HookConsumerWidget {
   }
 }
 
-/// The agent's live terminal on the chat's ground, edge to edge, 11 px on
-/// the phone (the page's `.ph-tw .tw`; [TerminalScreen]): its lines never
-/// wrap, so the agent's layout holds. A tap in it brings the keyboard up on
-/// [typing], whose keys go to the agent, [onKey], as you type, the keys
-/// note at its top right meanwhile, under the narrow line while the
-/// terminal is narrow; a tap on a link opens it instead (terminal.md, *On
-/// the phone*), and a drag only scrolls.
-class _Terminal extends HookConsumerWidget {
-  const _Terminal({
-    required this.chat,
+/// A terminal, [terminal], an agent's or one of yours, on the chat's
+/// ground, edge to edge, 11 px on the phone (the page's `.ph-tw .tw`;
+/// [TerminalScreen]): its lines never wrap, so its program's layout holds.
+/// A tap in it brings the keyboard up on [typing], whose keys go to it,
+/// [onKey], as you type, the keys note at its top right meanwhile, under
+/// the narrow line while the terminal is narrow, saying how they come
+/// back, [giveBack], where its box gives them back; a tap on a link opens it
+/// instead (terminal.md, *On the phone*), and a drag only scrolls.
+class PhoneTerminal extends HookConsumerWidget {
+  const PhoneTerminal({
+    super.key,
+    required this.terminal,
     required this.selection,
     required this.typing,
     required this.waiting,
     required this.onKey,
+    this.giveBack = 'Tap the box to give the input back.',
   });
 
-  final ChatId chat;
+  final TerminalOf terminal;
 
   /// What you select in it ([TerminalScreen.controller]).
   final xterm.TerminalController selection;
@@ -304,18 +312,23 @@ class _Terminal extends HookConsumerWidget {
 
   final void Function(String key) onKey;
 
+  /// How the keys come back, as the keys note's second line says it; none
+  /// where nothing but the keyboard takes them, as the sheet of your
+  /// terminals, which has no box (A257).
+  final String? giveBack;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final yours = useListenable(typing).hasFocus;
     final narrow = ref.watch(
-      liveTerminalProvider(chat).select((screen) => screen.narrow),
+      liveTerminalProvider(terminal).select((screen) => screen.narrow),
     );
     final field = useMemoized(GlobalKey<EditableTextState>.new);
     return Stack(
       fit: StackFit.expand,
       children: [
         TerminalScreen(
-          chat: chat,
+          terminal: terminal,
           fontSize: 11,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           controller: selection,
@@ -325,11 +338,7 @@ class _Terminal extends HookConsumerWidget {
         Positioned(
           top: 8,
           right: 8,
-          child: TerminalNotes(
-            narrow: narrow,
-            keys: yours,
-            giveBack: 'Tap the box to give the input back.',
-          ),
+          child: TerminalNotes(narrow: narrow, keys: yours, giveBack: giveBack),
         ),
         Positioned(
           left: 0,
@@ -461,8 +470,8 @@ class KeyboardKeys extends HookWidget {
 /// The keys a phone's keyboard lacks, in a row as wide as the phone, each
 /// in an equal column (`.ph-keys`; n7, n19): Esc, Tab, the arrows, Ctrl+C
 /// and Enter. Each tap presses its key once.
-class _Keys extends StatelessWidget {
-  const _Keys({required this.onKey, required this.enabled});
+class TerminalKeysRow extends StatelessWidget {
+  const TerminalKeysRow({super.key, required this.onKey, this.enabled = true});
 
   /// Presses the key a tap names: `esc`, `tab`, `up`, `down`, `left`,
   /// `right`, `ctrl+c` or `enter`.

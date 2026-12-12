@@ -7,6 +7,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/live_terminal.dart'
+    show AgentTerminal, TerminalOf, YourTerminal;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -66,33 +68,14 @@ class ScreenView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    LiveTerminal live() => ref.read(liveTerminalProvider(chat.id).notifier);
+    final terminal = AgentTerminal(chat.id);
+    LiveTerminal live() => ref.read(liveTerminalProvider(terminal).notifier);
     final asking = useState(false);
     // The box slid up, by the ask that put you in it; null while it waits
     // docked.
     final up = useState<Object?>(null);
-    // Whether a click put your keys in the terminal, until they're given
-    // back: only then can it take the focus, so that a drag, which only
-    // selects, never does.
-    final clicked = useState(false);
-    final focus = useFocusNode(
-      debugLabel: 'Screen',
-      canRequestFocus: clicked.value,
-    );
-    useEffect(() {
-      void moved() {
-        if (focus.hasFocus || !context.mounted) return;
-        // The window going to the background keeps them: the focus comes
-        // back to the terminal with the window.
-        final life = WidgetsBinding.instance.lifecycleState;
-        if (life == null || life == AppLifecycleState.resumed) {
-          clicked.value = false;
-        }
-      }
-
-      focus.addListener(moved);
-      return () => focus.removeListener(moved);
-    }, [focus]);
+    final keys = useTerminalKeys();
+    final focus = keys.focus;
     // The terminal and Ctrl+C's question, a click on either keeping the
     // keys where they are.
     final keysGroup = useMemoized(Object.new);
@@ -101,15 +84,10 @@ class ScreenView extends HookConsumerWidget {
     // page's state draws it, docked.
     void take() {
       up.value = null;
-      clicked.value = true;
-      focus
-        ..canRequestFocus = true
-        ..requestFocus();
+      keys.take();
     }
 
-    void giveBack() {
-      if (focus.hasFocus) focus.unfocus();
-    }
+    void giveBack() => keys.giveBack();
 
     void askedCtrlC(bool yes) {
       asking.value = false;
@@ -253,8 +231,8 @@ class ScreenView extends HookConsumerWidget {
                       child: TapRegion(
                         groupId: keysGroup,
                         onTapOutside: (_) => giveBack(),
-                        child: _Screen(
-                          chat: chat.id,
+                        child: KeyedTerminal(
+                          terminal: terminal,
                           focus: focus,
                           onClick: take,
                           onGiveBack: giveBack,
@@ -408,7 +386,8 @@ class BoxSliver extends StatelessWidget {
 /// click: first the narrow line while the terminal is [narrow] (n21, n32),
 /// standing at once as the terminal's first size tells it and fading as
 /// that changes later, then, while your keys go to it, the keys note
-/// ([KeysNote]), whose second line says how they come back, [giveBack].
+/// ([KeysNote]), whose second line says how they come back, [giveBack],
+/// where something gives them back.
 class TerminalNotes extends StatelessWidget {
   const TerminalNotes({
     super.key,
@@ -420,7 +399,7 @@ class TerminalNotes extends StatelessWidget {
   /// Whether the terminal is narrow; null until its size is told.
   final bool? narrow;
   final bool keys;
-  final String giveBack;
+  final String? giveBack;
 
   @override
   Widget build(BuildContext context) {
@@ -476,13 +455,15 @@ class NarrowNote extends StatelessWidget {
 
 /// The muted note at the terminal's top right while your keys go to it
 /// (`.kmute`; terminal.md, n25), right-aligned on two lines: the second
-/// says how they come back, [giveBack]. It fades in as the terminal takes
-/// the keys and out as it gives them back, and takes no click.
+/// says how they come back, [giveBack], where something gives them back;
+/// with nothing to, as the phone's sheet of your terminals, which has no
+/// box (A257), the first alone. It fades in as the terminal takes the keys
+/// and out as it gives them back, and takes no click.
 class KeysNote extends StatelessWidget {
   const KeysNote({super.key, required this.shown, required this.giveBack});
 
   final bool shown;
-  final String giveBack;
+  final String? giveBack;
 
   @override
   Widget build(BuildContext context) {
@@ -493,7 +474,7 @@ class KeysNote extends StatelessWidget {
         builder: (context, t, note) =>
             t == 0 ? const SizedBox.shrink() : Opacity(opacity: t, child: note),
         child: Text(
-          'Your keys go to the terminal as you type.\n$giveBack',
+          ['Your keys go to the terminal as you type.', ?giveBack].join('\n'),
           textAlign: TextAlign.right,
           softWrap: false,
           style: TextStyle(fontSize: 11.5, height: 1.5, color: palette.ink3),
@@ -526,12 +507,15 @@ TextSpan screenSpan(String text, Palette palette) {
 /// character it types. Ctrl with Alt is how Windows reports AltGr, so a key
 /// that types a character with both held types that character, and is
 /// never read as a shortcut (terminal.md, n1). Null for one it can't press,
-/// one held with Ctrl alone other than Ctrl+C, and one held with Alt alone.
+/// one held with Alt alone, and one held with Ctrl alone other than Ctrl+C,
+/// or than Ctrl with any letter for a terminal of yours, [ctrlLetters], as
+/// `ctrl+d` (A257).
 String? keyOf(
   KeyEvent event, {
   required bool shifted,
   required bool ctrl,
   required bool alt,
+  bool ctrlLetters = false,
 }) {
   final key = event.logicalKey;
   final character = switch (event.character) {
@@ -543,7 +527,12 @@ String? keyOf(
   };
   if (ctrl && alt) return character;
   if (alt) return null;
-  if (ctrl) return key == LogicalKeyboardKey.keyC ? 'ctrl+c' : null;
+  if (ctrl) {
+    final letter = key.keyId - LogicalKeyboardKey.keyA.keyId;
+    if (letter < 0 || letter > 25) return null;
+    if (!ctrlLetters && key != LogicalKeyboardKey.keyC) return null;
+    return 'ctrl+${String.fromCharCode(0x61 + letter)}';
+  }
   if (key == LogicalKeyboardKey.enter ||
       key == LogicalKeyboardKey.numpadEnter) {
     return 'enter';
@@ -558,30 +547,76 @@ String? keyOf(
   return character;
 }
 
-/// The agent's live terminal on the chat's ground, edge to edge
+/// A terminal's keys (terminal.md, *The message box and the keys*): its
+/// [focus], which only [take] lets it have, as a click in it does, so that
+/// a drag, which only selects, never takes it; and [giveBack], which gives
+/// it up. The window going to the background keeps them: the focus comes
+/// back to the terminal with the window.
+({FocusNode focus, VoidCallback take, VoidCallback giveBack})
+useTerminalKeys() {
+  final context = useContext();
+  // Whether a click put your keys in the terminal, until they're given
+  // back: only then can it take the focus.
+  final clicked = useState(false);
+  final focus = useFocusNode(
+    debugLabel: 'Screen',
+    canRequestFocus: clicked.value,
+  );
+  useEffect(() {
+    void moved() {
+      if (focus.hasFocus || !context.mounted) return;
+      final life = WidgetsBinding.instance.lifecycleState;
+      if (life == null || life == AppLifecycleState.resumed) {
+        clicked.value = false;
+      }
+    }
+
+    focus.addListener(moved);
+    return () => focus.removeListener(moved);
+  }, [focus]);
+  return (
+    focus: focus,
+    take: () {
+      clicked.value = true;
+      focus
+        ..canRequestFocus = true
+        ..requestFocus();
+    },
+    giveBack: () {
+      if (focus.hasFocus) focus.unfocus();
+    },
+  );
+}
+
+/// A terminal, [terminal], on the chat's ground, edge to edge
 /// ([TerminalScreen]), whose lines never wrap. A click in it, [onClick],
-/// takes the keys, and then each key goes to the agent but Ctrl+`, which
-/// gives them back, [onGiveBack], and Ctrl+V, Shift+Insert or ⌘V, which
-/// paste the clipboard's text, [onPaste]; a drag only selects. A click
-/// with Ctrl held on a link opens it instead. What you select, Ctrl+C
-/// copies, the keys yours or not, a wrapped address as one line
-/// ([copyTerminalSelection]): it goes to the agent only with nothing selected
-/// (terminal.md, *Ctrl+C copies what you selected*). The narrow line
-/// stands at its top right while the terminal is narrow, and the keys
-/// note while they're yours.
-class _Screen extends HookConsumerWidget {
-  const _Screen({
-    required this.chat,
+/// takes the keys, and then each key goes to it but Ctrl+`, which gives
+/// them back, [onGiveBack], and Ctrl+V, Shift+Insert or ⌘V, which paste the
+/// clipboard's text, [onPaste]; a drag only selects. A click with Ctrl held
+/// on a link opens it instead. What you select, Ctrl+C copies, the keys
+/// yours or not, a wrapped address as one line ([copyTerminalSelection]):
+/// it goes to the terminal only with nothing selected (terminal.md, *Ctrl+C
+/// copies what you selected*). The narrow line stands at its top right
+/// while the terminal is narrow, and the keys note while they're yours.
+///
+/// The agent's presses no key with Ctrl but Ctrl+C, which asks first
+/// ([asking]). A terminal of yours takes Ctrl with any letter, as a shell
+/// does, and leaves every key held with Ctrl and Shift to the app, whose
+/// keys they are, as Ctrl+Shift+` and Ctrl+Shift+N (A257).
+class KeyedTerminal extends HookConsumerWidget {
+  const KeyedTerminal({
+    super.key,
+    required this.terminal,
     required this.focus,
     required this.onClick,
     required this.onGiveBack,
     required this.onKey,
     required this.onPaste,
-    required this.asking,
-    required this.onAnswer,
+    this.asking = false,
+    this.onAnswer,
   });
 
-  final ChatId chat;
+  final TerminalOf terminal;
 
   /// The terminal's focus, which only a click lets it take.
   final FocusNode focus;
@@ -593,15 +628,17 @@ class _Screen extends HookConsumerWidget {
   /// Pastes the clipboard's text, as it comes.
   final void Function(Future<String?> text) onPaste;
 
-  /// Whether Ctrl+C waits for your yes, which Enter gives and Esc takes back.
+  /// Whether Ctrl+C waits for your yes, which Enter gives and Esc takes
+  /// back, [onAnswer] hearing it.
   final bool asking;
-  final void Function(bool send) onAnswer;
+  final void Function(bool send)? onAnswer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final yours = useListenable(focus).hasFocus;
+    final keys = useListenable(focus).hasFocus;
+    final mine = terminal is YourTerminal;
     final narrow = ref.watch(
-      liveTerminalProvider(chat).select((screen) => screen.narrow),
+      liveTerminalProvider(terminal).select((screen) => screen.narrow),
     );
     final selection = useTerminalController();
     // What you select with the keys not yours takes the focus of its own,
@@ -628,7 +665,7 @@ class _Screen extends HookConsumerWidget {
         return false;
       }
       return copyTerminalSelection(
-        ref.read(liveTerminalProvider(chat)).terminal,
+        ref.read(liveTerminalProvider(terminal)).terminal,
         selection,
       );
     }
@@ -662,15 +699,23 @@ class _Screen extends HookConsumerWidget {
           // The terminal presses no key with Meta, and one held with it
           // never goes without it.
           if (keyboard.isMetaPressed) return KeyEventResult.ignored;
+          // Yours leaves a key with Ctrl and Shift to the app.
+          if (mine &&
+              keyboard.isControlPressed &&
+              keyboard.isShiftPressed &&
+              !keyboard.isAltPressed) {
+            return KeyEventResult.ignored;
+          }
           final key = keyOf(
             event,
             shifted: keyboard.isShiftPressed,
             ctrl: keyboard.isControlPressed,
             alt: keyboard.isAltPressed,
+            ctrlLetters: mine,
           );
           if (asking) {
-            if (key == 'enter') onAnswer(true);
-            if (key == 'esc') onAnswer(false);
+            if (key == 'enter') onAnswer?.call(true);
+            if (key == 'esc') onAnswer?.call(false);
             return KeyEventResult.handled;
           }
           if (key == null) return KeyEventResult.ignored;
@@ -681,7 +726,7 @@ class _Screen extends HookConsumerWidget {
           fit: StackFit.expand,
           children: [
             TerminalScreen(
-              chat: chat,
+              terminal: terminal,
               fontSize: 12.5,
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
               focus: focus,
@@ -693,7 +738,7 @@ class _Screen extends HookConsumerWidget {
               right: 12,
               child: TerminalNotes(
                 narrow: narrow,
-                keys: yours,
+                keys: keys,
                 giveBack: 'Press Ctrl+` to give the input back.',
               ),
             ),

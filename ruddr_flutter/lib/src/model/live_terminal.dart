@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'chat.dart' show ChatId;
+
 /// What a chat's agent's live terminal tells as it is watched (S142;
 /// shell.md, *The agent's live terminal*): its size first, then its output
 /// from the screen it shows now on, a new size before the output drawn at
@@ -127,4 +129,95 @@ final class TerminalTyped extends TerminalViewEvent {
 
   @override
   int get hashCode => Object.hashAll(bytes);
+}
+
+/// Which terminal a view watches (terminal.md): a chat's agent's, or a
+/// terminal of yours its door shows ([ChatTerminal]). [chat] is the chat a
+/// link in it opens from.
+@immutable
+sealed class TerminalOf {
+  const TerminalOf();
+
+  ChatId get chat;
+}
+
+/// Chat [chat]'s agent's live terminal (S142, A124).
+final class AgentTerminal extends TerminalOf {
+  const AgentTerminal(this.chat);
+
+  @override
+  final ChatId chat;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentTerminal && other.chat == chat;
+
+  @override
+  int get hashCode => Object.hash(AgentTerminal, chat);
+}
+
+/// The terminal of yours at [address] in hc, as chat [chat]'s door shows
+/// it (S378; terminal.md, *A chat's own terminals*).
+final class YourTerminal extends TerminalOf {
+  const YourTerminal(this.address, {required this.chat});
+
+  final String address;
+
+  @override
+  final ChatId chat;
+
+  @override
+  bool operator ==(Object other) =>
+      other is YourTerminal && other.address == address && other.chat == chat;
+
+  @override
+  int get hashCode => Object.hash(YourTerminal, address, chat);
+}
+
+/// A terminal of yours, started from a chat (S378; terminal.md, *A chat's
+/// own terminals*): a login shell in hc, its team's, which is never an
+/// agent. Ruddr reads nothing on its screen, only what hc reports of it.
+@immutable
+class ChatTerminal {
+  const ChatTerminal({
+    required this.address,
+    required this.chat,
+    required this.name,
+    this.running = true,
+    this.unseen = false,
+  });
+
+  /// Its address in hc, as `t7`: its id, for its view and its ×.
+  final String address;
+
+  /// The team's chat it's listed under, the coordinator's, whichever of
+  /// the team's chats started it.
+  final ChatId chat;
+
+  /// What runs in it: its title, as hc reports it, else its command, as
+  /// its tab names it.
+  final String name;
+
+  /// Whether its shell still runs. One that ended stays, its last screen
+  /// kept, until its × closes it.
+  final bool running;
+
+  /// Whether it printed since you last looked at it, which its tab's dot
+  /// and its chat's door's say.
+  final bool unseen;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatTerminal &&
+      other.address == address &&
+      other.chat == chat &&
+      other.name == name &&
+      other.running == running &&
+      other.unseen == unseen;
+
+  @override
+  int get hashCode => Object.hash(address, chat, name, running, unseen);
+
+  @override
+  String toString() => 'ChatTerminal($address, $name)';
 }

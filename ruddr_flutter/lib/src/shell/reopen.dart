@@ -14,6 +14,7 @@ import '../model/thread.dart';
 import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
 import 'changes_state.dart';
+import 'chat_terminals.dart' show shownTerminalsProvider;
 import 'decisions_state.dart';
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'live_pages.dart';
@@ -167,8 +168,9 @@ class InstalledApp implements Install {
 /// [decision] on its own screen, over the chat or the project's view, as
 /// the phone's frame a narrow window takes shows one, with its [history]
 /// over it, and a version over that, as navigation.md's levels stand
-/// (A255). Each is a flag of its own, so that a build that reads some of
-/// them opens to those.
+/// (A255); and for a chat's terminals a panel holds, the tab that shows, as
+/// [terminals] has it by its chat (A257). Each is a flag of its own, so
+/// that a build that reads some of them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
   DecisionId? decision,
@@ -179,6 +181,7 @@ List<String> reopenArgs({
   ProjectPage? page,
   CodeShows code = CodeShows.work,
   Map<PageId, ReviewPlace> places = const {},
+  Map<ChatId, String> terminals = const {},
 }) => [
   if (chat != null) '--chat=${chat.value}',
   if (decision != null) ...[
@@ -188,7 +191,7 @@ List<String> reopenArgs({
       if (version != null) '--decision-screen-version=$version',
     ],
   ],
-  ..._panelArgs(panel, places: places),
+  ..._panelArgs(panel, places: places, terminals: terminals),
   if (project != null) ...[
     '--project=${project.value}',
     if (page != null) '--project-page=${page.name}',
@@ -196,7 +199,7 @@ List<String> reopenArgs({
   ],
   for (final MapEntry(key: of, value: panel) in other.entries)
     if (of is! ChatId || of != chat)
-      ..._panelArgs(panel, of: of, places: places),
+      ..._panelArgs(panel, of: of, places: places, terminals: terminals),
 ];
 
 /// How a flag names [owner], what a panel belongs to: a chat by its id, as
@@ -225,12 +228,13 @@ Object? _ownerNamed(String key) {
 
 /// [panel]'s flags, as Reopen hands it over, each named for [of], what it
 /// belongs to, when it is another's than the open chat's, where you stand
-/// in the review it holds as [places] has it: none for one that holds
-/// nothing.
+/// in the review it holds as [places] has it, and the tab its terminals
+/// show as [terminals] has it: none for one that holds nothing.
 List<String> _panelArgs(
   SidePanel panel, {
   Object? of,
   required Map<PageId, ReviewPlace> places,
+  required Map<ChatId, String> terminals,
 }) {
   if (!panel.open) return const [];
   final at = of == null ? '' : '@${_ownerKey(of)}';
@@ -275,6 +279,11 @@ List<String> _panelArgs(
     if (panel.webPage case final url?) ...[
       flag('web', url),
       if (panel.webFrom case final chat?) flag('web-from', chat.value),
+    ],
+    // A chat's terminals of yours (A257), and the tab that shows.
+    if (panel.terminalsOf case final chat?) ...[
+      flag('terminals-of', chat.value),
+      if (terminals[chat] case final address?) flag('terminal', address),
     ],
     // What Code holds (A156): the chat's code, its files, and its review,
     // with what shows beside it; not one on its way, which the window
@@ -349,9 +358,10 @@ ReviewShows? _shownIn(String? named) {
 /// project's Code shows (A255); each side panel, open, by what it belongs
 /// to: the open chat's, or none's while none is open, each other chat's,
 /// and the project's view's; and where you stand in each review they hold,
-/// by its page (A251); and the decision on its own screen, with what shows
-/// of its history over it (A255). What [args] don't name, or name as this
-/// build can't read, it opens without.
+/// by its page (A251); the tab each chat's terminals they hold show, by its
+/// chat (A257); and the decision on its own screen, with what shows of its
+/// history over it (A255). What [args] don't name, or name as this build
+/// can't read, it opens without.
 ({
   ChatId? chat,
   DecisionId? decision,
@@ -360,6 +370,7 @@ ReviewShows? _shownIn(String? named) {
   Map<ProjectId, CodeShows> code,
   Map<Object?, SidePanel> panels,
   Map<PageId, ReviewPlace> places,
+  Map<ChatId, String> terminals,
 })
 startViewOf(List<String> args) {
   final named = <String, String>{};
@@ -421,6 +432,14 @@ startViewOf(List<String> args) {
       for (final (owner: _, :flags, :panel) in handed)
         ...?_placeIn(flags, panel?.code.review),
     },
+    terminals: {
+      for (final (owner: _, :flags, :panel) in handed)
+        if ((panel?.terminalsOf, flags['terminal']) case (
+          final chat?,
+          final address?,
+        ) when address.isNotEmpty)
+          chat: address,
+    },
   );
 }
 
@@ -473,6 +492,7 @@ SidePanel? _panelOf(
   final web = webAddressOf(named['web']);
   final webFrom = number('web-from');
   final codeOf = number('code-of');
+  final terminalsOf = number('terminals-of');
   final codeFrom = number('code-from');
   final review = number('review');
   final reviewNote = named['review-note'];
@@ -525,6 +545,7 @@ SidePanel? _panelOf(
       reviewThreads: review != null && named.containsKey('review-threads'),
       from: review == null || codeFrom == null ? null : ChatId(codeFrom),
     ),
+    terminalsOf: terminalsOf == null ? null : ChatId(terminalsOf),
   );
   return panel.open ? panel : null;
 }
@@ -592,6 +613,8 @@ class Reopener extends Notifier<bool> {
         ].whereType<PageId>())
           review: ref.read(reviewPlaceProvider(review)),
       },
+      // The tab each chat's terminals show (A257).
+      terminals: ref.read(shownTerminalsProvider),
     );
     // Each chat's live pages are in their file for the next window, as they
     // stand (L105).

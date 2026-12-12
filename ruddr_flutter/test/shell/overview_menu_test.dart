@@ -53,7 +53,7 @@ void main() {
 
       testWidgets(
         "when Contagens's row is right-clicked, "
-        "then its chat's menu opens: New thread, New page, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….",
+        "then its chat's menu opens: New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete… (A257).",
         (tester) async {
           await showOverview(tester, backend);
 
@@ -62,7 +62,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            'New thread, New page, Rename, Save as a template…, Start fresh, '
+            'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, '
             'Review its work, Terminal, Pause, —, Archive, Delete…',
           );
         },
@@ -171,7 +171,7 @@ void main() {
           (
             sheet: true,
             items:
-                'New thread, New page, Rename, Save as a template…, Start fresh, '
+                'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, '
                 'Review its work, Terminal, Pause, —, Archive, Delete…',
           ),
         );

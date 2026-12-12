@@ -3313,3 +3313,13 @@ TerminalEvent? terminalEventOf(wire.TerminalEvent event) => switch (event) {
     const TerminalEnded(),
   _ => null,
 };
+
+/// [terminal], a terminal of yours as the server lists it (S378), as the
+/// app's own.
+ChatTerminal chatTerminalOf(wire.ChatTerminal terminal) => ChatTerminal(
+  address: terminal.address,
+  chat: ChatId(terminal.chatId),
+  name: terminal.name,
+  running: terminal.running,
+  unseen: terminal.unseen ?? false,
+);

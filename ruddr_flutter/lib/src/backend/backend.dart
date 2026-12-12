@@ -152,6 +152,32 @@ abstract interface class Backend {
   /// viewer go.
   Stream<TerminalEvent> terminal(ChatId chat, Stream<TerminalViewEvent> view);
 
+  /// Chat [chat]'s terminals of yours, its team's (S378; terminal.md, *A
+  /// chat's own terminals*): a member's chat lists its coordinator's. The
+  /// list now, each chat's oldest first, then the list again each time it
+  /// changes, and again from the server's after a drop of its connection.
+  /// One the server refuses ends it as [Refused].
+  Stream<List<ChatTerminal>> watchChatTerminals(ChatId chat);
+
+  /// Starts a terminal of yours from chat [chat]: your login shell, its
+  /// team's, in the team's chat's folder, and answers with it as hc started
+  /// it. One the server refuses, as with hc away, is [Refused].
+  Future<ChatTerminal> startChatTerminal(ChatId chat);
+
+  /// The terminal of yours at [address], watched and typed into as
+  /// [terminal] watches an agent's, [view] telling the same: sized to the
+  /// narrowest open view, and never narrow, as no reader watches it. One
+  /// whose shell ended gives its last screen, then its end. Opening and
+  /// closing it marks it seen, for every device.
+  Stream<TerminalEvent> chatTerminal(
+    String address,
+    Stream<TerminalViewEvent> view,
+  );
+
+  /// A tab's ×: stops the terminal of yours at [address] and removes it, or
+  /// removes it once its shell ended. One the server refuses is [Refused].
+  Future<void> endChatTerminal(String address);
+
   /// Starts [kind]'s agent in [folder] with [task] as its first message, and
   /// [images] with it as [send] sends them, in a new chat whose avatar is
   /// drawn from [seed], in [role], a role's name, or in none when it's null,

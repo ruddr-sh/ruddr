@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart'
-    show GestureBinding, PointerDeviceKind, PointerScrollEvent, PointerUpEvent;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
 import 'package:flutter/widgets.dart';
@@ -35,12 +34,13 @@ const terminalScrollback = 5000;
 /// joins a box's lines from row to row.
 const terminalLineHeight = 1.2;
 
-/// Each chat's agent's live terminal while a view shows it ([LiveScreen]),
-/// the desktop's screen view or the phone's, so that the one that takes the
-/// other's place as the window crosses the phone's width shows it from its
-/// first frame, as it stood: nothing blinks, and nothing is watched again.
+/// Each terminal while a view shows it ([LiveScreen]), a chat's agent's or
+/// a terminal of yours ([TerminalOf]), the desktop's view or the phone's, so
+/// that the one that takes the other's place as the window crosses the
+/// phone's width shows it from its first frame, as it stood: nothing
+/// blinks, and nothing is watched again.
 final liveTerminalProvider = NotifierProvider.autoDispose
-    .family<LiveTerminal, LiveScreen, ChatId>(LiveTerminal.new);
+    .family<LiveTerminal, LiveScreen, TerminalOf>(LiveTerminal.new);
 
 /// Whether [chat]'s agent has a live terminal to watch, as Terminal in its
 /// menu and Ctrl+` ask (A124): one in hc, whose program hasn't exited, while
@@ -67,15 +67,17 @@ class LiveScreen {
   final bool? narrow;
 }
 
-/// [chat]'s agent's terminal, watched as soon as a view asks for it and
-/// until none does ([Backend.terminal]), from the view's size on
+/// [terminal], a chat's agent's or a terminal of yours, watched as soon as
+/// a view asks for it and until none does ([Backend.terminal],
+/// [Backend.chatTerminal]), from the view's size on
 /// ([tellSize]): each output written into its emulator as it comes, a
 /// character split between two kept whole, and how much of it was drawn
 /// told back once a frame has drawn it. After a drop it is watched again by
 /// the backend, in a terminal of its own from the new watch's first event,
 /// which paints the screen whole, so what showed until then stays until it
 /// does. Its program's end ends it, and a refusal leaves what it showed. A
-/// new agent in the chat, as when it resumes, is a new terminal.
+/// new agent in the chat, as when it resumes, is a new terminal of the
+/// agent's.
 ///
 /// What you type goes to it as bytes, as a terminal sends them, in the
 /// program's modes ([press], [paste]; terminal.md, *Your keys reach the
@@ -86,9 +88,9 @@ class LiveScreen {
 /// whose text the clipboard hasn't given yet holding what you typed after
 /// it; once the watch ends, what still waits goes nowhere.
 class LiveTerminal extends Notifier<LiveScreen> {
-  LiveTerminal(this.chat);
+  LiveTerminal(this.of);
 
-  final ChatId chat;
+  final TerminalOf of;
 
   /// What tells the watch the view's size, how much of its output was
   /// drawn, and what you type.
@@ -121,19 +123,29 @@ class LiveTerminal extends Notifier<LiveScreen> {
   @override
   LiveScreen build() {
     final backend = ref.watch(backendProvider);
-    ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == chat).firstOrNull?.agentId,
-      ),
-    );
+    if (of case AgentTerminal(:final chat)) {
+      ref.watch(
+        chatsProvider.select(
+          (chats) => chats.value
+              ?.where((each) => each.id == chat)
+              .firstOrNull
+              ?.agentId,
+        ),
+      );
+    }
     _written = 0;
     _anew = false;
     _sized = null;
     final screen = LiveScreen(terminal: _terminal());
     final view = _view = StreamController<TerminalViewEvent>();
-    final watch = backend
-        .terminal(chat, view.stream)
+    final watch =
+        switch (of) {
+          AgentTerminal(:final chat) => backend.terminal(chat, view.stream),
+          YourTerminal(:final address) => backend.chatTerminal(
+            address,
+            view.stream,
+          ),
+        }
         // A refusal ends it, and what it showed stays.
         .listen(_heard, onError: (Object _) {});
     ref.onDispose(() {
@@ -180,8 +192,8 @@ class LiveTerminal extends Notifier<LiveScreen> {
     _view?.add(sized);
   }
 
-  /// Types [data] into the agent's terminal, as its bytes, after any paste
-  /// still waiting for its text.
+  /// Types [data] into the terminal, as its bytes, after any paste still
+  /// waiting for its text.
   void type(String data) {
     if (data.isEmpty) return;
     if (_waiting.isNotEmpty) {
@@ -191,11 +203,12 @@ class LiveTerminal extends Notifier<LiveScreen> {
     _view?.add(TerminalTyped(utf8.encode(data)));
   }
 
-  /// Presses [key] in the agent's terminal, as [keyOf] names it, its bytes
-  /// as a terminal sends them in the program's modes: an arrow in its
-  /// cursor mode, and Esc and Ctrl+C as kitty encodes them once the program
-  /// asked for kitty's (terminal.md, *Your keys reach the program as
-  /// bytes*), on the screen in force. A character types itself.
+  /// Presses [key] in the terminal, as [keyOf] names it, its bytes as a
+  /// terminal sends them in the program's modes: an arrow in its cursor
+  /// mode, and Esc and Ctrl with a letter, as `ctrl+c`, as kitty encodes
+  /// them once the program asked for kitty's (terminal.md, *Your keys reach
+  /// the program as bytes*), on the screen in force. A character types
+  /// itself.
   void press(String key) {
     final terminal = state.terminal;
     final kitty = _kitty.disambiguates(alternate: terminal.isUsingAltBuffer);
@@ -220,10 +233,10 @@ class LiveTerminal extends Notifier<LiveScreen> {
         terminal.keyInput(xterm.TerminalKey.arrowLeft);
       case 'right':
         terminal.keyInput(xterm.TerminalKey.arrowRight);
-      case 'ctrl+c' when kitty:
-        type('\x1b[99;5u');
-      case 'ctrl+c':
-        terminal.charInput('c'.codeUnitAt(0), ctrl: true);
+      case _ when _ctrlLetter.hasMatch(key) && kitty:
+        type('\x1b[${key.codeUnitAt(5)};5u');
+      case _ when _ctrlLetter.hasMatch(key):
+        terminal.charInput(key.codeUnitAt(5), ctrl: true);
       default:
         terminal.textInput(key);
     }
@@ -306,6 +319,9 @@ class LiveTerminal extends Notifier<LiveScreen> {
       ..scheduleFrame();
   }
 }
+
+/// A key with Ctrl, as [LiveTerminal.press] names it: `ctrl+` and a letter.
+final _ctrlLetter = RegExp(r'^ctrl\+[a-z]$');
 
 /// A paste in a terminal, waiting for the clipboard's [text] until it
 /// [came].
@@ -515,13 +531,26 @@ final class KittyFlags {
 /// on the chat's own ground, in its ink, with its cursor in that ink and
 /// what you select in the screen's selection colour (terminal.md, *Filling
 /// the chat*; the page's `.tw.edge`): the chat in another form.
-xterm.TerminalTheme terminalThemeOf(Palette palette) {
+xterm.TerminalTheme terminalThemeOf(Palette palette) =>
+    _themeOn(palette, ground: palette.page, ink: palette.ink);
+
+/// The terminal's own sixteen colours on the screen's dark ground, in its
+/// ink, in either theme (app.css's `--screen-bg`; design page 38's `.tw`):
+/// a terminal of yours, a screen of its own beside the chat.
+xterm.TerminalTheme screenThemeOf(Palette palette) =>
+    _themeOn(palette, ground: palette.screenBg, ink: palette.screenInk);
+
+xterm.TerminalTheme _themeOn(
+  Palette palette, {
+  required Color ground,
+  required Color ink,
+}) {
   const own = xterm.TerminalThemes.defaultTheme;
   return xterm.TerminalTheme(
-    cursor: palette.ink,
+    cursor: ink,
     selection: palette.screenSel.withValues(alpha: .35),
-    foreground: palette.ink,
-    background: palette.page,
+    foreground: ink,
+    background: ground,
     black: own.black,
     red: own.red,
     green: own.green,
@@ -544,7 +573,8 @@ xterm.TerminalTheme terminalThemeOf(Palette palette) {
   );
 }
 
-/// [chat]'s agent's live terminal ([liveTerminalProvider]), drawn by
+/// [terminal], a chat's agent's live terminal or a terminal of yours
+/// ([liveTerminalProvider]), drawn by
 /// xterm's own view at the terminal's own size, [fontSize] in the screen's
 /// mono, in the chat's colours ([terminalThemeOf]), with its cursor,
 /// [padding] inside its ground, filling its room edge to edge (terminal.md,
@@ -578,7 +608,7 @@ xterm.TerminalTheme terminalThemeOf(Palette palette) {
 class TerminalScreen extends HookConsumerWidget {
   const TerminalScreen({
     super.key,
-    required this.chat,
+    required this.terminal,
     required this.fontSize,
     required this.padding,
     this.focus,
@@ -586,7 +616,7 @@ class TerminalScreen extends HookConsumerWidget {
     required this.controller,
   });
 
-  final ChatId chat;
+  final TerminalOf terminal;
   final double fontSize;
   final EdgeInsets padding;
   final FocusNode? focus;
@@ -601,8 +631,8 @@ class TerminalScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final screen = ref.watch(liveTerminalProvider(chat));
-    final live = ref.read(liveTerminalProvider(chat).notifier);
+    final screen = ref.watch(liveTerminalProvider(this.terminal));
+    final live = ref.read(liveTerminalProvider(this.terminal).notifier);
     final terminal = screen.terminal;
     final across = useWheelGlideController();
     final down = useWheelGlideController(opensAtEnd: true);
@@ -620,7 +650,15 @@ class TerminalScreen extends HookConsumerWidget {
     );
     final scaler = MediaQuery.textScalerOf(context);
     final cell = useMemoized(() => _cellOf(style, scaler), [fontSize, scaler]);
-    final theme = useMemoized(() => terminalThemeOf(palette), [palette]);
+    // A terminal of yours is a screen of its own, on the screen's ground in
+    // either theme, as the side panel and the phone's sheet draw it (design
+    // page 38's `.tside .tw`, `.psheet5 .tw`); the agent's is the chat in
+    // another form.
+    final ownScreen = this.terminal is YourTerminal;
+    final theme = useMemoized(
+      () => ownScreen ? screenThemeOf(palette) : terminalThemeOf(palette),
+      [palette, ownScreen],
+    );
     final changes = useMemoized(() => _Changes(terminal), [terminal]);
     // How many lines it holds, and how many of them it draws.
     final (lines, drawn) = useListenableSelector(
@@ -679,7 +717,9 @@ class TerminalScreen extends HookConsumerWidget {
               final cell? => terminalLinkAt(terminal, cell),
               null => null,
             };
-      if (link != null) return openWebPage(ref, link, from: chat);
+      if (link != null) {
+        return openWebPage(ref, link, from: this.terminal.chat);
+      }
       onClick?.call();
     }
 
@@ -743,21 +783,31 @@ class TerminalScreen extends HookConsumerWidget {
       }
     }
 
-    return ScrollConfiguration(
+    final view = ScrollConfiguration(
       behavior: scrolls.copyWith(
         dragDevices: {...scrolls.dragDevices}..remove(PointerDeviceKind.touch),
       ),
       child: ClickBeside(
         onClick: clicked,
-        child: GestureDetector(
-          supportedDevices: const {PointerDeviceKind.touch},
-          // A touch stops a fling where it is, as a scroll's does.
-          onPanDown: (_) {
-            dragged.value = 0;
-            pan(Offset.zero);
+        // A touch's drag is its own as soon as it moves as far as a drag one
+        // way takes, so that a drag up or down in it scrolls it rather than
+        // the phone's sheet it stands in (A257).
+        child: RawGestureDetector(
+          gestures: {
+            _TerminalPan: GestureRecognizerFactoryWithHandlers<_TerminalPan>(
+              () => _TerminalPan(
+                supportedDevices: const {PointerDeviceKind.touch},
+              ),
+              (recognizer) => recognizer
+                // A touch stops a fling where it is, as a scroll's does.
+                ..onDown = (_) {
+                  dragged.value = 0;
+                  pan(Offset.zero);
+                }
+                ..onUpdate = drag
+                ..onEnd = (details) => fling(details.velocity),
+            ),
           },
-          onPanUpdate: drag,
-          onPanEnd: (details) => fling(details.velocity),
           child: LayoutBuilder(
             builder: (context, room) {
               // The room's size in cells, which sizes the terminal.
@@ -864,6 +914,8 @@ class TerminalScreen extends HookConsumerWidget {
         ),
       ),
     );
+    // Its ground behind the rows it doesn't draw, above them.
+    return ownScreen ? ColoredBox(color: theme.background, child: view) : view;
   }
 
   /// How many lines [terminal] holds, its screen's among them, and how many
@@ -953,6 +1005,43 @@ class TerminalScreen extends HookConsumerWidget {
     painter.dispose();
     return cell;
   }
+}
+
+/// A touch's pan of a terminal, which takes the drag once the finger moved
+/// as far as a drag one way takes to win, rather than twice that, as a pan
+/// does: so a drag up or down in a terminal standing in the phone's sheet
+/// is the terminal's, never the sheet's swipe.
+class _TerminalPan extends PanGestureRecognizer {
+  _TerminalPan({super.supportedDevices});
+
+  /// Where the finger went down, and where it is.
+  Offset? _from;
+  var _at = Offset.zero;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _from = event.position;
+    _at = event.position;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerMoveEvent) _at = event.position;
+    super.handleEvent(event);
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      super.hasSufficientGlobalDistanceToAccept(
+        pointerDeviceKind,
+        deviceTouchSlop,
+      ) ||
+      (_at - (_from ?? _at)).distance >
+          computeHitSlop(pointerDeviceKind, gestureSettings);
 }
 
 /// A live terminal's controller, for [TerminalScreen.controller]: what you

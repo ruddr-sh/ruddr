@@ -135,6 +135,22 @@ abstract interface class ServerApi {
     Stream<wire.TerminalView> view,
   );
 
+  /// `terminals.watch(chatId)` (S378): chat [chatId]'s terminals of
+  /// yours, its team's.
+  Stream<wire.TerminalsEvent> watchTerminals(int chatId);
+
+  /// `terminals.open(chatId)` (S378).
+  Future<wire.ChatTerminal> openTerminal(int chatId);
+
+  /// `terminals.view(address, view)` (S378).
+  Stream<wire.TerminalEvent> yourTerminal(
+    String address,
+    Stream<wire.TerminalView> view,
+  );
+
+  /// `terminals.end(address)` (S378).
+  Future<void> endTerminal(String address);
+
   /// `agents.launch(request)`.
   Future<wire.AgentView> launch(wire.LaunchRequest request);
 
@@ -1115,6 +1131,23 @@ class ClientApi implements ServerApi {
     int chatId,
     Stream<wire.TerminalView> view,
   ) => _watched(() => client.agents.sizedTerminal(chatId, view));
+
+  @override
+  Stream<wire.TerminalsEvent> watchTerminals(int chatId) =>
+      _watched(() => client.terminals.watch(chatId));
+
+  @override
+  Future<wire.ChatTerminal> openTerminal(int chatId) =>
+      client.terminals.open(chatId);
+
+  @override
+  Stream<wire.TerminalEvent> yourTerminal(
+    String address,
+    Stream<wire.TerminalView> view,
+  ) => _watched(() => client.terminals.view(address, view));
+
+  @override
+  Future<void> endTerminal(String address) => client.terminals.end(address);
 
   @override
   Future<wire.AgentView> launch(wire.LaunchRequest request) =>

@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
-import '../model/page.dart' show AgentPage, PageId;
+import '../model/live_terminal.dart' show ChatTerminal;
+import '../model/page.dart' show PageId;
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
 import '../phone/phone_shell.dart';
@@ -27,8 +29,15 @@ import '../widgets/zoom.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
 import 'chat_threads.dart' show newThreadAskProvider;
+import 'chat_terminals.dart'
+    show
+        chatTerminalsProvider,
+        nextTerminal,
+        shownTerminalProvider,
+        shownTerminalsProvider,
+        terminalKeysAskProvider;
 import 'live_terminal.dart' show hasLiveTerminal;
-import 'decisions_state.dart' show sidePanelProvider;
+import 'decisions_state.dart' show panelOwnerProvider, sidePanelProvider;
 import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
 import 'pause.dart';
@@ -145,6 +154,64 @@ class ChatActions {
   void newPage(ChatId chat) {
     _ref.read(openChatIdProvider.notifier).open(chat);
     _ref.read(liveNewPageProvider.notifier).ask(chat);
+  }
+
+  /// New terminal (A257; terminal.md, *A chat's own terminals*), as
+  /// Ctrl+Shift+` and + in its terminals' head do too: shows [chat], then,
+  /// once the server started a terminal of yours from it, its door's
+  /// terminals at the new one, docked beside the chat, or on the phone its
+  /// sheet, the view taking the keys when [keys]. One the server refuses
+  /// says why in the menu's toast.
+  void newTerminal(ChatId chat, {bool keys = true}) {
+    _ref.read(openChatIdProvider.notifier).open(chat);
+    _ask(chat, (backend) async {
+      final started = await backend.startChatTerminal(chat);
+      // Shown once the server lists it, however late, so that no other
+      // one shows in its place meanwhile, watched, as though you had looked
+      // at it; not at all once its list fails.
+      final listed = await _until(
+        chatTerminalsProvider(chat),
+        (listed) => listed.any((each) => each.address == started.address),
+        within: null,
+      );
+      if (!listed) return;
+      _ref.read(shownTerminalsProvider.notifier).show(chat, started.address);
+      if (keys) {
+        _ref.read(terminalKeysAskProvider.notifier).ask(started.address);
+      }
+      // Only while the window still shows the chat.
+      if (_ref.read(panelOwnerProvider) case final ChatId owner
+          when owner == chat) {
+        _ref.read(sidePanelProvider.notifier).showTerminals(chat);
+      }
+    }, 'while starting a terminal');
+  }
+
+  /// A tab's × (A257): ends [terminal], its chat [chat]'s. Shown, the tab
+  /// after it shows in its place from the click, else the one before; one
+  /// the server refuses comes back, and says why in the chat's toast. Its
+  /// last one gone from their list, the panel and the phone's sheet let
+  /// them go ([TerminalsShows], [TerminalsSheet]).
+  void endTerminal(ChatId chat, ChatTerminal terminal) {
+    final shown =
+        _ref.read(shownTerminalProvider(chat))?.address == terminal.address;
+    final picks = _ref.read(shownTerminalsProvider.notifier);
+    if (shown) {
+      final listed =
+          _ref.read(chatTerminalsProvider(chat)).value ??
+          const <ChatTerminal>[];
+      if (nextTerminal(listed, terminal) case final next?) {
+        picks.show(chat, next.address);
+      }
+    }
+    _ask(
+      chat,
+      (backend) => backend.endChatTerminal(terminal.address),
+      'while ending a terminal',
+      failed: () {
+        if (shown) picks.show(chat, terminal.address);
+      },
+    );
   }
 
   /// Review its work (A101, A116; review.md, *Round 4*, Where a review
@@ -293,16 +360,37 @@ class ChatActions {
   );
 
   /// Once the pages' list holds [page], at most 5 s on.
-  Future<void> _listed(PageId page) async {
-    bool holds(AsyncValue<List<AgentPage>> pages) =>
-        pages.value?.any((each) => each.id == page) ?? false;
-    if (holds(_ref.read(agentPagesProvider))) return;
-    final listed = Completer<void>();
-    final listening = _ref.listen(agentPagesProvider, (_, pages) {
-      if (holds(pages) && !listed.isCompleted) listed.complete();
-    });
+  Future<void> _listed(PageId page) => _until(
+    agentPagesProvider,
+    (pages) => pages.any((each) => each.id == page),
+  );
+
+  /// Once [list] holds what [holds] looks for, at most [within] on, none
+  /// for as long as it takes: the pages' list a page the server opened, or
+  /// a chat's terminals one it started. Gives whether it held it; not once
+  /// the list fails, or [within] passed.
+  Future<bool> _until<T>(
+    ProviderListenable<AsyncValue<T>> list,
+    bool Function(T listed) holds, {
+    Duration? within = const Duration(seconds: 5),
+  }) async {
+    final listed = Completer<bool>();
+    final listening = _ref.listen(list, (_, now) {
+      if (listed.isCompleted) return;
+      if (now case AsyncValue(
+        :final T value,
+        hasValue: true,
+      ) when holds(value)) {
+        listed.complete(true);
+      } else if (now.hasError) {
+        listed.complete(false);
+      }
+    }, fireImmediately: true);
     try {
-      await listed.future.timeout(const Duration(seconds: 5), onTimeout: () {});
+      return await switch (within) {
+        final within? => listed.future.timeout(within, onTimeout: () => false),
+        null => listed.future,
+      };
     } finally {
       listening.close();
     }
@@ -317,10 +405,12 @@ class ChatActions {
     Future<void> Function(Backend backend) call,
     String doing, {
     VoidCallback? then,
+    VoidCallback? failed,
   }) => unawaited(
     call(_ref.read(backendProvider)).then(
       (_) => then?.call(),
       onError: (Object error, StackTrace stack) {
+        failed?.call();
         if (error is Refused) {
           _ref.read(menuToastProvider.notifier).showRefused(chat, error);
         }
@@ -458,6 +548,13 @@ class ChatMenuPanel extends ConsumerWidget {
         label: 'New page',
         keys: Keys.newPage,
         onTap: then(() => actions.newPage(chat.id)),
+      ),
+      // A terminal of yours, its team's, behind the chat's door (A257).
+      MenuItem(
+        glyph: Glyphs.terminal,
+        label: 'New terminal',
+        keys: Keys.newTerminal,
+        onTap: then(() => actions.newTerminal(chat.id)),
       ),
       // A member's name is its team's, its coordinator's address for it,
       // not the app's to change (L232).

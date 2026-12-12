@@ -28,6 +28,7 @@ import '../widgets/zoom.dart';
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'chat_area.dart';
 import 'chat_pages.dart';
+import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
 import 'chat_threads.dart';
 import 'decision_history.dart';
 import 'decision_seen.dart';
@@ -440,9 +441,22 @@ class WindowBody extends HookConsumerWidget {
     // The rail and the panel as wide as they were left, as a drag on the
     // line between either and the chat moves one, and as a double click's
     // brings it back to the width drawn.
-    final railWidth = _useWidth(widths.rail, motion);
-    final panelWidth = _useWidth(widths.panel, motion);
     final room = _roomOf(context);
+    // A chat's terminals keep the chat its least beside them, the panel
+    // taking the rest, as far as its own least (A257; terminal.md, *A
+    // chat's own terminals*): 420 of a window 1280 wide.
+    // In the app's own points, which the chat's least is in: room is the
+    // window's pixels, under the desktop's zoom.
+    final panelLeft = shown.shows == PanelKind.terminals
+        ? SideWidths.panelWithin(
+            widths.panel,
+            rail: widths.rail,
+            room: room / Zoom.factorOf(context),
+          )
+        : widths.panel;
+    final railWidth = _useWidth(widths.rail, motion);
+    // Closed, it takes its width at once for the next one it shows.
+    final panelWidth = _useWidth(panelLeft, motion, jump: !panelShows);
     // Beside the chat while the rail, the panel and the chat's least fit,
     // as a drag moves them too.
     final beside = useListenableSelector(
@@ -642,7 +656,7 @@ class WindowBody extends HookConsumerWidget {
     return WindowCorner(
       open: open,
       beside: beside,
-      panelWidth: onWholePixels(widths.panel, ratio),
+      panelWidth: onWholePixels(panelLeft, ratio),
       overhang: overhang,
       reopen: reopen,
       reopenWidth: reopenWidth,
@@ -673,14 +687,17 @@ AnimationStatus _useStatus(Animation<double> animation) {
 /// A width as it is drawn, at [left], the width it was left at: set at once
 /// as a drag on its line moves it, and brought to [left] as that changes,
 /// as the side panel moves (motion.md, *Side panel*), as when a double
-/// click brings back the width drawn.
-AnimationController _useWidth(double left, Motion motion) {
+/// click brings back the width drawn; at once while it [jump]s, as the
+/// panel's does while it's closed.
+AnimationController _useWidth(double left, Motion motion, {bool jump = false}) {
   final width = useAnimationController(
     initialValue: left,
     upperBound: double.infinity,
   );
   useEffect(() {
-    if (width.value != left) {
+    if (jump) {
+      width.value = left;
+    } else if (width.value != left) {
       unawaited(
         width.animateTo(left, duration: motion.long, curve: Motion.curve),
       );
@@ -1774,7 +1791,8 @@ class SidePanelView extends HookConsumerWidget {
                         fadesIn:
                             shown.hasDecisions ||
                             shown.hasThreads ||
-                            shown.hasCode,
+                            shown.hasCode ||
+                            shown.hasTerminals,
                         child: const _PagesShows(),
                       ),
                     if (shown.hasDecisions)
@@ -1782,7 +1800,10 @@ class SidePanelView extends HookConsumerWidget {
                         key: const ValueKey(PanelKind.decisions),
                         on: kind == PanelKind.decisions,
                         fadesIn:
-                            shown.hasPages || shown.hasThreads || shown.hasCode,
+                            shown.hasPages ||
+                            shown.hasThreads ||
+                            shown.hasCode ||
+                            shown.hasTerminals,
                         child: const _DecisionsShows(),
                       ),
                     if (shown.hasThreads)
@@ -1792,7 +1813,8 @@ class SidePanelView extends HookConsumerWidget {
                         fadesIn:
                             shown.hasPages ||
                             shown.hasDecisions ||
-                            shown.hasCode,
+                            shown.hasCode ||
+                            shown.hasTerminals,
                         child: const _ThreadsShows(),
                       ),
                     if (shown.hasCode)
@@ -1802,8 +1824,24 @@ class SidePanelView extends HookConsumerWidget {
                         fadesIn:
                             shown.hasPages ||
                             shown.hasDecisions ||
-                            shown.hasThreads,
+                            shown.hasThreads ||
+                            shown.hasTerminals,
                         child: const _CodeShows(),
+                      ),
+                    // A chat's terminals of yours (A257): only the one that
+                    // shows is watched, as you looking at it, and none
+                    // while the panel slides out or stands in a chat kept
+                    // warm.
+                    if (shown.hasTerminals)
+                      _KindShows(
+                        key: const ValueKey(PanelKind.terminals),
+                        on: kind == PanelKind.terminals,
+                        fadesIn:
+                            shown.hasPages ||
+                            shown.hasDecisions ||
+                            shown.hasThreads ||
+                            shown.hasCode,
+                        child: const _TerminalsShows(),
                       ),
                   ],
                 ),
@@ -2218,6 +2256,24 @@ class _ThreadsShows extends StatelessWidget {
       };
 }
 
+/// A chat's terminals of yours in the panel (A257; terminal.md, *A chat's
+/// own terminals*), as its part of what the panel shows names their chat.
+class _TerminalsShows extends StatelessWidget {
+  const _TerminalsShows();
+
+  @override
+  Widget build(BuildContext context) {
+    final _PanelShown(:shown, :owner) = _PanelShown.of(
+      context,
+      PanelKind.terminals,
+    );
+    return switch (shown.terminalsOf) {
+      final chat? => TerminalsShows(chat: chat, owner: owner),
+      null => const SizedBox.shrink(),
+    };
+  }
+}
+
 /// What a panel's view shows, [shown], belonging to [owner], for each of
 /// its kinds' content to take its own part of ([of]): each builds again
 /// only as its own part changes, never as another kind's does, nor as the
@@ -2261,6 +2317,7 @@ class _PanelShown extends InheritedModel<PanelKind> {
     ),
     PanelKind.threads => shown.threadsOf,
     PanelKind.code => (shown.code, shown.expanded),
+    PanelKind.terminals => shown.terminalsOf,
   };
 
   @override
@@ -2343,6 +2400,9 @@ class _PanelHead extends ConsumerWidget {
     final live =
         kind == PanelKind.pages &&
         (page != null || shown.webPage != null || alone);
+    // A chat's terminals have their tabs for a head (A257; design page 38's
+    // `.tside .thead`).
+    final terminals = shown.terminalsShown;
     // The chat whose threads' list shows, not a thread given the whole
     // panel, whose bar is its own.
     final threadsListed = switch (shown.threadShows) {
@@ -2377,9 +2437,16 @@ class _PanelHead extends ConsumerWidget {
                   children: [...previous, ?current],
                 ),
                 child: Padding(
-                  key: ValueKey(live),
-                  padding: EdgeInsets.fromLTRB(live ? 6 : 10, 0, 8, 0),
-                  child: live
+                  key: ValueKey(terminals != null ? PanelKind.terminals : live),
+                  padding: EdgeInsets.fromLTRB(
+                    live || terminals != null ? 6 : 10,
+                    0,
+                    8,
+                    0,
+                  ),
+                  child: terminals != null
+                      ? TerminalTabs(chat: terminals, trailing: ends)
+                      : live
                       ? LiveHead(
                           chat: alone
                               ? shown.newPageOf

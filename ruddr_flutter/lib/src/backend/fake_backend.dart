@@ -431,7 +431,41 @@ class FakeBackend implements Backend {
   /// refuses a chat with no live agent; none while null.
   Object? terminalRefusal;
 
-  final _terminalNews = StreamController<(ChatId, TerminalEvent)>.broadcast();
+  /// The agents' terminals' maps, by chat, for [_watchTerminal].
+  late final _agentTerminals = _TerminalMaps<ChatId>(
+    screens: screens,
+    sizes: terminalSizes,
+    viewSizes: terminalViewSizes,
+    typed: terminalTyped,
+    watching: watchingTerminal,
+    drawn: terminalDrawn,
+  );
+
+  /// What each terminal of yours' screen shows, by its address, as
+  /// [screens] holds an agent's: what a view watching it is painted first
+  /// ([chatTerminal]).
+  final yourScreens = <String, String>{};
+
+  /// What views typed into each terminal of yours, by its address, as
+  /// bytes, in order.
+  final yourTyped = <String, List<int>>{};
+
+  /// What views typed into the terminal of yours at [address], as text.
+  String typedInYours(String address) =>
+      utf8.decode(yourTyped[address] ?? const [], allowMalformed: true);
+
+  /// How many views of each terminal of yours are open now, by its address.
+  final watchingYours = <String, int>{};
+
+  /// The terminals of yours' maps, by address, for [_watchTerminal].
+  late final _yourTerminals = _TerminalMaps<String>(
+    screens: yourScreens,
+    sizes: {},
+    viewSizes: {},
+    typed: yourTyped,
+    watching: watchingYours,
+    drawn: {},
+  );
 
   /// Numbers the items this backend makes up.
   var _made = 0;
@@ -2293,40 +2327,62 @@ class FakeBackend implements Backend {
   /// [terminalDrawn], and what it types in [terminalTyped].
   /// [terminalRefusal] fails it as it opens.
   @override
-  Stream<TerminalEvent> terminal(
-    ChatId chat,
+  Stream<TerminalEvent> terminal(ChatId chat, Stream<TerminalViewEvent> view) =>
+      _watchTerminal(
+        chat,
+        view,
+        _agentTerminals,
+        narrows: true,
+        refusal: terminalRefusal,
+        onWatch: () => terminalWatches++,
+      );
+
+  /// A view's watch of terminal [chat] in [maps], an agent's by its chat or
+  /// one of yours by its address, as [terminal] says: narrow under
+  /// [readersColumns] when it [narrows], and failed by [refusal] as it
+  /// opens. [onWatch] hears each watch and each watch again, and [onOpen]
+  /// and [onClose] hear it open and let go.
+  Stream<TerminalEvent> _watchTerminal<K>(
+    K chat,
     Stream<TerminalViewEvent> view,
-  ) => Stream.multi((listener) {
-    terminalWatches++;
-    if (terminalRefusal case final refusal?) {
+    _TerminalMaps<K> maps, {
+    required bool narrows,
+    Object? refusal,
+    void Function()? onWatch,
+    void Function()? onOpen,
+    void Function()? onClose,
+  }) => Stream.multi((listener) {
+    onWatch?.call();
+    if (refusal != null) {
       listener
         ..addError(refusal)
         ..closeSync();
       return;
     }
-    watchingTerminal.update(chat, (open) => open + 1, ifAbsent: () => 1);
+    maps.watching.update(chat, (open) => open + 1, ifAbsent: () => 1);
+    onOpen?.call();
     final watch = Object();
     (int, int)? sized;
     // The narrowest open view's size, the shorter of two as wide, as the
     // server's sizer picks it.
     TerminalSized sizeNow() {
       final (cols, rows) =
-          terminalSizes[chat] ??
+          maps.sizes[chat] ??
           [
-            for (final size in _viewSizes[chat]?.values ?? <(int, int)>[]) size,
+            for (final size in maps.open[chat]?.values ?? <(int, int)>[]) size,
           ].reduce(
             (a, b) => b.$1 < a.$1 || (b.$1 == a.$1 && b.$2 < a.$2) ? b : a,
           );
       return TerminalSized(
         cols: cols,
         rows: rows,
-        narrow: cols < readersColumns,
+        narrow: narrows && cols < readersColumns,
       );
     }
 
     void paint() {
       listener.add(sizeNow());
-      if (screens[chat] case final screen? when screen.isNotEmpty) {
+      if (maps.screens[chat] case final screen? when screen.isNotEmpty) {
         listener.add(
           TerminalOutput(utf8.encode(screen.replaceAll('\n', '\r\n'))),
         );
@@ -2341,75 +2397,73 @@ class FakeBackend implements Backend {
     void close() {
       if (!open) return;
       open = false;
-      watchingTerminal.update(chat, (open) => open - 1);
-      final sizes = _viewSizes[chat];
+      maps.watching.update(chat, (open) => open - 1);
+      onClose?.call();
+      final sizes = maps.open[chat];
       final had = sizes?.remove(watch);
       unawaited(told.cancel());
       unawaited(news?.cancel());
       // Letting go returns it to the narrowest view still open.
       if (had != null &&
-          terminalSizes[chat] == null &&
+          maps.sizes[chat] == null &&
           (sizes?.isNotEmpty ?? false)) {
-        _terminalNews.add((chat, sizeNow()));
+        maps.news.add((chat, sizeNow()));
       }
     }
 
     told = view.listen((event) {
       switch (event) {
         case TerminalViewSized(:final cols, :final rows):
-          terminalViewSizes.putIfAbsent(chat, () => []).add((cols, rows));
-          (_viewSizes[chat] ??= {})[watch] = (cols, rows);
+          maps.viewSizes.putIfAbsent(chat, () => []).add((cols, rows));
+          (maps.open[chat] ??= {})[watch] = (cols, rows);
           final first = sized == null;
           sized = (cols, rows);
           if (first) {
             // The views already open hear it take the narrowest.
-            if (terminalSizes[chat] == null && _viewSizes[chat]!.length > 1) {
-              _terminalNews.add((chat, sizeNow()));
+            if (maps.sizes[chat] == null && maps.open[chat]!.length > 1) {
+              maps.news.add((chat, sizeNow()));
             }
             paint();
-            news = _terminalNews.stream.where((news) => news.$1 == chat).listen(
-              (news) {
-                switch (news.$2) {
-                  case final TerminalEnded end:
-                    listener
-                      ..add(end)
-                      ..closeSync();
-                    close();
-                  case final TerminalDropped dropped:
-                    terminalWatches++;
-                    listener.add(dropped);
-                    paint();
-                  case final event:
-                    listener.add(event);
-                }
-              },
-            );
+            news = maps.news.stream.where((news) => news.$1 == chat).listen((
+              news,
+            ) {
+              switch (news.$2) {
+                case final TerminalEnded end:
+                  listener
+                    ..add(end)
+                    ..closeSync();
+                  close();
+                case final TerminalDropped dropped:
+                  onWatch?.call();
+                  listener.add(dropped);
+                  paint();
+                case final event:
+                  listener.add(event);
+              }
+            });
           } else {
-            _terminalNews.add((chat, sizeNow()));
+            maps.news.add((chat, sizeNow()));
           }
         case TerminalDrawn(:final count):
-          terminalDrawn[chat] = count;
+          maps.drawn[chat] = count;
         case TerminalTyped(:final bytes):
-          terminalTyped.putIfAbsent(chat, () => []).addAll(bytes);
+          maps.typed.putIfAbsent(chat, () => []).addAll(bytes);
       }
     });
 
     listener.onCancel = close;
   });
 
-  /// Each open watch's view's size, by chat.
-  final _viewSizes = <ChatId, Map<Object, (int, int)>>{};
-
   /// Prints [text] on [chat]'s terminal, to each view that watches it, as
   /// its program prints it: escapes, colours and all.
   void printOnTerminal(ChatId chat, String text) =>
-      _terminalNews.add((chat, TerminalOutput(utf8.encode(text))));
+      _agentTerminals.news.add((chat, TerminalOutput(utf8.encode(text))));
 
   /// Resizes [chat]'s terminal to [cols] by [rows], and holds it there, as
   /// each view that watches it hears, and as the next one does first.
   void resizeTerminal(ChatId chat, int cols, int rows) {
     terminalSizes[chat] = (cols, rows);
-    _terminalNews.add((
+    _agentTerminals.news.add((
       chat,
       TerminalSized(cols: cols, rows: rows, narrow: cols < readersColumns),
     ));
@@ -2418,12 +2472,160 @@ class FakeBackend implements Backend {
   /// Ends [chat]'s terminal's program: each watch hears its end, and
   /// closes.
   void endTerminal(ChatId chat) =>
-      _terminalNews.add((chat, const TerminalEnded()));
+      _agentTerminals.news.add((chat, const TerminalEnded()));
 
   /// Drops each watch of [chat]'s terminal, as when the server's connection
   /// goes, and watches it again, as the server's backend does.
   void dropTerminal(ChatId chat) =>
-      _terminalNews.add((chat, const TerminalDropped()));
+      _agentTerminals.news.add((chat, const TerminalDropped()));
+
+  /// The terminals of yours, each team's chat's oldest first, as the server
+  /// lists them (S378): what [addChatTerminal] and [startChatTerminal] add.
+  final _chatTerminals = <ChatTerminal>[];
+
+  /// Told each time a terminal of yours comes, changes or goes.
+  final _chatTerminalsChanged = StreamController<void>.broadcast();
+
+  /// The chats a terminal of yours was started from, in order.
+  final startedTerminals = <ChatId>[];
+
+  /// The addresses of the terminals of yours a tab's × ended, in order.
+  final endedTerminals = <String>[];
+
+  /// What a new terminal of yours is named as it starts, as hc reports a
+  /// login shell before it titles itself.
+  String startedName = 'bash';
+
+  /// Whether a terminal of yours [startChatTerminal] starts comes to its
+  /// list only once [listStarted] lists it, as the server's list can come
+  /// after its answer.
+  bool listsStartedLater = false;
+
+  /// The terminals started while [listsStartedLater] held them back.
+  final _startedUnlisted = <ChatTerminal>[];
+
+  /// Lists each terminal of yours started and held back since the last.
+  void listStarted() {
+    for (final terminal in _startedUnlisted) {
+      addChatTerminal(terminal);
+    }
+    _startedUnlisted.clear();
+  }
+
+  /// What fails each tab's × as the server answers it, as hc out of reach
+  /// refuses it; none while null.
+  Object? endTerminalRefusal;
+
+  /// The team's chat chat [chat] lists its terminals of yours under: its
+  /// coordinator's for a member's, else its own.
+  ChatId _teamChatOf(ChatId chat) =>
+      _chats.where((each) => each.id == chat).firstOrNull?.coordinator ?? chat;
+
+  /// The terminals of yours as they stand.
+  List<ChatTerminal> get chatTerminals => List.unmodifiable(_chatTerminals);
+
+  /// Adds [terminal] after the others, as hc started it.
+  void addChatTerminal(ChatTerminal terminal) {
+    _chatTerminals.add(terminal);
+    _chatTerminalsChanged.add(null);
+  }
+
+  /// Puts [terminal] in place of the one at its address, as hc reports it
+  /// changed.
+  void changeChatTerminal(ChatTerminal terminal) {
+    final at = _chatTerminals.indexWhere(
+      (each) => each.address == terminal.address,
+    );
+    _chatTerminals[at] = terminal;
+    _chatTerminalsChanged.add(null);
+  }
+
+  /// Prints [text] on the terminal of yours at [address], to each view that
+  /// watches it, as [printOnTerminal] does; with no view open on it, it
+  /// printed unseen, as its dots say.
+  void printOnChatTerminal(String address, String text) {
+    _yourTerminals.news.add((address, TerminalOutput(utf8.encode(text))));
+    if ((watchingYours[address] ?? 0) > 0) return;
+    _seeChatTerminal(address, unseen: true);
+  }
+
+  /// Marks the terminal of yours at [address] seen, or [unseen].
+  void _seeChatTerminal(String address, {bool unseen = false}) {
+    final at = _chatTerminals.indexWhere((each) => each.address == address);
+    if (at < 0 || _chatTerminals[at].unseen == unseen) return;
+    final was = _chatTerminals[at];
+    _chatTerminals[at] = ChatTerminal(
+      address: was.address,
+      chat: was.chat,
+      name: was.name,
+      running: was.running,
+      unseen: unseen,
+    );
+    _chatTerminalsChanged.add(null);
+  }
+
+  /// Lists chat [chat]'s terminals of yours, its team's chat's, now and as
+  /// each comes, changes or goes.
+  @override
+  Stream<List<ChatTerminal>> watchChatTerminals(ChatId chat) =>
+      Stream.multi((listener) {
+        List<ChatTerminal> listed() {
+          final team = _teamChatOf(chat);
+          return List.unmodifiable(
+            _chatTerminals.where((each) => each.chat == team),
+          );
+        }
+
+        listener.add(listed());
+        final changes = _chatTerminalsChanged.stream.listen(
+          (_) => listener.add(listed()),
+        );
+        listener.onCancel = changes.cancel;
+      });
+
+  /// Starts a terminal of yours for chat [chat]'s team, named
+  /// [startedName], at the next address, its screen empty.
+  @override
+  Future<ChatTerminal> startChatTerminal(ChatId chat) async {
+    startedTerminals.add(chat);
+    final terminal = ChatTerminal(
+      address: 't${++_made}',
+      chat: _teamChatOf(chat),
+      name: startedName,
+    );
+    if (listsStartedLater) {
+      _startedUnlisted.add(terminal);
+    } else {
+      addChatTerminal(terminal);
+    }
+    return terminal;
+  }
+
+  /// Watches the terminal of yours at [address] as [terminal] watches an
+  /// agent's, never narrow; opening and closing a view marks it seen.
+  @override
+  Stream<TerminalEvent> chatTerminal(
+    String address,
+    Stream<TerminalViewEvent> view,
+  ) => _watchTerminal(
+    address,
+    view,
+    _yourTerminals,
+    narrows: false,
+    onOpen: () => _seeChatTerminal(address),
+    onClose: () => _seeChatTerminal(address),
+  );
+
+  /// Ends the terminal of yours at [address]: each view hears its end, and
+  /// it goes from its list. [endTerminalRefusal] fails it instead.
+  @override
+  Future<void> endChatTerminal(String address) async {
+    if (endTerminalRefusal case final refusal?) throw refusal;
+    endedTerminals.add(address);
+    _yourTerminals.news.add((address, const TerminalEnded()));
+    _chatTerminals.removeWhere((each) => each.address == address);
+    _chatTerminalsChanged.add(null);
+  }
 
   /// Starts a chat as the server does: its row says New chat until the agent
   /// names it, and your task is its first message, which the server keeps
@@ -8289,3 +8491,27 @@ const _codexMark =
     'a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654'
     'l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z'
     '"/></svg>';
+
+/// What a fake's terminals keep, by [K]: an agent's by its chat, one of
+/// yours by its address. Each terminal's screen, the size held, each size
+/// a view told, what was typed, how many views watch it and how much they
+/// drew; each open view's size; and what each watch hears.
+class _TerminalMaps<K> {
+  _TerminalMaps({
+    required this.screens,
+    required this.sizes,
+    required this.viewSizes,
+    required this.typed,
+    required this.watching,
+    required this.drawn,
+  });
+
+  final Map<K, String> screens;
+  final Map<K, (int, int)> sizes;
+  final Map<K, List<(int, int)>> viewSizes;
+  final Map<K, List<int>> typed;
+  final Map<K, int> watching;
+  final Map<K, int> drawn;
+  final open = <K, Map<Object, (int, int)>>{};
+  final news = StreamController<(K, TerminalEvent)>.broadcast();
+}

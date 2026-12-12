@@ -28,6 +28,7 @@ import 'src/shell/phone_decision.dart'
     show startPhoneDecisionProvider, startPhoneHistoryProvider;
 import 'src/shell/project_work.dart' show startCodeShowsProvider;
 import 'src/shell/rail_choices.dart';
+import 'src/shell/chat_terminals.dart' show startTerminalsProvider;
 import 'src/shell/rail_state.dart' show startRailProvider;
 import 'src/shell/reopen.dart';
 import 'src/shell/review_state.dart' show startReviewPlacesProvider;
@@ -215,6 +216,7 @@ Future<void> main(List<String> args) async {
         startCodeShowsProvider.overrideWithValue(start.code),
         startPanelsProvider.overrideWithValue(start.panels),
         startReviewPlacesProvider.overrideWithValue(start.places),
+        startTerminalsProvider.overrideWithValue(start.terminals),
         changesAtStartProvider.overrideWithValue(changes),
         buildsFileProvider.overrideWithValue(builds),
         livePagesFileProvider.overrideWithValue(livePages),

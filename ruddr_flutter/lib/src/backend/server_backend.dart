@@ -1030,45 +1030,94 @@ final class ServerBackend implements Backend {
   /// server's refusal ends it, as [Refused], in its words.
   @override
   Stream<TerminalEvent> terminal(ChatId chat, Stream<TerminalViewEvent> view) =>
+      _terminal(view, (view) => _api.terminal(chat.value, view));
+
+  /// The server's view of a terminal of yours, as [terminal] watches an
+  /// agent's.
+  @override
+  Stream<TerminalEvent> chatTerminal(
+    String address,
+    Stream<TerminalViewEvent> view,
+  ) => _terminal(view, (view) => _api.yourTerminal(address, view));
+
+  /// A terminal's watch, [open] opening it with a view's stream, as
+  /// [terminal] tells it.
+  Stream<TerminalEvent> _terminal(
+    Stream<TerminalViewEvent> view,
+    Stream<wire.TerminalEvent> Function(Stream<wire.TerminalView> view) open,
+  ) => Stream.multi((listener) {
+    StreamController<wire.TerminalView>? telling;
+    TerminalViewSized? sized;
+    final told = view.listen((event) {
+      if (event is TerminalViewSized) sized = event;
+      telling?.add(terminalViewOf(event));
+    });
+    final events =
+        reconnecting(
+          () {
+            unawaited(telling?.close());
+            final opening = telling = StreamController<wire.TerminalView>();
+            if (sized case final sized?) opening.add(terminalViewOf(sized));
+            return open(
+              opening.stream,
+            ).expand((event) => [?terminalEventOf(event)]);
+          },
+          wait: wait,
+          reach: reach,
+          dropped: TerminalDropped.new,
+          last: (event) => event is TerminalEnded,
+          transient: (error) => error.kind == wire.AgentErrorKind.unavailable,
+        ).listen(
+          listener.add,
+          onError: (Object error, StackTrace stack) => listener.addError(
+            error is wire.AgentException ? refusedOf(error) : error,
+            stack,
+          ),
+          onDone: listener.close,
+        );
+    listener.onCancel = () async {
+      await told.cancel();
+      await events.cancel();
+      // A watch the server refused never read it, and its close would
+      // wait for a reader.
+      unawaited(telling?.close());
+    };
+  });
+
+  /// The server's `terminals.watch`, again from its snapshot after each
+  /// drop, as [watchWork] is: an event of a kind the app doesn't know, or
+  /// one with no list, changes nothing (SPEC §12.1).
+  @override
+  Stream<List<ChatTerminal>> watchChatTerminals(ChatId chat) =>
       Stream.multi((listener) {
-        StreamController<wire.TerminalView>? telling;
-        TerminalViewSized? sized;
-        final told = view.listen((event) {
-          if (event is TerminalViewSized) sized = event;
-          telling?.add(terminalViewOf(event));
-        });
-        final events =
-            reconnecting(
-              () {
-                unawaited(telling?.close());
-                final opening = telling = StreamController<wire.TerminalView>();
-                if (sized case final sized?) opening.add(terminalViewOf(sized));
-                return _api
-                    .terminal(chat.value, opening.stream)
-                    .expand((event) => [?terminalEventOf(event)]);
-              },
-              wait: wait,
-              reach: reach,
-              dropped: TerminalDropped.new,
-              last: (event) => event is TerminalEnded,
-              transient: (error) =>
-                  error.kind == wire.AgentErrorKind.unavailable,
-            ).listen(
-              listener.add,
-              onError: (Object error, StackTrace stack) => listener.addError(
-                error is wire.AgentException ? refusedOf(error) : error,
-                stack,
-              ),
-              onDone: listener.close,
-            );
-        listener.onCancel = () async {
-          await told.cancel();
-          await events.cancel();
-          // A watch the server refused never read it, and its close would
-          // wait for a reader.
-          unawaited(telling?.close());
-        };
+        final changes = _watched(() => _api.watchTerminals(chat.value)).listen(
+          (event) {
+            switch (event) {
+              case wire.TerminalsEvent(
+                kind: wire.TerminalsEventKind.snapshot ||
+                    wire.TerminalsEventKind.changed,
+                :final terminals?,
+              ):
+                listener.add(List.unmodifiable(terminals.map(chatTerminalOf)));
+              default:
+                return;
+            }
+          },
+          onError: (Object error, StackTrace stack) => listener.addError(
+            error is wire.AgentException ? refusedOf(error) : error,
+            stack,
+          ),
+        );
+        listener.onCancel = changes.cancel;
       });
+
+  @override
+  Future<ChatTerminal> startChatTerminal(ChatId chat) async =>
+      chatTerminalOf(await _refusedIn(() => _api.openTerminal(chat.value)));
+
+  @override
+  Future<void> endChatTerminal(String address) =>
+      _refusedIn(() => _api.endTerminal(address));
 
   @override
   Future<ChatId> launch({

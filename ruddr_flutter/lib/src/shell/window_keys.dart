@@ -119,6 +119,16 @@ abstract final class Keys {
     LogicalKeyboardKey.backquote,
     control: true,
   );
+
+  /// A new terminal of yours in the chat the window shows, its door's panel
+  /// opened to it with the keys in it (A257; terminal.md, *A chat's own
+  /// terminals*), as New terminal in its menu: Ctrl+Shift+` on every
+  /// desktop, as VS Code's.
+  static const newTerminal = SingleActivator(
+    LogicalKeyboardKey.backquote,
+    control: true,
+    shift: true,
+  );
 }
 
 /// The live page that shows in the panel, whose keys work wherever the
@@ -242,6 +252,22 @@ void terminalKeyHere(WidgetRef ref) {
   }
 }
 
+/// Does what Ctrl+Shift+` does in the window ([Keys.newTerminal]): starts
+/// a terminal of yours in the chat it shows, as New terminal in its menu
+/// does, its door's panel opened to it and its view taking the keys.
+/// Nothing while the window shows no chat, or an archived one.
+void newTerminalHere(WidgetRef ref) {
+  if (ref.read(panelOwnerProvider) case final ChatId id) {
+    final chat = ref
+        .read(chatsProvider)
+        .value
+        ?.where((each) => each.id == id)
+        .firstOrNull;
+    if (chat == null || chat.archived) return;
+    ref.read(chatActionsProvider).newTerminal(id);
+  }
+}
+
 /// Goes through the door to [kind] in the chat the window shows, as a click
 /// on it does, your place kept ([SidePanelNotifier.door]); nothing while
 /// the chat has no such door yet, or the window shows no chat.
@@ -287,6 +313,7 @@ class WindowKeys extends ConsumerWidget {
         Keys.code: () => windowKey(ref, SiteKey.codeDoor),
         Keys.newPage: () => windowKey(ref, SiteKey.newPage),
         Keys.terminal: () => terminalKeyHere(ref),
+        Keys.newTerminal: () => newTerminalHere(ref),
         Keys.sendNotes: () => sendNotesHere(ref),
         if (live != null) ...liveBindings(ref, live),
       },

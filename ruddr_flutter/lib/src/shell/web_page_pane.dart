@@ -26,6 +26,7 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/glyph.dart';
+import '../widgets/head_tab.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -2009,8 +2010,8 @@ class _TabSlotState extends State<_TabSlot>
 /// rests on it; the one on screen on the tab's ground ([_tabGround]). Folded
 /// to its [icon] in a narrow panel (page 50's `.nt.ic`), it holds that
 /// alone. A click on it shows its site ([showSite]), and a middle click
-/// closes it (live.md, *Round 2*).
-class _Tab extends HookConsumerWidget {
+/// closes it (live.md, *Round 2*), as every head's tab does ([HeadTab]).
+class _Tab extends ConsumerWidget {
   const _Tab({required this.page, required this.current, this.icon = false});
 
   final LivePage page;
@@ -2020,8 +2021,6 @@ class _Tab extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
-    final hovered = useState(false);
     final live = ref.read(livePagesProvider.notifier);
     final title = Text(
       page.label,
@@ -2043,39 +2042,28 @@ class _Tab extends HookConsumerWidget {
       selected: current,
       label: page.label,
       excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: current ? null : () => showSite(ref, page),
-          onTertiaryTapUp: (_) => live.close(page.id),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: current ? 1 : 0),
-            duration: motion.short,
-            curve: Motion.curve,
-            builder: (context, t, row) => Container(
-              height: 28,
-              padding: icon
-                  ? EdgeInsets.zero
-                  : const EdgeInsets.fromLTRB(8, 0, 6, 0),
-              alignment: icon ? Alignment.center : null,
-              decoration: _tabGround(palette, t),
-              child: row,
-            ),
-            child: icon
-                ? SiteIcon(icon: page.icon, asleep: page.asleep)
-                : LayoutBuilder(
-                    builder: (context, room) => _row(
-                      palette,
-                      title: title,
-                      hovered: hovered.value,
-                      roomy: room.maxWidth >= _Sites.roomForClose,
-                      onClose: () => live.close(page.id),
-                    ),
+      child: HeadTab(
+        current: current,
+        onShow: () => showSite(ref, page),
+        onClose: () => live.close(page.id),
+        builder: (context, t, hovered) => Container(
+          height: 28,
+          padding: icon
+              ? EdgeInsets.zero
+              : const EdgeInsets.fromLTRB(8, 0, 6, 0),
+          alignment: icon ? Alignment.center : null,
+          decoration: _tabGround(palette, t),
+          child: icon
+              ? SiteIcon(icon: page.icon, asleep: page.asleep)
+              : LayoutBuilder(
+                  builder: (context, room) => _row(
+                    palette,
+                    title: title,
+                    hovered: hovered,
+                    roomy: room.maxWidth >= _Sites.roomForClose,
+                    onClose: () => live.close(page.id),
                   ),
-          ),
+                ),
         ),
       ),
     );

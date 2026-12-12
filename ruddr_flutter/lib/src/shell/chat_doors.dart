@@ -17,12 +17,15 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/tip.dart';
 import 'chat_models.dart' show chatModelProvider;
 import 'chat_pages.dart' show chatOwnPagesProvider, projectPagesProvider;
+import 'chat_terminals.dart'
+    show PrintedDot, TerminalsSheet, chatTerminalsProvider;
 import 'chat_threads.dart';
 import 'decisions_state.dart';
 import 'list_groups.dart';
@@ -54,7 +57,10 @@ import 'window_keys.dart' show Keys;
 /// them, so a chat opened before its model came has the door from its
 /// first frame, as Pages has it from the row's artifacts (S377). Code, its
 /// rows of its project's work waiting on you, as Code's
-/// Work lists them, once it has a row there (A156).
+/// Work lists them, once it has a row there (A156). Terminals, once the
+/// chat has terminals of yours, its own or its team's: 1 while one printed
+/// since you last looked at it, which its door's dot says, else 0 (A257;
+/// terminal.md, *A chat's own terminals*).
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -125,6 +131,14 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
             return waiting;
           }),
         );
+      case PanelKind.terminals:
+        return ref.watch(
+          chatTerminalsProvider(chat).select((listed) {
+            final terminals = listed.value;
+            if (terminals == null || terminals.isEmpty) return null;
+            return terminals.any((each) => each.unseen) ? 1 : 0;
+          }),
+        );
     }
   },
 );
@@ -140,8 +154,8 @@ final projectPagesWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the
 /// phone's doors row: one for each kind the chat has, Pages, Decisions,
-/// Threads and Code, on both devices (navigation.md, *Doors, menus and
-/// keys*, rule 6).
+/// Threads, Code and Terminals, on both devices (navigation.md, *Doors,
+/// menus and keys*, rule 6; A257).
 List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
   for (final kind in PanelKind.values)
     if (ref.watch(chatDoorProvider((chat, kind))) case final waiting?)
@@ -164,6 +178,11 @@ List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
 /// as on the phone (newchat/p1 A; design page 70, section 2). In the
 /// phone's doors row ([phone]), it is its name and count where the row has
 /// the room, else its icon with the count at its corner (page 21).
+///
+/// Terminals' door says with a dot, not a count, that one printed while
+/// hidden. On the phone it raises the chat's terminals as a sheet from the
+/// foot ([TerminalsSheet]), as long as the side panel's state shows them,
+/// and closing the sheet closes them there (A257).
 class ChatDoor extends HookConsumerWidget {
   const ChatDoor({
     super.key,
@@ -184,6 +203,28 @@ class ChatDoor extends HookConsumerWidget {
     final within = ref.watch(
       sidePanelProvider.select((panel) => panel.open && panel.shows == kind),
     );
+    if (phone && kind == PanelKind.terminals) {
+      return _TerminalsDoor(
+        chat: chat,
+        door: (onTap) => _door(context, ref, hovered, within, onTap),
+      );
+    }
+    return _door(
+      context,
+      ref,
+      hovered,
+      within,
+      () => ref.read(sidePanelProvider.notifier).door(chat, kind),
+    );
+  }
+
+  Widget _door(
+    BuildContext context,
+    WidgetRef ref,
+    ValueNotifier<bool> hovered,
+    bool within,
+    VoidCallback onTap,
+  ) {
     return TouchTarget(
       child: Tip(
         tip: kind.label,
@@ -192,6 +233,7 @@ class ChatDoor extends HookConsumerWidget {
           PanelKind.decisions => Keys.decisions,
           PanelKind.threads => Keys.threads,
           PanelKind.code => Keys.code,
+          PanelKind.terminals => null,
         },
         // On the phone too, where its name gives way to its icon (L270).
         onPhone: true,
@@ -201,6 +243,8 @@ class ChatDoor extends HookConsumerWidget {
           selected: within,
           label: switch (waiting) {
             0 => kind.label,
+            _ when kind == PanelKind.terminals =>
+              '${kind.label}, one printed while hidden',
             1 => '${kind.label}, 1 waits on you',
             _ => '${kind.label}, $waiting wait on you',
           },
@@ -210,8 +254,7 @@ class ChatDoor extends HookConsumerWidget {
             onEnter: (_) => hovered.value = true,
             onExit: (_) => hovered.value = false,
             child: GestureDetector(
-              onTap: () =>
-                  ref.read(sidePanelProvider.notifier).door(chat, kind),
+              onTap: onTap,
               child: StateFade(
                 on: hovered.value || within,
                 builder: (context, ground, _) => StateFade(
@@ -229,6 +272,50 @@ class ChatDoor extends HookConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Terminals' door on the phone (A257; design page 38, section 7's C),
+/// drawn by [door] given what a tap does: a tap shows chat [chat]'s
+/// terminals in its side panel's state, as on the desktop, and while that
+/// shows them they rise as the phone's sheet from the foot
+/// ([TerminalsSheet]), as a door opened elsewhere does too, as New terminal
+/// in its menu. The sheet going back down, by a swipe down, Back or a tap
+/// outside it, closes them there.
+class _TerminalsDoor extends HookConsumerWidget {
+  const _TerminalsDoor({required this.chat, required this.door});
+
+  final ChatId chat;
+  final Widget Function(VoidCallback onTap) door;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final asks = useMemoized(PopoverAsks.new);
+    useEffect(() => asks.dispose, [asks]);
+    final shows = ref.watch(
+      sidePanelProvider.select((panel) => panel.terminalsShown == chat),
+    );
+    ref.listen(
+      sidePanelProvider.select((panel) => panel.terminalsShown == chat),
+      (_, shows) {
+        if (shows) asks.ask();
+      },
+    );
+    return Popover(
+      asks: asks,
+      openAtStart: shows,
+      onOpen: (open) {
+        if (open || ref.read(sidePanelProvider).terminalsShown != chat) {
+          return;
+        }
+        ref.read(sidePanelProvider.notifier).close();
+      },
+      anchor: (context, _) => door(() {
+        ref.read(sidePanelProvider.notifier).door(chat, PanelKind.terminals);
+        asks.ask();
+      }),
+      panel: (context, close) => TerminalsSheet(chat: chat, onClose: close),
     );
   }
 }
@@ -286,7 +373,10 @@ class DoorFace extends StatelessWidget {
       PanelKind.decisions => Glyphs.decide,
       PanelKind.threads => Glyphs.thread,
       PanelKind.code => Glyphs.code,
+      PanelKind.terminals => Glyphs.terminal,
     };
+    // Terminals' says with a dot that one printed while hidden (A257).
+    final dot = kind == PanelKind.terminals;
     if (phone) {
       return WholeOrElse(
         whole: _PhoneDoor(
@@ -295,6 +385,7 @@ class DoorFace extends StatelessWidget {
           waiting: waiting,
           ground: ground,
           named: true,
+          dot: dot,
         ),
         instead: _PhoneDoor(
           label: kind.label,
@@ -302,6 +393,7 @@ class DoorFace extends StatelessWidget {
           waiting: waiting,
           ground: ground,
           named: false,
+          dot: dot,
         ),
       );
     }
@@ -313,6 +405,7 @@ class DoorFace extends StatelessWidget {
       ink: Color.lerp(palette.ink2, palette.ink, inside)!,
       ground: ground,
       waiting: waiting,
+      dot: dot,
     );
   }
 }
@@ -320,7 +413,8 @@ class DoorFace extends StatelessWidget {
 /// A door in the phone's doors row (page 21, `.door` and `.ic-d`): with
 /// [named], a pill with its name and how many wait on you, [waiting], in
 /// the accent, else its icon with that count at its corner ([_IconDoor]);
-/// none while none does. Its ground rises by [ground].
+/// none while none does. With [dot], a dot says it in place of the count,
+/// as Terminals' does. Its ground rises by [ground].
 class _PhoneDoor extends StatelessWidget {
   const _PhoneDoor({
     required this.label,
@@ -328,6 +422,7 @@ class _PhoneDoor extends StatelessWidget {
     required this.waiting,
     required this.ground,
     required this.named,
+    this.dot = false,
   });
 
   final String label;
@@ -335,6 +430,7 @@ class _PhoneDoor extends StatelessWidget {
   final int waiting;
   final double ground;
   final bool named;
+  final bool dot;
 
   @override
   Widget build(BuildContext context) {
@@ -349,6 +445,7 @@ class _PhoneDoor extends StatelessWidget {
         ink: palette.ink2,
         ground: ground,
         waiting: waiting,
+        dot: dot,
       );
     }
     return Container(
@@ -373,7 +470,9 @@ class _PhoneDoor extends StatelessWidget {
               color: palette.ink2,
             ),
           ),
-          if (waiting > 0)
+          if (dot)
+            PrintedDot(shown: waiting > 0)
+          else if (waiting > 0)
             CountPill(
               waiting,
               across: 18,
@@ -451,6 +550,9 @@ class _IconDoorLook {
 /// takes the same room with or without it, so nothing beside it moves as a
 /// count comes or goes (newchat/p1 A). The phone's and the desktop's alike,
 /// each at its [look]'s sizes. Its ground rises by [ground].
+///
+/// With [dot], a dot inside its icon's corner says it in place of the
+/// badge, as Terminals' does (A257).
 class _IconDoor extends StatelessWidget {
   const _IconDoor({
     required this.look,
@@ -458,6 +560,7 @@ class _IconDoor extends StatelessWidget {
     required this.ink,
     required this.ground,
     required this.waiting,
+    this.dot = false,
   });
 
   final _IconDoorLook look;
@@ -465,6 +568,11 @@ class _IconDoor extends StatelessWidget {
   final Color ink;
   final double ground;
   final int waiting;
+  final bool dot;
+
+  /// How far inside the door's top right corner its dot stands
+  /// (`.tdoor5 .tdot`).
+  static const _dotIn = 4.0;
 
   @override
   Widget build(BuildContext context) {
@@ -485,7 +593,13 @@ class _IconDoor extends StatelessWidget {
           Center(
             child: Glyph(glyph, size: look.glyph, color: ink),
           ),
-          if (waiting > 0)
+          if (dot)
+            Positioned(
+              top: _dotIn,
+              right: _dotIn,
+              child: PrintedDot(shown: waiting > 0),
+            )
+          else if (waiting > 0)
             // At the icon's top corner, its ring outside it.
             Positioned(
               top: look.top - ring,

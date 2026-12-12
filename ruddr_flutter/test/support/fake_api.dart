@@ -761,6 +761,61 @@ class FakeApi implements ServerApi {
     return events.stream;
   }
 
+  /// Each watch of a chat's terminals of yours, by its chat, in order: what
+  /// the test sends on it (S378).
+  final terminalsWatches = <int, List<StreamController<wire.TerminalsEvent>>>{};
+
+  @override
+  Stream<wire.TerminalsEvent> watchTerminals(int chatId) {
+    calls.add(['watchTerminals', chatId]);
+    final events = StreamController<wire.TerminalsEvent>();
+    terminalsWatches.putIfAbsent(chatId, () => []).add(events);
+    return events.stream;
+  }
+
+  /// What `terminals.open` answers, as the server started it; it fails
+  /// with [terminalRefusal] instead while one is set.
+  wire.ChatTerminal? opened;
+
+  @override
+  Future<wire.ChatTerminal> openTerminal(int chatId) async {
+    calls.add(['openTerminal', chatId]);
+    if (terminalRefusal case final refusal?) throw refusal;
+    return opened!;
+  }
+
+  /// Each view of a terminal of yours, by its address, as [terminalWatches]
+  /// holds an agent's.
+  final yourTerminalWatches =
+      <
+        String,
+        ({
+          StreamController<wire.TerminalEvent> events,
+          List<wire.TerminalView> told,
+        })
+      >{};
+
+  @override
+  Stream<wire.TerminalEvent> yourTerminal(
+    String address,
+    Stream<wire.TerminalView> view,
+  ) {
+    calls.add(['yourTerminal', address]);
+    final events = StreamController<wire.TerminalEvent>();
+    final told = <wire.TerminalView>[];
+    view.listen(told.add);
+    yourTerminalWatches[address] = (events: events, told: told);
+    return events.stream;
+  }
+
+  /// A tab's × as the server takes it; it fails with [terminalRefusal]
+  /// instead while one is set.
+  @override
+  Future<void> endTerminal(String address) async {
+    calls.add(['endTerminal', address]);
+    if (terminalRefusal case final refusal?) throw refusal;
+  }
+
   /// Each launch's request, whole, in order: its model and effort among the
   /// rest (S85).
   final launchRequests = <wire.LaunchRequest>[];

@@ -91,7 +91,7 @@ void main() {
 
     testWidgets(
       "when you right-click Triage's row, "
-      'then its menu holds New thread, New page, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
@@ -100,7 +100,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+          'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
         );
       },
     );
@@ -633,7 +633,7 @@ void main() {
 
     testWidgets(
       "when you click ⋯ at its header's end, "
-      'then its menu holds New thread, New page, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….',
+      'then its menu holds New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….',
       (tester) async {
         await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
@@ -642,7 +642,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+          'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
         );
       },
     );
@@ -1608,7 +1608,7 @@ void main() {
 
     testWidgets(
       "when you tap ⋮ in Triage's app bar, "
-      'then its sheet holds New thread, New page, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete…, as its desktop menu does.',
+      'then its sheet holds New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete…, as its desktop menu does.',
       (tester) async {
         await showAgentsPageOnPhone(
           tester,
@@ -1624,7 +1624,7 @@ void main() {
           (
             sheet: true,
             items:
-                'New thread, New page, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+                'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
           ),
         );
       },
