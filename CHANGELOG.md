@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.265.0
+<!-- at 0222f230 -->
+
+- feat: On the phone, Home's Chats and Projects and a project's Overview have Find, as every list does <!-- 20261210223301-L391.md -->
+- fix: Names what Grok's Allow? card asks, Run and its whole command or Edit and the file, as Grok's dialog shows it. <!-- 20261211154312-S430.md -->
+- fix: Gives a member whose land's CI run failed each failed job's own failures, its failed tests whole with their expected and actual values, rather than the last lines of the `checks` job that only says another failed. <!-- 20261211163759-S431.md -->
+- fix: Gives a unit back to its member, with findings that name the job, when a job of its land's CI run was cancelled in a run that failed, as one past its time, rather than ending the land as if GitHub had cancelled the whole run. <!-- 20261211163759-S431.md -->
+
 ## 0.264.0
 <!-- at 4d642a8d -->
 
