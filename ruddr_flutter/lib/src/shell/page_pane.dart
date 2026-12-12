@@ -250,6 +250,34 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Where its view comes from, kept or new, and goes (L192).
   late final PageViews _views;
 
+  /// Whether it has its view: not while its panel is kept out of sight,
+  /// which lends the view to its keeper for the chat's preview to show
+  /// meanwhile, nor, back, until the preview lets it go (A283). Its view
+  /// is built only while it has it, and it hears and tells its page only
+  /// then; the rest of it stands as it was.
+  final _holds = ValueNotifier(true);
+
+  /// Whether its panel is kept out of sight, as [PageAway] tells it.
+  ValueListenable<bool>? _awayOf;
+  var _away = false;
+
+  /// Whether, back, it waits for the preview to let its view go.
+  var _waiting = false;
+
+  /// Tells its view's place to draw what the window drew of the view as it
+  /// left, as it starts to wait for it ([PageLife.still]).
+  final _stills = ValueNotifier(0);
+
+  /// What its view's place draws by: whether it has its view, and each
+  /// wait for it.
+  late final _place = Listenable.merge([_holds, _stills]);
+
+  /// Whether its view's life moved while it didn't have it.
+  var _movedAway = false;
+
+  /// Whether it's there to hear and tell its page: mounted, with its view.
+  bool get _here => mounted && _holds.value;
+
   /// The version it showed as it last built, to hear the first it shows
   /// and each it shows after.
   int? _lastShown;
@@ -406,6 +434,8 @@ class _PagePaneState extends ConsumerState<PagePane>
     _spots = ref.read(pageSpotsProvider);
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
+      // Away, what comes waits until it's back.
+      if (!_holds.value) return;
       if (next.value case final view?) {
         _loadIfNew(view);
         _forgetDeleted(last?.value, view);
@@ -414,11 +444,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     // Its view takes Ctrl+Enter from the page while your notes wait on it,
     // for Send notes, read from the key itself (navigation.md, *Keys for
     // what's used most*; L355), and leaves it to the page otherwise.
-    ref.listenManual(pageNotesToSendProvider(widget.page), (_, toSend) {
-      unawaited(
-        _quietly(_life.takeSendKey(toSend > 0), 'while taking Ctrl+Enter'),
-      );
-    }, fireImmediately: true);
+    ref.listenManual(
+      pageNotesToSendProvider(widget.page),
+      (_, toSend) => _takeSendKey(toSend),
+      fireImmediately: true,
+    );
     // As the side panel's widths move (side_panel.dart's `_useWidth`).
     ref.listenManual(sideWidthsProvider.select((widths) => widths.margin), (
       _,
@@ -443,6 +473,14 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (!_told && WarmScope.of(context) == null) {
       _told = true;
       _spots.tell(widget.page, _spotNow, here: _spotHere);
+    }
+    // Its view goes as its panel is kept out of sight, and comes back with
+    // it (A283).
+    final away = PageAway.of(context);
+    if (!identical(away, _awayOf)) {
+      _awayOf?.removeListener(_awayMoved);
+      _awayOf = away..addListener(_awayMoved);
+      _awayMoved();
     }
     // The layer follows the app's theme, as it changes.
     unawaited(_theme());
@@ -471,10 +509,95 @@ class _PagePaneState extends ConsumerState<PagePane>
   }
 
   /// Gives the page's layer the app's colours, once they changed.
-  Future<void> _theme() => _quietly(
-    _life.theme(pageLayerColors(Palette.of(context))),
-    "while giving a page the app's colours",
-  );
+  Future<void> _theme() async {
+    if (!_holds.value) return;
+    await _quietly(
+      _life.theme(pageLayerColors(Palette.of(context))),
+      "while giving a page the app's colours",
+    );
+  }
+
+  /// Has its view take Ctrl+Enter from the page while [toSend] of your
+  /// notes wait on it, and leave it to the page otherwise.
+  void _takeSendKey(int toSend) {
+    if (!_holds.value) return;
+    unawaited(
+      _quietly(_life.takeSendKey(toSend > 0), 'while taking Ctrl+Enter'),
+    );
+  }
+
+  /// As its panel is kept out of sight under a project's view, or shows
+  /// again (A210): it lends its view to its keeper, which the chat's
+  /// preview shows meanwhile, with what it has of it besides, and takes it
+  /// back, standing as it was all along, nothing in it built anew (A283).
+  void _awayMoved() {
+    final away = _awayOf?.value ?? false;
+    if (away == _away) return;
+    _away = away;
+    if (!away) return _takeBack();
+    _wait(false);
+    // Back but waiting, it's lent still.
+    if (!_holds.value) return;
+    _holds.value = false;
+    _views.away(widget.owner, widget.page, _life, _left());
+  }
+
+  /// Takes its view back from its keeper, once the preview let it go:
+  /// where the preview left the page, if it showed it, and what came
+  /// meanwhile.
+  void _takeBack() {
+    if (!mounted || _away || _holds.value) return;
+    final back = _views.back(widget.owner, widget.page, _life);
+    if (back == null) {
+      // What the preview left of the view stands in its place until the
+      // preview lets it go, the frame that takes the preview away
+      // included (L195).
+      _wait(true);
+      _stills.value++;
+      return;
+    }
+    _wait(false);
+    if (back.left case final _Left left) _catchUp(left);
+    _holds.value = true;
+    // Your edit of a Markdown page is this pane's again, as it was before
+    // the preview took it and let it go with the view (A268).
+    _life.editing.actions = this;
+    if (_movedAway) {
+      _movedAway = false;
+      _lifeMoved();
+    }
+    if (ref.read(pageViewProvider(widget.page)).value case final view?) {
+      _loadIfNew(view);
+    }
+    _takeSendKey(ref.read(pageNotesToSendProvider(widget.page)));
+    unawaited(_theme());
+    _scheduleSync();
+  }
+
+  /// Waits, or not, for the preview to let its view go.
+  void _wait(bool waits) {
+    if (waits == _waiting) return;
+    _waiting = waits;
+    waits
+        ? _views.panes.addListener(_takeBack)
+        : _views.panes.removeListener(_takeBack);
+  }
+
+  /// Takes up where the preview left the page, which showed it while its
+  /// panel was away: moving only what moved there.
+  void _catchUp(_Left left) {
+    _places.value = left.places;
+    _scroll.value = left.scroll;
+    if (left.viewport != _viewport ||
+        !identical(left.showingNotes, _showingNotes) ||
+        !identical(left.showingQuestions, _showingQuestions)) {
+      setState(() {
+        _viewport = left.viewport;
+        _showingNotes = left.showingNotes;
+        _showingQuestions = left.showingQuestions;
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(PagePane oldWidget) {
@@ -533,6 +656,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// sight, tells it shows (A65); and each view takes the layer anew.
   void _lifeMoved() {
     if (!mounted) return;
+    if (!_holds.value) {
+      _movedAway = true;
+      return;
+    }
     final shown = _life.shown;
     if (shown != _lastShown) {
       final first = _lastShown == null;
@@ -559,8 +686,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     unawaited(_heard.cancel());
     _life.removeListener(_lifeMoved);
     if (identical(_life.editing.actions, this)) _life.editing.actions = null;
-    // Kept while its chat is away, or let go (L192).
-    _views.release(_life, _composing ? null : _left());
+    _awayOf?.removeListener(_awayMoved);
+    _wait(false);
+    // A note you were writing goes with it, and holds the page's next
+    // version no longer, as the view may go on with another pane (A283).
+    if (_composing) _life.hold(false);
+    // Kept while its chat is away, or let go (L192); lent, the preview's,
+    // if it shows it (A283).
+    _views.release(_life, _composing ? null : _left(), away: !_holds.value);
+    _holds.dispose();
+    _stills.dispose();
     _optionRings?.cancel();
     _focus.dispose();
     _places.dispose();
@@ -632,7 +767,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   bool get _phone => FormFactor.of(context) == FormFactor.phone;
 
   void _hear(PageEvent event) {
-    if (!mounted) return;
+    if (!_here) return;
     final reading = ref.read(pageReadingProvider(widget.page).notifier);
     switch (event) {
       case PageReady(:final address, :final name) ||
@@ -740,7 +875,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// window's keys. Another key with it makes it a shortcut's, which notes
   /// nothing.
   bool _key(KeyEvent event) {
-    if (!mounted) return false;
+    if (!_here) return false;
     final bool held;
     if (isPrimary(event.logicalKey)) {
       if (event is KeyRepeatEvent) return false;
@@ -865,7 +1000,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   }
 
   Future<void> _sync() async {
-    if (!mounted || _life.shown == null || _putting) return;
+    if (!_here || _life.shown == null || _putting) return;
     // One scrollbar beside the margin, the app's at its end (L95).
     final ownBar = !_margin;
     if (ownBar != _life.ownBar) {
@@ -873,14 +1008,14 @@ class _PagePaneState extends ConsumerState<PagePane>
         _life.showOwnBar(ownBar),
         "while showing or hiding a page's scrollbar",
       );
-      if (!mounted) return;
+      if (!_here) return;
     }
     final wanted = _wanted;
     if (wanted != _life.put) {
       _putting = true;
       try {
         final found = await _life.layer(wanted);
-        if (!mounted) return;
+        if (!_here) return;
         _placed(found);
         await _readNames();
       } catch (error, stack) {
@@ -888,7 +1023,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       } finally {
         _putting = false;
       }
-      if (!mounted) return;
+      if (!_here) return;
       // What came meanwhile goes on now; where to go waits for the ring.
       return _sync();
     }
@@ -914,7 +1049,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     }..remove('');
     if (addresses.isEmpty) return;
     final names = await _life.surface.names(addresses.toList());
-    if (!mounted) return;
+    if (!_here) return;
     ref.read(pageReadingProvider(widget.page).notifier).named(names);
   }
 
@@ -1457,27 +1592,35 @@ class _PagePaneState extends ConsumerState<PagePane>
                     color: palette.well,
                     child: Listener(
                       onPointerDown: _pageDown,
-                      child: _life.view(
-                        key: ObjectKey(_life),
-                        over: [
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              ignoring: wait == null,
-                              child: WaitsFor(
-                                wait: wait,
-                                frame: (face) => ColoredBox(
-                                  color: palette.well,
-                                  child: face,
+                      // Built only while it has its view; else what the
+                      // window drew of it as it left stands in its place
+                      // (L195; A283).
+                      child: ListenableBuilder(
+                        listenable: _place,
+                        builder: (_, view) =>
+                            _holds.value ? view! : _life.still(),
+                        child: _life.view(
+                          key: ObjectKey(_life),
+                          over: [
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                ignoring: wait == null,
+                                child: WaitsFor(
+                                  wait: wait,
+                                  frame: (face) => ColoredBox(
+                                    color: palette.well,
+                                    child: face,
+                                  ),
+                                  chat: ref
+                                      .watch(drawnChatOf(page?.chat))
+                                      .chats
+                                      .firstOrNull,
+                                  builder: (_) => const SizedBox(),
                                 ),
-                                chat: ref
-                                    .watch(drawnChatOf(page?.chat))
-                                    .chats
-                                    .firstOrNull,
-                                builder: (_) => const SizedBox(),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   );

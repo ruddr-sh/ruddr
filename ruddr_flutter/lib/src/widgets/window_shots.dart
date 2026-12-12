@@ -17,6 +17,10 @@ class WindowShot {
   /// Where [image] stands in the box it was taken of, in the box's points.
   final Rect rect;
 
+  /// Another handle on it, which keeps its pixels until it's let go itself,
+  /// whatever lets this one go.
+  WindowShot clone() => WindowShot._(image.clone(), rect);
+
   void dispose() => image.dispose();
 }
 

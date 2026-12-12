@@ -39,7 +39,7 @@ import 'live_glance.dart';
 import 'live_pages.dart';
 import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewWait;
 import 'message_text.dart';
-import 'page_life.dart' show SiteLife;
+import 'page_life.dart' show PageAway, SiteLife;
 import 'page_pane.dart'
     show
         PageHeadButtons,
@@ -224,7 +224,9 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
 /// renderer went (A93), at 100% (L189); and why its page didn't load, over
 /// what its view shows of that (L256), in its [chat]'s words. The panel's
 /// site's and a Glance's alike. Where the pointer goes up over it, its life
-/// keeps ([SiteLife.pointerUp]).
+/// keeps ([SiteLife.pointerUp]). Its view goes while its panel is kept out
+/// of sight, for the chat's preview to show, and comes back with it, the
+/// rest standing as it was ([PageAway]; A283).
 class LiveSiteView extends ConsumerWidget {
   const LiveSiteView({super.key, required this.life, required this.chat});
 
@@ -235,28 +237,33 @@ class LiveSiteView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Listener(
     behavior: HitTestBehavior.translucent,
     onPointerUp: (event) => life.pointerUp = event.position,
-    child: ListenableBuilder(
-      listenable: life,
-      builder: (context, _) => life.view(
-        key: ObjectKey(life),
-        over: [
-          if (siteFailedWait(life.failure, again: life.again) case final wait?)
-            Positioned.fill(
-              child: ColoredBox(
-                color: Palette.of(context).page,
-                child: OnItsWayFace(
-                  wait: wait,
-                  chat: ref.watch(
-                    chatsProvider.select(
-                      (chats) => chats.value
-                          ?.where((each) => each.id == chat)
-                          .firstOrNull,
+    child: ValueListenableBuilder(
+      valueListenable: PageAway.of(context),
+      builder: (_, away, view) => away ? const SizedBox.shrink() : view!,
+      child: ListenableBuilder(
+        listenable: life,
+        builder: (context, _) => life.view(
+          key: ObjectKey(life),
+          over: [
+            if (siteFailedWait(life.failure, again: life.again)
+                case final wait?)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Palette.of(context).page,
+                  child: OnItsWayFace(
+                    wait: wait,
+                    chat: ref.watch(
+                      chatsProvider.select(
+                        (chats) => chats.value
+                            ?.where((each) => each.id == chat)
+                            .firstOrNull,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ),
   );

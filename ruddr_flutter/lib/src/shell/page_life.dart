@@ -115,6 +115,12 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   Widget view({Key? key, List<Widget> over = const []}) =>
       _LifeView(key: key, life: this, over: over);
 
+  /// What the window drew of its view as it left the screen, at 100%, where
+  /// its view would stand, for a pane to show while it waits to build its
+  /// view again, as the chat's preview lets it go (L195; A283); nothing
+  /// while there's none.
+  Widget still() => _Still(shot: _leaving);
+
   /// Its views, as the window draws them, one over the one before, each
   /// with whether it's hidden from the pointer and a reader: the one it
   /// shows, the last, over any it loads beside it.
@@ -816,6 +822,72 @@ class SiteLife extends PageLife<SiteSurface> {
   }
 }
 
+/// Whether the page views under it are away, their panel kept out of
+/// sight under a project's view (A210): their panes stand as they were,
+/// and their views go, an agent's page's to its keeper and a site's to the
+/// live pages, for the chat's preview to show meanwhile; the panel back,
+/// each pane takes its view again, nothing in it built anew (A283). It
+/// tells them as they go and come back, building none of them ([of]).
+class PageAway extends StatefulWidget {
+  const PageAway({super.key, required this.away, required this.child});
+
+  final bool away;
+  final Widget child;
+
+  /// Whether the page views over [context] are away, which tells as they
+  /// go and come back: never, outside a panel kept out of sight.
+  static ValueListenable<bool> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PageAwayScope>()?.away ??
+      const _Never();
+
+  @override
+  State<PageAway> createState() => _PageAwayState();
+}
+
+class _PageAwayState extends State<PageAway> {
+  late final _away = ValueNotifier(widget.away);
+
+  @override
+  void didUpdateWidget(PageAway oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _away.value = widget.away;
+  }
+
+  @override
+  void dispose() {
+    _away.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _PageAwayScope(away: _away, child: widget.child);
+}
+
+class _PageAwayScope extends InheritedWidget {
+  const _PageAwayScope({required this.away, required super.child});
+
+  final ValueListenable<bool> away;
+
+  @override
+  bool updateShouldNotify(_PageAwayScope oldWidget) =>
+      !identical(away, oldWidget.away);
+}
+
+/// Views never away, outside a panel kept out of sight.
+class _Never implements ValueListenable<bool> {
+  const _Never();
+
+  @override
+  bool get value => false;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+}
+
 class _LifeView extends StatefulWidget {
   const _LifeView({super.key, required this.life, required this.over});
 
@@ -903,6 +975,47 @@ class _LifeViewState extends State<_LifeView> {
       ),
     );
   }
+}
+
+/// What the window drew of a view as it left the screen, [shot], at 100%,
+/// where the view stands: its own handle on it, so that it draws it until
+/// it's built again, whatever its life does with it meanwhile.
+class _Still extends StatefulWidget {
+  const _Still({required this.shot});
+
+  final WindowShot? shot;
+
+  @override
+  State<_Still> createState() => _StillState();
+}
+
+class _StillState extends State<_Still> {
+  late WindowShot? _shot = widget.shot?.clone();
+
+  @override
+  void didUpdateWidget(_Still oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.shot, oldWidget.shot)) return;
+    _shot?.dispose();
+    _shot = widget.shot?.clone();
+  }
+
+  @override
+  void dispose() {
+    _shot?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Unzoomed(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_shot case final shot?)
+          IgnorePointer(child: WindowShotView(shot: shot)),
+      ],
+    ),
+  );
 }
 
 /// A page's view at full until [out], then fading out over the view that

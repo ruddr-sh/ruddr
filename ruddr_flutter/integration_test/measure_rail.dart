@@ -16,16 +16,22 @@
 // The app is driven from inside, through its own state, never through the
 // system's input, and nothing in it takes the focus ([ExcludeFocus]). With
 // a chat open, the rail goes between Chats and Projects, both ways, eleven
-// times, the first left out of the count; then five times more with a
-// decision in the side panel. Each switch waits in real time, as the
-// window's own frames come. It reports, for each way, the frames that began
-// in the half second after the switch: how many, how many went over the
-// frame's budget in build or raster, and the 50th, 90th and slowest build
-// and raster.
+// times, the first left out of the count; then twelve times more with a
+// decision in the side panel; then, for A283, thirteen with the chat's page
+// in it, the fixture's, forty notes' cards in its margin, the first left
+// out, and thirteen with its margin closed. The page's views draw its still
+// ([FakePageWeb]): what WebView2 does on the owner's Windows stays out of
+// it. Each switch waits in real time, as the window's own frames come. It
+// reports, for each way, the frames that began in the half second after
+// the switch: how many, how many went over the frame's budget in build or
+// raster, and the 50th, 90th and slowest build and raster; and, back in
+// Chats, each switch's first four frames' build and raster, and how many
+// page panes and cards the window holds.
 //
-// Build it in release mode with `-t integration_test/measure_rail.dart`.
-// With `--dart-define=MEASURE_OUT=<file>` it writes its report there, else
-// it prints it, in lines that start `A181-MEASURE`. Then it exits.
+// Build it in release or profile mode with
+// `-t integration_test/measure_rail.dart`. With
+// `--dart-define=MEASURE_OUT=<file>` it writes its report there, else it
+// prints it, in lines that start `A181-MEASURE`. Then it exits.
 //
 // On the owner's Windows, its runner shows without activating, off screen,
 // and a check stops it as soon as the foreground window becomes its own
@@ -55,6 +61,11 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PagePane;
+import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
+
+import '../test/support/page_fixtures.dart' show PagesPage;
+import '../test/support/pages.dart' show FakePageWeb;
 
 /// Where the report goes, when the build names a file.
 const _out = String.fromEnvironment('MEASURE_OUT');
@@ -350,6 +361,60 @@ final _pages = [
     ),
 ];
 
+/// The open chat's page in its panel (A283): the fixture's page, its forty
+/// notes in the margin, each where the page tells it is, a card each.
+final _page = AgentPage(
+  id: PagesPage.id,
+  project: const ProjectId(1),
+  topic: 'decisions-page',
+  chat: const ChatId(5),
+  file: PagesPage.file,
+  latestVersion: 1,
+  seenVersion: 1,
+  openedAt: _now.subtract(const Duration(hours: 1)),
+  title: 'Decisions page',
+);
+
+/// The web side, its views drawing the page's still.
+final _web = FakePageWeb()
+  ..notePlaces.addAll({
+    for (final (index, entry) in PagesPage.v1FortyNotes.thread.indexed)
+      ?entry.note: Rect.fromLTWH(40, 60 + index * 48.0, 600, 24),
+  });
+
+/// How many of [T] the window holds.
+int _count<T>() {
+  var count = 0;
+  void visit(Element element) {
+    if (element.widget is T) count++;
+    element.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  return count;
+}
+
+/// What each switch's first [count] frames took to build and raster, in
+/// ms, by the switch.
+List<List<String>> _firstOf(
+  List<FrameTiming> timings,
+  List<_Span> spans, {
+  int count = 4,
+}) => [
+  for (final span in spans)
+    [
+      for (final timing
+          in timings
+              .where((timing) {
+                final t = timing.timestampInMicroseconds(FramePhase.vsyncStart);
+                return t > span.$1 && t <= span.$2;
+              })
+              .take(count))
+        '${(timing.buildDuration.inMicroseconds / 1000).toStringAsFixed(1)}/'
+            '${(timing.rasterDuration.inMicroseconds / 1000).toStringAsFixed(1)}',
+    ],
+];
+
 /// A maximized desktop window, focused, with the rail and the side panel as
 /// wide as the owner's.
 class _Frame implements WindowFrame {
@@ -499,12 +564,15 @@ Future<void> main(List<String> args) async {
     },
     decisions: _decisions,
     decisionViews: {_first.id: _view('p101'), _second.id: _view('p102')},
-    pages: _pages,
+    pages: [..._pages, _page],
+    pageViews: {_page.id: PagesPage.v1FortyNotes},
+    pageFiles: PagesPage.files,
   );
   final container = ProviderContainer(
     overrides: [
       backendProvider.overrideWithValue(backend),
       windowFrameProvider.overrideWithValue(_Frame()),
+      pageWebProvider.overrideWithValue(_web),
     ],
   );
   runApp(
@@ -562,9 +630,33 @@ Future<void> main(List<String> args) async {
   await _frames(90);
   final panelToProjects = <_Span>[];
   final panelToChats = <_Span>[];
-  for (var n = 0; n < 5; n++) {
+  for (var n = 0; n < 12; n++) {
     panelToProjects.add(await _switch(rail.showProjects));
     panelToChats.add(await _switch(rail.showChats));
+  }
+  // With the chat's page in the side panel, its forty cards in the margin
+  // (A283).
+  container.read(sidePanelProvider.notifier).openPage(_page.id);
+  await _frames(120);
+  container.read(sidePanelProvider.notifier).openPageThreads();
+  await _frames(180);
+  final shown = (panes: _count<PagePane>(), cards: _count<NoteCard>());
+  final pageToProjects = <_Span>[];
+  final pageToChats = <_Span>[];
+  for (var n = 0; n < 13; n++) {
+    pageToProjects.add(await _switch(rail.showProjects));
+    pageToChats.add(await _switch(rail.showChats));
+  }
+  final back = (panes: _count<PagePane>(), cards: _count<NoteCard>());
+  // The page alone, its margin closed.
+  container.read(sidePanelProvider.notifier).closePageThreads();
+  await _frames(120);
+  final bare = (panes: _count<PagePane>(), cards: _count<NoteCard>());
+  final bareToProjects = <_Span>[];
+  final bareToChats = <_Span>[];
+  for (var n = 0; n < 13; n++) {
+    bareToProjects.add(await _switch(rail.showProjects));
+    bareToChats.add(await _switch(rail.showChats));
   }
   hearing.cancel();
   // The timings the engine still holds.
@@ -586,6 +678,17 @@ Future<void> main(List<String> args) async {
     'resting': _timesOf(timings, resting),
     'panelToProjects': _timesOf(timings, panelToProjects),
     'panelToChats': _timesOf(timings, panelToChats),
+    'pageShown': '${shown.panes} panes, ${shown.cards} cards',
+    'pageBack': '${back.panes} panes, ${back.cards} cards',
+    'pageToProjects': _timesOf(timings, pageToProjects.skip(1).toList()),
+    'pageToChats': _timesOf(timings, pageToChats.skip(1).toList()),
+    'toChatsFirst': _firstOf(timings, toChats.skip(5).toList()),
+    'panelToChatsFirst': _firstOf(timings, panelToChats),
+    'bareShown': '${bare.panes} panes, ${bare.cards} cards',
+    'bareToChats': _timesOf(timings, bareToChats.skip(1).toList()),
+    'bareToChatsFirst': _firstOf(timings, bareToChats.skip(1).toList()),
+    'pageToChatsFirst': _firstOf(timings, pageToChats.skip(1).toList()),
+    'pageToProjectsFirst': _firstOf(timings, pageToProjects.skip(1).toList()),
   });
   if (_out.isNotEmpty) {
     File(_out).writeAsStringSync(report);

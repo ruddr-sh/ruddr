@@ -53,8 +53,9 @@ import 'side_panel_test.dart' show showP8;
 // its layout as they stood: the window buttons' room is the view on show's.
 // As a panel goes still, Flutter's text field and focus widgets in its box
 // build once, a cost that doesn't grow with what the panel holds (answer
-// A). A page's pane, its view away with the page's keeper while its chat is
-// kept under Projects, still comes back made anew (L194; A283 keeps it).
+// A). A page's pane stands through Projects as it was, its margin's cards
+// too, its view alone away with the page's keeper meanwhile, and back in
+// Chats it takes the same view again (L194; A283).
 
 /// Design pages' Decisions in its side panel, in sight or kept out of it.
 final decisionsList = find.byType(ChatDecisions, skipOffstage: false);
@@ -65,6 +66,10 @@ final keptCode = find.byType(ReviewCode, skipOffstage: false);
 
 /// The decisions page's pane in Design pages' side panel.
 final keptPagePane = find.byType(PagePane, skipOffstage: false);
+
+/// The decisions page's margin in Design pages' side panel, in sight or
+/// kept out of it.
+final keptMargin = find.byType(PageMargin, skipOffstage: false);
 
 /// Design pages' head, in sight or kept out of it, as its panel's head
 /// levels with it ([ViewHeadBox]).
@@ -419,7 +424,7 @@ void main() {
   testWidgets(
     'Given the decisions page docked beside Design pages, and Projects shown, '
     'when you click Chats, '
-    "then its pane comes back made anew, its view from the page's keeper (L194).",
+    "then its pane comes back as it stood, not made anew, with the same view, from the page's keeper (L194; A283).",
     (tester) async {
       await startWithPage(
         tester,
@@ -439,8 +444,33 @@ void main() {
           madeAnew: !identical(tester.state(keptPagePane), pane),
           sameView: identical(pageViewShown(tester), view),
         ),
-        (madeAnew: true, sameView: true),
+        (madeAnew: false, sameView: true),
       );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages, n4's card, n1's and P9's in its margin, and Projects shown, "
+    'when you click Chats, '
+    'then its margin makes, builds and lays out none of its cards (A283).',
+    (tester) async {
+      await startWithPage(
+        tester,
+        twoNotesBackend(),
+        webWith(),
+        frame: FakeFrame(),
+      );
+      await openPageIn(tester);
+      await openThreads(tester);
+      await showView(tester, 'Projects');
+
+      final work = await workUnder(keptMargin, () async {
+        await tester.tap(viewLink('Chats'));
+        await tester.pump();
+        await settle(tester);
+      });
+
+      expect((work.made, work.built, work.laidOut), (0, 0, 0));
     },
   );
 

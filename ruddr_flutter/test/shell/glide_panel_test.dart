@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/markdown_edits.dart' show MarkdownEdit;
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
+import 'package:ruddr_flutter/src/shell/page_markdown.dart' show PageMarkdown;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
@@ -17,10 +19,18 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart'
-    show FakePageWeb, letPageSettle, openPageIn, startWithPage;
+    show
+        FakePageWeb,
+        inLiveHead,
+        letPageSettle,
+        openPageIn,
+        startWithPage,
+        viewsDrawn;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/side_lines.dart';
+import 'page_edit_test.dart' show changeFirstItem, yourItem;
+import 'page_pane_test.dart' show pageWords, ruleClicked;
 import 'panel_per_chat_test.dart' show pageBesideDesignPages;
 import 'projects_rail_test.dart' show showView, viewLink;
 import 'rail_glide_test.dart' show writeLines;
@@ -30,7 +40,9 @@ import 'warm_chat_test.dart' show fieldOf, restOn, rowOf;
 // over the chat it leaves open, and the chat's side panel stays built out
 // of sight while it does, still and costing nothing, as the chat's view
 // does (A181): back in Chats it stands as it stood, nothing in it built
-// anew, the keys where it left them. Opening another chat lets it go.
+// anew, the keys where it left them. Opening another chat lets it go. A
+// page's view alone goes meanwhile, to the page's keeper, for the chat's
+// preview to show, and its pane takes the same view back (A283).
 
 /// The review in the side panel, in sight or kept out of it.
 final keptReview = find.byType(ReviewPane, skipOffstage: false);
@@ -280,4 +292,284 @@ void main() {
       expect(previewed, (previews: 1, running: 1));
     },
   );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages, and Projects shown, '
+    'when you click Chats, '
+    'then the page shows in the view it showed before Projects, loaded once and awake (A283).',
+    (tester) async {
+      final web = FakePageWeb();
+      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await showView(tester, 'Projects');
+
+      await showView(tester, 'Chats');
+      await letPageSettle(tester);
+
+      expect(
+        (
+          views: viewsDrawn(tester, web).join(' '),
+          loads: web.shown.loads.length,
+          paused: web.shown.paused,
+        ),
+        (views: '(v1, 1.0)', loads: 1, paused: false),
+      );
+    },
+  );
+
+  group('Given the decisions page docked beside Design pages, and Projects shown,', () {
+    late FakePageWeb web;
+    late TestGesture mouse;
+
+    setUp(() {
+      web = FakePageWeb();
+    });
+
+    /// The decisions page beside Design pages on [web], Projects shown, and
+    /// a mouse on Projects.
+    Future<void> pageThenProjects(WidgetTester tester) async {
+      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await showView(tester, 'Projects');
+      mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(viewLink('Projects')));
+      addTearDown(mouse.removePointer);
+    }
+
+    testWidgets(
+      "when Ctrl rests the pointer on Design pages' row, "
+      'then its preview draws the view its pane showed, the only one drawn (A283).',
+      (tester) async {
+        await pageThenProjects(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await restOn(tester, mouse, PagesPage.chat.id);
+        final drawn = viewsDrawn(tester, web);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await letPageSettle(tester);
+
+        expect(drawn, [('v1', 1.0)]);
+      },
+    );
+
+    testWidgets(
+      "when Ctrl rests the pointer on Design pages' row, is let go, and you click Chats, "
+      'then the page shows in the view its pane and the preview showed, loaded once (A283).',
+      (tester) async {
+        await pageThenProjects(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await restOn(tester, mouse, PagesPage.chat.id);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await letPageSettle(tester);
+
+        await showView(tester, 'Chats');
+        await letPageSettle(tester);
+
+        expect(
+          (
+            views: viewsDrawn(tester, web).join(' '),
+            loads: web.shown.loads.length,
+          ),
+          (views: '(v1, 1.0)', loads: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Ctrl rests the pointer on Design pages' row, a key puts its preview away, and you click Chats as it fades out, "
+      'then the pane takes the view back once the preview lets it go, the only one drawn, loaded once (A283).',
+      (tester) async {
+        await pageThenProjects(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await restOn(tester, mouse, PagesPage.chat.id);
+        await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        await tester.tap(viewLink('Chats'));
+        await settle(tester);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            views: viewsDrawn(tester, web).join(' '),
+            loads: web.shown.loads.length,
+          ),
+          (views: '(v1, 1.0)', loads: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Ctrl rests the pointer on Design pages' row, a key puts its preview away, and the pointer clicks Chats as it fades out, "
+      'then no frame leaves the page out: each draws its view or its picture (L195; A283).',
+      (tester) async {
+        await pageThenProjects(tester);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await restOn(tester, mouse, PagesPage.chat.id);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        await mouse.moveTo(tester.getCenter(viewLink('Chats')));
+        await tester.tap(viewLink('Chats'));
+        final drawn = await eachFrame(
+          tester,
+          motionLimit,
+          () =>
+              viewsDrawn(tester, web).any((view) => view.$2 > 0) ||
+              find.byType(WindowShotView).evaluate().isNotEmpty,
+        );
+        await letPageSettle(tester);
+
+        expect(drawn, everyElement(isTrue));
+      },
+    );
+
+    testWidgets(
+      "when Ctrl rests the pointer on Design pages' row, and you click Chats with Ctrl still held, "
+      'then the page shows in the view the preview showed, the only one drawn, loaded once (A283).',
+      (tester) async {
+        await pageThenProjects(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await restOn(tester, mouse, PagesPage.chat.id);
+        await tester.tap(viewLink('Chats'));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await settle(tester);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            views: viewsDrawn(tester, web).join(' '),
+            loads: web.shown.loads.length,
+          ),
+          (views: '(v1, 1.0)', loads: 1),
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    "Given the decisions page docked beside Design pages, its view slow to paint, and Projects shown, "
+    "when Ctrl rests the pointer on Design pages' row, its preview paints, Ctrl and the pointer leave it, and you click Chats, "
+    'then the first frame draws the picture the preview left, the view not painted yet (L195; A283).',
+    (tester) async {
+      final web = FakePageWeb()..paintsLate = true;
+      await pageBesideDesignPages(tester, HerdrPages.backend(), web);
+      await showView(tester, 'Projects');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(viewLink('Projects')));
+      addTearDown(mouse.removePointer);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await restOn(tester, mouse, PagesPage.chat.id);
+      web.shown.paint();
+      await letPageSettle(tester);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await mouse.moveTo(tester.getCenter(viewLink('Projects')));
+      await settle(tester);
+
+      await tester.tap(viewLink('Chats'));
+      await tester.pump();
+      final first = (
+        draws: web.shown.draws,
+        pictures: find.byType(WindowShotView).evaluate().length,
+      );
+      web.shown.paint();
+      await letPageSettle(tester);
+
+      expect(first, (draws: false, pictures: 1));
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages, a note started on its rule in v1, and Projects shown, '
+    "when Ctrl rests the pointer on Design pages' row, its row is clicked, Ctrl let go, and v2 published, "
+    'then the page shows v2, the note no longer holding it (A283).',
+    (tester) async {
+      final backend = PagesPage.backend();
+      final web = FakePageWeb();
+      await pageBesideDesignPages(tester, backend, web);
+      web.shown.tell(ruleClicked());
+      await letPageSettle(tester);
+      await tester.enterText(pageWords, 'Keep the rule near this example.');
+      await letPageSettle(tester);
+      await showView(tester, 'Projects');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(viewLink('Projects')));
+      addTearDown(mouse.removePointer);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await restOn(tester, mouse, PagesPage.chat.id);
+      await mouse.down(tester.getCenter(rowOf(PagesPage.chat.id)));
+      await mouse.up();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(tester);
+      backend.publishPage(PagesPage.id, PagesPage.v2);
+      await letPageSettle(tester);
+
+      expect(web.inSight.single.loads.single.pathSegments[1], 'v2');
+    },
+  );
+
+  group("Given a Markdown page open in Design pages' panel,", () {
+    late FakePageWeb web;
+
+    setUp(() => web = FakePageWeb());
+
+    /// Shows Projects, rests the pointer on Design pages' row with Ctrl
+    /// held until its preview shows the page, lets Ctrl go and the
+    /// pointer leave, and clicks Chats; and waits out what each moves.
+    Future<void> previewAndBack(WidgetTester tester) async {
+      await showView(tester, 'Projects');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(viewLink('Projects')));
+      addTearDown(mouse.removePointer);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await restOn(tester, mouse, PagesPage.chat.id);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await mouse.moveTo(tester.getCenter(viewLink('Projects')));
+      await settle(tester);
+      await showView(tester, 'Chats');
+      await letPageSettle(tester);
+    }
+
+    testWidgets('and your edit of its first item not saved yet, '
+        "when its chat's preview in Projects shows it, you come back to Chats and click Save as v2, "
+        'then the server saves your edit (A268; A283).', (tester) async {
+      final backend = MarkdownPage.backend();
+      await startWithPage(tester, backend, web);
+      await openPageIn(tester);
+      await tester.tap(inLiveHead(find.text('Edit')).hitTestable());
+      await letPageSettle(tester);
+      await changeFirstItem(tester, web);
+
+      await previewAndBack(tester);
+      await tester.tap(inLiveHead(find.text('Save as v2')).hitTestable());
+      await letPageSettle(tester);
+
+      expect(
+        [for (final save in backend.markdownSaves) save.changes],
+        [
+          [
+            const MarkdownEdit(from: 5, to: 5, lines: [yourItem]),
+          ],
+        ],
+      );
+    });
+
+    testWidgets(
+      "when its chat's preview in Projects shows it, you come back to Chats and click Markdown, "
+      'then the whole Markdown editor opens (A268; A283).',
+      (tester) async {
+        await startWithPage(tester, MarkdownPage.backend(), web);
+        await openPageIn(tester);
+
+        await previewAndBack(tester);
+        await tester.tap(inLiveHead(find.text('Markdown')).hitTestable());
+        await letPageSettle(tester);
+
+        expect(find.byType(PageMarkdown), findsOneWidget);
+      },
+    );
+  });
 }

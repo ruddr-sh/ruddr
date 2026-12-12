@@ -39,6 +39,7 @@ import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
 import 'on_show.dart';
+import 'page_life.dart' show PageAway;
 import 'page_pane.dart';
 import 'page_views.dart';
 import 'pages_state.dart';
@@ -1972,12 +1973,11 @@ class _PagesShows extends ConsumerWidget {
   }
 }
 
-/// [child], what Pages holds, gone at once while its panel's page is away
-/// with the page's own keeper, its panel kept out of sight (A210): out of
-/// the switcher over it, which would hold it as it fades with its clock
-/// stopped, so that its view goes to its keeper; the panel back, a pane of
-/// it takes it there (L194). Only it builds as the page goes and comes
-/// (A280).
+/// [child], what Pages holds, its page views away with their keepers while
+/// its panel is kept out of sight (A210), each pane standing as it was
+/// ([PageAway]): the chat's preview shows them meanwhile, and the panel
+/// back, its panes take them again, nothing in them built anew (L194;
+/// A283). Only it builds as the page goes and comes (A280).
 class _PageAway extends StatelessWidget {
   const _PageAway({required this.child});
 
@@ -1985,7 +1985,7 @@ class _PageAway extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _PanelSight.awayOf(context) ? const SizedBox.shrink() : child;
+      PageAway(away: _PanelSight.awayOf(context), child: child);
 }
 
 /// What Pages holds, under the panel's head (live.md, *Round 2: the head
@@ -2305,7 +2305,10 @@ class _PanelShown extends InheritedModel<PanelKind> {
   static _PanelShown of(BuildContext context, PanelKind kind) =>
       InheritedModel.inheritFrom<_PanelShown>(context, aspect: kind)!;
 
-  /// What [kind]'s content takes of what the panel shows.
+  /// What [kind]'s content takes of what the panel shows. Where a page
+  /// opens ([SidePanel.spot]) is none of it: a page's pane reads it only as
+  /// it's made, and the chat area keeps it in the panel it leaves, which
+  /// builds nothing as it comes back (A283).
   Object? _partOf(PanelKind kind) => switch (kind) {
     PanelKind.pages => (
       shown.agentPage,
@@ -2315,7 +2318,6 @@ class _PanelShown extends InheritedModel<PanelKind> {
       shown.pageShows,
       shown.pageGoes,
       shown.pageThreads,
-      shown.spot,
       shown.expanded,
     ),
     PanelKind.decisions => (

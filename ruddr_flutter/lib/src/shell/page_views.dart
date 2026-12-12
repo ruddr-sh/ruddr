@@ -25,6 +25,7 @@ final pageViewsProvider = Provider<PageViews>((ref) {
   ref
     ..listen(panelOwnerProvider, (was, now) => views._moved(was, now))
     ..listen(warmChatProvider, (_, _) => views._wake())
+    ..listen(previewProvider, (was, now) => views._previewed(was, now))
     ..listen(sidePanelsProvider, (_, _) => views._check())
     // After the window's active chats have followed the list.
     ..listen(chatsProvider, (_, _) => Future.microtask(views._check))
@@ -44,6 +45,12 @@ final pageViewsProvider = Provider<PageViews>((ref) {
 /// stops being kept, its panel holds another page or none, or a fourth is
 /// kept after it, with what the window drew of it; but for one holding
 /// your changes to its page, kept until Save or Discard (A268).
+///
+/// A pane whose panel is kept out of sight under a project's view (A210)
+/// stands as it was, and lends its view here meanwhile ([away]), suspended,
+/// for the chat's preview to show; back, it takes the view again ([back]),
+/// nothing in it built anew (A283). A view lent is its pane's: it goes
+/// only as its pane does.
 class PageViews {
   PageViews(this._ref);
 
@@ -56,6 +63,12 @@ class PageViews {
   /// the order they were left, with what their panes had of them besides.
   final _kept = <(ChatId, PageId), (AgentPageLife, Object?)>{};
 
+  /// The views their panes lent while their panels are kept out of sight,
+  /// by the panel and the page each shows in ([away]), with what the pane,
+  /// or the preview that showed it meanwhile, had of it besides, and
+  /// whether the preview shows it now.
+  final _lent = <(Object?, PageId), _Lent>{};
+
   /// Tells as a pane takes a view or lets one go ([shownOf]), once the
   /// frame it did in is built.
   Listenable get panes => _panes;
@@ -65,7 +78,7 @@ class PageViews {
   /// head reads its title, its version and Note from it (live.md, *Round 2:
   /// the head beside the page*); null while none does.
   AgentPageLife? shownOf(Object? owner, PageId page) {
-    AgentPageLife? found;
+    AgentPageLife? found = _lent[(owner, page)]?.life;
     for (final MapEntry(key: life, value: shown) in _shown.entries) {
       if (shown == (owner, page)) found = life;
     }
@@ -75,6 +88,14 @@ class PageViews {
   /// A view for [page] in [owner]'s panel: the one kept, with what its pane
   /// had of it besides as it went, or a new one, with nothing.
   (AgentPageLife, Object?) take(Object? owner, PageId page) {
+    // The chat's preview, while its pane is away, shows the view it lent.
+    if (_lent[(owner, page)] case final lent? when !lent.taken) {
+      _lent[(owner, page)] = lent.copy(taken: true);
+      _shown[lent.life] = (owner, page);
+      _wakeOne(lent.life);
+      _panes.moved();
+      return (lent.life, lent.left);
+    }
     final (life, left) =
         switch (owner) {
           final ChatId chat => _kept.remove((chat, page)),
@@ -97,12 +118,58 @@ class PageViews {
   /// Whether it keeps [chat]'s view of [page], as its pane left it, for the
   /// next pane of it to show in its first frame, nothing loading (L194); a
   /// version that came meanwhile loads beside it.
-  bool holds(ChatId chat, PageId page) => _kept.containsKey((chat, page));
+  bool holds(ChatId chat, PageId page) =>
+      _kept.containsKey((chat, page)) || _lent.containsKey((chat, page));
+
+  /// [life] as its pane's panel is kept out of sight, the pane standing as
+  /// it was, with what the pane has of it besides, [left]: suspended, for
+  /// the chat's preview to show meanwhile, until the pane takes it back
+  /// ([back]).
+  void away(Object? owner, PageId page, AgentPageLife life, Object? left) {
+    _shown.remove(life);
+    _lent[(owner, page)] = _Lent(life, left);
+    life.pause();
+  }
+
+  /// [life] back with its pane, as its panel shows again: what the pane,
+  /// or the preview that showed it meanwhile, had of it besides as it
+  /// went; null while the preview still shows it, which [panes] tells as
+  /// it lets it go.
+  ({Object? left})? back(Object? owner, PageId page, AgentPageLife life) {
+    final lent = _lent[(owner, page)];
+    if (lent != null && identical(lent.life, life)) {
+      if (lent.taken) return null;
+      _lent.remove((owner, page));
+    }
+    _shown[life] = (owner, page);
+    _wakeOne(life);
+    return (left: lent?.left);
+  }
 
   /// [life] as its pane goes, with what the pane had of it besides,
   /// [left]: kept while its chat is away, once it shows a version, or let
-  /// go.
-  void release(AgentPageLife life, Object? left) {
+  /// go. The chat's preview letting go a view a pane lent gives it back to
+  /// the pane, away; the pane going while away, [away], leaves it to the
+  /// preview that shows it, if one does.
+  void release(AgentPageLife life, Object? left, {bool away = false}) {
+    final lentAt = [
+      for (final MapEntry(:key, :value) in _lent.entries)
+        if (identical(value.life, life)) key,
+    ].firstOrNull;
+    if (lentAt != null) {
+      final lent = _lent[lentAt]!;
+      if (!away) {
+        _shown.remove(life);
+        _lent[lentAt] = _Lent(life, left ?? lent.left);
+        life.pause();
+        _panes.moved();
+        return;
+      }
+      _lent.remove(lentAt);
+      if (lent.taken) return;
+      _shown[life] = lentAt;
+      if (left != null) left = lent.left ?? left;
+    }
     final shown = _shown.remove(life);
     _panes.moved();
     if (shown case (final ChatId chat, final page)
@@ -151,17 +218,36 @@ class PageViews {
 
   /// As the panel's owner goes from [was] to [now]: each view of the one
   /// that goes keeps what the window draws of it, while it still stands
-  /// there, and one back before its pane went keeps nothing; then each
-  /// wakes or sleeps.
+  /// there, and one back before its pane went keeps nothing, but one its
+  /// pane lent, which it builds again as it takes it back; then each wakes
+  /// or sleeps.
   void _moved(Object? was, Object? now) {
+    final lent = {for (final each in _lent.values) each.life};
     for (final MapEntry(key: life, value: (owner, _)) in _shown.entries) {
       if (owner == was && was != now) {
         life.shoot();
-      } else if (owner == now) {
+      } else if (owner == now && !lent.contains(life)) {
         life.stays();
       }
     }
     _wake();
+  }
+
+  /// As the chat's preview goes, from [was]'s to [now]'s or none: each view
+  /// it showed keeps what the window draws of it, while it still stands
+  /// there, for the pane that builds it next to show until it paints, as
+  /// one that leaves the panel does (L195; A283). One whose chat opens from
+  /// it stays on the screen, and keeps nothing.
+  void _previewed(Warm? was, Warm? now) {
+    final owner = was?.owner;
+    if (owner == null ||
+        owner == now?.owner ||
+        owner == _ref.read(panelOwnerProvider)) {
+      return;
+    }
+    for (final MapEntry(key: life, value: (shownBy, _)) in _shown.entries) {
+      if (shownBy == owner) life.shoot();
+    }
   }
 
   /// Wakes each view shown whose panel shows or whose chat warms, and
@@ -187,6 +273,19 @@ class PageViews {
     _kept.clear();
     _panes.dispose();
   }
+}
+
+/// A view a pane lent as its panel is kept out of sight ([PageViews.away]),
+/// with what the pane, or the preview that showed it meanwhile, had of it
+/// besides, and whether the preview shows it now.
+final class _Lent {
+  _Lent(this.life, this.left, {this.taken = false});
+
+  final AgentPageLife life;
+  final Object? left;
+  final bool taken;
+
+  _Lent copy({required bool taken}) => _Lent(life, left, taken: taken);
 }
 
 /// What tells as the panes take their views and let them go: after the
