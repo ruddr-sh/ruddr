@@ -259,6 +259,7 @@ class Tabs<T> extends StatelessWidget {
     required this.labelOf,
     required this.onChosen,
     this.fill = false,
+    this.even = false,
     this.wraps = false,
     this.height = 24,
     this.tileOf,
@@ -276,6 +277,13 @@ class Tabs<T> extends StatelessWidget {
 
   /// Whether they fill the row, each as wide.
   final bool fill;
+
+  /// Whether, not [fill]ing, they share the row's width evenly, each as
+  /// wide, where every label holds whole at that width, as a review's keys
+  /// do (review.md, *The code*); else each stands as wide as its label, as
+  /// a row short of room has them. The chosen one stays raised, and their
+  /// words are measured once either way ([_SidesRow]).
+  final bool even;
 
   /// Whether, [fill]ing, they wrap when one row can't hold each as wide
   /// with its label whole, each as wide as its label, the chosen one
@@ -470,6 +478,7 @@ class Tabs<T> extends StatelessWidget {
               gap: _gap,
               sides: _sides,
               narrowest: _narrowest,
+              even: even,
               children: [
                 for (final value in values)
                   _tab(context, value, raised: true, sides: 0),
@@ -525,6 +534,19 @@ class Tabs<T> extends StatelessWidget {
   /// label's style, and the room at their sides.
   double _widthOf(BuildContext context, T value) =>
       _wordsWidthOf(context, value) + _sides * 2;
+
+  /// How wide they stand at their least on one row, in their well: each
+  /// label whole, with the least room at its sides that a row short of
+  /// room narrows them to ([_SidesRow]; look.md, *Tabs*). Narrower, a row
+  /// would cut one, so a column holding them takes it as its own least, as
+  /// a review's list does (review.md, *The code*: no key is ever cut).
+  double leastWidthIn(BuildContext context) {
+    var width = 2 * _gap + _gap * math.max(0, values.length - 1);
+    for (final value in values) {
+      width += _wordsWidthOf(context, value) + 2 * _narrowest;
+    }
+    return width;
+  }
 
   /// How wide [value]'s words are, in its label's style.
   double _wordsWidthOf(BuildContext context, T value) {
@@ -663,31 +685,37 @@ class Tabs<T> extends StatelessWidget {
 /// Tabs side by side, [gap] apart, each its label's width with [sides] of
 /// room at the label's sides, or, where the row can't hold them whole with
 /// that, as little less as it takes, down to [narrowest] (look.md, *Tabs*:
-/// a picker short of room narrows its tabs' sides). Each tab comes with no
-/// room at its sides, and its label's own layout says how wide it is: its
-/// words are measured once, never as another is chosen (A244).
+/// a picker short of room narrows its tabs' sides). [even], they share the
+/// row's whole width instead, each as wide, where every label holds whole
+/// at that width (review.md, *The code*; round 5's `.rl-tabs.even`). Each
+/// tab comes with no room at its sides, and its label's own layout says
+/// how wide it is: its words are measured once, never as another is
+/// chosen (A244).
 class _SidesRow extends MultiChildRenderObjectWidget {
   const _SidesRow({
     required this.gap,
     required this.sides,
     required this.narrowest,
+    required this.even,
     required super.children,
   });
 
   final double gap;
   final double sides;
   final double narrowest;
+  final bool even;
 
   @override
   _RenderSidesRow createRenderObject(BuildContext context) =>
-      _RenderSidesRow(gap: gap, sides: sides, narrowest: narrowest);
+      _RenderSidesRow(gap: gap, sides: sides, narrowest: narrowest, even: even);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSidesRow renderObject) =>
       renderObject
         ..gap = gap
         ..sides = sides
-        ..narrowest = narrowest;
+        ..narrowest = narrowest
+        ..even = even;
 }
 
 class _SidesRowData extends ContainerBoxParentData<RenderBox> {}
@@ -700,6 +728,7 @@ class _RenderSidesRow extends RenderBox
     required this._gap,
     required this._sides,
     required this._narrowest,
+    required this._even,
   });
 
   double _gap;
@@ -720,6 +749,13 @@ class _RenderSidesRow extends RenderBox
   set narrowest(double value) {
     if (value == _narrowest) return;
     _narrowest = value;
+    markNeedsLayout();
+  }
+
+  bool _even;
+  set even(bool value) {
+    if (value == _even) return;
+    _even = value;
     markNeedsLayout();
   }
 
@@ -745,6 +781,18 @@ class _RenderSidesRow extends RenderBox
     if (fits >= _sides) return _sides;
     // A tenth under, so that the words' widths, measured apart, still fit.
     return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
+  }
+
+  /// How wide each tab stands as they share a row [width] wide evenly;
+  /// none where they don't: not [_even], in a row of no bound, or where a
+  /// label wouldn't hold whole at it.
+  double? _evenIn(double width) {
+    if (!_even || !width.isFinite || childCount == 0) return null;
+    final each = (width - _gap * (childCount - 1)) / childCount;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if (_wordsOf(child) > each) return null;
+    }
+    return each;
   }
 
   double _widthWith(double sides) {
@@ -779,12 +827,15 @@ class _RenderSidesRow extends RenderBox
     return height;
   }
 
+  /// [child]'s constraints: [each] wide as they share the row evenly,
+  /// else its label's width with [sides] at its sides.
   BoxConstraints _tabIn(
     BoxConstraints constraints,
     RenderBox child,
     double sides,
+    double? each,
   ) {
-    final width = _wordsOf(child) + 2 * sides;
+    final width = each ?? _wordsOf(child) + 2 * sides;
     return BoxConstraints(
       minWidth: width,
       maxWidth: width,
@@ -794,11 +845,12 @@ class _RenderSidesRow extends RenderBox
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {
+    final each = _evenIn(constraints.maxWidth);
     final sides = _sidesIn(constraints.maxWidth);
     var width = _gap * math.max(0, childCount - 1);
     var height = 0.0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      final size = child.getDryLayout(_tabIn(constraints, child, sides));
+      final size = child.getDryLayout(_tabIn(constraints, child, sides, each));
       width += size.width;
       height = math.max(height, size.height);
     }
@@ -807,10 +859,14 @@ class _RenderSidesRow extends RenderBox
 
   @override
   void performLayout() {
+    final each = _evenIn(constraints.maxWidth);
     final sides = _sidesIn(constraints.maxWidth);
     var height = 0.0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      child.layout(_tabIn(constraints, child, sides), parentUsesSize: true);
+      child.layout(
+        _tabIn(constraints, child, sides, each),
+        parentUsesSize: true,
+      );
       height = math.max(height, child.size.height);
     }
     var x = 0.0;

@@ -197,7 +197,7 @@ void main() {
 
       testWidgets(
         'when its divider is clicked, its lines settle and a click puts the cursor on line 2, '
-        'then its line ends with its author, its date and its subject.',
+        'then its line ends with its author, its date and its subject (review-r5 v2).',
         (tester) async {
           await openBench(tester, backend);
           await tester.tap(addedDivider);
@@ -207,7 +207,7 @@ void main() {
 
           expect(
             blameOn(tester, reviewCode, BenchJson.line2),
-            'Robin Vale · Sep 20 · feat: Keep the benchmark',
+            'Robin Vale (Sep 20) • feat: Keep the benchmark',
           );
         },
       );

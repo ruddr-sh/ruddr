@@ -142,6 +142,45 @@ void main() {
   );
 
   testWidgets(
+    "Given the code's pill, its words shown, in the light theme, "
+    'when it is drawn, '
+    "then its corner is its button's and the room around the button, which stands as far in from the pill's end as from its top (review-r5 v2).",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          ReviewPill(place: 1, left: 2, onStep: (_) {}, onMarkAndGo: () {}),
+        ]),
+      );
+
+      final pill = find
+          .descendant(
+            of: find.byType(ReviewPill),
+            matching: find.byType(DecoratedBox),
+          )
+          .first;
+      final button = find
+          .descendant(
+            of: buttonSaying('Mark and go to the next'),
+            matching: find.byType(DecoratedBox),
+          )
+          .first;
+      double cornerOf(Finder ground) =>
+          (tester.widget<DecoratedBox>(ground).decoration as BoxDecoration)
+              .borderRadius!
+              .resolve(TextDirection.ltr)
+              .topLeft
+              .x;
+      final around = tester.getRect(pill);
+      final inside = tester.getRect(button);
+      final room = inside.top - around.top;
+      expect(
+        [cornerOf(pill), around.right - inside.right],
+        [moreOrLessEquals(cornerOf(button) + room), moreOrLessEquals(room)],
+      );
+    },
+  );
+
+  testWidgets(
     "Given Save, an ink button, beside the composer's Send, in the light theme, "
     'when the mouse comes over each in turn, '
     "then Save's hover ground is Send's.",

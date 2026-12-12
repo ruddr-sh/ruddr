@@ -10,13 +10,16 @@ import 'window_place.dart';
 /// *One side panel*), in the app's points: as drawn until a drag on the line
 /// between either and the chat sets them, and as they were left since, which
 /// the window keeps between starts. And how wide a page's margin is beside
-/// it, as the line between them leaves it (L95), one for every page.
+/// it, as the line between them leaves it (L95), one for every page; and a
+/// review's list beside its code, as the line between them leaves it, one
+/// for every review (review.md, *The code*).
 @immutable
 class SideWidths {
   const SideWidths({
     this.rail = drawnRail,
     this.panel = drawnPanel,
     this.margin = drawnMargin,
+    this.reviewList = drawnReviewList,
   });
 
   /// How wide the rail is drawn (app.css's `.rail`), as a double click on
@@ -52,9 +55,16 @@ class SideWidths {
   /// The least the margin's width leaves the page beside it.
   static const pageLeast = 200.0;
 
+  /// How wide a review's list is drawn beside its code (round 4's
+  /// `.rv-list`), as a double click on the line between them brings it
+  /// back. A drag leaves it within the rail's own least and most, the
+  /// rail drawn as wide.
+  static const drawnReviewList = 272.0;
+
   final double rail;
   final double panel;
   final double margin;
+  final double reviewList;
 
   /// [width] for a page's margin in a pane [room] wide: from its least to
   /// what leaves the page its least ([pageLeast]), or its least alone in a
@@ -78,6 +88,17 @@ class SideWidths {
   static double railWithin(double width) =>
       clampDouble(width, railLeast, railMost);
 
+  /// [width] for a review's list beside its code, where the room leaves it
+  /// [most] at the most beside the code's own least: from the rail's least,
+  /// or the list's own [least] where its keys take more, to the rail's
+  /// most, and never past [most], so that a drag never folds the list away;
+  /// its least alone where [most] is under it.
+  static double reviewListWithin(
+    double width, {
+    required double most,
+    double least = railLeast,
+  }) => clampDouble(width, least, math.max(least, math.min(railMost, most)));
+
   /// The most a drag gives the panel beside a rail [rail] wide, in a window
   /// [room] wide in its own pixels: what leaves the chat its least ([fitIn]).
   static double panelMost({required double rail, required double room}) =>
@@ -95,26 +116,33 @@ class SideWidths {
     math.max(panelLeast, panelMost(rail: rail, room: room)),
   );
 
-  SideWidths copyWith({double? rail, double? panel, double? margin}) =>
-      SideWidths(
-        rail: rail ?? this.rail,
-        panel: panel ?? this.panel,
-        margin: margin ?? this.margin,
-      );
+  SideWidths copyWith({
+    double? rail,
+    double? panel,
+    double? margin,
+    double? reviewList,
+  }) => SideWidths(
+    rail: rail ?? this.rail,
+    panel: panel ?? this.panel,
+    margin: margin ?? this.margin,
+    reviewList: reviewList ?? this.reviewList,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is SideWidths &&
       other.rail == rail &&
       other.panel == panel &&
-      other.margin == margin;
+      other.margin == margin &&
+      other.reviewList == reviewList;
 
   @override
-  int get hashCode => Object.hash(rail, panel, margin);
+  int get hashCode => Object.hash(rail, panel, margin, reviewList);
 
   @override
   String toString() =>
-      'SideWidths(rail: $rail, panel: $panel, margin: $margin)';
+      'SideWidths(rail: $rail, panel: $panel, margin: $margin, '
+      'reviewList: $reviewList)';
 }
 
 /// The file a desktop's window keeps the rail's and the panel's widths in
@@ -132,7 +160,8 @@ class SideWidthsFile {
   };
 
   /// The widths kept, or null while none are, or what's kept can't be read
-  /// as them. One kept before the margin's (L95) gives the margin drawn.
+  /// as them. One kept before the margin's (L95) gives the margin drawn,
+  /// and one kept before a review's list's, the list drawn.
   Future<SideWidths?> read() async {
     try {
       if (jsonDecode(await file.readAsString())
@@ -144,6 +173,10 @@ class SideWidthsFile {
           margin: switch (kept['margin']) {
             final num margin when margin > 0 => margin.toDouble(),
             _ => SideWidths.drawnMargin,
+          },
+          reviewList: switch (kept['reviewList']) {
+            final num list when list > 0 => list.toDouble(),
+            _ => SideWidths.drawnReviewList,
           },
         );
       }
@@ -162,6 +195,7 @@ class SideWidthsFile {
       'rail': widths.rail,
       'panel': widths.panel,
       'margin': widths.margin,
+      'reviewList': widths.reviewList,
     }),
   );
 }

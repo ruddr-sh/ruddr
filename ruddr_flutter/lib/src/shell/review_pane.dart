@@ -34,7 +34,7 @@ import '../widgets/whole_pixels.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'files_state.dart' show FilesTree;
-import 'list_groups.dart' show ChangedLines;
+import 'list_groups.dart' show ChangedLines, Standing;
 import 'margin.dart' show CardShift, ThreadCardLook;
 import 'mentions.dart';
 import 'message_text.dart' show launchLinkProvider;
@@ -55,6 +55,9 @@ import 'review_conversation.dart';
 import 'review_go_to.dart';
 import 'review_history.dart';
 import 'review_list.dart';
+import 'side_panel.dart' show SideLine, sideWidthsProvider;
+import 'side_widths.dart';
+import 'window_frame.dart' show windowFrameProvider;
 import 'review_post.dart';
 import 'review_state.dart';
 import 'vs_code.dart';
@@ -68,16 +71,15 @@ import 'on_its_way.dart';
 /// its list (L278).
 const besideColumns = 80;
 
-/// How wide a review's room is once it holds its list beside its code, at
-/// [scaler]: the list's column, then the code's gutter, [besideColumns] of
-/// its type and its end, at the code's scale, as its lines wrap
-/// ([CodeWrap]).
-double besideWidthOf(TextScaler scaler) =>
-    reviewListWidth +
+/// How wide a review's code is at the least beside its list, at [scaler]:
+/// its gutter, [besideColumns] of its type and its end, at the code's
+/// scale, as its lines wrap ([CodeWrap]). The room holds both once it holds
+/// this and the list as wide as it's kept ([SideWidths.reviewList]).
+double codeBesideWidthOf(TextScaler scaler) =>
     (RenderCodeLine.textStart +
-            besideColumns * codeAdvanceOf(codeMeasureStyle, scaler) +
-            RenderCodeLine.textEnd) *
-        codeScale;
+        besideColumns * codeAdvanceOf(codeMeasureStyle, scaler) +
+        RenderCodeLine.textEnd) *
+    codeScale;
 
 /// A review, a page of its chat (review.md, *Round 2: Ruddr's own*; round 2
 /// of design page 4, A101), under the side panel's Pages: the page's bar,
@@ -584,6 +586,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _cursor.addListener(_cursorMoved);
     _texts.addListener(_textsCame);
     if (widget.expanded) _takeKeys();
+    _listWidth = AnimationController(
+      vsync: this,
+      value: ref.read(sideWidthsProvider).reviewList,
+      upperBound: double.infinity,
+    );
+    // As a page's margin's (page_pane.dart's `_marginWidth`).
+    ref.listenManual(sideWidthsProvider.select((widths) => widths.reviewList), (
+      _,
+      kept,
+    ) {
+      if (_listWidth.value == kept) return;
+      unawaited(
+        _listWidth.animateTo(
+          kept,
+          duration: Motion.of(context).long,
+          curve: Motion.curve,
+        ),
+      );
+    });
   }
 
   /// Given the window, the review takes the keys, in its code, unless what
@@ -1728,24 +1749,65 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// the code's place where it doesn't.
   bool get _listShown => _listChosen ?? _besideNow;
 
-  /// The code's type and how wide [besideWidthOf] took the room for both
-  /// at, so that it's measured once a scale.
-  (TextScaler, double)? _besideMeasured;
+  /// The code's type and how wide [codeBesideWidthOf] took the code beside
+  /// the list at, so that it's measured once a scale.
+  (TextScaler, double)? _codeBesideMeasured;
 
-  /// Whether [width] holds the list beside the code: the list's column and
-  /// the code at [besideColumns] of its type, at the text's scale. Across
-  /// it, docked or given the window, the list stands as the room has it
-  /// again, whatever its button last said.
-  bool _besideIn(double width) {
+  /// How wide the code is at the least beside the list, at the text's
+  /// scale ([codeBesideWidthOf]).
+  double get _codeBeside {
     final scaler = MediaQuery.textScalerOf(context);
-    final room = switch (_besideMeasured) {
+    return switch (_codeBesideMeasured) {
       (final at, final room) when at == scaler => room,
-      _ => (_besideMeasured = (scaler, besideWidthOf(scaler))).$2,
+      _ => (_codeBesideMeasured = (scaler, codeBesideWidthOf(scaler))).$2,
     };
-    final beside = width >= room;
+  }
+
+  /// How wide the list stands beside the code, one for every review
+  /// (review.md, *The code*): as the window keeps it, set as a drag on the
+  /// line between it and the code follows the pointer, and brought to the
+  /// width kept as that changes, as a double click on the line brings back
+  /// the width drawn, as a page's margin is (L95).
+  late final AnimationController _listWidth;
+
+  /// Whether [width] holds the list beside the code: the list's column, as
+  /// wide as it's kept, and the code at [besideColumns] of its type, at the
+  /// text's scale. Across it, docked or given the window, the list stands
+  /// as the room has it again, whatever its button last said.
+  bool _besideIn(double width) {
+    final beside =
+        width >=
+        math.max(ref.read(sideWidthsProvider).reviewList, _listLeast) +
+            _codeBeside;
     if (_beside != null && beside != _beside) _listChosen = null;
     _beside = beside;
     return beside;
+  }
+
+  /// How wide the list stands at its least beside the code
+  /// ([reviewListLeastIn]): as wide as its keys take to hold every label
+  /// whole, Threads' count among them, at the rail's least at the least;
+  /// and what it was worked out for, worked out again only once the
+  /// review, its threads or the text's scale change. The list stands as
+  /// wide as it's kept, at its least wider.
+  double _listLeast = SideWidths.railLeast;
+  (Review, List<ReviewThread>, TextScaler)? _leastFor;
+
+  double _listLeastOf(Review? review, List<ReviewThread> threads) {
+    if (review == null) return SideWidths.railLeast;
+    final scaler = MediaQuery.textScalerOf(context);
+    if (_leastFor case (final was, final wasThreads, final wasScaler)
+        when identical(was, review) &&
+            identical(wasThreads, threads) &&
+            wasScaler == scaler) {
+      return _listLeast;
+    }
+    _leastFor = (review, threads, scaler);
+    return reviewListLeastIn(
+      context,
+      review,
+      waiting: reviewThreadsHeld(review, threads)[Standing.waiting]?.length,
+    );
   }
 
   /// The head's list button: shows the list, or folds it.
@@ -1918,6 +1980,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   @override
   void dispose() {
     _leaveEscapes();
+    _listWidth.dispose();
     _scroll.dispose();
     _phoneList.dispose();
     _codeList.dispose();
@@ -3369,9 +3432,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // its page's view or the review changes.
     ref.watch(pageViewProvider(widget.page));
     final threads = _threadsIn(review);
+    _listLeast = _listLeastOf(review, threads);
     final place = ref.watch(reviewPlaceProvider(widget.page));
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     final expanded = widget.expanded;
+    // Whether the room holds the list beside the code reads the list's
+    // width kept ([_besideIn]).
+    ref.watch(sideWidthsProvider.select((widths) => widths.reviewList));
+    final onWindow = ref.watch(windowFrameProvider) != null;
     _showItsThread(threads);
     _threadsCame(review, threads);
     ref.listen<Set<String>?>(
@@ -4091,29 +4159,36 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final Widget body = LayoutBuilder(
       builder: (context, room) {
         final beside = _besideNow;
-        return Row(
+        final row = Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Where the room holds both, the list's column at the code's
             // left. It opens across the row and folds back, keeping its
             // start, laid out once at its own width, the code gliding
             // beside it (motion.md, *The rule*; [Fold]), as its button
-            // says, or as the room crosses what holds both.
+            // says, or as the room crosses what holds both. As wide as a
+            // drag on its line leaves it, which lays it out alone again.
             Fold(
               axis: Axis.horizontal,
               child: !beside || !_listShown
                   ? null
-                  : Container(
-                      width: reviewListWidth,
-                      height: double.infinity,
-                      decoration: BoxDecoration(
-                        color: palette.page,
-                        border: PixelBorder.of(
-                          context,
-                          right: BorderSide(color: palette.line),
-                        ),
+                  : ListenableBuilder(
+                      listenable: _listWidth,
+                      builder: (context, column) => SizedBox(
+                        width: math.max(_listWidth.value, _listLeast),
+                        child: column,
                       ),
-                      child: list,
+                      child: Container(
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          color: palette.page,
+                          border: PixelBorder.of(
+                            context,
+                            right: BorderSide(color: palette.line),
+                          ),
+                        ),
+                        child: list,
+                      ),
                     ),
             ),
             // Where it doesn't, the code, its list folded into its button
@@ -4138,6 +4213,43 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ),
               ),
             ),
+          ],
+        );
+        // Over it, beside the list on a desktop's window, the line between
+        // the list and the code, which a drag and a double click take as
+        // every line between two of the app's parts does (review.md, *The
+        // code*): the pointer turns to the column cursor over it, and
+        // nothing paints it. A drag leaves the code its least beside it, so
+        // that it never folds the list away. The row stands first whether
+        // the line shows or not, so that nothing in it is built anew as
+        // the list folds.
+        final kept = ref.read(sideWidthsProvider.notifier);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            row,
+            if (beside && _listShown && onWindow)
+              ListenableBuilder(
+                listenable: _listWidth,
+                builder: (context, line) => Positioned(
+                  left: math.max(_listWidth.value, _listLeast) - SideLine.reach,
+                  top: 0,
+                  bottom: 0,
+                  width: 2 * SideLine.reach,
+                  child: line!,
+                ),
+                child: SideLine(
+                  width: _listWidth,
+                  within: (width) => SideWidths.reviewListWithin(
+                    width,
+                    most: room.maxWidth - _codeBeside,
+                    least: _listLeast,
+                  ),
+                  onLeft: kept.leaveReviewList,
+                  onDrawn: () =>
+                      kept.leaveReviewList(SideWidths.drawnReviewList),
+                ),
+              ),
           ],
         );
       },

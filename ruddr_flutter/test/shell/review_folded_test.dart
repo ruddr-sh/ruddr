@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewFoldRow;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileCounts;
 
 import '../support/app.dart' show mouseIn;
@@ -411,6 +412,38 @@ void main() {
               ],
               true,
             ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when its list goes to Commits, its commit's changes are made the lens from History, the code is clicked on first.dart's line and Space is pressed, "
+        "then results.json's box on its divider wears the accent's ring, the change in front of you (review-r5 v2).",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await reviewCommitOf(tester, 'Keep the benchmark');
+          await tester.tap(inReviewCode(find.text('final first = 1;')));
+          await tester.pump();
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await letPageSettle(tester);
+
+          final ring = boxRingOn(
+            tester,
+            inReviewCode(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is ReviewFoldRow &&
+                    widget.fold.file.path == 'c/results.json',
+              ),
+            ),
+          );
+          expect(
+            (edge: ring.edge, halo: ring.halo > 0),
+            (edge: true, halo: true),
           );
         },
       );

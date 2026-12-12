@@ -433,6 +433,47 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when Mark and go to the next is clicked, '
+      "then the second change's box wears the accent's ring, and no bar runs down its start (review-r5 v2).",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(
+          find.widgetWithText(Button, 'Mark and go to the next'),
+        );
+        await letPageSettle(tester);
+
+        final drawn = accentOn(tester, keepBox);
+        expect(
+          (edge: drawn.edge, halo: drawn.halo > 0, bar: drawn.bar),
+          (edge: true, halo: true, bar: false),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Mark and go to the next is clicked and half a short motion passes, '
+      "then the second change's ring is on its way in, its halo partly drawn, its edge not yet the accent (review-r5 v2).",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(
+          find.widgetWithText(Button, 'Mark and go to the next'),
+        );
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        final drawn = accentOn(tester, keepBox);
+        expect(
+          (edge: drawn.edge, halo: drawn.halo > 0),
+          (edge: false, halo: true),
+        );
+      },
+    );
+
     testWidgets('when Space is pressed after a click on the code, '
         'then the change clicked is marked, the next in front of you.', (
       tester,

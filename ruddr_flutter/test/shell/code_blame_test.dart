@@ -6,6 +6,8 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/code_blame.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart' show codeLineStyle;
+import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/code_cursor.dart';
 import '../support/motion.dart' show midMotion;
@@ -32,7 +34,7 @@ void main() {
     () {
       testWidgets(
         'when a click puts the cursor on line 3, which A152 landed, '
-        'then its line ends with its member, its unit, when it landed and its subject.',
+        'then its line ends with its member, when it landed and its subject, as VS Code writes them (review-r5 v2).',
         (tester) async {
           await showNested(
             tester,
@@ -45,15 +47,14 @@ void main() {
 
           expect(
             blameOn(tester, reviewCode, NestedCode.line(3)),
-            'app-implementer · A152 · 2 h ago · '
-            'feat: The picker keeps its scopes',
+            'app-implementer (2 h ago) • feat: The picker keeps its scopes',
           );
         },
       );
 
       testWidgets(
         "when a click puts the cursor on line 1, Dana Reyes's of 20 September, "
-        'then its line ends with its author, its date and its subject.',
+        'then its line ends with its author, its date and its subject (review-r5 v2).',
         (tester) async {
           await showNested(
             tester,
@@ -66,8 +67,84 @@ void main() {
 
           expect(
             blameOn(tester, reviewCode, NestedCode.line(1)),
-            'Dana Reyes · Sep 20 · refactor: Pick reads its model once',
+            'Dana Reyes (Sep 20) • refactor: Pick reads its model once',
           );
+        },
+      );
+
+      testWidgets(
+        'when a click puts the cursor on line 3, '
+        "then its blame is in the code's own type and size, in the code's ink, muted (review-r5 v2).",
+        (tester) async {
+          await showNested(
+            tester,
+            NestedCode.reviewBackend(
+              blame: NestedCode.blameAt(pagesTime, head: ReviewPage.second),
+            ),
+          );
+
+          await clickWord(tester, reviewCode, NestedCode.line(3), 'picked');
+
+          final blame = blameStyleIn(tester, reviewCode);
+          final code = codeLineStyle(Palette.of(tester.element(reviewCode)));
+          expect(
+            (
+              family: blame.fontFamily,
+              size: blame.fontSize,
+              ink: blame.color!.withValues(alpha: 1),
+              muted: blame.color!.a < code.color!.a,
+            ),
+            (
+              family: code.fontFamily,
+              size: code.fontSize,
+              ink: code.color!.withValues(alpha: 1),
+              muted: true,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when a click puts the cursor on line 3, '
+        "then its blame's words start three of the code's columns past the end of the line's text, as VS Code writes them (review-r5 v2).",
+        (tester) async {
+          await showNested(
+            tester,
+            NestedCode.reviewBackend(
+              blame: NestedCode.blameAt(pagesTime, head: ReviewPage.second),
+            ),
+          );
+
+          await clickWord(tester, reviewCode, NestedCode.line(3), 'picked');
+
+          expect(
+            blameGapIn(tester, reviewCode, NestedCode.line(3)),
+            moreOrLessEquals(3, epsilon: .01),
+          );
+        },
+      );
+
+      testWidgets(
+        'when a click puts the cursor on line 3, '
+        "then its line takes two faint edges across it, over and under, on an added line's ground, none of its own (review-r5 v2).",
+        (tester) async {
+          await showNested(
+            tester,
+            NestedCode.reviewBackend(
+              blame: NestedCode.blameAt(pagesTime, head: ReviewPage.second),
+            ),
+          );
+
+          await clickWord(tester, reviewCode, NestedCode.line(3), 'picked');
+
+          expect(lineGroundsIn(tester, reviewCode, NestedCode.line(3)), (
+            edges: 2,
+            ground: lineGroundsIn(
+              tester,
+              reviewCode,
+              NestedCode.line(2),
+            ).ground,
+          ));
         },
       );
 
@@ -195,7 +272,7 @@ void main() {
 
       testWidgets(
         'when a click puts the cursor on line 3 and the review then comes at the third commit, '
-        'then its line ends with its member, its unit, when it landed and its subject.',
+        'then its line ends with its member, when it landed and its subject (review-r5 v2).',
         (tester) async {
           final backend = NestedCode.reviewBackend(
             blame: NestedCode.blameAt(pagesTime, head: ReviewPage.third),
@@ -208,8 +285,7 @@ void main() {
 
           expect(
             blameOn(tester, reviewCode, NestedCode.line(3)),
-            'app-implementer · A152 · 2 h ago · '
-            'feat: The picker keeps its scopes',
+            'app-implementer (2 h ago) • feat: The picker keeps its scopes',
           );
         },
       );
@@ -252,7 +328,7 @@ void main() {
 
       expect(
         (around: aroundEnded, removed: blameOn(tester, reviewCode, removed)),
-        (around: 'Dana Reyes · feat: Pick a model by its name', removed: null),
+        (around: 'Dana Reyes • feat: Pick a model by its name', removed: null),
       );
     },
   );
@@ -308,7 +384,7 @@ void main() {
   group("Given herdr's Files with the nested picker open, git blaming it,", () {
     testWidgets(
       'when a click puts the cursor on line 3, which A152 landed, '
-      'then its line ends with its member, its unit, when it landed and its subject.',
+      'then its line ends with its member, when it landed and its subject (review-r5 v2).',
       (tester) async {
         await showNestedFile(
           tester,
@@ -319,9 +395,26 @@ void main() {
 
         expect(
           blameOn(tester, filesCode, NestedCode.line(3)),
-          'app-implementer · A152 · 2 h ago · '
-          'feat: The picker keeps its scopes',
+          'app-implementer (2 h ago) • feat: The picker keeps its scopes',
         );
+      },
+    );
+
+    testWidgets(
+      'when a click puts the cursor on line 3, '
+      'then its line takes two faint edges across it, over and under, and no ground of its own (review-r5 v2).',
+      (tester) async {
+        await showNestedFile(
+          tester,
+          NestedCode.filesBackend(blame: NestedCode.blameAt(CodeWork.now)),
+        );
+
+        await clickWord(tester, filesCode, NestedCode.line(3), 'picked');
+
+        expect(lineGroundsIn(tester, filesCode, NestedCode.line(3)), (
+          edges: 2,
+          ground: null,
+        ));
       },
     );
 

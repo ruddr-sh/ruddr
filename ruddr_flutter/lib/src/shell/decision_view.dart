@@ -2291,6 +2291,7 @@ class ChoiceMark extends StatelessWidget {
     required this.several,
     required this.picked,
     this.color,
+    this.edge,
   });
 
   final bool several;
@@ -2298,6 +2299,10 @@ class ChoiceMark extends StatelessWidget {
 
   /// What it fills with, picked: the accent's, unless given.
   final Color? color;
+
+  /// Its edge, unpicked: the fourth ink, unless given, as a review's change
+  /// in front of you rings its box in the accent (round 5's `.ck.front`).
+  final Color? edge;
 
   @override
   Widget build(BuildContext context) {
@@ -2318,7 +2323,7 @@ class ChoiceMark extends StatelessWidget {
                 : null,
             border: PixelBorder.allOf(
               context,
-              color: Color.lerp(palette.ink4, fill, t)!,
+              color: Color.lerp(edge ?? palette.ink4, fill, t)!,
               width: 1.5,
             ),
           ),

@@ -16,6 +16,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
+import '../support/tabs.dart' show tabRectOf;
 import 'state_today_test.dart' show openTodayOnPhone;
 
 // A team's work's review on the phone (A117; review.md, *Round 3*, a
@@ -138,6 +139,30 @@ void main() {
                   'A1 Conflict resolution / '
                   'implementer · in review, round 3 · 1 file',
             ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Review its work is chosen in Sync v2's ⋮, "
+        "then its four keys, Units, Files, Threads and Commits, share the list's width, each as wide (review-r5 v2).",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+
+          await chooseInChatMenu(tester, 'Review its work');
+          await letPageSettle(tester);
+
+          final keys = [
+            for (final key in ['Units', 'Files', 'Threads', 'Commits'])
+              tabRectOf(tester, inReviewList(find.text(key))),
+          ];
+          final list = tester.getRect(reviewList);
+          expect(
+            [for (final key in keys) key.width, keys.first.left - list.left],
+            [
+              for (final _ in keys) moreOrLessEquals(keys.first.width),
+              moreOrLessEquals(list.right - keys.last.right),
+            ],
           );
         },
       );

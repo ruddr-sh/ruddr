@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 
 import '../support/captures.dart';
+import '../support/code_cursor.dart' show clickWord;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -96,6 +97,43 @@ Future<void> showList(WidgetTester tester, String key) async {
   await letPageSettle(tester);
 }
 
+/// The review given the window, its list on Files, the picker's first
+/// change reviewed and its second in front of you, the cursor on that
+/// change's first line, which app-implementer's fix landed, as page 72's
+/// #code-b draws them: the line between the list and the code, the ring on
+/// the change's box, blame in the code's type, the keys even and the pill
+/// around its button (review-r5 v2).
+Future<void> showFront(WidgetTester tester) async {
+  await startWithReview(
+    tester,
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf(state: ReviewPage.stateOf(marked: {'c1'})),
+      blames: {
+        ReviewPage.picker: CodeBlame(
+          path: ReviewPage.picker,
+          head: ReviewPage.second,
+          commits: [
+            CodeBlameCommit(
+              sha: ReviewPage.second,
+              at: DateTime(2026, 11, 6, 16, 30),
+              subject: 'fix: Keep the picked model once',
+              landed: const [
+                CodeLanded(unit: 'A47', member: 'app-implementer', round: 1),
+              ],
+            ),
+          ],
+          lines: List.filled(ReviewPage.pickerAtHead.length, 0),
+        ),
+      },
+    ),
+  );
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Files')));
+  await letPageSettle(tester);
+  await clickWord(tester, reviewCode, '    state = model;', 'state');
+  await letPageSettle(tester);
+}
+
 /// History in the code's place, the review given the window, its list on
 /// Commits (A135's answer 1).
 Future<void> showHistory(WidgetTester tester) async {
@@ -128,6 +166,34 @@ void main() {
       await showList(tester, 'Files');
 
       final size = await captureWindow(tester, 'review-list-files.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed and its second in front of you, the cursor on its first line, as page 72's #code-b draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showFront(tester);
+
+      final size = await captureWindow(tester, 'review-code-front.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed and its second in front of you, the cursor on its first line, as page 72's #code-b draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showFront(tester);
+
+      final size = await captureWindow(tester, 'review-code-front.dark');
 
       expect(size, desktopDrawing);
     },

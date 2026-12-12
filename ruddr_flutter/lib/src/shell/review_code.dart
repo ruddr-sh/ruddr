@@ -1762,7 +1762,8 @@ bool foldsIn(CodeRow row, CodeLines lines) {
 /// diff at the end of its check's line, which [onDiff] tells, as hide diff
 /// once its diff shows again; with [bright], a lens's, the lines of the
 /// other commits fade further.
-/// The change in front of you, [front], has the accent's bar at its start.
+/// The change in front of you, [front], wears the accent's ring on its
+/// box, the box Mark and go to the next checks (review.md, *The code*).
 /// The lines of the thread open, of the one rested on and of each standing
 /// open are ringed, [ringed], and a click on any's opens it, [onRinged]
 /// told which;
@@ -3121,6 +3122,14 @@ class _ReviewCodeState extends State<ReviewCode>
         );
       case CodePeek() || CodeThread():
         return Object();
+      // Its box ringed while its change is the one in front of you.
+      case CodeFoldedFile(:final changes):
+        return (
+          row,
+          palette,
+          widget.language,
+          widget.front == changes.singleOrNull?.id,
+        );
       default:
         return (row, palette, widget.language);
     }
@@ -3580,7 +3589,6 @@ class _ReviewCodeState extends State<ReviewCode>
               diffOf: widget.diffOf,
             ).light,
             faded: fadedIn(widget.bright, folding.first),
-            front: widget.front == folding.change.id,
           ),
         ),
         // Growing from under its line, cut at its foot, as tall as it
@@ -3626,7 +3634,12 @@ class _ReviewCodeState extends State<ReviewCode>
         final CodeFoldedFile folded => CodeRealSize(
           child: ReviewFoldRow(
             folded,
-            box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
+            box: _boxOf(
+              folded,
+              marked: widget.marked,
+              front: widget.front,
+              onMark: widget.onMark,
+            ),
             onOpen: () => widget.onOpen(folded),
           ),
         ),
@@ -3779,8 +3792,9 @@ class ReviewFoldRow extends StatelessWidget {
   final CodeRow fold;
   final VoidCallback onOpen;
 
-  /// Its change's box, marked or not, and what a click on it marks.
-  final ({bool marked, ValueChanged<bool> onMark})? box;
+  /// Its change's box, marked or not, ringed while its change is the one
+  /// in front of you, and what a click on it marks.
+  final ({bool marked, bool front, ValueChanged<bool> onMark})? box;
 
   /// The symbol of the change after a fold, after its count (A102); none
   /// until its language read it.
@@ -3877,7 +3891,11 @@ class ReviewFoldRow extends StatelessWidget {
           SizedBox(
             width: _boxColumn,
             child: Center(
-              child: _MarkBox(marked: box.marked, onMark: box.onMark),
+              child: _MarkBox(
+                marked: box.marked,
+                front: box.front,
+                onMark: box.onMark,
+              ),
             ),
           ),
           Expanded(child: folded),
@@ -3997,18 +4015,21 @@ String _linesWord(int count) => count == 1 ? 'line' : 'lines';
 /// How far in a fold's chevron stands, in a line's own pixels.
 const _foldIndent = 30.0;
 
-/// Folded [file]'s box on its divider, [marked] or not, which [onMark]
-/// marks (S202): a change too long to show whole counts as any, and is
-/// marked there; generated code's has none, as it stands apart.
-({bool marked, ValueChanged<bool> onMark})? _boxOf(
+/// Folded [file]'s box on its divider, [marked] or not, ringed while its
+/// change is the one in front of you, [front], which [onMark] marks
+/// (S202): a change too long to show whole counts as any, and is marked
+/// there; generated code's has none, as it stands apart.
+({bool marked, bool front, ValueChanged<bool> onMark})? _boxOf(
   CodeFoldedFile folded, {
   required Set<String> marked,
+  String? front,
   required void Function(ReviewChange change, bool marked) onMark,
 }) {
   final change = folded.changes.singleOrNull;
   if (folded.file.generated || change == null) return null;
   return (
     marked: marked.contains(change.id),
+    front: front == change.id,
     onMark: (marks) => onMark(change, marks),
   );
 }
@@ -4120,10 +4141,13 @@ const readingItsCode = 'Reading its code';
 /// box, as it's marked and back as the mark is taken back, as [light] goes,
 /// the code's one clock's (A133), with no build.
 ///
+/// The change in front of you, [front], wears the accent's ring on its box
+/// (round 5's `.ck.front`).
+///
 /// It's drawn as one piece (A134): one render object paints its ground,
-/// its gutter, its text and the change in front of you, its box on its
-/// first line the one widget in it, so that a line coming into view builds
-/// a few elements, not some twenty.
+/// its gutter and its text, its box on its first line the one widget in
+/// it, so that a line coming into view builds a few elements, not some
+/// twenty.
 class ReviewLineRow extends StatelessWidget {
   const ReviewLineRow({
     super.key,
@@ -4221,10 +4245,11 @@ class ReviewLineRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: LinePaint(
+        // The cursor's line takes its two faint edges and no ground of its
+        // own (round 5's `.cl2`).
         ground:
             lineGroundOf(line, palette, taken: taken) ??
-            (row.edited ? editedGround(palette) : null) ??
-            (marks.cursorLine ? palette.codeInks.cursorLine : null),
+            (row.edited ? editedGround(palette) : null),
         cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
         fadesGround: !taken,
         band: bandOf(line, palette, taken: taken),
@@ -4235,7 +4260,11 @@ class ReviewLineRow extends StatelessWidget {
             fontFamily: Fonts.code,
             fontSize: 11.5,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: edge || marks.cursorLine ? palette.ink : palette.ink3,
+            color: edge
+                ? palette.ink
+                : marks.cursorLine
+                ? palette.ink2
+                : palette.ink3,
           ),
         ),
         sign: TextSpan(
@@ -4259,8 +4288,6 @@ class ReviewLineRow extends StatelessWidget {
                 right: BorderSide(color: palette.accent, width: 2),
               )
             : null,
-        // The change in front of you (`.cl.cur::before`).
-        front: front ? palette.accent : null,
         light: light,
         faded: faded,
         texts: rows.count,
@@ -4305,7 +4332,8 @@ class ReviewLineRow extends StatelessWidget {
                 row: at,
                 last: at == rows.count - 1,
               ),
-          if (row.first) _MarkBox(marked: marked, fill: check, onMark: onMark),
+          if (row.first)
+            _MarkBox(marked: marked, front: front, fill: check, onMark: onMark),
         ],
       ),
     );
@@ -4315,8 +4343,8 @@ class ReviewLineRow extends StatelessWidget {
 /// A change's removed lines too thin to read as they fold away or open
 /// back, past those the code's view can show ([CodeFolding]; A163), drawn
 /// down all of them as their first line's ground: the band's tint, fading
-/// with their [light] as a changed line's does, the change in front of you
-/// edged as its lines are, with none of their words, numbers or signs.
+/// with their [light] as a changed line's does, with none of their words,
+/// numbers or signs.
 /// Lines too thin to read are each drawn whole from where they stand, over
 /// each other, so their grounds lie as deep at each point as cover it: its
 /// ground lies so too ([LinePaint.stands]).
@@ -4327,7 +4355,6 @@ class ReviewFoldingGround extends StatelessWidget {
     required this.stands,
     required this.light,
     required this.faded,
-    this.front = false,
     this.gutter = CodeGutter.desktop,
   });
 
@@ -4337,7 +4364,6 @@ class ReviewFoldingGround extends StatelessWidget {
   final int stands;
   final Animation<double> light;
   final bool faded;
-  final bool front;
   final CodeGutter gutter;
 
   @override
@@ -4355,7 +4381,6 @@ class ReviewFoldingGround extends StatelessWidget {
       style: DefaultTextStyle.of(context).style,
       textScaler: MediaQuery.textScalerOf(context),
       edge: null,
-      front: front ? palette.accent : null,
       light: light,
       faded: faded,
       texts: 0,
@@ -4506,7 +4531,6 @@ class LinePaint extends MultiChildRenderObjectWidget {
     required this.style,
     required this.textScaler,
     required this.edge,
-    required this.front,
     required this.light,
     required this.faded,
     required super.children,
@@ -4528,7 +4552,6 @@ class LinePaint extends MultiChildRenderObjectWidget {
   final TextStyle style;
   final TextScaler textScaler;
   final Border? edge;
-  final Color? front;
   final Animation<double> light;
   final bool faded;
 
@@ -4575,7 +4598,6 @@ class LinePaint extends MultiChildRenderObjectWidget {
     style: style,
     textScaler: textScaler,
     edge: edge,
-    front: front,
     light: light,
     faded: faded,
     fadesGround: fadesGround,
@@ -4606,7 +4628,6 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..style = style
         ..textScaler = textScaler
         ..edge = edge
-        ..front = front
         ..light = light
         ..faded = faded
         ..fadesGround = fadesGround
@@ -4672,10 +4693,10 @@ class CodeGutter {
 /// its sign, which it paints itself, on its first row, and its change's
 /// box, its last child; its text, its first children, one for each row it
 /// wraps into, those after the first under its indent, each cut at its
-/// end; and the bar of the change in front of you. Its text takes [light],
-/// its diff's ground fading with it, and its ground goes to its band as
-/// far as [accepted] goes, its sign fading out (A150), each followed as it
-/// moves with no layout; a lens's other lines fade whole ([faded]).
+/// end. Its text takes [light], its diff's ground fading with it, and its
+/// ground goes to its band as far as [accepted] goes, its sign fading out
+/// (A150), each followed as it moves with no layout; a lens's other lines
+/// fade whole ([faded]).
 class RenderCodeLine extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _LineSlot>,
@@ -4687,7 +4708,6 @@ class RenderCodeLine extends RenderBox
     required TextStyle style,
     required TextScaler textScaler,
     required this._edge,
-    required this._front,
     required this._light,
     required this._faded,
     this._fadesGround = false,
@@ -4837,13 +4857,6 @@ class RenderCodeLine extends RenderBox
   set edge(Border? value) {
     if (value == _edge) return;
     _edge = value;
-    markNeedsPaint();
-  }
-
-  Color? _front;
-  set front(Color? value) {
-    if (value == _front) return;
-    _front = value;
     markNeedsPaint();
   }
 
@@ -5060,12 +5073,6 @@ class RenderCodeLine extends RenderBox
       );
     } else {
       _lightLayer.layer = null;
-    }
-    if (_front case final front?) {
-      context.canvas.drawRect(
-        Rect.fromLTWH(offset.dx, offset.dy, 3, size.height),
-        Paint()..color = front,
-      );
     }
     // The lines of a thread of yours, down all their rows (the phone's
     // `.pcode .cl.rng > .g`).
@@ -6495,49 +6502,85 @@ class ReviewCheck extends StatelessWidget {
 /// A change's box (`.cbox`, round 4's `.hk`): the decision's checkbox, its
 /// place taken by the green check once marked ([ReviewCheck]); a click
 /// marks it or takes the mark back. On the phone, it takes a finger's touch
-/// around it (A103).
+/// around it (A103). The change in front of you, [front], rings it in the
+/// accent (round 5's `.ck.front`): its edge in the accent, and the accent's
+/// halo around it, fading in and out as it comes to be in front and leaves.
 class _MarkBox extends StatelessWidget {
-  const _MarkBox({required this.marked, required this.onMark, this.fill});
+  const _MarkBox({
+    required this.marked,
+    required this.onMark,
+    this.front = false,
+    this.fill,
+  });
 
   final bool marked;
   final ValueChanged<bool> onMark;
+  final bool front;
 
   /// How far it stands checked as its change's mark moves ([lookOf]); as
   /// [marked] says, fading as it turns, for none.
   final Animation<double>? fill;
 
+  /// How wide its side is.
+  static const _side = 13.0;
+
+  /// How wide the halo around it stands, in front of you, and how much of
+  /// the accent it takes (`.ck.front`'s shadow).
+  static const _halo = 3.0;
+  static const _haloShare = .22;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    checked: marked,
-    label: marked ? 'Reviewed' : 'Mark reviewed',
-    onTap: () => onMark(!marked),
-    child: TouchTarget(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onMark(!marked),
-          child: SizedBox.square(
-            dimension: 13,
-            child: ReviewCheck(
-              checked: marked,
-              fill: fill,
-              size: 12,
-              before: SizedBox.square(
-                dimension: 13,
-                child: ChoiceMark(
-                  several: true,
-                  picked: false,
-                  color: Palette.of(context).positive,
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Semantics(
+      container: true,
+      checked: marked,
+      label: marked ? 'Reviewed' : 'Mark reviewed',
+      onTap: () => onMark(!marked),
+      child: TouchTarget(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onMark(!marked),
+            child: StateFade(
+              on: front,
+              // A ring around a box takes the box's corner and its gap
+              // (look.md, *Corners*), as a border outside it draws it.
+              builder: (context, t, _) => DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Radii.control(_side)),
+                  border: Border.all(
+                    color: palette.accent.withValues(alpha: _haloShare * t),
+                    width: _halo,
+                    strokeAlign: BorderSide.strokeAlignOutside,
+                  ),
+                ),
+                child: SizedBox.square(
+                  dimension: _side,
+                  child: ReviewCheck(
+                    checked: marked,
+                    fill: fill,
+                    size: 12,
+                    before: SizedBox.square(
+                      dimension: _side,
+                      child: ChoiceMark(
+                        several: true,
+                        picked: false,
+                        color: palette.positive,
+                        edge: Color.lerp(palette.ink4, palette.accent, t),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The phone's code (A103; page 4's and round 2's `.pcode`): each line under
@@ -7185,7 +7228,6 @@ class ReviewPhoneLine extends StatelessWidget {
         style: DefaultTextStyle.of(context).style,
         textScaler: MediaQuery.textScalerOf(context),
         edge: null,
-        front: null,
         light: light,
         // A lens's other lines (`.cl.fade`).
         faded: faded,
@@ -7266,11 +7308,14 @@ CodeLines? linesOfRows(List<CodeRow> rows, int a, int b) {
 
 /// The pill at the code's foot (page 4's, round 2's `.pill`): ‹ and › to
 /// the change left before and after the one in front of you, where it is
-/// among them, as `2 of 3`, and Mark and go to the next, in ink with round
-/// ends (p4 A): its icon alone, a check in the page's colour on its ink
-/// circle, with its words as its tip, where the code is too narrow for
-/// them ([compact]), as docked beside its threads. Each tip names its key,
-/// k, j and Space, never the pill (round 4's n17).
+/// among them, as `2 of 3`, and Mark and go to the next, in ink (p4 A):
+/// its icon alone, a check in the page's colour on its ink circle, with its
+/// words as its tip, where the code is too narrow for them ([compact]), as
+/// docked beside its threads. Each tip names its key, k, j and Space, never
+/// the pill (round 4's n17). Its corners follow its button's, the button
+/// inset by the pill's room, so that the two curves run side by side
+/// (round 5's `.pill`; look.md, *Corners*): round ends around the circle,
+/// a control's corner and that room around the button with its words.
 class ReviewPill extends StatelessWidget {
   const ReviewPill({
     super.key,
@@ -7290,19 +7335,33 @@ class ReviewPill extends StatelessWidget {
   /// How wide the code is at the least for the pill's words.
   static const wordsFrom = 360.0;
 
+  /// How tall it is, and the room around its button in it, from its edge.
+  static const _height = 40.0;
+  static const _room = (_height - Button.height) / 2;
+
+  /// How thick its edge is.
+  static const _edge = 1.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    // Its button's corner: the ink circle's half its side, or a control's.
+    const button = Button.height;
+    final buttonCorner = compact ? button / 2 : Radii.control(button);
     return Semantics(
       container: true,
       label: "The code's pill",
       child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        height: _height,
+        // The room inside its edge, as wide at its ends as over and under
+        // its button.
+        padding: const EdgeInsets.symmetric(horizontal: _room - _edge),
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: BorderRadius.circular(Radii.round),
-          border: Border.all(color: palette.line),
+          borderRadius: BorderRadius.circular(
+            Radii.around(buttonCorner, _room),
+          ),
+          border: Border.all(color: palette.line, width: _edge),
           boxShadow: Shadows.float(Theme.of(context).brightness),
         ),
         child: Row(
@@ -7357,6 +7416,7 @@ class ReviewPill extends StatelessWidget {
                   ? InkIconButton(
                       glyph: Glyphs.check,
                       label: 'Mark and go to the next',
+                      size: button,
                       onPressed: onMarkAndGo,
                     )
                   : Button(

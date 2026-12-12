@@ -372,6 +372,9 @@ class Button extends StatefulWidget {
 
   final VoidCallback? onPressed;
 
+  /// A plain one's height, neither small, tall, wide nor large.
+  static const height = 28.0;
+
   /// A [large] one's height, and the room between its parts.
   static const largeHeight = 52.0;
   static const _largeGap = 10.0;
@@ -503,7 +506,7 @@ class _ButtonState extends State<Button> {
         ? 40.0
         : widget.small
         ? 24.0
-        : 28.0;
+        : Button.height;
     final onPress = widget.onPress;
     final after = widget.after;
     // A large one, as wide as its place, and one with an icon after its

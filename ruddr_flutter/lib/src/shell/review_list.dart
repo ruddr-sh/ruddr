@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -32,6 +34,7 @@ import 'review_history.dart';
 import 'review_conversation.dart' show DraftChip;
 import 'review_state.dart';
 import 'review_threads.dart';
+import 'side_widths.dart' show SideWidths;
 import 'state_panel.dart' show StateMarker;
 import 'time.dart';
 
@@ -41,10 +44,6 @@ import 'time.dart';
 // chat's work's
 // in each of its folders (round 3, *A chat's review holds every folder*); a
 // team's, Units first, a row per unit (round 3, *A team's work*).
-
-/// How wide the list stands beside the code, given the window (round 4's
-/// `.rv-list`).
-const reviewListWidth = 272.0;
 
 /// The type of a row on the phone, and of a file's name there (round 2's
 /// `.phone .ct-r` and `.lrow .ln.mono`).
@@ -665,7 +664,7 @@ class ReviewList extends HookConsumerWidget {
       // It builds only the rows that show, however many files and commits
       // it holds (L236).
       child: GlideScrollView.slivers(
-        padding: EdgeInsets.fromLTRB(8, 6, 8, 12 + footRoom),
+        padding: EdgeInsets.fromLTRB(_listSide, 6, _listSide, 12 + footRoom),
         slivers: [
           GlideList(
             children: [
@@ -729,20 +728,20 @@ class ReviewList extends HookConsumerWidget {
                 ),
               Padding(
                 key: const ValueKey('keys'),
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+                padding: const EdgeInsets.fromLTRB(_keysSide, 4, _keysSide, 6),
+                // Across the list's width, each as wide, where every key's
+                // words hold whole at it; else each as wide as its words
+                // from the start, none of them ever cut (round 5's n3).
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Tabs<ReviewKey>(
-                    values: reviewKeysOf(review),
+                  child: _keysOf(
+                    context,
+                    review,
                     chosen: keyed,
-                    labelOf: (key) => key.label,
                     // How many threads wait on you, as the bar's Threads
                     // counted them.
-                    countOf: (key) => key == ReviewKey.threads
-                        ? standing[Standing.waiting]?.length
-                        : null,
-                    onChosen: onKey,
-                    height: Tabs.heightOn(context),
+                    waiting: standing[Standing.waiting]?.length,
+                    onKey: onKey,
                   ),
                 ),
               ),
@@ -950,6 +949,55 @@ class _ThreadRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The room at the sides of the review's list, and around its keys in it.
+const _listSide = 8.0;
+const _keysSide = 4.0;
+
+/// The line at the list's end beside the code, a pixel at the most.
+const _listEdge = 1.0;
+
+/// [review]'s keys over its list (round 3; round 5's n3), [chosen] the one
+/// it shows, Threads saying how many threads wait on you, [waiting], which
+/// a click on another tells [onKey].
+Tabs<ReviewKey> _keysOf(
+  BuildContext context,
+  Review review, {
+  required ReviewKey chosen,
+  required int? waiting,
+  required ValueChanged<ReviewKey> onKey,
+}) => Tabs<ReviewKey>(
+  values: reviewKeysOf(review),
+  chosen: chosen,
+  even: true,
+  labelOf: (key) => key.label,
+  countOf: (key) => key == ReviewKey.threads ? waiting : null,
+  onChosen: onKey,
+  height: Tabs.heightOn(context),
+);
+
+/// How wide [review]'s list stands at its least beside its code: the
+/// rail's least, or, where its keys take more to hold every label whole,
+/// Threads saying [waiting], what they take with the room around them in
+/// it (review.md, *The code*: no key is ever cut).
+double reviewListLeastIn(
+  BuildContext context,
+  Review review, {
+  required int? waiting,
+}) {
+  final keys = _keysOf(
+    context,
+    review,
+    chosen: ReviewKey.files,
+    waiting: waiting,
+    onKey: (_) {},
+  );
+  return math.max(
+    SideWidths.railLeast,
+    (keys.leastWidthIn(context) + 2 * (_listSide + _keysSide) + _listEdge)
+        .ceilToDouble(),
+  );
 }
 
 /// The key of [review]'s first thread as its list's Threads holds them

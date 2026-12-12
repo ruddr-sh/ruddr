@@ -124,8 +124,8 @@ List<({ReviewLineRow row, String words, Color fill, Color edge})> _paintedBy(
 }
 
 /// What the blame at the end of the line reading [text] in the code [code]
-/// finds reads (A153); none while that line ends with none, whatever
-/// another line ends with.
+/// finds reads (A153), past the room before it; none while that line ends
+/// with none, whatever another line ends with.
 String? blameOn(WidgetTester tester, Finder code, String text) {
   final blame = find.descendant(
     of: find.ancestor(
@@ -140,7 +140,7 @@ String? blameOn(WidgetTester tester, Finder code, String text) {
       find.descendant(of: blame, matching: find.byType(RichText)),
     ))
       text.text.toPlainText(),
-  ].join(' ');
+  ].join(' ').trim();
 }
 
 /// Rests the mouse the code's clicks moved on [finder]'s middle, and waits
@@ -156,6 +156,100 @@ Future<void> restClickedMouseOn(WidgetTester tester, Finder finder) async {
 /// The blame at the end of the cursor's line in the code [code] finds.
 Finder blameEndIn(Finder code) =>
     find.descendant(of: code, matching: find.byType(CodeBlameEnd));
+
+/// The type and ink the blame at the end of the cursor's line in the code
+/// [code] finds is drawn in.
+TextStyle blameStyleIn(WidgetTester tester, Finder code) => tester
+    .widget<RichText>(
+      find.descendant(of: blameEndIn(code), matching: find.byType(RichText)),
+    )
+    .text
+    .style!;
+
+/// How many of its line's columns stand between the end of the text of
+/// the line reading [text] in the code [code] finds and the first word of
+/// the blame at its end, as both are drawn.
+double blameGapIn(WidgetTester tester, Finder code, String text) {
+  final line = tester.renderObject<RenderParagraph>(
+    find.descendant(of: code, matching: lineTextReading(text)).first,
+  );
+  double lineAt(int offset) => line
+      .localToGlobal(
+        line.getOffsetForCaret(TextPosition(offset: offset), Rect.zero),
+      )
+      .dx;
+  final end = lineAt(text.length);
+  final column = end - lineAt(text.length - 1);
+  final blame = tester.renderObject<RenderParagraph>(
+    find.descendant(of: blameEndIn(code), matching: find.byType(RichText)),
+  );
+  final said = blame.text.toPlainText();
+  final words = said.length - said.trimLeft().length;
+  final start = blame
+      .localToGlobal(
+        blame.getOffsetForCaret(TextPosition(offset: words), Rect.zero),
+      )
+      .dx;
+  return (start - end) / column;
+}
+
+/// How the line reading [text] in the code [code] finds is drawn behind
+/// its words, the scopes kept over the code left out, as a canvas records
+/// it: how many edges across its whole width in the cursor's line's ink,
+/// to its screen's 8 bits, and the ground that fills it, none for none.
+({int edges, Color? ground}) lineGroundsIn(
+  WidgetTester tester,
+  Finder code,
+  String text,
+) {
+  final kept = find
+      .descendant(of: keptScopes, matching: find.byType(ReviewLineRow))
+      .evaluate()
+      .toSet();
+  final row = find.descendant(
+    of: code,
+    matching: find.byElementPredicate(
+      (element) =>
+          element.widget is ReviewLineRow &&
+          (element.widget as ReviewLineRow).row.line.text == text &&
+          !kept.contains(element),
+    ),
+  );
+  final line = tester.renderObject<RenderBox>(
+    find.descendant(of: row, matching: find.byType(LinePaint)),
+  );
+  final edge = Palette.of(tester.element(row)).codeInks.cursorEdge;
+  final canvas = TestRecordingCanvas();
+  final context = TestRecordingPaintingContext(canvas);
+  line.paint(context, Offset.zero);
+  context.dispose();
+  final rects = [
+    for (final call in canvas.invocations)
+      if (call.invocation.memberName == #drawRect)
+        (
+          rect: call.invocation.positionalArguments.first as Rect,
+          colour: (call.invocation.positionalArguments[1] as Paint).color,
+        ),
+  ];
+  return (
+    edges: rects
+        .where(
+          (drawn) =>
+              drawn.colour.toARGB32() == edge.toARGB32() &&
+              drawn.rect.width == line.size.width &&
+              drawn.rect.height < line.size.height,
+        )
+        .length,
+    ground: rects
+        .where(
+          (drawn) =>
+              drawn.rect.width == line.size.width &&
+              drawn.rect.height == line.size.height,
+        )
+        .firstOrNull
+        ?.colour,
+  );
+}
 
 /// Each of the blame's card's words, in its order, as it reads them.
 List<String> blameCardWords(WidgetTester tester) => [

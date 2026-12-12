@@ -62,10 +62,11 @@ import '../widgets/primary_key.dart';
 /// and line in the half of the rest that Needs you takes at most.
 const _railLeast = 120.0;
 
-/// The rail's and the side panel's widths (shell.md, *One side panel*): as
-/// a desktop's window kept them between starts, the drawn ones elsewhere,
-/// and as a drag on the line between either and the chat leaves them, or a
-/// double click on it brings back the width drawn.
+/// The rail's and the side panel's widths (shell.md, *One side panel*), a
+/// page's margin's and a review's list's: as a desktop's window kept them
+/// between starts, the drawn ones elsewhere, and as a drag on the line
+/// beside each leaves them, or a double click on it brings back the width
+/// drawn.
 final sideWidthsProvider = NotifierProvider<SideWidthsNotifier, SideWidths>(
   SideWidthsNotifier.new,
 );
@@ -84,6 +85,11 @@ class SideWidthsNotifier extends Notifier<SideWidths> {
   /// Leaves a page's margin [width] wide, for every page, which the
   /// desktop's window keeps (L95).
   void leaveMargin(double width) => _leave(state.copyWith(margin: width));
+
+  /// Leaves a review's list [width] wide beside its code, for every
+  /// review, which the desktop's window keeps (review.md, *The code*).
+  void leaveReviewList(double width) =>
+      _leave(state.copyWith(reviewList: width));
 
   void _leave(SideWidths widths) {
     if (widths == state) return;
@@ -159,7 +165,13 @@ class WindowBody extends HookConsumerWidget {
     final panel = ref.watch(sidePanelProvider);
     final owner = ref.watch(panelOwnerProvider);
     final frame = ref.watch(windowFrameProvider);
-    final widths = ref.watch(sideWidthsProvider);
+    // The rail's and the panel's alone: a drag of a review's list's line,
+    // or of a page's margin's, builds nothing here.
+    final (rail: railKept, panel: panelKept) = ref.watch(
+      sideWidthsProvider.select(
+        (widths) => (rail: widths.rail, panel: widths.panel),
+      ),
+    );
     final motion = Motion.of(context);
     final showing = panel.open;
     // What it shows, kept whole as it slides out once closed: the last of
@@ -449,12 +461,12 @@ class WindowBody extends HookConsumerWidget {
     // window's pixels, under the desktop's zoom.
     final panelLeft = shown.shows == PanelKind.terminals
         ? SideWidths.panelWithin(
-            widths.panel,
-            rail: widths.rail,
+            panelKept,
+            rail: railKept,
             room: room / Zoom.factorOf(context),
           )
-        : widths.panel;
-    final railWidth = _useWidth(widths.rail, motion);
+        : panelKept;
+    final railWidth = _useWidth(railKept, motion);
     // Closed, it takes its width at once for the next one it shows.
     final panelWidth = _useWidth(panelLeft, motion, jump: !panelShows);
     // Beside the chat while the rail, the panel and the chat's least fit,

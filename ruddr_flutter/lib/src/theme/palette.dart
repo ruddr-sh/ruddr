@@ -423,7 +423,6 @@ class CodeInks {
     required this.placeWritten,
     required this.placeEdge,
     required this.selection,
-    required this.cursorLine,
     required this.cursorEdge,
     required this.keptShadow,
     required this.typeMark,
@@ -456,13 +455,12 @@ class CodeInks {
     placeWritten: Color(0x2B0E639C),
     placeEdge: Color(0x47575757),
     selection: Color(0xFFADD6FF),
-    cursorLine: Color(0x09191A1E),
-    cursorEdge: Color(0x12191A1E),
+    cursorEdge: Color(0x0B191A1E),
     keptShadow: Color(0x38191A1E),
     typeMark: Color(0xFFD67E00),
     functionMark: Color(0xFF8F55C8),
     seti: setiLight,
-    blame: Color(0xFF9C9EAA),
+    blame: Color(0x5C000000),
   );
 
   /// Dark+'s.
@@ -489,13 +487,12 @@ class CodeInks {
     placeWritten: Color(0x42579CD6),
     placeEdge: Color(0x42ADD6FF),
     selection: Color(0xFF264F78),
-    cursorLine: Color(0x08FFFFFF),
-    cursorEdge: Color(0x12FFFFFF),
+    cursorEdge: Color(0x0BF4F4F6),
     keptShadow: Color(0x99000000),
     typeMark: Color(0xFFEE9D28),
     functionMark: Color(0xFFB180D7),
     seti: setiDark,
-    blame: Color(0xFF6E7280),
+    blame: Color(0x5CD4D4D4),
   );
 
   /// Plain code, which no kind colours: operators, punctuation.
@@ -559,9 +556,9 @@ class CodeInks {
   /// What the cursor selects, as VS Code's selection.
   final Color selection;
 
-  /// The cursor's line (round 4's `.cl.cur`): its ground on a line of no
-  /// change, and the edges over and under it.
-  final Color cursorLine;
+  /// The two faint edges over and under the cursor's line, its only mark
+  /// (round 5's `.cl2`): the ink at 4.5%, as VS Code's line highlight
+  /// border.
   final Color cursorEdge;
 
   /// The shadow under the scopes kept over the code (`--cv-stk-sh`).
@@ -577,8 +574,8 @@ class CodeInks {
   /// Code's map colours them.
   final List<Color> seti;
 
-  /// The blame at the cursor's line's end (A153; round 4's `--cv-blame`),
-  /// past its code, as GitLens's.
+  /// The blame at the cursor's line's end (A153), past its code, muted:
+  /// code's own ink at 36% (round 5's `.bl2`), as VS Code's.
   final Color blame;
 
   /// The colour of a bracket [depth] deep.
@@ -616,7 +613,6 @@ class CodeInks {
       placeWritten: mix(placeWritten, other.placeWritten),
       placeEdge: mix(placeEdge, other.placeEdge),
       selection: mix(selection, other.selection),
-      cursorLine: mix(cursorLine, other.cursorLine),
       cursorEdge: mix(cursorEdge, other.cursorEdge),
       keptShadow: mix(keptShadow, other.keptShadow),
       typeMark: mix(typeMark, other.typeMark),

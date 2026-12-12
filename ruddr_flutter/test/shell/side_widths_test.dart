@@ -25,7 +25,12 @@ void main() {
 
     test('when widths are kept and read back, '
         'then it gives those widths.', () async {
-      const kept = SideWidths(rail: 235.5, panel: 544.25, margin: 300.5);
+      const kept = SideWidths(
+        rail: 235.5,
+        panel: 544.25,
+        margin: 300.5,
+        reviewList: 310.5,
+      );
 
       await widths.write(kept);
       final read = await widths.read();
@@ -46,6 +51,23 @@ void main() {
 
         expect(read, const SideWidths(rail: 240, panel: 500));
         expect(read?.margin, SideWidths.drawnMargin);
+      },
+    );
+
+    test(
+      "holding a rail's, a panel's and a page's margin's widths, kept before a review's list's, "
+      'when it is read, '
+      'then it gives those widths, the list as wide as it is drawn.',
+      () async {
+        await widths.file.parent.create(recursive: true);
+        await widths.file.writeAsString(
+          '{"rail": 240, "panel": 500, "margin": 300}',
+        );
+
+        final read = await widths.read();
+
+        expect(read, const SideWidths(rail: 240, panel: 500, margin: 300));
+        expect(read?.reviewList, SideWidths.drawnReviewList);
       },
     );
 

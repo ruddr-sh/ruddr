@@ -16,6 +16,12 @@ typedef TabLook = ({double tall, double type, bool tracked});
 Finder tabsOf(Finder tab) =>
     find.ancestor(of: tab, matching: find.byWidgetPredicate((w) => w is Tabs));
 
+/// Where the tab whose words [tab] finds stands: its ground's box, raised
+/// or not.
+Rect tabRectOf(WidgetTester tester, Finder tab) => tester.getRect(
+  find.ancestor(of: tab, matching: find.byType(Container)).first,
+);
+
 /// How the tab whose words [tab] finds stands ([TabLook]).
 TabLook tabLookOf(WidgetTester tester, Finder tab) {
   final tabs = tabsOf(tab).first;

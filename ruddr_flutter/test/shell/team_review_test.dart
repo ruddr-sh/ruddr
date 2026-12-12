@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart'
     show ProjectPage, openPageProvider;
 import 'package:ruddr_flutter/src/shell/review_state.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 
 import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
@@ -20,6 +21,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
+import '../support/tabs.dart' show tabRectOf;
 import 'state_today_test.dart' show openToday;
 
 // A team's work is one review, on its coordinator (A117; review.md, *Round
@@ -34,16 +36,19 @@ import 'state_today_test.dart' show openToday;
 // state strip, opening its row.
 
 /// The team's review given the window, opened on Sync v2's chat, and what
-/// it moves waited out; the app's providers as [overrides] give them.
+/// it moves waited out; the window's frame [frame] when given, and the
+/// app's providers as [overrides] give them.
 Future<void> openTeamReview(
   WidgetTester tester,
   FakeBackend backend, {
+  WindowFrame? frame,
   List<Override> overrides = const [],
 }) async {
   await showStatePage(
     tester,
     backend,
     TeamReview.chat.id,
+    frame: frame,
     overrides: overrides,
   );
   await openPageExpanded(tester, id: TeamReview.id);
@@ -288,6 +293,27 @@ void main() {
               'REVIEWED',
               '1',
             ]);
+          },
+        );
+
+        testWidgets(
+          'when its review opens given the window, '
+          "then its four keys, Units, Files, Threads and Commits, share the list's width, each as wide (review-r5 v2).",
+          (tester) async {
+            await openTeamReview(tester, backend);
+
+            final keys = [
+              for (final key in ['Units', 'Files', 'Threads', 'Commits'])
+                tabRectOf(tester, inReviewList(find.text(key))),
+            ];
+            final list = tester.getRect(reviewList);
+            expect(
+              [for (final key in keys) key.width, keys.first.left - list.left],
+              [
+                for (final _ in keys) moreOrLessEquals(keys.first.width),
+                moreOrLessEquals(list.right - keys.last.right),
+              ],
+            );
           },
         );
 

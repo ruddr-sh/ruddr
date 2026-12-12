@@ -433,6 +433,80 @@ Finder lineTextReading(String text) => find.byElementPredicate((element) {
 ReviewLineRow lineRowOf(WidgetTester tester, String text) =>
     tester.widget<ReviewLineRow>(codeLine(text));
 
+/// What the line reading [text] in the review's code draws in its theme's
+/// accent, as a canvas records it, to its screen's 8 bits: whether its
+/// change's box has its edge in the accent, how opaque the accent's halo
+/// around the box is, from 0 for none to 1, and whether a bar of the
+/// accent runs down the line's start.
+({bool edge, double halo, bool bar}) accentOn(
+  WidgetTester tester,
+  String text,
+) {
+  final line = find.descendant(
+    of: codeLine(text),
+    matching: find.byType(LinePaint),
+  );
+  final height = tester.renderObject<RenderBox>(line).size.height;
+  final drawn = _accentDrawnBy(tester, line);
+  final (:edge, :halo) = _ringOf(drawn);
+  return (
+    edge: edge,
+    halo: halo,
+    bar: drawn.any(
+      (paint) =>
+          paint.call.memberName == #drawRect &&
+          paint.alpha == 0xFF &&
+          (paint.call.positionalArguments.first as Rect).left == 0 &&
+          (paint.call.positionalArguments.first as Rect).height == height,
+    ),
+  );
+}
+
+/// What [row], a row of the review's code its change's box stands on, as a
+/// folded file's divider or a reviewed change's removed lines folded
+/// into one, draws in its theme's accent, as [accentOn] reads a line's:
+/// whether the box's edge is in the accent, and how opaque the accent's
+/// halo around it is, from 0 for none to 1.
+({bool edge, double halo}) boxRingOn(WidgetTester tester, Finder row) =>
+    _ringOf(_accentDrawnBy(tester, row));
+
+/// The paints in its theme's accent, to its screen's 8 bits, that what
+/// [finder] finds draws, as a canvas records them, each with the call that
+/// drew it and its alpha.
+List<({Invocation call, int alpha})> _accentDrawnBy(
+  WidgetTester tester,
+  Finder finder,
+) {
+  final accent = Palette.of(tester.element(finder)).accent;
+  final canvas = TestRecordingCanvas();
+  final context = TestRecordingPaintingContext(canvas);
+  tester.renderObject<RenderBox>(finder).paint(context, Offset.zero);
+  context.dispose();
+  return [
+    for (final call in canvas.invocations)
+      for (final argument in call.invocation.positionalArguments)
+        if (argument is Paint &&
+            argument.color.toARGB32() & 0xFFFFFF ==
+                accent.toARGB32() & 0xFFFFFF)
+          (call: call.invocation, alpha: argument.color.toARGB32() >>> 24),
+  ];
+}
+
+/// Whether [drawn], a row's accent paints, edge a box in the accent, and how
+/// opaque the accent's halo around it is.
+({bool edge, double halo}) _ringOf(List<({Invocation call, int alpha})> drawn) {
+  final halo = [
+    for (final paint in drawn)
+      if (paint.alpha > 0 && paint.alpha < 0xFF) paint.alpha,
+  ];
+  return (
+    edge: drawn.any(
+      (paint) => paint.call.memberName != #drawRect && paint.alpha == 0xFF,
+    ),
+    halo: halo.isEmpty ? 0 : halo.reduce(math.max) / 0xFF,
+  );
+}
+
 /// The numbers of the lines whose gutter is ringed, in their order.
 List<int?> ringedLines(WidgetTester tester) => [
   for (final row in tester.widgetList<ReviewLineRow>(

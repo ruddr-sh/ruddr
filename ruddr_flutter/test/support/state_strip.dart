@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/state_strip.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -50,15 +51,17 @@ Future<void> showRound2(
 }
 
 /// Starts the app on [backend] in a desktop window the size of a drawing,
-/// or [window] when given, at one pixel a point, at the time design page 8
-/// was drawn, or [at] when given, and opens [chat], letting it come in with
-/// its state.
+/// or [window] when given, at one pixel a point, its frame [frame] when
+/// given, as one that kept what an earlier start left, at the time design
+/// page 8 was drawn, or [at] when given, and opens [chat], letting it come
+/// in with its state.
 Future<void> showStatePage(
   WidgetTester tester,
   FakeBackend backend,
   ChatId chat, {
   Size window = desktopDrawing,
   DateTime? at,
+  WindowFrame? frame,
   List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
@@ -66,7 +69,7 @@ Future<void> showStatePage(
   await pumpApp(
     tester,
     backend: backend,
-    frame: FakeFrame(),
+    frame: frame ?? FakeFrame(),
     clock: drawingClock(at ?? StatePage.drawnAt),
     overrides: overrides,
   );

@@ -10,13 +10,15 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import 'chat_avatar.dart';
+import 'review_code.dart' show codeMeasureStyle;
 import 'time.dart';
 
-// Blame on the cursor's line (A153; review.md, *Round 4*): who wrote it,
-// when, and its commit's subject, a line Ruddr's team landed naming its
-// member and its unit; a hover opens the commit's card, whose one button
-// opens it in History. You talk to the coordinator, so the card has no chat
-// or unit button (n16). The review's code and Files' alike.
+// Blame on the cursor's line (A153; review.md, *Round 4*, and *Round 5*'s
+// *The code*): who wrote it, when, and its commit's subject, a line Ruddr's
+// team landed naming its member, its card its unit; a hover opens the
+// commit's card, whose one button opens it in History. You talk to the
+// coordinator, so the card has no chat or unit button (n16). The review's
+// code and Files' alike.
 //
 // A land names its member by its name alone (S199), and a team's names are
 // its coordinator's own: two teams of a project can each have an
@@ -39,54 +41,34 @@ String blameUnitsOf(CodeBlameCommit commit, {bool rounds = false}) => rounds
       ].join(' · ')
     : [for (final landed in commit.landed) landed.unit].join(', ');
 
-/// The blame at the end of the cursor's line (round 4's `.tx .bl`), past
-/// its code: a unit's member, its unit, when and its commit's subject; a
-/// commit no land of the team made, its author, when and its subject; and
-/// Not committed yet for what isn't committed. A rest on it opens its
-/// commit's card ([CodeBlameCard]), but for what isn't committed, which has
-/// none: [onHistory] its one button, where the code's History holds the
-/// commit.
+/// The blame at the end of the cursor's line (round 5's `.bl2`), three of
+/// the code's columns past its code, in the code's own type and size,
+/// muted, as VS Code writes it: who (when) • what. Who is a unit's member,
+/// or the git author of a commit no land of the team made; Not committed
+/// yet for what isn't committed. A rest on it opens its commit's card
+/// ([CodeBlameCard]), which names its unit, but for what isn't committed,
+/// which has none: [onHistory] its one button, where the code's History
+/// holds the commit.
 class CodeBlameEnd extends HookConsumerWidget {
   const CodeBlameEnd({super.key, required this.commit, this.onHistory});
 
   final CodeBlameCommit commit;
   final VoidCallback? onHistory;
 
-  /// How far past the code it stands.
-  static const gap = 34.0;
+  /// How far past the code it stands: three of its columns (`.bl2`'s 3ch).
+  static const _gap = '   ';
 
-  /// Its type, and its name's.
-  static const _style = TextStyle(
-    fontFamily: Fonts.ui,
-    fontSize: 11.5,
-    height: 1,
-    fontWeight: FontWeight.w400,
-  );
-  static const _nameWeight = FontWeight.w500;
-
-  /// What it says of [commit] at [now], its name in [nameInk].
-  static InlineSpan _wordsOf(
-    CodeBlameCommit commit,
-    DateTime now, {
-    Color? nameInk,
-  }) {
+  /// What it says of [commit] at [now], past its gap.
+  static String _wordsOf(CodeBlameCommit commit, DateTime now) {
     final who = blameWhoOf(commit);
-    if (commit.uncommitted || who == null) {
-      return const TextSpan(text: 'Not committed yet');
-    }
-    final at = commit.at;
-    return TextSpan(
-      children: [
-        TextSpan(
-          text: who,
-          style: TextStyle(fontWeight: _nameWeight, color: nameInk),
-        ),
-        if (commit.landed.isNotEmpty)
-          TextSpan(text: ' · ${blameUnitsOf(commit)}'),
-        if (at != null) TextSpan(text: ' · ${blameLabel(at, now)}'),
-        if (commit.subject case final subject?) TextSpan(text: ' · $subject'),
-      ],
-    );
+    if (commit.uncommitted || who == null) return 'Not committed yet';
+    return [
+      switch (commit.at) {
+        final at? => '$who (${blameLabel(at, now)})',
+        null => who,
+      },
+      ?commit.subject,
+    ].join(' • ');
   }
 
   /// How much room it takes past its line's text, saying [commit] at [now]
@@ -99,9 +81,9 @@ class CodeBlameEnd extends HookConsumerWidget {
     DateTime now,
     TextScaler scaler,
   ) {
-    double widthOf(InlineSpan span) {
+    double widthOf(String words) {
       final painter = TextPainter(
-        text: TextSpan(style: _style, children: [span]),
+        text: TextSpan(text: '$_gap$words', style: codeMeasureStyle),
         textDirection: TextDirection.ltr,
         textScaler: scaler,
         maxLines: 1,
@@ -114,17 +96,8 @@ class CodeBlameEnd extends HookConsumerWidget {
     final who = blameWhoOf(commit);
     final words = _wordsOf(commit, now);
     return (
-      room: gap + widthOf(words),
-      lead:
-          gap +
-          (commit.uncommitted || who == null
-              ? widthOf(words)
-              : widthOf(
-                  TextSpan(
-                    text: who,
-                    style: const TextStyle(fontWeight: _nameWeight),
-                  ),
-                )),
+      room: widthOf(words),
+      lead: widthOf(commit.uncommitted || who == null ? words : who),
     );
   }
 
@@ -132,14 +105,11 @@ class CodeBlameEnd extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final inks = Palette.of(context).codeInks;
     final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
-    final line = Padding(
-      padding: const EdgeInsets.only(left: gap),
-      child: Text.rich(
-        _wordsOf(commit, now, nameInk: Color.lerp(inks.blame, inks.ink, .3)),
-        style: _style.copyWith(color: inks.blame),
-        maxLines: 1,
-        softWrap: false,
-      ),
+    final line = Text(
+      '$_gap${_wordsOf(commit, now)}',
+      style: codeMeasureStyle.copyWith(color: inks.blame),
+      maxLines: 1,
+      softWrap: false,
     );
     final semantics = Semantics(container: true, label: 'Blame', child: line);
     if (commit.uncommitted || blameWhoOf(commit) == null) return semantics;
