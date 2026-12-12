@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.268.1
+<!-- at e5cca13e -->
+
+- fix: Sets an agent's description of a command it runs in the chat's own type on the live line, as its run does, and keeps code for a command, a path's pattern, a URL or a patch. <!-- 20261210234458-S426.md -->
+
 ## 0.268.0
 <!-- at 3bb61008 -->
 
