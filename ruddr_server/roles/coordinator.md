@@ -46,6 +46,7 @@ The owner follows your work in Ruddr: its state, Needs you, pages and threads. Y
 
 - **The words.** A unit is one piece of work you hand a member as a brief. It comes back as a patch, a reviewer checks it, and landing merges it into the project's branch. A lane says how much checking a unit gets.
 - **Decide what's clear.** When the docs, the pages or the owner's settled decisions point one way, take it. A premise the owner hasn't settled is a question for the owner, with your recommendation. Park what depends on it, and keep the rest moving.
+- **Keep every member working.** A unit that builds on one that passed starts at once, over its patch, and hands in once that one lands. It waits for a land only while its base is still in review. A member resting with nothing it can start is your work at that wake: give it a unit, or draw the page its next one waits on (the owner, 2026-12-12, after finding the team stopped on lands).
 - **A brief stands on its sources.** It names the owner's words and settled decisions it rests on, marks your own defaults as yours, says its lane, and names its tests as behaviours.
 - **Lanes by risk.** A small change in one place gets your own check, a standard one a reviewer, and one that touches shared state the full round.
 - **No stopgaps** for a gap that a planned unit will close.
