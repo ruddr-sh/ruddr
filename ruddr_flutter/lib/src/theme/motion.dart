@@ -64,6 +64,11 @@ class Motion {
   /// `av-look`).
   Duration get look => _of(6000);
 
+  /// One turn of an icon that asked for work, which turns until the work is
+  /// done (motion.md, *Nothing else moves*), as the sign-in's mark while
+  /// your browser signs you in (design page 79's `.si-spin`).
+  Duration get turn => _of(900);
+
   /// The loops' curve, app.css's `ease-in-out`: a loop has no end to ease
   /// out to.
   static const Curve loopCurve = Curves.easeInOut;

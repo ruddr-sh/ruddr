@@ -6,9 +6,11 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/chat.dart' show AgentKind;
 import '../model/machine.dart';
+import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -21,6 +23,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'account.dart';
 import 'bar_windows.dart';
 import 'machine_panel.dart';
 import 'interrupted.dart';
@@ -69,16 +72,32 @@ import 'window_keys.dart' show Keys;
 /// (startup.md; [useFootLine]).
 ///
 /// A window too narrow for its right end alone cuts that off at its end.
+///
+/// Once signed in, the R ends it on the desktop ([_AccountEnd]).
+/// Under the sign-in, [figuresOnly], it holds only its figures, which open
+/// nothing: no note button, Pause all, Start again or R (sign-in/p1 C;
+/// design page 79, rule 10).
 class StatusBar extends HookConsumerWidget {
-  const StatusBar({super.key});
+  const StatusBar({super.key, this.figuresOnly = false});
 
   /// How tall it is, with its line over it.
   static const height = 28.0;
+
+  /// Whether it stands under the sign-in, holding only its figures.
+  final bool figuresOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
+    // The R, on the desktop alone: Android has none, whatever its
+    // screen's size (the coordinator on A285, 5).
+    final signedIn =
+        !figuresOnly &&
+        !ref.watch(onPhoneProvider) &&
+        ref.watch(
+          accountProvider.select((account) => account.value is SignedIn),
+        );
     // While the server can't be reached, the bar is painted in the
     // warning's tint and says so at its start, its words the button that
     // tries again; the figures dim, as they're from before (loading.md). On
@@ -137,17 +156,20 @@ class StatusBar extends HookConsumerWidget {
       });
     }
 
-    void Function() shows(Object from, VoidCallback toggle) => () {
-      final lit = providersFrom.value;
-      providersFrom.value = from;
-      if (lit == null || lit == from) toggle();
-    };
+    // Under the sign-in, the figures open nothing: no toggle ([figuresOnly]).
+    VoidCallback? shows(Object from, VoidCallback? toggle) => toggle == null
+        ? null
+        : () {
+            final lit = providersFrom.value;
+            providersFrom.value = from;
+            if (lit == null || lit == from) toggle();
+          };
     // Providers' own button: its icon, and how many agents [folded] for
     // room after it.
     Widget door({
       required int folded,
       required bool on,
-      required VoidCallback onTap,
+      required VoidCallback? onTap,
     }) => _Item(
       tip: 'Providers',
       on: on,
@@ -157,111 +179,116 @@ class StatusBar extends HookConsumerWidget {
         if (folded > 0) _Figure('$folded'),
       ],
     );
-    final vendorsEnd = Popover(
-      over: true,
-      overLeft: true,
-      rises: true,
-      onOpen: (open) {
-        if (!open) providersFrom.value = null;
-      },
-      anchor: (context, toggle) => Padding(
-        padding: const EdgeInsets.only(left: 10),
-        child: LayoutBuilder(
-          builder: (context, room) {
-            final folded = foldedAgents(
-              room.maxWidth,
-              kept,
-              widthOf: (vendor) => widths.value[vendor] ?? 0,
-              door: _VendorItem._apart + (widths.value[_door] ?? 0),
-            );
-            // The agents grow and fold in place, so that one folding away
-            // may stand past the room for a moment, cut at its end.
-            return UnconstrainedBox(
-              alignment: Alignment.centerLeft,
-              constrainedAxis: Axis.vertical,
-              clipBehavior: Clip.hardEdge,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Each agent's figure, after the room between them; one
-                  // with every window kept off, or with no room left
-                  // beside the right end, folds away whole, its room too,
-                  // as what follows glides (motion.md).
-                  for (final (index, vendor) in shown.indexed)
-                    _VendorItem(
-                      key: ValueKey(vendor),
-                      vendor: agents.of(vendor),
-                      machine: machine,
-                      hidden: hidden,
-                      now: now,
-                      first: index == 0,
-                      folded: folded.contains(vendor),
-                      on: providersFrom.value == vendor,
-                      onTap: shows(vendor, toggle),
-                    ),
-                  // Folding in as the last agent folds away, or as the
-                  // first folds for room, after those that stay with how
-                  // many folded, and out as they come back (motion.md).
-                  Fold(
-                    axis: Axis.horizontal,
-                    child: !noneKept && folded.isEmpty
-                        ? null
-                        : Padding(
-                            padding: EdgeInsets.only(
-                              left: folded.length < kept.length
-                                  ? _VendorItem._apart
-                                  : 0,
-                            ),
-                            child: door(
-                              folded: folded.length,
-                              on: providersFrom.value == _door,
-                              onTap: shows(_door, toggle),
-                            ),
-                          ),
+    // The agents' figures; signed out, with no toggle, they open nothing
+    // (sign-in/p1 C: the bar holds only its figures).
+    Widget vendors(BuildContext context, VoidCallback? toggle) => Padding(
+      padding: const EdgeInsets.only(left: 10),
+      child: LayoutBuilder(
+        builder: (context, room) {
+          final folded = foldedAgents(
+            room.maxWidth,
+            kept,
+            widthOf: (vendor) => widths.value[vendor] ?? 0,
+            door: _VendorItem._apart + (widths.value[_door] ?? 0),
+          );
+          // The agents grow and fold in place, so that one folding away
+          // may stand past the room for a moment, cut at its end.
+          return UnconstrainedBox(
+            alignment: Alignment.centerLeft,
+            constrainedAxis: Axis.vertical,
+            clipBehavior: Clip.hardEdge,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Each agent's figure, after the room between them; one
+                // with every window kept off, or with no room left
+                // beside the right end, folds away whole, its room too,
+                // as what follows glides (motion.md).
+                for (final (index, vendor) in shown.indexed)
+                  _VendorItem(
+                    key: ValueKey(vendor),
+                    vendor: agents.of(vendor),
+                    machine: machine,
+                    hidden: hidden,
+                    now: now,
+                    first: index == 0,
+                    folded: folded.contains(vendor),
+                    on: providersFrom.value == vendor,
+                    onTap: shows(vendor, toggle),
                   ),
-                  // Each agent kept on the bar as it stands whole, and
-                  // Providers' button with as many as could fold, laid out
-                  // out of sight, so that one folded still says whether it
-                  // fits again as its figures change (L365).
-                  Offstage(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final (index, vendor) in shown.indexed)
-                          if (kept.contains(vendor))
-                            LaidOut(
-                              key: ValueKey(('whole', vendor)),
-                              onLaidOut: (size) => laidOut(vendor, size),
-                              child: _VendorItem(
-                                vendor: agents.of(vendor),
-                                machine: machine,
-                                hidden: hidden,
-                                now: now,
-                                first: index == 0,
-                                folded: false,
-                                on: false,
-                                onTap: () {},
-                              ),
-                            ),
-                        LaidOut(
-                          onLaidOut: (size) => laidOut(_door, size),
+                // Folding in as the last agent folds away, or as the
+                // first folds for room, after those that stay with how
+                // many folded, and out as they come back (motion.md).
+                Fold(
+                  axis: Axis.horizontal,
+                  child: !noneKept && folded.isEmpty
+                      ? null
+                      : Padding(
+                          padding: EdgeInsets.only(
+                            left: folded.length < kept.length
+                                ? _VendorItem._apart
+                                : 0,
+                          ),
                           child: door(
-                            folded: kept.length,
-                            on: false,
-                            onTap: () {},
+                            folded: folded.length,
+                            on: providersFrom.value == _door,
+                            onTap: shows(_door, toggle),
                           ),
                         ),
-                      ],
-                    ),
+                ),
+                // Each agent kept on the bar as it stands whole, and
+                // Providers' button with as many as could fold, laid out
+                // out of sight, so that one folded still says whether it
+                // fits again as its figures change (L365).
+                Offstage(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (index, vendor) in shown.indexed)
+                        if (kept.contains(vendor))
+                          LaidOut(
+                            key: ValueKey(('whole', vendor)),
+                            onLaidOut: (size) => laidOut(vendor, size),
+                            child: _VendorItem(
+                              vendor: agents.of(vendor),
+                              machine: machine,
+                              hidden: hidden,
+                              now: now,
+                              first: index == 0,
+                              folded: false,
+                              on: false,
+                              onTap: () {},
+                            ),
+                          ),
+                      LaidOut(
+                        onLaidOut: (size) => laidOut(_door, size),
+                        child: door(
+                          folded: kept.length,
+                          on: false,
+                          onTap: () {},
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            );
-          },
-        ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
-      panel: (context, close) => ProvidersPanel(onClose: close),
     );
+    final vendorsEnd = figuresOnly
+        ? Builder(builder: (context) => vendors(context, null))
+        : Popover(
+            over: true,
+            overLeft: true,
+            rises: true,
+            onOpen: (open) {
+              if (!open) providersFrom.value = null;
+            },
+            anchor: vendors,
+            panel: (context, close) => ProvidersPanel(onClose: close),
+          );
     // app.css's `.sb-sep`.
     final line = Center(
       child: SizedBox(
@@ -279,83 +306,109 @@ class StatusBar extends HookConsumerWidget {
     final machineOpen = useState(false);
     final tile = ref.watch(machineTileProvider);
     bool lit(MachineTile figure) => machineOpen.value && tile == figure;
-    void Function() opens(MachineTile tile, VoidCallback toggle) => () {
-      final shown = machineOpen.value ? ref.read(machineTileProvider) : null;
-      ref.read(machineTileProvider.notifier).pick(tile);
-      if (shown == null || shown == tile) toggle();
-    };
-    final machineEnd = Popover(
-      over: true,
-      rises: true,
-      onOpen: (open) => machineOpen.value = open,
-      anchor: (context, toggle) => Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          Row(
+    VoidCallback? opens(MachineTile tile, VoidCallback? toggle) =>
+        toggle == null
+        ? null
+        : () {
+            final shown = machineOpen.value
+                ? ref.read(machineTileProvider)
+                : null;
+            ref.read(machineTileProvider.notifier).pick(tile);
+            if (shown == null || shown == tile) toggle();
+          };
+    // The machine's figures, then, but under the sign-in, past a line Pause
+    // all, and past another the R once signed in, on the desktop
+    // (payments.md; design page 79, rule 1), the bar's room after it. Under
+    // the sign-in, with no toggle, the figures open nothing.
+    Widget machineFigures(BuildContext context, VoidCallback? toggle) =>
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
             children: [
               Row(
                 mainAxisSize: MainAxisSize.min,
-                spacing: 12,
                 children: [
-                  _MachineItem(
-                    glyph: Glyphs.cpu,
-                    figure: cpuOf(machine),
-                    tip: cpuTip(machine),
-                    on: lit(MachineTile.cpu),
-                    onTap: opens(MachineTile.cpu, toggle),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 12,
+                    children: [
+                      _MachineItem(
+                        glyph: Glyphs.cpu,
+                        figure: cpuOf(machine),
+                        tip: cpuTip(machine),
+                        on: lit(MachineTile.cpu),
+                        onTap: opens(MachineTile.cpu, toggle),
+                      ),
+                      _MachineItem(
+                        glyph: Glyphs.ram,
+                        figure: ramOf(machine),
+                        tip: ramTip(machine),
+                        on: lit(MachineTile.memory),
+                        onTap: opens(MachineTile.memory, toggle),
+                      ),
+                      _MachineItem(
+                        glyph: Glyphs.disk,
+                        figure: diskOf(machine),
+                        tip: diskTip(machine),
+                        on: lit(MachineTile.disk),
+                        onTap: opens(MachineTile.disk, toggle),
+                      ),
+                    ],
                   ),
-                  _MachineItem(
-                    glyph: Glyphs.ram,
-                    figure: ramOf(machine),
-                    tip: ramTip(machine),
-                    on: lit(MachineTile.memory),
-                    onTap: opens(MachineTile.memory, toggle),
-                  ),
-                  _MachineItem(
-                    glyph: Glyphs.disk,
-                    figure: diskOf(machine),
-                    tip: diskTip(machine),
-                    on: lit(MachineTile.disk),
-                    onTap: opens(MachineTile.disk, toggle),
+                  // Once Windows' figures stopped, each reading – and saying
+                  // why in its tip, ↻ starts them again, folding in after Disk
+                  // as they stop and away as they come again, its room with it
+                  // (S270; motion.md); none under the sign-in, which only
+                  // reads them.
+                  Fold(
+                    axis: Axis.horizontal,
+                    child: machine.windowsStopped == null || figuresOnly
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Center(
+                              child: IconButtonGhost(
+                                glyph: Glyphs.reload,
+                                label: 'Start again',
+                                onPressed: () => ref
+                                    .read(backendProvider)
+                                    .startLoop()
+                                    .ignore(),
+                              ),
+                            ),
+                          ),
                   ),
                 ],
               ),
-              // Once Windows' figures stopped, each reading – and saying
-              // why in its tip, ↻ starts them again, folding in after Disk
-              // as they stop and away as they come again, its room with it
-              // (S270; motion.md).
-              Fold(
-                axis: Axis.horizontal,
-                child: machine.windowsStopped == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: Center(
-                          child: IconButtonGhost(
-                            glyph: Glyphs.reload,
-                            label: 'Start again',
-                            onPressed: () =>
-                                ref.read(backendProvider).startLoop().ignore(),
-                          ),
-                        ),
-                      ),
-              ),
+
+              if (!figuresOnly) ...[
+                line,
+                PauseAllPopovers(
+                  builder: (context, pulls) => _PauseAllEnd(pulls: pulls),
+                ),
+              ],
+              if (signedIn) ...[
+                line,
+                const Padding(
+                  padding: EdgeInsets.only(left: 2),
+                  child: _AccountEnd(),
+                ),
+              ],
             ],
           ),
-          line,
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: PauseAllPopovers(
-              builder: (context, pulls) => _PauseAllEnd(pulls: pulls),
-            ),
-          ),
-        ],
-      ),
-      panel: (context, close) => MachinePanel(onClose: close),
-    );
+        );
+    final machineEnd = figuresOnly
+        ? Builder(builder: (context) => machineFigures(context, null))
+        : Popover(
+            over: true,
+            rises: true,
+            onOpen: (open) => machineOpen.value = open,
+            anchor: machineFigures,
+            panel: (context, close) => MachinePanel(onClose: close),
+          );
     // The note button, beside the machine's figures, past a line, on the
     // desktop alone (design page 20, v2): its dialog stands over the bar's
     // end.
@@ -372,7 +425,7 @@ class StatusBar extends HookConsumerWidget {
         ),
       ),
     );
-    final machineEnds = ref.watch(windowFrameProvider) == null
+    final machineEnds = ref.watch(windowFrameProvider) == null || figuresOnly
         ? dim(machineEnd)
         : Row(
             mainAxisSize: MainAxisSize.min,
@@ -496,7 +549,9 @@ class _MachineItem extends StatelessWidget {
   final Figure figure;
   final String tip;
   final bool on;
-  final VoidCallback onTap;
+
+  /// What a click does: none while signed out ([_Item.onTap]).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => _Item(
@@ -549,7 +604,9 @@ class _VendorItem extends HookConsumerWidget {
   /// Whether it folds away for the room its right end leaves (L365).
   final bool folded;
   final bool on;
-  final VoidCallback onTap;
+
+  /// What a click does: none while signed out ([_Item.onTap]).
+  final VoidCallback? onTap;
 
   /// The room between two agents' figures.
   static const _apart = 12.0;
@@ -689,7 +746,10 @@ class _Item extends HookWidget {
   });
 
   final String tip;
-  final VoidCallback onTap;
+
+  /// What a click does; with none, as while signed out, it is a figure
+  /// alone, which answers neither the pointer nor a click.
+  final VoidCallback? onTap;
   final List<Widget> children;
 
   /// The keys that do what it does, which its tip names after [tip], as the
@@ -711,9 +771,10 @@ class _Item extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final keys = this.keys;
+    final opens = onTap != null;
     return TouchTarget(
       child: Semantics(
-        button: true,
+        button: opens,
         label: tip,
         onTap: onTap,
         excludeSemantics: true,
@@ -722,8 +783,8 @@ class _Item extends HookWidget {
           keys: keys,
           excludeFromSemantics: true,
           child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => hovered.value = true,
+            cursor: opens ? SystemMouseCursors.click : MouseCursor.defer,
+            onEnter: (_) => hovered.value = opens,
             onExit: (_) => hovered.value = false,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -899,6 +960,43 @@ class MiniBar extends StatelessWidget {
           _ => null,
         },
       ),
+    );
+  }
+}
+
+/// The R at the bar's right end, on its own after Pause all, once signed in
+/// (payments.md; design page 79, rules 1, 6 and 8): the app's mark, lit
+/// while its menu shows, which rises from it and sinks back into it
+/// ([AccountMenu]), standing 8 in from the window's right edge.
+class _AccountEnd extends HookWidget {
+  const _AccountEnd();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final open = useState(false);
+    return Popover(
+      over: true,
+      rises: true,
+      outdent: -2,
+      onOpen: (shows) => open.value = shows,
+      anchor: (context, toggle) => Center(
+        child: _Item(
+          tip: 'Ruddr: your plan',
+          on: open.value,
+          onTap: toggle,
+          children: [
+            Glyph(
+              Glyphs.mark,
+              size: 14,
+              color: palette.ink,
+              ground: palette.page,
+              accent: palette.page,
+            ),
+          ],
+        ),
+      ),
+      panel: (context, close) => AccountMenu(close: close),
     );
   }
 }

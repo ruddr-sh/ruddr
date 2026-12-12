@@ -1,14 +1,13 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'beam.dart';
+import 'loop_steps.dart';
 import 'shown_fade.dart';
 import 'whole_pixels.dart';
 import 'window_focus.dart';
@@ -158,11 +157,11 @@ class _AvatarState extends State<Avatar> {
   /// and go on from the shared clock as it shows.
   void _move() {
     if (_drawnMoving && (_inSight?.value.enabled ?? true)) {
-      if (_stepping == null) _Steps.instance.join(_step);
+      if (_stepping == null) LoopSteps.instance.join(_step);
       _stepping = _motion;
       _step();
     } else {
-      if (_stepping != null) _Steps.instance.leave(_step);
+      if (_stepping != null) LoopSteps.instance.leave(_step);
       _stepping = null;
       if (!_drawnMoving) {
         _bob.value = 0;
@@ -177,7 +176,7 @@ class _AvatarState extends State<Avatar> {
   /// was drawn. The beat runs up and back down in one round.
   void _step() {
     final motion = _stepping!;
-    final now = _Steps.instance.now.inMicroseconds;
+    final now = LoopSteps.instance.now.inMicroseconds;
     double at(Duration loop) =>
         (now / loop.inMicroseconds + _beam.startOf(loop)) % 1;
     _bob.value = at(motion.bob * 2);
@@ -187,7 +186,7 @@ class _AvatarState extends State<Avatar> {
   @override
   void dispose() {
     _inSight?.removeListener(_move);
-    if (_stepping != null) _Steps.instance.leave(_step);
+    if (_stepping != null) LoopSteps.instance.leave(_step);
     _bob.dispose();
     _look.dispose();
     super.dispose();
@@ -403,69 +402,6 @@ class _ColoursTween extends Tween<_Colours> {
       for (var index = 0; index < to.length; index++)
         Color.lerp(from[index], to[index], t)!,
     ]);
-  }
-}
-
-/// The clock working avatars' loops step on (avatars.md, *Light on the
-/// GPU*): every [Motion.loopStep], not at every frame, so that between steps
-/// the app asks no frame, and one for every avatar, so that one frame draws
-/// them all. It tells the frames' clock, as the page runs every avatar on
-/// one, which starts with the app; it runs while an avatar moves, and set
-/// going again, it stands where that clock does.
-class _Steps {
-  _Steps._();
-
-  static final instance = _Steps._();
-
-  /// The frames' clock at the latest step.
-  Duration now = Duration.zero;
-
-  /// What each moving avatar steps by.
-  final _avatars = <VoidCallback>{};
-
-  Timer? _timer;
-
-  /// The frame the step due asked, until it comes.
-  int? _frame;
-
-  /// Steps [avatar] with the others from now on.
-  void join(VoidCallback avatar) {
-    if (_avatars.isEmpty) _start();
-    _avatars.add(avatar);
-  }
-
-  /// Steps [avatar] no more; the clock stops with the last.
-  void leave(VoidCallback avatar) {
-    _avatars.remove(avatar);
-    if (_avatars.isNotEmpty) return;
-    _timer?.cancel();
-    _timer = null;
-    if (_frame case final frame?) {
-      SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
-    }
-    _frame = null;
-  }
-
-  void _start() {
-    final scheduler = SchedulerBinding.instance;
-    // An avatar joins as it builds, in a frame but for the app's first,
-    // which the clock starts with.
-    if (scheduler.schedulerPhase != SchedulerPhase.idle) {
-      now = scheduler.currentFrameTimeStamp;
-    }
-    _timer = Timer.periodic(Motion.loopStep, (_) {
-      _frame ??= scheduler.scheduleFrameCallback(_step);
-    });
-  }
-
-  /// Steps every avatar to [time], the frame's, before the frame builds and
-  /// paints them.
-  void _step(Duration time) {
-    _frame = null;
-    now = time;
-    for (final avatar in [..._avatars]) {
-      avatar();
-    }
   }
 }
 

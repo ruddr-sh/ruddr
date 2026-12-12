@@ -24,6 +24,7 @@ import 'chat_area.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'image_marks.dart';
+import 'input_while_shown.dart' show takesInput;
 import 'message_text.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
@@ -409,13 +410,14 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   }
 
   /// Its key ([Keys.newNote]), Ctrl+Shift+N or ⇧⌘N on macOS, wherever the
-  /// keys are in the window, asks for the dialog ([quickNoteAskProvider]).
+  /// keys are in the window, asks for the dialog ([quickNoteAskProvider]),
+  /// while your keys reach the dialog's place ([takesInput]).
   bool _key(KeyEvent event) {
     final key = Keys.newNote;
     if (event is! KeyDownEvent || event.logicalKey != key.trigger || !mounted) {
       return false;
     }
-    if (!heldAsIn(key)) return false;
+    if (!heldAsIn(key) || !takesInput(context)) return false;
     ref.read(quickNoteAskProvider.notifier).ask();
     return true;
   }

@@ -31,12 +31,18 @@ import 'page_web.dart';
 /// alone draws, as its picture going once it paints, its view alone
 /// hears.
 abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
-  PageLife(this._make) : _surface = _make();
+  PageLife(this._make, {required this._takesInput}) : _surface = _make();
 
   /// Makes a view, as it's made with its first and, for an agent's page,
   /// with each version it loads beside the one shown.
   final S Function() _make;
   S _surface;
+
+  /// Whether the window takes your input, asked as each key, click or link
+  /// of yours comes from its view: not while the sign-in holds the window
+  /// (payments.md, *Signed in, or asked to sign in*; design page 79, rule
+  /// 10), when it goes no further. Its view keeps the rest, as you left it.
+  final bool Function() _takesInput;
 
   /// Its view now.
   S get surface => _surface;
@@ -186,7 +192,8 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 /// as Android ends it, it opens again in a new view from the server's
 /// copy, where it stood (A93).
 class AgentPageLife extends PageLife<PageSurface> {
-  AgentPageLife(this.page, this._web) : super(_web.surface) {
+  AgentPageLife(this.page, this._web, {required super.takesInput})
+    : super(_web.surface) {
     _hear();
     editing.addListener(_edited);
   }
@@ -225,7 +232,9 @@ class AgentPageLife extends PageLife<PageSurface> {
   final PageId page;
   final PageWeb _web;
 
-  /// What its view tells, whichever view it is: the one shown.
+  /// What its view tells, whichever view it is: the one shown; your own
+  /// keys and clicks ([PageInput]) only while the window takes your input
+  /// ([PageLife._takesInput]).
   Stream<PageEvent> get events => _events.stream;
   final _events = StreamController<PageEvent>.broadcast();
   final _heard = <StreamSubscription<Object?>>[];
@@ -379,6 +388,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       ..clear()
       ..add(
         _surface.events.listen((event) {
+          if (event is PageInput && !_takesInput()) return;
           switch (event) {
             case PageReady(:final address) || PageAt(:final address):
               _address = address;
@@ -737,11 +747,14 @@ class AgentPageLife extends PageLife<PageSurface> {
 
 /// A site's view's life, a web page by its address (live.md): made as its
 /// page wakes, loading its address, what it tells told on to [onAt],
-/// [onKey], [onLink] and [onGone]; and as it leaves the screen, what the
-/// window drew of it kept for when it shows again, and suspended.
+/// [onKey], [onLink] and [onGone], your keys and links only while the
+/// window takes your input ([PageLife._takesInput]); and as it leaves the
+/// screen, what the window drew of it kept for when it shows again, and
+/// suspended.
 class SiteLife extends PageLife<SiteSurface> {
   SiteLife(
     super.make, {
+    required super.takesInput,
     required void Function(SiteAt at) onAt,
     required void Function(SiteKey key) onKey,
     required void Function(SiteLink link) onLink,
@@ -749,8 +762,12 @@ class SiteLife extends PageLife<SiteSurface> {
   }) {
     _heard.addAll([
       surface.events.listen(onAt),
-      surface.keys.listen(onKey),
-      surface.links.listen(onLink),
+      surface.keys.listen((key) {
+        if (_takesInput()) onKey(key);
+      }),
+      surface.links.listen((link) {
+        if (_takesInput()) onLink(link);
+      }),
       surface.gone.listen((_) => onGone()),
       surface.failures.listen((failed) {
         if (failed == _failure) return;

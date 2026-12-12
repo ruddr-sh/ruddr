@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
+import 'account.dart' show signInShowsProvider;
 import 'decisions_state.dart';
 import 'chat_models.dart';
 import 'page_life.dart';
@@ -79,7 +80,14 @@ class PageViews {
           final ChatId chat => _kept.remove((chat, page)),
           _ => null,
         } ??
-        (AgentPageLife(page, _ref.read(pageWebProvider)), null);
+        (
+          AgentPageLife(
+            page,
+            _ref.read(pageWebProvider),
+            takesInput: () => !_ref.read(signInShowsProvider),
+          ),
+          null,
+        );
     _shown[life] = (owner, page);
     _wakeOne(life);
     _panes.moved();

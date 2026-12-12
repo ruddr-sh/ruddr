@@ -509,6 +509,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                   // Back on Home, over the chats kept hidden in the stack
                   // (A131), leaves the app, as it did over Home alone.
                   onPopWithResult: (_) async {
+                    // None while the app is on its way out ([takesInput]).
+                    if (!takesInput(context)) return;
                     final taken =
                         await _navigator.currentState?.maybePop() ?? false;
                     if (!taken && _leavesApp()) {

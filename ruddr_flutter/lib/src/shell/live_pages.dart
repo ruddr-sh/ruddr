@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
+import 'account.dart' show signInShowsProvider;
 import 'decisions_state.dart';
 import 'page_life.dart';
 import 'page_web.dart';
@@ -527,6 +528,10 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// asleep or closed.
   SiteSurface? surfaceOf(int id) => lifeOf(id)?.surface;
 
+  /// Whether the window takes your input, as its views' lives ask: not
+  /// while the sign-in holds it.
+  bool _takesInput() => !ref.read(signInShowsProvider);
+
   /// Page [id]'s view's life, made as it is first shown awake, loading its
   /// address; null for one asleep or closed.
   SiteLife? lifeOf(int id) {
@@ -538,6 +543,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
     final window = _windows.remove(id);
     final life = SiteLife(
       window == null ? web.site : () => web.site(window: window),
+      takesInput: _takesInput,
       onAt: (at) => _went(id, at),
       onKey: (key) => _keys.add((id, key)),
       onLink: (link) => _linked(id, link),
@@ -636,6 +642,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
         final opened = _next++;
         final life = SiteLife(
           ref.read(pageWebProvider).site,
+          takesInput: _takesInput,
           onAt: (at) => _went(opened, at),
           onKey: (key) => _keys.add((opened, key)),
           onLink: (link) => _linked(opened, link),

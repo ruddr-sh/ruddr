@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -1300,6 +1301,28 @@ abstract interface class Backend {
   /// use, who holds the memory and the CPU, the machine's head, and each
   /// vendor's windows.
   Stream<Machine> watchMachine();
+
+  /// Where this machine stands with its Ruddr account (S418; payments.md,
+  /// *Signing in and the pass*), now, then again at each change: signed
+  /// out, signing in through your browser, with its link and when that
+  /// ends, or signed in, with the plan its pass names and when the pass
+  /// ends.
+  Stream<Account> watchAccount();
+
+  /// Starts signing the machine in (S418): the link for your browser to
+  /// open, ruddr.sh's sign-in page. The server collects the sign-in once
+  /// your browser finished it, as [watchAccount] then tells; a sign-in
+  /// under way gives its own link again. One the server refuses, as Ruddr's
+  /// cloud out of reach, is [Refused], in its words.
+  Future<String> signIn();
+
+  /// Cancels the sign-in under way (S418): signed out, nothing kept.
+  Future<void> cancelSignIn();
+
+  /// Signs the machine out (S418): the server forgets its credential and
+  /// its pass, even when Ruddr's cloud can't be reached, and
+  /// [watchAccount] reads it signed out.
+  Future<void> signOut();
 
   /// The app's reach of its server, as every stream it reads tells it
   /// (loading.md, *Out of reach*).

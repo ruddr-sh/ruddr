@@ -873,6 +873,29 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-ext` (design page 79): what opens in your browser, as Sign in on
+  /// ruddr.sh, an arrow out of a box.
+  static const external = GlyphData([
+    PathMark(
+      'M9 3h4v4M13 3L7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7'
+      'a1 1 0 0 1 1-1h3',
+      stroke: 1.35,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-exit` (design page 79): Sign out, an arrow out of a door.
+  static const exit = GlyphData([
+    PathMark(
+      'M9.5 3.5H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h5.5M7 8h6.5M11.2 5.6L13.6 8'
+      'l-2.4 2.4',
+      stroke: 1.35,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-x`: closes a panel.
   static const x = GlyphData([
     PathMark('M4.5 4.5l7 7M11.5 4.5l-7 7', stroke: 1.5, cap: StrokeCap.round),

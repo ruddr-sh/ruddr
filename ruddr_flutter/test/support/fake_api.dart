@@ -2562,6 +2562,42 @@ class FakeApi implements ServerApi {
     return _thread();
   }
 
+  /// Each opening of the account's stream, in order.
+  final accounts = <StreamController<wire.RuddrAccount>>[];
+
+  @override
+  Stream<wire.RuddrAccount> watchAccount() {
+    final stream = StreamController<wire.RuddrAccount>();
+    accounts.add(stream);
+    return stream.stream;
+  }
+
+  /// Sends [account] on the account's stream opened last, and lets it
+  /// arrive.
+  Future<void> tellAccount(wire.RuddrAccount account) async {
+    accounts.last.add(account);
+    await pumpEventQueue();
+  }
+
+  /// The link `account.signIn()` gives.
+  String signInLink = 'https://ruddr.sh/sign-in#a7Kq';
+
+  /// What `account.signIn()` throws, while it's set.
+  Object? signInFailure;
+
+  @override
+  Future<String> signIn() async {
+    calls.add(['signIn']);
+    if (signInFailure case final failure?) throw failure;
+    return signInLink;
+  }
+
+  @override
+  Future<void> cancelSignIn() async => calls.add(['cancelSignIn']);
+
+  @override
+  Future<void> signOut() async => calls.add(['signOut']);
+
   /// Each opening of the machine's stream, in order.
   final machines = <StreamController<wire.MachineEvent>>[];
 

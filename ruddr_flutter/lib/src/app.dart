@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'phone/phone_shell.dart';
 import 'shell.dart';
+import 'shell/account.dart' show AccountGate;
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
 import 'shell/page_web.dart';
@@ -157,8 +158,10 @@ class AppRoot extends HookConsumerWidget {
                 factor: formFactor == FormFactor.desktop && window
                     ? Shell.zoom
                     : 1,
-                // Escape, one step at a time, over every screen (A79).
-                child: EscapeKeys(child: child),
+                // Signed out, the sign-in holds the window in the place
+                // of everything the app draws (sign-in/p1 C); Escape, one
+                // step at a time, over every screen (A79).
+                child: AccountGate(app: EscapeKeys(child: child)),
               ),
             ),
           ),

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/answered_thread.dart';
 import '../model/call.dart';
@@ -1725,6 +1726,27 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
     at: entry.at,
   );
 }
+
+/// [account] as the window reads where the machine stands with its Ruddr
+/// account (S418): its link and when that ends while signing in; the plan
+/// its pass names, as the pass words it, and when the pass ends, while
+/// signed in. A stage the app doesn't know, or signing in with no link,
+/// reads as [AccountUnknown]: no reading (SPEC §12.1).
+Account accountOf(wire.RuddrAccount account) => switch (account) {
+  wire.RuddrAccount(stage: wire.RuddrAccountStage.signedOut) =>
+    const SignedOut(),
+  wire.RuddrAccount(
+    stage: wire.RuddrAccountStage.signingIn,
+    :final link?,
+    :final linkEndsAt?,
+  ) =>
+    SigningIn(link: link, endsAt: linkEndsAt),
+  wire.RuddrAccount(stage: wire.RuddrAccountStage.signedIn) => SignedIn(
+    plan: account.plan,
+    until: account.until,
+  ),
+  _ => const AccountUnknown(),
+};
 
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
 /// its windows as [usageWindowOf] reads it, what the server heard of each

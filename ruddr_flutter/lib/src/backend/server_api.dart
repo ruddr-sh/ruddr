@@ -806,6 +806,19 @@ abstract interface class ServerApi {
   /// `threads.retitle(threadId, title)`.
   Future<wire.ChatThread> retitleThread(int threadId, String title);
 
+  /// `account.watch()` (S418): where the machine stands with its Ruddr
+  /// account now, then at each change.
+  Stream<wire.RuddrAccount> watchAccount();
+
+  /// `account.signIn()` (S418): the link for your browser.
+  Future<String> signIn();
+
+  /// `account.cancelSignIn()` (S418).
+  Future<void> cancelSignIn();
+
+  /// `account.signOut()` (S418).
+  Future<void> signOut();
+
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
 
@@ -1921,6 +1934,19 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatThread> retitleThread(int threadId, String title) =>
       client.threads.retitle(threadId, title);
+
+  @override
+  Stream<wire.RuddrAccount> watchAccount() =>
+      _watched(() => client.account.watch());
+
+  @override
+  Future<String> signIn() => client.account.signIn();
+
+  @override
+  Future<void> cancelSignIn() => client.account.cancelSignIn();
+
+  @override
+  Future<void> signOut() => client.account.signOut();
 
   @override
   Stream<wire.MachineEvent> watchMachine() =>

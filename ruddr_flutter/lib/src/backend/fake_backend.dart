@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart'
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 
+import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/answered_thread.dart';
 import '../model/call.dart';
@@ -98,6 +99,7 @@ class FakeBackend implements Backend {
     Map<FilesPosition, List<ReviewDefinition>> filesDefinitions = const {},
     Map<(CodeUses, FilesPosition), List<CodeUse>> filesUses = const {},
     this._machine = const Machine(),
+    this._account = const SignedIn(plan: 'anywhere'),
     this._disk,
     this.serverRuns,
     Clock? clock,
@@ -7945,6 +7947,75 @@ class FakeBackend implements Backend {
       ),
     );
     return entry;
+  }
+
+  /// Where the machine stands with its Ruddr account, which its stream
+  /// starts with: signed in to Anywhere, as the owner's own account is
+  /// (payments.md), unless a test gives another, so that every other test
+  /// finds the app as it was before the sign-in (S418).
+  Account _account;
+  final _accountChanges = StreamController<Account>.broadcast();
+
+  @override
+  Stream<Account> watchAccount() => Stream.multi((listener) {
+    listener.add(_account);
+    final changes = _accountChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// Where the machine stands with its Ruddr account.
+  Account get account => _account;
+
+  /// Tells each watch of the account where the machine stands now, as the
+  /// server does at each change: [SignedIn] as your browser finishes, or
+  /// [SignedOut] as a link ends unfinished or the cloud refuses the
+  /// machine's credential.
+  set account(Account account) {
+    _account = account;
+    _accountChanges.add(account);
+  }
+
+  /// The link a sign-in opens, and how long it works.
+  static const signInLink = 'https://ruddr.sh/sign-in#a7Kq';
+  static const signInLasts = Duration(minutes: 15);
+
+  /// Why the server refuses a sign-in, in its words, while it's set.
+  String? signInRefusal;
+
+  /// Each call the window made of the account, in order: `signIn`,
+  /// `cancelSignIn` or `signOut`.
+  final accountCalls = <String>[];
+
+  @override
+  Future<String> signIn() async {
+    accountCalls.add('signIn');
+    if (signInRefusal case final reason?) throw Refused(reason);
+    switch (_account) {
+      case SigningIn(:final link):
+        return link;
+      case SignedIn():
+        throw const Refused(
+          'this machine is signed in already: sign out first',
+        );
+      case SignedOut() || AccountUnknown():
+        account = SigningIn(
+          link: signInLink,
+          endsAt: _clock.now().add(signInLasts),
+        );
+        return signInLink;
+    }
+  }
+
+  @override
+  Future<void> cancelSignIn() async {
+    accountCalls.add('cancelSignIn');
+    if (_account is SigningIn) account = const SignedOut();
+  }
+
+  @override
+  Future<void> signOut() async {
+    accountCalls.add('signOut');
+    if (_account is! SignedOut) account = const SignedOut();
   }
 
   /// The machine as the server read it last, which its stream starts with:

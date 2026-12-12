@@ -6,6 +6,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -3142,6 +3143,20 @@ final class ServerBackend implements Backend {
     ProjectId project,
     String worktree,
   ) => _threadsOf(() => _api.watchFilesNotes(project.value, worktree));
+
+  /// After a drop, the server's first event gives where the machine stands
+  /// again, and the last one stands until it comes.
+  @override
+  Stream<Account> watchAccount() => _watched(_api.watchAccount).map(accountOf);
+
+  @override
+  Future<String> signIn() => _refusedIn(_api.signIn);
+
+  @override
+  Future<void> cancelSignIn() => _refusedIn(_api.cancelSignIn);
+
+  @override
+  Future<void> signOut() => _refusedIn(_api.signOut);
 
   /// After a drop, the server's first reading gives the machine again,
   /// whole, and the last one stands until it comes. The server's word that

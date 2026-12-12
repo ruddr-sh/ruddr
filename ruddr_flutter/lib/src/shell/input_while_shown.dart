@@ -58,19 +58,9 @@ class InputWhileShown extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = shows(ref);
-    final keyboard = useFocusNode(
-      debugLabel: 'Input while shown',
-      canRequestFocus: false,
-      skipTraversal: true,
-      descendantsAreFocusable: shown,
-    );
-    final pointer = useMemoized(PointerGate.new)..open = shown;
-    useEffect(() => pointer.dispose, [pointer]);
-    void moved() {
-      final shown = shows(ref);
-      keyboard.descendantsAreFocusable = shown;
-      pointer.open = shown;
-    }
+    final gate = useMemoized(() => InputGate(open: shown))..open = shown;
+    useEffect(() => gate.dispose, [gate]);
+    void moved() => gate.open = shows(ref);
 
     ref
       ..listen(newChatProvider, (_, _) => moved())
@@ -81,10 +71,60 @@ class InputWhileShown extends HookConsumerWidget {
       ..listen(openPageProvider, (_, _) => moved())
       ..listen(phoneDecisionProvider, (_, _) => moved())
       ..listen(sidePanelProvider, (_, _) => moved());
-    return Focus.withExternalFocusNode(
-      focusNode: keyboard,
-      includeSemantics: false,
-      child: PointerGateScope(gate: pointer, child: pointer.guard(child)),
-    );
+    return gate.guard(child);
   }
+}
+
+/// What lets the keyboard, clicks and taps into a view only while it's
+/// [open]: once it closes, nothing in the view has the keyboard or takes it
+/// back, no click or tap reaches the view or what it shows elsewhere, as its
+/// menus and sheets ([PointerGate.around]), and a press under way in any of
+/// them comes to nothing. What hears your keys outside the focus and the
+/// window's hits, as a handler on the whole keyboard or Android's Back,
+/// asks [takesInput] first.
+class InputGate {
+  InputGate({required bool open})
+    : _keyboard = FocusNode(
+        debugLabel: 'Input gate',
+        canRequestFocus: false,
+        skipTraversal: true,
+        descendantsAreFocusable: open,
+      ),
+      _pointer = PointerGate()..open = open;
+
+  final FocusNode _keyboard;
+  final PointerGate _pointer;
+
+  bool get open => _pointer.open;
+
+  /// Opens the gate, or closes it at once, its view's focus let go and its
+  /// presses under way cancelled.
+  set open(bool value) {
+    _keyboard.descendantsAreFocusable = value;
+    _pointer.open = value;
+  }
+
+  /// [child] behind the gate.
+  Widget guard(Widget child) => Focus.withExternalFocusNode(
+    focusNode: _keyboard,
+    includeSemantics: false,
+    child: PointerGateScope(gate: _pointer, child: _pointer.guard(child)),
+  );
+
+  void dispose() {
+    _keyboard.dispose();
+    _pointer.dispose();
+  }
+}
+
+/// Whether your keys and clicks reach the view at [context]: whether the
+/// focus could go there, as every gate around it says, an [InputGate]'s,
+/// an [ExcludeFocus]'s and the sign-in's crossing's among them. What hears
+/// them outside the focus and the window's hits acts only while they do:
+/// a handler on the whole keyboard, and Android's Back.
+bool takesInput(BuildContext context) {
+  final node = Focus.maybeOf(context, scopeOk: true, createDependency: false);
+  return node == null ||
+      node.descendantsAreFocusable &&
+          node.ancestors.every((each) => each.descendantsAreFocusable);
 }

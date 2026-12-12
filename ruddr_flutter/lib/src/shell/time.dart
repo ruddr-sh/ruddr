@@ -68,15 +68,20 @@ TextStyle stampStyle(BuildContext context) =>
 String stampLabel(DateTime at, DateTime now) {
   final day = at.toLocal();
   final today = now.toLocal();
-  if (_sameDay(day, today)) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(day.hour)}:${two(day.minute)}';
-  }
+  if (_sameDay(day, today)) return hourLabel(day);
   if (_sameDay(day, DateTime(today.year, today.month, today.day - 1))) {
     return 'Yesterday';
   }
   final date = '${_months[day.month - 1]} ${day.day}';
   return day.year == today.year ? date : '$date, ${day.year}';
+}
+
+/// The time of day [at] is, as a message's label says it on its day:
+/// 14:45.
+String hourLabel(DateTime at) {
+  final local = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}';
 }
 
 /// When a build first ran at [at], as its node on the changes' timeline
