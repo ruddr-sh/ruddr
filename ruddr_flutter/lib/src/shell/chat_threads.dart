@@ -35,6 +35,7 @@ import '../widgets/wheel_glide.dart';
 import 'box_lists.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
+import 'composer_images.dart' show pullBackFrom;
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'chat_models.dart';
@@ -45,6 +46,7 @@ import 'list_groups.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'message_text.dart' show MessageText;
+import 'open_chat.dart' show typeInProvider;
 import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
 import 'thread_view.dart' show ThreadNote, pressStopKey;
@@ -1894,7 +1896,11 @@ Animation<double> _riseOf(Widget note, HistoryFace face) =>
 /// the chat's given the whole panel; what you write in it goes to the
 /// chat's agent tagged with the thread, through the thread's own thread,
 /// as the chat's box sends (AGENTS.md, Code, one core), and opens it again
-/// once resolved.
+/// once resolved. What you queued in it comes back into it as into the
+/// chat's composer: with ↑ while it's empty on the desktop, and on the
+/// phone with a long press on the queued reply or a tap on its Queued line,
+/// which put you in it ([editQueued]; chat.md, *A queued message comes back
+/// into the box*).
 class ThreadBox extends ConsumerWidget {
   const ThreadBox({
     super.key,
@@ -1930,6 +1936,18 @@ class ThreadBox extends ConsumerWidget {
             .read(chatThreadItemsProvider((chat, thread.id)).notifier)
             .send(text, images: images, chips: chips),
         onNotSent: notSent,
+        // Up takes back what you queued in it, as the chat's composer's
+        // does, with the rest of the agent's queue, the chat's messages
+        // too: Claude's Up takes them as one.
+        queued: () => ref
+            .read(chatThreadItemsProvider((chat, thread.id)))
+            .items
+            .any((item) => item is YourMessage && item.queued && !item.held),
+        pull: () => pullBackFrom(ref.read(backendProvider), chat),
+        // A queued reply taken back on the phone puts you in it.
+        typeIn: ref.watch(
+          typeInProvider.select((ask) => ask?.thread == thread.id ? ask : null),
+        ),
       ),
     );
   }

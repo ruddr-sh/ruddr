@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import 'bring_in.dart';
 import 'new_chat.dart';
 import 'rail_state.dart';
@@ -51,16 +52,21 @@ class OpenChat extends Notifier<ChatId?> {
   }
 }
 
-/// An ask that [chat]'s composer take the keys. Each is one of its own, so
-/// that a second click on the open chat's row asks again.
+/// An ask that [chat]'s composer take the keys, or the box of its thread
+/// [thread]. Each is one of its own, so that a second click on the open
+/// chat's row asks again.
 final class TypeIn {
-  TypeIn._(this.chat);
+  TypeIn._(this.chat, [this.thread]);
 
   final ChatId chat;
+
+  /// The chat's thread whose box takes the keys; null for its composer.
+  final ChatThreadId? thread;
 }
 
 /// Where the keys go as the open chat shows: into its composer, once its
-/// row in the rail opened it on the desktop ([OpenChat.open]), until
+/// row in the rail opened it on the desktop ([OpenChat.open]), or into the
+/// box what you queued came back to on the phone ([editQueued]), until
 /// another chat opens; null while none is asked.
 final typeInProvider = NotifierProvider<TypeInChat, TypeIn?>(TypeInChat.new);
 
@@ -68,9 +74,9 @@ class TypeInChat extends Notifier<TypeIn?> {
   @override
   TypeIn? build() => null;
 
-  /// Asks [chat]'s composer to take the keys, as a tap on its queued line
-  /// does on the phone ([editQueued]).
-  void ask(ChatId chat) => _ask(TypeIn._(chat));
+  /// Asks [chat]'s composer to take the keys, or the box of its thread
+  /// [thread], as a tap on a queued line does on the phone ([editQueued]).
+  void ask(ChatId chat, {ChatThreadId? thread}) => _ask(TypeIn._(chat, thread));
 
   void _ask(TypeIn? ask) => state = ask;
 }

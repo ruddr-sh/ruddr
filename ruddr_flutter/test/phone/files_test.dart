@@ -14,11 +14,14 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../shell/files_editor_test.dart' show longLine, longPath, longText;
 import '../shell/projects_rail_test.dart' show projectView;
+import '../support/app.dart' show deliver;
 import '../support/calls.dart' show containerOf;
 import '../support/fixtures.dart' show Projects;
 import '../support/reviews.dart' show colourOf, lineTextReading;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart';
+import '../support/selection.dart' show longPressAt;
+import '../support/threads.dart' show boxFieldIn, cardOf;
 import '../support/work_fixtures.dart';
 
 // Code's Files on the phone (A118; round 3 of design page 4, `#p-pwork`,
@@ -195,6 +198,60 @@ void main() {
             '${CodeFiles.socketPath} 4–4 ${CodeWork.designPages.id} '
             'Name the session here too.',
           );
+        },
+      );
+
+      testWidgets(
+        "when socket_path.dart is opened, its note opened from line 7, your reply Check both platforms first. queued in its thread, and the reply held until it is a long press, "
+        "then the sheet's box holds it, and has the keys, before the touch lifts.",
+        (tester) async {
+          await showFilesOnPhone(tester, backend);
+          await openInTree(tester, [
+            'ruddr_server',
+            'lib',
+            'hc',
+            'socket_path.dart',
+          ]);
+          await tester.tap(
+            inFileScreen(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is ReviewPhoneLine && widget.row.line.newLine == 7,
+              ),
+            ),
+          );
+          await letPageSettle(tester);
+          backend.writeToThread(CodeFiles.macNote.id, [
+            YourMessage(
+              id: 'live:reply',
+              at: CodeWork.now,
+              text: 'Check both platforms first.',
+              queued: true,
+            ),
+          ]);
+          await deliver(tester);
+          await letPageSettle(tester);
+          final card = cardOf(CodeFiles.macNote);
+
+          final touch = await longPressAt(
+            tester,
+            tester.getTopLeft(
+                  find.descendant(
+                    of: card,
+                    matching: find.text('Check both platforms first.'),
+                  ),
+                ) +
+                const Offset(8, 8),
+          );
+          await deliver(tester);
+          final field = tester.widget<EditableText>(boxFieldIn(card));
+          final held = (
+            text: field.controller.text,
+            keys: field.focusNode.hasFocus,
+          );
+          await touch.up();
+
+          expect(held, (text: 'Check both platforms first.', keys: true));
         },
       );
 

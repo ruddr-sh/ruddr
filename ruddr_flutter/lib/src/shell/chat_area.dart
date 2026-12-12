@@ -980,7 +980,10 @@ class ChatBody extends ConsumerWidget {
       // Its row in the rail puts you in it on the desktop.
       typeIn: draft == null
           ? ref.watch(
-              typeInProvider.select((ask) => ask?.chat == chat.id ? ask : null),
+              typeInProvider.select(
+                (ask) =>
+                    ask?.chat == chat.id && ask?.thread == null ? ask : null,
+              ),
             )
           : null,
     );

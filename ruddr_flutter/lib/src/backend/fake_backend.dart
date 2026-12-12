@@ -1301,6 +1301,7 @@ class FakeBackend implements Backend {
     final thread = _threads.putIfAbsent(chat, () => [])
       ..removeWhere((item) => gone.contains(item.id));
     for (final item in items) {
+      _queuedNow(item);
       final at = thread.indexWhere((old) => old.id == item.id);
       if (at < 0) {
         thread.add(item);
@@ -1433,6 +1434,7 @@ class FakeBackend implements Backend {
     final held = _threadItems.putIfAbsent(thread, () => [])
       ..removeWhere((item) => gone.contains(item.id));
     for (final item in items) {
+      _queuedNow(item);
       final at = held.indexWhere((old) => old.id == item.id);
       if (at < 0) {
         held.add(item);
@@ -1449,6 +1451,19 @@ class FakeBackend implements Backend {
         gone: List.unmodifiable(gone),
       ),
     ));
+  }
+
+  /// Where each message of yours came into the agent's queue, by its id,
+  /// as Claude queues them: in the order they were written, to the chat or
+  /// one of its threads.
+  final _enqueued = <String, int>{};
+
+  /// Notes where [item] came into the queue, when it's a queued message of
+  /// yours that hasn't come in before.
+  void _queuedNow(ThreadItem item) {
+    if (item case YourMessage(queued: true, :final id)) {
+      _enqueued.putIfAbsent(id, () => _enqueued.length);
+    }
   }
 
   ChatThread? _threadOf(ChatThreadId id) => [
@@ -2267,9 +2282,11 @@ class FakeBackend implements Backend {
   /// Pulls back what waits in Claude's queue, as Up does in its box, as the
   /// server does (S57): the queued messages go, pulled back, and their
   /// words come the oldest first, a line apart, with the images they
-  /// carried (S72), or null when nothing waits. What the server keeps until
-  /// an agent is up isn't in Claude's queue, and the pull of an agent whose
-  /// descriptor can't ([AgentCan.queuePull]), as Codex's, is refused.
+  /// carried (S72), or null when nothing waits. Claude's queue holds the
+  /// replies you wrote in the chat's threads too, so they come with the
+  /// chat's, in the order they were sent. What the server keeps until an
+  /// agent is up isn't in it, and the pull of an agent whose descriptor
+  /// can't ([AgentCan.queuePull]), as Codex's, is refused.
   @override
   Future<PulledMessages?> pullQueue(ChatId chat) async {
     pulledFrom.add(chat);
@@ -2281,12 +2298,36 @@ class FakeBackend implements Backend {
         'Up takes nothing back yet',
       );
     }
-    final queued = [
-      for (final item in _threads[chat] ?? const <ThreadItem>[])
-        if (item case YourMessage(queued: true, held: false)) item,
+    final threads = [
+      for (final thread in _chatThreads[chat] ?? const <ChatThread>[])
+        thread.id,
     ];
+    final waiting = [
+      for (final items in [
+        _threads[chat] ?? const <ThreadItem>[],
+        for (final thread in threads)
+          _threadItems[thread] ?? const <ThreadItem>[],
+      ])
+        for (final item in items)
+          if (item case YourMessage(queued: true, held: false)) item,
+    ];
+    // Oldest first, and of those sent at the same time, in the order they
+    // came into the queue, as Claude pulls it; those a thread held before
+    // anything was written, as they stand.
+    int cameIn(ThreadItem item) => _enqueued[item.id] ?? -1;
+    final queued = [...waiting]
+      ..sort(
+        (a, b) => switch ((a.at.compareTo(b.at), cameIn(a) - cameIn(b))) {
+          (0, 0) => waiting.indexOf(a) - waiting.indexOf(b),
+          (0, final order) => order,
+          (final by, _) => by,
+        },
+      );
     if (queued.isEmpty) return null;
     final ids = [for (final item in queued) item.id];
+    for (final thread in threads) {
+      _threadItems[thread]?.removeWhere((item) => ids.contains(item.id));
+    }
     write(chat, const [], gone: ids, pulled: ids);
     // The queue emptied, its answer on its way.
     if (pullsWait.isNotEmpty) await pullsWait.removeAt(0);

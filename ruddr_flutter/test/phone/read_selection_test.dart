@@ -13,10 +13,9 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
-import '../support/selection.dart' show inMenu;
+import '../support/selection.dart' show inMenu, longPressAt;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
-import 'selection_drag_test.dart' show longPressAt;
 
 /// The first change What's new shows after the update that brought
 /// 5ecfe92.

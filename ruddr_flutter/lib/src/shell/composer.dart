@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
+import '../model/chat_thread.dart' show ChatThreadId;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
@@ -35,6 +36,7 @@ import 'new_chat.dart' show chatKeysProvider;
 import 'open_chat.dart';
 import 'search_engine.dart';
 import 'staged.dart';
+import 'thread_state.dart' show boxOf;
 import 'time.dart';
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
@@ -2192,17 +2194,25 @@ Future<void> pullBackInto(
 
 /// A tap on the queued line, on the phone (navigation.md, *Doors, menus and
 /// keys*, the phone): what you queued in [chat] comes back into its
-/// composer to edit, as Up brings it on the desktop ([pullBackInto]), and
-/// the composer takes the keys, the keyboard rising, there as the chat
-/// shows again if you left it meanwhile.
-Future<void> editQueued(WidgetRef ref, ChatId chat) async {
+/// composer to edit, or, from a reply queued in its thread [thread], into
+/// that thread's box, as Up brings it into the box it's pressed in on the
+/// desktop ([pullBackInto]), and that box takes the keys, the keyboard
+/// rising, there as it shows again if you left it meanwhile. What comes
+/// back is the agent's whole queue, as Up gives it: the chat's messages and
+/// its threads' replies, whichever box takes them (chat.md, *A queued
+/// message comes back into the box*).
+Future<void> editQueued(
+  WidgetRef ref,
+  ChatId chat, {
+  ChatThreadId? thread,
+}) async {
   // Read before the answer, which may come after the line went with its
   // chat.
   final typeIn = ref.read(typeInProvider.notifier);
   await pullBackInto(
     ref,
-    ref.read(chatKeysProvider)[chat] ?? chat,
+    boxOf(chat, thread, ref.read(chatKeysProvider)),
     () => pullBackFrom(ref.read(backendProvider), chat),
   );
-  typeIn.ask(chat);
+  typeIn.ask(chat, thread: thread);
 }

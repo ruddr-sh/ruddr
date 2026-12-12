@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show YourMessage;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -13,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/list_groups.dart' show Standing;
 import 'package:ruddr_flutter/src/shell/message_frame.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -34,17 +37,24 @@ import 'thread_fixtures.dart';
 final threadsTime = Threaded.at(15, 46);
 
 /// Starts the app as a desktop drawing on [backend], telling design page
-/// 11's time, with Design pages open, in a window [size] big.
+/// 11's time, with Design pages open, in a window [size] big, framed by
+/// [frame] where its keys are the desktop's, as Up's.
 Future<void> startThreaded(
   WidgetTester tester,
   FakeBackend backend, {
   Size size = desktopDrawing,
+  WindowFrame? frame,
 }) async {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await pumpApp(tester, backend: backend, clock: drawingClock(threadsTime));
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(threadsTime),
+    frame: frame,
+  );
   await readDecisions(tester);
   await showChat(tester, Threaded.chat.id);
 }
@@ -226,4 +236,49 @@ Future<void> writeNewThread(WidgetTester tester) async {
     "What goes in round 4's notes, and what waits for round 5?",
   );
   await letPageSettle(tester);
+}
+
+/// Your reply in A context with no window, queued at 15:44 while Design
+/// pages' agent works.
+final queuedReply = YourMessage(
+  id: 'thread:1:y3',
+  at: Threaded.at(15, 44),
+  text: 'And the sheet on the phone?',
+  queued: true,
+);
+
+/// Your message in Design pages itself, queued at 15:43, before
+/// [queuedReply].
+final queuedInChat = YourMessage(
+  id: 'live:q:1',
+  at: Threaded.at(15, 43),
+  text: 'Then the decisions page.',
+  queued: true,
+);
+
+/// The field of the thread's box in [view]: a card, the whole thread, or a
+/// sheet.
+Finder boxFieldIn(Finder view) => find.descendant(
+  of: find.descendant(of: view, matching: find.byType(ThreadBox)),
+  matching: find.byType(EditableText),
+);
+
+/// The field of A context with no window's box, at its card's foot.
+Finder get contextBoxField => boxFieldIn(cardOf(Threaded.context));
+
+/// What [field] holds.
+String textIn(WidgetTester tester, Finder field) =>
+    tester.widget<EditableText>(field).controller.text;
+
+/// Opens A context with no window's card from its line in the chat.
+Future<void> openContextCard(WidgetTester tester) async {
+  await tester.tap(pillOf(Threaded.context));
+  await settle(tester);
+}
+
+/// Presses Up in [field], and lets what the press brings reach the window.
+Future<void> pressUpIn(WidgetTester tester, Finder field) async {
+  await tester.showKeyboard(field);
+  await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+  await deliver(tester);
 }

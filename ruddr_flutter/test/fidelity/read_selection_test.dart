@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
 
-import '../phone/selection_drag_test.dart' show longPressAt;
 import '../shell/state_list_test.dart' show openSyncV2;
 import '../shell/whats_new_test.dart' show startWith;
 import '../support/app.dart';

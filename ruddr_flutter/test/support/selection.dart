@@ -130,3 +130,12 @@ Future<void> selectThenRightClick(
   await click.up();
   await settle(tester);
 }
+
+/// A touch held on [at] until it selects the word there, with frames drawn
+/// while it's held, as a screen draws them.
+Future<TestGesture> longPressAt(WidgetTester tester, Offset at) async {
+  final touch = await tester.startGesture(at);
+  await tester.pump(kPressTimeout);
+  await tester.pump(kLongPressTimeout);
+  return touch;
+}

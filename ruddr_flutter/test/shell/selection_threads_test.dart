@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 
 import '../phone/page_screen_test.dart' show n4OnPhone;
-import '../phone/selection_drag_test.dart' show longPressAt;
 import '../support/app.dart' show FakeFrame, showChat;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
@@ -16,7 +15,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
-import '../support/selection.dart' show inMenu;
+import '../support/selection.dart' show inMenu, longPressAt;
 import 'copy_test.dart' show pressCopy;
 import 'formatted_bubble_test.dart' show linesOf;
 import 'page_docked_test.dart' show n4Row;

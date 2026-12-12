@@ -15,13 +15,14 @@ import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show OnItsWayFace, OnItsWayLine, WaitFace, WaitsFor, onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/project_work.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/code_cursor.dart' show pathBarIn;
-import '../support/app.dart' show deliver;
+import '../support/app.dart' show FakeFrame, deliver;
 import '../support/calls.dart' show containerOf;
 import '../support/decision_panel.dart' show foldShown;
 import '../support/files_fixtures.dart';
@@ -32,6 +33,7 @@ import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/reviews.dart' show theHover, wordIn;
 import '../support/system.dart';
+import '../support/threads.dart' show boxFieldIn, cardOf, pressUpIn, textIn;
 import '../support/work_fixtures.dart';
 import 'project_code_test.dart' show openCode;
 
@@ -44,13 +46,20 @@ import 'project_code_test.dart' show openCode;
 /// The file the drawing reads, and the rows of herdr's tree on its way.
 const socketPathRows = ['ruddr_server', 'lib', 'hc', 'socket_path.dart'];
 
-/// Opens herdr's Code on its Files, on [backend].
+/// Opens herdr's Code on its Files, on [backend], in a window of [frame]
+/// when given, as where the desktop's keys are, Up's.
 Future<void> showHerdrFiles(
   WidgetTester tester,
   FakeBackend backend, {
   OpenedLinks? links,
+  WindowFrame? frame,
 }) async {
-  await startOnHerdr(tester, backend, overrides: [?links?.override]);
+  await startOnHerdr(
+    tester,
+    backend,
+    frame: frame,
+    overrides: [?links?.override],
+  );
   await openCode(tester);
   await showFiles(tester);
 }
@@ -284,6 +293,32 @@ void main() {
                 .round(),
             0,
           );
+        },
+      );
+
+      testWidgets(
+        "when socket_path.dart is opened, its note's card clicked, your reply Check both platforms first. queued in its thread, and Up pressed in the card's empty box, "
+        'then the box holds your reply.',
+        (tester) async {
+          await showHerdrFiles(tester, backend, frame: FakeFrame());
+          await openInTree(tester, socketPathRows);
+          await tester.tap(find.text('No XDG_RUNTIME_DIR on a Mac'));
+          await letPageSettle(tester);
+          backend.writeToThread(CodeFiles.macNote.id, [
+            YourMessage(
+              id: 'live:reply',
+              at: CodeWork.now,
+              text: 'Check both platforms first.',
+              queued: true,
+            ),
+          ]);
+          await deliver(tester);
+          await letPageSettle(tester);
+          final field = boxFieldIn(cardOf(CodeFiles.macNote));
+
+          await pressUpIn(tester, field);
+
+          expect(textIn(tester, field), 'Check both platforms first.');
         },
       );
 

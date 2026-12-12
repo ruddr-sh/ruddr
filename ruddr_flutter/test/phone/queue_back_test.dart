@@ -13,8 +13,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
-import '../support/selection.dart' show inMenu;
-import 'selection_drag_test.dart' show longPressAt;
+import '../support/selection.dart' show inMenu, longPressAt;
 import 'staged_test.dart' show hapticsHeard;
 
 // A queued message comes back into the box on the phone with a long press

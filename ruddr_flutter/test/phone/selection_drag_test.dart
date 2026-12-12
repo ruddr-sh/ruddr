@@ -12,6 +12,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/selection.dart' show longPressAt;
 
 /// Search's agent's forty steps through the morning, a minute apart from
 /// 10:01, each under its time: a thread that scrolls far.
@@ -36,15 +37,6 @@ Future<void> openOnPhone(WidgetTester tester, List<ThreadItem> thread) async {
     ),
   );
   await showChat(tester, ChatState.search.id);
-}
-
-/// A touch held on [at] until it selects the word there, with frames drawn
-/// while it's held, as a screen draws them.
-Future<TestGesture> longPressAt(WidgetTester tester, Offset at) async {
-  final touch = await tester.startGesture(at);
-  await tester.pump(kPressTimeout);
-  await tester.pump(kLongPressTimeout);
-  return touch;
 }
 
 /// Where the selection's start handle takes a touch: the handle further

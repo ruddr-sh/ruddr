@@ -1905,8 +1905,9 @@ class BubbleView extends StatefulWidget {
   /// Ends the agent's turn, so that a queued message goes in.
   final VoidCallback? onInterrupt;
 
-  /// Takes what you queued back into the composer to edit, as a tap on its
-  /// queued line does on the phone; null where nothing takes it back.
+  /// Takes what you queued back into the box you wrote it in to edit, the
+  /// chat's composer or its thread's box, as a tap on its queued line does
+  /// on the phone; null where nothing takes it back.
   final VoidCallback? onEditQueued;
 
   /// What a message says under it in place of Queued and Interrupt and
@@ -2137,7 +2138,7 @@ class _BubbleViewState extends State<BubbleView> {
   }
 
   /// What a long press on a queued message does on the phone: takes it
-  /// back into the composer to edit, as ↑ does on the desktop and a tap on
+  /// back into its box to edit, as ↑ does on the desktop and a tap on
   /// its queued line does there ([BubbleView.onEditQueued]), at once, with
   /// the short tick of the phone's long presses and no menu between
   /// (chat.md, *A queued message comes back into the box*). Null on the
@@ -2331,7 +2332,8 @@ enum BubbleLook { chat, note }
 /// way or queued and what it says then under it, and its Copy, never Reply
 /// in thread (threads.md, *A thread is a thread, not a chat*), shown as the
 /// chat shows it. A message of [thread]'s that wasn't sent is sent again
-/// there.
+/// there, and one it queued comes back into its box on the phone, at a long
+/// press on it or a tap on its Queued line ([editQueued]).
 class ThreadNote extends ConsumerWidget {
   const ThreadNote({
     super.key,
@@ -2414,6 +2416,14 @@ class ThreadNote extends ConsumerWidget {
         onInterrupt: chat == null
             ? null
             : () => unawaited(pressStopKey(ref, chat)),
+        // What you queued in one of the chat's threads comes back into its
+        // box, as the chat's into its composer.
+        onEditQueued: switch ((chat, thread)) {
+          (final chat?, final thread?) => () => unawaited(
+            editQueued(ref, chat, thread: thread),
+          ),
+          _ => null,
+        },
         line: switch ((bubble, chat)) {
           (Bubble(held: final message?), final chat?) => HeldLine(
             chat: chat,
