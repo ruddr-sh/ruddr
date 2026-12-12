@@ -625,8 +625,8 @@ void main() {
     );
     await tester.tap(rowOf('Design pages · herdr'));
     await settle(tester);
-    // The page's B draws the run's five lines.
-    await tester.tap(inThread('Write'));
+    // The page's B draws the run's five lines, opened from its Write's file.
+    await tester.tap(inThread('chat_p4.py'));
     await settle(tester);
     await tester.tap(inThread('1 more'));
     await settle(tester);
@@ -651,8 +651,8 @@ void main() {
     );
     await tester.tap(rowOf('Design pages · herdr'));
     await settle(tester);
-    // The page's B draws the run's five lines.
-    await tester.tap(inThread('Write'));
+    // The page's B draws the run's five lines, opened from its Write's file.
+    await tester.tap(inThread('chat_p4.py'));
     await settle(tester);
     await tester.tap(inThread('1 more'));
     await settle(tester);

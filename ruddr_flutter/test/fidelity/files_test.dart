@@ -11,9 +11,10 @@ import '../support/system.dart';
 import '../shell/queue_test.dart' show inThread;
 
 /// Opens the run of Design pages' file calls whole, from the line it rests
-/// on, then its 1 more, as the chat page draws B's five lines.
+/// on, its Write's file, then its 1 more, as the chat page draws B's five
+/// lines.
 Future<void> openFiles(WidgetTester tester) async {
-  await tester.tap(inThread('Write'));
+  await tester.tap(inThread('chat_p4.py'));
   await settle(tester);
   await tester.tap(inThread('1 more'));
   await settle(tester);

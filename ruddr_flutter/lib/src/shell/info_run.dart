@@ -657,6 +657,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         chat: widget.chat.id,
         resting: widget.resting,
       ),
+      ToolCall() => _callLine(item),
       // The live line names what the agent does in words alone, with no
       // glyph for their kind (L94), nor a tool's name (live-line/p1 A): a
       // change to its state keeps its words, Updated S24.
@@ -666,9 +667,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             : widget.live
             ? null
             : _glyphOf(item),
-        what: widget.live && item is ToolCall
-            ? ''
-            : _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
+        what: _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
         detail: _detailOf(item, widget.chat.folder),
       ),
     };
@@ -964,10 +963,53 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     );
   }
 
+  /// [call]'s line (tool-icons/p1 A; shell.md, *A call leads with its
+  /// kind's icon*): the icon of its kind, never of its tool's name, then
+  /// its own words, its command, file or query. Other keeps its tool's
+  /// name before them, as no icon says it, and so does a call of a kind
+  /// the app doesn't know, or none; a call with no words of its own shows
+  /// its tool's name. On the desktop, resting the pointer on the icon names
+  /// the tool as its agent called it. At rest, the chevron keeps the icon's
+  /// place and its words follow alone, as the live line's do, which draws
+  /// no icon (live-line/p1 A).
+  Widget _callLine(ToolCall call) {
+    final detail = _detailOf(call, widget.chat.folder);
+    final kind = call.kind ?? ToolKind.other;
+    final leads = !widget.resting && !widget.live;
+    return InfoLineRow(
+      glyph: widget.resting
+          ? Glyphs.chevronRight
+          : leads
+          ? _kindGlyphs[kind]
+          : null,
+      mark: leads && kind == ToolKind.skill ? CodeMark.skill : null,
+      tip: leads ? call.asCalled ?? call.name : null,
+      what: switch (detail) {
+        _ when widget.live => '',
+        null => call.name,
+        _ when leads && kind == ToolKind.other => call.name,
+        _ => '',
+      },
+      detail: detail,
+    );
+  }
+
+  /// Each call's kind's icon (shell.md, *A call leads with its kind's
+  /// icon*): Skill's is its `$` ([CodeMark.skill]).
+  static const _kindGlyphs = {
+    ToolKind.run: Glyphs.terminal,
+    ToolKind.read: Glyphs.file,
+    ToolKind.edit: Glyphs.edit,
+    ToolKind.search: Glyphs.search,
+    ToolKind.web: Glyphs.web,
+    ToolKind.agent: Glyphs.team,
+    ToolKind.plan: Glyphs.list,
+    ToolKind.other: Glyphs.code,
+  };
+
   static GlyphData _glyphOf(ThreadItem item) => switch (item) {
     // Ruddr's resume, the first line of the work it starts (A165).
     Notice(resume: true) => Glyphs.goOn,
-    ToolCall() => Glyphs.terminal,
     Thinking() => Glyphs.note,
     Artifact() => Glyphs.web,
     Compaction() => Glyphs.compact,
@@ -977,7 +1019,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
 
   /// [item]'s words, its chat's agent named [agent] where they name it.
   static String _whatOf(ThreadItem item, String agent) => switch (item) {
-    ToolCall(:final name) => name,
+    // [_callLine] draws its line, by its kind's icon.
+    ToolCall() => '',
     Thinking() => 'Thinking',
     Notice(:final text) => text,
     TooLarge() => 'Too large to show',
@@ -1051,8 +1094,12 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       return InfoDetail.file(name, folder: shown);
     }
     return switch (item) {
-      ToolCall(:final name, summary: final summary?) =>
-        _codeTools.contains(name)
+      // A skill's name is set as code, as the box's lists set it. Blank
+      // words are none of its own, as Claude's TodoWrite of a list alone
+      // gives them.
+      ToolCall(:final name, :final kind, summary: final summary?)
+          when summary.trim().isNotEmpty =>
+        _codeTools.contains(name) || kind == ToolKind.skill
             ? InfoDetail.code(summary)
             : InfoDetail.plain(summary),
       Thinking(:final text) when text.trim().isNotEmpty => InfoDetail.quote(
@@ -1344,6 +1391,8 @@ class InfoLineRow extends StatelessWidget {
   const InfoLineRow({
     super.key,
     this.glyph,
+    this.mark,
+    this.tip,
     this.face,
     required this.what,
     this.detail,
@@ -1364,6 +1413,16 @@ class InfoLineRow extends StatelessWidget {
   static const lead = 22.0;
 
   final GlyphData? glyph;
+
+  /// A character of the code font in the icon's place ([CodeMark]), as a
+  /// Skill call's line leads with a skill's `$` (tool-icons/p1 A); none
+  /// for null, or where [glyph] is.
+  final String? mark;
+
+  /// What resting the pointer on its icon, or its [mark], says on the
+  /// desktop, as a call's names its tool as its agent called it
+  /// (tool-icons/p1 A); none for null.
+  final String? tip;
 
   /// Who a message came from, 14 px, after the icon if it has one.
   final Widget? face;
@@ -1411,9 +1470,27 @@ class InfoLineRow extends StatelessWidget {
     final palette = Palette.of(context);
     final detail = this.detail;
     final glyph = this.glyph;
+    final mark = this.mark;
     final face = this.face;
+    final ink = warn
+        ? palette.accent
+        : strong
+        ? palette.ink2
+        : palette.ink4;
+    final Widget? drawn = switch ((glyph, mark)) {
+      (final glyph?, _) => Glyph(glyph, size: 14, color: ink),
+      (null, final mark?) => SizedBox.square(
+        dimension: 14,
+        child: Center(child: CodeMark(mark, color: ink)),
+      ),
+      _ => null,
+    };
+    final icon = switch ((drawn, tip)) {
+      (final drawn?, final tip?) => Tip(tip: tip, child: drawn),
+      (final drawn, _) => drawn,
+    };
     // Each 14 px lead and the 8 px after it.
-    final lead = [glyph, face].nonNulls.length * InfoLineRow.lead;
+    final lead = [icon, face].nonNulls.length * InfoLineRow.lead;
     return DefaultTextStyle.merge(
       style: TextStyle(
         fontSize: FontSizes.s,
@@ -1429,18 +1506,7 @@ class InfoLineRow extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) => Row(
             children: [
-              if (glyph != null) ...[
-                Glyph(
-                  glyph,
-                  size: 14,
-                  color: warn
-                      ? palette.accent
-                      : strong
-                      ? palette.ink2
-                      : palette.ink4,
-                ),
-                const SizedBox(width: 8),
-              ],
+              if (icon != null) ...[icon, const SizedBox(width: 8)],
               if (face != null) ...[face, const SizedBox(width: 8)],
               // What happened keeps its room; the detail is cut short first.
               // A line that says it with its detail alone, as the agent's

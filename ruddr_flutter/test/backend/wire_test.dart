@@ -737,6 +737,44 @@ void main() {
     });
 
     test(
+      "when the app maps a call the server gives the edit kind, its tool as Grok called it editToolCall (S424), "
+      'then it is an edit, its tool as called editToolCall.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.toolCall,
+            toolName: 'Edit',
+            toolKind: wire.ToolKind.edit,
+            toolAsCalled: 'editToolCall',
+            toolSummary: 'lib/search/empty_state.dart',
+          ),
+        );
+
+        expect(item, isA<ToolCall>());
+        item as ToolCall;
+        expect((item.kind, item.asCalled), (ToolKind.edit, 'editToolCall'));
+      },
+    );
+
+    test(
+      "when the app maps a call of a kind it doesn't know, as a newer server's, "
+      'then it has no kind, which its line draws as Other (tool-icons/p1 A).',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.toolCall,
+            toolName: 'probe · echo',
+            toolKind: wire.ToolKind.unknown,
+            toolSummary: 'hello',
+          ),
+        );
+
+        expect(item, isA<ToolCall>());
+        expect((item! as ToolCall).kind, isNull);
+      },
+    );
+
+    test(
       'when the app maps a running call the server marks as no step of its agent\'s, a poll of a command left running (S58), '
       'then it is a call that polls.',
       () {

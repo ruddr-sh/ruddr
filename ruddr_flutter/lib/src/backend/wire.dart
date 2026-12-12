@@ -336,6 +336,22 @@ LimitWait? limitWaitOf(wire.LimitWait? wait) => switch (wait) {
   wire.LimitWait.unknown || null => null,
 };
 
+/// What a call did, as its agent's adapter gives it (S424; tool-icons/p1
+/// A); null for a kind this app doesn't know, or none, which its line draws
+/// as Other.
+ToolKind? toolKindOf(wire.ToolKind? kind) => switch (kind) {
+  wire.ToolKind.run => ToolKind.run,
+  wire.ToolKind.read => ToolKind.read,
+  wire.ToolKind.edit => ToolKind.edit,
+  wire.ToolKind.search => ToolKind.search,
+  wire.ToolKind.web => ToolKind.web,
+  wire.ToolKind.agent => ToolKind.agent,
+  wire.ToolKind.plan => ToolKind.plan,
+  wire.ToolKind.skill => ToolKind.skill,
+  wire.ToolKind.other => ToolKind.other,
+  wire.ToolKind.unknown || null => null,
+};
+
 /// [threads], where a chat's agent answered words of yours and you haven't
 /// read its answer (S356), as the window holds them, the newest answer
 /// first: a kind this app doesn't know is left out, and so is one with no
@@ -2389,6 +2405,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       runAt: item.runAt,
       wholeAt: item.wholeAt,
       name: item.toolName ?? '',
+      kind: toolKindOf(item.toolKind),
+      asCalled: item.toolAsCalled,
       summary: item.toolSummary,
       files: item.toolFiles,
       callId: item.toolCallId,

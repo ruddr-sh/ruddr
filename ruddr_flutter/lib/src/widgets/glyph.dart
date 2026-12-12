@@ -6,6 +6,7 @@ import 'package:path_parsing/path_parsing.dart';
 
 import '../model/agents.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import 'whole_pixels.dart';
 
 /// One of the shell page's icons: the marks of its `<symbol>`, on the same
@@ -1698,4 +1699,33 @@ class _Steps implements PathProxy {
 
   @override
   void close() => steps.add((_Go.close, const []));
+}
+
+/// A mark that is a character of the code font, where an icon would stand:
+/// the `$` the box's lists give a skill and the `/` they give a command
+/// (mentions.dart), and a Skill call's `$` in a run's line (tool-icons/p1
+/// A), the one mark for a skill wherever it shows.
+class CodeMark extends StatelessWidget {
+  const CodeMark(this.mark, {super.key, required this.color});
+
+  /// A skill's mark.
+  static const skill = r'$';
+
+  /// A command's mark.
+  static const command = '/';
+
+  final String mark;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    mark,
+    style: TextStyle(
+      fontFamily: Fonts.code,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      height: 1,
+      color: color,
+    ),
+  );
 }

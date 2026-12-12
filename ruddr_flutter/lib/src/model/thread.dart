@@ -275,6 +275,39 @@ final class Thinking extends ThreadItem {
   final String text;
 }
 
+/// What a call did, as its agent's adapter gives it from the agents'
+/// contract's row (S424; other-agents.md, *A call's kind*), whose icon its
+/// line leads with (tool-icons/p1 A; shell.md, *A call leads with its
+/// kind's icon*), so that every agent's calls draw the same icons.
+enum ToolKind {
+  /// A command, and a poll of one.
+  run,
+
+  /// A file or an image read.
+  read,
+
+  /// A file written, edited or deleted.
+  edit,
+
+  /// Words in files, and files by name.
+  search,
+
+  /// A page fetched, a web search.
+  web,
+
+  /// A helper agent it starts.
+  agent,
+
+  /// Its to-dos.
+  plan,
+
+  /// A skill it takes up, its words the skill's name.
+  skill,
+
+  /// Any other tool, by its name.
+  other,
+}
+
 /// A tool the agent called, with what it was called on.
 final class ToolCall extends ThreadItem {
   const ToolCall({
@@ -284,6 +317,8 @@ final class ToolCall extends ThreadItem {
     super.runAt,
     super.wholeAt,
     required this.name,
+    this.kind,
+    this.asCalled,
     this.summary,
     this.files,
     this.callId,
@@ -292,7 +327,19 @@ final class ToolCall extends ThreadItem {
     this.waitsOn,
   });
 
+  /// Its tool's name, as its line says it: `command` for any agent's
+  /// shell, `probe · echo` for Codex's MCP call.
   final String name;
+
+  /// What it did, its line's icon; null for a kind the app doesn't know,
+  /// or none, as a server before S424 sends, which draws as [ToolKind.other].
+  final ToolKind? kind;
+
+  /// Its tool as its agent called it, which its icon's tip names on the
+  /// desktop (S424): Claude's `Bash`, Codex's `exec_command`; null when the
+  /// server sends none, [name] standing for it.
+  final String? asCalled;
+
   final String? summary;
 
   /// The files it names by their paths, as the server marks them (L272):
@@ -333,6 +380,8 @@ final class ToolCall extends ThreadItem {
           runId: runId,
           runAt: runAt,
           name: name,
+          kind: kind,
+          asCalled: asCalled,
           summary: summary,
           files: files,
           callId: callId,

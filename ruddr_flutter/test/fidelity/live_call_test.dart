@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 
+import '../shell/call_icons_test.dart' show pointAtIconOf;
 import '../shell/from_agents_captures_test.dart'
     show openOnDesktop, openOnPhone;
 import '../support/captures.dart';
@@ -26,6 +27,7 @@ final thread = [
     id: 'search-9',
     at: DateTime(2026, 11, 6, 14, 30, 20),
     name: 'Read',
+    kind: ToolKind.read,
     summary: '~/code/Larch/lib/search/empty_state.dart',
     files: ['~/code/Larch/lib/search/empty_state.dart'],
     callId: 'toolu-read',
@@ -34,6 +36,7 @@ final thread = [
     id: 'search-10',
     at: DateTime(2026, 11, 6, 14, 30, 40),
     name: 'Bash',
+    kind: ToolKind.run,
     summary: 'Capture B with no search history',
     callId: 'toolu-capture',
     running: true,
@@ -64,17 +67,37 @@ final longThread = [
     at: DateTime(2026, 11, 6, 14, 30),
     text: 'Capture B with no search history too.',
   ),
-  for (final (n, name, summary, file) in [
-    (9, 'Read', '~/code/Larch/lib/search/empty_state.dart', true),
-    (10, 'Grep', 'recent searches', false),
-    (11, 'Edit', '~/code/Larch/lib/search/empty_state.dart', true),
-    (12, 'Bash', 'Run the search tests', false),
-    (13, 'Read', '~/code/Larch/lib/search/search_history.dart', true),
+  for (final (n, name, kind, summary, file) in [
+    (
+      9,
+      'Read',
+      ToolKind.read,
+      '~/code/Larch/lib/search/empty_state.dart',
+      true,
+    ),
+    (10, 'Grep', ToolKind.search, 'recent searches', false),
+    (
+      11,
+      'Edit',
+      ToolKind.edit,
+      '~/code/Larch/lib/search/empty_state.dart',
+      true,
+    ),
+    (12, 'Bash', ToolKind.run, 'Run the search tests', false),
+    (
+      13,
+      'Read',
+      ToolKind.read,
+      '~/code/Larch/lib/search/search_history.dart',
+      true,
+    ),
   ])
     ToolCall(
       id: 'search-$n',
       at: DateTime(2026, 11, 6, 14, 30, n),
       name: name,
+      kind: kind,
+      asCalled: name,
       summary: summary,
       files: file ? [summary] : null,
       callId: 'toolu-$n',
@@ -83,6 +106,7 @@ final longThread = [
     id: 'search-14',
     at: DateTime(2026, 11, 6, 14, 30, 40),
     name: 'Bash',
+    kind: ToolKind.run,
     summary: 'Capture B with no search history',
     callId: 'toolu-capture',
     running: true,
@@ -102,6 +126,7 @@ final readingThread = [
     id: 'search-9',
     at: DateTime(2026, 11, 6, 14, 30, 20),
     name: 'Bash',
+    kind: ToolKind.run,
     summary: 'Capture B with no search history',
     callId: 'toolu-capture',
   ),
@@ -109,6 +134,7 @@ final readingThread = [
     id: 'search-10',
     at: DateTime(2026, 11, 6, 14, 30, 40),
     name: 'Read',
+    kind: ToolKind.read,
     summary: '~/code/Larch/lib/search/empty_state.dart',
     files: ['~/code/Larch/lib/search/empty_state.dart'],
     callId: 'toolu-read',
@@ -144,6 +170,7 @@ final writingThread = [
     id: 'search-9',
     at: DateTime(2026, 11, 6, 14, 30, 20),
     name: 'Bash',
+    kind: ToolKind.run,
     summary: 'Capture B with no search history',
     callId: 'toolu-capture',
   ),
@@ -308,6 +335,23 @@ void main() {
       await openTheRun(tester);
 
       final size = await captureWindow(tester, 'live-run-open.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's agent running a call after five, its run opened from the line of what it does now, the pointer resting on its Edit's pencil, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await openOnDesktop(tester, chats: chats, thread: longThread);
+      await openTheRun(tester);
+      await pointAtIconOf(tester, 'empty_state.dart');
+
+      final size = await captureWindow(tester, 'live-run-tip.light');
 
       expect(size, desktopDrawing);
     },

@@ -1077,16 +1077,8 @@ class PickRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.control(22)),
       ),
       child: switch (row.glyph) {
-        ListGlyph.skill || ListGlyph.command => Text(
-          row.glyph == ListGlyph.skill ? r'$' : '/',
-          style: TextStyle(
-            fontFamily: Fonts.code,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            height: 1,
-            color: palette.ink2,
-          ),
-        ),
+        ListGlyph.skill => CodeMark(CodeMark.skill, color: palette.ink2),
+        ListGlyph.command => CodeMark(CodeMark.command, color: palette.ink2),
         ListGlyph.file => Glyph(Glyphs.file, size: 14, color: palette.ink2),
         ListGlyph.folder => Glyph(Glyphs.folder, size: 14, color: palette.ink2),
         ListGlyph.terminal => Glyph(
