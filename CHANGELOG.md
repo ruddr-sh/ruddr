@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.268.0
+<!-- at 3bb61008 -->
+
+- feat: Shows a new chat's agent, role, model and effort in its chat area from the start, with no click, until its first message starts the agent. <!-- 20261208022017-A262.md -->
+- feat: Draws a new chat another face when its avatar is clicked, the whole avatar dimming under ↻ while the pointer rests on it. <!-- 20261208022017-A262.md -->
+- feat: Stands the rows of an agent's card closer together. <!-- 20261208022017-A262.md -->
+- feat: Folds a new chat's box away on the phone while you search its card's models, so the search and what it finds stay over the keyboard. <!-- 20261208022017-A262.md -->
+
 ## 0.267.0
 <!-- at 292c1e87 -->
 
