@@ -140,6 +140,11 @@ class NeedEntry {
     null => [for (final listed in questions) listed.decision],
   };
 
+  /// How many it counts on its chat's row and in its card's head: a
+  /// decision or a review one, a page each of its questions, as the chat
+  /// head's badge counts them and the card lists them (L392).
+  int get count => review == null ? decisions.length : 1;
+
   /// When it was asked, when that is known: a page's, its first question;
   /// a review's, since when it has waited on you.
   DateTime? get since => switch (review) {
@@ -373,21 +378,25 @@ class ChatWaits {
   /// each stop, then each Allow?, each kind the oldest first ([needsOf]).
   final List<Need> asks;
 
-  /// Its decisions waiting on you, a page's questions as one, the oldest
-  /// first.
+  /// Its decisions waiting on you, a page's questions as one entry, the
+  /// oldest first.
   final List<NeedEntry> needs;
 
   /// Its decisions and checks its agent goes on without, a page's
-  /// questions as one, the oldest first.
+  /// questions as one entry, the oldest first.
   final List<NeedEntry> notBlocking;
 
   static const none = ChatWaits();
 
-  /// How many things need you, its gold count.
-  int get gold => asks.length + needs.length;
+  /// How many things need you, its gold count: each stop and Allow?, and
+  /// each decision, a page's questions each one ([NeedEntry.count]).
+  int get gold => asks.length + _counted(needs);
 
-  /// How many go on without you, its ring.
-  int get ring => notBlocking.length;
+  /// How many go on without you, its ring, a page's questions each one.
+  int get ring => _counted(notBlocking);
+
+  static int _counted(List<NeedEntry> entries) =>
+      entries.fold(0, (sum, entry) => sum + entry.count);
 
   bool get isEmpty => gold == 0 && ring == 0;
 

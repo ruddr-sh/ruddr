@@ -82,7 +82,7 @@ void main() {
 
       testWidgets(
         'when the mouse rests on its row, '
-        'then a card beside it says Design pages, and that 2 need you there.',
+        "then a card beside it says Design pages, and that 3 need you there, P8 and each of the page's questions.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -92,7 +92,7 @@ void main() {
           expect(
             [
               inCard(find.text('Design pages')),
-              inCard(find.text('2 need you')),
+              inCard(find.text('3 need you')),
             ].map((found) => found.evaluate().length),
             [1, 1],
           );

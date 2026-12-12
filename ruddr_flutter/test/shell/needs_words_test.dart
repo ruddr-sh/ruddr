@@ -9,8 +9,8 @@ import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 
-// What waits on a chat's row (needs-you/p2 E): its gold count, a page
-// counted once, and since when the newest of what needs you has waited,
+// What waits on a chat's row (needs-you/p2 E): its gold count, each of a
+// page's questions counted (L392), and since when the newest of what needs you has waited,
 // as Focus's Needs you times it (L280); and the reviews its Not blocking holds
 // (A188). Its line stays its chat's own, whatever waits (the owner,
 // 2026-12-01), as focus_test reads it.
@@ -104,7 +104,7 @@ void main() {
   test(
     'Given P9 and P10 on the decisions page and P1 waiting on you in Design pages, '
     'when its row counts them, '
-    'then it counts 2 on gold, the page once.',
+    'then it counts 3 on gold, each of the page\'s questions.',
     () {
       final waits = waitsOf(
         [
@@ -118,14 +118,14 @@ void main() {
         [PagesPage.page],
       );
 
-      expect(waits.gold, 2);
+      expect(waits.gold, 3);
     },
   );
 
   test(
     "Given P9 on the decisions page, and P11 asked in the page's topic but not pinned on it, "
     'when its row counts them, '
-    'then it counts 1 on gold, the page once.',
+    'then it counts 2 on gold, P11 with P9, which the page holds.',
     () {
       final p11 = Decision(
         id: const DecisionId(211),
@@ -147,7 +147,7 @@ void main() {
         [PagesPage.page],
       );
 
-      expect(waits.gold, 1);
+      expect(waits.gold, 2);
     },
   );
 

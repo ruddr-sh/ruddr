@@ -610,14 +610,15 @@ void main() {
         );
       });
 
-      testWidgets('when the desktop lists All, '
-          "then Design pages' row counts the page once, gold 2.", (
-        tester,
-      ) async {
-        await startWithPage(tester, backend, FakePageWeb());
+      testWidgets(
+        'when the desktop lists All, '
+        "then Design pages' row counts each of the page's questions, gold 3.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
 
-        expect(countsOn(tester, 'Design pages'), 'gold 2');
-      });
+          expect(countsOn(tester, 'Design pages'), 'gold 3');
+        },
+      );
 
       testWidgets(
         "when the pointer rests on Design pages' row, "
@@ -629,7 +630,7 @@ void main() {
 
           expect(cardLines(tester), [
             'Design pages',
-            '2 need you',
+            '3 need you',
             'NEEDS YOU',
             DecisionsPage.p8Question,
             'now',
@@ -694,14 +695,15 @@ void main() {
         )..tellView(p11.id, PagesPage.p10View);
       });
 
-      testWidgets('when the desktop lists All, '
-          "then Design pages' row counts the page once, P11 with it.", (
-        tester,
-      ) async {
-        await startWithPage(tester, backend, FakePageWeb());
+      testWidgets(
+        'when the desktop lists All, '
+        "then Design pages' row counts P9 and P11, which the page holds, each, beside P8.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
 
-        expect(countsOn(tester, 'Design pages'), 'gold 2');
-      });
+          expect(countsOn(tester, 'Design pages'), 'gold 3');
+        },
+      );
     },
   );
 

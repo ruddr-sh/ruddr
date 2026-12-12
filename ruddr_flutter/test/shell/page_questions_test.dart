@@ -28,14 +28,15 @@ void main() {
       );
     });
 
-    testWidgets('when the desktop lists the chats, '
-        "then Design pages' row counts the page once, beside P8.", (
-      tester,
-    ) async {
-      await startWithPage(tester, backend, FakePageWeb());
+    testWidgets(
+      'when the desktop lists the chats, '
+      "then Design pages' row counts each of the page's questions, beside P8.",
+      (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
 
-      expect(countsOn(tester, 'Design pages'), 'gold 2');
-    });
+        expect(countsOn(tester, 'Design pages'), 'gold 3');
+      },
+    );
 
     testWidgets(
       "when Open page is clicked in the card beside Design pages' row, "
@@ -59,11 +60,11 @@ void main() {
 
     testWidgets(
       'when the phone lists the chats, '
-      "then Design pages' row counts the page once, beside P8, as the desktop's does.",
+      "then Design pages' row counts each of the page's questions, beside P8, as the desktop's does.",
       (tester) async {
         await showHome(tester, backend);
 
-        expect(countsOn(tester, 'Design pages'), 'gold 2');
+        expect(countsOn(tester, 'Design pages'), 'gold 3');
       },
     );
   });
