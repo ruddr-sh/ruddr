@@ -5,64 +5,39 @@ import 'dart:typed_data';
 
 import 'package:hc_client/hc_client.dart';
 
-/// A Unix socket in front of a core that passes every connection through
-/// whole, except that it loses hc's answer to the first `terminal.run`
-/// (SPEC §12.3): from that call on it holds back what the core sends, and
-/// when the core answers it, closes the connection instead, so the server
-/// never hears the answer, nor the events before it. Later connections
-/// pass through whole.
+import 'core_relay.dart';
+
+/// A [CoreRelay] that passes every connection through whole, except that
+/// it loses hc's answer to the first `terminal.run` (SPEC §12.3): from that
+/// call on it holds back what the core sends, and when the core answers
+/// it, closes the connection instead, so the server never hears the
+/// answer, nor the events before it. Later connections pass through whole.
 final class LosingProxy {
-  LosingProxy._(this._folder, this.socketPath, this._coreSocket);
+  LosingProxy._();
 
   /// Starts a proxy for the core at [coreSocket].
   static Future<LosingProxy> start(String coreSocket) async {
-    // A Unix socket path holds at most 107 bytes.
-    final folder = await Directory('/dev/shm').createTemp('px.');
-    final proxy = LosingProxy._(folder, '${folder.path}/p.sock', coreSocket);
-    proxy._server = await ServerSocket.bind(
-      InternetAddress(proxy.socketPath, type: InternetAddressType.unix),
-      0,
-    );
-    proxy._server!.listen(proxy._accept);
+    final proxy = LosingProxy._();
+    proxy._relay = await CoreRelay.start(coreSocket, pass: proxy._accept);
     return proxy;
   }
 
-  final Directory _folder;
-  final String _coreSocket;
+  late final CoreRelay _relay;
 
   /// Where the server connects instead of the core.
-  final String socketPath;
+  String get socketPath => _relay.socketPath;
 
-  ServerSocket? _server;
-  final _sockets = <Socket>[];
   var _armed = true;
   final _lost = Completer<void>();
 
   /// Completes once the proxy lost an answer.
   Future<void> get lost => _lost.future;
 
-  Future<void> _accept(Socket client) async {
-    final Socket core;
-    try {
-      core = await Socket.connect(
-        InternetAddress(_coreSocket, type: InternetAddressType.unix),
-        0,
-      );
-    } on SocketException {
-      client.destroy();
-      return;
-    }
-    _sockets.addAll([client, core]);
-    // A write to a peer that reset fails through done: the proxy closes
-    // both ends anyway.
-    for (final socket in [client, core]) {
-      unawaited(socket.done.then<void>((_) {}, onError: (Object _) {}));
-    }
+  void _accept(Socket client, Socket core) {
     final losing = _armed;
     _armed = false;
     if (!losing) {
-      client.listen(core.add, onDone: core.destroy, onError: (_) {});
-      core.listen(client.add, onDone: client.destroy, onError: (_) {});
+      CoreRelay.passWhole(client, core);
       return;
     }
     int? runId;
@@ -118,13 +93,7 @@ final class LosingProxy {
     }
   }
 
-  Future<void> stop() async {
-    await _server?.close();
-    for (final socket in _sockets) {
-      socket.destroy();
-    }
-    await _folder.delete(recursive: true);
-  }
+  Future<void> stop() => _relay.stop();
 }
 
 /// One side's bytes: a plain hello line, then frames.

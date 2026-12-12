@@ -285,23 +285,34 @@ void main() {
       () {
         late (int, int) firstSize;
         late (int, int) size;
+        late int coreBefore;
+        late int coreAfter;
 
         setUp(() async {
           final behind = viewOf(address, sizes, window: 1)..size(56, 30);
           await until(() => behind.outputs.isNotEmpty, what: 'its output');
-          await terminals.core.restart();
+          coreBefore = await terminals.corePid();
+          terminals.drop();
           await untilDone(behind.ended, 'the view behind to end');
           await until(() => terminals.gateway.connected, what: 'hc again');
           final again = viewOf(address, sizes)..size(120, 40);
           await again.untilOutputHas('ready');
           firstSize = again.sizes.first;
           size = await terminals.sizeOf(address);
+          coreAfter = await terminals.corePid();
         });
 
         test(
           'then the new view\'s first size and the terminal are 120 × 40, the view behind gone with the connection.',
           () {
             expect((firstSize, size), ((120, 40), (120, 40)));
+          },
+        );
+
+        test(
+          'then hc\'s core ran on through the drop, the same process before and after it (S434).',
+          () {
+            expect(coreAfter, coreBefore);
           },
         );
       },
@@ -394,9 +405,12 @@ void main() {
         'when hc\'s connection drops, and both views open again,',
         () {
           late (int, int) size;
+          late int coreBefore;
+          late int coreAfter;
 
           setUp(() async {
-            await terminals.core.restart();
+            coreBefore = await terminals.corePid();
+            terminals.drop();
             await untilDone(first.ended, 'the first view to end');
             await untilDone(second.ended, 'the second view to end');
             await until(
@@ -408,11 +422,19 @@ void main() {
             viewOf(address, sizes).size(56, 30);
             await until(() => again.sizes.last == (56, 30), what: '56 × 30');
             size = await terminals.sizeOf(address);
+            coreAfter = await terminals.corePid();
           });
 
           test('then the terminal is 56 × 30 again, the narrower\'s.', () {
             expect(size, (56, 30));
           });
+
+          test(
+            'then hc\'s core ran on through the drop, the same process before and after it (S434).',
+            () {
+              expect(coreAfter, coreBefore);
+            },
+          );
         },
       );
     },

@@ -3,29 +3,45 @@ import 'dart:async';
 import 'package:hc_client/hc_client.dart';
 import 'package:hc_client/testing.dart' show ScratchCore;
 
+import '../../hc/support/core_relay.dart';
 import '../../hc/support/waits.dart';
 
 /// Terminals on a real hc core of a test's own (S142, S228), and a
-/// gateway to it: what a test runs there, and what hc says of each. Stop
-/// it when done; a test's teardown does.
+/// gateway to it, through a relay whose connections a test can drop
+/// ([drop]): what a test runs there, and what hc says of each. Stop it
+/// when done; a test's teardown does.
 final class ScratchTerminals {
-  ScratchTerminals._(this.core, this.gateway);
+  ScratchTerminals._(this.core, this._relay, this.gateway);
 
-  /// A scratch core, and a gateway connected to it.
+  /// A scratch core, and a gateway connected to it through a relay.
   static Future<ScratchTerminals> start() async {
     final core = await ScratchCore.start();
-    final gateway = HcGateway(socketPath: core.socketPath)..start();
+    final relay = await CoreRelay.start(core.socketPath);
+    final gateway = HcGateway(socketPath: relay.socketPath)..start();
     await gateway.firstTry;
-    return ScratchTerminals._(core, gateway);
+    return ScratchTerminals._(core, relay, gateway);
   }
 
   final ScratchCore core;
+  final CoreRelay _relay;
   final HcGateway gateway;
 
   Future<void> stop() async {
     await gateway.stop();
+    await _relay.stop();
     await core.stop();
   }
+
+  /// Drops hc's connection while its core runs on (S434): the gateway's
+  /// connection closes, and every view on it ends, as when hc's core
+  /// restarts; the gateway connects again, as after any drop. A restart
+  /// would drop it too, but its new core takes past hc's own 5 s to start
+  /// at times, with no terminal to adopt even.
+  void drop() => _relay.drop();
+
+  /// The pid of hc's core running now, as hc says.
+  Future<int> corePid() async =>
+      (await core.hc(['server', 'status']))['pid']! as int;
 
   /// The screen of the terminal at [address] once it shows [text], a
   /// string or a pattern, waited for up to [hangAfter].

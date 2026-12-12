@@ -187,6 +187,58 @@ void main() {
   );
 
   group(
+    'Given a /proc folder listing process 47, whose stat and statm were there, and whose command line went as it ended after they were read,',
+    () {
+      late Directory proc;
+
+      setUpAll(() async {
+        proc = await Directory.systemTemp.createTemp('proc.');
+        addTearDown(() => proc.delete(recursive: true));
+        await Directory('${proc.path}/47').create();
+        await File('${proc.path}/47/stat').writeAsString(
+          '47 (cat) S 1 47 47 0 -1 4194304 100 0 0 0 30 12 5 3 20 0 1 0 900 1000000 1000 18446744073709551615\n',
+        );
+        await File(
+          '${proc.path}/47/statm',
+        ).writeAsString('2000 1000 400 10 0 500 0\n');
+        await File(
+          '${proc.path}/meminfo',
+        ).writeAsString(meminfoOf(total: 60, available: 47));
+      });
+
+      test(
+        'when it is read, then 47 is read, with no command (S434).',
+        () async {
+          final reading = await ProcReader(
+            proc: proc.path,
+            pageSize: 4096,
+          ).read();
+
+          expect(
+            [reading.processes?.keys, reading.processes?[47]?.command],
+            [
+              [47],
+              isEmpty,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when its command line is asked, then it has none, as a process gone (S434).',
+        () {
+          final command = ProcReader(
+            proc: proc.path,
+            pageSize: 4096,
+          ).commandOf(47);
+
+          expect(command, isNull);
+        },
+      );
+    },
+  );
+
+  group(
     'Given a /proc whose own process\'s status names 1000 as its real user and 0 as its effective one,',
     () {
       late Directory proc;

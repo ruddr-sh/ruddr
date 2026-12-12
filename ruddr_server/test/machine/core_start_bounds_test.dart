@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/machine/core_start.dart';
+import 'package:ruddr_server/src/machine/process_command.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -142,19 +144,7 @@ void main() {
               "printf '%s\\n' \"\$!\" > '${helper.path}'\n"
               'wait\n',
         );
-        // The helper reads the gate until a writer comes: one that opens it
-        // and goes lets it end; one still reading it then is stopped by its
-        // pid.
-        addTearDown(() async {
-          await Process.run('sh', ['-c', r'exec 3<>"$1"', 'sh', gate]);
-          if (!await helper.exists()) return;
-          final pid = (await helper.readAsString()).trim();
-          final command = File('/proc/$pid/cmdline');
-          if (await command.exists() &&
-              (await command.readAsString()).contains(gate)) {
-            Process.killPid(int.parse(pid), ProcessSignal.sigkill);
-          }
-        });
+        addTearDown(() => _letGo(helper, gate));
         start = CoreStart(
           script: script.path,
           hc: '/usr/bin/true',
@@ -197,6 +187,35 @@ void main() {
           },
         );
       });
+    },
+  );
+
+  group(
+    'Given a helper\'s pid file naming a process whose command line, listed, fails as it\'s read with "No such process", as a helper ending then does,',
+    () {
+      late File helper;
+      late String gate;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('s434.');
+        addTearDown(() => folder.delete(recursive: true));
+        gate = '${folder.path}/gate';
+        helper = File('${folder.path}/helper.pid');
+        await helper.writeAsString('$_noProcess\n');
+      });
+
+      test(
+        'when the teardown lets the helper go, then it ends with no error (S434).',
+        () async {
+          await expectLater(
+            IOOverrides.runWithIOOverrides(
+              () => _letGo(helper, gate),
+              _CommandLinesEnding(),
+            ),
+            completes,
+          );
+        },
+      );
     },
   );
 
@@ -297,13 +316,66 @@ void main() {
   );
 }
 
-/// Whether process [pid] runs [program] now: one that ended, or that runs
-/// another, doesn't.
-bool _runs(String pid, String program) {
-  final command = File('/proc/$pid/cmdline');
-  try {
-    return command.readAsStringSync().contains(program);
-  } on FileSystemException {
-    return false;
+/// Lets the helper whose pid [helper] holds go: it reads [gate] until a
+/// writer comes, so one that opens it and goes lets it end; one still
+/// reading it then ([_runs]) is stopped by its pid. One that ends as its
+/// command line is read has gone (S434).
+Future<void> _letGo(File helper, String gate) async {
+  await Process.run('sh', ['-c', r'exec 3<>"$1"', 'sh', gate]);
+  if (!await helper.exists()) return;
+  final pid = (await helper.readAsString()).trim();
+  if (_runs(pid, gate)) {
+    Process.killPid(int.parse(pid), ProcessSignal.sigkill);
   }
 }
+
+/// A pid past Linux's largest, so no process has it.
+const _noProcess = 4194305;
+
+/// Each process's command line in `/proc` there as it's listed, and gone as
+/// it's read, "No such process", as a process's that ends between the two.
+final class _CommandLinesEnding extends IOOverrides {
+  @override
+  File createFile(String path) =>
+      path.startsWith('/proc/') && path.endsWith('/cmdline')
+      ? _EndingCommandLine(path)
+      : super.createFile(path);
+}
+
+/// A process's command line, there until it's read.
+final class _EndingCommandLine implements File {
+  _EndingCommandLine(this.path);
+
+  @override
+  final String path;
+
+  @override
+  Future<bool> exists() async => true;
+
+  @override
+  bool existsSync() => true;
+
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) async =>
+      readAsStringSync(encoding: encoding);
+
+  @override
+  String readAsStringSync({Encoding encoding = utf8}) =>
+      throw FileSystemException(
+        'read failed',
+        path,
+        const OSError('No such process', 3),
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Whether process [pid] runs [program] now, as the server reads a
+/// command line ([commandAt]), at once: one that ended, even as it's read,
+/// or that runs another, doesn't (S434).
+bool _runs(String pid, String program) =>
+    commandAt('/proc', int.parse(pid))?.any(
+      (argument) => argument.contains(program),
+    ) ??
+    false;
