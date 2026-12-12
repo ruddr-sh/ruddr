@@ -878,11 +878,12 @@ void main() {
   );
 
   testWidgets(
-    'Given Sync v2 whose release is written with bold and code, '
+    'Given Sync v2 working alone, with no team, whose release is written with bold and code, '
     'when its state opens, '
     'then its pill reads Released 0.9.2 on pub.dev, as a bubble draws it, no mark as written.',
     (tester) async {
       final backend = StatePage.backend(
+        chats: StatePage.alone,
         state: toldOf(
           StateView(
             blocks: [

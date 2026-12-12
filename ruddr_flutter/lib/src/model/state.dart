@@ -377,6 +377,11 @@ class StateBlock {
   /// The headline's id.
   static const now = 'now';
 
+  /// Installed's id: where each build is installed, the fact the install
+  /// scripts write (S367; state.md, *What the agent writes*), a team's
+  /// chat's only one at its foot (state-r3/p1 A).
+  static const installed = 'installed-now';
+
   /// Its id in its chat: `now`, or as `s24`.
   final String id;
 

@@ -2858,15 +2858,22 @@ void main() {
     },
   );
 
-  testWidgets('Given Sync v2 coming back with no units, '
-      'when its state opens, '
-      'then it shows no Today and Next.', (tester) async {
-    await showStatePage(tester, StatePage.backend(), StatePage.syncV2.id);
+  testWidgets(
+    'Given Sync v2 working alone, with no team, coming back with no units, '
+    'when its state opens, '
+    'then it shows no Today and Next (A288).',
+    (tester) async {
+      await showStatePage(
+        tester,
+        StatePage.backend(chats: StatePage.alone),
+        StatePage.syncV2.id,
+      );
 
-    await openState(tester);
+      await openState(tester);
 
-    expect(find.byType(TodayAndNext), findsNothing);
-  });
+      expect(find.byType(TodayAndNext), findsNothing);
+    },
+  );
 
   group(
     'Given a build from 17:50, still under way, and a fix from 18:12 to 18:38 on one lane,',
@@ -3089,19 +3096,19 @@ void main() {
   );
 
   group(
-    "Given Sync v2 coming back with its team's units, two more members idle in it, its state open in a short window, its panel scrolled to its foot,",
+    "Given Sync v2 coming back with its team's units, Installed its one fact, two more members idle in it, its state open in a short window, its panel scrolled to its foot,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = StatePage.backend(
-          state: StatePage.today,
+          state: StatePage.todayInstalled,
           chats: StatePage.widerTeam,
         ),
       );
 
       testWidgets(
-        'when the wheel turns up over Released 0.9.2 on pub.dev, its pill under Today and Next, '
+        'when the wheel turns up over Installed, its pill under Today and Next, '
         'then the panel scrolls up.',
         (tester) async {
           await openToday(tester, backend, window: short);
@@ -3110,7 +3117,9 @@ void main() {
 
           await turnWheel(
             tester,
-            tester.getCenter(inState(find.text('Released 0.9.2 on pub.dev'))),
+            tester.getCenter(
+              inState(find.text('Installed server b382eea · phone b382eea')),
+            ),
             -100,
           );
           await letMotionEnd(tester);

@@ -24,6 +24,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
@@ -155,8 +156,9 @@ const _small = 10.0;
 /// The coordinator's lane, by the name its steps carry.
 const _coordinator = 'coordinator';
 
-/// Today and Next, for a chat with units (state.md, *Today and Next*; design
-/// page 8, G, and its round 2): the selector over a lane an agent, the
+/// Today and Next, for a coordinator's chat, whether its team has units or
+/// not, and any chat with units (state.md, *Today and Next*; design page 8,
+/// G, and its round 2): the selector over a lane an agent, the
 /// coordinator's first with its marks, then each member's; each unit a bar
 /// in its colour while it was built, reviewed or fixed, on the lane of
 /// whoever did it, a wait on you hatched in the accent, a line at now and a
@@ -166,8 +168,10 @@ const _coordinator = 'coordinator';
 /// member's queue in its order, a block a unit, and how many more than
 /// fit, the first narrowing beside them so that each lane names its next
 /// unit, and on the coordinator's lane the land queue, the land being
-/// checked ringed (state-r3/p2 A). No legend: each bar and block shows its
-/// unit. The wheel scrolls the day
+/// checked ringed (state-r3/p2 A). With no units, the day says "Nothing
+/// landed today" and Next "No units queued", each in a muted line that
+/// fades away as the first unit comes (A288). No legend: each bar and block
+/// shows its unit. The wheel scrolls the day
 /// back through the units' days, Ctrl with it zooms at the pointer, and a
 /// touchpad's two fingers move it as the wheel does, over the lanes' heads,
 /// the day and Next alike: there the panel never scrolls, and at either end
@@ -278,6 +282,9 @@ class TodayAndNext extends HookConsumerWidget {
       _Listed(state.lands),
       _Listed(state.units),
     ]);
+    // A team with no units yet keeps its heads, the day and Next each
+    // saying so in a muted line (A288).
+    final none = state.units.isEmpty;
     final pieces = useMemoized(
       () => {
         for (final MapEntry(key: lane, value: spans) in team.byLane.entries)
@@ -718,6 +725,23 @@ class TodayAndNext extends HookConsumerWidget {
                 ),
               ],
             ),
+            // With no units, the day says so across its lanes, and the
+            // line fades where it stands as the first unit comes, over
+            // lanes that hold their place (A288).
+            Positioned(
+              left: 0,
+              right: 0,
+              top: look.axis,
+              height: lane * lanes.length,
+              child: IgnorePointer(
+                child: ShownFade(
+                  shown: none,
+                  child: Center(
+                    child: _Nothing('Nothing landed today', size: look.type),
+                  ),
+                ),
+              ),
+            ),
             if (closed != null)
               Positioned(
                 left: 0,
@@ -796,54 +820,76 @@ class TodayAndNext extends HookConsumerWidget {
             ),
             SizedBox(
               width: nextWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Stack(
                 children: [
-                  _Keeps(
-                    value: (stampLabel(now, now), look),
-                    builder: (_) => _NextHead(
-                      now: now,
-                      look: look,
-                      onAlone: () => chooseOf(_Zoom.next),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Keeps(
+                        value: (stampLabel(now, now), look),
+                        builder: (_) => _NextHead(
+                          now: now,
+                          look: look,
+                          onAlone: () => chooseOf(_Zoom.next),
+                        ),
+                      ),
+                      // Each built again only as its queue, its room or its
+                      // place changes: a step of another's leaves it (A244).
+                      // The coordinator's holds the land queue, a block a land:
+                      // the first, the one being checked, then how many more
+                      // (state-r3/p2 A).
+                      for (final (index, lane) in lanes.indexed)
+                        _Keeps(
+                          key: ValueKey(lane.name),
+                          value: (
+                            lane.name == _coordinator
+                                ? _Listed(toLand)
+                                : _Listed(team.next[lane.name] ?? const []),
+                            lane.name == _coordinator ? _Listed(checked) : null,
+                            nextWidth,
+                            index == lanes.length - 1,
+                            look.beside,
+                          ),
+                          builder: (_) => _NextLane(
+                            key: TodayAndNext.nextOf(lane.name),
+                            queue: lane.name == _coordinator
+                                ? [for (final land in toLand) land.units]
+                                : [
+                                    for (final unit
+                                        in team.next[lane.name] ?? const [])
+                                      [unit],
+                                  ],
+                            firstAlone: lane.name == _coordinator,
+                            ringed: lane.name == _coordinator
+                                ? {...checked}
+                                : const {},
+                            width: nextWidth,
+                            last: index == lanes.length - 1,
+                            look: look.beside,
+                            card: cardOf,
+                            onOpen: openOf,
+                          ),
+                        ),
+                    ],
+                  ),
+                  // With no units, Next says so where its blocks would
+                  // start, level with the day's line, fading as the day's
+                  // does (A288).
+                  Positioned(
+                    left: 1.5 + look.beside.inset,
+                    right: 0,
+                    top: look.axis,
+                    height: lane * lanes.length,
+                    child: IgnorePointer(
+                      child: ShownFade(
+                        shown: none,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _Nothing('No units queued', size: look.type),
+                        ),
+                      ),
                     ),
                   ),
-                  // Each built again only as its queue, its room or its
-                  // place changes: a step of another's leaves it (A244).
-                  // The coordinator's holds the land queue, a block a land:
-                  // the first, the one being checked, then how many more
-                  // (state-r3/p2 A).
-                  for (final (index, lane) in lanes.indexed)
-                    _Keeps(
-                      key: ValueKey(lane.name),
-                      value: (
-                        lane.name == _coordinator
-                            ? _Listed(toLand)
-                            : _Listed(team.next[lane.name] ?? const []),
-                        lane.name == _coordinator ? _Listed(checked) : null,
-                        nextWidth,
-                        index == lanes.length - 1,
-                        look.beside,
-                      ),
-                      builder: (_) => _NextLane(
-                        key: TodayAndNext.nextOf(lane.name),
-                        queue: lane.name == _coordinator
-                            ? [for (final land in toLand) land.units]
-                            : [
-                                for (final unit
-                                    in team.next[lane.name] ?? const [])
-                                  [unit],
-                              ],
-                        firstAlone: lane.name == _coordinator,
-                        ringed: lane.name == _coordinator
-                            ? {...checked}
-                            : const {},
-                        width: nextWidth,
-                        last: index == lanes.length - 1,
-                        look: look.beside,
-                        card: cardOf,
-                        onOpen: openOf,
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -885,6 +931,7 @@ class TodayAndNext extends HookConsumerWidget {
         // work queued, the day gone.
         final nextAlone = _Queues(
           key: const ValueKey(_Zoom.next),
+          none: none,
           team: team,
           toLand: toLand,
           lanes: lanes,
@@ -2840,6 +2887,27 @@ class _Thumb extends CustomPainter {
   bool shouldRepaint(_Thumb old) => old.day != day || old.colour != colour;
 }
 
+/// What Today and Next says where its team has no units yet (A288): one
+/// muted line, the day's or Next's in the timeline's type, or the queues'
+/// in theirs.
+class _Nothing extends StatelessWidget {
+  const _Nothing(this.words, {required this.size});
+
+  final String words;
+
+  /// Its type's size: the timeline's, or the queues' muted one.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    words,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(fontSize: size, color: Palette.of(context).ink3),
+  );
+}
+
 /// Next's head (the page's `.nx`): now's time, in the accent, on the line
 /// at now, and Next.
 class _NextHead extends StatelessWidget {
@@ -3315,6 +3383,7 @@ class NextBlock extends HookWidget {
 class _Queues extends StatelessWidget {
   const _Queues({
     super.key,
+    required this.none,
     required this.team,
     required this.toLand,
     required this.lanes,
@@ -3322,6 +3391,10 @@ class _Queues extends StatelessWidget {
     required this.card,
     required this.onOpen,
   });
+
+  /// Whether the team has no units yet: then a muted line says none is
+  /// queued, and folds away as the first comes (A288).
+  final bool none;
 
   final TodayTeam team;
 
@@ -3372,6 +3445,12 @@ class _Queues extends StatelessWidget {
         : waited.reduce((a, b) => a.isBefore(b) ? a : b);
     return GlideColumn(
       children: [
+        if (none)
+          Padding(
+            key: const ValueKey(_Nothing),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: _Nothing('No units queued', size: FontSizes.xs),
+          ),
         if (toLand.isNotEmpty) ...[
           _QueueHead(
             key: const ValueKey((#head, _coordinator)),

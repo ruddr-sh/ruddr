@@ -543,6 +543,16 @@ abstract final class StatePage {
     changedAt: at(18, 30),
   );
 
+  /// A fact titled Installed under an id of its own, as an agent might
+  /// write by hand: not the one the install scripts write (A288).
+  static final installedByHand = StateBlock(
+    id: 'installed-by-hand',
+    title: 'Installed',
+    kind: StateKind.fact,
+    lines: [line(1, 17, 0, 'server 0c1d2e3')],
+    changedAt: at(17, 0),
+  );
+
   /// Sync v2's state with its team's units as [today] has it, Installed its
   /// one fact, in the place of the routine's others.
   static final todayInstalled = today.copyWith(
@@ -910,25 +920,28 @@ abstract final class StatePage {
 
   /// The page's backend: Sync v2 and its team, Flaky test, or [chats] when
   /// given, the batch size's decision, and Sync v2's state as you come back
-  /// to it unless [state] is given.
-  static FakeBackend backend({StateView? state, List<Chat>? chats}) =>
-      FakeBackend(
-        chats: chats ?? [syncV2, reviewer, implementer, flaky],
-        projects: Projects.all,
-        threads: {
-          syncV2.id: [
-            YourMessage(
-              id: 'state-you',
-              at: at(16, 28),
-              text:
-                  'Ship conflict resolution once it passes review, then batch '
-                  'uploads.',
-            ),
-          ],
-          flaky.id: const [],
-        },
-        decisions: [batchSize],
-        decisionViews: {batchSize.id: batchSizeView},
-        states: {syncV2.id: state ?? coming, flaky.id: small},
-      );
+  /// to it unless [state] is given, with the states of [others] when given.
+  static FakeBackend backend({
+    StateView? state,
+    List<Chat>? chats,
+    Map<ChatId, StateView> others = const {},
+  }) => FakeBackend(
+    chats: chats ?? [syncV2, reviewer, implementer, flaky],
+    projects: Projects.all,
+    threads: {
+      syncV2.id: [
+        YourMessage(
+          id: 'state-you',
+          at: at(16, 28),
+          text:
+              'Ship conflict resolution once it passes review, then batch '
+              'uploads.',
+        ),
+      ],
+      flaky.id: const [],
+    },
+    decisions: [batchSize],
+    decisionViews: {batchSize.id: batchSizeView},
+    states: {syncV2.id: state ?? coming, flaky.id: small, ...others},
+  );
 }

@@ -217,14 +217,16 @@ class StateOverThread extends HookConsumerWidget {
 }
 
 /// The state open (design page 8, A, and page 47's round 3; state.md): for
-/// a chat with units, Today and Next, on both devices; then, in a chat with
+/// a coordinator's chat, whether its team has units or not, and a chat
+/// with units, Today and Next, on both devices (A288); then, in a chat with
 /// no team, how many items are new since you read it, with Mark all read,
 /// over the work as one list, with no headings, each row's marker saying
 /// what it is and where it stands: the features under way over two lines,
 /// the fixes under way on one each, what's up next, then what's done until
 /// you've read it, which then folds away (state-r3/p1 A); and the routine
 /// as pills at its foot. A chat with a team has no list, no count and
-/// nothing to read: under Today and Next, its foot alone. On a phone turned
+/// nothing to read: under Today and Next, its foot alone, Installed
+/// (A288). On a phone turned
 /// sideways, the button that puts it full screen stands at its top. A click
 /// on an item opens its history in place, one at a time ([opened]), and
 /// reads it: a done one stays while its history shows ([kept]), though the
@@ -290,11 +292,12 @@ class StatePanel extends HookConsumerWidget {
     // sideways, a button at Mark all read's right puts it full screen.
     final sideways = phone && FormFactor.wideOf(context);
     final full = fullStateIn(context, ref, chat.id);
-    // A chat with units draws Today and Next (state.md), and its units'
+    // A coordinator's chat draws Today and Next whether its team has units
+    // or not (A288), and a chat with units does (state.md); its units'
     // items aren't rows of the list under it: on the desktop a click on a
     // unit opens its item's row there, with its history, and on the phone
     // a tap opens its unit as a sheet.
-    final today = state.units.isNotEmpty;
+    final today = chat.members.isNotEmpty || state.units.isNotEmpty;
     final unitItems = today
         ? {for (final unit in state.units) ?unit.item}
         : const <String>{};
@@ -335,7 +338,14 @@ class StatePanel extends HookConsumerWidget {
       ),
       [chat.id, state, ...chat.members],
     );
-    final facts = state.facts;
+    // A team's chat's foot holds Installed alone, which the install scripts
+    // write; its other facts stay out of its panel (state-r3/p1 A; A288).
+    final facts = team
+        ? [
+            for (final fact in state.facts)
+              if (fact.id == StateBlock.installed) fact,
+          ]
+        : state.facts;
     // A finished item is another row under Done than the one it was, so
     // that it folds away in place and opens in there.
     Widget item(StateBlock block) => _Item(
