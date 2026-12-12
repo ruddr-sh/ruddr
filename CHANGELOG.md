@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.265.1
+<!-- at 7654bc23 -->
+
+- fix: A chat's row and its card count each question that waits, a page's each one, as the chat's Decisions badge does <!-- 20261211014603-L392.md -->
+- fix: Shows the messages Grok wrote itself in a chat from before this release as notices too, never as messages in your name. <!-- 20261211191048-S432.md -->
+
 ## 0.265.0
 <!-- at 0222f230 -->
 
