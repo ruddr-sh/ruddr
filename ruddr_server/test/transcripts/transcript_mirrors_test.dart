@@ -17,7 +17,7 @@ import '../grok/support/grok_kit.dart';
 import '../grok/support/grok_mirrors.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
-import 'support/fixtures.dart' show writeLines;
+import 'support/fixtures.dart' show fixtureLines, writeLines;
 
 /// The transcripts the server writes itself (S317; grok/p2 B), for an agent
 /// that writes none of its own conversation as lines, as Grok's: it labels
@@ -593,6 +593,114 @@ void main() {
             );
           },
         );
+      });
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded notices session (history/notices), which no terminal runs, its transcript written before S429 through charlie\'s end, alpha\'s, bravo\'s and charlie\'s ends there userText lines holding their whole texts (notices-before.jsonl), and marked as of its mirror\'s lines\' version 1,',
+    () {
+      const notices = '2c217070-d26e-4b03-8120-0cc0de1d631e';
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(notices, 'notices');
+        final read = await GrokReader(
+          node: grokNode(),
+          sessions: await sessionsAt('notices', notices),
+        ).read(notices);
+        final written = {
+          for (final line in fixtureLines('grok/notices-before.jsonl'))
+            if (jsonDecode(line) case {
+              'type': 'userText',
+              'id': final String id,
+            })
+              id: line,
+        };
+        final through = read.indexWhere(
+          (line) => '${line['text']}'.startsWith('Start one subagent'),
+        );
+        await Directory(grok.mirrors.folder).create(recursive: true);
+        await writeLines(grok.mirrors.fileOf(notices), [
+          for (final line in read.take(through))
+            switch (line) {
+              {'type': 'notice', 'id': final String id} => written[id]!,
+              _ => jsonEncode(line),
+            },
+        ]);
+        await File(grok.mirrors.versionOf(notices)).writeAsString('1');
+      });
+
+      group('when its transcript is caught up and a page of it is read,', () {
+        late List<ChatItem> page;
+
+        setUp(() async {
+          await grok.mirrors.catchUp(AgentKind.grok, notices);
+          page = (await const TranscriptPager(adapter: GrokAdapter()).page([
+            TranscriptFile(key: notices, path: grok.mirrors.fileOf(notices)),
+          ])).items;
+        });
+
+        test(
+          'then it draws each of Grok\'s seven messages once, as its notice, the three ends written before S429 tied to no call and the four written after them to their calls.',
+          () {
+            expect(
+              [
+                for (final item in page)
+                  if (item.kind == ChatItemKind.notice)
+                    (item.text, item.toolCallId),
+              ],
+              [
+                (
+                  'Background command "Background sleep then echo alpha" completed (exit code 0)',
+                  null,
+                ),
+                (
+                  'Background command "Background sleep then echo bravo" completed (exit code 0)',
+                  null,
+                ),
+                (
+                  'Background command "Background sleep then echo charlie" completed (exit code 0)',
+                  null,
+                ),
+                (
+                  'Background agent "Reply with the word hello and nothing else." completed',
+                  'b13e775c-4c3e-405a-bac7-bad66e48c67b:4',
+                ),
+                (
+                  'Monitor event: "tick output"',
+                  'ab23e757-8352-40ee-b493-4464fbf62ca0:2',
+                ),
+                (
+                  'Monitor event: "tick output"',
+                  'ab23e757-8352-40ee-b493-4464fbf62ca0:2',
+                ),
+                (
+                  'Background command "ticks" completed (exit code 0)',
+                  'ab23e757-8352-40ee-b493-4464fbf62ca0:2',
+                ),
+              ],
+            );
+          },
+        );
+
+        test('then it draws your six messages, each once.', () {
+          expect(
+            [
+              for (final item in page)
+                if (item.kind == ChatItemKind.userText) item.at,
+            ],
+            [
+              DateTime.utc(2026, 12, 11, 13, 27, 23, 765),
+              DateTime.utc(2026, 12, 11, 13, 28, 24, 119),
+              DateTime.utc(2026, 12, 11, 13, 29, 0, 302),
+              DateTime.utc(2026, 12, 11, 13, 29, 31, 944),
+              DateTime.utc(2026, 12, 11, 13, 34, 6, 252),
+              DateTime.utc(2026, 12, 11, 13, 36, 37, 947),
+            ],
+          );
+        });
       });
     },
   );

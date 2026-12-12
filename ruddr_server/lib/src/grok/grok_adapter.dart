@@ -12,8 +12,12 @@ import 'grok_reads.dart' show grokWrites;
 ///
 /// - the reader's lines (`grok/transcript_lines.mjs`), each by its `type`:
 ///   `title`, its session's title; `userText`, what went in, as any
-///   agent's message; `notice`, a message Grok wrote itself, never yours
-///   (S429), a notice worded by its kind, each beginning its own turn;
+///   agent's message, but for a message Grok wrote itself that a
+///   transcript written before S429 holds as one, wholly Grok's own
+///   blocks, which reads as the notice its reader writes now, with no
+///   call (S432; [_writtenByGrok]); `notice`, a message Grok wrote itself,
+///   never yours (S429), a notice worded by its kind, each beginning its
+///   own turn;
 ///   `assistantText`, its words, a progress note
 ///   when a later call of its turn follows them (`note`), a line of the run
 ///   (other-agents.md, part 3), else its turn's reply; `thinking`, its
@@ -81,7 +85,10 @@ final class GrokAdapter implements TranscriptAdapter {
         final title? when title.isNotEmpty => TitleEntry(title),
         _ => const Skipped(),
       },
-      'userText' => messageEntry(id: id, at: at, text: text),
+      'userText' => switch (_writtenByGrok(text)) {
+        final kind? => _notice(id, at, kind),
+        null => messageEntry(id: id, at: at, text: text),
+      },
       'notice' => _notice(id, at, json),
       'assistantText' when text.trim().isEmpty || isQuietEnd(text) =>
         const Skipped(),
@@ -190,6 +197,187 @@ final class GrokAdapter implements TranscriptAdapter {
         ? '$what $how'
         : '$what "${title.trim()}" $how';
   }
+
+  /// What a `userText` line's [text] tells of a message Grok wrote itself,
+  /// as a transcript written before S429 holds one (S432): its kind, as a
+  /// `notice` line of its reader's tells it, its title where it names one,
+  /// and no call, which its words never name as its line's. Null for any
+  /// other text, yours.
+  ///
+  /// A message is Grok's when its whole text is one of Grok's own blocks,
+  /// by their tags, as a Claude message that's wholly one
+  /// `<task-notification>` is a notice (SPEC §9.4), and Grok's
+  /// acknowledgement after it, if any ([_acknowledged]); words of yours
+  /// before, between or after them keep it yours, whole. Grok's blocks are
+  /// (S429's probe of Grok 2.0.15):
+  ///
+  /// - a command's end: a `<system-reminder>` whose first line reads
+  ///   `Background task "<id>" completed (exit code: <n>).`, its title on
+  ///   its `Description: <title> | Duration: <time>` line ([_reminded]);
+  /// - a task's end, or a match of a command's output: a
+  ///   `<system_notification>` holding a `<task>` that begins with its
+  ///   `kind:` and `status:` lines, then a `reason:` line for what isn't
+  ///   an end, its title on its `title:` line; a match's `task_id:` holds
+  ///   `:task_progress:` ([_notified]). A `<timestamp>` comes before it,
+  ///   unless Grok's options for a carried task's end leave it out.
+  static Map<String, Object?>? _writtenByGrok(String text) {
+    final whole = text.trim();
+    if (_reminder.firstMatch(whole) case final reminder?
+        when _acknowledged(reminder[2])) {
+      return _reminded(reminder[1]!);
+    }
+    if (_notification.firstMatch(whole) case final notification?
+        when _acknowledged(notification[2])) {
+      return _notified(notification[1]!);
+    }
+    return null;
+  }
+
+  /// A message that's wholly one `<system-reminder>`, its body (1), and
+  /// Grok's acknowledgement after it (2), if any.
+  static final _reminder = RegExp(
+    r'^<system-reminder>\n'
+    r'((?:(?!</?system-reminder>)[\s\S])*)'
+    r'\n</system-reminder>'
+    '$_acknowledgement\$',
+  );
+
+  /// A message that's wholly one `<system_notification>`, after its
+  /// `<timestamp>`, if any: its body (1), up to its close, which Grok keeps
+  /// out of a task's detail, and Grok's acknowledgement after it (2), if
+  /// any.
+  static final _notification = RegExp(
+    r'^(?:<timestamp>[^<\n]*</timestamp>\s*)?'
+    r'<system_notification>\n'
+    r'((?:(?!</system_notification>)[\s\S])*)'
+    r'\n</system_notification>'
+    '$_acknowledgement\$',
+  );
+
+  /// Grok's `<user_query>` after a block of its own, its text (2), if any.
+  static const _acknowledgement =
+      r'(?:\s*<user_query>((?:(?!</?user_query>)[\s\S])*)</user_query>)?';
+
+  /// Whether [query], the text of a `<user_query>` after a block of Grok's,
+  /// is Grok's own acknowledgement, or there is none: it begins with one
+  /// of the leads Grok's host reads its own by ([_acknowledgementLeads]),
+  /// once trimmed, as its `isSyntheticUserQuery` does.
+  static bool _acknowledged(String? query) =>
+      query == null || _acknowledgementLeads.any(query.trim().startsWith);
+
+  /// The leads Grok's host tells the acknowledgements it writes after a
+  /// notice of its own by, its `SYNTHETIC_ACKNOWLEDGEMENT_USER_QUERY_PREFIXES`
+  /// that `isSyntheticUserQuery` checks a `<user_query>`'s text against
+  /// (Grok 2.0.15's `xai-grok-agent-host.cjs`), those written as they are:
+  /// a command's (`SHELL_NOTIFICATION_ACKNOWLEDGEMENT_USER_QUERY_BASE`), a
+  /// subagent's (`SUBAGENT_NOTIFICATION_VISIBLE_SUMMARY_LEAD` and
+  /// `…_HIDDEN_SUMMARY_LEAD`), a worker's finished turn
+  /// (`HISTORICAL_VISIBLE_FINISHED_TURN_LEADS`), a project's child
+  /// (`USER_DRIVEN_INTERACTIVE_CHILD_LEAD`), a worker's message
+  /// (`WORKER_MESSAGE_LEAD`), one that needs you
+  /// (`WORKER_NEEDS_ATTENTION_LEAD`), and a teammate's agent's
+  /// (`PROJECT_SESSION_MESSAGE_LEAD`). Its consolidated wakes' leads, which
+  /// its host renders from parts, aren't among them.
+  static const _acknowledgementLeads = [
+    'Briefly inform the user about the task result and perform any '
+        'follow-up actions (if needed).',
+    'The beginning of the above subagent result is already visible to the '
+        'user.',
+    'A worker finished its turn, and the beginning of its result is already '
+        "visible to the user, so don't repeat it unless asked.",
+    'Workers finished their turns, and the beginning of each result is '
+        "already visible to the user, so don't repeat them unless asked.",
+    'Perform any necessary follow-up actions in response to the subagent '
+        'completion above.',
+    'The user is actively driving this Project child.',
+    'A worker agent sent you a message mid-turn.',
+    'A worker agent is paused waiting for the user to respond.',
+    "A teammate's agent sent you a message from their own chat.",
+  ];
+
+  /// What a `<system-reminder>`'s [body] tells of a command's end, as
+  /// Grok's reader reads it (`kindOf`, S429): its status, and its exit
+  /// code where its first line tells one an int holds; its title, its
+  /// `Description:` line's up to its duration. Null for a reminder of
+  /// anything else.
+  static Map<String, Object?>? _reminded(String body) {
+    final end = _commandEnd.firstMatch(body);
+    if (end == null) return null;
+    final code = _exitCode.firstMatch(end[2] ?? '');
+    final described = _described.firstMatch(body)?[1];
+    final cut = described?.lastIndexOf(' | Duration: ') ?? -1;
+    return {
+      'title': ?(cut < 0 ? described : described!.substring(0, cut)),
+      'ended': {
+        'kind': 'shell',
+        'status': end[1],
+        'exitCode': ?int.tryParse(code?[1] ?? ''),
+      },
+    };
+  }
+
+  /// A command's end, a reminder's first line: its status (1) and what
+  /// it tells after it (2), if anything, as `exit code: 0`.
+  static final _commandEnd = RegExp(
+    r'^Background task "[^"\n]*" ([a-z]+)(?: \(([^)\n]*)\))?\.(?:\n|$)',
+  );
+
+  static final _exitCode = RegExp(r'^exit code: (-?\d+)$');
+
+  static final _described = RegExp(r'^Description: (.*)$', multiLine: true);
+
+  /// What a `<system_notification>`'s [body] tells of its first task, as
+  /// Grok's reader reads it (`kindOf`, S429): a match of a command's
+  /// output (`event`) where its `task_id:` says so; else a message that
+  /// isn't an end by its `reason:` (`taskReason`); else its end, by its
+  /// `kind:` and `status:` (`ended`); and its title, its `title:` line's
+  /// as Grok wrote it before it escaped it ([_unescaped]), as its store's
+  /// metadata keeps it. Null for one holding no task.
+  static Map<String, Object?>? _notified(String body) {
+    final task = _task.firstMatch(body);
+    if (task == null) return null;
+    String? line(String name) => RegExp(
+      '^$name: (.*)\$',
+      multiLine: true,
+    ).firstMatch(task[4]!)?[1];
+    return {
+      'title': ?switch (line('title')) {
+        final title? => _unescaped(title),
+        null => null,
+      },
+      if (line('task_id')?.contains(':task_progress:') ?? false)
+        'event': true
+      else if (task[3] case final reason?)
+        'taskReason': reason
+      else
+        'ended': {'kind': task[1], 'status': task[2]},
+    };
+  }
+
+  /// [text] as it was before Grok escaped it for its model, as its
+  /// `escapePromptXmlText` escapes a task's title in a `<task>` (Grok
+  /// 2.0.15's `BackgroundCompletionsPrompt`): `&`, `<` and `>` as `&amp;`,
+  /// `&lt;` and `&gt;`, each entity read back once, so a title's own
+  /// `&lt;`, written `&amp;lt;`, stays `&lt;`.
+  static String _unescaped(String text) => text.replaceAllMapped(
+    _entity,
+    (entity) => switch (entity[1]) {
+      'lt' => '<',
+      'gt' => '>',
+      _ => '&',
+    },
+  );
+
+  static final _entity = RegExp('&(amp|lt|gt);');
+
+  /// A notification's first `<task>`: its `kind:` (1), its `status:` (2),
+  /// its `reason:` (3), if any, and its lines after them (4), up to its
+  /// close, which Grok keeps out of its detail.
+  static final _task = RegExp(
+    r'<task>\nkind: ([^\n]*)\nstatus: ([^\n]*)\n'
+    r'(?:reason: ([^\n]*)\n)?'
+    r'((?:(?!</task>)[\s\S])*)</task>',
+  );
 
   /// The window, in tokens, [context] names, as Grok's `context` setting
   /// writes it: thousands, `272k`, or millions, `1m`, of them (S348's

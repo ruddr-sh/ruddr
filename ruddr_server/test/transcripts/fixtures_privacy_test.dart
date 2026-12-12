@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are seventy-nine of them.', () {
-      expect(fixtures.length, 79);
+        'then there are eighty-one of them.', () {
+      expect(fixtures.length, 81);
     });
 
     test(
