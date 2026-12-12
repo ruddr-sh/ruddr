@@ -7,7 +7,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/land_gates.dart';
 import 'support/land_pulls.dart';
-import 'support/stand_in_gh.dart' show StandInPull;
+import 'support/stand_in_gh.dart' show StandInGh, StandInPull;
 
 /// A land by pull request (S425; lands.md, A unit's way to projects):
 /// `ruddr unit land <unit> --pr` pushes the unit's commit as
@@ -280,7 +280,7 @@ projects:
               });
 
               test(
-                'then its findings say its CI failed on GitHub, with its run, then the failed log\'s last 200 lines.',
+                'then its findings say its CI failed on GitHub, with its run, then the server job\'s name and its last 60 lines, as it has no failed test\'s block (S431).',
                 () {
                   expect(
                     findings,
@@ -288,8 +288,8 @@ projects:
                       'blocker: its CI failed on GitHub (server and checks) on main at '
                           '${lands.pool.before.substring(0, 7)} · its log '
                           'https://github.com/owner/app/actions/runs/41 · its worktree $worktree',
-                      for (var line = 51; line <= 250; line++)
-                        'server\tIts tests\tline $line',
+                      'server',
+                      for (var line = 191; line <= 250; line++) 'line $line',
                     ].join('\n'),
                   );
                 },
@@ -927,6 +927,147 @@ projects:
               expect(state, 'OPEN');
             });
           });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, writing server/s80.txt, passed, landed by pull request, its pull request open,',
+        () {
+          late PullLands lands;
+
+          setUpAll(() async {
+            lands = await PullLands.start(
+              sessionBuilder,
+              projects: (_) => _onMain,
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n'},
+              },
+            );
+            await lands.land('S80');
+          });
+
+          group(
+            'when its run 53 fails, its job server 1 of 4 cancelled as past its time, leaving no log, and checks failed after it, and a minute passes,',
+            () {
+              late TeamUnit unit;
+              late String findings;
+              late String worktree;
+
+              setUpAll(() async {
+                await lands.gh.checksOn(
+                  await lands.headOf('unit/S80'),
+                  {
+                    'project': 'pass',
+                    'server 1 of 4': 'cancel',
+                    'checks': 'fail',
+                  },
+                  run: '53',
+                  conclusion: 'failure',
+                );
+                await lands.gh.failedLogOf(
+                  '53',
+                  StandInGh.logLine(
+                    'checks',
+                    'Every job that ran passed',
+                    'A job failed or was cancelled.',
+                    first: true,
+                  ),
+                );
+                await lands.aMinutePasses();
+                final world = lands.pool.world;
+                unit = await world.unitOf(lands.pool.coordinator, 'S80');
+                findings = (await world.units.findingsOf(unit)).last.text!;
+                worktree = (await lands.pool.landOf('S80')).worktree!;
+              });
+
+              test('then S80 went back to its member.', () {
+                expect(unit.status, UnitStatus.fixing);
+              });
+
+              test(
+                'then its findings say its CI failed on GitHub, with its run, then that server 1 of 4 was cancelled (S431).',
+                () {
+                  expect(
+                    findings,
+                    [
+                      'blocker: its CI failed on GitHub (server 1 of 4 and checks) on main at '
+                          '${lands.pool.before.substring(0, 7)} · its log '
+                          'https://github.com/owner/app/actions/runs/53 · its worktree $worktree',
+                      'server 1 of 4 · cancelled',
+                    ].join('\n'),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, writing server/s80.txt, passed, landed by pull request, its pull request open,',
+        () {
+          late PullLands lands;
+
+          setUpAll(() async {
+            lands = await PullLands.start(
+              sessionBuilder,
+              projects: (_) => _onMain,
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n'},
+              },
+            );
+            await lands.land('S80');
+          });
+
+          group(
+            'when GitHub cancels its run 54 whole, its job server 1 of 4 cancelled and checks failed after it, and a minute passes,',
+            () {
+              late LandPhase phase;
+              late TeamUnit unit;
+              late List<String> wakes;
+
+              setUpAll(() async {
+                await lands.gh.checksOn(
+                  await lands.headOf('unit/S80'),
+                  {
+                    'project': 'pass',
+                    'server 1 of 4': 'cancel',
+                    'checks': 'fail',
+                  },
+                  run: '54',
+                  conclusion: 'cancelled',
+                );
+                await lands.aMinutePasses();
+                phase = (await lands.pool.landOf('S80')).phase;
+                unit = await lands.pool.world.unitOf(
+                  lands.pool.coordinator,
+                  'S80',
+                );
+                wakes = await lands.pool.world.wakesOf(lands.pool.coordinator);
+              });
+
+              test('then its land failed, and S80 is still passed.', () {
+                expect(
+                  (phase, unit.status),
+                  (LandPhase.failed, UnitStatus.passed),
+                );
+              });
+
+              test(
+                'then you were woken that GitHub cancelled its run, naming server 1 of 4 (S431).',
+                () {
+                  expect(
+                    wakes.last,
+                    'unit S80 not landed: GitHub cancelled its CI run (server 1 of 4) · '
+                    'its run https://github.com/owner/app/actions/runs/54 · '
+                    'ruddr unit findings S80 gives it back',
+                  );
+                },
+              );
+            },
+          );
         },
       );
 
@@ -1677,9 +1818,7 @@ projects:
                   expect(status, UnitStatus.fixing);
                   expect(
                     findings,
-                    endsWith(
-                      '\nserver 1 of 4\tIts tests\tExpected 3 widgets, found 2.',
-                    ),
+                    endsWith('\nserver 1 of 4\nExpected 3 widgets, found 2.'),
                   );
                 },
               );
@@ -1979,9 +2118,7 @@ projects:
                   expect(status, UnitStatus.fixing);
                   expect(
                     findings,
-                    endsWith(
-                      '\nproject\tIts check\tA server assertion failed.',
-                    ),
+                    endsWith('\nproject\nA server assertion failed.'),
                   );
                 },
               );

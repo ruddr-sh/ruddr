@@ -15,8 +15,9 @@ import '../../support/executables.dart' show writeExecutable;
 /// The stand-in `gh`: each call's arguments noted, NUL-separated, in a
 /// file of its own under `calls/`, numbered in their order, one call at a
 /// time under a lock; its pull requests under `prs/<number>/`; its answers
-/// to `pr checks` in `checks/<head>.json`, and to `run view --log-failed`
-/// in `runs/<run>.log`, none until the run ended; `read-fails-once` making
+/// to `pr checks` in `checks/<head>.json`, to `run view --json`, its jobs
+/// and its conclusion, in `runs/<run>.json`, and to `run view --log-failed` in `runs/<run>.log`,
+/// none until the run ended; `read-fails-once` making
 /// the first read of a merged pull request fail, as GitHub briefly
 /// unreachable; a pull request's `shown` holding the head GitHub
 /// shows for it yet, as just after a push; and `merge-hangs` making a
@@ -110,6 +111,14 @@ case "$1 $2" in
     cat "$here/checks/$head.json"
     ;;
   'run view')
+    if [[ $4 == --json ]]; then
+      if [[ ! -f $here/runs/$3.json ]]; then
+        echo "could not find any workflow run with ID $3" >&2
+        exit 1
+      fi
+      cat "$here/runs/$3.json"
+      exit 0
+    fi
     # GitHub gives a run's log once the run ended.
     if [[ ! -f $here/runs/$3.log ]]; then
       echo "run $3 is still in progress; logs will be available when it is complete" >&2
@@ -217,12 +226,15 @@ final class StandInGh {
   /// Answers `pr checks` for a pull request whose head is [head] with a
   /// check of each of [jobs], by its name, of run [run]: `pass`, `fail`,
   /// `cancel` or `skipping`, `running` for one under way, or `queued` for
-  /// one not started.
+  /// one not started; and `run view [run] --json` with them, as [jobsOf]
+  /// does, its [conclusion] too.
   Future<void> checksOn(
     String head,
     Map<String, String> jobs, {
     String run = '7',
+    String? conclusion,
   }) async {
+    await jobsOf(run, jobs, conclusion: conclusion);
     await Directory('$folder/checks').create(recursive: true);
     await File('$folder/checks/$head.json').writeAsString(
       jsonEncode([
@@ -290,6 +302,88 @@ final class StandInGh {
 
   /// Has each merge asked from now on answer never, as a stalled call.
   Future<void> mergesHang() => File('$folder/merge-hangs').create();
+
+  /// Answers `run view [run] --json jobs` with each of [jobs], by its
+  /// name, in their order, as it ended: `pass`, `fail`, `cancel`,
+  /// `timeout` or `skipping`; `running` for one under way, or `queued` for
+  /// one not started. Its `--json conclusion` is [conclusion], else as
+  /// GitHub ends a run of such jobs: none while one runs or waits,
+  /// `failure` once one failed, else `cancelled` once one was cancelled,
+  /// else `success`.
+  Future<void> jobsOf(
+    String run,
+    Map<String, String> jobs, {
+    String? conclusion,
+  }) async {
+    final states = jobs.values.toSet();
+    await Directory('$folder/runs').create(recursive: true);
+    await File('$folder/runs/$run.json').writeAsString(
+      jsonEncode({
+        'conclusion':
+            conclusion ??
+            switch (states) {
+              _ when states.contains('running') || states.contains('queued') =>
+                '',
+              _ when states.contains('fail') || states.contains('timeout') =>
+                'failure',
+              _ when states.contains('cancel') => 'cancelled',
+              _ => 'success',
+            },
+        'jobs': [
+          for (final MapEntry(key: name, value: state) in jobs.entries)
+            {
+              'name': name,
+              'status': switch (state) {
+                'running' => 'in_progress',
+                'queued' => 'queued',
+                _ => 'completed',
+              },
+              'conclusion': switch (state) {
+                'pass' => 'success',
+                'fail' => 'failure',
+                'cancel' => 'cancelled',
+                'timeout' => 'timed_out',
+                'skipping' => 'skipped',
+                _ => '',
+              },
+            },
+        ],
+      }),
+    );
+  }
+
+  /// A repository whose `origin` is a GitHub repository's, where the
+  /// stand-in reads a run, as gh reads one of the repository it runs in.
+  static Future<String> repository() async {
+    final repository = await scratchFolder('app');
+    for (final args in [
+      ['init', '-q', repository],
+      [
+        '-C',
+        repository,
+        'remote',
+        'add',
+        'origin',
+        'https://github.com/owner/app.git',
+      ],
+    ]) {
+      final done = await Process.run('git', args);
+      if (done.exitCode != 0) throw StateError('${done.stderr}');
+    }
+    return repository;
+  }
+
+  /// A line of job [job]'s log, of its step [step], as `run view
+  /// --log-failed` prints it: its job, its step, then [text] after the
+  /// time GitHub stamped it with, a byte-order mark before it when it's
+  /// its step's [first].
+  static String logLine(
+    String job,
+    String step,
+    String text, {
+    bool first = false,
+  }) =>
+      '$job\t$step\t${first ? '\uFEFF' : ''}2026-12-11T13:38:48.0608508Z $text';
 
   /// Answers `run view <run> --log-failed` with [log].
   Future<void> failedLogOf(String run, String log) async {

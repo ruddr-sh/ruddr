@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show max, min;
 
 import '../agents/launch_recipe.dart' show LaunchPaths;
 import '../machine/login_shell.dart';
@@ -40,6 +41,17 @@ typedef PullNow = ({
 /// `skipping` or `cancel`, the [link] to its job, in its run, and whether
 /// it [started].
 typedef PullCheck = ({String name, String bucket, String link, bool started});
+
+/// A failed job's lines for a land's findings (S431; [Landing.failedLog]):
+/// its name's line, its failures, each a failed test's block or its last
+/// lines, [fromEnd] for those, which a cut keeps the end of, and its
+/// `##[error]` lines after them.
+typedef _JobFailures = ({
+  List<String> head,
+  List<List<String>> failures,
+  bool fromEnd,
+  List<String> tail,
+});
 
 /// Where a land's command keeps what outlives the server (S164): the lock
 /// its runner holds while it runs, the status it writes once the command
@@ -480,11 +492,7 @@ final class Landing {
       List<String> changed,
     })
   >
-  _sorted(
-    String tree, {
-    required String from,
-    required String to,
-  }) async {
+  _sorted(String tree, {required String from, required String to}) async {
     final diff = await _git(tree, [
       'diff-tree',
       '-r',
@@ -502,9 +510,11 @@ final class Landing {
       final tab = record.indexOf('\t');
       if (tab < 0) continue;
       final [mode, sha, stage] = record.substring(0, tab).split(' ');
-      (entries[record.substring(tab + 1)] ??= []).add(
-        (mode: mode, sha: sha, stage: stage),
-      );
+      (entries[record.substring(tab + 1)] ??= []).add((
+        mode: mode,
+        sha: sha,
+        stage: stage,
+      ));
     }
     final taken = <String>[];
     final kept = <String>[];
@@ -558,14 +568,7 @@ final class Landing {
   }) async {
     final diff = await _git(
       worktree,
-      [
-        'diff',
-        '--cached',
-        '--name-only',
-        '--no-renames',
-        '-z',
-        from,
-      ],
+      ['diff', '--cached', '--name-only', '--no-renames', '-z', from],
       {'GIT_INDEX_FILE': ?index},
     );
     if (diff.exitCode != 0) throw LandException(_words(diff));
@@ -850,24 +853,233 @@ final class Landing {
     ];
   }
 
-  /// The last [runLogLines] lines of the log of the jobs that failed in
-  /// run [run] of [cwd]'s repository on GitHub, as [gh] prints it (S425):
-  /// what a land's findings carry.
+  /// What run [run] of [cwd]'s repository on GitHub failed of, as [gh]
+  /// gives it: what a land's findings carry (S425; S431). Each job of it
+  /// that failed or was cancelled, in the run's order, but [gateJob], whose
+  /// lines say only that another failed, gives its name, then:
+  /// - each of its failed tests' blocks whole, from its `##[group]❌` to its
+  ///   `##[endgroup]`, then its `##[error]` lines;
+  /// - with no such block, its last [jobTailLines] lines;
+  /// - with no log, as one cancelled, how it ended, on its name's line:
+  ///   `app 7 of 8 · cancelled`.
+  ///
+  /// Each line is as the job wrote it, without gh's job, step and time
+  /// before it; a blank line comes before each job but the first. The
+  /// whole keeps within [runLogLines], each job keeping at least its first
+  /// failure ([_fitted]).
   ///
   /// Throws [LandException] with gh's words.
   Future<String> failedLog(String cwd, String run) async {
     final viewed = await _gh(cwd, ['run', 'view', run, '--log-failed']);
     if (viewed.exitCode != 0) throw LandException(_words(viewed));
-    final lines = const LineSplitter().convert('${viewed.stdout}');
-    return lines
-        .skip(lines.length > runLogLines ? lines.length - runLogLines : 0)
-        .join('\n')
-        .trim();
+    final read = await _gh(cwd, ['run', 'view', run, '--json', 'jobs']);
+    if (read.exitCode != 0) throw LandException(_words(read));
+    final logs = <String, List<String>>{};
+    for (final line in const LineSplitter().convert('${viewed.stdout}')) {
+      // gh's job, its step, then the line as the job wrote it.
+      final fields = line.split('\t');
+      if (fields.length < 3) continue;
+      logs
+          .putIfAbsent(fields.first, () => [])
+          .add(_withoutTime(fields.skip(2).join('\t')));
+    }
+    return _fitted([
+      for (final (:name, :conclusion) in _jobsOf(read))
+        if (name != gateJob && _failedJob.contains(conclusion))
+          _failuresOf(name, conclusion, logs[name] ?? const []),
+    ]).join('\n').trim();
   }
 
-  /// How many of a failed run's last lines a land's findings carry
-  /// (S425).
+  /// How run [run] of [cwd]'s repository on GitHub ended, as [gh] reads
+  /// its conclusion (S431): `cancelled` for a run GitHub cancelled whole,
+  /// `failure` for one a job failed, a job it cancelled among them, as one
+  /// past its time; empty while it runs.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<String> conclusionOf(String cwd, String run) async {
+    final read = await _gh(cwd, ['run', 'view', run, '--json', 'conclusion']);
+    if (read.exitCode != 0) throw LandException(_words(read));
+    final Object? json;
+    try {
+      json = jsonDecode('${read.stdout}');
+    } on FormatException {
+      throw LandException(_words(read));
+    }
+    if (json case {'conclusion': final String conclusion}) return conclusion;
+    throw LandException(_words(read));
+  }
+
+  /// How many lines of a failed run a land's findings carry at most
+  /// (S425; [failedLog]).
   static const runLogLines = 200;
+
+  /// How many of its last lines a failed job with no failed test's block
+  /// gives, as its analysis or its wire check (S431; [failedLog]).
+  static const jobTailLines = 60;
+
+  /// The job of a run that fails whenever another failed or was cancelled,
+  /// and runs last, as this repository's workflow has it
+  /// (`.github/workflows/ci.yml`): its lines say nothing of their own
+  /// (S431; [failedLog]).
+  static const gateJob = 'checks';
+
+  /// How a job that failed ended, as GitHub says it (S431): as gh reads
+  /// one failed, or cancelled.
+  static const _failedJob = {
+    'failure',
+    'timed_out',
+    'startup_failure',
+    'action_required',
+    'cancelled',
+  };
+
+  /// The jobs of a run, in its order, as `gh run view --json jobs` gives
+  /// them (S431).
+  static List<({String name, String conclusion})> _jobsOf(ProcessResult read) {
+    final Object? json;
+    try {
+      json = jsonDecode('${read.stdout}');
+    } on FormatException {
+      throw LandException(_words(read));
+    }
+    if (json case {'jobs': final List<Object?> jobs}) {
+      return [
+        for (final job in jobs)
+          if (job case {'name': final String name})
+            (name: name, conclusion: job['conclusion'] as String? ?? ''),
+      ];
+    }
+    throw LandException(_words(read));
+  }
+
+  /// [line] as its job wrote it: without the time GitHub stamps it with,
+  /// and the byte-order mark before a step's first, but one the job wrote
+  /// within it.
+  static String _withoutTime(String line) =>
+      (line.startsWith('\uFEFF') ? line.substring(1) : line).replaceFirst(
+        _stamp,
+        '',
+      );
+
+  static final _stamp = RegExp(
+    r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z ?',
+  );
+
+  /// Job [name]'s failures, which ended as [conclusion], from its [lines]:
+  /// its failed tests' blocks, else its last [jobTailLines] lines, else how
+  /// it ended ([failedLog]).
+  static _JobFailures _failuresOf(
+    String name,
+    String conclusion,
+    List<String> lines,
+  ) {
+    final blocks = <List<String>>[];
+    final errors = <String>[];
+    List<String>? block;
+    for (final line in lines) {
+      if (block != null) {
+        block.add(line);
+        if (line.startsWith('##[endgroup]')) block = null;
+      } else if (line.startsWith('##[group]❌')) {
+        blocks.add(block = [line]);
+      } else if (line.startsWith('##[error]')) {
+        errors.add(line);
+      }
+    }
+    if (blocks.isNotEmpty) {
+      return (head: [name], failures: blocks, fromEnd: false, tail: errors);
+    }
+    if (lines.isEmpty) {
+      final ended = conclusion == 'failure'
+          ? 'failed'
+          : conclusion.replaceAll('_', ' ');
+      return (
+        head: ['$name · $ended'],
+        failures: const [],
+        fromEnd: false,
+        tail: const [],
+      );
+    }
+    return (
+      head: [name],
+      failures: [
+        lines
+            .skip(lines.length > jobTailLines ? lines.length - jobTailLines : 0)
+            .toList(),
+      ],
+      fromEnd: true,
+      tail: const [],
+    );
+  }
+
+  /// [jobs]' lines, a blank line before each but the first, within
+  /// [runLogLines]: each job's name and its first failure. When the first
+  /// failures all fit whole beside the names, each job's error lines that
+  /// fit come next, then its other failures that fit, all jobs' second
+  /// before any's third. When they don't, each first failure is cut to as
+  /// many lines as lets them and the error lines, the same for all: a
+  /// test's block keeps its first lines, a job's last lines their last
+  /// (S431).
+  static List<String> _fitted(List<_JobFailures> jobs) {
+    final firsts = [
+      for (final job in jobs) job.failures.firstOrNull ?? const <String>[],
+    ];
+    int usedAt(int most) =>
+        firsts.fold(0, (sum, each) => sum + min(each.length, most));
+    // Each job's name, and the blank line before it.
+    final named = jobs.indexed.fold(
+      runLogLines,
+      (room, each) => room - (each.$1 > 0 ? 1 : 0) - each.$2.head.length,
+    );
+    final longest = firsts.fold(0, (most, each) => max(most, each.length));
+    final whole = usedAt(longest) <= named;
+    var room = whole
+        ? named
+        : jobs.fold(named, (room, job) => room - job.tail.length);
+    var most = longest;
+    while (most > 1 && usedAt(most) > room) {
+      most--;
+    }
+    final taken = [
+      for (final (at, job) in jobs.indexed)
+        [
+          if (job.failures.isNotEmpty)
+            job.fromEnd
+                ? firsts[at].sublist(
+                    firsts[at].length - min(firsts[at].length, most),
+                  )
+                : firsts[at].sublist(0, min(firsts[at].length, most)),
+        ],
+    ];
+    room -= usedAt(most);
+    final tails = <List<String>>[];
+    for (final job in jobs) {
+      // Their room kept already when the first failures are cut.
+      final fits = !whole || job.tail.length <= room;
+      tails.add(fits ? job.tail : const []);
+      if (fits && whole) room -= job.tail.length;
+    }
+    for (var round = 1; whole; round++) {
+      final others = [
+        for (final (at, job) in jobs.indexed)
+          if (round < job.failures.length) (at, job.failures[round]),
+      ];
+      if (others.isEmpty) break;
+      for (final (at, failure) in others) {
+        if (failure.length > room) continue;
+        taken[at].add(failure);
+        room -= failure.length;
+      }
+    }
+    return [
+      for (final (at, job) in jobs.indexed) ...[
+        if (at > 0) '',
+        ...job.head,
+        for (final failure in taken[at]) ...failure,
+        ...tails[at],
+      ],
+    ].take(runLogLines).toList();
+  }
 
   /// Merges pull request [number] of [cwd]'s repository squashed, its
   /// commit's message [subject] and [body], once its head is still [head],
@@ -1195,10 +1407,7 @@ final class Landing {
       final length = await file.length();
       const window = 64 * 1024;
       await file.setPosition(length > window ? length - window : 0);
-      final text = utf8.decode(
-        await file.read(window),
-        allowMalformed: true,
-      );
+      final text = utf8.decode(await file.read(window), allowMalformed: true);
       final lines = const LineSplitter().convert(text);
       return lines
           .skip(lines.length > count ? lines.length - count : 0)
@@ -1213,11 +1422,11 @@ final class Landing {
     String cwd,
     List<String> args, [
     Map<String, String> extra = const {},
-  ]) => Process.run(
-    git,
-    ['-C', cwd, ...args],
-    environment: extra.isEmpty ? environment : {...?environment, ...extra},
-  );
+  ]) => Process.run(git, [
+    '-C',
+    cwd,
+    ...args,
+  ], environment: extra.isEmpty ? environment : {...?environment, ...extra});
 
   static String _words(ProcessResult result) {
     final words = '${result.stderr}'.trim();

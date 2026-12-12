@@ -5118,11 +5118,12 @@ final class Units implements OwedLines, TeamUnits {
   /// [pullStartWait] after its push, its coordinator is woken, once. A
   /// read that fails is logged once, and read again.
   ///
-  /// Throws [_CheckFails] for a job that failed, once its run ended, as its
-  /// failed log comes only then, its last lines its findings'
+  /// Throws [_CheckFails] for a job that failed, or one cancelled in a run
+  /// that failed, as one past its time, once its run ended, as its failed
+  /// log comes only then, each failed job's own failures its findings'
   /// ([Landing.failedLog]); a log that can't be read is read again in a
-  /// minute. Throws [_LandEnds] for a run GitHub cancelled, or a pull
-  /// request closed or merged by hand.
+  /// minute. Throws [_LandEnds] for a run GitHub cancelled whole, as its
+  /// conclusion says (S431), or a pull request closed or merged by hand.
   Future<void> _pullChecked(UnitLand land, List<String> names) async {
     final place = land.place;
     final pr = land.pullRequest!;
@@ -5146,29 +5147,46 @@ final class Units implements OwedLines, TeamUnits {
     }
     // GitHub has it at another head yet, as just after its push.
     if (seen.head != pr.head) return;
-    final cancelled = [
+    final stopped = [
       for (final check in checks)
+        if (check.bucket == 'fail' || check.bucket == 'cancel') check,
+    ];
+    final cancelled = [
+      for (final check in stopped)
         if (check.bucket == 'cancel') check,
     ];
-    if (cancelled.isNotEmpty) {
-      throw _LandEnds(
-        'not landed: GitHub cancelled its CI run '
-        '(${wordList([for (final check in cancelled) check.name])})'
-        '${switch (_runOf(cancelled.first.link)) {
-          (:final url, run: _)? => ' · its run $url',
-          null => '',
-        }}',
-      );
-    }
-    final failed = [
-      for (final check in checks)
-        if (check.bucket == 'fail') check,
-    ];
     // A run's failed jobs' log comes once the run ended, as gh gives none
-    // before (S425): one failed beside one still running waits for it.
+    // before (S425), and how it ended: one failed or cancelled beside one
+    // still running waits for it.
     final running = checks.any((check) => check.bucket == 'pending');
-    if (failed.isNotEmpty && !running) {
-      final run = _runOf(failed.first.link);
+    if (stopped.isNotEmpty && !running) {
+      final run = _runOf(stopped.first.link);
+      // GitHub cancelled the run whole, or a job of a run that failed, as
+      // one past its time: the run's conclusion says which (S431). With no
+      // run to read, it's cancelled when no job failed.
+      final bool cancelledWhole;
+      try {
+        cancelledWhole =
+            cancelled.isNotEmpty &&
+            switch (run) {
+              null => cancelled.length == stopped.length,
+              (run: final id, url: _) =>
+                await landing.conclusionOf(place.folder, id) == 'cancelled',
+            };
+      } on LandException catch (error) {
+        _pullTroubled(land, 'its CI run', error);
+        return;
+      }
+      if (cancelledWhole) {
+        throw _LandEnds(
+          'not landed: GitHub cancelled its CI run '
+          '(${wordList([for (final check in cancelled) check.name])})'
+          '${switch (run) {
+            (:final url, run: _)? => ' · its run $url',
+            null => '',
+          }}',
+        );
+      }
       final String log;
       try {
         log = run == null ? '' : await landing.failedLog(place.folder, run.run);
@@ -5179,7 +5197,7 @@ final class Units implements OwedLines, TeamUnits {
       final lines = const LineSplitter().convert(log);
       throw _CheckFails(
         'its CI failed on GitHub '
-        '(${wordList([for (final check in failed) check.name])})',
+        '(${wordList([for (final check in stopped) check.name])})',
         tail: lines
             .skip(
               lines.length > Landing.tailLines
