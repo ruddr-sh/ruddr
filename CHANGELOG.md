@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.262.0
+<!-- at 8a759127 -->
+
+- fix: Makes Reopen bring Files back as you left them, in a project's Code and in a chat's Code door: the worktree you picked, the file and line you left and the folders open, a file gone since leaving Files at its worktree with no file. <!-- 20261209045832-A278.md -->
+- feat: Lets words you select on a page or in a chat take a note or a thread, which quotes them and keeps them marked while it's open: a page's Note chip or a Ctrl-click inside them, a message's Start a thread. <!-- 20261210142202-A270.md -->
+- feat: Stands a new thread, started on words or with Reply in thread, under New in Threads, and folds the other cards while you write it. <!-- 20261210142202-A270.md -->
+- feat: Hands a unit held with `ruddr unit hold --until-land <unit>` back to its member once that unit lands, with a line naming the land and its commit. <!-- 20261211134147-S428.md -->
+
 ## 0.261.0
 <!-- at 8b0feb38 -->
 
