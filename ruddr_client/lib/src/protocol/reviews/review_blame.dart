@@ -53,8 +53,9 @@ abstract class ReviewBlame
   String path;
 
   /// The commit its lines were blamed at: for a review's file, its
-  /// folder's head as it was read (ReviewCode.head); null in Files,
-  /// whose file is blamed as its text stands.
+  /// folder's head as it was read (ReviewCode.head), or the commit it
+  /// was asked at, as History opens it (S440); null in Files, whose file
+  /// is blamed as its text stands.
   String? head;
 
   /// The commits its lines came from, in the order its lines first name

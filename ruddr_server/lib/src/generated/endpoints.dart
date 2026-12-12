@@ -5628,6 +5628,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'commit': _is.ParameterDescription(
+              name: 'commit',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5642,6 +5647,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['line'],
                     params['start'],
                     ahead: params['ahead'],
+                    commit: params['commit'],
                   ),
         ),
         'changes': _is.MethodConnector(
@@ -5812,6 +5818,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'commit': _is.ParameterDescription(
+              name: 'commit',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5822,6 +5833,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['path'],
+                    commit: params['commit'],
                   ),
         ),
         'noteOnGitHub': _is.MethodConnector(

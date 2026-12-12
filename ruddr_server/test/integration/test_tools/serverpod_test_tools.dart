@@ -7805,6 +7805,7 @@ class _ReviewsEndpoint {
     int line,
     int start, {
     bool? ahead,
+    String? commit,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -7824,6 +7825,7 @@ class _ReviewsEndpoint {
             'line': line,
             'start': start,
             'ahead': ahead,
+            'commit': commit,
           }),
           serializationManager: _serializationManager,
         );
@@ -8028,8 +8030,9 @@ class _ReviewsEndpoint {
   _ida.Future<_i2a16p86.ReviewBlame?> blame(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    String path,
-  ) async {
+    String path, {
+    String? commit,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8044,6 +8047,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'path': path,
+            'commit': commit,
           }),
           serializationManager: _serializationManager,
         );

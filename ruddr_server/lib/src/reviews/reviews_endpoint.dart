@@ -220,7 +220,9 @@ class ReviewsEndpoint extends Endpoint {
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
   /// Markdown (S116); null for nothing. With [ahead], it's read ahead, as
-  /// [definition] says.
+  /// [definition] says. With [commit], by its key or its sha, of the file
+  /// as that commit changed it, as History opens it (S440): at its first
+  /// parent for its base, a removed line's, and at itself for its head.
   Future<String?> hover(
     Session session,
     int pageId,
@@ -229,6 +231,7 @@ class ReviewsEndpoint extends Endpoint {
     int line,
     int start, {
     bool? ahead,
+    String? commit,
   }) => RuddrServices.reviews.hover(
     pageId,
     path,
@@ -236,6 +239,7 @@ class ReviewsEndpoint extends Endpoint {
     line,
     start,
     ahead: ahead ?? false,
+    commit: commit,
   );
 
   /// The changes of the file at [path] in review [pageId], with their
@@ -311,9 +315,15 @@ class ReviewsEndpoint extends Endpoint {
   /// subject, a line Ruddr's team landed naming its units, and one not
   /// committed yet as such; null when its folder moved as it was read,
   /// asked again at its new head. No lines for a file git can't blame
-  /// there.
-  Future<ReviewBlame?> blame(Session session, int pageId, String path) =>
-      RuddrServices.reviews.blame(pageId, path);
+  /// there. With [commit], by its key or its sha, at that commit, as
+  /// History opens its file (S440): each line's commit as of it, never
+  /// null.
+  Future<ReviewBlame?> blame(
+    Session session,
+    int pageId,
+    String path, {
+    String? commit,
+  }) => RuddrServices.reviews.blame(pageId, path, commit: commit);
 
   /// Your [text] in GitHub's thread [thread] of PR review [pageId], by its
   /// first comment's id, with its [images] and [chips] as `pages.note`

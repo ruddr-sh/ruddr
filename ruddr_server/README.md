@@ -1581,7 +1581,13 @@ method's (`textDocument/implementation`), by their paths, lines and
 columns (S162). A definition or a hover with `ahead` is a read-ahead, as
 Ctrl+hover's (S172): a newer one of the review cancels the one before it,
 which answers none, never asked when it still waited for its server's
-turn, else cancelled there (`$/cancelRequest`). Files asks the same of a worktree's files as they stand
+turn, else cancelled there (`$/cancelRequest`). With `commit`, a hover
+asks a commit's file as History opens it (S440): its base at the commit's
+first parent, a removed line's, and its head at the commit itself, the
+text in the document at its path in the head's folder as it asks, as
+`reviews.code` reads a commit's ends; `reviews.blame` with `commit` blames
+the file at that commit, kept by its folder, commit and path, as no head
+moves it. Files asks the same of a worktree's files as they stand
 (`files.definition`, `files.hover`, `files.usages` and
 `files.implementations`). Each place carries its line's text, whether the
 review changes that line, added at the head or removed at the base, and

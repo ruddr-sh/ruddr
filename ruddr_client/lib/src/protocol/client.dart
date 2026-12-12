@@ -3734,7 +3734,9 @@ class EndpointReviews extends _isc.EndpointRef {
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
   /// Markdown (S116); null for nothing. With [ahead], it's read ahead, as
-  /// [definition] says.
+  /// [definition] says. With [commit], by its key or its sha, of the file
+  /// as that commit changed it, as History opens it (S440): at its first
+  /// parent for its base, a removed line's, and at itself for its head.
   _ida.Future<String?> hover(
     int pageId,
     String path,
@@ -3742,6 +3744,7 @@ class EndpointReviews extends _isc.EndpointRef {
     int line,
     int start, {
     bool? ahead,
+    String? commit,
   }) => caller.callServerEndpoint<String?>(
     'reviews',
     'hover',
@@ -3752,6 +3755,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'line': line,
       'start': start,
       'ahead': ahead,
+      'commit': commit,
     },
   );
 
@@ -3863,16 +3867,20 @@ class EndpointReviews extends _isc.EndpointRef {
   /// subject, a line Ruddr's team landed naming its units, and one not
   /// committed yet as such; null when its folder moved as it was read,
   /// asked again at its new head. No lines for a file git can't blame
-  /// there.
+  /// there. With [commit], by its key or its sha, at that commit, as
+  /// History opens its file (S440): each line's commit as of it, never
+  /// null.
   _ida.Future<_ir2uhvnn.ReviewBlame?> blame(
     int pageId,
-    String path,
-  ) => caller.callServerEndpoint<_ir2uhvnn.ReviewBlame?>(
+    String path, {
+    String? commit,
+  }) => caller.callServerEndpoint<_ir2uhvnn.ReviewBlame?>(
     'reviews',
     'blame',
     {
       'pageId': pageId,
       'path': path,
+      'commit': commit,
     },
   );
 

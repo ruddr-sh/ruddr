@@ -142,6 +142,30 @@ final class ReviewService {
   /// [BlobTexts] keeps of their texts.
   static const _fileReadsMost = 32 << 20;
 
+  /// The blames of the files of the reviews' commits, each as History asks
+  /// it at its commit ([blame]; S440), by its folder, its commit and its
+  /// path, which no later head changes: the least recently asked go once
+  /// those kept hold more than [_commitBlamesMost] characters, as the wire
+  /// carries them ([KeptBySize]), read again as they're asked next.
+  final _commitBlames = KeptBySize<String, Future<ReviewBlame>>(
+    most: _commitBlamesMost,
+  );
+
+  /// The most characters of the blames [_commitBlames] keeps.
+  static const _commitBlamesMost = 8 << 20;
+
+  /// The files of the reviews' commits as their diffs list them
+  /// ([_commitFileOf]; S440), by their folder, their commit and their
+  /// path, which no later head changes: the least recently asked go once
+  /// those kept hold more than [_commitFilesMost] characters of their
+  /// keys and paths ([KeptBySize]), listed again as they're asked next.
+  final _commitFiles = KeptBySize<String, _CommitFile>(
+    most: _commitFilesMost,
+  );
+
+  /// The most characters [_commitFiles] keeps.
+  static const _commitFilesMost = 1 << 20;
+
   /// Each review's read-aheads (S172; [definition], [hover]), by its
   /// page's id, its newest alone landing: a newer one drops the one before
   /// it (S185; [_askAhead]).
@@ -1835,9 +1859,13 @@ final class ReviewService {
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at the review's [side], as
   /// Markdown, as [definition] asks it, a read-ahead with [ahead] too;
-  /// null for nothing.
+  /// null for nothing. With [commit], one the review's history holds, by
+  /// its key or its sha as [code] takes it, of the file as History opens
+  /// it (S440; review.md, Commits): its base its first parent, for a
+  /// removed line, and its head the commit itself, as [code] reads them.
   ///
-  /// Throws [AgentException] `notFound` for no such review.
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a commit it doesn't have.
   Future<String?> hover(
     int pageId,
     String path,
@@ -1845,6 +1873,7 @@ final class ReviewService {
     int line,
     int start, {
     bool ahead = false,
+    String? commit,
   }) => _askAhead(ahead ? pageId : null, _aheads, none: null, (cancel) async {
     try {
       return await _askingAt<String?, String?>(
@@ -1856,6 +1885,7 @@ final class ReviewService {
           (line: line - 1, character: start),
           cancel: cancel,
         ),
+        commit: commit,
         cancel: cancel,
         then: (_, _, answer) async => answer,
       );
@@ -3979,9 +4009,19 @@ final class ReviewService {
   /// moved as it read, the app asking again at its new head. No lines for
   /// a file git can't blame there, as one its head removed.
   ///
-  /// Throws [AgentException] `notFound` for no such review.
-  Future<ReviewBlame?> blame(int pageId, String path) async {
+  /// With [commit], one the review's history holds, by its key or its sha
+  /// as [code] takes it, the file as History opens it (S440; review.md,
+  /// Commits): blamed at that commit, each line's commit as of it, in its
+  /// folder, a line of what isn't committed as such; [ReviewBlame.head]
+  /// is that commit, and it's never null, as no head moves it. Kept by
+  /// its folder, its commit and its path ([_commitBlames]), so a file
+  /// shown again is read from memory.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a commit it doesn't have.
+  Future<ReviewBlame?> blame(int pageId, String path, {String? commit}) async {
     await _codeReviewOf(pageId);
+    if (commit != null) return _blameAt(pageId, path, commit);
     final found = _sourceFor(pageId, path);
     if (found == null) {
       return ReviewBlame(path: path, commits: const [], lines: const []);
@@ -4009,6 +4049,47 @@ final class ReviewService {
     } finally {
       ends.end();
     }
+  }
+
+  /// The blame of the file at [path] of review [pageId] at [commit], as
+  /// [blame] reads it with one: kept in [_commitBlames], each read once,
+  /// but for one git couldn't give, as while a file its configuration
+  /// names is missing, or for a file the commit doesn't hold, read again
+  /// as it's asked next.
+  Future<ReviewBlame> _blameAt(int pageId, String path, String commit) async {
+    // The read as it stands, as [texts] takes it; read first when there's
+    // none yet.
+    final read =
+        _read[pageId] ??
+        await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+    final (:found, :source) = _commitFound(read, commit);
+    final key = '${source.folder}\n${found.sha}\n$path';
+    if (_commitBlames.asked(key) case final kept?) return kept;
+    final local = _localIn(source, path);
+    final gave = _git.blameOf(source.folder, local, at: found.sha);
+    final blamed = gave.then(
+      (gave) => reviewBlameOf(
+        gave,
+        path: path,
+        local: local,
+        head: found.sha,
+        uncommitted: {if (found.uncommitted) found.sha},
+        units: _decisions.teamUnits,
+        git: _git,
+        folder: source.folder,
+        yours: source.yours,
+      ),
+    );
+    _commitBlames.keep(
+      key,
+      blamed,
+      // None kept for no blame from git.
+      gave.then(
+        (gave) async =>
+            gave == null ? null : jsonEncode((await blamed).toJson()).length,
+      ),
+    );
+    return blamed;
   }
 
   /// The texts of [blobs] in review [pageId] (S172; review-speed/p1, 5),
@@ -4983,31 +5064,54 @@ final class ReviewService {
   /// meanwhile lands none, and a read-ahead's [cancel] is cancelled as it
   /// moves, so its server is told to cancel it at once. Null for a file of
   /// no language, one that end doesn't have, a read-ahead [cancel]
-  /// cancelled, or a folder that moved.
+  /// cancelled, or a folder that moved. With [commit], at that commit's
+  /// ends instead ([_commitEndOf]; S440), its text in the document at its
+  /// path in its folder's head's, as [code] reads a commit's ends.
   ///
-  /// Throws [LspException] when its server can't answer.
+  /// Throws [LspException] when its server can't answer, and
+  /// [AgentException] `invalid` for a [commit] the review doesn't have, or
+  /// one git can't read.
   Future<R?> _askingAt<T, R>(
     int pageId,
     String path,
     ReviewSide side,
     Future<T> Function(LanguageServer server, String uri) ask, {
+    String? commit,
     LspCancel? cancel,
     required Future<R> Function(_Source source, _Folders folders, T answer)
     then,
   }) async {
     await _codeReviewOf(pageId);
     final atBase = side == ReviewSide.base;
-    final named = atBase
-        ? _read[pageId]?.view.files
-                  .where((file) => file.path == path)
-                  .firstOrNull
-                  ?.from ??
-              path
-        : path;
-    if (_decisions.languages.of(named) == null) return null;
-    final found = _sourceFor(pageId, named);
-    if (found == null) return null;
-    final (:source, :local) = found;
+    final _Source source;
+    final String named;
+    final String? at;
+    // Whether the file is generated code, as its commit's diff lists it;
+    // null for the review's, as its view and its folder's rules tell it.
+    bool? generated;
+    if (commit == null) {
+      named = atBase
+          ? _read[pageId]?.view.files
+                    .where((file) => file.path == path)
+                    .firstOrNull
+                    ?.from ??
+                path
+          : path;
+      if (_decisions.languages.of(named) == null) return null;
+      final found = _sourceFor(pageId, named);
+      if (found == null) return null;
+      source = found.source;
+      at = atBase ? source.base : source.at;
+    } else {
+      (:source, :named, :at, :generated) = await _commitEndOf(
+        pageId,
+        commit,
+        path,
+        atBase: atBase,
+      );
+      if (_decisions.languages.of(named) == null) return null;
+    }
+    final local = _localIn(source, named);
     final read = _endReads.begin(
       (pageId, source.key),
       at: (base: source.base, head: source.at),
@@ -5018,22 +5122,22 @@ final class ReviewService {
     try {
       final String? text;
       try {
-        text = (await _textAt(
-          source,
-          atBase ? source.base : source.at,
-          local,
-        ))?.text;
+        text = at == null ? null : (await _textAt(source, at, local))?.text;
       } on ReviewGitException {
         return null;
       }
       if (text == null) return null;
-      // A generated file's server is never asked about it (S160).
-      if (_generatedAt(pageId, source, named, local, text)) return null;
+      // A generated file's server is never asked about it (S160): a
+      // commit's file as that commit's diff lists it.
+      if (generated ?? _generatedAt(pageId, source, named, local, text)) {
+        return null;
+      }
       final asked = await _readingAt(
         pageId,
         source,
         local,
-        side,
+        // A commit's ends are both read in its head's folder.
+        commit == null ? side : ReviewSide.head,
         text,
         ask,
         read: read,
@@ -5474,6 +5578,14 @@ final class ReviewService {
                 ),
         );
       }
+      // Each file as it lists it, for the hovers at it ([_commitFileOf]).
+      for (final file in files) {
+        _keepCommitFile(_commitFileKey(own, found.sha, file.path), (
+          parent: parent,
+          from: file.from,
+          generated: file.generated,
+        ));
+      }
       _refuseClosed(pageId);
       return ReviewCommitDiff(
         key: found.key ?? found.sha,
@@ -5503,6 +5615,96 @@ final class ReviewService {
     _ReadReview read,
     String commit,
   ) async {
+    final (:found, :source) = _commitFound(read, commit);
+    return (
+      found: found,
+      source: source,
+      parent: found.uncommitted
+          ? source.head
+          : await _git.commitOf(source.folder, '${found.sha}^'),
+    );
+  }
+
+  /// The end of the file at [path] of [commit], review [pageId]'s, as
+  /// [code] reads a commit's ends (S410, S440): with [atBase], its first
+  /// parent, the file by the path it was renamed from, none for a commit
+  /// with no parent; else the commit itself. With the commit's folder, the
+  /// path there carrying its key, and whether the commit's diff sets the
+  /// file apart as generated code, null for a file it didn't change: as
+  /// its diff lists them ([_commitFileOf]).
+  ///
+  /// Throws [AgentException] `invalid` for a commit the review doesn't
+  /// have, or one git can't read.
+  Future<({_Source source, String named, String? at, bool? generated})>
+  _commitEndOf(
+    int pageId,
+    String commit,
+    String path, {
+    required bool atBase,
+  }) async {
+    // The read as it stands, as [texts] takes it; read first when there's
+    // none yet.
+    final read =
+        _read[pageId] ??
+        await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+    final (:found, :source) = _commitFound(read, commit);
+    final file = await _commitFileOf(pageId, source, found, commit, path);
+    return (
+      source: source,
+      named: atBase ? file.from ?? path : path,
+      at: atBase ? file.parent : found.sha,
+      generated: file.generated,
+    );
+  }
+
+  /// The file at [path] of [found], review [pageId]'s commit in [source]
+  /// that [commit] names, as its diff lists it ([commitDiff]): its parent,
+  /// the path it was renamed from, and whether it's generated code, null
+  /// for a file it didn't change. Kept in [_commitFiles] as [commitDiff]
+  /// lists it, else listed for it alone and kept, as a commit's list never
+  /// changes: so a hover at that commit lists nothing again (S440;
+  /// review.md, Round 5, Loading).
+  ///
+  /// Throws [AgentException] `invalid` for a commit git can't read.
+  Future<_CommitFile> _commitFileOf(
+    int pageId,
+    _Source source,
+    ReviewCommit found,
+    String commit,
+    String path,
+  ) async {
+    final key = _commitFileKey(source, found.sha, path);
+    if (_commitFiles.asked(key) case final kept?) return kept;
+    final diff = await commitDiff(pageId, commit, path: path);
+    if (_commitFiles.asked(key) case final kept?) return kept;
+    // One it didn't change.
+    final unchanged = (parent: diff.parent, from: null, generated: null);
+    _keepCommitFile(key, unchanged);
+    return unchanged;
+  }
+
+  /// [_commitFiles]' key of the file at [path], carrying its folder's key,
+  /// of commit [sha] in [source].
+  static String _commitFileKey(_Source source, String sha, String path) =>
+      '${source.folder}\n$sha\n$path';
+
+  /// Keeps [file] as [key]'s in [_commitFiles].
+  void _keepCommitFile(String key, _CommitFile file) => _commitFiles.keep(
+    key,
+    file,
+    Future.value(key.length + (file.from?.length ?? 0)),
+  );
+
+  /// [commit], one [read]'s history holds ([_historyOf]), as [commitDiff]
+  /// takes it, and its folder: what [_commitEnds] reads its parent from,
+  /// and [blame] blames a commit's file in (S440).
+  ///
+  /// Throws [AgentException] `invalid` for a commit the review doesn't
+  /// have.
+  ({ReviewCommit found, _Source source}) _commitFound(
+    _ReadReview read,
+    String commit,
+  ) {
     final found =
         _commitAmong(_historyOf(read), commit) ??
         (throw DecisionService._invalid('the review has no commit $commit'));
@@ -5511,13 +5713,7 @@ final class ReviewService {
             .where((source) => source.key == found.folder)
             .firstOrNull ??
         (throw DecisionService._invalid('the review has no commit $commit'));
-    return (
-      found: found,
-      source: source,
-      parent: found.uncommitted
-          ? source.head
-          : await _git.commitOf(source.folder, '${found.sha}^'),
-    );
+    return (found: found, source: source);
   }
 
   /// [read]'s commit [commit] names ([_commitAmong]).
@@ -8448,6 +8644,12 @@ final class _Source {
 /// The folders a review's language servers serve (S116): its head's, a
 /// PR's worktree or the chat's folder, and its base's, written for it.
 typedef _Folders = ({String head, String base});
+
+/// A file of a review's commit as its diff lists it (S440;
+/// [ReviewService._commitFileOf]): the commit's first parent, null for
+/// none; the path it was renamed from, carrying its folder's key; and
+/// whether it's generated code, null for a file the commit didn't change.
+typedef _CommitFile = ({String? parent, String? from, bool? generated});
 
 /// Where a local branch stands as a read found it (S283;
 /// [ReviewService._localOf]): the worktree it's checked out in, null for
