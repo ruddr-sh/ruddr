@@ -3414,15 +3414,18 @@ class _Queues extends StatelessWidget {
   /// How far a row stands in, its marker under its head's name.
   static const _inset = _LaneAvatar.size + _LaneFace.gap;
 
+  /// How many a head counts, in its words.
+  static TextStyle _countIn(Palette palette) => TextStyle(
+    fontSize: FontSizes.s,
+    fontWeight: FontWeight.w500,
+    color: palette.ink3,
+  );
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final count = TextStyle(
-      fontSize: FontSizes.s,
-      fontWeight: FontWeight.w500,
-      color: palette.ink3,
-    );
-    // Each built again only as what it says changes (A244).
+    // Each head and row built again only as what it says changes (A244;
+    // L387): a step builds its own member's alone.
     Widget row(String queue, StateUnit unit, String words, {bool on = false}) =>
         _Keeps(
           key: ValueKey((#row, queue, unit.name)),
@@ -3452,24 +3455,34 @@ class _Queues extends StatelessWidget {
             child: _Nothing('No units queued', size: FontSizes.xs),
           ),
         if (toLand.isNotEmpty) ...[
-          _QueueHead(
+          _Keeps(
             key: const ValueKey((#head, _coordinator)),
-            child: Row(
-              spacing: _LaneFace.gap,
-              children: [
-                SizedBox.square(
-                  dimension: _LaneAvatar.size,
-                  child: Center(
-                    child: Glyph(Glyphs.land, size: 15, color: palette.ink3),
-                  ),
+            value: toLand.length,
+            builder: (context) {
+              final palette = Palette.of(context);
+              return _QueueHead(
+                child: Row(
+                  spacing: _LaneFace.gap,
+                  children: [
+                    SizedBox.square(
+                      dimension: _LaneAvatar.size,
+                      child: Center(
+                        child: Glyph(
+                          Glyphs.land,
+                          size: 15,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'To land',
+                      style: _LaneFace.nameStyle.copyWith(color: palette.ink),
+                    ),
+                    Text('${toLand.length}', style: _countIn(palette)),
+                  ],
                 ),
-                Text(
-                  'To land',
-                  style: _LaneFace.nameStyle.copyWith(color: palette.ink),
-                ),
-                Text('${toLand.length}', style: count),
-              ],
-            ),
+              );
+            },
           ),
           for (final land in toLand.take(_landsShown))
             for (final unit in land.units)
@@ -3499,13 +3512,19 @@ class _Queues extends StatelessWidget {
           if (lane.name != _coordinator)
             if (team.next[lane.name] case final units?
                 when units.isNotEmpty) ...[
-              _QueueHead(
+              _Keeps(
                 key: ValueKey((#head, lane.name)),
-                child: _LaneFace(
-                  name: lane.name,
-                  chat: lane.chat,
-                  named: true,
-                  after: Text('${units.length}', style: count),
+                value: (lane.chat, units.length),
+                builder: (context) => _QueueHead(
+                  child: _LaneFace(
+                    name: lane.name,
+                    chat: lane.chat,
+                    named: true,
+                    after: Text(
+                      '${units.length}',
+                      style: _countIn(Palette.of(context)),
+                    ),
+                  ),
                 ),
               ),
               for (final unit in units)
@@ -3526,7 +3545,7 @@ class _Queues extends StatelessWidget {
 /// says, its face or To land's mark, its name and how many, with room over
 /// it.
 class _QueueHead extends StatelessWidget {
-  const _QueueHead({super.key, required this.child});
+  const _QueueHead({required this.child});
 
   final Widget child;
 
