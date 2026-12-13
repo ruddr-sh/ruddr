@@ -16,6 +16,11 @@ fields:
   wakes: bool
   ### When it went in: typed in and taken by hc. Null while it's owed.
   toldAt: DateTime?
+  ### A coordinator's wake that its implementer rests with nothing it can
+  ### start (S439): that member's chat, until it's handed a unit, whose
+  ### hand clears it, so a stretch wakes once, across a restart too. Null
+  ### for any other line, and once its member's chat is deleted.
+  idleChatId: int?, relation(parent=chat, onDelete=SetNull), scope=serverOnly
 indexes:
   unit_line_chat_idx:
     fields: chatId

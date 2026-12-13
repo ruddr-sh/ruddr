@@ -97,8 +97,9 @@ _Step _stepOf(
 /// back to its member at once; a light unit's done goes to the
 /// coordinator. What needs the coordinator wakes it: a pass, a light
 /// unit's done, a question, a block, a third round and each after it, a
-/// repeat's park, and a stall; the wakes that come within [gather] of the
-/// first go as one.
+/// repeat's park, a stall, and an implementer that rests with nothing it
+/// can start (S439); the wakes that come within [gather] of the first go
+/// as one.
 ///
 /// The lines go as your notes do ([OwedLines]): typed into the chat's
 /// agent; each `unit_line` row keeps
@@ -271,6 +272,14 @@ final class Units implements OwedLines, TeamUnits {
   /// from then at the earliest (S360).
   final _freeSince = <int, DateTime>{};
 
+  /// The implementers that rest with nothing they can start, as their
+  /// coordinators were told (S439), by their chats: each one's wake, kept
+  /// in its row ([UnitLine.idleChatId]) until its next hand clears it
+  /// ([_write]), so a stretch wakes its coordinator once, a restart's look
+  /// included. A hand that comes while its wake still gathers deletes it:
+  /// it tells of a stretch that ended.
+  final _idleWakes = <int, UnitLine>{};
+
   Timer? _stallTimer;
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _writes = Serial();
@@ -427,14 +436,20 @@ final class Units implements OwedLines, TeamUnits {
   @override
   Stream<int> get owed => _owed.stream;
 
-  /// Reads the units, the lines not told yet and the lands not ended.
+  /// Reads the units, the lines not told yet, the implementers told
+  /// resting with nothing to start (S439) and the lands not ended.
   Future<void> start() async {
-    final (units, lines, steps, lands, stepping) = await withSession(
+    final (units, lines, idle, steps, lands, stepping) = await withSession(
       (session) async => (
         await TeamUnit.db.find(session, orderBy: (t) => t.id),
         await UnitLine.db.find(
           session,
           where: (t) => t.toldAt.equals(null),
+          orderBy: (t) => t.id,
+        ),
+        await UnitLine.db.find(
+          session,
+          where: (t) => t.idleChatId.notEquals(null),
           orderBy: (t) => t.id,
         ),
         await UnitStep.db.find(session, orderBy: (t) => t.id),
@@ -470,6 +485,9 @@ final class Units implements OwedLines, TeamUnits {
     _lines
       ..clear()
       ..addAll({for (final line in lines) line.id!: line});
+    _idleWakes
+      ..clear()
+      ..addAll({for (final line in idle) line.idleChatId!: line});
     final last = <int, UnitStepKind>{
       for (final step in steps) step.unitId: step.kind,
     };
@@ -6910,6 +6928,8 @@ final class Units implements OwedLines, TeamUnits {
   /// rests, and wakes it for that unit while it's paused ([_wake], S344),
   /// once the server's state is whole ([AgentService.ready], S216): a unit
   /// a land lets go as the server starts finds its member as hc runs it.
+  /// One with none to hand wakes its coordinator, an implementer resting
+  /// ([_idleWake], S439).
   Future<void> _consider(int chatId) async {
     try {
       await agents.ready;
@@ -6946,7 +6966,10 @@ final class Units implements OwedLines, TeamUnits {
       }
       if (_inHandOf(teamId, name) != null) return;
       final next = _nextToHand(teamId, name);
-      if (next == null) return;
+      if (next == null) {
+        await _idleWake(chatId, teamId, name);
+        return;
+      }
       if (!_rests(chatId)) {
         await _wake(chatId, next);
         return;
@@ -7005,6 +7028,96 @@ final class Units implements OwedLines, TeamUnits {
     if (asked case m.Refused(:final reason)) {
       _log('chat $chatId stays paused, ${unit.name} waiting: $reason');
     }
+  }
+
+  /// Wakes the coordinator of member chat [chatId], [name] in team
+  /// [teamId], once it rests in the `implementer` role, its own shells
+  /// ended, with no unit in hand and none it can start now (S439): once a
+  /// stretch, from then until it's handed a unit, which clears it
+  /// ([_idleWakes]). Its line says what holds each unit of its queue, or
+  /// that it has none ([_idleLine]), and gathers with the other wakes. A
+  /// reviewer and the navigator rest by their nature, and wake no one.
+  Future<void> _idleWake(int chatId, int teamId, String name) async {
+    bool idle() =>
+        !_idleWakes.containsKey(chatId) &&
+        agents.chat(chatId)?.role == implementerRole &&
+        _rests(chatId) &&
+        agents.backgroundRunning(chatId).isEmpty &&
+        _inHandOf(teamId, name) == null &&
+        _nextToHand(teamId, name) == null;
+    // Looked at with each of its moves: the lock only for a wake to write.
+    if (!idle()) return;
+    await _locked(() async {
+      if (!idle()) return;
+      final line = await withSession(
+        (session) => UnitLine.db.insertRow(
+          session,
+          UnitLine(
+            chatId: teamId,
+            at: _now().toUtc(),
+            line: _idleLine(teamId, name),
+            wakes: true,
+            idleChatId: chatId,
+          ),
+        ),
+      );
+      _idleWakes[chatId] = line;
+      _keep([line]);
+    });
+  }
+
+  /// The role of a team's member who builds its units (S439), whose rest
+  /// with nothing to start wakes its coordinator.
+  static const implementerRole = 'implementer';
+
+  /// The wake of member [name] of team [teamId], resting with no unit in
+  /// hand and none it can start now (S439): each unit of its queue and
+  /// what holds it ([_holdWords]), as `app-implementer rests with nothing
+  /// to start: A275 waits for A273's land, 17th in line`; `server-
+  /// implementer rests with no unit` for an empty queue.
+  String _idleLine(int teamId, String name) {
+    final held = [
+      for (final unit in _queueOf(teamId, name)) _holdWords(unit),
+    ];
+    return held.isEmpty
+        ? '$name rests with no unit'
+        : '$name rests with nothing to start: ${held.join('; ')}';
+  }
+
+  /// What holds [unit], in the queue of a member with none it can start
+  /// (S439): its hold, plain or until a unit's land ([_landWords]), or the
+  /// land of the unit it starts after.
+  String _holdWords(TeamUnit unit) => switch (unit) {
+    TeamUnit(status: UnitStatus.held, :final heldUntil?) =>
+      '${unit.name} is held until '
+          '${_landWords(unit.coordinatorChatId, heldUntil)}',
+    TeamUnit(status: UnitStatus.held) => '${unit.name} is held',
+    TeamUnit(:final afterLand?) =>
+      '${unit.name} waits for '
+          '${_landWords(unit.coordinatorChatId, afterLand)}',
+    _ => '${unit.name} is ${_statusOf(unit)}',
+  };
+
+  /// The land of team [teamId]'s unit [name], as an idle member's wake
+  /// names what holds its unit (S439), read from its coordinator's land
+  /// queue as its state draws it ([stateLandsOf]): `A273's land, 17th in
+  /// line`, by its place there; `A273's land, landing now` for one whose
+  /// check or commit is under way; `A273's land: A273 is in review, round
+  /// 2` for a unit no land takes now; `A273's land` for a name the team has
+  /// no unit of.
+  String _landWords(int teamId, String name) {
+    final unit = _named(teamId, name);
+    if (unit == null) return '$name\'s land';
+    final lands = stateLandsOf(teamId);
+    final at = lands.indexWhere(
+      (land) => land.units.any((each) => each.name == unit.name),
+    );
+    if (at < 0) {
+      return '${unit.name}\'s land: ${unit.name} is ${_statusOf(unit)}';
+    }
+    return lands[at].checking
+        ? '${unit.name}\'s land, landing now'
+        : '${unit.name}\'s land, ${_ordinal(at + 1)} in line';
   }
 
   /// The unit of the first line owed to member chat [chatId], [name] in
@@ -7484,7 +7597,9 @@ final class Units implements OwedLines, TeamUnits {
   /// gathers the lines, each after the item says it. A step but the
   /// stall's own clears its stall, and the wake it asked ([_wake]). What
   /// [also] writes goes in the same transaction, and the lines it owes
-  /// with the unit's (S372: its rows).
+  /// with the unit's (S372: its rows). A hand clears the wake that told
+  /// its holder rests with nothing to start (S439; [_idleWakes]), and
+  /// deletes it while it still gathers, not told.
   ///
   /// A land that waits its turn ([_waits]) with [unit] in it, which isn't
   /// passed with the patch it was called with any more, held, dropped or
@@ -7510,6 +7625,16 @@ final class Units implements OwedLines, TeamUnits {
     final ending = land ?? unpassed?.land;
     final ends = landEnds ?? unpassed?.ends;
     final owing = [...lines, ?unpassed?.wake];
+    // A hand ends its holder's stretch with nothing to start (S439): the
+    // wake that told of it is cleared with it, so the next wakes again,
+    // and one still gathering goes, as what it tells no longer stands.
+    final handedTo =
+        row.handedAt != null &&
+            row.handedAt != (row.id == null ? null : _units[row.id]?.handedAt)
+        ? _chatNamed(row.coordinatorChatId, _holderOf(row) ?? '')?.id
+        : null;
+    final idle = handedTo == null ? null : _idleWakes[handedTo];
+    final gathering = idle != null && _lines.containsKey(idle.id);
     final state = this.state;
     // The asks to be woken its step fired, and the other units' rows a
     // failed land wrote, kept once it's committed.
@@ -7565,6 +7690,16 @@ final class Units implements OwedLines, TeamUnits {
             ),
         ];
         await item(session, transaction);
+        if (idle != null && gathering) {
+          await UnitLine.db.deleteRow(session, idle, transaction: transaction);
+        } else if (idle != null) {
+          await UnitLine.db.updateRow(
+            session,
+            idle.copyWith(idleChatId: null),
+            columns: (t) => [t.idleChatId],
+            transaction: transaction,
+          );
+        }
         // The land that ends with it (S164).
         if (ending != null) {
           await _writeByKey(session, ending, transaction: transaction);
@@ -7618,6 +7753,16 @@ final class Units implements OwedLines, TeamUnits {
             written,
           );
     _units[saved.id!] = saved;
+    if (handedTo != null && idle != null) {
+      _idleWakes.remove(handedTo);
+      if (gathering) {
+        // Its coordinator's wakes gather again from the first left, as
+        // after those told ([given]): one younger would wait for none.
+        _lines.remove(idle.id);
+        _gathers.remove(idle.chatId)?.cancel();
+        _gatherFor(idle.chatId);
+      }
+    }
     if (parking != null) {
       if (parkedThere) {
         _atCoordinator.add(saved.id!);
@@ -8675,6 +8820,11 @@ final class Units implements OwedLines, TeamUnits {
         await _deleteLand(land, _landNames(land));
       }
       _lines.removeWhere((_, line) => ids.contains(line.chatId));
+      // The idle wakes of the members and coordinators deleted, whose
+      // rows' marks went with their chats (S439).
+      _idleWakes.removeWhere(
+        (member, line) => ids.contains(member) || ids.contains(line.chatId),
+      );
       for (final chatId in ids) {
         _gathers.remove(chatId)?.cancel();
         _restingSince.remove(chatId);

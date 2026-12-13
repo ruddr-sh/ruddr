@@ -626,6 +626,16 @@ final class UnitWorld {
     return member;
   }
 
+  /// [coordinator]'s navigator, started as [member] starts one, in the
+  /// `navigator` role written into the world's roles, named `navigator`
+  /// (S372; mechanics only).
+  Future<Teammate> navigator(Teammate coordinator) async {
+    await File(
+      '$roles/navigator.md',
+    ).writeAsString('---\nagent: claude\n---\nYou check the rows.\n');
+    return member(coordinator, 'navigator', name: 'navigator');
+  }
+
   /// Files over the world's chats, its threads with it, as `run` wires
   /// them, a file's blame naming the lands of the world's units (S199);
   /// closed after the test or group that made it.
@@ -1210,6 +1220,18 @@ final class UnitWorld {
     ))
       line.line,
   ];
+
+  /// The lines that woke [coordinator] as [wakesOf] reads them, but each
+  /// that says a member rests with nothing to start (S439), for a test of
+  /// what else wakes it.
+  Future<List<String>> wakesButRestsOf(Teammate coordinator) async => [
+    for (final line in await wakesOf(coordinator))
+      if (!_rest.hasMatch(line)) line,
+  ];
+
+  static final _rest = RegExp(
+    r'^\S+ rests with (no unit$|nothing to start: )',
+  );
 
   /// Adds unit [name] for [implementer], both resting, then hands it on to
   /// [reviewer] round after round until its round [round]'s review is

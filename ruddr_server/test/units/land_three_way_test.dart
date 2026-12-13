@@ -470,7 +470,7 @@ projects:
                 '--format=%s',
                 '$before..main',
               ]);
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
               split = (await world.landsOf(
                 coordinator,
               )).singleWhere((land) => land.phase == LandPhase.split).worktree!;
@@ -573,7 +573,7 @@ projects:
                 'S80',
               ], message: 'feat: Add S80');
               await world.units.lands;
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
             });
 
             test(

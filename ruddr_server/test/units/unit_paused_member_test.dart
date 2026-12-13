@@ -397,7 +397,7 @@ void main() {
       );
 
       group(
-        'Given S79 worked on by its server-implementer, your pause of its team under way, its server-reviewer paused at rest and the implementer\'s pause waiting for its turn\'s end, '
+        'Given S79 worked on by its server-implementer, on a coordinator whose wakes the units\' clock and timers, held by the test, keep from going, so that none reaches it before its pause, your pause of its team under way, its server-reviewer paused at rest and the implementer\'s pause waiting for its turn\'s end, '
         'then S79 handed in to the reviewer, which that pause kept from waking it, and the team paused (S370),',
         () {
           late UnitWorld world;
@@ -405,7 +405,17 @@ void main() {
           late Teammate reviewer;
 
           setUpAll(() async {
-            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            // Whole milliseconds, as a unit's line keeps its time.
+            final clock = DateTime.fromMillisecondsSinceEpoch(
+              DateTime.now().millisecondsSinceEpoch,
+              isUtc: true,
+            );
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              now: () => clock,
+              timers: HeldTimers(),
+            );
             coordinator = await world.coordinator();
             final implementer = await world.member(
               coordinator,
@@ -521,7 +531,7 @@ void main() {
       );
 
       group(
-        'Given S79 in its first review with its server-reviewer, your pause of its team under way, its server-implementer paused at rest and the reviewer\'s pause waiting for its turn\'s end, '
+        'Given S79 in its first review with its server-reviewer, on a coordinator whose wakes the units\' clock and timers, held by the test, keep from going, so that none reaches it before its pause, your pause of its team under way, its server-implementer paused at rest and the reviewer\'s pause waiting for its turn\'s end, '
         'then the reviewer\'s findings on S79, which that pause kept from waking the implementer, and the team paused (S370),',
         () {
           late UnitWorld world;
@@ -529,7 +539,17 @@ void main() {
           late Teammate implementer;
 
           setUpAll(() async {
-            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            // Whole milliseconds, as a unit's line keeps its time.
+            final clock = DateTime.fromMillisecondsSinceEpoch(
+              DateTime.now().millisecondsSinceEpoch,
+              isUtc: true,
+            );
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              now: () => clock,
+              timers: HeldTimers(),
+            );
             coordinator = await world.coordinator();
             implementer = await world.member(
               coordinator,

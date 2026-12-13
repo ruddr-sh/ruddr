@@ -227,7 +227,7 @@ projects:
               ];
               failing = await world.unitOf(coordinator, 'S83');
               findings = await world.lineIn(implementer, 'unit S83 findings');
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
               splits = [
                 for (final land in await world.landsOf(coordinator))
                   if (land.phase == LandPhase.split) land.worktree!,
@@ -293,7 +293,7 @@ projects:
             );
 
             test(
-              'then you were woken as the three split, as S82 and S83 split, and as S83 went back, beside the passes, each time with its failing line.',
+              'then you were woken as the three split, as S82 and S83 split, and as S83 went back, beside the passes and its implementer\'s rests (S439), each time with its failing line.',
               () {
                 expect(
                   [
@@ -1262,7 +1262,7 @@ projects:
                 installed = await File(
                   '$installs/installs.txt',
                 ).readAsLines();
-                wakes = await world.wakesOf(coordinator);
+                wakes = await world.wakesButRestsOf(coordinator);
               });
 
               test(
@@ -1285,13 +1285,16 @@ projects:
                 },
               );
 
-              test('then nothing but their passes woke you.', () {
-                expect(wakes, [
-                  startsWith('unit S80 passed, round 1'),
-                  startsWith('unit S81 passed, round 1'),
-                  startsWith('unit S82 passed, round 1'),
-                ]);
-              });
+              test(
+                'then nothing but their passes woke you, beside their implementer\'s rests (S439).',
+                () {
+                  expect(wakes, [
+                    startsWith('unit S80 passed, round 1'),
+                    startsWith('unit S81 passed, round 1'),
+                    startsWith('unit S82 passed, round 1'),
+                  ]);
+                },
+              );
             },
           );
         },

@@ -116,7 +116,7 @@ projects:
               after = await File('$scripts/after.txt').readAsString();
               unit = await world.unitOf(coordinator, 'S80');
               steps = await world.stepsOf(coordinator, 'S80');
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
               staged = await world.git(repository, [
                 'diff',
                 '--cached',
@@ -163,9 +163,12 @@ projects:
               );
             });
 
-            test('then nothing but its pass woke you.', () {
-              expect(wakes, [startsWith('unit S80 passed, round 1')]);
-            });
+            test(
+              'then nothing but its pass woke you, beside its implementer\'s rests (S439).',
+              () {
+                expect(wakes, [startsWith('unit S80 passed, round 1')]);
+              },
+            );
 
             test(
               'then your tree\'s index holds the commit, nothing in it staged.',

@@ -155,10 +155,14 @@ void main() {
             });
 
             test('then the coordinator is woken with the pass once.', () {
+              // Its implementer's rests gather with it (S439).
+              final pass = wake.singleWhere(
+                (line) => line.startsWith('unit S79 passed'),
+              );
               expect(
                 world
                     .watchesOf(coordinator)
-                    .where((lines) => lines.contains(wake.single))
+                    .where((lines) => lines.contains(pass))
                     .length,
                 1,
               );

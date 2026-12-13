@@ -31,18 +31,6 @@ void main() {
           '| Strip | Headline under the head | desktop, phone | '
           'state-r3/p1 A |\n';
 
-      /// [coordinator]'s navigator, started in the `navigator` role of
-      /// [world]'s roles, named `navigator` (mechanics only).
-      Future<Teammate> navigatorOf(
-        UnitWorld world,
-        Teammate coordinator,
-      ) async {
-        await File(
-          '${world.roles}/navigator.md',
-        ).writeAsString('---\nagent: claude\n---\nYou check the rows.\n');
-        return world.member(coordinator, 'navigator', name: 'navigator');
-      }
-
       /// Opens [coordinator]'s decision state-r3/p1, and settles it on A
       /// (mechanics only).
       Future<void> settledStrip(UnitWorld world, Teammate coordinator) async {
@@ -68,7 +56,7 @@ void main() {
               team: quietTeam,
             );
             final coordinator = await world.coordinator();
-            final navigator = await navigatorOf(world, coordinator);
+            final navigator = await world.navigator(coordinator);
             await world.member(
               coordinator,
               'implementer',
@@ -202,7 +190,7 @@ void main() {
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
-            final navigator = await navigatorOf(world, coordinator);
+            final navigator = await world.navigator(coordinator);
             await world.member(
               coordinator,
               'implementer',
@@ -251,7 +239,7 @@ void main() {
               team: quietTeam,
             );
             final coordinator = await world.coordinator();
-            final navigator = await navigatorOf(world, coordinator);
+            final navigator = await world.navigator(coordinator);
             final implementer = await world.member(
               coordinator,
               'implementer',
@@ -508,7 +496,7 @@ void main() {
         () async {
           final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
           final coordinator = await world.coordinator();
-          final navigator = await navigatorOf(world, coordinator);
+          final navigator = await world.navigator(coordinator);
 
           final printed = await world.rows.add(
             navigator.token,
@@ -552,7 +540,7 @@ void main() {
         () async {
           final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
           final coordinator = await world.coordinator();
-          final navigator = await navigatorOf(world, coordinator);
+          final navigator = await world.navigator(coordinator);
 
           final printed = await world.rows.add(
             navigator.token,
@@ -587,7 +575,7 @@ void main() {
         () async {
           final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
           final coordinator = await world.coordinator();
-          final navigator = await navigatorOf(world, coordinator);
+          final navigator = await world.navigator(coordinator);
 
           final printed = await world.rows.add(
             navigator.token,
@@ -669,7 +657,7 @@ void main() {
         () async {
           final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
           final coordinator = await world.coordinator();
-          final navigator = await navigatorOf(world, coordinator);
+          final navigator = await world.navigator(coordinator);
           await world.member(
             coordinator,
             'implementer',
@@ -739,7 +727,7 @@ void main() {
               timers: timers,
             );
             coordinator = await world.coordinator();
-            final navigator = await navigatorOf(world, coordinator);
+            final navigator = await world.navigator(coordinator);
             await world.member(
               coordinator,
               'implementer',
@@ -821,7 +809,7 @@ void main() {
               timers: timers,
             );
             coordinator = await world.coordinator();
-            final navigator = await navigatorOf(world, coordinator);
+            final navigator = await world.navigator(coordinator);
             await world.decisions.open(
               coordinator.token,
               topic: 'state-r3',

@@ -26,6 +26,7 @@ abstract class UnitLine
     required this.line,
     required this.wakes,
     this.toldAt,
+    this.idleChatId,
   });
 
   factory UnitLine({
@@ -36,6 +37,7 @@ abstract class UnitLine
     required String line,
     required bool wakes,
     DateTime? toldAt,
+    int? idleChatId,
   }) = _UnitLineImpl;
 
   factory UnitLine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +51,7 @@ abstract class UnitLine
       toldAt: jsonSerialization['toldAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['toldAt']),
+      idleChatId: jsonSerialization['idleChatId'] as int?,
     );
   }
 
@@ -77,6 +80,12 @@ abstract class UnitLine
   /// When it went in: typed in and taken by hc. Null while it's owed.
   DateTime? toldAt;
 
+  /// A coordinator's wake that its implementer rests with nothing it can
+  /// start (S439): that member's chat, until it's handed a unit, whose
+  /// hand clears it, so a stretch wakes once, across a restart too. Null
+  /// for any other line, and once its member's chat is deleted.
+  int? idleChatId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -91,6 +100,7 @@ abstract class UnitLine
     String? line,
     bool? wakes,
     DateTime? toldAt = const _is.$UndefinedDateTime(),
+    int? idleChatId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -103,6 +113,7 @@ abstract class UnitLine
       'line': line,
       'wakes': wakes,
       if (toldAt != null) 'toldAt': toldAt?.toJson(),
+      if (idleChatId != null) 'idleChatId': idleChatId,
     };
   }
 
@@ -159,6 +170,7 @@ class _UnitLineImpl extends UnitLine {
     required String line,
     required bool wakes,
     DateTime? toldAt,
+    int? idleChatId,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -167,6 +179,7 @@ class _UnitLineImpl extends UnitLine {
          line: line,
          wakes: wakes,
          toldAt: toldAt,
+         idleChatId: idleChatId,
        );
 
   /// Returns a shallow copy of this [UnitLine]
@@ -181,6 +194,7 @@ class _UnitLineImpl extends UnitLine {
     String? line,
     bool? wakes,
     DateTime? toldAt = const _is.$UndefinedDateTime(),
+    Object? idleChatId = _Undefined,
   }) {
     return UnitLine(
       id: id is int? ? id : this.id,
@@ -190,6 +204,7 @@ class _UnitLineImpl extends UnitLine {
       line: line ?? this.line,
       wakes: wakes ?? this.wakes,
       toldAt: toldAt is _is.UndefinedSentinel ? this.toldAt : toldAt,
+      idleChatId: idleChatId is int? ? idleChatId : this.idleChatId,
     );
   }
 }
@@ -227,6 +242,11 @@ class UnitLineUpdateTable extends _is.UpdateTable<UnitLineTable> {
         table.toldAt,
         value,
       );
+
+  _is.ColumnValue<int, int> idleChatId(int? value) => _is.ColumnValue(
+    table.idleChatId,
+    value,
+  );
 }
 
 class UnitLineTable extends _is.Table<int?> {
@@ -256,6 +276,10 @@ class UnitLineTable extends _is.Table<int?> {
       'toldAt',
       this,
     );
+    idleChatId = _is.ColumnInt(
+      'idleChatId',
+      this,
+    );
   }
 
   late final UnitLineUpdateTable updateTable;
@@ -278,6 +302,12 @@ class UnitLineTable extends _is.Table<int?> {
   /// When it went in: typed in and taken by hc. Null while it's owed.
   late final _is.ColumnDateTime toldAt;
 
+  /// A coordinator's wake that its implementer rests with nothing it can
+  /// start (S439): that member's chat, until it's handed a unit, whose
+  /// hand clears it, so a stretch wakes once, across a restart too. Null
+  /// for any other line, and once its member's chat is deleted.
+  late final _is.ColumnInt idleChatId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -287,6 +317,7 @@ class UnitLineTable extends _is.Table<int?> {
     line,
     wakes,
     toldAt,
+    idleChatId,
   ];
 }
 

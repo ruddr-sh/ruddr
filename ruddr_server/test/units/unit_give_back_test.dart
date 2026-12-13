@@ -76,7 +76,7 @@ projects:
                 );
                 unit = await world.unitOf(coordinator, 'S80');
                 steps = await world.stepsOf(coordinator, 'S80');
-                wakes = await world.wakesOf(coordinator);
+                wakes = await world.wakesButRestsOf(coordinator);
               });
 
               test(
@@ -111,7 +111,7 @@ projects:
               );
 
               test(
-                'then your own findings wake you for nothing, though its round is a third: only its pass did.',
+                'then your own findings wake you for nothing, though its round is a third: only its pass did, beside its implementer\'s rests (S439).',
                 () {
                   expect(wakes, [startsWith('unit S80 passed, round 3')]);
                 },

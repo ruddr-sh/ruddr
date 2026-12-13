@@ -151,7 +151,7 @@ void main() {
                   'main',
                 ]);
                 unit = await world.unitOf(coordinator, 'S80');
-                wakes = await world.wakesOf(coordinator);
+                wakes = await world.wakesButRestsOf(coordinator);
               });
 
               test(
@@ -165,9 +165,12 @@ void main() {
                 expect(unit.status, UnitStatus.landed);
               });
 
-              test('then nothing but its pass woke you.', () {
-                expect(wakes, [startsWith('unit S80 passed, round 1')]);
-              });
+              test(
+                'then nothing but its pass woke you, beside its implementer\'s rests (S439).',
+                () {
+                  expect(wakes, [startsWith('unit S80 passed, round 1')]);
+                },
+              );
             },
           );
         },
@@ -558,7 +561,7 @@ projects:
               tip = await world.git(repository, ['rev-parse', 'main']);
               remoteTip = await world.git(remote, ['rev-parse', 'main']);
               after = await File('$scripts/after.txt').readAsString();
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
             });
 
             test('then main is one commit on, made once.', () {
@@ -576,9 +579,12 @@ projects:
               },
             );
 
-            test('then nothing but its pass woke you.', () {
-              expect(wakes, [startsWith('unit S80 passed, round 1')]);
-            });
+            test(
+              'then nothing but its pass woke you, beside its implementer\'s rests (S439).',
+              () {
+                expect(wakes, [startsWith('unit S80 passed, round 1')]);
+              },
+            );
           });
         },
       );
@@ -634,7 +640,7 @@ projects:
               ]);
               parent = await world.git(repository, ['rev-parse', 'main^']);
               unit = await world.unitOf(coordinator, 'S80');
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
             });
 
             test('then main is one commit on, made once.', () {
@@ -645,9 +651,12 @@ projects:
               expect(unit.status, UnitStatus.landed);
             });
 
-            test('then nothing but its pass woke you.', () {
-              expect(wakes, [startsWith('unit S80 passed, round 1')]);
-            });
+            test(
+              'then nothing but its pass woke you, beside its implementer\'s rests (S439).',
+              () {
+                expect(wakes, [startsWith('unit S80 passed, round 1')]);
+              },
+            );
           });
         },
       );
@@ -715,7 +724,7 @@ projects:
               tip = await world.git(repository, ['rev-parse', 'main']);
               remoteTip = await world.git(remote, ['rev-parse', 'main']);
               after = await File('$scripts/after.txt').readAsString();
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
             });
 
             test('then main is still one commit on, never two.', () {
@@ -733,9 +742,12 @@ projects:
               },
             );
 
-            test('then nothing but its pass woke you.', () {
-              expect(wakes, [startsWith('unit S80 passed, round 1')]);
-            });
+            test(
+              'then nothing but its pass woke you, beside its implementer\'s rests (S439).',
+              () {
+                expect(wakes, [startsWith('unit S80 passed, round 1')]);
+              },
+            );
           });
         },
       );
@@ -871,7 +883,7 @@ projects:
                 '--cached',
                 '--name-only',
               ]);
-              wakes = await world.wakesOf(coordinator);
+              wakes = await world.wakesButRestsOf(coordinator);
             });
 
             test(
@@ -881,9 +893,12 @@ projects:
               },
             );
 
-            test('then nothing but its pass woke you.', () {
-              expect(wakes, [startsWith('unit S80 passed, round 1')]);
-            });
+            test(
+              'then nothing but its pass woke you, beside its implementer\'s rests (S439).',
+              () {
+                expect(wakes, [startsWith('unit S80 passed, round 1')]);
+              },
+            );
           });
         },
       );
@@ -945,7 +960,7 @@ projects:
                 staged = await world.git(repository, ['show', ':notes.txt']);
                 tip = await world.git(repository, ['rev-parse', 'main']);
                 remoteTip = await world.git(remote, ['rev-parse', 'main']);
-                wakes = await world.wakesOf(coordinator);
+                wakes = await world.wakesButRestsOf(coordinator);
               });
 
               test('then your index keeps notes.txt as you staged it.', () {
@@ -956,9 +971,12 @@ projects:
                 expect(remoteTip, tip);
               });
 
-              test('then nothing but its pass woke you.', () {
-                expect(wakes, [startsWith('unit S80 passed, round 1')]);
-              });
+              test(
+                'then nothing but its pass woke you, beside its implementer\'s rests (S439).',
+                () {
+                  expect(wakes, [startsWith('unit S80 passed, round 1')]);
+                },
+              );
             },
           );
         },
@@ -1381,7 +1399,7 @@ projects:
                 await world.units.lands;
                 after = await File('$scripts/after.txt').readAsString();
                 phase = (await world.landsOf(coordinator)).single.phase;
-                wakes = await world.wakesOf(coordinator);
+                wakes = await world.wakesButRestsOf(coordinator);
               });
 
               test(
