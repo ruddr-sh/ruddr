@@ -538,6 +538,13 @@ BoxPicker useBoxPicker(
     controller,
     () => focused && commands ? commandTypedIn(controller.text) : null,
   );
+  // Where that command's / stands in the words, before it.
+  final typedAt = useListenableSelector(
+    controller,
+    () => focused && commands
+        ? _typedCommand.firstMatch(controller.text)?.group(0)?.indexOf('/')
+        : null,
+  );
   // The mark Escape closed the list of, while you type after it; and the
   // kept command whose line it closed, while the words start with it.
   final dismissed = useState<int?>(null);
@@ -612,6 +619,12 @@ BoxPicker useBoxPicker(
       _ => _mentionRows(context, ref, at.query),
     };
   }
+  // Where the mark it lists for stands in the words while it shows, the
+  // kept command's / or what you type after's mark, and as it folds back,
+  // where it last stood, whatever you type or click meanwhile: the list
+  // stands at it (A281).
+  final mark = useRef<int?>(null);
+  if (found.isNotEmpty) mark.value = keptLine ? typedAt : at?.start;
   // The row picked by the keys or the pointer, while you type the same.
   final chosen = useState((start: -1, query: '', index: 0));
   final picking = found.any((row) => row is! PickListed || row.picks);
@@ -727,6 +740,8 @@ BoxPicker useBoxPicker(
     selected: selected,
     portal: portal,
     growing: growing,
+    focus: focus,
+    mark: () => mark.value,
     pick: pick,
     choose: choose,
     close: () {
@@ -804,6 +819,8 @@ final class BoxPicker {
     required this.selected,
     required this._portal,
     required this._growing,
+    required this._focus,
+    required this._mark,
     required this._pick,
     required this._choose,
     required this._close,
@@ -820,6 +837,13 @@ final class BoxPicker {
   final List<Listed> _shown;
   final OverlayPortalController _portal;
   final Animation<double> _growing;
+
+  /// The box's field's, whose words it lists for.
+  final FocusNode _focus;
+
+  /// Where the mark it lists for stands in the words, as it last did.
+  final int? Function() _mark;
+
   final void Function(Listed) _pick;
   final void Function(int) _choose;
   final VoidCallback _close;
@@ -863,10 +887,17 @@ final class BoxPicker {
 
   /// [box], with the list over it while it shows: as wide as the page has
   /// it on the desktop, and as the box on the phone, where it rises over
-  /// the box as the keyboard shows. Once it has folded back, nothing of it
-  /// stays, from the frame in which it closed. A click or a tap on it goes
-  /// by the gate of the view [context] is in, as the box does
-  /// ([PointerGate.around]), so that none reaches a box on its way out.
+  /// the box as the keyboard shows. On the desktop it stands over the mark
+  /// it lists for as it stands over a box whose words start with it: as if
+  /// the box stood with its words' start on the mark, so that over a box of
+  /// one line, the mark first, it stands over the box, and over a mark on a
+  /// tall box's seventh line, at that line (the owner, 2026-12-09: "Why is
+  /// the `@` mention showing far up on the note instead of where the cursor
+  /// is?"; A281). Where there's no room over that line it stands under it
+  /// (L166). Once it has folded back, nothing of it stays, from the frame in
+  /// which it closed. A click or a tap on it goes by the gate of the view
+  /// [context] is in, as the box does ([PointerGate.around]), so that none
+  /// reaches a box on its way out.
   Widget around(BuildContext context, Widget box) {
     final phone = FormFactor.of(context) == FormFactor.phone;
     return Floating(
@@ -875,7 +906,9 @@ final class BoxPicker {
         gap: 8,
         span: phone,
         top: MediaQuery.paddingOf(floated).top,
+        orBelow: !phone,
       ),
+      part: phone ? null : _atMark,
       growth: _growing,
       floating: (floated) => found.isEmpty && _growing.isDismissed
           ? const SizedBox.shrink()
@@ -894,6 +927,42 @@ final class BoxPicker {
               ),
             ),
       child: box,
+    );
+  }
+
+  /// The box, [anchor], as if it stood with its words' start on the mark it
+  /// lists for, down to the foot of the mark's line, in its own coordinates;
+  /// none while its field or the mark can't be read.
+  Rect? _atMark(RenderBox anchor) {
+    final field = _focus.context
+        ?.findAncestorStateOfType<EditableTextState>()
+        ?.renderEditable;
+    final start = _mark();
+    if (field == null ||
+        start == null ||
+        field.text == null ||
+        !field.hasSize) {
+      return null;
+    }
+    // The caret before the mark, where it stands now, and before the words'
+    // first letter, where it stands unscrolled.
+    final mark = field.getLocalRectForCaret(
+      TextPosition(offset: math.min(start, field.plainText.length)),
+    );
+    final scrolled = field.offset.pixels;
+    final first =
+        field.getLocalRectForCaret(const TextPosition(offset: 0)).topLeft +
+        (field.maxLines == 1 ? Offset(scrolled, 0) : Offset(0, scrolled));
+    final toBox = field.getTransformTo(anchor);
+    final shift =
+        MatrixUtils.transformPoint(toBox, mark.topLeft) -
+        MatrixUtils.transformPoint(toBox, first);
+    final foot = MatrixUtils.transformPoint(toBox, mark.bottomLeft).dy;
+    return Rect.fromLTRB(
+      shift.dx,
+      shift.dy,
+      shift.dx + anchor.size.width,
+      math.max(shift.dy, foot),
     );
   }
 }

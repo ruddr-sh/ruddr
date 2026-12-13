@@ -15,7 +15,11 @@ import 'package:flutter/widgets.dart';
 ///
 /// Popover's menus under their controls stand on it ([FloatBelow]), and
 /// those over their controls ([FloatOver]), and so does the note dialog
-/// ([FloatOverEnd]).
+/// ([FloatOverEnd]). What floats from a [part] of its anchor stands at that
+/// part, as the list a box opens at the line its mark is on, while it's
+/// open: from the frame it starts folding, it keeps where it last stood and
+/// where it last grew from until it's gone, whatever its anchor does
+/// meanwhile (A281).
 class Floating extends StatelessWidget {
   const Floating({
     super.key,
@@ -26,6 +30,7 @@ class Floating extends StatelessWidget {
     required this.child,
     this.margin = 8,
     this.rises = false,
+    this.part,
   });
 
   final OverlayPortalController controller;
@@ -55,32 +60,41 @@ class Floating extends StatelessWidget {
   /// status bar (panels/p1 A; motion.md). Nothing of it scales or fades.
   final bool rises;
 
+  /// The part of its anchor it stands at, in the anchor's own coordinates,
+  /// read as the anchor lays out, as the line of a box an @ is on (A281);
+  /// the whole anchor where it gives none.
+  final Rect? Function(RenderBox anchor)? part;
+
   @override
   Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
     controller: controller,
-    overlayChildBuilder: (context, info) {
+    overlayChildBuilder: (floated, info) {
+      // The anchor's box, the portal's, which lays its child out where it
+      // stands itself.
+      final box = part == null ? null : context.findRenderObject();
       final anchor = MatrixUtils.transformRect(
         info.childPaintTransform,
-        Offset.zero & info.childSize,
+        (box is RenderBox ? part!(box) : null) ?? Offset.zero & info.childSize,
       );
       if (!rises) {
         return FloatingAt(
           anchor: anchor,
-          place: place(context),
+          place: place(floated),
           margin: margin,
           growth: growth,
-          child: floating(context),
+          holds: part != null && growth.status == AnimationStatus.reverse,
+          child: floating(floated),
         );
       }
       return ClipRect(
         clipper: _Above(anchor.top),
         child: _Float(
           anchor: anchor,
-          place: place(context),
+          place: place(floated),
           margin: margin,
           growth: growth,
           rises: true,
-          child: floating(context),
+          child: floating(floated),
         ),
       );
     },
@@ -101,6 +115,7 @@ class FloatingAt extends StatelessWidget {
     required this.growth,
     required this.child,
     this.margin = 8,
+    this.holds = false,
   });
 
   final Rect anchor;
@@ -109,6 +124,11 @@ class FloatingAt extends StatelessWidget {
   final Widget child;
   final double margin;
 
+  /// Whether it keeps where it last stood and where it last grew from,
+  /// [anchor] read no more: as what floats from a part of its anchor
+  /// ([Floating.part]) folds (A281).
+  final bool holds;
+
   @override
   Widget build(BuildContext context) => _Float(
     anchor: anchor,
@@ -116,6 +136,7 @@ class FloatingAt extends StatelessWidget {
     margin: margin,
     growth: growth,
     rises: false,
+    holds: holds,
     child: FadeTransition(opacity: growth, child: child),
   );
 }
@@ -338,13 +359,15 @@ class FloatOverEnd extends FloatPlace {
 /// anchor, no taller than the room up to the window's margin, or to [top]
 /// (the system's bar at the screen's top), whichever is lower: the list @
 /// opens over its box (design page 16's `.ml`, A85). It grows from the
-/// anchor's top corner it stands on, and folds back there.
+/// anchor's top corner it stands on, and folds back there. What doesn't fit
+/// scrolls, or with [orBelow] stands under the anchor.
 class FloatAbove extends FloatPlace {
   const FloatAbove({
     required this.gap,
     this.span = false,
     this.toEnd = false,
     this.top = 0,
+    this.orBelow = false,
   });
 
   final double gap;
@@ -352,17 +375,40 @@ class FloatAbove extends FloatPlace {
   final bool toEnd;
   final double top;
 
+  /// Whether, needing more room than there is over the anchor, it stands
+  /// [gap] under it instead, where there is more, as the list a box opens
+  /// at a line near the window's top (L166; A281). It grows from the corner
+  /// of its top nearest the anchor's then.
+  final bool orBelow;
+
+  /// The room over the anchor.
+  double _above(Rect anchor, double margin) =>
+      math.max(0, anchor.top - gap - math.max(margin, top));
+
+  /// The room under the anchor.
+  double _below(Rect anchor, Size window, double margin) =>
+      math.max(0, window.height - margin - (anchor.bottom + gap));
+
   @override
   Size room(Rect anchor, Size window, double margin) => Size(
     span ? anchor.width : double.infinity,
-    math.max(0, anchor.top - gap - math.max(margin, top)),
+    orBelow
+        ? math.max(_above(anchor, margin), _below(anchor, window, margin))
+        : _above(anchor, margin),
   );
 
   @override
-  Offset at(Rect anchor, Size size, Size window, double margin) => Offset(
-    toEnd ? anchor.right - size.width : anchor.left,
-    anchor.top - gap - size.height,
-  );
+  Offset at(Rect anchor, Size size, Size window, double margin) {
+    final above = _above(anchor, margin);
+    final under =
+        orBelow &&
+        size.height > above &&
+        _below(anchor, window, margin) > above;
+    return Offset(
+      toEnd ? anchor.right - size.width : anchor.left,
+      under ? anchor.bottom + gap : anchor.top - gap - size.height,
+    );
+  }
 
   @override
   Offset home(Rect anchor) => toEnd ? anchor.topRight : anchor.topLeft;
@@ -373,10 +419,11 @@ class FloatAbove extends FloatPlace {
       other.gap == gap &&
       other.span == span &&
       other.toEnd == toEnd &&
-      other.top == top;
+      other.top == top &&
+      other.orBelow == orBelow;
 
   @override
-  int get hashCode => Object.hash(gap, span, toEnd, top);
+  int get hashCode => Object.hash(gap, span, toEnd, top, orBelow);
 }
 
 class _Float extends SingleChildRenderObjectWidget {
@@ -386,6 +433,7 @@ class _Float extends SingleChildRenderObjectWidget {
     required this.margin,
     required this.growth,
     required this.rises,
+    this.holds = false,
     super.child,
   });
 
@@ -394,6 +442,7 @@ class _Float extends SingleChildRenderObjectWidget {
   final double margin;
   final Animation<double> growth;
   final bool rises;
+  final bool holds;
 
   @override
   _RenderFloat createRenderObject(BuildContext context) => _RenderFloat(
@@ -402,6 +451,7 @@ class _Float extends SingleChildRenderObjectWidget {
     margin: margin,
     growth: growth,
     rises: rises,
+    holds: holds,
   );
 
   @override
@@ -411,12 +461,14 @@ class _Float extends SingleChildRenderObjectWidget {
         ..place = place
         ..margin = margin
         ..growth = growth
-        ..rises = rises;
+        ..rises = rises
+        ..holds = holds;
 }
 
 /// Spans the overlay; lays what floats out and stands it as [_Float] says,
 /// and paints it scaled by its growth around where it grows from, or lower
-/// by what is left of its rise ([Floating.rises]).
+/// by what is left of its rise ([Floating.rises]). While it [holds], it
+/// keeps where it last stood and where it last grew from.
 class _RenderFloat extends RenderShiftedBox {
   _RenderFloat({
     required this._anchor,
@@ -424,6 +476,7 @@ class _RenderFloat extends RenderShiftedBox {
     required this._margin,
     required this._growth,
     required this._rises,
+    required this._holds,
   }) : super(null);
 
   Rect _anchor;
@@ -465,10 +518,20 @@ class _RenderFloat extends RenderShiftedBox {
     markNeedsPaint();
   }
 
+  bool _holds;
+  set holds(bool value) {
+    if (value == _holds) return;
+    _holds = value;
+    markNeedsLayout();
+  }
+
   void _grew() => markNeedsPaint();
 
   /// Where it grows from, in this box.
   Offset _from = Offset.zero;
+
+  /// What it was last laid out in, once it was.
+  BoxConstraints? _laidIn;
 
   @override
   void attach(PipelineOwner owner) {
@@ -492,16 +555,20 @@ class _RenderFloat extends RenderShiftedBox {
   void performLayout() {
     final child = this.child;
     if (child == null) return;
+    // Held, it stands where it last stood, as large as it was let be, and
+    // folds back to where it last grew from (A281).
+    if (_laidIn case final laidIn? when _holds) {
+      child.layout(laidIn, parentUsesSize: true);
+      return;
+    }
     final room = _place.room(_anchor, size, _margin);
-    child.layout(
-      BoxConstraints.loose(
-        Size(
-          math.min(room.width, math.max(0, size.width - 2 * _margin)),
-          math.min(room.height, math.max(0, size.height - 2 * _margin)),
-        ),
+    final laidIn = _laidIn = BoxConstraints.loose(
+      Size(
+        math.min(room.width, math.max(0, size.width - 2 * _margin)),
+        math.min(room.height, math.max(0, size.height - 2 * _margin)),
       ),
-      parentUsesSize: true,
     );
+    child.layout(laidIn, parentUsesSize: true);
     final grown = child.size;
     final at = _place.at(_anchor, grown, size, _margin);
     final stands = Offset(

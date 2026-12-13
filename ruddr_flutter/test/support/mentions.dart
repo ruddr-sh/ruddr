@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show BoxParentData;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/mentions.dart';
+
+import 'motion.dart' show motionLimit;
 
 // The list @ opens in a box, and the mentions it makes (A85).
 
@@ -87,3 +90,49 @@ double listGrown(WidgetTester tester) => tester
     )
     .opacity
     .value;
+
+/// Where the list stands as it's laid out, before its fold scales it, and,
+/// while it folds or grows, the point it folds back to, both in the window
+/// (A281): `stands x,y` and `from x,y`, read from the box it floats in.
+({String stands, String? from}) listPlaceOf(WidgetTester tester) {
+  final faded = tester.renderObject<RenderBox>(
+    find.ancestor(of: mentionList, matching: find.byType(FadeTransition)).first,
+  );
+  final float = faded.parent! as RenderBox;
+  final stands = (faded.parentData! as BoxParentData).offset;
+  final transform = Matrix4.identity();
+  float.applyPaintTransform(faded, transform);
+  // How far across it's scaled: its fold scales it across and down alike.
+  final scale = transform.entry(0, 0);
+  final moved = transform.getTranslation();
+  final origin = float.localToGlobal(Offset.zero);
+  String at(Offset point) =>
+      '${point.dx.toStringAsFixed(1)},${point.dy.toStringAsFixed(1)}';
+  return (
+    stands: at(origin + stands),
+    from: scale >= 1
+        ? null
+        : at(
+            origin + (Offset(moved.x, moved.y) - stands * scale) / (1 - scale),
+          ),
+  );
+}
+
+/// [listPlaceOf] on each frame the list folds on, from the frame its fold
+/// starts until it's gone, a frame every [step], for no longer than
+/// [motionLimit].
+Future<List<({String stands, String? from})>> listFoldOf(
+  WidgetTester tester, {
+  Duration step = const Duration(milliseconds: 16),
+}) async {
+  final frames = <({String stands, String? from})>[];
+  for (
+    var passed = Duration.zero;
+    passed <= motionLimit && mentionList.evaluate().isNotEmpty;
+    passed += step
+  ) {
+    frames.add(listPlaceOf(tester));
+    await tester.pump(step);
+  }
+  return frames;
+}
