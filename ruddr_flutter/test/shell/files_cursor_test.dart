@@ -145,6 +145,45 @@ void main() {
   });
 
   testWidgets(
+    "Given herdr's Files with a Markdown file open, its paragraph on line 3 wrapping into three rows, the cursor clicked on its word decision, "
+    'when ↓ is pressed, '
+    "then the caret stands on the paragraph's second row, in the column it was clicked in (L390).",
+    (tester) async {
+      const path = 'docs/notes.md';
+      final paragraph =
+          "A decision opens from its chat's card, "
+          "${List.filled(5, 'and its row in Needs you reads it too,').join(' ')} "
+          'at last.';
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: [
+          ...CodeFiles.files,
+          CodeFiles.inLanguage(
+            'markdown',
+            path,
+            '# Decisions\n\n$paragraph\n\nThe end.\n',
+          ),
+        ],
+      );
+      await showHerdrFiles(tester, backend);
+      await openFileInFiles(tester, path);
+      await clickWord(tester, filesCode, paragraph, 'decision');
+      final clicked = caretBoxIn(tester, filesCode);
+
+      await pressKeys(tester, [LogicalKeyboardKey.arrowDown]);
+
+      final caret = caretBoxIn(tester, filesCode);
+      expect(caretIn(tester, filesCode)!.line, paragraph);
+      expect(
+        caret.top,
+        moreOrLessEquals(rowTopsOf(tester, filesCode, paragraph)[1]),
+      );
+      expect((caret.left - clicked.left).abs(), lessThan(clicked.width));
+    },
+  );
+
+  testWidgets(
     "Given herdr's Files with a Rust file open, of no grammar, its function declared by its language's server, "
     'when the code scrolls into its body, '
     'then its declaration is kept over it.',

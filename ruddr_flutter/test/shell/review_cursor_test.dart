@@ -955,6 +955,40 @@ void main() {
     expect(pathBarIn(tester), ['lib', 'pair.dart', 'left']);
   });
 
+  testWidgets(
+    'Given a paragraph added in the review wrapping into three rows, the cursor clicked on its word decision, '
+    'when ↓ is pressed, '
+    "then the caret stands on the paragraph's second row, in the column it was clicked in (L390).",
+    (tester) async {
+      final paragraph =
+          "A decision opens from its chat's card, "
+          "${List.filled(7, 'and its row in Needs you reads it too,').join(' ')} "
+          'at last.';
+      await showChanged(
+        tester,
+        oneChangeBackend(
+          path: 'docs/notes.md',
+          lines: ['# Decisions', '', paragraph, '', 'The end.'],
+          first: 1,
+          last: 5,
+        ),
+        'notes.md',
+      );
+      await clickWord(tester, reviewCode, paragraph, 'decision');
+      final clicked = caretBoxIn(tester, reviewCode);
+
+      await pressKeys(tester, [LogicalKeyboardKey.arrowDown]);
+
+      final caret = caretBoxIn(tester, reviewCode);
+      expect(caretIn(tester, reviewCode)!.line, paragraph);
+      expect(
+        caret.top,
+        moreOrLessEquals(rowTopsOf(tester, reviewCode, paragraph)[1]),
+      );
+      expect((caret.left - clicked.left).abs(), lessThan(clicked.width));
+    },
+  );
+
   group(
     'Given a line added in the review too long for the code, unwrapped,',
     () {

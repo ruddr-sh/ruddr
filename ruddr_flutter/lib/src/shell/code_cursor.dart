@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../model/review.dart';
 import 'code_layout.dart';
+import 'code_wrap.dart';
 import 'review_code.dart';
 
 // A cursor that reads (A152; review.md, *Round 4*: a click puts the cursor
@@ -37,9 +38,10 @@ class CodeCursor extends ChangeNotifier {
   CodeCaret? _at;
   CodeCaret? _anchor;
 
-  /// The column up and down keep, as an editor's do; none until they move
-  /// it.
-  int? _goal;
+  /// The column up and down keep, as an editor's do: its place in its
+  /// line, which the page keys keep, and how far across its row it stands
+  /// as drawn, which the arrows keep; none until they move it.
+  ({int offset, double across})? _goal;
 
   /// Whether a key moved it last, so that the code scrolls to keep it in
   /// sight; a click puts it where it shows already.
@@ -181,34 +183,14 @@ class CodeCursor extends ChangeNotifier {
     if (index == null || rows[index] is! CodeLine) return false;
     final text = (rows[index] as CodeLine).line.text;
     final extend = keyboard.isShiftPressed;
-
-    /// The readable line [by] lines on from [index], as far as there are.
-    int lineFrom(int index, int by) {
-      var found = index;
-      var left = by.abs();
-      for (
-        var each = index + by.sign;
-        left > 0 && each >= 0 && each < rows.length;
-        each += by.sign
-      ) {
-        if (!readable(rows[each])) continue;
-        found = each;
-        left--;
-      }
-      return found;
-    }
-
-    // Never inside a character as it reads, as an emoji's two code units.
-    CodeCaret on(int index, int offset) {
-      final row = rows[index] as CodeLine;
-      return (row: row.id, offset: characterStartAt(row.line.text, offset));
-    }
+    int lineFrom(int index, int by) => _lineFrom(rows, index, by);
+    CodeCaret on(int index, int offset) => _on(rows, index, offset);
 
     void upOrDown(int by) {
-      final goal = _goal ?? at.offset;
+      final goal = _goal ?? (offset: at.offset, across: _acrossOf(layout, at));
       final to = lineFrom(index, by);
       put(
-        to == index ? on(index, by < 0 ? 0 : text.length) : on(to, goal),
+        to == index ? on(index, by < 0 ? 0 : text.length) : on(to, goal.offset),
         extend: extend,
         keepGoal: true,
       );
@@ -231,9 +213,9 @@ class CodeCursor extends ChangeNotifier {
           put(on(down, 0), extend: extend);
         }
       case LogicalKeyboardKey.arrowUp:
-        upOrDown(-1);
+        byRow(-1, layout, extend: extend);
       case LogicalKeyboardKey.arrowDown:
-        upOrDown(1);
+        byRow(1, layout, extend: extend);
       case LogicalKeyboardKey.pageUp:
         upOrDown(-page);
       case LogicalKeyboardKey.pageDown:
@@ -248,6 +230,97 @@ class CodeCursor extends ChangeNotifier {
         return false;
     }
     return true;
+  }
+
+  /// Moves it to the row drawn [by] one above or below, as a text box
+  /// does: a wrapped line's rows each a row, the next line's first or the
+  /// last line's last past them, at the place nearest the column it kept
+  /// ([_goal]); past the first row or the last, to the code's start or its
+  /// end. With [extend], its selection runs on. The code scrolls to keep
+  /// it in sight.
+  void byRow(int by, CodeLayout layout, {bool extend = false}) {
+    final at = _at;
+    if (at == null) return;
+    final rows = layout.rows;
+    final index = layout.indexOf(at.row);
+    if (index == null || rows[index] is! CodeLine) return;
+    final line = rows[index] as CodeLine;
+    final goal = _goal ?? (offset: at.offset, across: _acrossOf(layout, at));
+    final drawn = layout.rowsAt(line);
+    final within = drawn.rowOf(at.offset);
+    final CodeCaret to;
+    if (within + by >= 0 && within + by < drawn.count) {
+      to = _on(rows, index, _nearest(layout, line, within + by, goal.across));
+    } else {
+      final next = _lineFrom(rows, index, by);
+      if (next == index) {
+        to = _on(rows, index, by < 0 ? 0 : line.line.text.length);
+      } else {
+        final nextLine = rows[next] as CodeLine;
+        final row = by < 0 ? layout.rowsAt(nextLine).count - 1 : 0;
+        to = _on(rows, next, _nearest(layout, nextLine, row, goal.across));
+      }
+    }
+    put(to, extend: extend, keepGoal: true, reveal: true);
+    _goal = goal;
+  }
+
+  /// The readable line [by] lines on from [index] in [rows], as far as
+  /// there are.
+  static int _lineFrom(List<CodeRow> rows, int index, int by) {
+    var found = index;
+    var left = by.abs();
+    for (
+      var each = index + by.sign;
+      left > 0 && each >= 0 && each < rows.length;
+      each += by.sign
+    ) {
+      if (!readable(rows[each])) continue;
+      found = each;
+      left--;
+    }
+    return found;
+  }
+
+  /// [offset] of the line at [index] of [rows]: never inside a character as
+  /// it reads, as an emoji's two code units.
+  static CodeCaret _on(List<CodeRow> rows, int index, int offset) {
+    final row = rows[index] as CodeLine;
+    return (row: row.id, offset: characterStartAt(row.line.text, offset));
+  }
+
+  /// How far across its row, as drawn, [at] stands: its row's indent under
+  /// its line's, past its first, and the row's text before it.
+  static double _acrossOf(CodeLayout layout, CodeCaret at) {
+    final index = layout.indexOf(at.row);
+    final row = index == null ? null : layout.rows[index];
+    if (row is! CodeLine) return 0;
+    final text = row.line.text;
+    final drawn = layout.rowsAt(row);
+    final within = drawn.rowOf(at.offset);
+    final (from, _) = drawn.rangeOf(within, text);
+    final offset = at.offset.clamp(from, text.length);
+    return (within > 0 ? drawn.hang : 0) +
+        widthIn(text.substring(from, offset), layout.wrap);
+  }
+
+  /// The place in [line]'s text nearest [across] on its row [within], as
+  /// drawn: on that row, before its last character where a row follows
+  /// it, so that it stands on that row, not the next.
+  static int _nearest(
+    CodeLayout layout,
+    CodeLine line,
+    int within,
+    double across,
+  ) {
+    final text = line.line.text;
+    final drawn = layout.rowsAt(line);
+    final (from, to) = drawn.rangeOf(within, text);
+    final last = within < drawn.count - 1 ? math.max(from, to - 1) : to;
+    final along = across - (within > 0 ? drawn.hang : 0);
+    final offset =
+        from + offsetNear(text.substring(from, to), along, layout.wrap);
+    return offset.clamp(from, last);
   }
 
   @override

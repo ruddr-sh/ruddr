@@ -159,7 +159,7 @@ CodeRows withEndsRoom(CodeRows rows, String text, CodeWrap wrap, double ends) {
   final last = rows.count - 1;
   final (from, to) = rows.rangeOf(last, text);
   final width =
-      (last > 0 ? rows.hang : 0) + _widthOf(text.substring(from, to), wrap);
+      (last > 0 ? rows.hang : 0) + widthIn(text.substring(from, to), wrap);
   if (width + ends <= wrap.width) return rows;
   return CodeRows(
     [...rows.starts, text.length],
@@ -170,7 +170,7 @@ CodeRows withEndsRoom(CodeRows rows, String text, CodeWrap wrap, double ends) {
 
 /// How wide [text], a row of a line, stands in [wrap]'s type: in its
 /// columns, or measured as its type lays it out ([isOneColumn]).
-double _widthOf(String text, CodeWrap wrap) {
+double widthIn(String text, CodeWrap wrap) {
   if (text.codeUnits.every(isOneColumn)) return text.length * wrap.advance;
   final style = wrap.style;
   if (style == null) return 0;
@@ -183,6 +183,27 @@ double _widthOf(String text, CodeWrap wrap) {
   final width = painter.width;
   painter.dispose();
   return width;
+}
+
+/// The place between [text]'s characters, a row of a line, nearest
+/// [along] across it in [wrap]'s type, as [widthIn] measures it: in its
+/// columns, or as its type lays it out ([isOneColumn]).
+int offsetNear(String text, double along, CodeWrap wrap) {
+  if (along <= 0 || text.isEmpty) return 0;
+  final style = wrap.style;
+  if (text.codeUnits.every(isOneColumn) || style == null) {
+    if (wrap.advance <= 0) return 0;
+    return (along / wrap.advance).round().clamp(0, text.length);
+  }
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    textScaler: wrap.scaler,
+    maxLines: 1,
+  )..layout();
+  final offset = painter.getPositionForOffset(Offset(along, 0)).offset;
+  painter.dispose();
+  return offset.clamp(0, text.length);
 }
 
 /// [text]'s rows as its type lays it out, for a line with a character

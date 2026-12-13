@@ -71,6 +71,7 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
   final _list = ListController();
   final _cursor = CodeCursor();
   late final _popups = CodePopups<Object?>(this);
+  late final _byRow = _ByRowAction(_cursor, _layout);
 
   /// The text the rows were last laid out from, and what its grammar read
   /// of it.
@@ -165,6 +166,8 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
       widget.onTyped(value.text);
       setState(_layOut);
     }
+    // The selection set from the cursor, which stands there already.
+    if (_following) return;
     final selection = value.selection;
     if (!selection.isValid) return;
     final base = _caretAt(selection.baseOffset);
@@ -266,20 +269,31 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
                         width: 100000,
                         child: Opacity(
                           opacity: 0,
-                          child: EditableText(
-                            controller: _field,
-                            focusNode: _focus,
-                            // Unseen, its selection drawn by the code view's
-                            // cursor, but tight as every field's (L367).
-                            selectionWidthStyle: BoxWidthStyle.tight,
-                            style: codeLineStyle(palette),
-                            cursorColor: palette.ink,
-                            backgroundCursorColor: palette.ink3,
-                            maxLines: null,
-                            readOnly: widget.saving,
-                            autofocus: true,
-                            keyboardType: TextInputType.multiline,
-                            textInputAction: TextInputAction.newline,
+                          // ↑ and ↓ move by the rows the code draws, a
+                          // wrapped line's each a row, as the code's cursor
+                          // moves (L390); Shift with them selects.
+                          child: Actions(
+                            actions: {
+                              // Under the type the field looks its override
+                              // up by, its one action for ↑, ↓ and the page
+                              // keys.
+                              DirectionalCaretMovementIntent: _byRow,
+                            },
+                            child: EditableText(
+                              controller: _field,
+                              focusNode: _focus,
+                              // Unseen, its selection drawn by the code view's
+                              // cursor, but tight as every field's (L367).
+                              selectionWidthStyle: BoxWidthStyle.tight,
+                              style: codeLineStyle(palette),
+                              cursorColor: palette.ink,
+                              backgroundCursorColor: palette.ink3,
+                              maxLines: null,
+                              readOnly: widget.saving,
+                              autofocus: true,
+                              keyboardType: TextInputType.multiline,
+                              textInputAction: TextInputAction.newline,
+                            ),
                           ),
                         ),
                       ),
@@ -309,6 +323,35 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
         ),
       ),
     );
+  }
+}
+
+/// ↑ or ↓ in the field, Shift with them or not: the code's cursor moves a
+/// row drawn ([CodeCursor.byRow]), and the field's selection follows it.
+/// The page keys, which the field moves by too, move by its lines, as the
+/// field's own move does, as does ↑ or ↓ while the cursor stands nowhere
+/// yet.
+class _ByRowAction extends ContextAction<DirectionalCaretMovementIntent> {
+  _ByRowAction(this.cursor, this.layout);
+
+  final CodeCursor cursor;
+  final CodeLayout layout;
+
+  @override
+  Object? invoke(
+    DirectionalCaretMovementIntent intent, [
+    BuildContext? context,
+  ]) {
+    if (intent is! ExtendSelectionVerticallyToAdjacentLineIntent ||
+        cursor.at == null) {
+      return callingAction?.invoke(intent);
+    }
+    cursor.byRow(
+      intent.forward ? 1 : -1,
+      layout,
+      extend: !intent.collapseSelection,
+    );
+    return null;
   }
 }
 

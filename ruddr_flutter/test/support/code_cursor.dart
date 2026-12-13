@@ -418,6 +418,21 @@ Rect characterIn(WidgetTester tester, Finder code, String text, int offset) {
   throw StateError('no row of "$text" holds $offset');
 }
 
+/// The tops of the rows the code's line reading [text] stands in, as it
+/// wraps, in the code [code] finds, in the window's coordinates, the first
+/// first.
+List<double> rowTopsOf(WidgetTester tester, Finder code, String text) => {
+  for (var at = 0; at < text.length; at++)
+    characterIn(tester, code, text, at).top,
+}.toList()..sort();
+
+/// The box of the character the caret stands before, in the code [code]
+/// finds, in the window's coordinates, on the row it stands on.
+Rect caretBoxIn(WidgetTester tester, Finder code) {
+  final caret = caretIn(tester, code)!;
+  return characterIn(tester, code, caret.line, caret.offset);
+}
+
 /// The text of each line of the code [code] finds that stands in its
 /// sight, the scopes kept over it left out.
 Set<String> linesInSight(WidgetTester tester, Finder code) {
