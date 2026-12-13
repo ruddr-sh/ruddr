@@ -114,8 +114,6 @@ final class ProjectService {
   /// The palettes the owner's projects take, by their folders' names in
   /// lower case (shell.md, Avatars).
   static const named = {
-    'larch': ProjectPalette.warm,
-    'field_notebook': ProjectPalette.green,
     'pebble_sync_server': ProjectPalette.purple,
     'pebble_sync': ProjectPalette.purple,
     'serverpod': ProjectPalette.blue,

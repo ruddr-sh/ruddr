@@ -63,6 +63,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
+import 'package:ruddr_server/src/projects/repositories.dart';
 
 import '../test/contract/support/kit.dart';
 import 'live/accounts.dart';
@@ -581,13 +582,18 @@ Future<bool> _record(
     live.kind,
     raw,
     run,
-    hidesOf(home, raw, {
-      ...options.hides,
-      for (final core in trustCores) ...{
-        '$core/home': homeStandIn,
-        core: coreStandIn,
+    await hidesOf(
+      home,
+      raw,
+      {
+        ...options.hides,
+        for (final core in trustCores) ...{
+          '$core/home': homeStandIn,
+          core: coreStandIn,
+        },
       },
-    }),
+      checkout: Directory.current.path,
+    ),
   );
   note('$agent: ${written.length} recordings sanitized');
   return true;
@@ -596,6 +602,10 @@ Future<bool> _record(
 /// The home folder a recording names in place of who ran it.
 const homeStandIn = '/home/someone';
 
+/// The folder a recording names in place of those under the home that
+/// hold the project it ran in (S441): `/home/someone/code/<project>`.
+const codeStandIn = '$homeStandIn/code';
+
 /// The folder a recording names in place of a scratch core's own, which
 /// holds its home and the folder its agent ran in, wherever the run's
 /// temporary folder is: under your home, its path would name you.
@@ -603,18 +613,35 @@ const coreStandIn = '/tmp/hc.core';
 
 /// What a run's recordings hide, each by a stand-in: [given]'s, the
 /// owner's home, as a path and as Claude's name of a project folder in it,
-/// git name and email, and what the account answered of its
+/// the folders under it that hold the project of [checkout], the folder
+/// the run records in, as [codeStandIn] (S441; go-to-market/p1 A: the open
+/// paths name none of the owner's), as a path, from `~` and as Claude's
+/// name, git name and email, and what the account answered of its
 /// own in [raw]: its email, organisation and plan, its machine's name and
 /// installation. The longest first, so none hides part of another.
-Map<String, String> hidesOf(
+///
+/// The project is the top of [checkout]'s repository as the server reads
+/// it ([Repositories.of]): its main checkout's for a worktree's, as one may
+/// sit inside it, wherever its git directory is kept.
+Future<Map<String, String>> hidesOf(
   String home,
   String raw,
-  Map<String, String> given,
-) {
+  Map<String, String> given, {
+  String? checkout,
+}) async {
+  final project = checkout == null
+      ? null
+      : (await Repositories().of(checkout))?.top;
   final hides = <String, String>{
     home: homeStandIn,
     // As Claude names a project folder under it: `-home-<name>-…`.
     ClaudeSessions.projectOf(home): ClaudeSessions.projectOf(homeStandIn),
+    if (_foldersOf(home, project) case final folders?) ...{
+      folders: codeStandIn,
+      ClaudeSessions.projectOf(folders): ClaudeSessions.projectOf(codeStandIn),
+      '~${folders.substring(home.length)}':
+          '~${codeStandIn.substring(homeStandIn.length)}',
+    },
     ...given,
   };
   for (final (key, standIn) in const [
@@ -680,6 +707,14 @@ Map<String, String> hidesOf(
         in hides.keys.toList()..sort((a, b) => b.length.compareTo(a.length)))
       key: hides[key]!,
   };
+}
+
+/// The folder under [home] that holds [project], below the home itself:
+/// null for a project right in the home, outside it, or none.
+String? _foldersOf(String home, String? project) {
+  if (project == null || !project.startsWith('$home/')) return null;
+  final folders = project.substring(0, project.lastIndexOf('/'));
+  return folders == home ? null : folders;
 }
 
 /// Writes [fresh]'s `kit.yaml`: [kit]'s, for a [whole] run its CLI version

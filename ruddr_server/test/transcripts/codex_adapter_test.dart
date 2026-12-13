@@ -29,9 +29,9 @@ void main() {
                 if (item.kind == ChatItemKind.userText) item.text,
             ],
             [
-              'Run `ls /home/you/code/herdr/command_server/hooks`, '
+              'Run `ls /home/someone/code/herdr/command_server/hooks`, '
                   'then reply with how many files it lists.',
-              'Run `ls /home/you/code/herdr/command_server/hooks`, '
+              'Run `ls /home/someone/code/herdr/command_server/hooks`, '
                   'then `wc -l` on each file there, one command at a time, '
                   'then reply with the line counts.',
               'Also end your reply with the word blue.',
@@ -92,7 +92,7 @@ void main() {
               true,
               true,
               'exec',
-              'ls /home/you/code/herdr/command_server/hooks',
+              'ls /home/someone/code/herdr/command_server/hooks',
               'call_828082383cd042b5911e45c067835a7f',
             ),
           );
@@ -115,7 +115,7 @@ void main() {
             ),
             (
               'command',
-              'ls /home/you/code/herdr/command_server/hooks',
+              'ls /home/someone/code/herdr/command_server/hooks',
               'README.md\nclaude-settings.json\non-session-start.sh\n',
               false,
             ),

@@ -1,0 +1,4 @@
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"antigravity","state":"working"}}}
+{"type":"labels","data":{"labels":{"app":"ruddr","ruddr.agent":"antigravity","ruddr.chat":"1","ruddr.launch":"34","ruddr.s.4f9d0388-80f5-4de1-bcbb-33fce837c48a":"{\"session_id\":\"4f9d0388-80f5-4de1-bcbb-33fce837c48a\",\"transcript_path\":\"/tmp/claude-1000/-home-someone-code-ruddr-server2/9fc9cf90-e942-4f30-bc66-1ca7db8d7eba/scratchpad/s337/live-run/ruddr-live.TTOSXK/antigravity/raw/antigravity-home/.gemini/antigravity-cli/brain/4f9d0388-80f5-4de1-bcbb-33fce837c48a/.system_generated/logs/transcript_full.jsonl\",\"source\":\"startup\"}","ruddr.started":"4f9d0388-80f5-4de1-bcbb-33fce837c48a"}}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"antigravity","msg":"0 entries.","state":"done"}}}
+{"type":"turn","data":{"state":"done","turn":1}}

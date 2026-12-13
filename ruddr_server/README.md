@@ -1207,8 +1207,8 @@ is a repository's top, keeping its git directory from then on (S106); a chat
 outside git joins the project whose folder holds its own, the deepest;
 else it makes one of its folder. A member always takes
 its coordinator's. A project is named after its folder, and takes its
-palette key by that name in any case (larch warm, field_notebook green,
-pebble_sync_server or pebble_sync purple, serverpod blue, herdr teal),
+palette key by that name in any case (pebble_sync_server or
+pebble_sync purple, serverpod blue, herdr teal),
 any other the key the fewest projects hold, earliest of warm, green,
 purple, blue, teal. Two chats in one new folder make one project. A chat
 from before projects gets its own when the server starts, coordinators

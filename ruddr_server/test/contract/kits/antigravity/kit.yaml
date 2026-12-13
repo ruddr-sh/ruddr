@@ -1,0 +1,64 @@
+# Antigravity's kit (S259; other-agents.md, Contract tests): what its live
+# run recorded of Antigravity's CLI, each recording by the version it came
+# from and its SHA-256. A recording's run writes it, never a hand: one byte
+# off fails the check that reads it, naming it.
+agent: antigravity
+# The CLI version of the kit's last live run: a newer one installed makes
+# the live run due.
+cli: 1.5.24
+# How the installed CLI says its version.
+version: [agy, --version]
+# Its CLI updates itself as any command of it runs, replacing the one
+# installed (AGENTS.md, hc): no tier runs that one. The live run reads its
+# version from a copy of it, in a home whose update it checked just now;
+# the kit tier runs none, and tells no live run due.
+updatesItself: true
+# The way the agent does what agents do in more than one way, and the
+# format its transcripts are in: its Allow? its own dialog, which it tells
+# hc itself, as a card answered by its keys; what it runs on as its
+# transcript's steps name it; its transcript the steps its CLI writes.
+ways:
+  allow: dialog
+  runsOn: transcript
+  transcript: antigravity-steps
+  # How it takes a skill, a command and a file in a message: its terminal runs a skill and a command alike as /name, and a file goes as its path alone (S259's probe on 1.5.15).
+  skillMark: "/"
+  commandMark: "/"
+  fileMark: ""
+# The checks the agent doesn't support, with the reason.
+unsupported:
+  question: "Ruddr reads no question of Antigravity's: it runs no hook of Ruddr's (S259's answer, Q2 A)"
+  switch: "a pick relaunches Antigravity on its model and effort (picksByRelaunch): nothing asks to switch"
+  compaction: "a pick relaunches Antigravity (picksByRelaunch), which compacts nothing"
+  login: "Antigravity's transcript tells no refused login: logged out, it prints a login link and waits, writing no conversation, and hc's block on `auth` stops it instead (S384; test/chats/agents_logins_test.dart plays that block)"
+  connection: "Antigravity's transcript ends no turn its lost connection stopped: hc's error in agy's words does, which the suite's player plays no part of (S359; test/antigravity/antigravity_stops_test.dart reads S359's probe, transcripts/connection_lost.jsonl, with those words)"
+  limit_question: "Antigravity asks nothing at a limit: it stops its turn, and Ruddr tries again at the reset (S359's probe of agy 1.5.25's own words)"
+  subscriptions: "Ruddr launches Antigravity on its one login: Antigravity takes no subscription's credential per process"
+  skills_off: "Antigravity takes no switch for a skill per session: a skill comes with its plugin, which `agy plugin disable` turns off for every agy, a skills.json exclude never filters yours (its agy-customizations docs, json_configs.md), and its --settings names no key for one (S386, agy 1.5.24)"
+# The checks its kit holds no recording for, with the reason.
+unrecorded:
+  usage_limit: "a live run can't hit a usage limit on demand"
+  capacity: "a live run can't meet a full service on demand"
+recordings:
+  annotations/generated.pbtxt: {cli: 1.5.24, sha256: 59f3e1b66a28abcce3ab08faed60effc617cb8ec69539c99dfc5157e03a5e56d}
+  annotations/renamed.pbtxt: {cli: 1.5.24, sha256: bbfdb487c1cd75f48fa8a0e7e447d7c976584637155c498feadea3a756dda6c7}
+  events/image.jsonl: {cli: 1.5.24, sha256: c5880655ff0152d7262afb4d09ad103f99e27ca55b468b526effb04797ac2017}
+  events/launch.jsonl: {cli: 1.5.24, sha256: 436c29c1bf9a71450acaaa59a754b185065146aa291fd819932200b850fa1fa4}
+  events/permission.jsonl: {cli: 1.5.24, sha256: 36cf2ec081a843063a5f731e8e76f2f36048bd1b7d4ef3b184f22bdb0e8630db}
+  events/resume.jsonl: {cli: 1.5.24, sha256: 435c155ea436413655f924aed6df58322e3bad6e65b215581560656703c8323d}
+  events/turn.jsonl: {cli: 1.5.24, sha256: 1b883a07d60ae4e2675efe939e277ec33b8d66e9920b405b31117036dc3b6000}
+  keys/permission.json: {cli: 1.5.24, sha256: 74322552cacd92245103cb84d22d448f1fb9857c0ddd36825687f321ff152fa3}
+  launch.json: {cli: 1.5.24, sha256: 0784ee98d4cfea663507e028d8351915e382d21c5447a80e32f76b5a0c5829f9}
+  models.jsonl: {cli: 1.5.24, sha256: f16173a157406e1dd7effe4f9e0d3cb3acc2100d6a50783b7e17685438f082bc}
+  pick.json: {cli: 1.5.24, sha256: cff6b0e092659f39878a99c2ef4190a0898b985a75a3cb72d0d41a8177bf39bd}
+  resume.json: {cli: 1.5.24, sha256: 40e2e225119914196478045e18e7c2c8fdb2e69ec04447785548c5806138f126}
+  screens/permission.json: {cli: 1.5.24, sha256: c3d0386b607c3019579cb6d4f43847eb750661d518634bd730ffdc6a15905c68}
+  shortcuts.jsonl: {cli: 1.5.26, sha256: 325cd7339d6f3fcf5835c88beb636d388716dbd68f51496f0c0524cf5b85440e}
+  transcripts/connection_lost.jsonl: {cli: 1.5.25, sha256: 33928d6dde1e9835cdbae5ad6450e874b051de48c3b139f79ca25a83eced414f}
+  transcripts/files.jsonl: {cli: 1.5.22, sha256: 7c9464d8493f3a84f3cb14fdd9fd302d1ba64daa31728579cb11b8103ebcbed8}
+  transcripts/image.jsonl: {cli: 1.5.24, sha256: ab170cf3a107b94a9c1cb32fbd4cc36ea1c2667d5fb8148b185e233e542742fc}
+  transcripts/probe.jsonl: {cli: 1.5.15, sha256: 608ca6f5e46dfb6f9cd29675f1b7a62c4beb642cb52b42febbbb17551475172e}
+  transcripts/search.jsonl: {cli: 1.5.28, sha256: b2cd5c4419a5069d5cb286466085f0c708927ee003765f46d91934fb1a900efe}
+  transcripts/turn.jsonl: {cli: 1.5.24, sha256: ea434b14486bbbed613c8788bc7d5f4441505f6512dc341fd0dc16bf2d953dee}
+  usage/logged_in.jsonl: {cli: 1.5.24, sha256: b226309597f499223bf7e88eade262caac3ed332561afe7ffe8dfadb6e6d7f92}
+  usage/logged_out.jsonl: {cli: 1.5.24, sha256: 9fd4960f903994683d46f15bd561fc3cbe3b888310e9d23df4e52dfaa1127bbf}

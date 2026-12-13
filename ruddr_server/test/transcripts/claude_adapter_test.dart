@@ -375,8 +375,8 @@ void main() {
             expect(
               (read.toolSummary, read.toolFiles?.join(', ')),
               (
-                '/tmp/claude-1000/-home-you-code-herdr--fidelity-probe-s39b-claude/0e818e58-bf6a-4993-80c2-d9838d175df1/tasks/bmyj0p2i8.output',
-                '/tmp/claude-1000/-home-you-code-herdr--fidelity-probe-s39b-claude/0e818e58-bf6a-4993-80c2-d9838d175df1/tasks/bmyj0p2i8.output',
+                '/tmp/claude-1000/-home-someone-code-herdr--fidelity-probe-s39b-claude/0e818e58-bf6a-4993-80c2-d9838d175df1/tasks/bmyj0p2i8.output',
+                '/tmp/claude-1000/-home-someone-code-herdr--fidelity-probe-s39b-claude/0e818e58-bf6a-4993-80c2-d9838d175df1/tasks/bmyj0p2i8.output',
               ),
             );
           },

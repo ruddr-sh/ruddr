@@ -44,7 +44,7 @@ Future<void> main(List<String> args) async {
       kit.kind,
       raw,
       run,
-      hidesOf(home, raw, const {}),
+      await hidesOf(home, raw, const {}, checkout: Directory.current.path),
     );
     final path = 'usage/token_${args.single}.jsonl';
     if (!written.contains(path)) {

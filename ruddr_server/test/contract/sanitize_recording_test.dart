@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -6,6 +7,8 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart';
 
 import '../../tool/contract_live.dart' show hidesOf;
 import '../../tool/sanitize_recording.dart' as sanitizer;
+import '../chats/support/chat_world.dart' show scratchGit;
+import '../support/scratch_files.dart';
 
 /// What the recordings' sanitizer keeps of a live run's recording (S179,
 /// S183; tool/sanitize_recording.dart): what's of the owner's hidden
@@ -143,8 +146,8 @@ void main() {
     'Given a home, /home/madeup, '
     'when a live run\'s hides are read for it, '
     'then the name Claude gives a project folder in it, -home-madeup, stands as the stand-in home\'s, -home-someone.',
-    () {
-      final hides = hidesOf('/home/madeup', '/nonexistent', const {});
+    () async {
+      final hides = await hidesOf('/home/madeup', '/nonexistent', const {});
 
       expect(
         hides[OutsideSessions.claudeProjectOf('/home/madeup')],
@@ -152,6 +155,125 @@ void main() {
       );
     },
   );
+
+  group('Given a home whose folders src/repos hold the project atlas,', () {
+    late String home;
+    late String atlas;
+
+    setUp(() async {
+      final scratch = Directory(await newScratch('sanitize-home'));
+      home = '${scratch.resolveSymbolicLinksSync()}/madeup';
+      atlas = '$home/src/repos/atlas';
+      await Directory(atlas).create(recursive: true);
+    });
+
+    test(
+      'and atlas a checkout of its own, '
+      'when a recording that a live run in atlas made, naming atlas\'s notes by their path, atlas from ~ and Claude\'s name of a folder of atlas, is sanitized with that run\'s hides, '
+      'then each names atlas in /home/someone/code, never src/repos (S441).',
+      () async {
+        await git(['init', '--quiet', atlas]);
+
+        final hides = await hidesOf(
+          home,
+          '/nonexistent',
+          const {},
+          checkout: atlas,
+        );
+        final sanitized = sanitizedArguments([
+          '$atlas/notes.txt',
+          '~/src/repos/atlas',
+          '/tmp/claude-1000/${OutsideSessions.claudeProjectOf(atlas)}/scratchpad',
+        ], hides);
+
+        expect(sanitized, [
+          '/home/someone/code/atlas/notes.txt',
+          '~/code/atlas',
+          '/tmp/claude-1000/-home-someone-code-atlas/scratchpad',
+        ]);
+      },
+    );
+
+    test(
+      'and atlas a checkout whose git directory is kept apart, in gitdirs/atlas.git, '
+      'when a recording that a live run in atlas made, naming atlas\'s notes by their path, atlas from ~ and Claude\'s name of a folder of atlas, is sanitized with that run\'s hides, '
+      'then each names atlas in /home/someone/code, never src/repos (S441).',
+      () async {
+        await Directory('$home/gitdirs').create();
+        await git([
+          'init',
+          '--quiet',
+          '--separate-git-dir=$home/gitdirs/atlas.git',
+          atlas,
+        ]);
+
+        final hides = await hidesOf(
+          home,
+          '/nonexistent',
+          const {},
+          checkout: atlas,
+        );
+        final sanitized = sanitizedArguments([
+          '$atlas/notes.txt',
+          '~/src/repos/atlas',
+          '/tmp/claude-1000/${OutsideSessions.claudeProjectOf(atlas)}/scratchpad',
+        ], hides);
+
+        expect(sanitized, [
+          '/home/someone/code/atlas/notes.txt',
+          '~/code/atlas',
+          '/tmp/claude-1000/-home-someone-code-atlas/scratchpad',
+        ]);
+      },
+    );
+
+    test(
+      'and atlas a checkout with a worktree inside it, at .ruddr/scratch/s1, '
+      'when a recording that a live run in the worktree made, naming atlas\'s notes by their path, atlas from ~ and Claude\'s name of a folder of atlas, is sanitized with that run\'s hides, '
+      'then each names atlas in /home/someone/code, never src/repos (S441).',
+      () async {
+        await git(['init', '--quiet', atlas]);
+        await git([
+          '-C',
+          atlas,
+          '-c',
+          'user.name=Some One',
+          '-c',
+          'user.email=someone@example.com',
+          'commit',
+          '--quiet',
+          '--allow-empty',
+          '--message=First',
+        ]);
+        await git([
+          '-C',
+          atlas,
+          'worktree',
+          'add',
+          '--quiet',
+          '$atlas/.ruddr/scratch/s1',
+        ]);
+
+        final hides = await hidesOf(
+          home,
+          '/nonexistent',
+          const {},
+          checkout: '$atlas/.ruddr/scratch/s1',
+        );
+        final sanitized = sanitizedArguments([
+          '$atlas/notes.txt',
+          '~/src/repos/atlas',
+          '/tmp/claude-1000/${OutsideSessions.claudeProjectOf(atlas)}/scratchpad',
+        ], hides);
+
+        expect(sanitized, [
+          '/home/someone/code/atlas/notes.txt',
+          '~/code/atlas',
+          '/tmp/claude-1000/-home-someone-code-atlas/scratchpad',
+        ]);
+      },
+    );
+  });
 
   test(
     'Given a recording that ran its program with "--settings" and "/home/madeup/s.json", '
@@ -729,4 +851,24 @@ void main() {
       });
     },
   );
+}
+
+/// [arguments], a recording's program's, as the sanitizer keeps them with
+/// [hides] (mechanics only).
+List<Object?> sanitizedArguments(
+  List<String> arguments,
+  Map<String, String> hides,
+) =>
+    (jsonDecode(
+              sanitizer.conversation(jsonEncode({'argv': arguments}), hides),
+            )
+            as Map)['argv']
+        as List<Object?>;
+
+/// Runs git with no settings of the machine's (mechanics only).
+Future<void> git(List<String> arguments) async {
+  final result = await Process.run('git', arguments, environment: scratchGit);
+  if (result.exitCode != 0) {
+    throw StateError('git ${arguments.join(' ')}: ${result.stderr}');
+  }
 }

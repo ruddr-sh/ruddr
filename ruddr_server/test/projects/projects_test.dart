@@ -463,14 +463,14 @@ void main() {
     });
   }, rollbackDatabase: RollbackDatabase.disabled);
 
-  group('Given projects holding herdr\'s teal and Larch\'s warm,', () {
+  group('Given projects holding herdr\'s teal and atlas\'s warm,', () {
     const held = [ProjectPalette.teal, ProjectPalette.warm];
 
     test(
-      'when one named "LARCH" is made, '
-      'then it takes warm too.',
+      'when one named "HERDR" is made, '
+      'then it takes teal too, as herdr does by its name.',
       () {
-        expect(ProjectService.paletteFor('LARCH', held), ProjectPalette.warm);
+        expect(ProjectService.paletteFor('HERDR', held), ProjectPalette.teal);
       },
     );
 
