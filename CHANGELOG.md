@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.273.0
+<!-- at a8772776 -->
+
+- feat: A phone on your Wi-Fi reaches the server over https, pinned to the key its pairing code carries, through a listener of its own that takes nothing but pairing without a paired app's token. <!-- 20261213053201-S448.md -->
+
 ## 0.272.0
 <!-- at 114a5e1f -->
 
