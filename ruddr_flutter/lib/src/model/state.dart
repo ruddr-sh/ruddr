@@ -220,6 +220,8 @@ class StateUnit {
     required this.member,
     this.reviewer,
     required this.status,
+    this.afterLand,
+    this.heldUntil,
     required this.place,
     this.item,
     this.steps = const [],
@@ -238,6 +240,14 @@ class StateUnit {
   /// The member who reviews it; null for a light unit.
   final String? reviewer;
   final UnitStatus status;
+
+  /// The unit whose land it waits for (S407), while that one hasn't
+  /// landed; null for none, or from a server before S407.
+  final String? afterLand;
+
+  /// The unit whose land ends its hold (S428), while it's held; null for a
+  /// plain hold, a unit not held, or from a server before S407.
+  final String? heldUntil;
 
   /// Its place in its member's order: the lower first.
   final int place;
@@ -261,6 +271,8 @@ class StateUnit {
       other.member == member &&
       other.reviewer == reviewer &&
       other.status == status &&
+      other.afterLand == afterLand &&
+      other.heldUntil == heldUntil &&
       other.place == place &&
       other.item == item &&
       listEquals(other.steps, steps);
@@ -273,6 +285,8 @@ class StateUnit {
     member,
     reviewer,
     status,
+    afterLand,
+    heldUntil,
     place,
     item,
     Object.hashAll(steps),

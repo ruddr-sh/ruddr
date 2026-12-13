@@ -30,6 +30,8 @@ abstract class StateUnit
     required this.member,
     this.reviewer,
     required this.status,
+    this.afterLand,
+    this.heldUntil,
     required this.place,
     this.item,
     required this.steps,
@@ -42,6 +44,8 @@ abstract class StateUnit
     required String member,
     String? reviewer,
     required _ix36hgqv.UnitStatus status,
+    String? afterLand,
+    String? heldUntil,
     required int place,
     String? item,
     required List<_ij6871gh.UnitStep> steps,
@@ -59,6 +63,8 @@ abstract class StateUnit
       status: _ix36hgqv.UnitStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
+      afterLand: jsonSerialization['afterLand'] as String?,
+      heldUntil: jsonSerialization['heldUntil'] as String?,
       place: jsonSerialization['place'] as int,
       item: jsonSerialization['item'] as String?,
       steps: _i9eg9cwp.Protocol().deserialize<List<_ij6871gh.UnitStep>>(
@@ -84,6 +90,17 @@ abstract class StateUnit
 
   _ix36hgqv.UnitStatus status;
 
+  /// The unit whose land it waits for (S407; state.md, Today and Next:
+  /// "after another lands"), as `unit add --after-land` named it, while
+  /// that one hasn't landed and it hasn't landed or been dropped itself;
+  /// null for none, or from a server before S407.
+  String? afterLand;
+
+  /// The unit whose land ends its hold, as `unit hold --until-land` named
+  /// it (S428), while it's held; null for a plain hold, a unit not held,
+  /// or from a server before S407.
+  String? heldUntil;
+
   /// Its place in its member's order: the lower first.
   int place;
 
@@ -104,6 +121,8 @@ abstract class StateUnit
     String? member,
     String? reviewer,
     _ix36hgqv.UnitStatus? status,
+    String? afterLand,
+    String? heldUntil,
     int? place,
     String? item,
     List<_ij6871gh.UnitStep>? steps,
@@ -118,6 +137,8 @@ abstract class StateUnit
       'member': member,
       if (reviewer != null) 'reviewer': reviewer,
       'status': status.toJson(),
+      if (afterLand != null) 'afterLand': afterLand,
+      if (heldUntil != null) 'heldUntil': heldUntil,
       'place': place,
       if (item != null) 'item': item,
       'steps': steps.toJson(valueToJson: (v) => v.toJson()),
@@ -134,6 +155,8 @@ abstract class StateUnit
       'member': member,
       if (reviewer != null) 'reviewer': reviewer,
       'status': status.toJson(),
+      if (afterLand != null) 'afterLand': afterLand,
+      if (heldUntil != null) 'heldUntil': heldUntil,
       'place': place,
       if (item != null) 'item': item,
       'steps': steps.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -156,6 +179,8 @@ class _StateUnitImpl extends StateUnit {
     required String member,
     String? reviewer,
     required _ix36hgqv.UnitStatus status,
+    String? afterLand,
+    String? heldUntil,
     required int place,
     String? item,
     required List<_ij6871gh.UnitStep> steps,
@@ -166,6 +191,8 @@ class _StateUnitImpl extends StateUnit {
          member: member,
          reviewer: reviewer,
          status: status,
+         afterLand: afterLand,
+         heldUntil: heldUntil,
          place: place,
          item: item,
          steps: steps,
@@ -182,6 +209,8 @@ class _StateUnitImpl extends StateUnit {
     String? member,
     Object? reviewer = _Undefined,
     _ix36hgqv.UnitStatus? status,
+    Object? afterLand = _Undefined,
+    Object? heldUntil = _Undefined,
     int? place,
     Object? item = _Undefined,
     List<_ij6871gh.UnitStep>? steps,
@@ -193,6 +222,8 @@ class _StateUnitImpl extends StateUnit {
       member: member ?? this.member,
       reviewer: reviewer is String? ? reviewer : this.reviewer,
       status: status ?? this.status,
+      afterLand: afterLand is String? ? afterLand : this.afterLand,
+      heldUntil: heldUntil is String? ? heldUntil : this.heldUntil,
       place: place ?? this.place,
       item: item is String? ? item : this.item,
       steps: steps ?? this.steps.map((e0) => e0.copyWith()).toList(),

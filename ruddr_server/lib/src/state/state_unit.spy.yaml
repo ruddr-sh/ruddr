@@ -16,6 +16,15 @@ fields:
   ### coordinator's gate takes.
   reviewer: String?
   status: UnitStatus
+  ### The unit whose land it waits for (S407; state.md, Today and Next:
+  ### "after another lands"), as `unit add --after-land` named it, while
+  ### that one hasn't landed and it hasn't landed or been dropped itself;
+  ### null for none, or from a server before S407.
+  afterLand: String?
+  ### The unit whose land ends its hold, as `unit hold --until-land` named
+  ### it (S428), while it's held; null for a plain hold, a unit not held,
+  ### or from a server before S407.
+  heldUntil: String?
   ### Its place in its member's order: the lower first.
   place: int
   ### The coordinator's state item it's under; null for none.

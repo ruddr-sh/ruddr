@@ -321,6 +321,8 @@ abstract final class StatePage {
     String title, {
     StateKind kind = StateKind.feature,
     required UnitStatus status,
+    String? afterLand,
+    String? heldUntil,
     required int place,
     String? item,
     List<UnitStep> steps = const [],
@@ -331,6 +333,8 @@ abstract final class StatePage {
     member: 'implementer',
     reviewer: 'reviewer',
     status: status,
+    afterLand: afterLand,
+    heldUntil: heldUntil,
     place: place,
     item: item,
     steps: steps,
@@ -805,6 +809,38 @@ abstract final class StatePage {
       land([conflictLogUnit], queued: at(12, 10)),
       land([batchMetricsUnit], queued: at(9, 50)),
       land([schemaCacheUnit], queued: at(10, 30)),
+    ],
+  );
+
+  /// [landing], Schema export queued after A3's land, Crash on an empty
+  /// table's, being checked, and Offline banner wraps held until it lands
+  /// (S407).
+  static final waitingOnA3 = landing.copyWith(
+    units: [
+      for (final each in landing.units)
+        if (each.name == schemaUnit.name)
+          unit(
+            each.name,
+            each.title,
+            status: UnitStatus.queued,
+            afterLand: 'A3',
+            place: each.place,
+            item: each.item,
+            steps: each.steps,
+          )
+        else if (each.name == offlineBannerUnit.name)
+          unit(
+            each.name,
+            each.title,
+            kind: each.kind,
+            status: UnitStatus.held,
+            heldUntil: 'A3',
+            place: each.place,
+            item: each.item,
+            steps: each.steps,
+          )
+        else
+          each,
     ],
   );
 

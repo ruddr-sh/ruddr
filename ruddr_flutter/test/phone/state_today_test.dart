@@ -526,6 +526,31 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Sync v2 with its land queue, Schema export queued after A3's land and Offline banner wraps held until A3 lands, its state open upright on the phone, "
+    'when you choose Next, '
+    "then Schema export's row says after A3 lands and Offline banner wraps' row says held until A3 lands (S407).",
+    (tester) async {
+      await openTodayOnPhone(
+        tester,
+        StatePage.backend(state: StatePage.waitingOnA3),
+      );
+
+      await tapAndLetEnd(tester, zoomTab('Next'));
+
+      expect(
+        (
+          schema: rowSays('Schema export', 'after A3 lands').evaluate().length,
+          banner: rowSays(
+            'Offline banner wraps',
+            'held until A3 lands',
+          ).evaluate().length,
+        ),
+        (schema: 1, banner: 1),
+      );
+    },
+  );
+
   group(
     "Given Sync v2 coming back with its team's units, upright on a phone too short for its state, its state open,",
     () {

@@ -614,6 +614,54 @@ void main() {
       },
     );
 
+    test(
+      "when its snapshot comes with S24's unit queued after S23's land and S25's held until S23 lands, "
+      'then the state has S24 after S23\'s land and S25 held until S23 lands (S407).',
+      () async {
+        api.states[80]!.last.add(
+          snapshot(
+            units: [
+              s24Unit(wire.UnitStatus.queued).copyWith(afterLand: 'S23'),
+              s24Unit(wire.UnitStatus.held).copyWith(
+                name: 'S25',
+                title: 'Projects and notes',
+                place: 5,
+                heldUntil: 'S23',
+              ),
+            ],
+          ),
+        );
+        final state = await states.next;
+
+        expect(
+          [
+            for (final unit in state.units)
+              (unit.name, unit.afterLand, unit.heldUntil),
+          ],
+          [('S24', 'S23', null), ('S25', null, 'S23')],
+        );
+      },
+    );
+
+    test(
+      "when its snapshot comes with S24's unit held from a server before S407, its JSON naming no land, "
+      'then the state has S24 held, after no land and held until none.',
+      () async {
+        final json = s24Unit(wire.UnitStatus.held).toJson()
+          ..remove('afterLand')
+          ..remove('heldUntil');
+        api.states[80]!.last.add(
+          snapshot(units: [wire.StateUnit.fromJson(json)]),
+        );
+        final unit = (await states.next).units.single;
+
+        expect(
+          (unit.status, unit.afterLand, unit.heldUntil),
+          (UnitStatus.held, null, null),
+        );
+      },
+    );
+
     test("when S24's unit starts after a snapshot that had it queued, "
         'then the state has S24 under way, its start its step.', () async {
       api.states[80]!.last.add(

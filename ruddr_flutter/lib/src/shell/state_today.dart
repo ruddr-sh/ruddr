@@ -3527,19 +3527,25 @@ class _Queues extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final unit in units)
-                row(
-                  lane.name,
-                  unit,
-                  // What it waits on: held, from its status (S407 adds
-                  // after another lands).
-                  unit.status == UnitStatus.held ? 'held' : '',
-                ),
+              for (final unit in units) row(lane.name, unit, _waitsOn(unit)),
             ],
       ],
     );
   }
 }
+
+/// What [unit] waits on, as its row in Next alone says it (state.md, *Today
+/// and Next*: "as held or after another lands"; S407): `held until A244
+/// lands` for a hold that A244's land ends, `held` for another, `after A244
+/// lands` for a unit that starts after it; nothing for one that waits on
+/// nothing, or from a server before S407 for one that isn't held.
+String _waitsOn(StateUnit unit) => switch (unit) {
+  StateUnit(status: UnitStatus.held, heldUntil: final until?) =>
+    'held until $until lands',
+  StateUnit(status: UnitStatus.held) => 'held',
+  StateUnit(afterLand: final first?) => 'after $first lands',
+  _ => '',
+};
 
 /// A queue's head in Next alone (design page 47's `.nq .qh`): what [child]
 /// says, its face or To land's mark, its name and how many, with room over

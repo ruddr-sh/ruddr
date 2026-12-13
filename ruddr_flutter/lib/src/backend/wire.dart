@@ -1608,6 +1608,8 @@ StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
   member: unit.member,
   reviewer: unit.reviewer,
   status: unitStatusOf(unit.status),
+  afterLand: unit.afterLand,
+  heldUntil: unit.heldUntil,
   place: unit.place,
   item: unit.item,
   steps: List.unmodifiable([

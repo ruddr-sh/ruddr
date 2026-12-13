@@ -309,6 +309,147 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Sync v2 with Schema export held in the implementer's queue until A3 lands, its state open, "
+    'when you click Next › over the Next column, '
+    "then Schema export's row says held until A3 lands (S407).",
+    (tester) async {
+      await openToday(
+        tester,
+        StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              for (final unit in StatePage.today.units)
+                if (unit.name == StatePage.schemaUnit.name)
+                  StatePage.unit(
+                    unit.name,
+                    unit.title,
+                    status: UnitStatus.held,
+                    heldUntil: 'A3',
+                    place: unit.place,
+                    item: unit.item,
+                    steps: unit.steps,
+                  )
+                else
+                  unit,
+            ],
+          ),
+        ),
+      );
+
+      await tapAndLetEnd(tester, nextOverColumn);
+
+      expect(rowSays('Schema export', 'held until A3 lands'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 with Schema export queued in the implementer's queue after A3's land, its state open, "
+    'when you click Next › over the Next column, '
+    "then Schema export's row says after A3 lands (S407).",
+    (tester) async {
+      await openToday(
+        tester,
+        StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              for (final unit in StatePage.today.units)
+                if (unit.name == StatePage.schemaUnit.name)
+                  StatePage.unit(
+                    unit.name,
+                    unit.title,
+                    status: UnitStatus.queued,
+                    afterLand: 'A3',
+                    place: unit.place,
+                    item: unit.item,
+                    steps: unit.steps,
+                  )
+                else
+                  unit,
+            ],
+          ),
+        ),
+      );
+
+      await tapAndLetEnd(tester, nextOverColumn);
+
+      expect(rowSays('Schema export', 'after A3 lands'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 with Schema export queued in the implementer's queue after A3's land, its state open on Next › over the Next column, "
+    "when A3's land ends and the state tells Schema export again, waiting for no land, "
+    "then Schema export's row says nothing after its title (S407).",
+    (tester) async {
+      final waiting = StatePage.today.copyWith(
+        units: [
+          for (final unit in StatePage.today.units)
+            if (unit.name == StatePage.schemaUnit.name)
+              StatePage.unit(
+                unit.name,
+                unit.title,
+                status: UnitStatus.queued,
+                afterLand: 'A3',
+                place: unit.place,
+                item: unit.item,
+                steps: unit.steps,
+              )
+            else
+              unit,
+        ],
+      );
+      final backend = StatePage.backend(state: waiting);
+      await openToday(tester, backend);
+      await tapAndLetEnd(tester, nextOverColumn);
+
+      backend.tellState(StatePage.syncV2.id, StatePage.today);
+      await deliver(tester);
+      await letMotionEnd(tester);
+
+      expect(tester.widget<NextRow>(nextRowOf('Schema export')).words, '');
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 with Schema export held and Batch retries queued in the implementer's queue, neither naming a land, as a server before S407 sends them, its state open, "
+    'when you click Next › over the Next column, '
+    "then Schema export's row says held and Batch retries' row says nothing after its title.",
+    (tester) async {
+      await openToday(
+        tester,
+        StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              for (final unit in StatePage.today.units)
+                if (unit.name == StatePage.schemaUnit.name)
+                  StatePage.unit(
+                    unit.name,
+                    unit.title,
+                    status: UnitStatus.held,
+                    place: unit.place,
+                    item: unit.item,
+                    steps: unit.steps,
+                  )
+                else
+                  unit,
+            ],
+          ),
+        ),
+      );
+
+      await tapAndLetEnd(tester, nextOverColumn);
+
+      expect(
+        (
+          schema: tester.widget<NextRow>(nextRowOf('Schema export')).words,
+          batch: tester.widget<NextRow>(nextRowOf('Batch retries')).words,
+        ),
+        (schema: 'held', batch: ''),
+      );
+    },
+  );
+
   group("Given Sync v2 with its land queue, its state open on Next,", () {
     late FakeBackend backend;
 

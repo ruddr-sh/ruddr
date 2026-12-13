@@ -1522,7 +1522,7 @@ final class StateService {
               () => _viewsOf(shown),
             ),
             seenAt: seenAt,
-            units: await _unitsOf(chatId),
+            units: await _unitsOf(chatId, lands),
             lands: lands,
             closedAt: closedAt,
           );
@@ -1567,7 +1567,7 @@ final class StateService {
     final seenAt = _seen[chatId]?.seenAt;
     final closedAt = _closed[chatId]?.closedAt;
     final lands = _landsOf(chatId);
-    final units = _unitsOf(chatId)..ignore();
+    final units = _unitsOf(chatId, lands)..ignore();
     return (
       state: ChatState(
         blocks: await _reading(
@@ -1623,20 +1623,60 @@ final class StateService {
   /// its row is written. Told as each change of the state is ([_tell]), to
   /// the models that hold that state ([changes]) as to [watch]'s watchers,
   /// whoever follows (S350). In turn with the state's writes, so a
-  /// snapshot taken before it misses nothing.
+  /// snapshot taken before it misses nothing. Once it has landed, each unit
+  /// still queued or held after its land is told again after it, as one
+  /// landed with no land of the queue, by hand, ends their wait (S407).
   Future<void> unitChanged(TeamUnit unit) => _write(() async {
-    final steps = await withSession(
-      (session) => UnitStep.db.find(
+    final views = await withSession((session) async {
+      final waiting = unit.status == UnitStatus.landed
+          ? await _waitingFor(session, unit.coordinatorChatId, {unit.name})
+          : const <TeamUnit>[];
+      return _unitViewsOf(session, unit.coordinatorChatId, [
+        unit,
+        ...waiting,
+      ], lands: _landsOf(unit.coordinatorChatId));
+    });
+    for (final view in views) {
+      _tell(
+        unit.coordinatorChatId,
+        StateEvent(kind: StateEventKind.unit, unit: view),
+      );
+    }
+  });
+
+  /// Tells chat [chatId]'s state again of each unit of its team still
+  /// queued or held to start after one of [names], whose land left its
+  /// queue (S407): ended, as its index, its push and its after-land script
+  /// are done, which no write of theirs says. In turn with the state's
+  /// writes, as [unitChanged]'s.
+  Future<void> _waitersMoved(int chatId, Set<String> names) => _write(() async {
+    final views = await withSession(
+      (session) async => _unitViewsOf(
         session,
-        where: (t) => t.unitId.equals(unit.id!),
-        orderBy: (t) => t.id,
+        chatId,
+        await _waitingFor(session, chatId, names),
+        lands: _landsOf(chatId),
       ),
     );
-    _tell(
-      unit.coordinatorChatId,
-      StateEvent(kind: StateEventKind.unit, unit: _unitViewOf(unit, steps)),
-    );
+    for (final view in views) {
+      _tell(chatId, StateEvent(kind: StateEventKind.unit, unit: view));
+    }
   });
+
+  /// The units of chat [chatId]'s team still queued or held to start
+  /// after the land of one of [names] (S407).
+  static Future<List<TeamUnit>> _waitingFor(
+    Session session,
+    int chatId,
+    Set<String> names,
+  ) => TeamUnit.db.find(
+    session,
+    where: (t) =>
+        t.coordinatorChatId.equals(chatId) &
+        t.afterLand.inSet(names) &
+        t.status.inSet({UnitStatus.queued, UnitStatus.held}),
+    orderBy: (t) => t.id,
+  );
 
   /// Keeps chat [chatId]'s State panel closed at [at], as the app says when
   /// you close it on either device (S367; state.md, Today and Next: the
@@ -1677,12 +1717,29 @@ final class StateService {
   /// units say it may have moved: a land queued, taken, ended, split or
   /// moved. Nothing when it's the one told last; told whole, in its order,
   /// so a change told twice, or after a read that holds it, moves nothing.
+  ///
+  /// The units that start after one whose land left the queue are told
+  /// again, as they may wait for it no longer (S407; [_waitersMoved]).
   void landsMoved(int chatId) {
     final lands = _landsOf(chatId);
-    if (_sameLands(_toldLands[chatId] ?? const [], lands)) return;
+    final before = _toldLands[chatId] ?? const <StateLand>[];
+    if (_sameLands(before, lands)) return;
     _toldLands[chatId] = lands;
     _tell(chatId, StateEvent(kind: StateEventKind.lands, lands: lands));
+    final left = _namesIn(before).difference(_namesIn(lands));
+    if (left.isEmpty) return;
+    unawaited(
+      _waitersMoved(chatId, left).catchError((Object error) {
+        _log('could not tell the units that start after a land: $error');
+      }),
+    );
   }
+
+  /// The names of the units of [lands].
+  static Set<String> _namesIn(List<StateLand> lands) => {
+    for (final land in lands)
+      for (final unit in land.units) unit.name,
+  };
 
   /// Whether [a] and [b] are the same queue.
   static bool _sameLands(List<StateLand> a, List<StateLand> b) =>
@@ -1690,10 +1747,10 @@ final class StateService {
       jsonEncode([for (final land in b) land.toJson()]);
 
   /// The units of chat [chatId]'s team, as its coordinator's state draws
-  /// them (S102): those open, and those landed or dropped in the last
-  /// [_unitsKept], each with its steps, in the order they were added; none
-  /// for a chat with no team.
-  Future<List<StateUnit>> _unitsOf(int chatId) async {
+  /// them (S102), beside its land queue [lands]: those open, and those
+  /// landed or dropped in the last [_unitsKept], each with its steps, in
+  /// the order they were added; none for a chat with no team.
+  Future<List<StateUnit>> _unitsOf(int chatId, List<StateLand> lands) async {
     final since = _now().toUtc().subtract(_unitsKept);
     return withSession((session) async {
       final units = await TeamUnit.db.find(
@@ -1704,47 +1761,90 @@ final class StateService {
                 (t.steppedAt > since)),
         orderBy: (t) => t.id,
       );
-      if (units.isEmpty) return const <StateUnit>[];
-      final steps = await UnitStep.db.find(
-        session,
-        where: (t) => t.unitId.inSet({for (final unit in units) unit.id!}),
-        orderBy: (t) => t.id,
-      );
-      return [
-        for (final unit in units)
-          _unitViewOf(unit, [
-            for (final step in steps)
-              if (step.unitId == unit.id) step,
-          ]),
-      ];
+      return _unitViewsOf(session, chatId, units, lands: lands);
     });
+  }
+
+  /// [units] of chat [chatId]'s team as its coordinator's state draws
+  /// them ([_unitViewOf]), each with its steps, beside its land queue
+  /// [lands]: one that starts after another's land names it until that
+  /// land has ended, landed and in none of [lands], as its index, its
+  /// push and its after-land script come after its commit (S407; SPEC
+  /// §19, A land).
+  static Future<List<StateUnit>> _unitViewsOf(
+    Session session,
+    int chatId,
+    List<TeamUnit> units, {
+    required List<StateLand> lands,
+  }) async {
+    if (units.isEmpty) return const <StateUnit>[];
+    final steps = await UnitStep.db.find(
+      session,
+      where: (t) => t.unitId.inSet({for (final unit in units) unit.id!}),
+      orderBy: (t) => t.id,
+    );
+    final first = {for (final unit in units) ?unit.afterLand};
+    final landing = _namesIn(lands);
+    final ended = first.isEmpty
+        ? const <String>{}
+        : {
+            for (final unit in await TeamUnit.db.find(
+              session,
+              where: (t) =>
+                  t.coordinatorChatId.equals(chatId) &
+                  t.name.inSet(first) &
+                  t.status.equals(UnitStatus.landed),
+            ))
+              if (!landing.contains(unit.name)) unit.name,
+          };
+    return [
+      for (final unit in units)
+        _unitViewOf(unit, [
+          for (final step in steps)
+            if (step.unitId == unit.id) step,
+        ], landed: ended),
+    ];
   }
 
   /// [unit] as its coordinator's state draws it, with its [steps], the
   /// oldest first, without the text or the patch any of them keeps, but a
-  /// move of its review's text, which names its reviewers (S395).
-  static StateUnit _unitViewOf(TeamUnit unit, List<UnitStep> steps) =>
-      StateUnit(
-        name: unit.name,
-        title: unit.title,
-        kind: unit.kind,
-        member: unit.member,
-        reviewer: unit.reviewer,
-        status: unit.status,
-        place: unit.place,
-        item: unit.item,
-        steps: [
-          for (final step in steps)
-            step.copyWith(
-              text:
-                  step.kind == UnitStepKind.moved &&
-                      reviewMoveIn(step.text) != null
-                  ? step.text
-                  : null,
-              patchSha: null,
-            ),
-        ],
-      );
+  /// move of its review's text, which names its reviewers (S395). It names
+  /// the unit whose land it waits for while that land hasn't ended, its
+  /// unit not among [landed], and it's neither landed nor dropped itself,
+  /// and the one whose land ends its hold while it's held (S407).
+  static StateUnit _unitViewOf(
+    TeamUnit unit,
+    List<UnitStep> steps, {
+    required Set<String> landed,
+  }) => StateUnit(
+    name: unit.name,
+    title: unit.title,
+    kind: unit.kind,
+    member: unit.member,
+    reviewer: unit.reviewer,
+    status: unit.status,
+    afterLand: switch (unit.afterLand) {
+      final first?
+          when !landed.contains(first) &&
+              unit.status != UnitStatus.landed &&
+              unit.status != UnitStatus.dropped =>
+        first,
+      _ => null,
+    },
+    heldUntil: unit.status == UnitStatus.held ? unit.heldUntil : null,
+    place: unit.place,
+    item: unit.item,
+    steps: [
+      for (final step in steps)
+        step.copyWith(
+          text:
+              step.kind == UnitStepKind.moved && reviewMoveIn(step.text) != null
+              ? step.text
+              : null,
+          patchSha: null,
+        ),
+    ],
+  );
 
   /// Marks chat [chatId]'s state read up to [at], as Mark all read does:
   /// the time of the newest version the app showed you, as [watch] gave

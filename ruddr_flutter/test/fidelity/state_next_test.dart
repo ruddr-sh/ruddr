@@ -146,4 +146,42 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Given Sync v2 with its land queue, Schema export queued after A3\'s land and Offline banner wraps held until A3 lands, its state open on Next › in a window 1052 wide, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of the window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showStatePage(
+        tester,
+        StatePage.backend(state: StatePage.waitingOnA3),
+        StatePage.syncV2.id,
+        window: next660,
+      );
+      await openState(tester);
+      await tapAndLetEnd(tester, nextOverColumn);
+
+      expect(await captureWindow(tester, 's407/next-alone.light'), next660);
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with its land queue, Schema export queued after A3\'s land and Offline banner wraps held until A3 lands, its state open on Next › in a window 1052 wide, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of the window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showStatePage(
+        tester,
+        StatePage.backend(state: StatePage.waitingOnA3),
+        StatePage.syncV2.id,
+        window: next660,
+      );
+      await openState(tester);
+      await tapAndLetEnd(tester, nextOverColumn);
+
+      expect(await captureWindow(tester, 's407/next-alone.dark'), next660);
+    },
+  );
 }
