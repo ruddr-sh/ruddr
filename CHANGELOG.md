@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.268.4
+<!-- at 1837af26 -->
+
+- perf: Keeps the chat list's slide from Projects back to Chats smooth beside a page in the side panel: the page and its margin's cards stand as they were, and only its view goes to the chat's preview meanwhile and comes back. <!-- 20261210014101-A283.md -->
+- fix: Keeps a page in one view as its chat's preview, put away by a key, fades out while Chats comes back, rather than opening it again in a second. <!-- 20261210014101-A283.md -->
+- fix: Shows a page's last picture, rather than nothing, when you come back to Chats after its chat's preview, until the page draws again. <!-- 20261210014101-A283.md -->
+
 ## 0.268.3
 <!-- at d70f3db4 -->
 
