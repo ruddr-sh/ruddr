@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.274.0
+<!-- at b174c155 -->
+
+- feat: Opens Providers with a provider's agent alone from its figure on the status bar, swaps another's in place on its figure's click, and opens every agent on Shift+click. <!-- 20261211183227-A284.md -->
+
 ## 0.273.0
 <!-- at a8772776 -->
 
