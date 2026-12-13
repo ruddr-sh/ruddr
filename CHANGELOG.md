@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.269.1
+<!-- at 4e9357e5 -->
+
+- fix: Opens the list @, $, / or # brings up over the line you write on, at the mark, in a tall box such as a note, rather than at the box's top, and under that line where there's no room over it. <!-- 20261211164416-A281.md -->
+
 ## 0.269.0
 <!-- at 1100b40c -->
 
