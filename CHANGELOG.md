@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.271.0
+<!-- at bf2a4cfc -->
+
+- feat: Shows in a unit's row in Next the land it waits for: "after A244 lands" for one added with `--after-land`, and "held until A244 lands" for one held with `--until-land`. <!-- 20261211175900-S407.md -->
+
 ## 0.270.0
 <!-- at 3725d4e9 -->
 
