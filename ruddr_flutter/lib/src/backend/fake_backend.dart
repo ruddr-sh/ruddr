@@ -2611,7 +2611,11 @@ class FakeBackend implements Backend {
       address: was.address,
       chat: was.chat,
       name: was.name,
+      startedAt: was.startedAt,
       running: was.running,
+      endedAt: was.endedAt,
+      printing: was.printing,
+      printedAt: was.printedAt,
       unseen: unseen,
     );
     _chatTerminalsChanged.add(null);
@@ -2636,8 +2640,54 @@ class FakeBackend implements Backend {
         listener.onCancel = changes.cancel;
       });
 
+  /// What the next watches of a project's terminals wait for before
+  /// their first list, one each in turn, as the server's first read is
+  /// waited for; none once it's spent.
+  final projectTerminalsWait = <Future<void>>[];
+
+  /// What every watch of a project's terminals fails with, while it's set,
+  /// as a server that can't list them.
+  Object? projectTerminalsFailure;
+
+  /// Lists project [project]'s terminals of yours, every chat's of it, as
+  /// the server lists them (S378): each one whose team's chat is the
+  /// project's, oldest first; now, once [projectTerminalsWait]'s next wait
+  /// ends, and as each comes, changes or goes. While
+  /// [projectTerminalsFailure] is set, it fails with it instead.
+  @override
+  Stream<List<ChatTerminal>> watchProjectTerminals(ProjectId project) =>
+      Stream.multi((listener) {
+        List<ChatTerminal> listed() => List.unmodifiable([
+          for (final each in _chatTerminals)
+            if (_chats.where((chat) => chat.id == each.chat).firstOrNull
+                case final chat? when chat.projectId == project)
+              each,
+        ]);
+
+        StreamSubscription<void>? changes;
+        var cancelled = false;
+        listener.onCancel = () {
+          cancelled = true;
+          return changes?.cancel();
+        };
+        void start() {
+          if (cancelled) return;
+          if (projectTerminalsFailure case final failure?) {
+            listener.addError(failure);
+            return;
+          }
+          listener.add(listed());
+          changes = _chatTerminalsChanged.stream.listen(
+            (_) => listener.add(listed()),
+          );
+        }
+
+        if (projectTerminalsWait.isEmpty) return start();
+        unawaited(projectTerminalsWait.removeAt(0).then((_) => start()));
+      });
+
   /// Starts a terminal of yours for chat [chat]'s team, named
-  /// [startedName], at the next address, its screen empty.
+  /// [startedName], at the next address, its screen empty, started now.
   @override
   Future<ChatTerminal> startChatTerminal(ChatId chat) async {
     startedTerminals.add(chat);
@@ -2645,6 +2695,7 @@ class FakeBackend implements Backend {
       address: 't${++_made}',
       chat: _teamChatOf(chat),
       name: startedName,
+      startedAt: _clock.now(),
     );
     if (listsStartedLater) {
       _startedUnlisted.add(terminal);

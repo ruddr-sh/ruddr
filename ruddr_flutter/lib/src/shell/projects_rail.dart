@@ -19,11 +19,13 @@ import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'chat_doors.dart' show projectPagesWaitingProvider;
+import 'chat_terminals.dart' show PrintedDot;
 import 'chat_list.dart' show rowGround;
 import 'find_field.dart' show findsIn;
 import 'needs_you.dart';
 import 'project_work.dart' show workWaitingProvider;
 import 'project_menu.dart';
+import 'project_terminals.dart' show projectTerminalsUnseenProvider;
 import 'project_rename.dart' show RenamingWords, projectRenamingProvider;
 import 'rail_choices.dart';
 import 'rail_state.dart';
@@ -54,7 +56,9 @@ bool needsYouIn(
 /// Pages with how many of its pages wait on you (L121), then Notes, which
 /// counts none, as nothing in it waits on you (navigation.md, *Doors, menus
 /// and keys*, rule 6), and Code with how many rows of its work wait on you
-/// (A115), each with its icon. The one
+/// (A115), then Terminals with a dot while one of its terminals printed
+/// since you last looked at it, as a chat's door's (A258; terminal.md,
+/// p8 A), each with its icon. The one
 /// the chat area shows is selected, and the selection glides to the one you
 /// open. On the phone, at touch size, each opens as a screen over Home.
 class ProjectViews extends ConsumerWidget {
@@ -125,6 +129,14 @@ class ProjectViews extends ConsumerWidget {
             selected: page == ProjectPage.code,
             onTap: () => views.openPage(ProjectPage.code),
           ),
+          ProjectViewRow(
+            key: const ValueKey(ProjectPage.terminals),
+            glyph: Glyphs.terminal,
+            label: ProjectPage.terminals.label,
+            dot: ref.watch(projectTerminalsUnseenProvider(project.id)),
+            selected: page == ProjectPage.terminals,
+            onTap: () => views.openPage(ProjectPage.terminals),
+          ),
         ],
       ),
     );
@@ -169,7 +181,9 @@ class _RailSelection extends StatelessWidget {
 
 /// One of a project's views (app.css's `.prow`): its icon, its name, and how
 /// many of what it holds wait on you at its end, a [CountPill] on the
-/// accent, as a chat's doors count them, none while none does. Hovered, or
+/// accent, as a chat's doors count them, none while none does; or, with a
+/// [dot], the dot that says a terminal printed while hidden, there while
+/// it's true (design page 38's `.pmenu .prow .tdot`). Hovered, or
 /// selected, it is drawn in ink on a list row's ground ([rowGround]), at
 /// the form factor's size.
 class ProjectViewRow extends HookWidget {
@@ -178,6 +192,7 @@ class ProjectViewRow extends HookWidget {
     required this.glyph,
     required this.label,
     this.count = 0,
+    this.dot,
     required this.selected,
     required this.onTap,
   });
@@ -185,6 +200,10 @@ class ProjectViewRow extends HookWidget {
   final GlyphData glyph;
   final String label;
   final int count;
+
+  /// Whether its dot shows, for a view that has one; null for one that
+  /// counts.
+  final bool? dot;
   final bool selected;
   final VoidCallback onTap;
 
@@ -208,7 +227,11 @@ class ProjectViewRow extends HookWidget {
         button: true,
         selected: selected,
         label: label,
-        value: count > 0 ? '$count' : null,
+        value: count > 0
+            ? '$count'
+            : dot == true
+            ? 'one printed while hidden'
+            : null,
         onTap: onTap,
         excludeSemantics: true,
         child: MouseRegion(
@@ -251,7 +274,12 @@ class ProjectViewRow extends HookWidget {
                         ),
                       ),
                     ),
-                    if (count > 0)
+                    if (dot case final dot?)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: PrintedDot(shown: dot),
+                      )
+                    else if (count > 0)
                       CountPill(
                         count,
                         across: countAcross,

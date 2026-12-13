@@ -36,20 +36,22 @@ void main() {
       await showProject(tester, Projects.herdr.id, page: null);
     }
 
-    testWidgets('when it shows, '
-        "then herdr's views are Overview, Decisions, Pages, Notes and Code.", (
-      tester,
-    ) async {
-      await showHerdr(tester);
+    testWidgets(
+      'when it shows, '
+      "then herdr's views are Overview, Decisions, Pages, Notes, Code and Terminals.",
+      (tester) async {
+        await showHerdr(tester);
 
-      expect(viewNames(tester), [
-        'Overview',
-        'Decisions',
-        'Pages',
-        'Notes',
-        'Code',
-      ]);
-    });
+        expect(viewNames(tester), [
+          'Overview',
+          'Decisions',
+          'Pages',
+          'Notes',
+          'Code',
+          'Terminals',
+        ]);
+      },
+    );
 
     testWidgets(
       'when you tap Pages, '

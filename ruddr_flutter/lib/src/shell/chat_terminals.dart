@@ -17,7 +17,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart';
 import 'live_terminal.dart';
 import 'on_show.dart' show OnShow;
-import 'open_chat.dart' show typeInProvider;
+import 'open_chat.dart' show openChatIdProvider, typeInProvider;
 import 'screen_view.dart' show KeyedTerminal, useTerminalKeys;
 import 'terminal_links.dart' show copyTerminalSelection;
 import 'window_keys.dart' show Keys;
@@ -91,6 +91,18 @@ class TerminalKeysAsk extends Notifier<String?> {
   void taken(String address) {
     if (state == address) state = null;
   }
+}
+
+/// Opens chat [chat] with its door's panel on its terminals, on the one at
+/// [address] when given, else on the one it last showed, as a terminal's
+/// row in its project's Terminals opens it (A258; terminal.md, p8 A); on
+/// the phone, as their sheet over the chat.
+void showChatTerminals(WidgetRef ref, ChatId chat, {String? address}) {
+  ref.read(openChatIdProvider.notifier).open(chat);
+  if (address != null) {
+    ref.read(shownTerminalsProvider.notifier).show(chat, address);
+  }
+  ref.read(sidePanelProvider.notifier).showTerminals(chat);
 }
 
 /// The terminal to show behind chat [chat]'s door in place of [terminal],

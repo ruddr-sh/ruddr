@@ -3399,5 +3399,9 @@ ChatTerminal chatTerminalOf(wire.ChatTerminal terminal) => ChatTerminal(
   chat: ChatId(terminal.chatId),
   name: terminal.name,
   running: terminal.running,
+  startedAt: terminal.startedAt,
+  endedAt: terminal.endedAt,
+  printing: terminal.printing ?? false,
+  printedAt: terminal.printedAt,
   unseen: terminal.unseen ?? false,
 );

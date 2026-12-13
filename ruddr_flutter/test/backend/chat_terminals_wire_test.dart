@@ -45,10 +45,11 @@ void main() {
 
       expect(
         terminal,
-        const ChatTerminal(
+        ChatTerminal(
           address: 't7',
-          chat: ChatId(2),
+          chat: const ChatId(2),
           name: 'flutter run',
+          startedAt: DateTime.utc(2026, 12, 7, 13, 58),
           unseen: true,
         ),
       );
@@ -194,10 +195,11 @@ void main() {
         ]);
         expect(
           started,
-          const ChatTerminal(
+          ChatTerminal(
             address: 't7',
-            chat: ChatId(2),
+            chat: const ChatId(2),
             name: 'flutter run',
+            startedAt: DateTime.utc(2026, 12, 7, 13, 58),
           ),
         );
       },

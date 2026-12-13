@@ -66,6 +66,7 @@ void main() {
               address: 't-run',
               chat: ChatState.search.id,
               name: 'flutter run',
+              startedAt: DateTime(2026, 12, 7, 13, 58),
             ),
           )
           ..addChatTerminal(
@@ -73,6 +74,7 @@ void main() {
               address: 't-bash',
               chat: ChatState.search.id,
               name: 'bash',
+              startedAt: DateTime(2026, 12, 7, 14, 2),
               unseen: true,
             ),
           );
@@ -371,6 +373,7 @@ void main() {
             address: 't-run',
             chat: ChatState.search.id,
             name: 'flutter run',
+            startedAt: DateTime(2026, 12, 7, 13, 58),
           ),
         );
     });
@@ -421,6 +424,7 @@ void main() {
                 address: 't-run',
                 chat: ChatState.search.id,
                 name: 'flutter run',
+                startedAt: DateTime(2026, 12, 7, 13, 58),
               ),
             );
       });
@@ -449,6 +453,7 @@ void main() {
               address: 't-dev',
               chat: ChatState.search.id,
               name: 'dev server',
+              startedAt: DateTime(2026, 12, 7, 14, 2),
               unseen: true,
             ),
           );
@@ -522,6 +527,7 @@ void main() {
               address: 't-bash',
               chat: ChatState.search.id,
               name: 'bash',
+              startedAt: DateTime(2026, 12, 7, 14, 2),
             ),
           );
       });
@@ -593,6 +599,7 @@ void main() {
               address: 't-bash',
               chat: PagesPage.chat.id,
               name: 'bash',
+              startedAt: DateTime(2026, 12, 7, 14, 2),
             ),
           );
       });
@@ -629,6 +636,7 @@ void main() {
               address: 't-bash',
               chat: ChatState.search.id,
               name: 'bash',
+              startedAt: DateTime(2026, 12, 7, 14, 2),
             ),
           );
       });
@@ -674,6 +682,7 @@ void main() {
             address: 't-bash',
             chat: ChatState.search.id,
             name: 'bash',
+            startedAt: DateTime(2026, 12, 7, 14, 2),
           ),
         );
     });

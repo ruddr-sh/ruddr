@@ -47,7 +47,7 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then herdr's views are Overview, Decisions, Pages, Notes and Code.",
+        "then herdr's views are Overview, Decisions, Pages, Notes, Code and Terminals.",
         (tester) async {
           await startOnHerdrPhone(tester, backend);
 
@@ -57,6 +57,7 @@ void main() {
             'Pages',
             'Notes',
             'Code',
+            'Terminals',
           ]);
         },
       );

@@ -98,6 +98,8 @@ class TitleBar extends ConsumerWidget {
                                 ProjectPage.pages => '${project.name} · Pages',
                                 ProjectPage.notes => '${project.name} · Notes',
                                 ProjectPage.code => '${project.name} · Code',
+                                ProjectPage.terminals =>
+                                  '${project.name} · Terminals',
                               },
                             ),
                             (null, null) => KeyedSubtree(

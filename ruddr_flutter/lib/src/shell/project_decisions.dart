@@ -591,13 +591,13 @@ class _DecisionList extends ConsumerWidget {
       children: [
         if (listed.isEmpty)
           ?switch (tab) {
-            DecisionsTab.built => const _None(
+            DecisionsTab.built => const NoneLine(
               'Nothing built yet. A settled decision moves here once one of '
               'its commits is on main.',
               key: ValueKey('none built'),
             ),
             DecisionsTab.settled => null,
-            _ => const _None(
+            _ => const NoneLine(
               'Nothing waits on you.',
               key: ValueKey('no waiting'),
             ),
@@ -835,7 +835,7 @@ class _FoundList extends ConsumerWidget {
     return GlideList(
       children: [
         if (found.isEmpty)
-          _None(
+          NoneLine(
             'No decision holds “$find”.',
             key: const ValueKey('none found'),
           ),
@@ -853,9 +853,10 @@ class _FoundList extends ConsumerWidget {
   }
 }
 
-/// A part's line while it holds nothing (the decisions page's `.dv-none`).
-class _None extends StatelessWidget {
-  const _None(this.words, {super.key});
+/// A part's line while it holds nothing (the decisions page's `.dv-none`),
+/// as a project's Terminals' with none (A258).
+class NoneLine extends StatelessWidget {
+  const NoneLine(this.words, {super.key});
 
   final String words;
 

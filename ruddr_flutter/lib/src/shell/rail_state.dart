@@ -27,7 +27,11 @@ enum ProjectPage {
   notes('Notes'),
 
   /// The work to review in its repository (A115; review.md, *Round 3*).
-  code('Code');
+  code('Code'),
+
+  /// Every chat's terminals of yours, each under its chat (A258;
+  /// terminal.md, *A chat's own terminals*, p8 A).
+  terminals('Terminals');
 
   const ProjectPage(this.label);
 

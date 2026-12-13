@@ -40,6 +40,7 @@ FakeBackend _search() => FakeBackend(chats: ChatState.chats)
       address: 't-run',
       chat: ChatState.search.id,
       name: 'flutter run',
+      startedAt: DateTime(2026, 12, 7, 13, 58),
     ),
   )
   ..addChatTerminal(
@@ -47,6 +48,7 @@ FakeBackend _search() => FakeBackend(chats: ChatState.chats)
       address: 't-bash',
       chat: ChatState.search.id,
       name: 'bash',
+      startedAt: DateTime(2026, 12, 7, 14, 2),
       unseen: true,
     ),
   )

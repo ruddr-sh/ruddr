@@ -183,7 +183,11 @@ class ChatTerminal {
     required this.address,
     required this.chat,
     required this.name,
+    required this.startedAt,
     this.running = true,
+    this.endedAt,
+    this.printing = false,
+    this.printedAt,
     this.unseen = false,
   });
 
@@ -202,8 +206,23 @@ class ChatTerminal {
   /// kept, until its × closes it.
   final bool running;
 
-  /// Whether it printed since you last looked at it, which its tab's dot
-  /// and its chat's door's say.
+  /// When hc started it.
+  final DateTime startedAt;
+
+  /// When its shell ended, as hc reports it; null while it runs.
+  final DateTime? endedAt;
+
+  /// Whether it's printing now: from a print until it printed nothing for
+  /// a few seconds, as the server's watch of its output sees it (S393).
+  final bool printing;
+
+  /// When it last printed, as the server's watch of its output saw it: as
+  /// it started printing, then as it turned quiet; null when no server saw
+  /// it print.
+  final DateTime? printedAt;
+
+  /// Whether it printed since you last looked at it, which its tab's dot,
+  /// its chat's door's and its project's Terminals' say.
   final bool unseen;
 
   @override
@@ -213,10 +232,24 @@ class ChatTerminal {
       other.chat == chat &&
       other.name == name &&
       other.running == running &&
+      other.startedAt == startedAt &&
+      other.endedAt == endedAt &&
+      other.printing == printing &&
+      other.printedAt == printedAt &&
       other.unseen == unseen;
 
   @override
-  int get hashCode => Object.hash(address, chat, name, running, unseen);
+  int get hashCode => Object.hash(
+    address,
+    chat,
+    name,
+    running,
+    startedAt,
+    endedAt,
+    printing,
+    printedAt,
+    unseen,
+  );
 
   @override
   String toString() => 'ChatTerminal($address, $name)';

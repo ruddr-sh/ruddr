@@ -216,7 +216,7 @@ Finder inMenuToast(Finder finder) =>
 
 /// The Overview's row of the chat named [name].
 Finder overviewRowOf(String name) => find.byWidgetPredicate(
-  (widget) => widget is TreeRowFrame && widget.chat.name == name,
+  (widget) => widget is TreeRowFrame && widget.chat?.name == name,
 );
 
 /// The menu button of the Overview's row of the chat named [name].

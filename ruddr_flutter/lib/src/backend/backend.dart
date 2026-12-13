@@ -161,6 +161,13 @@ abstract interface class Backend {
   /// One the server refuses ends it as [Refused].
   Stream<List<ChatTerminal>> watchChatTerminals(ChatId chat);
 
+  /// Project [project]'s terminals of yours, every chat's of it, each
+  /// listed under its team's chat (S378; terminal.md, *A chat's own
+  /// terminals*, p8 A): the list now, then again each time it changes, and
+  /// again from the server's after a drop of its connection. A chat with
+  /// none has none listed. One the server refuses ends it as [Refused].
+  Stream<List<ChatTerminal>> watchProjectTerminals(ProjectId project);
+
   /// Starts a terminal of yours from chat [chat]: your login shell, its
   /// team's, in the team's chat's folder, and answers with it as hc started
   /// it. One the server refuses, as with hc away, is [Refused].

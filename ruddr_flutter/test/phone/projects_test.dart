@@ -77,7 +77,7 @@ void main() {
 
       testWidgets(
         'when you tap Projects in the app bar, '
-        "then Larch's views stand over its chats: Overview, Decisions, Pages, Notes and Code.",
+        "then Larch's views stand over its chats: Overview, Decisions, Pages, Notes, Code and Terminals.",
         (tester) async {
           setPhoneDrawingSize(tester);
           await pumpApp(tester, backend: backend);
@@ -90,6 +90,7 @@ void main() {
             'Pages',
             'Notes',
             'Code',
+            'Terminals',
           ]);
           expect(
             tester.getRect(projectView('Code')).bottom,

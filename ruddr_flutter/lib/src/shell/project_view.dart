@@ -44,6 +44,7 @@ import 'post_issue.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
 import 'project_rename.dart';
+import 'project_terminals.dart';
 import 'files_view.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
@@ -74,8 +75,9 @@ String overviewSummary({
 ].join(' · ');
 
 /// One of [project]'s views, [page], with its header: its Overview, its
-/// Decisions, its Pages, with Find and the style button, its Notes, or its
-/// Code, its folder after its name and its switch after them (A115). It
+/// Decisions, its Pages, with Find and the style button, its Notes, its
+/// Code, its folder after its name and its switch after them (A115), or its
+/// Terminals, how many run and ended after its name (A258). It
 /// takes the keyboard, clicks and taps only while the chat area shows it.
 class ProjectPageView extends ConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
@@ -160,6 +162,9 @@ class ProjectPageView extends ConsumerWidget {
                             FilesHeadActions(project: project.id),
                           ],
                         ),
+                        ProjectPage.terminals => _TerminalsHeader(
+                          project: project,
+                        ),
                       },
                     ),
                   ],
@@ -176,6 +181,7 @@ class ProjectPageView extends ConsumerWidget {
                 ),
                 ProjectPage.notes => ProjectNotes(project: project),
                 ProjectPage.code => ProjectCode(project: project),
+                ProjectPage.terminals => ProjectTerminals(project: project),
               },
             ),
           ],
@@ -318,6 +324,24 @@ class _DecisionsHeader extends ConsumerWidget {
   }
 }
 
+/// The Terminals view's header (design page 38's section 8, Open):
+/// Terminals, and muted after it the project with how many of the
+/// terminals it lists run and how many ended ([terminalsSummary]),
+/// building only as that changes.
+class _TerminalsHeader extends ConsumerWidget {
+  const _TerminalsHeader({required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _Heading(
+    title: ProjectPage.terminals.label,
+    detail: ref.watch(
+      projectTerminalsSummaryProvider((project.id, project.name)),
+    ),
+  );
+}
+
 /// How many chats and agents [project] has among [chats], as its
 /// Overview's header counts them: its chats listed, but its archived ones
 /// (design page 17, parchived), and each with its members.
@@ -379,16 +403,13 @@ class _OverviewHeader extends ConsumerWidget {
 }
 
 /// A project's Overview (the shell page, project, note 5): the pause sheet's
-/// tree, each chat its coordinator's row, by activity, with its members
-/// under it, the oldest first, and a line between chats. A row that comes
-/// opens in at its place, and one that goes folds away (motion.md). Under
-/// them, its archived chats' foot, the list's own ([ArchivedFoot]), folded
-/// until you open it, which opens their rows under it, the latest archived
-/// first, and folds them back (polish.md, *14*); another project's starts
-/// folded. While its Find looks on the phone, the chats and agents whose
-/// names or roles hold what it looks for, each with its team around it
-/// ([overviewFound]; L391).
-class ProjectOverview extends HookConsumerWidget {
+/// tree ([ProjectTree]), each chat its coordinator's row, by activity, with
+/// its members under it, the oldest first, and a line between chats. Under
+/// them, its archived chats' foot, which opens their rows, the latest
+/// archived first ([archivedLatestFirst]). While its Find looks on the
+/// phone, the chats and agents whose names or roles hold what it looks
+/// for, each with its team around it ([overviewFound]; L391).
+class ProjectOverview extends ConsumerWidget {
   const ProjectOverview({super.key, required this.project});
 
   final Project project;
@@ -411,18 +432,80 @@ class ProjectOverview extends HookConsumerWidget {
     final find = ref.watch(overviewFindProvider(project.id));
     final found = overviewFound(chats, find);
     final all = listedChats(byActivity(found));
-    final listed = [
-      for (final chat in all)
-        if (!chat.archived) chat,
-    ];
-    final archived = [
-      for (final chat in all)
-        if (chat.archivedAt != null) chat,
-    ]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+    return ProjectTree(
+      project: project.id,
+      groups: [
+        for (final chat in all)
+          if (!chat.archived)
+            (
+              chat: chat.id,
+              rows: [
+                TreeRow(key: ValueKey(('chat', chat.id)), chat: chat),
+                for (final member in membersOf(chat, found))
+                  TreeRow(
+                    key: ValueKey(('member', member.id)),
+                    chat: member,
+                    coordinator: chat,
+                  ),
+              ],
+            ),
+      ],
+      archived: [
+        for (final chat in archivedLatestFirst(all))
+          (
+            chat: chat.id,
+            rows: [
+              _ArchivedRow(
+                key: ValueKey(chat.id),
+                chat: chat,
+                members: membersOf(chat, found).length,
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// The archived chats among [chats], the latest archived first, as a
+/// project's Archived foot opens them.
+List<Chat> archivedLatestFirst(Iterable<Chat> chats) => [
+  for (final chat in chats)
+    if (chat.archivedAt != null) chat,
+]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+
+/// A chat's rows in a [ProjectTree], by its [chat]: its own, then those
+/// under it.
+typedef TreeGroup = ({ChatId chat, List<Widget> rows});
+
+/// The tree of a project's chats, the Overview's and its Terminals' (the
+/// pause sheet's, app.css's `.ptree`): [lead] first, if any, then each of
+/// [groups], a line between them, in a column that scrolls, 960 wide at
+/// the most. A row that comes opens in at its place, and one that goes
+/// folds away (motion.md). Under them, when [archived] holds any, their
+/// foot, the list's own ([ArchivedFoot]), folded until you open it, which
+/// opens their rows under it, and folds them back (polish.md, *14*);
+/// another project's starts folded.
+class ProjectTree extends HookWidget {
+  const ProjectTree({
+    super.key,
+    required this.project,
+    required this.groups,
+    this.archived = const [],
+    this.lead,
+  });
+
+  final ProjectId project;
+  final List<TreeGroup> groups;
+  final List<TreeGroup> archived;
+  final Widget? lead;
+
+  @override
+  Widget build(BuildContext context) {
     // The project whose archived chats are open, so that another's starts
     // folded.
     final openIn = useState<ProjectId?>(null);
-    final open = openIn.value == project.id;
+    final open = openIn.value == project;
     final palette = Palette.of(context);
     return GlideScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
@@ -432,30 +515,24 @@ class ProjectOverview extends HookConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 960),
           child: GlideColumn(
             children: [
-              for (final (index, chat) in listed.indexed) ...[
+              ?lead,
+              for (final (index, (:chat, :rows)) in groups.indexed) ...[
                 if (index > 0)
                   PixelLine(
-                    key: ValueKey(('line', chat.id)),
+                    key: ValueKey(('line', chat)),
                     margin: const EdgeInsets.symmetric(
                       horizontal: 6,
                       vertical: 7,
                     ),
                     color: palette.line,
                   ),
-                TreeRow(key: ValueKey(('chat', chat.id)), chat: chat),
-                for (final member in membersOf(chat, found))
-                  TreeRow(
-                    key: ValueKey(('member', member.id)),
-                    chat: member,
-                    coordinator: chat,
-                  ),
+                ...rows,
               ],
               // Its archived chats under the rest (design page 17,
-              // parchived), the latest archived first, once their foot
-              // opens them, as the list's open under its own
-              // ([ArchivedChats]): how many beside Archived, the room
-              // being the window's, and the rows coming into sight as
-              // they open (L362).
+              // parchived), once their foot opens them, as the list's open
+              // under its own ([ArchivedChats]): how many beside Archived,
+              // the room being the window's, and the rows coming into
+              // sight as they open (L362).
               if (archived.isNotEmpty)
                 Padding(
                   key: const ValueKey('archived'),
@@ -469,18 +546,14 @@ class ProjectOverview extends HookConsumerWidget {
                           count: archived.length,
                           open: open,
                           countBeside: true,
-                          onTap: () => openIn.value = open ? null : project.id,
+                          onTap: () => openIn.value = open ? null : project,
                         ),
                         Fold(
                           child: open
                               ? GlideColumn(
                                   children: [
-                                    for (final chat in archived)
-                                      _ArchivedRow(
-                                        key: ValueKey(chat.id),
-                                        chat: chat,
-                                        members: membersOf(chat, found).length,
-                                      ),
+                                    for (final (chat: _, :rows) in archived)
+                                      ...rows,
                                   ],
                                 )
                               : null,
@@ -779,15 +852,18 @@ class TreeRow extends HookConsumerWidget {
 }
 
 /// An agent's row in a tree of chats with their members under them (app.css's
-/// `.pt-r`), the Overview's ([TreeRow]) and Pause all's sheet's: on the
-/// hover's ground while the pointer rests on it, its avatar, a chat's, or
-/// for a [member] its team's, hanging from its chat's by a line that starts
-/// [hangFrom] above it, then [children] in the row's type. With [onTap] a
-/// tap does that.
+/// `.pt-r`), the Overview's ([TreeRow]), Pause all's sheet's and the
+/// project's Terminals' ([ProjectTerminals]): on the hover's ground while
+/// the pointer rests on it, its avatar, a chat's, or for a [member] its
+/// team's, or its [lead] in the avatar's place, as a terminal's icon
+/// (`.pt-r.t`), hanging from its chat's by a line that starts [hangFrom]
+/// above it, then [children] in the row's type. With [onTap] a tap does
+/// that.
 class TreeRowFrame extends HookWidget {
   const TreeRowFrame({
     super.key,
-    required this.chat,
+    this.chat,
+    this.lead,
     required this.member,
     required this.height,
     required this.hangFrom,
@@ -795,9 +871,13 @@ class TreeRowFrame extends HookWidget {
     required this.children,
     this.dim = false,
     this.onTap,
-  });
+  }) : assert((chat == null) != (lead == null));
 
-  final Chat chat;
+  /// The chat whose avatar it starts with, when it has no [lead].
+  final Chat? chat;
+
+  /// What stands in its avatar's place, when it has no [chat].
+  final Widget? lead;
 
   /// Whether it is a member's row, under its chat's.
   final bool member;
@@ -863,9 +943,20 @@ class TreeRowFrame extends HookWidget {
                 SizedBox(
                   width: member ? 16 : 24,
                   child: Center(
-                    child: member
-                        ? MemberAvatar(member: chat, ring: ring, dim: dim)
-                        : ChatAvatar(chat: chat, size: 24, ring: ring),
+                    child: switch ((lead, chat)) {
+                      (final lead?, _) => lead,
+                      (null, final chat?) when member => MemberAvatar(
+                        member: chat,
+                        ring: ring,
+                        dim: dim,
+                      ),
+                      (null, final chat?) => ChatAvatar(
+                        chat: chat,
+                        size: 24,
+                        ring: ring,
+                      ),
+                      (null, null) => const SizedBox.shrink(),
+                    },
                   ),
                 ),
                 const SizedBox(width: 10),

@@ -1091,27 +1091,37 @@ final class ServerBackend implements Backend {
   /// one with no list, changes nothing (SPEC §12.1).
   @override
   Stream<List<ChatTerminal>> watchChatTerminals(ChatId chat) =>
-      Stream.multi((listener) {
-        final changes = _watched(() => _api.watchTerminals(chat.value)).listen(
-          (event) {
-            switch (event) {
-              case wire.TerminalsEvent(
-                kind: wire.TerminalsEventKind.snapshot ||
-                    wire.TerminalsEventKind.changed,
-                :final terminals?,
-              ):
-                listener.add(List.unmodifiable(terminals.map(chatTerminalOf)));
-              default:
-                return;
-            }
-          },
-          onError: (Object error, StackTrace stack) => listener.addError(
-            error is wire.AgentException ? refusedOf(error) : error,
-            stack,
-          ),
-        );
-        listener.onCancel = changes.cancel;
-      });
+      _terminalsOf(() => _api.watchTerminals(chat.value));
+
+  @override
+  Stream<List<ChatTerminal>> watchProjectTerminals(ProjectId project) =>
+      _terminalsOf(() => _api.watchProjectTerminals(project.value));
+
+  /// The terminals of yours [watch] lists, each list as it comes, watched
+  /// again after a drop; a refusal ends it as [Refused].
+  Stream<List<ChatTerminal>> _terminalsOf(
+    Stream<wire.TerminalsEvent> Function() watch,
+  ) => Stream.multi((listener) {
+    final changes = _watched(watch).listen(
+      (event) {
+        switch (event) {
+          case wire.TerminalsEvent(
+            kind: wire.TerminalsEventKind.snapshot ||
+                wire.TerminalsEventKind.changed,
+            :final terminals?,
+          ):
+            listener.add(List.unmodifiable(terminals.map(chatTerminalOf)));
+          default:
+            return;
+        }
+      },
+      onError: (Object error, StackTrace stack) => listener.addError(
+        error is wire.AgentException ? refusedOf(error) : error,
+        stack,
+      ),
+    );
+    listener.onCancel = changes.cancel;
+  });
 
   @override
   Future<ChatTerminal> startChatTerminal(ChatId chat) async =>

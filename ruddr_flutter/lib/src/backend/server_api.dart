@@ -139,6 +139,10 @@ abstract interface class ServerApi {
   /// yours, its team's.
   Stream<wire.TerminalsEvent> watchTerminals(int chatId);
 
+  /// `terminals.watchProject(projectId)` (S378): project [projectId]'s
+  /// terminals of yours, every chat's of it.
+  Stream<wire.TerminalsEvent> watchProjectTerminals(int projectId);
+
   /// `terminals.open(chatId)` (S378).
   Future<wire.ChatTerminal> openTerminal(int chatId);
 
@@ -1151,6 +1155,10 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.TerminalsEvent> watchTerminals(int chatId) =>
       _watched(() => client.terminals.watch(chatId));
+
+  @override
+  Stream<wire.TerminalsEvent> watchProjectTerminals(int projectId) =>
+      _watched(() => client.terminals.watchProject(projectId));
 
   @override
   Future<wire.ChatTerminal> openTerminal(int chatId) =>

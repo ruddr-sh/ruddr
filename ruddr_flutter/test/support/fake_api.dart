@@ -782,6 +782,19 @@ class FakeApi implements ServerApi {
     return events.stream;
   }
 
+  /// Each watch of a project's terminals of yours, by its project, in
+  /// order: what the test sends on it (S378).
+  final projectTerminalsWatches =
+      <int, List<StreamController<wire.TerminalsEvent>>>{};
+
+  @override
+  Stream<wire.TerminalsEvent> watchProjectTerminals(int projectId) {
+    calls.add(['watchProjectTerminals', projectId]);
+    final events = StreamController<wire.TerminalsEvent>();
+    projectTerminalsWatches.putIfAbsent(projectId, () => []).add(events);
+    return events.stream;
+  }
+
   /// What `terminals.open` answers, as the server started it; it fails
   /// with [terminalRefusal] instead while one is set.
   wire.ChatTerminal? opened;
