@@ -1194,8 +1194,9 @@ class ResetNow extends Notifier<Resetting> {
 
 /// Where the disk goes, by project (S144), watched while Machine shows,
 /// since its Disk tile's bar draws it whatever tile is picked: the server
-/// measures at once when its last reading is over ten minutes old.
-final diskProvider = StreamProvider.autoDispose<DiskReading>(
+/// measures at once when its last reading is over ten minutes old; and
+/// whether a measure runs (S363), which ↻ turns for.
+final diskProvider = StreamProvider.autoDispose<DiskWatch>(
   (ref) => ref.watch(backendProvider).watchDisk(),
 );
 
@@ -1376,6 +1377,12 @@ String? resetLabel(DateTime? resetsAt, DateTime now) {
   if (minutes > WindowLength.week) return dayLabel(resetsAt!, now);
   return shortSpanLabel(minutes);
 }
+
+/// When what [resetLabel] says of [resetsAt] next changes after [now]: as
+/// the minutes left to it, rounded up, go down by one; none once it has
+/// come.
+DateTime? resetLabelChanges(DateTime? resetsAt, DateTime now) =>
+    _nextMinuteChange([resetsAt], now);
 
 /// What a window's row in Providers says of when [resetsAt] comes, as
 /// [resetLabel] reads it: "resets in 2d 18h", or "resets Dec 1"; none

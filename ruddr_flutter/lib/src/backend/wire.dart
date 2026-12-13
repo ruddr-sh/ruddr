@@ -1942,6 +1942,7 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
         vendor: kindOf(vendor),
         readAt: reading.readAt,
         resetsLeft: reading.resetsLeft,
+        firstResetExpires: reading.firstResetExpiresAt,
         state: switch (reading.state) {
           wire.ProviderReadState.read => ProviderReadState.read,
           wire.ProviderReadState.failed => ProviderReadState.failed,

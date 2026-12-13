@@ -3177,14 +3177,24 @@ final class ServerBackend implements Backend {
   });
 
   /// After a drop, the server's first event gives its last reading again.
-  /// A kind the server adds later changes nothing.
+  /// Each event carries the last reading with whether a measure runs
+  /// (S363); one from a server before S363 tells none runs. A kind the
+  /// server adds later changes nothing.
   @override
-  Stream<DiskReading> watchDisk() => _watched(_api.watchDisk).expand(
+  Stream<DiskWatch> watchDisk() => _watched(_api.watchDisk).expand(
     (event) => switch (event) {
-      wire.DiskEvent(kind: wire.DiskEventKind.reading, :final disk?) => [
-        diskReadingOf(disk),
-      ],
-      _ => const <DiskReading>[],
+      wire.DiskEvent(
+        kind: wire.DiskEventKind.reading,
+        :final disk,
+        :final measuring,
+      ) =>
+        [
+          DiskWatch(
+            reading: disk == null ? null : diskReadingOf(disk),
+            measuring: measuring ?? false,
+          ),
+        ],
+      _ => const <DiskWatch>[],
     },
   );
 

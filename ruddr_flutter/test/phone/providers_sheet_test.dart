@@ -73,6 +73,27 @@ bool wholeIn(WidgetTester tester, String text) {
   return words.left >= 0 && words.right <= paragraph.size.width;
 }
 
+/// Whether [text] stands whole on one line in Providers: none of its
+/// words cut short, wrapped or past its ends.
+bool wholeOnOneLine(WidgetTester tester, String text) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(
+      of: inProvidersPanel(find.text(text)),
+      matching: find.byType(RichText),
+    ),
+  );
+  final boxes = paragraph.getBoxesForSelection(
+    TextSelection(baseOffset: 0, extentOffset: text.length),
+  );
+  return !paragraph.didExceedMaxLines &&
+      boxes.every(
+        (box) =>
+            box.top == boxes.first.top &&
+            box.left >= 0 &&
+            box.right <= paragraph.size.width,
+      );
+}
+
 /// Reset now in Providers' Resets row.
 final resetNow = inProvidersPanel(
   find.ancestor(of: find.text('Reset now'), matching: find.byType(Button)),
@@ -561,6 +582,107 @@ void main() {
       await openProvidersSheet(tester);
 
       expect(wholeIn(tester, 'Jan 15, 2027'), isTrue);
+    },
+  );
+
+  group(
+    "Given design page 24's providers, Codex's account holding 2 resets, the first expiring Thu 18:00,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: codexResetsExpiring(
+            ProvidersDrawn.machine,
+            DateTime(2026, 11, 12, 18),
+          ),
+        );
+      });
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot, "
+        "then Codex's resets read 2 available · 6d 3h, whole on one line beside Reset now.",
+        (tester) async {
+          await showPhone(tester, backend);
+
+          await openProvidersSheet(tester);
+
+          final words = providersWords(tester);
+          final line = tester.getRect(
+            inProvidersPanel(find.text('2 available · 6d 3h')),
+          );
+          final button = tester.getRect(resetNow).center.dy;
+          expect(words.sublist(words.indexOf('Resets')), [
+            'Resets',
+            '2 available · 6d 3h',
+            'Reset now',
+          ]);
+          expect(
+            (
+              whole: wholeOnOneLine(tester, '2 available · 6d 3h'),
+              beside: line.top < button && button < line.bottom,
+            ),
+            (whole: true, beside: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot and then Codex's resets' row, "
+        'then its tip says The first expires Thu 18:00 (panels n3).',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openProvidersSheet(tester);
+          final row = inProvidersPanel(find.text('2 available · 6d 3h'));
+
+          await tapInProviders(tester, row);
+
+          expect(tipSays(row, 'The first expires Thu 18:00'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot and then Reset now, "
+        'then its confirm opens, with no tip over the row.',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openProvidersSheet(tester);
+
+          await tapInProviders(tester, resetNow);
+
+          expect(
+            (
+              head: tester.any(
+                inResetSheet(find.text("Reset Codex's windows?")),
+              ),
+              tip: tester.any(find.text('The first expires Thu 18:00')),
+            ),
+            (head: true, tip: false),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given design page 24's providers, Codex's account holding 2 resets, the first expiring 2 minutes 17 seconds after the page was read, "
+    "when you tap the vendors' half of Home's foot and the sheet stays open 18 seconds, "
+    "then Codex's resets count down to 2 available · 2m.",
+    (tester) async {
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: codexResetsExpiring(
+            ProvidersDrawn.machine,
+            MachinePage.readAt.add(const Duration(minutes: 2, seconds: 17)),
+          ),
+        ),
+      );
+
+      await openProvidersSheet(tester);
+      await tester.pump(const Duration(seconds: 18));
+
+      expect(inProvidersPanel(find.text('2 available · 2m')), findsOneWidget);
     },
   );
 }

@@ -1321,3 +1321,23 @@ Machine withoutAgentOf(Machine machine, ChatId left) => Machine(
       if (holder.chat != left) holder,
   ],
 );
+
+/// [machine] with the first of Codex's resets expiring [at], as its account
+/// says (S363; machine.md, *Codex's resets*); the rest as it was.
+Machine codexResetsExpiring(Machine machine, DateTime at) => machine.copyWith(
+  providers: [
+    for (final reading in machine.providers)
+      if (reading.vendor == AgentKind.codex)
+        ProviderReading(
+          vendor: reading.vendor,
+          readAt: reading.readAt,
+          resetsLeft: reading.resetsLeft,
+          firstResetExpires: at,
+          state: reading.state,
+          failure: reading.failure,
+          failedAt: reading.failedAt,
+        )
+      else
+        reading,
+  ],
+);

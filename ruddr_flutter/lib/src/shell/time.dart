@@ -250,6 +250,16 @@ String spanLabel(Duration span) {
   return '${span.inDays} d';
 }
 
+/// When the disk was measured, at [at], as Disk's title says it at [now]:
+/// "measured just now" within the minute its reading came (page 66's
+/// `#disk`), then as [spanLabel] says how long ago, "measured 14 min ago".
+String measuredLabel(DateTime at, DateTime now) {
+  final span = now.difference(at);
+  return span < const Duration(minutes: 1)
+      ? 'measured just now'
+      : 'measured ${spanLabel(span)} ago';
+}
+
 /// How long ago [at] was, in whole seconds and at least one, as the screen
 /// view says when its text was read.
 String agoLabel(DateTime at, DateTime now) => '${_secondsSince(at, now)} s ago';

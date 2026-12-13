@@ -150,6 +150,11 @@ class Machine {
               vendor: reading.vendor,
               readAt: reading.readAt ?? was.readAt,
               resetsLeft: reading.resetsLeft ?? was.resetsLeft,
+              // When the first expires goes with the count it was read
+              // with: none read with a count is none.
+              firstResetExpires: reading.resetsLeft == null
+                  ? was.firstResetExpires
+                  : reading.firstResetExpires,
               state: reading.state ?? was.state,
               failure: reading.state == null ? was.failure : reading.failure,
               failedAt: reading.state == null ? was.failedAt : reading.failedAt,
@@ -220,14 +225,16 @@ class Machine {
 
 /// What the server last heard of a vendor (S145; machine.md, *Providers*):
 /// when its newest windows were read, from any of its sources, the resets
-/// Codex's account holds, and how its usage stands (S285): read, failed,
-/// why and since when (S286), or not on this machine.
+/// Codex's account holds and when the first of them expires (S363), and
+/// how its usage stands (S285): read, failed, why and since when (S286),
+/// or not on this machine.
 @immutable
 class ProviderReading {
   const ProviderReading({
     required this.vendor,
     this.readAt,
     this.resetsLeft,
+    this.firstResetExpires,
     this.state,
     this.failure,
     this.failedAt,
@@ -242,6 +249,11 @@ class ProviderReading {
   /// How many resets Codex's account holds, as its last read said; null for
   /// Claude, or before Codex's account was read.
   final int? resetsLeft;
+
+  /// When the first of [resetsLeft] expires, as Codex's account said with
+  /// them (S363; machine.md, *Codex's resets*): null when none expires, or
+  /// the account gave the count alone.
+  final DateTime? firstResetExpires;
 
   /// How its usage stands (S285; other-agents.md, *Usage, read alike*);
   /// null before it was read, and from a server before S285.
@@ -259,6 +271,7 @@ class ProviderReading {
     vendor: vendor,
     readAt: readAt,
     resetsLeft: resetsLeft,
+    firstResetExpires: firstResetExpires,
     state: state,
     failure: failure,
     failedAt: failedAt,
@@ -270,6 +283,7 @@ class ProviderReading {
     vendor: vendor,
     readAt: readAt,
     resetsLeft: resetsLeft,
+    firstResetExpires: firstResetExpires,
     state: state,
     failure: failure,
     failedAt: failedAt,
@@ -281,13 +295,21 @@ class ProviderReading {
       other.vendor == vendor &&
       other.readAt == readAt &&
       other.resetsLeft == resetsLeft &&
+      other.firstResetExpires == firstResetExpires &&
       other.state == state &&
       other.failure == failure &&
       other.failedAt == failedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(vendor, readAt, resetsLeft, state, failure, failedAt);
+  int get hashCode => Object.hash(
+    vendor,
+    readAt,
+    resetsLeft,
+    firstResetExpires,
+    state,
+    failure,
+    failedAt,
+  );
 }
 
 /// How an agent's usage stands (S285; other-agents.md, *Usage, read
@@ -608,6 +630,18 @@ class MachinePart {
 
   /// The worktrees its language servers serve for Files, by their folder.
   final List<String> folders;
+}
+
+/// What the disk's watch tells (S144, S363; machine.md, *Where it's
+/// kept*): where the disk went at its last reading, none before its first,
+/// and whether a measure runs now, whatever started it: ↻, the hour's, or
+/// Disk opened on an old reading.
+@immutable
+class DiskWatch {
+  const DiskWatch({this.reading, this.measuring = false});
+
+  final DiskReading? reading;
+  final bool measuring;
 }
 
 /// Where the disk goes (S144; machine.md, *Where it's kept*), as one walk

@@ -55,12 +55,18 @@ class MachinePanel extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final machine = ref.watch(machineProvider).value ?? const Machine();
-    final disk = ref.watch(diskProvider).value;
+    final watched = ref.watch(diskProvider).value;
+    final disk = watched?.reading;
     final tile = ref.watch(machineTileProvider);
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => disk == null ? null : archivedLabelChanges(now),
-    );
+    final now = useTime(ref.watch(clockProvider), (now) {
+      if (disk == null) return null;
+      // "measured just now" for its reading's first minute, then its age,
+      // counted from its own time; a worktree's "used today" at midnight,
+      // as the wall clock's minutes come.
+      final measured = waitLabelChanges(disk.at, now);
+      final minute = archivedLabelChanges(now);
+      return measured.isBefore(minute) ? measured : minute;
+    });
     final sheet = Popover.inSheet(context);
     // Disk picked while Machine shows, its last reading over ten minutes
     // old, is measured again, as the disk's watch measures it as Machine
@@ -121,6 +127,7 @@ class MachinePanel extends HookConsumerWidget {
         tile: tile,
         machine: machine,
         disk: disk,
+        measuring: watched?.measuring ?? false,
         now: now,
       ),
     );
@@ -433,12 +440,18 @@ class _Detail extends HookConsumerWidget {
     required this.tile,
     required this.machine,
     required this.disk,
+    required this.measuring,
     required this.now,
   });
 
   final MachineTile tile;
   final Machine machine;
   final DiskReading? disk;
+
+  /// Whether the server measures the disk now, whatever started it: ↻
+  /// turns until its reading comes, and a click meanwhile asks nothing
+  /// (page 66's `#disk`).
+  final bool measuring;
   final DateTime now;
 
   @override
@@ -457,13 +470,19 @@ class _Detail extends HookConsumerWidget {
     // The order its rows first showed in, which they keep while it shows.
     final order = useRef<List<Object>?>(null);
     final measure = tile == MachineTile.disk
-        // One the server refuses leaves the reading as it was.
-        ? () => ref.read(backendProvider).measureDisk().ignore()
+        ? (
+            measuring: measuring,
+            // One the server refuses leaves the reading as it was; a click
+            // while one runs asks nothing more.
+            onMeasure: () {
+              if (!measuring) ref.read(backendProvider).measureDisk().ignore();
+            },
+          )
         : null;
     final when = switch (tile) {
       MachineTile.cpu || MachineTile.memory => 'live',
       MachineTile.disk => switch (disk) {
-        final disk? => 'measured ${spanLabel(now.difference(disk.at))} ago',
+        final disk? => measuredLabel(disk.at, now),
         null => null,
       },
     };
@@ -556,7 +575,19 @@ class _Detail extends HookConsumerWidget {
             child: WaitsFor(
               wait: tile == MachineTile.disk && disk == null
                   ? waitOf(
-                      ref.watch(diskProvider),
+                      // Heard with no reading yet, as while the first
+                      // measure runs, it is still on its way, unless the
+                      // watch failed since.
+                      switch (ref.watch(diskProvider)) {
+                        AsyncValue(
+                          isLoading: false,
+                          :final error?,
+                          :final stackTrace?,
+                        ) =>
+                          AsyncError(error, stackTrace),
+                        AsyncValue(hasValue: true) => const AsyncLoading(),
+                        final watched => watched,
+                      },
                       reading: 'Measuring the disk',
                       failed: "Couldn't measure the disk",
                       again: () => ref.invalidate(diskProvider),
@@ -1047,7 +1078,7 @@ class _ProjectDetail extends ConsumerWidget {
 
   /// What a worktree's last use is told against.
   final DateTime now;
-  final VoidCallback? onMeasure;
+  final _Measure? onMeasure;
   final VoidCallback onBack;
 
   @override
@@ -1156,9 +1187,14 @@ class _Rows extends StatelessWidget {
         );
 }
 
+/// Disk's ↻: whether a measure runs, which it turns for, and what a click
+/// does.
+typedef _Measure = ({bool measuring, VoidCallback onMeasure});
+
 /// A detail's title row (design page 24's `.dh`): its title, when it was
-/// read, and on Disk ↻, which measures now; a project's has ‹ before its
-/// colour, its name and all it holds.
+/// read, and on Disk ↻, which measures now, turning while a measure runs
+/// (page 66's `#disk`); a project's has ‹ before its colour, its name and
+/// all it holds.
 class _DetailHead extends StatelessWidget {
   const _DetailHead({
     required this.title,
@@ -1170,7 +1206,7 @@ class _DetailHead extends StatelessWidget {
 
   final String title;
   final String? when;
-  final VoidCallback? onMeasure;
+  final _Measure? onMeasure;
   final VoidCallback? back;
   final ({Color colour, String total})? project;
 
@@ -1233,11 +1269,12 @@ class _DetailHead extends StatelessWidget {
                 color: palette.ink3,
               ),
             ),
-          if (onMeasure case final measure?)
+          if (onMeasure case (:final measuring, :final onMeasure))
             IconButtonGhost(
               glyph: Glyphs.reload,
               label: 'Measure now',
-              onPressed: measure,
+              turning: measuring,
+              onPressed: onMeasure,
             ),
         ],
       ),

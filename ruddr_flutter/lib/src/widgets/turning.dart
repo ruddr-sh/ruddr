@@ -6,15 +6,19 @@ import 'package:flutter/widgets.dart';
 import '../theme/motion.dart';
 import 'loop_steps.dart';
 
-/// [child], turning a whole turn each [Motion.turn] for as long as it
-/// shows: an icon that asked for work, which turns until the work is done
-/// (motion.md, *Nothing else moves*), as the sign-in's mark while your
-/// browser signs you in (design page 79's `.si-spin`). It steps on the
-/// loops' clock ([LoopSteps]), as a working avatar does; out of sight
-/// ([TickerMode]) it stops where it stood, and reduced motion holds it
-/// still, upright.
+/// [child], turning while the work it asked for runs: an icon that asked
+/// for work turns until the work is done (motion.md, *Nothing else moves*),
+/// as This PC's ↻ while the disk is measured (page 66) and the sign-in's
+/// mark while your browser signs you in (design page 79's `.si-spin`). A
+/// round every [Motion.turn], at a steady rate, a step at a time on the
+/// loops' clock ([LoopSteps]), as a working avatar does, while it is in
+/// sight ([TickerMode]). Once the work ends it stands where it started, and
+/// under reduced motion it never turns.
 class Turning extends StatefulWidget {
-  const Turning({super.key, required this.child});
+  const Turning({super.key, required this.turning, required this.child});
+
+  /// Whether the work it asked for runs.
+  final bool turning;
 
   final Widget child;
 
@@ -23,19 +27,22 @@ class Turning extends StatefulWidget {
 }
 
 class _TurningState extends State<Turning> {
-  /// How far round it stands, from 0 to 1.
+  /// How far it has turned, in rounds, from 0 to 1: 0 at rest.
   final _round = ValueNotifier(0.0);
 
-  /// Whether it is in sight, as [TickerMode] says it, heard rather than
-  /// depended on, as an avatar's.
-  ValueListenable<TickerModeData>? _inSight;
-
-  /// One turn's time, as of its latest dependencies; zero under reduced
-  /// motion.
+  /// One round, as of its latest dependencies: none under reduced motion.
   Duration _turn = Duration.zero;
 
-  /// Whether it steps with the loops' clock now.
+  /// The loops' clock when it started turning, while it turns.
+  Duration? _from;
+
+  /// Whether it steps on the loops' clock now.
   var _stepping = false;
+
+  /// Whether it is in sight, as [TickerMode] says it, heard rather than
+  /// depended on, as an avatar's: out of sight it stops stepping, and goes
+  /// on from the clock as it shows.
+  ValueListenable<TickerModeData>? _inSight;
 
   @override
   void didChangeDependencies() {
@@ -49,24 +56,43 @@ class _TurningState extends State<Turning> {
     _move();
   }
 
-  /// Steps it while it turns in sight; stands it upright under reduced
-  /// motion.
+  @override
+  void didUpdateWidget(Turning oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _move();
+  }
+
+  /// Steps it while it turns in sight; stands it where it started once its
+  /// work ends.
   void _move() {
-    final moves = _turn > Duration.zero;
-    if (moves && (_inSight?.value.enabled ?? true)) {
-      if (!_stepping) LoopSteps.instance.join(_step);
-      _stepping = true;
-      _step();
-    } else {
-      if (_stepping) LoopSteps.instance.leave(_step);
+    final turns = widget.turning && _turn > Duration.zero;
+    if (!turns) {
+      _from = null;
+      _round.value = 0;
+    }
+    if (turns && (_inSight?.value.enabled ?? true)) {
+      if (!_stepping) {
+        // Joined first, the clock stands at this frame when it starts with
+        // this loop.
+        LoopSteps.instance.join(_step);
+        _stepping = true;
+        _from ??= LoopSteps.instance.now;
+      }
+    } else if (_stepping) {
+      LoopSteps.instance.leave(_step);
       _stepping = false;
-      if (!moves) _round.value = 0;
     }
   }
 
+  /// Sets it where the loops' clock stands it, a steady round every
+  /// [_turn].
   void _step() {
-    final now = LoopSteps.instance.now.inMicroseconds;
-    _round.value = (now / _turn.inMicroseconds) % 1;
+    final from = _from;
+    if (from == null) return;
+    _round.value =
+        (LoopSteps.instance.now - from).inMicroseconds /
+        _turn.inMicroseconds %
+        1;
   }
 
   @override
@@ -104,6 +130,7 @@ class TurningRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Turning(
+    turning: true,
     child: CustomPaint(
       size: Size.square(size),
       painter: _RingPainter(ring: ring, lead: lead),

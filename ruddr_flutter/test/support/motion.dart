@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show MessageWords;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
@@ -209,6 +211,15 @@ Future<int> framesAskedOver(WidgetTester tester, Duration time) async {
     }
   }
   return asked;
+}
+
+/// How far what [finder] finds is drawn turned, in rounds from 0 up to 1,
+/// through every transform around it: 0 where it stands upright.
+double turnOf(WidgetTester tester, Finder finder) {
+  final drawn = tester.renderObject(finder).getTransformTo(null);
+  final round =
+      math.atan2(drawn.entry(1, 0), drawn.entry(0, 0)) / (2 * math.pi);
+  return round < 0 ? round + 1 : round;
 }
 
 /// How opaque what [finder] finds is drawn, through every fade and every

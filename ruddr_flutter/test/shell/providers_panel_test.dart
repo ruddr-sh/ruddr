@@ -514,6 +514,51 @@ void main() {
   );
 
   testWidgets(
+    "Given design page 24's providers, Codex's account holding 2 resets, the first expiring Thu 18:00, "
+    'when you click Claude, '
+    "then Codex's resets read 2 available · first expires Thu 18:00, with Reset now.",
+    (tester) async {
+      await showDesktop(
+        tester,
+        FakeBackend(
+          machine: codexResetsExpiring(
+            ProvidersDrawn.machine,
+            DateTime(2026, 11, 12, 18),
+          ),
+        ),
+      );
+
+      await openProvidersPanel(tester, claudeMark);
+
+      expect(resetsRow(tester), [
+        'Resets',
+        '2 available · first expires Thu 18:00',
+        'Reset now',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given design page 24's providers, Codex's account holding 2 resets, the first expiring Thu 18:00, "
+    "when you click Claude, and Codex's account is read again holding 2 resets, none of them expiring, "
+    "then Codex's resets read 2 available.",
+    (tester) async {
+      final backend = FakeBackend(
+        machine: codexResetsExpiring(
+          ProvidersDrawn.machine,
+          DateTime(2026, 11, 12, 18),
+        ),
+      );
+      await showDesktop(tester, backend);
+      await openProvidersPanel(tester, claudeMark);
+
+      await tellMachine(tester, backend, ProvidersDrawn.machine);
+
+      expect(resetsRow(tester), ['Resets', '2 available', 'Reset now']);
+    },
+  );
+
+  testWidgets(
     "Given design page 24's providers, Codex's account holding no reset, "
     'when you click Claude, '
     "then Codex's resets read 0 available, with no Reset now.",

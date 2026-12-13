@@ -506,4 +506,42 @@ void main() {
       );
     },
   );
+
+  test(
+    "Given Codex's account read with 2 resets, the first expiring Thu 18:00, "
+    'when the server, back from a restart, reads the machine with Codex listed, its account not read yet, '
+    'then Codex keeps its 2 resets, the first expiring Thu 18:00.',
+    () async {
+      final thursday = DateTime(2026, 11, 12, 18);
+      final backend = FakeBackend(
+        machine: Machine(
+          coreAnswers: true,
+          providers: [
+            ProviderReading(
+              vendor: AgentKind.codex,
+              resetsLeft: 2,
+              firstResetExpires: thursday,
+            ),
+          ],
+        ),
+      );
+      final container = ProviderContainer.test(
+        overrides: [backendProvider.overrideWithValue(backend)],
+      );
+      final machines = container.listen(machineProvider, (_, _) {});
+      await pumpEventQueue();
+
+      backend.machine = const Machine(
+        coreAnswers: true,
+        providers: [ProviderReading(vendor: AgentKind.codex)],
+      );
+      await pumpEventQueue();
+
+      final codex = providerOf(machines.read().requireValue, AgentKind.codex);
+      expect(
+        (left: codex?.resetsLeft, firstExpires: codex?.firstResetExpires),
+        (left: 2, firstExpires: thursday),
+      );
+    },
+  );
 }

@@ -1330,10 +1330,12 @@ abstract interface class Backend {
 
   /// Where the disk goes, by project (S144): the last reading, first, the
   /// server measuring at once when there's none or it's over ten minutes
-  /// old, then each new reading.
-  Stream<DiskReading> watchDisk();
+  /// old, then each new reading; and with each, whether a measure runs
+  /// (S363), from its start until its reading comes.
+  Stream<DiskWatch> watchDisk();
 
-  /// Measures the disk now, as ↻ asks: the reading comes on [watchDisk].
+  /// Measures the disk now, as ↻ asks: the measure and its reading come on
+  /// [watchDisk]. One asked while a measure runs starts nothing more.
   Future<void> measureDisk();
 
   /// Starts hc's core when none answers (S232; startup.md), as the foot's

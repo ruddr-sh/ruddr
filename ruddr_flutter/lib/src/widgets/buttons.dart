@@ -9,6 +9,7 @@ import 'glyph.dart';
 import 'state_fade.dart';
 import 'tip.dart';
 import 'touch_target.dart';
+import 'turning.dart';
 import 'unselected.dart';
 
 /// An icon alone in ink with round ends, a circle, its [glyph] in the
@@ -115,7 +116,8 @@ class _InkIconButtonState extends State<InkIconButton> {
 /// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`), [on] on the accent's
 /// soft ground. With nothing to do it is drawn faded (`.btn.off`). Another
 /// [glyph] cross-fades in as it turns, as a model's eye does in Providers
-/// (motion.md: a small change of state). Every one has its tip
+/// (motion.md: a small change of state). While the work it asked for runs,
+/// its icon turns ([turning]). Every one has its tip
 /// (navigation.md, rule 1; L270), through the app's one [Tip]: its [label],
 /// or the [tip] given, with the [keys] that do what it does, on hover on the
 /// desktop and on a long press on the phone.
@@ -130,6 +132,7 @@ class IconButtonGhost extends StatefulWidget {
     this.least = false,
     this.color,
     this.on = false,
+    this.turning = false,
     this.onPressed,
   });
 
@@ -165,6 +168,11 @@ class IconButtonGhost extends StatefulWidget {
   /// limits page's `.pinb.on`): the accent's soft ground under it, and its
   /// icon in ink.
   final bool on;
+
+  /// Whether the work it asked for runs, as This PC's ↻ while the disk is
+  /// measured: its icon turns until it's done ([Turning]; motion.md,
+  /// *Nothing else moves*).
+  final bool turning;
 
   final VoidCallback? onPressed;
 
@@ -234,23 +242,26 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                           ),
                         ),
                       ),
-                      child: AnimatedSwitcher(
-                        duration: Motion.of(context).short,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        child: Glyph(
-                          widget.glyph,
-                          key: ValueKey(widget.glyph),
-                          size: widget.least
-                              ? 10
-                              : widget.small
-                              ? 14
-                              : 16,
-                          color: Color.lerp(
-                            widget.color ??
-                                (widget.least ? palette.ink4 : palette.ink2),
-                            palette.ink,
-                            on,
+                      child: Turning(
+                        turning: widget.turning,
+                        child: AnimatedSwitcher(
+                          duration: Motion.of(context).short,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          child: Glyph(
+                            widget.glyph,
+                            key: ValueKey(widget.glyph),
+                            size: widget.least
+                                ? 10
+                                : widget.small
+                                ? 14
+                                : 16,
+                            color: Color.lerp(
+                              widget.color ??
+                                  (widget.least ? palette.ink4 : palette.ink2),
+                              palette.ink,
+                              on,
+                            ),
                           ),
                         ),
                       ),

@@ -57,16 +57,19 @@ class Motion {
   Duration get long => _of(280);
 
   /// A working agent's avatar rising, then falling as long again (app.css's
-  /// `av-bob`). With the composer's caret, the only loops motion.md allows.
+  /// `av-bob`). With the composer's caret and [turn], the loops motion.md
+  /// allows.
   Duration get bob => _of(1400);
 
   /// One round of a working agent's glance aside and back (app.css's
   /// `av-look`).
   Duration get look => _of(6000);
 
-  /// One turn of an icon that asked for work, which turns until the work is
-  /// done (motion.md, *Nothing else moves*), as the sign-in's mark while
-  /// your browser signs you in (design page 79's `.si-spin`).
+  /// One round of an icon that asked for work, which turns until the work
+  /// is done, at a steady rate (motion.md, *Nothing else moves*), as This
+  /// PC's ↻ while the disk is measured (page 66's `turn`) and the sign-in's
+  /// mark while your browser signs you in (design page 79's `.si-spin`).
+  /// None under reduced motion, where it doesn't turn.
   Duration get turn => _of(900);
 
   /// The loops' curve, app.css's `ease-in-out`: a loop has no end to ease

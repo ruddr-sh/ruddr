@@ -8101,24 +8101,65 @@ class FakeBackend implements Backend {
   /// Where the disk goes, as the server measured it last: none until it
   /// has, as before its first walk.
   DiskReading? _disk;
-  final _diskChanges = StreamController<DiskReading>.broadcast();
+
+  /// Whether a measure of the disk runs, until its reading comes ([disk]).
+  var _diskMeasuring = false;
+  final _diskChanges = StreamController<DiskWatch>.broadcast();
 
   /// How many times the disk was watched, and how many measures were
   /// asked.
   var diskWatches = 0;
   var diskMeasures = 0;
 
+  /// What a watch of the disk is told now.
+  DiskWatch get _diskWatch =>
+      DiskWatch(reading: _disk, measuring: _diskMeasuring);
+
+  /// Why the server refuses to measure the disk, once [refuseDisk] said
+  /// so: each watch of it fails with it, those after too.
+  Object? _diskRefusal;
+
   @override
-  Stream<DiskReading> watchDisk() => Stream.multi((listener) {
+  Stream<DiskWatch> watchDisk() => Stream.multi((listener) {
     diskWatches++;
-    if (_disk case final disk?) listener.add(disk);
-    final changes = _diskChanges.stream.listen(listener.add);
+    if (_diskRefusal case final refusal?) {
+      listener
+        ..addError(refusal)
+        ..closeSync();
+      return;
+    }
+    if (_disk != null || _diskMeasuring) listener.add(_diskWatch);
+    final changes = _diskChanges.stream.listen(
+      listener.add,
+      onError: listener.addError,
+    );
     listener.onCancel = changes.cancel;
   });
 
-  /// Counts the ask; the reading comes when the test gives it ([disk]).
+  /// Fails each watch of the disk with [refusal], and each one after, as
+  /// the server refuses to measure it.
+  void refuseDisk(Object refusal) {
+    _diskRefusal = refusal;
+    _diskChanges.addError(refusal);
+  }
+
+  /// Counts the ask, and starts a measure, as the server does, unless one
+  /// runs: each watch hears it runs; its reading comes when the test gives
+  /// it ([disk]).
   @override
-  Future<void> measureDisk() async => diskMeasures++;
+  Future<void> measureDisk() async {
+    diskMeasures++;
+    measureDiskOnItsOwn();
+  }
+
+  /// Starts a measure as the server does on its own, at its hour or as
+  /// Disk opens on an old reading, unless one runs: each watch hears it
+  /// runs.
+  void measureDiskOnItsOwn() {
+    if (_diskMeasuring) return;
+    _diskMeasuring = true;
+    _diskChanges.add(_diskWatch);
+  }
 
   /// Where the disk goes, as the server measured it last.
   DiskReading? get disk => _disk;
@@ -8316,10 +8357,11 @@ class FakeBackend implements Backend {
   }
 
   /// Tells each watch of the disk its new reading, as the server does once
-  /// a walk ends.
+  /// a walk ends, the measure that ran ending with it.
   set disk(DiskReading? disk) {
     _disk = disk;
-    if (disk != null) _diskChanges.add(disk);
+    _diskMeasuring = false;
+    if (disk != null) _diskChanges.add(_diskWatch);
   }
 
   /// Tells each watch of the machine its new reading, as the server does at

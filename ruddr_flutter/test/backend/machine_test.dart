@@ -913,6 +913,34 @@ void main() {
     );
 
     test(
+      "when a reading comes with Codex's account's 2 resets, the first expiring at 18:00 on Thursday 12 November, "
+      "then Codex has its 2 resets, the first expiring at 18:00 on Thursday 12 November.",
+      () async {
+        final thursday = DateTime.utc(2026, 11, 12, 18);
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.codex,
+                  readAt: DateTime.utc(2026, 11, 6, 14, 30),
+                  resetsLeft: 2,
+                  firstResetExpiresAt: thursday,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        final codex = machines.said.single.providers.single;
+        expect(
+          (left: codex.resetsLeft, firstExpires: codex.firstResetExpires),
+          (left: 2, firstExpires: thursday),
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Claude's five hours and Codex's week, each with its length and when it was read, "
       'then each window has its length in minutes and when it was read.',
       () async {
@@ -957,7 +985,7 @@ void main() {
 
   group("Given the disk's stream,", () {
     late FakeApi api;
-    late Heard<DiskReading> disks;
+    late Heard<DiskWatch> disks;
 
     setUp(() {
       api = FakeApi();
@@ -1001,7 +1029,7 @@ void main() {
             ),
           ),
         );
-        final disk = disks.said.single;
+        final disk = disks.said.single.reading!;
         final project = disk.projects.single;
 
         expect(disk.at, at);
@@ -1087,7 +1115,7 @@ void main() {
             ),
           ),
         );
-        final project = disks.said.single.projects.single;
+        final project = disks.said.single.reading!.projects.single;
         final worktree = project.worktrees.single;
 
         expect(
@@ -1115,6 +1143,58 @@ void main() {
 
       expect(disks.said, isEmpty);
     });
+
+    test(
+      'when a measure starts, told with the last reading, measured at 14:17, '
+      'then the disk has its reading measured at 14:17, with a measure running.',
+      () async {
+        final at = DateTime.utc(2026, 11, 6, 14, 17);
+        await api.tellDisk(
+          wire.DiskEvent(
+            kind: wire.DiskEventKind.reading,
+            disk: wire.DiskReading(at: at, projects: []),
+            measuring: true,
+          ),
+        );
+
+        final disk = disks.said.single;
+        expect(
+          (at: disk.reading?.at, measuring: disk.measuring),
+          (at: at, measuring: true),
+        );
+      },
+    );
+
+    test('when a measure starts before any reading, '
+        'then the disk has no reading, with a measure running.', () async {
+      await api.tellDisk(
+        wire.DiskEvent(kind: wire.DiskEventKind.reading, measuring: true),
+      );
+
+      final disk = disks.said.single;
+      expect(
+        (reading: disk.reading, measuring: disk.measuring),
+        (reading: null, measuring: true),
+      );
+    });
+
+    test(
+      'when a reading comes from a server before S363, telling nothing of a measure, '
+      'then no measure runs.',
+      () async {
+        await api.tellDisk(
+          wire.DiskEvent(
+            kind: wire.DiskEventKind.reading,
+            disk: wire.DiskReading(
+              at: DateTime.utc(2026, 11, 6, 14, 17),
+              projects: [],
+            ),
+          ),
+        );
+
+        expect(disks.said.single.measuring, isFalse);
+      },
+    );
   });
 
   test('Given the machine, '

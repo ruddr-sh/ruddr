@@ -1,14 +1,17 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/machine.dart' show DiskReading;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
-import '../support/app.dart' show findGlyph;
+import '../support/app.dart' show deliver, findGlyph;
 import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
+import '../support/system.dart' show setReducedMotion;
 import 'state_today_test.dart' show pressBack;
 
 void main() {
@@ -231,7 +234,7 @@ void main() {
 
       testWidgets(
         "when you tap Home's foot, Disk and then ↻, "
-        'then the server is asked to measure the disk twice, as Disk opens on its reading over ten minutes old and for ↻.',
+        'then the server is asked to measure the disk once, as Disk opens on its reading over ten minutes old, ↻ asking nothing more while that measure runs.',
         (tester) async {
           await showPhone(tester, backend);
           await openMachineSheet(tester);
@@ -239,8 +242,77 @@ void main() {
 
           await tapInMachine(tester, findGlyph(Glyphs.reload));
 
-          expect(backend.diskMeasures, 2);
+          expect(backend.diskMeasures, 1);
         },
+      );
+
+      testWidgets(
+        "when you tap Home's foot and Disk, and a quarter of ↻'s round passes, "
+        'then ↻ stands turned from where it started, as the measure Disk asked for runs.',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openMachineSheet(tester);
+
+          await tapInMachine(tester, find.text('Disk'));
+          await tester.pump(Motion.full.turn ~/ 4);
+
+          expect(
+            turnOf(tester, inMachinePanel(findGlyph(Glyphs.reload))),
+            isNot(closeTo(0, 1e-6)),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you tap Home's foot and Disk, and the reading of the measure Disk asked for comes, "
+        'then ↻ stands where it started, and the title says measured just now.',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openMachineSheet(tester);
+          await tapInMachine(tester, find.text('Disk'));
+          await tester.pump(Motion.full.turn ~/ 4);
+
+          backend.disk = DiskReading(at: MachinePage.readAt);
+          await deliver(tester);
+
+          expect(
+            (
+              turn: turnOf(tester, inMachinePanel(findGlyph(Glyphs.reload))),
+              justNow: tester.any(
+                inMachinePanel(find.text('measured just now')),
+              ),
+            ),
+            (turn: 0.0, justNow: true),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given reduced motion, the phone, and This PC on design page 24, its disk measured 14 minutes before, "
+    "when you tap Home's foot and Disk, and a quarter of ↻'s round passes, "
+    'then ↻ stands where it started while the measure Disk asked for runs.',
+    (tester) async {
+      setReducedMotion(tester);
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        projects: Projects.all,
+        machine: MachineDrawn.pc,
+        disk: MachineDrawn.pcDisk,
+      );
+      await showPhone(tester, backend);
+      await openMachineSheet(tester);
+
+      await tapInMachine(tester, find.text('Disk'));
+      await tester.pump(Motion.full.turn ~/ 4);
+
+      expect(
+        (
+          turn: turnOf(tester, inMachinePanel(findGlyph(Glyphs.reload))),
+          asked: backend.diskMeasures,
+        ),
+        (turn: 0.0, asked: 1),
       );
     },
   );

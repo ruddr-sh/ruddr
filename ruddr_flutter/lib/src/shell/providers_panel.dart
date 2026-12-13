@@ -157,17 +157,23 @@ class _Vendors extends HookConsumerWidget {
   /// When what the panel says next changes after [now] on its own: a
   /// window's reset counting down, or the return of a subscription out of
   /// its week, which the combined week counts as its reset, its pace mark
-  /// with it; a vendor's or a subscription's "read N min ago", or a token's
-  /// end coming within the week.
+  /// with it; a vendor's or a subscription's "read N min ago"; the time
+  /// until the first of an agent's resets expires, as the phone counts it
+  /// down; or a token's end coming within the week.
   static DateTime? _nextChange(Machine machine, DateTime now) {
     DateTime? next = barResetChange(machine, now);
     void take(DateTime at) {
       if (next == null || at.isBefore(next!)) next = at;
     }
 
-    // A "read N min ago" counts the minutes from its own reading.
     for (final reading in machine.providers) {
+      // A "read N min ago" counts the minutes from its own reading.
       if (reading.readAt case final read?) take(waitLabelChanges(read, now));
+      // The phone's "6d 3h" counts down to when the first reset expires,
+      // as a bar's reset does.
+      if (resetLabelChanges(reading.firstResetExpires, now) case final at?) {
+        take(at);
+      }
     }
     for (final subscription in machine.subscriptions) {
       if (subscription.tokenEnds case final ends?) {
@@ -249,9 +255,10 @@ class _Vendor extends HookConsumerWidget {
     final bar = barReadingOf(machine, vendor);
     // Not reported, it has no row, its resets' neither (A198).
     final unreported = notReported(machine, vendor, read: bar);
-    final resets = resetting && !unreported
-        ? providerOf(machine, kind)?.resetsLeft
+    final provider = resetting && !unreported
+        ? providerOf(machine, kind)
         : null;
+    final resets = provider?.resetsLeft;
     // Tokens are added by pasting one, and each is on a plan; login files
     // are neither (S383).
     final tokens = vendor.can.contains(AgentCan.subscriptions);
@@ -406,6 +413,8 @@ class _Vendor extends HookConsumerWidget {
                 key: const ValueKey(#resets),
                 vendor: vendor,
                 left: resets,
+                firstExpires: provider?.firstResetExpires,
+                now: now,
                 // Reset now would spend one for nothing while every window
                 // reads all left (n6).
                 nothingUsed: nothingUsed(machine, kind),
@@ -1419,7 +1428,11 @@ class MachineBar extends StatelessWidget {
 
 /// An agent's resets, as Codex's (design page 24's `.rs`; machine/p4 A),
 /// for one whose account holds them ([AgentCan.resets]): how many its
-/// account holds, and Reset now, which asks first in the app's own confirm
+/// account holds, and when the first of them expires, muted after the
+/// count, on the phone as the time until it, a tap on the row saying its
+/// date as the rows' tips do ([TapTip]; page 66's `#desk` and `#phone-one`,
+/// n3); one that never expires, or an account that gives the count alone,
+/// reads the count alone. Reset now asks first in the app's own confirm
 /// ([ResetSheet]), then has the agent reset its windows. The row says it
 /// resets while it does, and the new count once Codex's account is read
 /// again; or that it couldn't and why, Reset now staying. With none left,
@@ -1434,6 +1447,8 @@ class _Resets extends ConsumerWidget {
     super.key,
     required this.vendor,
     required this.left,
+    required this.firstExpires,
+    required this.now,
     required this.nothingUsed,
   });
 
@@ -1442,6 +1457,11 @@ class _Resets extends ConsumerWidget {
 
   /// How many resets the account holds.
   final int left;
+
+  /// When the first of them expires, told against [now]; null when none
+  /// does, or the account didn't say.
+  final DateTime? firstExpires;
+  final DateTime now;
 
   /// Whether every window reads 100% left, a reset spending one for
   /// nothing: Reset now fades, its tip saying why (n6).
@@ -1458,7 +1478,36 @@ class _Resets extends ConsumerWidget {
     final (:underWay, :failure, asked: _) = ref.watch(
       resetNowProvider(vendor.kind),
     );
-    return SizedBox(
+    // What the row says, and in the phone's sheet what a tap on it says:
+    // the date the first expires, its row saying the time until it (n3).
+    final (Widget words, String? says) = switch ((underWay, failure)) {
+      (true, _) => (const _Words('Resetting…'), null),
+      // Why the last one failed, while Reset now stands beside it to try
+      // again. With none left, the count says so, as when another device
+      // used the last one and the server refused this one.
+      (false, final failure?) when left > 0 => (
+        _Words(["Couldn't reset", ?whyOf(failure)].join(' · ')),
+        null,
+      ),
+      _ => switch (firstExpires) {
+        final at? when sheet => switch (resetLabel(at, now)) {
+          final until? => (
+            _Expiring(count: '$left available', expires: until),
+            'The first expires ${tryLabel(at, now)}',
+          ),
+          null => (_Words('$left available'), null),
+        },
+        final at? => (
+          _Expiring(
+            count: '$left available',
+            expires: 'first expires ${tryLabel(at, now)}',
+          ),
+          null,
+        ),
+        null => (_Words('$left available'), null),
+      },
+    };
+    final row = SizedBox(
       height: sheet ? _sheetHeight : _height,
       child: Row(
         spacing: _Window._gap,
@@ -1467,20 +1516,7 @@ class _Resets extends ConsumerWidget {
             width: sheet ? _Window._sheetName : _Window._name,
             child: _Words('Resets', style: TextStyle(color: palette.ink2)),
           ),
-          Expanded(
-            child: _Words(switch ((underWay, failure)) {
-              (true, _) => 'Resetting…',
-              // Why the last one failed, while Reset now stands beside it
-              // to try again. With none left, the count says so, as when
-              // another device used the last one and the server refused
-              // this one.
-              (false, final failure?) when left > 0 => [
-                "Couldn't reset",
-                ?whyOf(failure),
-              ].join(' · '),
-              _ => '$left available',
-            }),
-          ),
+          Expanded(child: words),
           if (left > 0)
             Popover(
               sheetWidth: ResetSheet.width,
@@ -1505,6 +1541,43 @@ class _Resets extends ConsumerWidget {
             ),
         ],
       ),
+    );
+    if (says == null) return row;
+    return TapTip(
+      tip: says,
+      builder: (context, shown) =>
+          _Ground(on: shown, out: _Window._sheetGroundOut, child: row),
+    );
+  }
+}
+
+/// A count of resets and when the first expires (page 66), muted after
+/// the count on one line: "first expires Thu 18:00" on the desktop, and in
+/// the phone's sheet the time until it, as a bar's reset reads it
+/// ([resetLabel]), "6d 3h" (panels n3). The count alone once that time
+/// has come.
+class _Expiring extends StatelessWidget {
+  const _Expiring({required this.count, required this.expires});
+
+  final String count;
+  final String? expires;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Text.rich(
+      TextSpan(
+        text: count,
+        children: [
+          if (expires case final expires?)
+            TextSpan(
+              text: ' · $expires',
+              style: TextStyle(color: palette.ink3),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
