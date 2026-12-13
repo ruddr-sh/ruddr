@@ -88,6 +88,7 @@ void main() {
                   Tool.orca,
                   Tool.chromium,
                   Tool.dart,
+                  Tool.openssl,
                 ])
                   [tool.name, tool.off],
                 ['cli', ''],

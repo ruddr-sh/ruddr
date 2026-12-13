@@ -49,6 +49,10 @@ fields:
   ### The machine's name, as the network knows it (S143; machine.md, Its
   ### head).
   host: String?
+  ### What a phone calls this PC (S448; phone.md, On your own Wi-Fi): the
+  ### name you gave it (`machine.rename`), else [host]. Null from a server
+  ### before S448.
+  name: String?
   ### Its system, by name and version: "Windows 11" where WSL runs inside
   ### Windows, read by the loop, "Ubuntu 24.04" or "macOS 27"; null for
   ### one not read.

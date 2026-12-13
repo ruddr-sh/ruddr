@@ -3477,6 +3477,25 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
                   .startCore(session),
         ),
+        'rename': _is.MethodConnector(
+          name: 'rename',
+          params: {
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['machine'] as _ir192hjv.MachineEndpoint).rename(
+                    session,
+                    params['name'],
+                  ),
+        ),
         'restart': _is.MethodConnector(
           name: 'restart',
           params: {},
@@ -4617,6 +4636,19 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
                   .reset(session),
+        ),
+        'pairPhone': _is.MethodStreamConnector(
+          name: 'pairPhone',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
+                  .pairPhone(session),
         ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',

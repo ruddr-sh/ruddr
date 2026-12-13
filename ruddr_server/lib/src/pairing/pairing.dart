@@ -23,7 +23,14 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 ///   paired app registered is pushed a fresh code, in place of the one
 ///   before; and so is a phone's that waits as it watches ([watch]).
 /// - **Another device** claims with a code a paired app made
-///   ([makeCode]), good for [codeLife].
+///   ([makeCode], [pairPhone]), good for [codeLife], with what its QR
+///   carries ([PairingQr]): the Wi-Fi listener's port and key ([wifi])
+///   and the machine's name ([machineName]).
+/// - **Claims through the Wi-Fi listener are limited** (S448; SPEC §15):
+///   each wrong one counts against every code a paired app made that
+///   pairs still, which pairs no more at its [wrongTriesPerCode]th, and
+///   against its source, the address the listener sees, which is held off
+///   [heldOff] at its [wrongTriesPerSource]th.
 /// - **A reset** (`ruddr pairing reset`, yours, in your own terminal)
 ///   clears every pairing and code, so the open claim is free again: your
 ///   app claims it at once, and your phone is pushed a fresh code.
@@ -47,6 +54,18 @@ final class Pairing {
   /// How long a code a paired app made pairs.
   static const codeLife = Duration(minutes: 5);
 
+  /// The wrong claims through the Wi-Fi listener a code a paired app made
+  /// takes, the last of which ends it (S448).
+  static const wrongTriesPerCode = 5;
+
+  /// The wrong claims through the Wi-Fi listener a source makes before
+  /// it's held off (S448).
+  static const wrongTriesPerSource = 10;
+
+  /// How long a source is held off after its [wrongTriesPerSource]th wrong
+  /// claim: each claim it makes is refused untried.
+  static const heldOff = Duration(minutes: 1);
+
   /// The letters a code is drawn from: none that reads as another (0 and
   /// O, 1, I and L), as you type the one a paired app shows.
   static const codeLetters = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -57,11 +76,37 @@ final class Pairing {
   /// whether FCM took it. None where the server pushes nothing.
   final Future<bool> Function(Device device, String code)? pushCode;
 
+  /// The Wi-Fi listener's port and its certificate's key (S448;
+  /// WifiListener), once it listens: what a code's QR carries. Null while
+  /// none does.
+  ({int port, String key})? wifi;
+
+  /// The machine's name as a phone calls it (Machine.name), for a code's
+  /// QR.
+  String Function() machineName = () => 'Ruddr';
+
   final Random _random;
   final DateTime Function() _now;
   final void Function(String message) _log;
   final _serial = Serial();
   final _changes = StreamController<void>.broadcast(sync: true);
+
+  /// Each code a paired app made that ended: claimed, by the platform that
+  /// claimed it, or past its wrong tries, by none.
+  final _ended = StreamController<({int code, DevicePlatform? by})>.broadcast(
+    sync: true,
+  );
+
+  /// Each [reset], as it unpaired every app and ended every code.
+  final _resets = StreamController<void>.broadcast(sync: true);
+
+  /// The wrong claims through the Wi-Fi listener each code a paired app
+  /// made took, by its id.
+  final _wrongTries = <int, int>{};
+
+  /// Each source's wrong claims through the Wi-Fi listener since it was
+  /// last held off, and until when it's held off, by its address.
+  final _sources = <String, ({int wrong, DateTime? until})>{};
 
   /// Each paired app's id by its token's hash, read once, by every call
   /// that asks while it's read; kept as claims and resets change it.
@@ -95,24 +140,96 @@ final class Pairing {
   /// Pairs the app on [platform] that claims: with [code], the app the code
   /// pairs, which uses it up; with none, the first to claim while no app
   /// holds the open claim. Returns its token, this once: the server keeps
-  /// only its hash.
+  /// only its hash. One through the Wi-Fi listener names its [source],
+  /// the address the listener sees, and is limited (S448): refused untried
+  /// while its source is held off, and when wrong, counted against the
+  /// source and every code a paired app made that pairs still.
   ///
   /// Throws [AgentException] `unauthorized` when the open claim is held,
-  /// or the code pairs nothing: wrong, used, replaced or past its time.
-  Future<String> claim(DevicePlatform platform, {String? code}) =>
-      _serial.run(() async {
-        final token = newTokenSecret(_random);
-        final hash = tokenHashOf(token);
-        final now = _now().toUtc();
-        final paired = code == null
-            ? await _claimOpen(platform, hash, now)
-            : await _claimWith(code, platform, hash, now);
-        (await _known())[hash] = paired.id!;
-        if (paired.way == PairingWay.open) _openHeld = Future.value(true);
-        _log('paired a ${platform.name} app (${paired.way.name})');
-        _changes.add(null);
-        return token;
-      });
+  /// or the code pairs nothing: wrong, used, replaced or past its time;
+  /// and while [source] is held off.
+  Future<String> claim(
+    DevicePlatform platform, {
+    String? code,
+    String? source,
+  }) => _serial.run(() async {
+    final token = newTokenSecret(_random);
+    final hash = tokenHashOf(token);
+    final now = _now().toUtc();
+    if (source != null) _holdOff(source, now);
+    final ({PairedDevice paired, int? code}) claimed;
+    try {
+      claimed = code == null
+          ? (paired: await _claimOpen(platform, hash, now), code: null)
+          : await _claimWith(code, platform, hash, now);
+    } on AgentException {
+      if (source != null && code != null) await _wrongTry(source, now);
+      rethrow;
+    }
+    final paired = claimed.paired;
+    (await _known())[hash] = paired.id!;
+    if (paired.way == PairingWay.open) _openHeld = Future.value(true);
+    _log('paired a ${platform.name} app (${paired.way.name})');
+    _changes.add(null);
+    if (claimed.code case final code?) {
+      _wrongTries.remove(code);
+      _ended.add((code: code, by: platform));
+    }
+    return token;
+  });
+
+  /// Refuses [source]'s claim while it's held off (S448), and lets it go
+  /// once its time is over, its count from nothing.
+  void _holdOff(String source, DateTime now) {
+    final until = _sources[source]?.until;
+    if (until == null) return;
+    if (now.isBefore(until)) {
+      throw AgentException(
+        kind: AgentErrorKind.unauthorized,
+        message:
+            'too many wrong codes: try again in a minute, with the code '
+            'this PC shows',
+      );
+    }
+    _sources.remove(source);
+  }
+
+  /// Counts a wrong claim through the Wi-Fi listener from [source] (S448):
+  /// against each code a paired app made that pairs still, which ends at
+  /// its [wrongTriesPerCode]th, and against [source], held off [heldOff]
+  /// at its [wrongTriesPerSource]th.
+  Future<void> _wrongTry(String source, DateTime now) async {
+    final wrong = (_sources[source]?.wrong ?? 0) + 1;
+    _sources[source] = wrong >= wrongTriesPerSource
+        ? (wrong: 0, until: now.add(heldOff))
+        : (wrong: wrong, until: null);
+    final ended = await withSession((session) async {
+      final live = await PairingCode.db.find(
+        session,
+        where: (t) => t.deviceId.equals(null) & (t.expiresAt > now),
+      );
+      final ending = <int>[];
+      for (final code in live) {
+        final tries = (_wrongTries[code.id!] ?? 0) + 1;
+        _wrongTries[code.id!] = tries;
+        if (tries >= wrongTriesPerCode) ending.add(code.id!);
+      }
+      _wrongTries.removeWhere(
+        (id, _) => !live.any((code) => code.id == id) || ending.contains(id),
+      );
+      if (ending.isNotEmpty) {
+        await PairingCode.db.deleteWhere(
+          session,
+          where: (t) => t.id.inSet(ending.toSet()),
+        );
+      }
+      return ending;
+    });
+    for (final code in ended) {
+      _log('a code ended after $wrongTriesPerCode wrong tries');
+      _ended.add((code: code, by: null));
+    }
+  }
 
   Future<PairedDevice> _claimOpen(
     DevicePlatform platform,
@@ -138,7 +255,7 @@ final class Pairing {
     );
   });
 
-  Future<PairedDevice> _claimWith(
+  Future<({PairedDevice paired, int? code})> _claimWith(
     String code,
     DevicePlatform platform,
     String hash,
@@ -177,27 +294,146 @@ final class Pairing {
           noReturn: true,
         );
       }
-      return paired;
+      return (paired: paired, code: row.deviceId == null ? row.id : null);
     });
   });
 
   /// A code that pairs another device once within [codeLife], as
-  /// `8Q3-M7T`, for a paired app to show. Codes past their time go.
-  Future<String> makeCode() => _serial.run(() async {
+  /// `8Q3-M7T`, for a paired app to show, with the rest of what its QR
+  /// carries. Codes past their time go.
+  Future<PairingQr> makeCode() async => (await _offer()).qr;
+
+  /// A code [makeCode] gives, and its row's id.
+  Future<({int id, PairingQr qr})> _offer() => _serial.run(() async {
     final code = _letters(6);
     final now = _now().toUtc();
-    await withSession((session) async {
+    final endsAt = now.add(codeLife);
+    final row = await withSession((session) async {
       await PairingCode.db.deleteWhere(
         session,
         where: (t) => t.expiresAt < now,
       );
-      await PairingCode.db.insertRow(
+      return PairingCode.db.insertRow(
         session,
-        PairingCode(codeHash: tokenHashOf(code), expiresAt: now.add(codeLife)),
+        PairingCode(codeHash: tokenHashOf(code), expiresAt: endsAt),
       );
     });
-    return '${code.substring(0, 3)}-${code.substring(3)}';
+    return (
+      id: row.id!,
+      qr: PairingQr(
+        code: '${code.substring(0, 3)}-${code.substring(3)}',
+        endsAt: endsAt,
+        port: wifi?.port,
+        key: wifi?.key,
+        name: machineName(),
+      ),
+    );
   });
+
+  /// Ends the code a paired app made whose row is [id], so it pairs no
+  /// more.
+  Future<void> _end(int id) => _serial.run(() async {
+    _wrongTries.remove(id);
+    await withSession(
+      (session) => PairingCode.db.deleteWhere(
+        session,
+        where: (t) => t.id.equals(id),
+      ),
+    );
+  });
+
+  /// A paired app's Pair a phone panel, while it's open (S448; phone.md,
+  /// On your own Wi-Fi): a code for its QR ([makeCode]), then one in place
+  /// of each that ends, past its [codeLife] or its wrong tries, the one
+  /// before ended; once a phone claims the code shown, `paired` with what
+  /// the phone runs on, and the stream ends. A [reset], which unpairs the
+  /// app it shows for and ends its code, ends it too; one that can't make
+  /// a code ends with the error. Cancelled, it ends the code shown at once.
+  Stream<PhonePairingEvent> pairPhone() {
+    late final StreamController<PhonePairingEvent> out;
+    StreamSubscription<({int code, DevicePlatform? by})>? ended;
+    StreamSubscription<void>? reset;
+    Timer? ends;
+    int? shown;
+    // Whether it still gives codes: not once it ended, or was cancelled.
+    var giving = true;
+    var made = Future<void>.value();
+    void stop() {
+      giving = false;
+      ends?.cancel();
+    }
+
+    // Not awaited: its done waits for onCancel, which waits for [made].
+    void finish() {
+      stop();
+      unawaited(out.close());
+    }
+
+    void next() {
+      made = made.then((_) async {
+        if (!giving) return;
+        final ({int id, PairingQr qr}) offer;
+        try {
+          offer = await _offer();
+        } on Object catch (error) {
+          _log('could not make a phone\'s pairing code: $error');
+          if (giving) {
+            out.addError(error);
+            finish();
+          }
+          return;
+        }
+        if (!giving) return _end(offer.id);
+        shown = offer.id;
+        out.add(
+          PhonePairingEvent(kind: PhonePairingEventKind.code, code: offer.qr),
+        );
+        ends?.cancel();
+        ends = Timer(offer.qr.endsAt.difference(_now().toUtc()), () {
+          if (shown != offer.id) return;
+          made = made.then((_) => _end(offer.id));
+          next();
+        });
+      });
+    }
+
+    out = StreamController<PhonePairingEvent>(
+      onListen: () {
+        ended = _ended.stream.listen((ending) {
+          if (!giving || ending.code != shown) return;
+          if (ending.by case final platform?) {
+            shown = null;
+            out.add(
+              PhonePairingEvent(
+                kind: PhonePairingEventKind.paired,
+                platform: platform,
+              ),
+            );
+            finish();
+          } else {
+            next();
+          }
+        });
+        reset = _resets.stream.listen((_) {
+          // Its code went with the rest.
+          shown = null;
+          finish();
+        });
+        next();
+      },
+      onCancel: () async {
+        stop();
+        await ended?.cancel();
+        await reset?.cancel();
+        await made;
+        if (shown case final id?) {
+          shown = null;
+          await _end(id);
+        }
+      },
+    );
+    return out.stream;
+  }
 
   /// A code as you type it: its letters alone, in capitals, with no dash
   /// or space.
@@ -241,6 +477,7 @@ final class Pairing {
       _openHeld = Future.value(false);
       _log('reset: ${apps.length} paired apps unpaired');
       _changes.add(null);
+      _resets.add(null);
       return apps;
     });
     for (final app in unpaired) {
@@ -438,5 +675,9 @@ final class Pairing {
       0;
 
   /// Stops telling its watchers.
-  Future<void> close() => _changes.close();
+  Future<void> close() async {
+    await _changes.close();
+    await _ended.close();
+    await _resets.close();
+  }
 }

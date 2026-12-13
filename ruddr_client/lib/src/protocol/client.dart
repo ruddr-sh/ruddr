@@ -104,8 +104,11 @@ import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
 import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
+import 'package:ruddr_client/src/protocol/pairing/pairing_qr.dart' as _irz095i3;
 import 'package:ruddr_client/src/protocol/pairing/pairing_state.dart'
     as _iqrc1nbe;
+import 'package:ruddr_client/src/protocol/pairing/phone_pairing_event.dart'
+    as _idxo8lgz;
 import 'package:ruddr_client/src/protocol/projects/artifacts_event.dart'
     as _inw4y115;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
@@ -2329,6 +2332,20 @@ class EndpointMachine extends _isc.EndpointRef {
     {},
   );
 
+  /// Names this PC [name] as a phone calls it (S448; phone.md, On your own
+  /// Wi-Fi), for the owner alone, in the settings file; an empty one goes
+  /// back to its own name, its host's. [watch]'s `name` tells it. Returns
+  /// its name now.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `unavailable` when the settings file can't keep it.
+  _ida.Future<String?> rename(String name) =>
+      caller.callServerEndpoint<String?>(
+        'machine',
+        'rename',
+        {'name': name},
+      );
+
   /// Restarts the server from the Mac app's binary, as an app newer than
   /// the server it carries asks once as it starts (S309; AppRestart), for
   /// the owner alone: the server the app carries stops as a planned stop
@@ -3060,7 +3077,9 @@ class EndpointPairing extends _isc.EndpointRef {
   /// Pairs the app on [platform] that calls: with [code], one a paired app
   /// made or the server pushed to it; with none, the first to claim while no
   /// app holds the open claim. Returns its token, this once, for it to keep
-  /// in its own keychain and send with each call.
+  /// in its own keychain and send with each call. One through the Wi-Fi
+  /// listener is limited (S448; Pairing.claim), and is never the open
+  /// claim, which the listener refuses.
   _ida.Future<String> claim(
     _iqu4gab7.DevicePlatform platform,
     String? code,
@@ -3074,13 +3093,35 @@ class EndpointPairing extends _isc.EndpointRef {
   );
 
   /// A code that pairs another device once within 5 minutes, as `8Q3-M7T`,
-  /// for a paired app to show. Yours alone: only a paired app's call makes
-  /// one.
-  _ida.Future<String> code() => caller.callServerEndpoint<String>(
-    'pairing',
-    'code',
-    {},
-  );
+  /// for a paired app to show, with what its QR carries besides the
+  /// addresses (S448): when the code ends, the Wi-Fi listener's port and
+  /// key, and the machine's name. Yours alone: only a paired app's call
+  /// makes one.
+  _ida.Future<_irz095i3.PairingQr> code() =>
+      caller.callServerEndpoint<_irz095i3.PairingQr>(
+        'pairing',
+        'code',
+        {},
+      );
+
+  /// A paired app's Pair a phone panel, while it's open (S448; phone.md,
+  /// On your own Wi-Fi): a code for its QR, as [code] gives one, then one
+  /// in place of each that ends; once a phone claims the one shown,
+  /// `paired` with what it runs on, and the stream ends. Cancelling it
+  /// ends the code shown at once. Yours alone.
+  ///
+  /// Throws [AgentException] `unauthorized` for a call that carries no
+  /// paired app's token.
+  _ida.Stream<_idxo8lgz.PhonePairingEvent> pairPhone() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_idxo8lgz.PhonePairingEvent>,
+        _idxo8lgz.PhonePairingEvent
+      >(
+        'pairing',
+        'pairPhone',
+        {},
+        {},
+      );
 
   /// Clears every pairing (`ruddr pairing reset`, in your own terminal):
   /// each app paired is refused in your voice, its streams closed, until it

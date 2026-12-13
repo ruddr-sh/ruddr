@@ -258,17 +258,42 @@ webServer:
 /// and binds ports of the system's choosing: [ports] are the ones it bound,
 /// read from its own sockets, so no other process can answer for it.
 class StartedServer {
-  StartedServer._(this.ports, this._process, this._directory, this._output);
+  StartedServer._(
+    this.ports,
+    this._process,
+    this._directory,
+    this._output,
+    this._executable,
+    this._environment,
+    this._listeners,
+  );
 
   /// The ports this server listens on, lowest first.
   final List<int> ports;
   final Process _process;
   final Directory _directory;
   final StringBuffer _output;
+  final String _executable;
+  final Map<String, String> _environment;
+  final int _listeners;
 
   /// The API's port, for a server that serves the API only, its proxy for
-  /// localhost links aside (S375).
-  int get port => ports.where((each) => each != proxyPort).single;
+  /// localhost links (S375) and its Wi-Fi listener (S448) aside.
+  int get port =>
+      ports.where((each) => each != proxyPort && each != wifiPort).single;
+
+  /// The port its Wi-Fi listener said it listens on (S448; WifiListener);
+  /// null before it said, and for a server that runs none, as a
+  /// development run without `RUDDR_WIFI_PORT`.
+  int? get wifiPort => switch (_wifiSaid.firstMatch(output)?.group(1)) {
+    final port? => int.parse(port),
+    null => null,
+  };
+
+  static final _wifiSaid = RegExp(
+    r'wifi: a phone on your Wi-Fi reaches this server through '
+    r'127\.0\.0\.1:(\d+)',
+  );
 
   /// The port its proxy for localhost links said it listens on (S375;
   /// LocalProxy); null before it said, and for a server that runs none, as
@@ -337,44 +362,100 @@ class StartedServer {
         }
       }
 
+      final serverEnvironment = {
+        if (inherits)
+          for (final entry in Platform.environment.entries)
+            // Nor the agents' homes: the server would read them (§8.5).
+            if (!entry.key.startsWith('SERVERPOD_') &&
+                entry.key != 'CLAUDE_CONFIG_DIR' &&
+                entry.key != 'CODEX_HOME')
+              entry.key: entry.value,
+        'SERVERPOD_API_SERVER_PORT': '0',
+        'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
+        if (inherits) ...{
+          // A scratch HOME: the server reads Claude's settings there,
+          // never the owner's (SPEC §9.1).
+          'HOME': '${directory.path}/home',
+          // No core answers here, so the server never reaches the
+          // owner's.
+          'HC_SOCKET': '${directory.path}/no-core.sock',
+        },
+        ...environment,
+      };
       process = await Process.start(
         executable,
         ['--mode', 'development', '--apply-migrations'],
         workingDirectory: directory.path,
-        environment: {
-          if (inherits)
-            for (final entry in Platform.environment.entries)
-              // Nor the agents' homes: the server would read them (§8.5).
-              if (!entry.key.startsWith('SERVERPOD_') &&
-                  entry.key != 'CLAUDE_CONFIG_DIR' &&
-                  entry.key != 'CODEX_HOME')
-                entry.key: entry.value,
-          'SERVERPOD_API_SERVER_PORT': '0',
-          'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
-          if (inherits) ...{
-            // A scratch HOME: the server reads Claude's settings there,
-            // never the owner's (SPEC §9.1).
-            'HOME': '${directory.path}/home',
-            // No core answers here, so the server never reaches the
-            // owner's.
-            'HC_SOCKET': '${directory.path}/no-core.sock',
-          },
-          ...environment,
-        },
+        environment: serverEnvironment,
         includeParentEnvironment: false,
       );
-      final output = StringBuffer();
-      process.stdout.transform(systemEncoding.decoder).listen(output.write);
-      process.stderr.transform(systemEncoding.decoder).listen(output.write);
-      final ports = await untilListening(
+      return await _listening(
         process,
-        output: output.toString,
-        count: listeners,
+        directory,
+        executable,
+        serverEnvironment,
+        listeners,
       );
-      return StartedServer._(ports, process, directory, output);
     } catch (_) {
       if (process != null) await _stopProcess(process);
       await directory.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  /// [process], started from [executable] in [directory] with
+  /// [environment], once it listens on [listeners] ports.
+  static Future<StartedServer> _listening(
+    Process process,
+    Directory directory,
+    String executable,
+    Map<String, String> environment,
+    int listeners,
+  ) async {
+    final output = StringBuffer();
+    process.stdout.transform(systemEncoding.decoder).listen(output.write);
+    process.stderr.transform(systemEncoding.decoder).listen(output.write);
+    final ports = await untilListening(
+      process,
+      output: output.toString,
+      count: listeners,
+    );
+    return StartedServer._(
+      ports,
+      process,
+      directory,
+      output,
+      executable,
+      environment,
+      listeners,
+    );
+  }
+
+  /// This server stopped, by its pid, and started again in its folder with
+  /// its environment, as the service's restart does: its database, its
+  /// data folder and its settings as it left them. The one returned stops
+  /// and removes the folder; this one is stopped already.
+  Future<StartedServer> restarted() async {
+    await _stopProcess(_process);
+    Process? process;
+    try {
+      process = await Process.start(
+        _executable,
+        ['--mode', 'development', '--apply-migrations'],
+        workingDirectory: _directory.path,
+        environment: _environment,
+        includeParentEnvironment: false,
+      );
+      return await _listening(
+        process,
+        _directory,
+        _executable,
+        _environment,
+        _listeners,
+      );
+    } catch (_) {
+      if (process != null) await _stopProcess(process);
+      await _directory.delete(recursive: true);
       rethrow;
     }
   }
@@ -404,7 +485,8 @@ class StartedServer {
   /// scratch directory.
   Future<void> stop() async {
     await _stopProcess(_process);
-    await _directory.delete(recursive: true);
+    // Gone already when a restart of it ([restarted]) stopped first.
+    if (await _directory.exists()) await _directory.delete(recursive: true);
   }
 
   static Future<void> _stopProcess(Process process) async {

@@ -1,0 +1,10 @@
+### The one envelope of `pairing.pairPhone` (S448; SPEC §12.1), the stream
+### a paired app's Pair a phone panel holds while it's open: each code it
+### shows, then the phone that paired.
+class: PhonePairingEvent
+fields:
+  kind: PhonePairingEventKind
+  ### What the panel's QR carries now: with `code`.
+  code: PairingQr?
+  ### What the phone that paired runs on: with `paired`.
+  platform: DevicePlatform?

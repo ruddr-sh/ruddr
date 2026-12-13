@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 /// Runs [body] with every server socket it binds to a wildcard address bound
@@ -10,10 +11,23 @@ import 'dart:io';
 ///
 /// Sockets bound to a specific address keep it. Everything else in `dart:io`
 /// answers as it does outside, the async file-type checks too (S127).
-Future<T> onLoopbackOnly<T>(Future<T> Function() body) =>
-    IOOverrides.runWithIOOverrides(body, _LoopbackOnly());
+///
+/// With [secure], the first server socket [body] binds serves TLS with it
+/// (S448): the Wi-Fi listener's, which is Serverpod's plain server, as
+/// its TLS takes all of a server's ports or none, on a socket that speaks
+/// https. Its address is the loopback's whatever it asked for: a secure
+/// socket binds where no override reaches.
+Future<T> onLoopbackOnly<T>(
+  Future<T> Function() body, {
+  SecurityContext? secure,
+}) => IOOverrides.runWithIOOverrides(body, _LoopbackOnly(secure));
 
 final class _LoopbackOnly extends IOOverrides {
+  _LoopbackOnly(this._secure);
+
+  /// The TLS the next server socket bound serves; none once it took it.
+  SecurityContext? _secure;
+
   /// The type of what's at [path], as [FileSystemEntity.typeSync] tells it:
   /// what `FileSystemEntity.type`, `isDirectory`, `isFile`, `isLink` and
   /// `Link.exists` answer in the server.
@@ -34,13 +48,25 @@ final class _LoopbackOnly extends IOOverrides {
     int backlog = 0,
     bool v6Only = false,
     bool shared = false,
-  }) => super.serverSocketBind(
-    _isWildcard(address) ? InternetAddress.loopbackIPv4 : address,
-    port,
-    backlog: backlog,
-    v6Only: v6Only,
-    shared: shared,
-  );
+  }) {
+    if (_secure case final secure?) {
+      _secure = null;
+      return SecureServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+        secure,
+        backlog: backlog,
+        shared: shared,
+      ).then(_Secure.new);
+    }
+    return super.serverSocketBind(
+      _isWildcard(address) ? InternetAddress.loopbackIPv4 : address,
+      port,
+      backlog: backlog,
+      v6Only: v6Only,
+      shared: shared,
+    );
+  }
 
   static bool _isWildcard(Object? address) => switch (address) {
     InternetAddress(type: InternetAddressType.IPv4 || InternetAddressType.IPv6)
@@ -49,4 +75,25 @@ final class _LoopbackOnly extends IOOverrides {
     '::' || '0.0.0.0' => true,
     _ => false,
   };
+}
+
+/// A secure server socket as a plain one, which an `HttpServer` serves on:
+/// each connection once its handshake is done, a [SecureSocket] being a
+/// [Socket]; one whose handshake failed is an error the server skips.
+final class _Secure extends StreamView<Socket> implements ServerSocket {
+  _Secure(this._socket) : super(_socket);
+
+  final SecureServerSocket _socket;
+
+  @override
+  int get port => _socket.port;
+
+  @override
+  InternetAddress get address => _socket.address;
+
+  @override
+  Future<ServerSocket> close() async {
+    await _socket.close();
+    return this;
+  }
 }

@@ -28,6 +28,7 @@ import 'machine/status_lines.dart';
 import 'machine/sign_ins.dart';
 import 'machine/subscriptions.dart';
 import 'pairing/pairing.dart';
+import 'pairing/wifi_listener.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
@@ -428,6 +429,10 @@ abstract final class RuddrServices {
 
   /// The pairing when `run` set it up; none before.
   static Pairing? get pairingIfSet => _pairing;
+
+  /// The server's listener for a phone on your Wi-Fi (S448), once it
+  /// listens; none where it doesn't.
+  static WifiListener? wifi;
 
   static CallService? _calls;
 

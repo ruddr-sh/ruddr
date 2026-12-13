@@ -1,0 +1,10 @@
+### What a `pairing.pairPhone` event tells (S448).
+enum: PhonePairingEventKind
+serialized: byName
+default: unknown
+values:
+  ### A code for the QR: the first, then one in place of each that ends.
+  - code
+  ### A phone claimed the code shown, and the stream ends.
+  - paired
+  - unknown

@@ -67,7 +67,8 @@ final class MachineWorld {
   /// empty /proc folder when not given, with [meminfo]; it's WSL's inside
   /// Windows, as [vm] says,
   /// unless [vm] is null, a Linux machine of its own named [os]; the
-  /// machine is named [host]. Off a VM, its own main disk reads [mainDisk],
+  /// machine is named [host], and [named] by you, kept in [settingsFile]
+  /// (S448). Off a VM, its own main disk reads [mainDisk],
   /// none when not given, named [diskName], and the app's process runs by
   /// [appName], Linux's unless given. Before it starts, an agent
   /// runs in each chat of [agents], its terminal's process the pid given.
@@ -98,6 +99,8 @@ final class MachineWorld {
     String? vm = 'WSL',
     String? os,
     String? host,
+    String? named,
+    String? settingsFile,
     String? diskName,
     MainDisk? mainDisk,
     String appName = 'ruddr',
@@ -231,6 +234,8 @@ final class MachineWorld {
       vm: vm,
       os: os,
       host: host,
+      named: named,
+      settingsFile: settingsFile,
       diskName: diskName,
       mainDisk: () async => mainDisk,
       appName: appName,

@@ -8,6 +8,7 @@ import 'package:hc_client/hc_client.dart';
 import '../agents/agent_programs.dart';
 import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
+import '../serial.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'disk_service.dart';
 import 'machine_holders.dart';
@@ -16,7 +17,7 @@ import 'subscription_limits.dart';
 import 'subscription_room.dart';
 import 'subscriptions.dart';
 import 'system_reader.dart';
-import 'this_machine.dart' show Tool;
+import 'this_machine.dart' show MachineException, ThisMachine, Tool;
 import 'token_reads.dart';
 import 'usage_reading.dart';
 import 'wsl_distro.dart';
@@ -51,6 +52,9 @@ import 'wsl_distro.dart';
 ///   [diskName], as C: is inside Windows (S271).
 /// - Its head names it: [host], its system ([os], Windows' from the loop
 ///   where WSL runs inside it) and its [vm].
+/// - Its [name] is what a phone calls this PC (S448; phone.md, On your own
+///   Wi-Fi): the one you gave it ([rename]), kept in [settingsFile], else
+///   its [host].
 /// - WSL's disk (S65): what its image holds of C: comes with the loop's
 ///   lines, and what it uses inside from [df], read at most once each
 ///   [diskEvery], the last reading sent with each line.
@@ -129,6 +133,8 @@ final class MachineService implements SubscriptionRooms {
     this.loginPlan,
     this.missing = const [],
     this.host,
+    this._named,
+    this.settingsFile,
     this.os,
     this.vm,
     this.wslDistro,
@@ -189,6 +195,43 @@ final class MachineService implements SubscriptionRooms {
 
   /// The machine's name, as the network knows it.
   final String? host;
+
+  /// The settings file the name you give it is kept in ([rename]); none
+  /// where it's kept nowhere, as in a test.
+  final String? settingsFile;
+
+  /// The name you gave it; null for none.
+  String? _named;
+
+  final _renames = Serial();
+
+  /// What a phone calls this PC (S448): the name you gave it, else its
+  /// [host]'s.
+  String? get name => _named ?? host;
+
+  /// Names this PC [name] as a phone calls it (S448; phone.md, On your
+  /// own Wi-Fi), kept as the settings file's `name`; an empty one, or
+  /// spaces alone, goes back to its [host]'s. Each watch is told. Returns
+  /// its [name] now.
+  ///
+  /// Throws [AgentException] `unavailable` when the settings file can't
+  /// keep it, and nothing changes.
+  Future<String?> rename(String name) => _renames.run(() async {
+    final named = name.trim().isEmpty ? null : name.trim();
+    if (settingsFile case final file?) {
+      try {
+        await ThisMachine.writeSetting(file, 'name', named);
+      } on MachineException catch (error) {
+        throw AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'the name isn\'t kept: $error',
+        );
+      }
+    }
+    _named = named;
+    await _tick();
+    return this.name;
+  });
 
   /// Its system, such as "Ubuntu 24.04", as this machine's start found it;
   /// inside Windows, the loop names Windows' instead.
@@ -1387,6 +1430,7 @@ $out.Flush()
       ],
       missing: missing,
       host: host,
+      name: name,
       os: inVm ? windows?.os : os,
       vm: vm,
       holders: holders,

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart';
 import 'package:yaml/yaml.dart';
+import 'package:yaml_edit/yaml_edit.dart';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
@@ -79,6 +80,12 @@ final class Tool {
     label: 'dart',
     off: 'A review\'s Dart goes without its symbols, definitions and hovers',
   );
+  static const openssl = Tool._(
+    'openssl',
+    label: 'openssl',
+    off:
+        'Ruddr can\'t make the certificate a phone on your Wi-Fi reaches it by',
+  );
 
   /// Every tool, in the order the machine looks for them and tells what it
   /// couldn't find: hc, then each agent's command, then the others.
@@ -90,6 +97,7 @@ final class Tool {
     orca,
     chromium,
     dart,
+    openssl,
   ];
 
   /// [program]'s own command, as a tool.
@@ -162,6 +170,9 @@ final class MachineException implements Exception {
 ///   server. A development run's has none unless one of those names it,
 ///   as the installed server's holds that port. Port 0 binds a free one,
 ///   as a test's does.
+/// - **The Wi-Fi listener's port** (S448; SPEC §14): `RUDDR_WIFI_PORT`'s,
+///   else the settings' `wifiPort`, else [installedWifiPort] for an
+///   installed server, as the proxy's.
 /// - **The login shell:** `RUDDR_SHELL`, else the settings', else the
 ///   user's own as the system has it (`getent` on Linux, `dscl` on macOS),
 ///   else `SHELL`. Every launch goes through it ([loginShell]).
@@ -195,6 +206,7 @@ final class ThisMachine {
     required this.dataFolder,
     required this.port,
     this.proxyPort,
+    this.wifiPort,
     required this.shell,
     required this.tools,
     required this.missing,
@@ -202,6 +214,7 @@ final class ThisMachine {
     this.cli,
     this.languages = Languages.none,
     this.host,
+    this.name,
     this.system,
     this.vm,
     this.diskName,
@@ -229,6 +242,11 @@ final class ThisMachine {
   /// The port of the proxy a phone's localhost links go through (S375;
   /// LocalProxy), on 127.0.0.1; 0 for a free one; null for none.
   final int? proxyPort;
+
+  /// The port of the listener a phone on your Wi-Fi reaches the server
+  /// through (S448; WifiListener), on 127.0.0.1; 0 for a free one; null
+  /// for none.
+  final int? wifiPort;
 
   /// The login shell, a full path; null for none known.
   final String? shell;
@@ -266,6 +284,11 @@ final class ThisMachine {
   /// The machine's name, as the network knows it (S143; machine.md, Its
   /// head).
   final String? host;
+
+  /// The name you gave it, as a phone calls this PC (S448; phone.md, On
+  /// your own Wi-Fi): the settings' `name`, which `machine.rename` writes;
+  /// null for none, as the phone calls it by its [host].
+  final String? name;
 
   /// Its system, by name and version, such as "Ubuntu 24.04" or "macOS
   /// 27" ([systemOf]); null inside a VM, whose host's the machine's loop
@@ -310,6 +333,47 @@ final class ThisMachine {
   /// The settings file's name.
   static const settingsName = 'settings.yaml';
 
+  /// Writes [value] as the settings file at [path]'s [key], or takes the
+  /// key out for none (S448): the rest as it stands, its comments too, in
+  /// a file made for it when there's none. Whole or not at all.
+  ///
+  /// Throws [MachineException] when it can't: a file whose settings can't
+  /// be read by name, or that can't be written.
+  static Future<void> writeSetting(
+    String path,
+    String key,
+    Object? value,
+  ) async {
+    final file = File(path);
+    try {
+      final editor = YamlEditor(
+        await file.exists() ? await file.readAsString() : '',
+      );
+      switch (editor.parseAt([])) {
+        case final YamlMap settings when value == null:
+          if (settings.containsKey(key)) editor.remove([key]);
+        case YamlMap():
+          editor.update([key], value);
+        case YamlScalar(value: null) when value != null:
+          editor.update([], {key: value});
+        case YamlScalar(value: null):
+          return;
+        default:
+          throw MachineException('$path holds no settings by name');
+      }
+      final part = File('${file.parent.path}/.$settingsName.part');
+      await part.writeAsString('$editor', flush: true);
+      await part.rename(path);
+    } on FileSystemException catch (error) {
+      throw MachineException(
+        '$path can\'t be written: '
+        '${error.osError?.message ?? error.message}',
+      );
+    } on YamlException catch (error) {
+      throw MachineException('$path can\'t be read: ${error.message}');
+    }
+  }
+
   /// The variable that names the login shell over everything else.
   static const shellVariable = 'RUDDR_SHELL';
 
@@ -339,6 +403,14 @@ final class ThisMachine {
   /// after the API's three, which Tailscale forwards on the tailnet as raw
   /// TCP once you set it.
   static const installedProxyPort = 8743;
+
+  /// The variable that names the Wi-Fi listener's port over everything
+  /// else (S448).
+  static const wifiPortVariable = 'RUDDR_WIFI_PORT';
+
+  /// The Wi-Fi listener's port on an installed server (S448; SPEC §14),
+  /// which Ruddr's Windows app forwards your Wi-Fi's 8744 to.
+  static const installedWifiPort = 8744;
 
   /// The line the login shell prints its PATH on, after anything its
   /// profile prints.
@@ -409,6 +481,10 @@ final class ThisMachine {
         _portOf(environment[proxyPortVariable]) ??
         settings.proxyPort ??
         (installed ? installedProxyPort : null);
+    final wifiPort =
+        _portOf(environment[wifiPortVariable]) ??
+        settings.wifiPort ??
+        (installed ? installedWifiPort : null);
 
     final shell =
         _set(environment[shellVariable]) ??
@@ -516,6 +592,7 @@ final class ThisMachine {
       dataFolder: dataFolder,
       port: port,
       proxyPort: proxyPort,
+      wifiPort: wifiPort,
       shell: shell,
       cli: cli,
       tools: tools,
@@ -528,6 +605,7 @@ final class ThisMachine {
       loginPath: shellPath.isEmpty ? null : shellPath.join(':'),
       cloud: cloud,
       host: Platform.localHostname,
+      name: settings.name,
       system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,
       vm: vmOf(on, root: root),
       diskName: diskNameOf(on, root: root),
@@ -987,18 +1065,22 @@ final class _Settings {
   const _Settings({
     this.port,
     this.proxyPort,
+    this.wifiPort,
     this.shell,
     this.cli,
     this.cloud,
+    this.name,
     this.tools = const {},
     this.languages = const [],
   });
 
   final int? port;
   final int? proxyPort;
+  final int? wifiPort;
   final String? shell;
   final String? cli;
   final String? cloud;
+  final String? name;
   final Map<Tool, String> tools;
   final List<_NamedLanguage> languages;
 
@@ -1042,9 +1124,11 @@ final class _Settings {
     };
     int? port;
     int? proxyPort;
+    int? wifiPort;
     String? shell;
     String? cli;
     String? cloud;
+    String? name;
     final tools = <Tool, String>{};
     final languages = <_NamedLanguage>[];
     for (final MapEntry(:key, :value) in yaml.entries) {
@@ -1053,12 +1137,16 @@ final class _Settings {
           port = number;
         case ('proxyPort', final int number) when number >= 0 && number < 65536:
           proxyPort = number;
+        case ('wifiPort', final int number) when number >= 0 && number < 65536:
+          wifiPort = number;
         case ('shell', _) when pathOf(value) != null:
           shell = pathOf(value);
         case ('cli', _) when pathOf(value) != null:
           cli = pathOf(value);
         case ('cloud', final String address):
           cloud = address;
+        case ('name', final String named) when named.trim().isNotEmpty:
+          name = named.trim();
         case ('tools', final Map named):
           for (final MapEntry(:key, :value) in named.entries) {
             final tool = Tool.values.where((tool) => tool.name == key);
@@ -1089,9 +1177,11 @@ final class _Settings {
     return _Settings(
       port: port,
       proxyPort: proxyPort,
+      wifiPort: wifiPort,
       shell: shell,
       cli: cli,
       cloud: cloud,
+      name: name,
       tools: tools,
       languages: languages,
     );

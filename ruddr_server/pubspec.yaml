@@ -48,6 +48,9 @@ dependencies:
   # The models a chat's card lists (S85; config/models.yaml): the version
   # Serverpod reads its own config with.
   yaml: ^3.1.3
+  # Writes the settings file's name (S448), its comments and the rest as
+  # they stand.
+  yaml_edit: ^2.2.4
 
 dev_dependencies:
   # A pass naming a plan the cloud no longer sells, signed in the account's

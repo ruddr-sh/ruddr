@@ -132,6 +132,7 @@ files:
 machine:
   - watch:
   - startCore:
+  - rename:
   - restart:
   - watchDisk:
   - measureDisk:
@@ -177,6 +178,7 @@ pages:
 pairing:
   - claim:
   - code:
+  - pairPhone:
   - reset:
   - watch:
 notes:

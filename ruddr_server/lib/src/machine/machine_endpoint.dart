@@ -40,6 +40,19 @@ class MachineEndpoint extends Endpoint {
         }
       });
 
+  /// Names this PC [name] as a phone calls it (S448; phone.md, On your own
+  /// Wi-Fi), for the owner alone, in the settings file; an empty one goes
+  /// back to its own name, its host's. [watch]'s `name` tells it. Returns
+  /// its name now.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `unavailable` when the settings file can't keep it.
+  Future<String?> rename(Session session, String name) =>
+      RuddrServices.ownerVoice.speak(
+        session,
+        () => RuddrServices.machine.rename(name),
+      );
+
   /// Restarts the server from the Mac app's binary, as an app newer than
   /// the server it carries asks once as it starts (S309; AppRestart), for
   /// the owner alone: the server the app carries stops as a planned stop

@@ -41,6 +41,7 @@ abstract class Machine
     this.providers,
     this.missing,
     this.host,
+    this.name,
     this.os,
     this.vm,
     this.holders,
@@ -67,6 +68,7 @@ abstract class Machine
     List<_i2o193py.ProviderReading>? providers,
     List<_itqw3mvr.MachineGap>? missing,
     String? host,
+    String? name,
     String? os,
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
@@ -108,6 +110,7 @@ abstract class Machine
               jsonSerialization['missing'],
             ),
       host: jsonSerialization['host'] as String?,
+      name: jsonSerialization['name'] as String?,
       os: jsonSerialization['os'] as String?,
       vm: jsonSerialization['vm'] as String?,
       holders: jsonSerialization['holders'] == null
@@ -184,6 +187,11 @@ abstract class Machine
   /// head).
   String? host;
 
+  /// What a phone calls this PC (S448; phone.md, On your own Wi-Fi): the
+  /// name you gave it (`machine.rename`), else [host]. Null from a server
+  /// before S448.
+  String? name;
+
   /// Its system, by name and version: "Windows 11" where WSL runs inside
   /// Windows, read by the loop, "Ubuntu 24.04" or "macOS 27"; null for
   /// one not read.
@@ -253,6 +261,7 @@ abstract class Machine
     List<_itqw3mvr.MachineGap>? missing =
         const _isc.$UndefinedList<_itqw3mvr.MachineGap>(),
     String? host,
+    String? name,
     String? os,
     String? vm,
     List<_ifhearcp.MachineHolder>? holders =
@@ -285,6 +294,7 @@ abstract class Machine
       if (missing != null)
         'missing': missing?.toJson(valueToJson: (v) => v.toJson()),
       if (host != null) 'host': host,
+      if (name != null) 'name': name,
       if (os != null) 'os': os,
       if (vm != null) 'vm': vm,
       if (holders != null)
@@ -323,6 +333,7 @@ abstract class Machine
       if (missing != null)
         'missing': missing?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (host != null) 'host': host,
+      if (name != null) 'name': name,
       if (os != null) 'os': os,
       if (vm != null) 'vm': vm,
       if (holders != null)
@@ -360,6 +371,7 @@ class _MachineImpl extends Machine {
     List<_i2o193py.ProviderReading>? providers,
     List<_itqw3mvr.MachineGap>? missing,
     String? host,
+    String? name,
     String? os,
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
@@ -384,6 +396,7 @@ class _MachineImpl extends Machine {
          providers: providers,
          missing: missing,
          host: host,
+         name: name,
          os: os,
          vm: vm,
          holders: holders,
@@ -417,6 +430,7 @@ class _MachineImpl extends Machine {
     List<_itqw3mvr.MachineGap>? missing =
         const _isc.$UndefinedList<_itqw3mvr.MachineGap>(),
     Object? host = _Undefined,
+    Object? name = _Undefined,
     Object? os = _Undefined,
     Object? vm = _Undefined,
     List<_ifhearcp.MachineHolder>? holders =
@@ -451,6 +465,7 @@ class _MachineImpl extends Machine {
           ? this.missing?.map((e0) => e0.copyWith()).toList()
           : missing,
       host: host is String? ? host : this.host,
+      name: name is String? ? name : this.name,
       os: os is String? ? os : this.os,
       vm: vm is String? ? vm : this.vm,
       holders: holders is _isc.UndefinedSentinel

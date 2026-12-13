@@ -1,0 +1,19 @@
+### What a paired app's Pair a phone panel shows in its QR (S448;
+### phone.md, On your own Wi-Fi), the addresses aside, which the Windows
+### app reads itself: a code a paired app made, when it stops pairing, and
+### how the phone reaches this server and knows it.
+class: PairingQr
+fields:
+  ### The code, as `8Q3-M7T`.
+  code: String
+  ### When it stops pairing, five minutes after it was made.
+  endsAt: DateTime
+  ### The port of the server's Wi-Fi listener (SPEC §14), which Ruddr's
+  ### Windows app listens on too; null where the server runs none, as a
+  ### development run without one named.
+  port: int?
+  ### The SHA-256 of the listener's certificate, in hex: the key the phone
+  ### pins its https to. Null where the server runs no listener.
+  key: String?
+  ### The machine's name, as the phone calls this PC (Machine.name).
+  name: String

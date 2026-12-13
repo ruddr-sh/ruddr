@@ -120,7 +120,7 @@ void main() {
       test(
         'when it makes a code, then it reads as three letters or digits, a dash and three more, none that reads as another.',
         () async {
-          final code = await pairing.makeCode();
+          final code = (await pairing.makeCode()).code;
 
           expect(
             code,
@@ -418,7 +418,7 @@ void main() {
 
       setUp(() async {
         pairing = pairingHere();
-        code = await pairing.makeCode();
+        code = (await pairing.makeCode()).code;
       });
 
       test(

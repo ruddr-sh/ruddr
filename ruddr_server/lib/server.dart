@@ -39,6 +39,8 @@ import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
 import 'src/pairing/pairing.dart';
+import 'src/pairing/wifi_certificate.dart';
+import 'src/pairing/wifi_listener.dart';
 import 'src/changes/baked_changes.dart';
 import 'src/chats/auto_resume.dart';
 import 'src/chats/chat_deletes.dart';
@@ -774,6 +776,9 @@ Future<Serverpod> run(List<String> args) async {
     // What the machine's start couldn't find, as the app reads it (S137).
     missing: thisMachine.missing,
     host: thisMachine.host,
+    // What a phone calls this PC, kept in the settings file (S448).
+    named: thisMachine.name,
+    settingsFile: thisMachine.settingsFile,
     os: thisMachine.system,
     vm: thisMachine.vm,
     // Its own main disk's name, and the app's process's, off WSL (S271).
@@ -1057,7 +1062,7 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     pushCode: sender?.pushPairing,
     log: (message) => stderr.writeln('pairing: $message'),
-  );
+  )..machineName = (() => machine.name ?? 'Ruddr');
   // This machine's Ruddr account (S418; payments.md, Signing in and the
   // pass): its sign-in through your browser, and the pass it keeps and
   // renews, read back as the server starts. Nothing on the machine is gated
@@ -1271,6 +1276,13 @@ Future<Serverpod> run(List<String> args) async {
     );
     machine.proxyAt(await proxy.start(port));
     pod.experimental.shutdownTasks.addTask('Proxy', proxy.close);
+  }
+  // A phone on your Wi-Fi reaches the server through its own listener
+  // (S448; SPEC §14): https on 127.0.0.1, which Ruddr's Windows app
+  // forwards your Wi-Fi to, its certificate made once in the data folder
+  // and pinned by the key a pairing's QR carries.
+  if (thisMachine.wifiPort case final port?) {
+    await _listenOnWifi(pod, thisMachine, pairing, port);
   }
   // Serverpod's own log tells each call of 100 ms or more, with where its
   // time went (S155; timeCalls).
@@ -1495,6 +1507,43 @@ final class _TimedEndpoints extends Endpoints {
     super.initializeEndpoints(server);
     timeCalls(this, times);
   }
+}
+
+/// Starts the listener for a phone on your Wi-Fi on [port] (S448), beside
+/// [pod]'s API, and gives [pairing] its port and key for a code's QR. It
+/// doesn't start, logged, without its certificate, or where it can't
+/// listen.
+Future<void> _listenOnWifi(
+  Serverpod pod,
+  ThisMachine thisMachine,
+  Pairing pairing,
+  int port,
+) async {
+  void log(String message) => stderr.writeln('wifi: $message');
+  final certificate = await WifiCertificate.inFolder(
+    thisMachine.dataFolder,
+    openssl: thisMachine[Tool.openssl],
+    log: log,
+  );
+  if (certificate == null) return;
+  final WifiListener listener;
+  try {
+    listener = await WifiListener.start(
+      pod: pod,
+      port: port,
+      secure: certificate.context,
+    );
+  } on Object catch (error) {
+    log('a phone on your Wi-Fi can\'t reach this server: $error');
+    return;
+  }
+  RuddrServices.wifi = listener;
+  pairing.wifi = (port: listener.port, key: certificate.key);
+  pod.experimental.shutdownTasks.addTask('Wi-Fi', listener.close);
+  log(
+    'a phone on your Wi-Fi reaches this server through '
+    '127.0.0.1:${listener.port}, its key ${certificate.key}',
+  );
 }
 
 /// [settings], a session slow from 100 ms (S155).

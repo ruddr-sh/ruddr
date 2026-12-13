@@ -116,8 +116,12 @@ import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
     as _im05syic;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
+import 'package:ruddr_server/src/generated/pairing/pairing_qr.dart'
+    as _i0kf3oat;
 import 'package:ruddr_server/src/generated/pairing/pairing_state.dart'
     as _ispte4hx;
+import 'package:ruddr_server/src/generated/pairing/phone_pairing_event.dart'
+    as _ilmc9sj0;
 import 'package:ruddr_server/src/generated/projects/artifacts_event.dart'
     as _i45toe5o;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -4899,6 +4903,37 @@ class _MachineEndpoint {
     });
   }
 
+  _ida.Future<String?> rename(
+    _ist.TestSessionBuilder sessionBuilder,
+    String name,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'machine',
+            method: 'rename',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'machine',
+          methodName: 'rename',
+          parameters: _ist.testObjectToJson({'name': name}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<bool> restart(_ist.TestSessionBuilder sessionBuilder) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6377,7 +6412,9 @@ class _PairingEndpoint {
     });
   }
 
-  _ida.Future<String> code(_ist.TestSessionBuilder sessionBuilder) async {
+  _ida.Future<_i0kf3oat.PairingQr> code(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -6397,12 +6434,44 @@ class _PairingEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<String>);
+                as _ida.Future<_i0kf3oat.PairingQr>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_ilmc9sj0.PhonePairingEvent> pairPhone(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ilmc9sj0.PhonePairingEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'pairing',
+              method: 'pairPhone',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'pairing',
+              methodName: 'pairPhone',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Future<String> reset(_ist.TestSessionBuilder sessionBuilder) async {

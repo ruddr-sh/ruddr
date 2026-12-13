@@ -296,6 +296,21 @@ void main() {
           expect(machine.proxyPort, 8743);
         },
       );
+
+      test(
+        'when the machine is found, '
+        'then its Wi-Fi listener is on 8744 (S448).',
+        () async {
+          final machine = await _find(
+            home,
+            environment: {'HOME': home, 'PATH': '$home/server-bin'},
+            os: MachineOs.linux,
+            installed: true,
+          );
+
+          expect(machine.wifiPort, 8744);
+        },
+      );
     },
   );
 
@@ -317,6 +332,20 @@ void main() {
         );
 
         expect(machine.proxyPort, isNull);
+      },
+    );
+
+    test(
+      'when the machine is found, '
+      'then it has no Wi-Fi listener, as the installed server holds 8744 (S448).',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+        );
+
+        expect(machine.wifiPort, isNull);
       },
     );
 
@@ -424,6 +453,73 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a development run whose settings.yaml names wifiPort 9345,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await machineScratch();
+        await File('$folder/settings.yaml').writeAsString('wifiPort: 9345\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its Wi-Fi listener is on 9345.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+          );
+
+          expect(machine.wifiPort, 9345);
+        },
+      );
+
+      test(
+        'when the machine is found with RUDDR_WIFI_PORT naming 9346, '
+        'then its Wi-Fi listener is on 9346, as the variable wins.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_WIFI_PORT': '9346',
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine.wifiPort, 9346);
+        },
+      );
+    },
+  );
+
+  group('Given a settings.yaml that names the machine Studio PC,', () {
+    late String folder;
+
+    setUp(() async {
+      folder = await machineScratch();
+      await File('$folder/settings.yaml').writeAsString('name: Studio PC\n');
+    });
+
+    test(
+      'when the machine is found, '
+      'then you named it Studio PC, as a phone calls it (S448).',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+        );
+
+        expect(machine.name, 'Studio PC');
+      },
+    );
+  });
 
   group(
     'Given gh only in Homebrew\'s folder on macOS, a login shell whose PATH holds neither it nor the server\'s,',
