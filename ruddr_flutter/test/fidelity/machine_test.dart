@@ -598,7 +598,7 @@ void main() {
   );
 
   testWidgets(
-    "Given This PC's Providers, as design page 24's #d-prov draws it, in the light theme, "
+    "Given This PC's Providers, every agent in it from Shift+click on Claude, as design page 24's #d-prov draws it, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -607,7 +607,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-page24.light');
 
@@ -616,7 +616,7 @@ void main() {
   );
 
   testWidgets(
-    "Given This PC's Providers, as design page 24's #d-prov draws it, in the dark theme, "
+    "Given This PC's Providers, every agent in it from Shift+click on Claude, as design page 24's #d-prov draws it, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -625,7 +625,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-page24.dark');
 
@@ -634,7 +634,7 @@ void main() {
   );
 
   testWidgets(
-    "Given This PC's Providers with the pointer on Codex's week's pace mark, as design page 24's #d-pace draws it, in the light theme, "
+    "Given This PC's Providers, every agent in it from Shift+click on Claude, with the pointer on Codex's week's pace mark, as design page 24's #d-pace draws it, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -643,7 +643,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await restOn(tester, paceMarkOn(tester, barBeside(tester, '68% left')));
 
       final size = await captureWindow(tester, 'providers-page24-pace.light');
@@ -653,7 +653,7 @@ void main() {
   );
 
   testWidgets(
-    "Given This PC's Providers with Reset now's confirm open, in the light theme, "
+    "Given This PC's Providers, every agent in it from Shift+click on Claude, with Reset now's confirm open, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -662,7 +662,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await tapInProviders(tester, inProvidersPanel(find.text('Reset now')));
 
       final size = await captureWindow(

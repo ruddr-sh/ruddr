@@ -55,7 +55,7 @@ Future<void> showSearchWithUsage(
 void main() {
   testWidgets(
     "Given Search's chat with design page 28's four agents, Fable · week kept off the status bar, in the light theme, "
-    "when Providers opens from Claude, the pointer rests on Claude's Week, and the window is captured, "
+    "when Providers opens from Shift+click on Claude, the pointer rests on Claude's Week, and the window is captured, "
     "then the capture shows Claude's Week's eye open and Fable · week's crossed.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
@@ -68,7 +68,7 @@ void main() {
         ],
       );
 
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await restOn(tester, windowName('Week', first: true));
       await captureWindow(tester, 'usage-four.light');
 
@@ -87,13 +87,13 @@ void main() {
 
   testWidgets(
     "Given Search's chat with design page 28's four agents, in the dark theme, "
-    "when Providers opens from Claude, the pointer rests on Claude's Week, and the window is captured, "
+    "when Providers opens from Shift+click on Claude, the pointer rests on Claude's Week, and the window is captured, "
     "then the capture shows Claude's Week's eye open.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithUsage(tester);
 
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await restOn(tester, windowName('Week', first: true));
       await captureWindow(tester, 'usage-four.dark');
 

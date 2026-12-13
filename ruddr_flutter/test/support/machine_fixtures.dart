@@ -285,6 +285,30 @@ abstract final class UsageDrawn {
       ProviderReading(vendor: gemini, readAt: geminiReadAt),
     ],
   );
+
+  /// Grok's agent, by the server's name for it, and when its month was read.
+  static const grok = AgentKind('grok');
+  static final grokReadAt = now.subtract(const Duration(minutes: 3));
+
+  /// Grok's month: 71% left, resetting on December 1st.
+  static final grokMonth = UsageWindow(
+    vendor: grok,
+    kind: UsageWindowKind.other,
+    usedPercent: 29,
+    resetsAt: monthEnds,
+    minutes: month,
+    readAt: grokReadAt,
+  );
+
+  /// [machine] with Grok's month after Antigravity's, as a server that
+  /// describes Grok after it sends them (agents.dart's `withGrok`).
+  static final withGrok = machine.copyWith(
+    remaining: [...machine.remaining, grokMonth],
+    providers: [
+      ...machine.providers,
+      ProviderReading(vendor: grok, readAt: grokReadAt),
+    ],
+  );
 }
 
 /// Design page 32's subscriptions (design/subscriptions/index.html, `#p-all`

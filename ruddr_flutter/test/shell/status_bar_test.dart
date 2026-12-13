@@ -379,12 +379,12 @@ void main() {
     );
 
     testWidgets(
-      'when you click Claude, '
+      'when you Shift+click Claude, '
       "then the Providers panel reads Claude's five hours, its week and Fable's own, then Codex's week, each with its share left and when it resets, under each vendor read a minute ago.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await shiftClickProviders(tester, claudeMark);
 
         expect(providersWords(tester), [
           'Providers',
@@ -440,12 +440,12 @@ void main() {
     });
 
     testWidgets(
-      'when you click Claude, '
+      'when you Shift+click Claude, '
       "then both weeks' shares left are orange, and Fable's and the five hours' green.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await shiftClickProviders(tester, claudeMark);
 
         final palette = paletteOf(tester);
         expect(
@@ -464,12 +464,12 @@ void main() {
     );
 
     testWidgets(
-      'when you click Claude, '
+      'when you Shift+click Claude, '
       "then each window's bar fills as far as it reads, in its share's colour.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await shiftClickProviders(tester, claudeMark);
 
         final palette = paletteOf(tester);
         expect(
@@ -804,12 +804,12 @@ void main() {
     });
 
     testWidgets(
-      'when you click Claude, '
+      'when you Shift+click Claude, '
       "then each agent says it has no reading yet, with no window's row, as the server sent none.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await shiftClickProviders(tester, claudeMark);
 
         expect(providersWords(tester), [
           'Providers',

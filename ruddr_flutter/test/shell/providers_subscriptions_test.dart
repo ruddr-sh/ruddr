@@ -103,7 +103,7 @@ void main() {
           expect(
             tipSays(
               barFigure(claudeMark),
-              "Claude, 2 subscriptions: 40% of the week left in all · Main's resets Mon 09:00, Second's Thu 14:00",
+              "Claude, 2 subscriptions: 40% of the week left in all · Main's resets Mon 09:00, Second's Thu 14:00 · Shift+click: all providers",
             ),
             findsOneWidget,
           );

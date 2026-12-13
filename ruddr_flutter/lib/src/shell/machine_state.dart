@@ -336,15 +336,34 @@ bool ownOut(Machine machine, AgentDescriptor agent) {
 
 /// What Providers and the status bar's vendors draw of the machine's
 /// reading: each vendor's windows, its subscriptions, and what the server
-/// last heard of each. Two are equal when they hold the same, so that a
-/// reading that changes only the machine's own figures, its CPU, its memory
-/// or what holds them, leaves the vendors as they stand.
+/// last heard of each, or of the vendors [only] names those alone. Two are
+/// equal when they hold the same, so that a reading that changes only the
+/// machine's own figures, its CPU, its memory or what holds them, or
+/// another vendor's, leaves the vendors as they stand.
 @immutable
 class VendorsReading {
-  VendorsReading(Machine? machine)
-    : remaining = machine?.remaining ?? const [],
-      providers = machine?.providers ?? const [],
-      subscriptions = machine?.subscriptions ?? const [];
+  VendorsReading(Machine? machine, {List<AgentKind>? only})
+    : remaining = _theirs(machine?.remaining, only, (each) => each.vendor),
+      providers = _theirs(machine?.providers, only, (each) => each.vendor),
+      subscriptions = _theirs(
+        machine?.subscriptions,
+        only,
+        (each) => each.vendor,
+      );
+
+  /// Of [all], what belongs to a vendor [only] names, or all of it.
+  static List<T> _theirs<T>(
+    List<T>? all,
+    List<AgentKind>? only,
+    AgentKind Function(T each) vendor,
+  ) => all == null
+      ? const []
+      : only == null
+      ? all
+      : [
+          for (final each in all)
+            if (only.contains(vendor(each))) each,
+        ];
 
   final List<UsageWindow> remaining;
   final List<ProviderReading> providers;

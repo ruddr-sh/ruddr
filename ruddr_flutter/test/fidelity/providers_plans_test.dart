@@ -135,7 +135,7 @@ void main() {
       expect(
         tipSays(
           barFigure(claudeMark),
-          "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+          "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31 · Shift+click: all providers",
         ),
         findsOneWidget,
       );
@@ -163,7 +163,7 @@ void main() {
         '·',
         '91%',
         '5 h',
-        "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+        "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31 · Shift+click: all providers",
       ]);
     },
   );
@@ -332,7 +332,7 @@ void main() {
           expect(
             tipSays(
               barFigure(claudeMark),
-              "Claude, 2 subscriptions: 30% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+              "Claude, 2 subscriptions: 30% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31 · Shift+click: all providers",
             ),
             findsOneWidget,
           );
@@ -353,7 +353,7 @@ void main() {
           expect(
             tipSays(
               barFigure(claudeMark),
-              "Claude, 2 subscriptions: 30% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+              "Claude, 2 subscriptions: 30% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31 · Shift+click: all providers",
             ),
             findsOneWidget,
           );
@@ -478,13 +478,13 @@ void main() {
 
       testWidgets(
         'in the light theme, '
-        'when Providers opens from Claude and the window is captured, '
+        'when Providers opens from Shift+click on Claude and the window is captured, '
         "then the capture shows Claude's bars with no pace mark, Codex's alone keeping its own.",
         (tester) async {
           setSystemBrightness(tester, Brightness.light);
           await showSearchWithMachine(tester, machine);
 
-          await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
           await captureWindow(tester, 'providers-66-out.light');
 
           expect(paceMarksInProviders(tester), 1);

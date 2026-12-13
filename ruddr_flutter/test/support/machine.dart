@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' show TextField;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -128,12 +129,12 @@ Finder barBeside(WidgetTester tester, String label) {
 }
 
 /// The words Providers reads of [vendor], Claude or Codex: from its name
-/// to Codex's, or to the panel's end.
+/// to Codex's, where Providers shows Codex after it, or to the panel's end.
 List<String> wordsOfVendor(WidgetTester tester, String vendor) {
   final words = providersWords(tester);
   final codex = words.indexOf('Codex');
-  return vendor == 'Codex'
-      ? words.sublist(codex)
+  return vendor == 'Codex' || codex < 0
+      ? words.sublist(words.indexOf(vendor))
       : words.sublist(words.indexOf(vendor), codex);
 }
 
@@ -332,6 +333,18 @@ Future<void> openMachinePanel(WidgetTester tester, Finder finder) async {
 /// its end.
 Future<void> openProvidersPanel(WidgetTester tester, GlyphData vendor) =>
     openMachinePanel(tester, barFigure(vendor));
+
+/// Clicks [vendor]'s figure in the status bar with Shift held, and lets
+/// Providers grow to its end with every agent, or, open with every agent
+/// already, sink back into the bar (providers-split/p1 A).
+Future<void> shiftClickProviders(WidgetTester tester, GlyphData vendor) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.tap(onBar(barFigure(vendor)));
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
 
 /// [text], as a figure's words, in the status bar itself, outside the
 /// panels over it, whose rows can read the same.

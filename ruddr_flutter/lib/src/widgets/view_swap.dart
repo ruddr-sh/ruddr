@@ -22,6 +22,10 @@ import 'glide_size.dart';
 /// the fade and [rise], as a view's face leaves ahead of what it read
 /// (loading.md), over [duration] when given, else Motion's medium.
 ///
+/// A swap [atOnce] stands the view that comes whole from its first frame,
+/// and the one that goes gone with it, as another figure's rows take
+/// Providers' place (providers-split/p1 A); the swap's size still glides.
+///
 /// What's in the view that goes knows it goes ([goingOf]): its ‹ lets go of
 /// Android's Back at once, which the view that comes takes (A225).
 ///
@@ -37,11 +41,13 @@ class ViewSwap extends StatefulWidget {
     this.expand = true,
     this.moves,
     this.duration,
+    this.atOnce = false,
     required this.child,
   });
 
   final double rise;
   final bool expand;
+  final bool atOnce;
 
   /// How [view] moves as it comes, [coming], or goes, as [animation] runs
   /// from 0 to 1 as it comes and back as it goes; null for the fade.
@@ -97,7 +103,7 @@ class _ViewSwapState extends State<ViewSwap> {
 
   @override
   Widget build(BuildContext context) {
-    final ViewSwap(:child, :rise, :expand, :moves, :duration) = widget;
+    final ViewSwap(:child, :rise, :expand, :moves, :duration, :atOnce) = widget;
     final swap = AnimatedSwitcher(
       duration: duration ?? Motion.of(context).medium,
       switchInCurve: Motion.curve,
@@ -108,8 +114,15 @@ class _ViewSwapState extends State<ViewSwap> {
       // The view that comes moves too; the one that goes only fades. Each
       // knows whether it goes, and the one that goes stands where it stood,
       // however it moves.
-      transitionBuilder: (view, animation) {
+      transitionBuilder: (view, running) {
         final coming = view.key == child.key;
+        // At once, the same views moved to their ends, so that neither is
+        // built anew as the swap stops running.
+        final animation = !atOnce
+            ? running
+            : coming
+            ? kAlwaysCompleteAnimation
+            : kAlwaysDismissedAnimation;
         return _View(
           going: !coming,
           child: Transform.translate(

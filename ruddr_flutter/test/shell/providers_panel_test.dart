@@ -64,12 +64,12 @@ void main() {
     });
 
     testWidgets(
-      'when you click Claude, '
+      'when you Shift+click Claude, '
       "then Providers reads Claude read 2 min ago with its 5 h, its week and Fable's, then Codex read 1 min ago with its week and its 2 resets, each window's share left and when it resets.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await shiftClickProviders(tester, claudeMark);
 
         expect(providersWords(tester), [
           'Providers',
@@ -107,12 +107,12 @@ void main() {
       expect(backend.providerReads, 1);
     });
 
-    testWidgets('when you click Claude and a minute passes, '
+    testWidgets('when you Shift+click Claude and a minute passes, '
         'then Claude reads read 3 min ago, and Codex read 2 min ago.', (
       tester,
     ) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
 
       await tester.pump(const Duration(minutes: 1));
 
@@ -126,12 +126,12 @@ void main() {
     });
 
     testWidgets(
-      'when you click Claude, '
+      'when you click Codex, '
       "then Codex's week's pace mark stands at the share of its week still to run, 6d 7h of 7 days.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
 
         final bar = tester.getRect(barBeside(tester, '68% left'));
         final mark = tester.getCenter(
@@ -164,11 +164,11 @@ void main() {
     );
 
     testWidgets(
-      "when you click Claude and rest the pointer on Codex's week's pace mark, "
+      "when you click Codex and rest the pointer on Codex's week's pace mark, "
       'then its tip says At this pace it runs out Sun 02:35, 5 days before it resets.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
         final mark = paceMarkOn(tester, barBeside(tester, '68% left'));
 
         await restOn(tester, mark);
@@ -204,11 +204,11 @@ void main() {
     );
 
     testWidgets(
-      'when you click Claude and then Reset now, '
+      'when you click Codex and then Reset now, '
       "then its confirm's Reset now stands on the ink with round ends, as Send.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
 
         await tapInProviders(tester, resetNow);
 
@@ -218,11 +218,11 @@ void main() {
     );
 
     testWidgets(
-      'when you click Claude and then Reset now, '
+      'when you click Codex and then Reset now, '
       "then its confirm asks Reset Codex's windows?, that it uses one of the 2 resets your account holds and Codex's windows start over now, with none used yet.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
 
         await tapInProviders(tester, resetNow);
 
@@ -238,11 +238,11 @@ void main() {
     );
 
     testWidgets(
-      'when you click Claude, Reset now, and Reset now in its confirm, '
+      'when you click Codex, Reset now, and Reset now in its confirm, '
       "then the confirm closes and Codex's resets read 1 available, its week started over with all of it left.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
         await tapInProviders(tester, resetNow);
 
         await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -295,11 +295,11 @@ void main() {
     );
 
     testWidgets(
-      "when you click Claude, Reset now and Reset now in its confirm, and the reading of Codex's week started over is midway through its motion, "
+      "when you click Codex, Reset now and Reset now in its confirm, and the reading of Codex's week started over is midway through its motion, "
       "then the week's bar has filled part of the way from its 68% to the whole.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
         await tapInProviders(tester, resetNow);
 
         await tester.tap(inResetSheet(find.text('Reset now')));
@@ -317,11 +317,11 @@ void main() {
     );
 
     testWidgets(
-      'when you click Claude, Reset now, and Cancel in its confirm, '
+      'when you click Codex, Reset now, and Cancel in its confirm, '
       "then the confirm closes with none used, Codex's resets still reading 2 available.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
         await tapInProviders(tester, resetNow);
 
         await tapInProviders(tester, inResetSheet(find.text('Cancel')));
@@ -335,11 +335,11 @@ void main() {
     );
 
     testWidgets(
-      'when you click Claude, Reset now, and then the window outside its confirm, '
+      'when you click Codex, Reset now, and then the window outside its confirm, '
       'then the confirm closes and Providers stays open.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, codexMark);
         await tapInProviders(tester, resetNow);
 
         await tester.tapAt(
@@ -358,10 +358,10 @@ void main() {
       },
     );
 
-    testWidgets('when you click Claude, Reset now, and press Escape, '
+    testWidgets('when you click Codex, Reset now, and press Escape, '
         'then the confirm closes and Providers stays open.', (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
       await tapInProviders(tester, resetNow);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -389,14 +389,14 @@ void main() {
       });
 
       testWidgets(
-        'when you click Claude, Reset now, Reset now in its confirm twice before the next frame, and the server answers, '
+        'when you click Codex, Reset now, Reset now in its confirm twice before the next frame, and the server answers, '
         "then Codex uses one reset alone, its resets reading 1 available.",
         (tester) async {
           // Made in the test's own zone, where its frames run.
           final answer = Completer<void>();
           backend.resetHeld = answer.future;
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, codexMark);
           await tapInProviders(tester, resetNow);
           final confirmed = inResetSheet(find.text('Reset now'));
 
@@ -413,11 +413,11 @@ void main() {
       );
 
       testWidgets(
-        'when you click Claude, Reset now, and Reset now in its confirm, '
+        'when you click Codex, Reset now, and Reset now in its confirm, '
         "then Codex's resets read Resetting…, its Reset now off.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, codexMark);
           await tapInProviders(tester, resetNow);
 
           await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -428,16 +428,16 @@ void main() {
       );
 
       testWidgets(
-        'when you click Claude, Reset now, Reset now in its confirm, and Claude twice, closing Providers and opening it again, '
+        'when you click Codex, Reset now, Reset now in its confirm, and Codex twice, closing Providers and opening it again, '
         "then Codex's resets still read Resetting…, its Reset now off.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, codexMark);
           await tapInProviders(tester, resetNow);
           await tapInProviders(tester, inResetSheet(find.text('Reset now')));
 
-          await openProvidersPanel(tester, claudeMark);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, codexMark);
+          await openProvidersPanel(tester, codexMark);
 
           expect(resetsRow(tester), ['Resets', 'Resetting…', 'Reset now']);
           expect(tester.widget<Button>(resetNow).onPressed, isNull);
@@ -448,7 +448,7 @@ void main() {
 
   testWidgets(
     "Given design page 24's providers, Codex's app server failing to reset, "
-    'when you click Claude, Reset now, and Reset now in its confirm, '
+    'when you click Codex, Reset now, and Reset now in its confirm, '
     "then Codex's resets say it couldn't and why, Reset now there to try again.",
     (tester) async {
       final backend = FakeBackend(machine: ProvidersDrawn.machine)
@@ -457,7 +457,7 @@ void main() {
           passes: true,
         );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
       await tapInProviders(tester, resetNow);
 
       await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -473,7 +473,7 @@ void main() {
 
   testWidgets(
     "Given design page 24's providers, Codex's account holding 1 reset as this window read it, its last one used since on another device, the server refusing Reset now, "
-    'when you click Claude, Reset now, Reset now in its confirm, and the next reading holds none, '
+    'when you click Codex, Reset now, Reset now in its confirm, and the next reading holds none, '
     "then Codex's resets read 0 available, with no Reset now.",
     (tester) async {
       final backend =
@@ -483,7 +483,7 @@ void main() {
               passes: true,
             );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
       await tapInProviders(tester, resetNow);
 
       await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -495,14 +495,14 @@ void main() {
 
   testWidgets(
     "Given design page 24's providers, Codex's account holding 1 reset, "
-    'when you click Claude and then Reset now, '
+    'when you click Codex and then Reset now, '
     'then its confirm says it uses the last reset your account holds.',
     (tester) async {
       await showDesktop(
         tester,
         FakeBackend(machine: ProvidersDrawn.machineWith(resets: 1)),
       );
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
 
       await tapInProviders(tester, resetNow);
 
@@ -515,7 +515,7 @@ void main() {
 
   testWidgets(
     "Given design page 24's providers, Codex's account holding 2 resets, the first expiring Thu 18:00, "
-    'when you click Claude, '
+    'when you click Codex, '
     "then Codex's resets read 2 available · first expires Thu 18:00, with Reset now.",
     (tester) async {
       await showDesktop(
@@ -528,7 +528,7 @@ void main() {
         ),
       );
 
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
 
       expect(resetsRow(tester), [
         'Resets',
@@ -540,7 +540,7 @@ void main() {
 
   testWidgets(
     "Given design page 24's providers, Codex's account holding 2 resets, the first expiring Thu 18:00, "
-    "when you click Claude, and Codex's account is read again holding 2 resets, none of them expiring, "
+    "when you click Codex, and Codex's account is read again holding 2 resets, none of them expiring, "
     "then Codex's resets read 2 available.",
     (tester) async {
       final backend = FakeBackend(
@@ -550,7 +550,7 @@ void main() {
         ),
       );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
 
       await tellMachine(tester, backend, ProvidersDrawn.machine);
 
@@ -560,7 +560,7 @@ void main() {
 
   testWidgets(
     "Given design page 24's providers, Codex's account holding no reset, "
-    'when you click Claude, '
+    'when you click Codex, '
     "then Codex's resets read 0 available, with no Reset now.",
     (tester) async {
       await showDesktop(
@@ -568,7 +568,7 @@ void main() {
         FakeBackend(machine: ProvidersDrawn.machineWith(resets: 0)),
       );
 
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
 
       expect(resetsRow(tester), ['Resets', '0 available']);
     },
@@ -576,7 +576,7 @@ void main() {
 
   testWidgets(
     "Given Claude's windows as design page 24 draws them, and Codex not read yet, "
-    'when you click Claude, '
+    'when you click Codex, '
     "then Codex says it has no reading yet, with no window's row, as the server sent none, and no resets.",
     (tester) async {
       await showDesktop(
@@ -584,14 +584,14 @@ void main() {
         FakeBackend(machine: ProvidersDrawn.codexUnread),
       );
 
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
 
       expect(wordsOfVendor(tester, 'Codex'), ['Codex', 'no reading yet']);
     },
   );
 
   testWidgets(
-    "Given Providers with Claude's week and Fable's, and Codex's week, "
+    "Given Providers open from Shift+click on Claude, with Claude's week and Fable's, and Codex's week, "
     "when the next reading has Claude's five hours too, "
     "then Claude's 5 h row starts opening in place as Codex's glides down.",
     (tester) async {
@@ -605,7 +605,7 @@ void main() {
         ),
       );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       final stood = codexUnderHead(tester);
 
       await tellMachine(
@@ -630,7 +630,7 @@ void main() {
   );
 
   testWidgets(
-    "Given reduced motion, and Providers with Claude's week and Fable's, and Codex's week, "
+    "Given reduced motion, and Providers open from Shift+click on Claude, with Claude's week and Fable's, and Codex's week, "
     "when the next reading has Claude's five hours too, "
     "then the reading's own frame sets Codex where it ends, under Claude's 5 h row.",
     (tester) async {
@@ -645,7 +645,7 @@ void main() {
         ),
       );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       final stood = codexUnderHead(tester);
 
       await tellMachine(

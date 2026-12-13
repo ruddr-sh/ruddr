@@ -20,7 +20,7 @@ import 'machine_test.dart' show page24Backend, showSearchWithMachine;
 void main() {
   testWidgets(
     "Given Search's chat with Claude's subscriptions after the move, and Codex's 2 resets, the first expiring Thu 18:00, in the light theme, "
-    'when Providers opens from Claude and the window is captured, '
+    'when Providers opens with every agent from Shift+click on Claude, as page 66 draws it, and the window is captured, '
     "then the capture shows Codex's resets reading 2 available · first expires Thu 18:00.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
@@ -32,7 +32,7 @@ void main() {
         ),
       );
 
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await captureWindow(tester, 'providers-resets-expire.light');
 
       expect(
@@ -44,7 +44,7 @@ void main() {
 
   testWidgets(
     "Given Search's chat with Claude's subscriptions after the move, and Codex's 2 resets, the first expiring Thu 18:00, in the dark theme, "
-    'when Providers opens from Claude and the window is captured, '
+    'when Providers opens with every agent from Shift+click on Claude, as page 66 draws it, and the window is captured, '
     "then the capture shows Codex's resets reading 2 available · first expires Thu 18:00.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
@@ -56,7 +56,7 @@ void main() {
         ),
       );
 
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await captureWindow(tester, 'providers-resets-expire.dark');
 
       expect(

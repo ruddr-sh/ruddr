@@ -105,10 +105,12 @@ UsageWindow claudeWindow(
   readAt: readAt,
 );
 
-/// Providers' words from Claude's name to Codex's, Claude's alone.
+/// Providers' words from Claude's name to Codex's, where Providers shows
+/// Codex after it, or to its end: Claude's alone.
 List<String> claudesWords(WidgetTester tester) {
   final words = wordsFrom(tester, 'Claude');
-  return words.sublist(0, words.indexOf('Codex'));
+  final codex = words.indexOf('Codex');
+  return codex < 0 ? words : words.sublist(0, codex);
 }
 
 void main() {
@@ -132,13 +134,13 @@ void main() {
         );
       });
 
-      testWidgets('when you click Claude, '
+      testWidgets('when you Shift+click Claude, '
           'then Providers reads Antigravity last, not reported, with no row.', (
         tester,
       ) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await shiftClickProviders(tester, claudeMark);
 
         expect(wordsFrom(tester, 'Antigravity'), [
           'Antigravity',
@@ -147,11 +149,11 @@ void main() {
       });
 
       testWidgets(
-        'when you click Claude and rest on Antigravity\'s "not reported", '
+        'when you click Antigravity and rest on Antigravity\'s "not reported", '
         "then its tip says why: Antigravity's usage answered in a form Ruddr doesn't read.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, antigravityMark);
 
           await restOn(tester, inProvidersPanel(find.text('not reported')));
 
@@ -184,14 +186,14 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        "then the status bar's Antigravity has the tip \"Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read\".",
+        "then the status bar's Antigravity has the tip \"Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read · Shift+click: all providers\".",
         (tester) async {
           await showDesktop(tester, backend);
 
           expect(
             onBar(
               tipped(
-                "Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read",
+                "Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read · Shift+click: all providers",
               ),
             ),
             findsOneWidget,
@@ -200,12 +202,12 @@ void main() {
       );
 
       testWidgets(
-        'when you click Claude and Antigravity\'s next read works, its pools read again a minute before, '
+        'when you click Antigravity and Antigravity\'s next read works, its pools read again a minute before, '
         'then Providers reads Antigravity read 1 min ago, with its Auto · month and API · month.',
         (tester) async {
           final again = UsageDrawn.now.subtract(const Duration(minutes: 1));
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, antigravityMark);
 
           await tellMachine(
             tester,
@@ -265,11 +267,11 @@ void main() {
       });
 
       testWidgets(
-        "when you click Claude and Antigravity's next read fails a minute before, its pools and their time as they were, "
+        "when you click Antigravity and Antigravity's next read fails a minute before, its pools and their time as they were, "
         'then Providers reads Antigravity not reported, with no row.',
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, antigravityMark);
 
           await tellMachine(
             tester,
@@ -436,12 +438,12 @@ void main() {
       });
 
       testWidgets(
-        'when you click Claude, '
+        'when you Shift+click Claude, '
         'then Providers reads Codex not reported, with no row and no resets.',
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
 
           expect(wordsFrom(tester, 'Codex').sublist(0, 3), [
             'Codex',
@@ -531,14 +533,14 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        "then the status bar's Claude has the tip \"Claude: not reported · Main's usage didn't answer within 30 s\".",
+        "then the status bar's Claude has the tip \"Claude: not reported · Main's usage didn't answer within 30 s · Shift+click: all providers\".",
         (tester) async {
           await showDesktop(tester, backend);
 
           expect(
             onBar(
               tipped(
-                "Claude: not reported · Main's usage didn't answer within 30 s",
+                "Claude: not reported · Main's usage didn't answer within 30 s · Shift+click: all providers",
               ),
             ),
             findsOneWidget,
@@ -605,14 +607,14 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        "then the status bar's Claude has the tip \"Claude: not reported · Main's usage didn't answer within 30 s\".",
+        "then the status bar's Claude has the tip \"Claude: not reported · Main's usage didn't answer within 30 s · Shift+click: all providers\".",
         (tester) async {
           await showDesktop(tester, backend);
 
           expect(
             onBar(
               tipped(
-                "Claude: not reported · Main's usage didn't answer within 30 s",
+                "Claude: not reported · Main's usage didn't answer within 30 s · Shift+click: all providers",
               ),
             ),
             findsOneWidget,
@@ -788,13 +790,13 @@ void main() {
         );
       });
 
-      testWidgets('when you click Claude, '
+      testWidgets('when you Shift+click Claude, '
           'then Providers reads Claude and Codex, with no Antigravity.', (
         tester,
       ) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await shiftClickProviders(tester, claudeMark);
 
         expect(
           [

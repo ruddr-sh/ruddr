@@ -66,12 +66,12 @@ void main() {
       });
 
       testWidgets(
-        'when you click Claude, '
+        'when you Shift+click Claude, '
         "then Providers reads each agent under its name with a row for each of its windows, each by its own name and its length: Claude's 5 h, Week and Fable · week, Codex's 5 h, Week and its resets, and Antigravity's Auto · month and API · month, each resetting Dec 1.",
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
 
           expect(providersWords(tester), [
             'Providers',
@@ -159,12 +159,12 @@ void main() {
       );
 
       testWidgets(
-        "when you rest on Codex's Week in Providers and click its eye, "
+        "when you click Codex, rest on its Week in Providers and click its eye, "
         "then the status bar's Codex reads its 5 h alone, its time to its reset and its name after its share.",
         (tester) async {
           // Wide enough for Antigravity beside it (L365).
           await showDesktop(tester, backend, window: const Size(1920, 1080));
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, codexMark);
 
           await clickEye(tester, windowName('Week', last: true));
 
@@ -287,12 +287,12 @@ void main() {
       });
 
       testWidgets(
-        'when you click Claude, '
+        'when you Shift+click Claude, '
         "then Providers reads its windows last, under the name of an agent it doesn't know: Gemini · 5 h, Gemini · week and Others · week.",
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
 
           expect(wordsFrom(tester, 'Agent'), [
             'Agent',
@@ -325,12 +325,12 @@ void main() {
       });
 
       testWidgets(
-        'when you click Claude, '
+        'when you Shift+click Claude, '
         'then Providers reads Antigravity last, with no reading yet and no row.',
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
 
           expect(wordsFrom(tester, 'Antigravity'), [
             'Antigravity',
@@ -466,7 +466,7 @@ void main() {
       });
 
       testWidgets(
-        "when you click Claude, rest on Codex's Week and click its eye, "
+        "when you click Codex, rest on Codex's Week and click its eye, "
         "then Codex's mark leaves the status bar, with none of its figures, Claude's and Antigravity's standing.",
         (tester) async {
           await showDesktop(
@@ -478,7 +478,7 @@ void main() {
               }),
             ],
           );
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, codexMark);
 
           await clickEye(tester, windowName('Week', last: true));
 
@@ -508,7 +508,7 @@ void main() {
       });
 
       testWidgets(
-        "when you click Claude, rest on Codex's Week and click its eye, "
+        "when you click Codex, rest on Codex's Week and click its eye, "
         "then one frame takes Codex's mark off the status bar.",
         (tester) async {
           setReducedMotion(tester);
@@ -521,7 +521,7 @@ void main() {
               }),
             ],
           );
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, codexMark);
           await restOn(tester, windowName('Week', last: true));
 
           await tester.tap(eyeOn(tester, windowName('Week', last: true)));

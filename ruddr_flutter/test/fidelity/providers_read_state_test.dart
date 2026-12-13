@@ -77,13 +77,13 @@ Future<void> showSearchWithFailedReads(WidgetTester tester) async {
 void main() {
   testWidgets(
     "Given Search's chat with Antigravity's read failed and Claude's account read failed, its 5 h and week read since, in the light theme, "
-    'when Providers opens from Claude, the pointer rests on Antigravity\'s "not reported", and the window is captured, '
+    'when Providers opens from Shift+click on Claude, the pointer rests on Antigravity\'s "not reported", and the window is captured, '
     "then the capture shows Claude's 5 h and Week without Fable · week, and Antigravity's why in its tip.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithFailedReads(tester);
 
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await restOn(tester, inProvidersPanel(find.text('not reported')));
       await captureWindow(tester, 'read-failed.light');
 
@@ -100,13 +100,13 @@ void main() {
 
   testWidgets(
     "Given Search's chat with Antigravity's read failed and Claude's account read failed, its 5 h and week read since, in the dark theme, "
-    'when Providers opens from Claude and the window is captured, '
+    'when Providers opens from Shift+click on Claude and the window is captured, '
     'then the capture shows Antigravity not reported.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithFailedReads(tester);
 
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
       await captureWindow(tester, 'read-failed.dark');
 
       expect(inProvidersPanel(find.text('not reported')), findsOneWidget);
@@ -116,7 +116,7 @@ void main() {
   testWidgets(
     "Given Search's chat with Antigravity's read failed, in the light theme, "
     "when the pointer rests on Antigravity's figure on the status bar and the window is captured, "
-    'then the capture shows its – and its tip saying it is not reported, and why.',
+    'then the capture shows its – and its tip saying it is not reported, and why, then what Shift+click does.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithFailedReads(tester);
@@ -126,7 +126,7 @@ void main() {
 
       expect(
         find.text(
-          "Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read",
+          "Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read · Shift+click: all providers",
         ),
         findsOneWidget,
       );

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -50,10 +51,12 @@ import 'window_keys.dart' show Keys;
 /// server doesn't have reads –; once Windows' figures stopped, each says
 /// why in its tip, and ↻ after Disk starts them again (S270). A new reading changes the figures where
 /// they are, with no motion (motion.md, *Nothing else moves*). A vendor's
-/// figure opens Providers over the bar's left end, and the machine's open
-/// Machine over its right (machine.md, *Two panels*), above it, each rising
-/// from behind the bar's top edge and sinking back into it (panels/p1 A),
-/// the figure whose panel shows lit. Once no agent keeps a window on the bar, each
+/// figure opens Providers over the bar's left end with its agent alone, and
+/// Shift+click on any with every agent, each figure lit as one ground
+/// (providers-split/p1 A); the machine's open Machine over its right
+/// (machine.md, *Two panels*), above it, each rising from behind the bar's
+/// top edge and sinking back into it (panels/p1 A), the figure whose panel
+/// shows lit. Once no agent keeps a window on the bar, each
 /// gone, Providers' own button stands in their place, its icon alone with
 /// its tip, so that its eyes can put one back.
 ///
@@ -119,12 +122,16 @@ class StatusBar extends HookConsumerWidget {
     // Each end opens its panel over itself: its control spans the bar's
     // height, from the window's edge, so the panel stands where the
     // drawing's does. One rule for the whole bar (A125): the figure whose
-    // panel shows is lit; another figure of the same end moves the panel to
-    // itself, which stays open, and the lit one closes it. Providers shows
-    // every agent, so only its light moves; Machine shows the lit figure's
-    // tile (L200).
-    // It shows from an agent's kind, or from its own door ([_door]).
+    // panel shows is lit; another figure of the same end swaps the panel to
+    // its own, which stays open, and the lit one closes it. Providers shows
+    // the lit figure's agent, and Machine its tile (L200; providers-split/p1
+    // A).
+    // It shows from an agent's kind, from its own door ([_door]), or from
+    // Shift+click on either, every agent ([_all]).
     final providersFrom = useState<Object?>(null);
+    // The agents it shows, in the bar's order, or null for every one: kept
+    // as it closes, so that it sinks as it stood.
+    final providersShow = useState<List<AgentKind>?>(null);
     final agents = ref.watch(agentsProvider).value ?? Agents.none;
     final hidden = ref.watch(barWindowsHiddenProvider);
     final shown = agentsShown(machine, agents);
@@ -156,12 +163,23 @@ class StatusBar extends HookConsumerWidget {
       });
     }
 
-    // Under the sign-in, the figures open nothing: no toggle ([figuresOnly]).
-    VoidCallback? shows(Object from, VoidCallback? toggle) => toggle == null
+    // A figure's click shows [agents], its own agent, or the agents folded
+    // behind Providers' button; Shift+click shows every agent; either swaps
+    // what an open panel shows, in place, and closes it once it shows that
+    // already (providers-split/p1 A). Under the sign-in, the figures open
+    // nothing: no toggle ([figuresOnly]).
+    VoidCallback? shows(
+      Object figure,
+      List<AgentKind>? agents,
+      VoidCallback? toggle,
+    ) => toggle == null
         ? null
         : () {
+            final all = HardwareKeyboard.instance.isShiftPressed;
+            final from = all ? _all : figure;
             final lit = providersFrom.value;
             providersFrom.value = from;
+            if (lit != from) providersShow.value = all ? null : agents;
             if (lit == null || lit == from) toggle();
           };
     // Providers' own button: its icon, and how many agents [folded] for
@@ -200,41 +218,61 @@ class StatusBar extends HookConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Each agent's figure, after the room between them; one
-                // with every window kept off, or with no room left
-                // beside the right end, folds away whole, its room too,
-                // as what follows glides (motion.md).
-                for (final (index, vendor) in shown.indexed)
-                  _VendorItem(
-                    key: ValueKey(vendor),
-                    vendor: agents.of(vendor),
-                    machine: machine,
-                    hidden: hidden,
-                    now: now,
-                    first: index == 0,
-                    folded: folded.contains(vendor),
-                    on: providersFrom.value == vendor,
-                    onTap: shows(vendor, toggle),
-                  ),
-                // Folding in as the last agent folds away, or as the
-                // first folds for room, after those that stay with how
-                // many folded, and out as they come back (motion.md).
-                Fold(
-                  axis: Axis.horizontal,
-                  child: !noneKept && folded.isEmpty
-                      ? null
-                      : Padding(
-                          padding: EdgeInsets.only(
-                            left: folded.length < kept.length
-                                ? _VendorItem._apart
-                                : 0,
-                          ),
-                          child: door(
-                            folded: folded.length,
-                            on: providersFrom.value == _door,
-                            onTap: shows(_door, toggle),
-                          ),
+                _AllLit(
+                  on: providersFrom.value == _all,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Each agent's figure, after the room between them;
+                      // one with every window kept off, or with no room
+                      // left beside the right end, folds away whole, its
+                      // room too, as what follows glides (motion.md).
+                      for (final (index, vendor) in shown.indexed)
+                        _VendorItem(
+                          key: ValueKey(vendor),
+                          vendor: agents.of(vendor),
+                          machine: machine,
+                          hidden: hidden,
+                          now: now,
+                          first: index == 0,
+                          folded: folded.contains(vendor),
+                          on: providersFrom.value == vendor,
+                          onTap: shows(vendor, [vendor], toggle),
                         ),
+                      // Folding in as the last agent folds away, or as the
+                      // first folds for room, after those that stay with
+                      // how many folded, and out as they come back
+                      // (motion.md). It shows those folded behind it, or,
+                      // with every agent gone from the bar, every one.
+                      Fold(
+                        axis: Axis.horizontal,
+                        child: !noneKept && folded.isEmpty
+                            ? null
+                            : Padding(
+                                padding: EdgeInsets.only(
+                                  left: folded.length < kept.length
+                                      ? _VendorItem._apart
+                                      : 0,
+                                ),
+                                child: door(
+                                  folded: folded.length,
+                                  on: providersFrom.value == _door,
+                                  onTap: shows(
+                                    _door,
+                                    folded.isEmpty
+                                        ? null
+                                        : [
+                                            for (final vendor in shown)
+                                              if (folded.contains(vendor))
+                                                vendor,
+                                          ],
+                                    toggle,
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
                 // Each agent kept on the bar as it stands whole, and
                 // Providers' button with as many as could fold, laid out
@@ -287,7 +325,8 @@ class StatusBar extends HookConsumerWidget {
               if (!open) providersFrom.value = null;
             },
             anchor: vendors,
-            panel: (context, close) => ProvidersPanel(onClose: close),
+            panel: (context, close) =>
+                ProvidersPanel(agents: providersShow.value, onClose: close),
           );
     // app.css's `.sb-sep`.
     final line = Center(
@@ -478,6 +517,13 @@ class StatusBar extends HookConsumerWidget {
 /// for room.
 const _door = #providers;
 
+/// What Providers shows from while Shift+click on a figure opened it with
+/// every agent (providers-split/p1 A).
+const _all = #allProviders;
+
+/// How each agent's figure's tip ends (providers-split/p1 A).
+const allProvidersTip = 'Shift+click: all providers';
+
 /// Of the agents [kept] on the bar, in its order, each as wide as [widthOf]
 /// says with the room before it, those that fold away for [room]: none
 /// where all fit; else the last first, until those left fit beside
@@ -534,6 +580,33 @@ class _BarEnds extends MultiChildLayoutDelegate {
   bool shouldRelayout(_BarEnds oldDelegate) => false;
 }
 
+/// The ground every agent's figure and Providers' button light as one while
+/// Providers shows every agent, as Shift+click opened it (split.html's
+/// `.q-prov.lit`; providers-split/p1 A): a figure's own, fading in and out
+/// as it does.
+class _AllLit extends StatelessWidget {
+  const _AllLit({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final raised = Palette.of(context).hoverRaised;
+    return StateFade(
+      on: on,
+      builder: (context, t, content) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: raised.withValues(alpha: raised.a * t),
+          borderRadius: BorderRadius.circular(Radii.control(_Item.height)),
+        ),
+        child: content,
+      ),
+      child: child,
+    );
+  }
+}
+
 /// One of the machine's figures in the bar: its icon, how much is in use,
 /// and its mini bar of it; lit ([on]) while Machine shows its tile.
 class _MachineItem extends StatelessWidget {
@@ -574,10 +647,12 @@ class _MachineItem extends StatelessWidget {
 /// its share and its name. One not read yet reads – on an empty bar. With
 /// its subscriptions combined, Claude reads its week in all, with no
 /// subscription's name (the providers page's `#bar`). Lit ([on]) while
-/// Providers shows from it. With every window kept off, it folds away, the
-/// room before it too, and a window whose eye goes off folds away whole
-/// (motion.md). Its figures and its tip read the agent once per reading of
-/// its windows, whatever else of the machine moves.
+/// Providers shows its agent alone from it; its tip ends saying what
+/// Shift+click does ([allProvidersTip]), but under the sign-in, where it
+/// opens nothing. With every window kept off, it
+/// folds away, the room before it too, and a window whose eye goes off
+/// folds away whole (motion.md). Its figures and its tip read the agent
+/// once per reading of its windows, whatever else of the machine moves.
 class _VendorItem extends HookConsumerWidget {
   const _VendorItem({
     super.key,
@@ -625,7 +700,10 @@ class _VendorItem extends HookConsumerWidget {
     ];
     final leading = kept.firstOrNull;
     final item = _Item(
-      tip: vendorTip(machine, vendor, now, read: read),
+      // Under the sign-in, where it opens nothing, its tip says no more.
+      tip: onTap == null
+          ? vendorTip(machine, vendor, now, read: read)
+          : '${vendorTip(machine, vendor, now, read: read)} · $allProvidersTip',
       on: on,
       onTap: onTap,
       children: [
@@ -766,6 +844,9 @@ class _Item extends HookWidget {
   static const glyph = 13.0;
   static const gap = 6.0;
 
+  /// How tall its ground stands.
+  static const height = 22.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -792,13 +873,13 @@ class _Item extends HookWidget {
               child: StateFade(
                 on: hovered.value || on,
                 builder: (context, t, content) => Container(
-                  height: 22,
+                  height: height,
                   padding: EdgeInsets.symmetric(horizontal: padding),
                   decoration: BoxDecoration(
                     color: palette.hoverRaised.withValues(
                       alpha: palette.hoverRaised.a * t,
                     ),
-                    borderRadius: BorderRadius.circular(Radii.control(22)),
+                    borderRadius: BorderRadius.circular(Radii.control(height)),
                   ),
                   child: content,
                 ),

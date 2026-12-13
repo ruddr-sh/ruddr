@@ -3,6 +3,7 @@ import 'dart:ui' show ViewFocusState;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -29,7 +30,7 @@ import '../support/pages.dart' show FakePageWeb, openPageIn;
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/sign_in.dart';
 import '../support/system.dart' show setReducedMotion;
-import '../support/threads.dart' show iconNamed;
+import '../support/threads.dart' show iconNamed, restOn;
 import 'call_toast_test.dart' show callIn, readSearchOnDesktop, toastOpen;
 import 'message_images_test.dart' show openWhole;
 import 'new_page_test.dart'
@@ -126,6 +127,41 @@ void main() {
           [1, 1, 1, 1],
         );
       });
+
+      testWidgets(
+        "when the pointer rests on Claude's figure in the bar, "
+        'then its tip names Claude, and says nothing of Shift+click, which opens nothing here (A284).',
+        (tester) async {
+          await pumpApp(tester, backend: backend, frame: FakeFrame());
+          await settle(tester);
+
+          await restOn(tester, barFigure(claudeMark));
+
+          final tip = find
+              .ancestor(
+                of: barFigure(claudeMark),
+                matching: find.byType(Tooltip),
+                matchRoot: true,
+              )
+              .first;
+          expect(
+            (
+              claude: find
+                  .descendant(of: tip, matching: find.textContaining('Claude'))
+                  .evaluate()
+                  .length,
+              shift: find
+                  .descendant(
+                    of: tip,
+                    matching: find.textContaining('Shift+click'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (claude: 1, shift: 0),
+          );
+        },
+      );
 
       testWidgets(
         'when CPU and then Claude are clicked in the bar, '

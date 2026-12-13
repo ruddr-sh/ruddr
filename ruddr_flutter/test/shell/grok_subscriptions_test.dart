@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart' show agentsOf;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show agentMarkOf;
 
 import '../support/fixtures.dart' show Projects;
 import '../support/limits_fixtures.dart';
@@ -25,6 +26,9 @@ import 'subscription_pick_test.dart'
 // sends it is read apart from its Main's account ([Subscription.readApart]).
 
 const grok = AgentKind('grok');
+
+/// Grok's figure on the status bar, its mark.
+final grokFigure = agentMarkOf(FakeAgents.grok);
 
 /// A Grok login's month, [used]% used, resetting at [resetsAt], read at
 /// [readAt], as the server sends it: a window of no name, a month long.
@@ -157,12 +161,12 @@ void main() {
       });
 
       testWidgets(
-        'when you open Providers, '
+        "when you open Providers from Grok's figure, "
         "then Grok's head says its 2 subscriptions, and under it Main stands with its month's 60% left, then Second with its own month's 80% left.",
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, grokFigure);
 
           final words = providersWords(tester);
           expect(words.sublist(words.indexOf('Grok')), [
@@ -210,11 +214,11 @@ void main() {
       });
 
       testWidgets(
-        "when you rest on Main's month in Providers and click its eye, "
+        "when you open Providers from Grok's figure, rest on Main's month and click its eye, "
         "then the status bar reads Claude's week and Codex's no reading alone, Grok's month off it, as Main is the subscription new chats start on, whose windows the bar shows.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, grokFigure);
 
           await clickEye(tester, windowName('Month', first: true));
 
@@ -227,13 +231,13 @@ void main() {
         },
       );
 
-      testWidgets('when you open Providers, '
+      testWidgets("when you open Providers from Grok's figure, "
           "then Second's month has no eye, as the status bar shows Main's.", (
         tester,
       ) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+        await openProvidersPanel(tester, grokFigure);
 
         expect(eyeOn(tester, windowName('Month', last: true)), findsNothing);
       });
@@ -268,7 +272,7 @@ void main() {
 
   testWidgets(
     "Given Grok signed out of Main, its account's read failing now, and Main's month 40% used and Second's 20% used both read 11 min ago, Second's under its own login, "
-    'when you open Providers, '
+    "when you open Providers from Grok's figure, "
     "then Second still shows its own month's 80% left, and Main's month no figure.",
     (tester) async {
       final readAt = MachinePage.readAt.subtract(const Duration(minutes: 11));
@@ -312,7 +316,7 @@ void main() {
       );
       await showDesktop(tester, backend);
 
-      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, grokFigure);
 
       expect(
         [

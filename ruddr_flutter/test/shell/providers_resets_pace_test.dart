@@ -299,12 +299,12 @@ void main() {
       );
 
       testWidgets(
-        'when you click Claude, '
+        'when you Shift+click Claude, '
         "then no pace mark stands on Claude's bars, Codex's week keeping its own.",
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
 
           expect(
             (
@@ -317,11 +317,11 @@ void main() {
       );
 
       testWidgets(
-        'when you click Claude and its head, '
+        'when you Shift+click Claude and its head, '
         "then no pace mark stands on any of Main's or Second's windows, Codex's week keeping its own.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, claudeMark);
+          await shiftClickProviders(tester, claudeMark);
 
           await tapInProviders(tester, claudeHead);
 
@@ -339,7 +339,7 @@ void main() {
 
   testWidgets(
     "Given Main, Claude's one subscription, out of its week until Mon 12:31 with Fable's own all left, "
-    'when you click Claude, '
+    'when you Shift+click Claude, '
     "then no pace mark stands on Claude's windows, Fable's either, Codex's week keeping its own.",
     (tester) async {
       await showDesktop(
@@ -347,7 +347,7 @@ void main() {
         FakeBackend(machine: PlansDrawn.mainAloneOut()),
       );
 
-      await openProvidersPanel(tester, claudeMark);
+      await shiftClickProviders(tester, claudeMark);
 
       expect(
         (

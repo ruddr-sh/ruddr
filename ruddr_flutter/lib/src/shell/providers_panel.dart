@@ -16,6 +16,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/share_bar.dart';
@@ -41,10 +42,17 @@ import 'time.dart';
 /// panel in place.
 ///
 /// It floats over the status bar's left end, as a vendor's figure opens it
-/// ([BarPanel]); in the phone's sheet each window's words stand under its
-/// bar.
+/// ([BarPanel]), with that agent alone, or with every agent from
+/// Shift+click ([agents]); in the phone's sheet each window's words stand
+/// under its bar.
 class ProvidersPanel extends HookConsumerWidget {
-  const ProvidersPanel({super.key, required this.onClose});
+  const ProvidersPanel({super.key, this.agents, required this.onClose});
+
+  /// The agents it shows, in the bar's order: the one whose figure opened
+  /// it, or those folded behind Providers' button; null for every one, as
+  /// Shift+click on a figure and the phone's foot open it (providers-split/p1
+  /// A).
+  final List<AgentKind>? agents;
 
   /// What its ✕ does: it closes the panel.
   final VoidCallback onClose;
@@ -58,59 +66,102 @@ class ProvidersPanel extends HookConsumerWidget {
       ref.read(backendProvider).readProviders().ignore();
       return null;
     }, const []);
+    final only = agents;
+    // What it shows: another figure's click swaps it, its rows at once, and
+    // the panel's height glides to theirs, its foot staying on the bar, as
+    // a tile swaps Machine's detail (L200; providers-split/p1 A).
+    final Object shows = only == null
+        ? #every
+        : only.map((kind) => kind.name).join(' ');
     // The agents whose combined row is opened per subscription, and the
     // one whose Add a subscription stands in the panel's place
-    // (subscriptions.md, *Providers*).
+    // (subscriptions.md, *Providers*), for as long as it shows the same
+    // agents: another figure's click, or Shift+click, swaps the form for
+    // their rows (providers-split/p1 A).
     final opened = useState(const <AgentKind>{});
-    final adding = useState<AgentDescriptor?>(null);
-    final addingTo = adding.value;
+    final adding = useValueNotifier<AgentDescriptor?>(null, [shows]);
+    final addingTo = useValueListenable(adding);
+    // Whether its views swap at once, the rows that come whole in the
+    // form's place from their first frame and the form gone with it, as
+    // another figure's rows swap in place (providers-split/p1 A): since
+    // another figure's click; until Add a subscription, its ‹ or its
+    // Done swaps them again, as another view fading in (motion.md).
+    final shownLast = useRef(shows);
+    final atOnce = useRef(false);
+    if (shownLast.value != shows) {
+      shownLast.value = shows;
+      atOnce.value = true;
+    }
+    void addTo(AgentDescriptor? vendor) {
+      atOnce.value = false;
+      adding.value = vendor;
+    }
+
+    // Its vendors read the machine themselves, those it shows alone, and
+    // stand as the same while it shows the same agents with the same rows
+    // opened, so that what builds the panel again, as the status bar does
+    // at each of the machine's readings, leaves them as they stand.
+    final vendors = useMemoized(
+      () => GlideSize(
+        key: const ValueKey(_Vendors),
+        alignment: Alignment.topCenter,
+        glidesOn: shows,
+        child: _Vendors(
+          key: ValueKey(shows),
+          only: only,
+          opened: opened.value,
+          onOpen: (kind) => opened.value = {
+            ...opened.value.where((each) => each != kind),
+            if (!opened.value.contains(kind)) kind,
+          },
+          onAdd: addTo,
+        ),
+      ),
+      [shows, opened.value],
+    );
     return BarPanel(
       title: addingTo == null
           ? 'Providers'
           : 'Add a ${addingTo.name} subscription',
       width: width,
       left: true,
-      onBack: addingTo != null ? () => adding.value = null : null,
+      onBack: addingTo != null ? () => addTo(null) : null,
       onClose: onClose,
       // Add a subscription comes as another view, rising from below, and
-      // its ‹ brings Providers back from above (motion.md).
+      // its ‹ brings Providers back from above (motion.md); another
+      // figure's rows come in its place at once.
       children: [
         ViewSwap(
           rise: addingTo != null ? viewRise : -viewRise,
           expand: false,
+          atOnce: atOnce.value,
           child: addingTo != null
               ? AddSubscription(
                   key: const ValueKey(AddSubscription),
-                  onDone: () => adding.value = null,
+                  onDone: () => addTo(null),
                 )
-              // Its vendors read the machine themselves, so that what
-              // builds the panel again, as the status bar does at each of
-              // the machine's readings, leaves them as they stand.
-              : _Vendors(
-                  key: const ValueKey(_Vendors),
-                  opened: opened.value,
-                  onOpen: (kind) => opened.value = {
-                    ...opened.value.where((each) => each != kind),
-                    if (!opened.value.contains(kind)) kind,
-                  },
-                  onAdd: (vendor) => adding.value = vendor,
-                ),
+              : vendors,
         ),
       ],
     );
   }
 }
 
-/// Providers' agents ([agentsShown]), each [BarPanel.gap] under the one
-/// before, as the machine's reading has them: drawn again only as what they
-/// draw changes, or as their words change with the time.
+/// Providers' agents ([agentsShown]), or of them those it shows ([only]),
+/// each [BarPanel.gap] under the one before, as the machine's reading has
+/// them: drawn again only as what they draw changes, or as their words
+/// change with the time.
 class _Vendors extends HookConsumerWidget {
   const _Vendors({
     super.key,
+    required this.only,
     required this.opened,
     required this.onOpen,
     required this.onAdd,
   });
+
+  /// The agents it shows, or null for every one.
+  final List<AgentKind>? only;
 
   /// The agents whose combined row is opened per subscription.
   final Set<AgentKind> opened;
@@ -124,9 +175,15 @@ class _Vendors extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final only = this.only;
+    // Of the agents it shows alone, it reads those alone, so that another
+    // agent's reading, or its clock, leaves them as they stand
+    // (providers-split/p1 A).
     final machine = ref
         .watch(
-          machineProvider.select((reading) => VendorsReading(reading.value)),
+          machineProvider.select(
+            (reading) => VendorsReading(reading.value, only: only),
+          ),
         )
         .machine;
     final now = useTime(
@@ -134,12 +191,16 @@ class _Vendors extends HookConsumerWidget {
       (now) => _nextChange(machine, now),
     );
     final agents = ref.watch(agentsProvider).value ?? Agents.none;
+    final shown = [
+      for (final vendor in agentsShown(machine, agents))
+        if (only == null || only.contains(vendor)) vendor,
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: BarPanel.gap(context),
       children: [
-        for (final (index, vendor) in agentsShown(machine, agents).indexed)
+        for (final (index, vendor) in shown.indexed)
           _Vendor(
             key: ValueKey(vendor),
             vendor: agents.of(vendor),
