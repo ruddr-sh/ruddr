@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.272.0
+<!-- at 114a5e1f -->
+
+- feat: Sends a waiting land whose patch stops applying back to its member as soon as another land commits, naming the files it conflicts in and the commits that changed them, and queues the unit's next land where its last one stood. <!-- 20261212213855-S443.md -->
+
 ## 0.271.1
 <!-- at 482054a8 -->
 
