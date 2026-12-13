@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.270.0
+<!-- at 3725d4e9 -->
+
+- feat: Codex's resets say when the first one expires, and This PC's ↻ turns until its measure is done. <!-- 20261207140359-A239.md -->
+
 ## 0.269.1
 <!-- at 4e9357e5 -->
 
