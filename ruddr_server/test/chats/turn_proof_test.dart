@@ -1182,7 +1182,7 @@ void main() {
       );
 
       group(
-        'Given a Codex agent whose stored record holds a message asked at 16:00 with no line known, as chat 9 held its, its transcript showing a message taken at 16:00:01 and its turn ended at 16:00:02, and the server started on it,',
+        'Given a Codex agent whose stored record holds a message asked at 16:00 with no line known, as chat 9 held its, its transcript showing a message taken at 16:00:01 and its turn ended at 16:00:02, and the server started on it, resting once its read of that transcript proved the ask over,',
         () {
           late ResumeWorld world;
           late ({String agentId, int chatId, String path}) agent;
@@ -1230,11 +1230,22 @@ void main() {
               columns: (t) => [t.agentRecord],
             );
             world = await startAgain(first);
+            // The start reads the transcript after its tail follows it
+            // (S207): until that read proves the ask over, the agent works,
+            // and what comes for it goes in ahead of a compaction owed
+            // (S296, R2). One that never rests fails here, never runs on.
+            await untilDone(
+              world.chats.agents.until(
+                agent.chatId,
+                (record) => record.phase == m.AgentPhase.resting,
+              ),
+              'the agent to rest once its transcript proved the ask over',
+            );
           });
 
           test(
             'when it compacts itself and your message "Fix the parser" comes for it, '
-            'then /compact goes in, ahead of your message: the earlier ask was proven over.',
+            'then /compact goes in, ahead of your message.',
             () async {
               await world.chats.agents.ask(
                 agent.chatId,
