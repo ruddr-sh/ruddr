@@ -2,9 +2,9 @@
 # its name. Written from them by ruddr_server/tool/ci_parts.dart: run it
 # there once they change, never edit this file. A part's jobs run when a
 # pull request changes that file, or one under that folder (S227).
-generated ruddr_server/lib/src/generated/ ruddr_client/lib/src/protocol/ ruddr_server/test/integration/test_tools/
-wire ruddr_client/lib/src/protocol/
-client ruddr_client/
-server ruddr_server/
-units ruddr_server/lib/src/units/ ruddr_server/lib/src/generated/units/ ruddr_server/test/units/ ruddr_client/lib/src/protocol/units/ ruddr_client/lib/src/cli/unit.dart ruddr_client/lib/src/cli/wake.dart .agents/skills/design-qa-coordinator/scripts/
-app ruddr_flutter/
+generated ruddr_server/lib/src/generated/ ruddr_client/lib/src/protocol/ ruddr_server/test/integration/test_tools/ tool/ci/generated.sh tool/ci/fetch.sh tool/ci/runner.sh .github/actions/setup/
+wire ruddr_client/lib/src/protocol/ tool/ci/wire.sh tool/ci/fetch.sh tool/ci/runner.sh .github/actions/setup/
+client ruddr_client/ tool/ci/client.sh tool/ci/fetch.sh tool/ci/runner.sh .github/actions/setup/
+server ruddr_server/ tool/ci/server.sh tool/ci/fetch.sh tool/ci/runner.sh .github/actions/setup/
+units ruddr_server/lib/src/units/ ruddr_server/lib/src/generated/units/ ruddr_server/test/units/ ruddr_client/lib/src/protocol/units/ ruddr_client/lib/src/cli/unit.dart ruddr_client/lib/src/cli/wake.dart .agents/skills/design-qa-coordinator/scripts/ tool/ci/units.sh tool/ci/fetch.sh tool/ci/runner.sh .github/actions/setup/
+app ruddr_flutter/ tool/ci/app.sh tool/ci/fetch.sh tool/ci/runner.sh .github/actions/setup/
