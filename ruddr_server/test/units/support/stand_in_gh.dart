@@ -20,8 +20,10 @@ import '../../support/executables.dart' show writeExecutable;
 /// none until the run ended; `read-fails-once` making
 /// the first read of a merged pull request fail, as GitHub briefly
 /// unreachable; a pull request's `shown` holding the head GitHub
-/// shows for it yet, as just after a push; and `merge-hangs` making a
-/// merge answer never.
+/// shows for it yet, as just after a push; `merge-hangs` making a
+/// merge answer never; and `checks-held/<number>`, a script the next
+/// `pr checks` of that pull request runs first, its lock let go, as
+/// GitHub slow to answer.
 const _standInGh = r'''#!/bin/bash
 here=$(cd "$(dirname "$0")" && pwd)
 exec 9> "$here/lock"
@@ -103,6 +105,15 @@ case "$1 $2" in
     option --body "$@" > "$here/prs/$number/body"
     ;;
   'pr checks')
+    held=$here/checks-held/$3
+    if [[ -f $held ]]; then
+      # Once: the calls after it go on as it waits, and its answer follows
+      # once the script passed, run in a process group of its own, as a
+      # gate's check is, which its test may stop whole.
+      mv "$held" "$held.ran"
+      flock -u 9
+      setsid -w bash "$held.ran" > /dev/null || exit 1
+    fi
     head=$(head_of "$3")
     if [[ ! -f $here/checks/$head.json ]]; then
       echo "no checks reported on the '$(cat "$here/prs/$3/branch")' branch" >&2
@@ -302,6 +313,14 @@ final class StandInGh {
 
   /// Has each merge asked from now on answer never, as a stalled call.
   Future<void> mergesHang() => File('$folder/merge-hangs').create();
+
+  /// Has the next `pr checks` of pull request [number] run [script] first,
+  /// as GitHub slow to answer: the other calls go on meanwhile, and its
+  /// answer follows once the script passed, else it fails.
+  Future<void> checksWaitFor(int number, String script) async {
+    await Directory('$folder/checks-held').create();
+    await File('$folder/checks-held/$number').writeAsString('$script\n');
+  }
 
   /// Answers `run view [run] --json jobs` with each of [jobs], by its
   /// name, in their order, as it ended: `pass`, `fail`, `cancel`,

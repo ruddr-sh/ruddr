@@ -59,13 +59,13 @@ projects:
             'when you land S358 and A237 together while S80\'s check waits, and the gate then says long,',
             () {
               late List<String> landed;
+              late String s80;
               late TeamUnit s358;
               late List<String> findings;
               late TeamUnit a237;
               late List<(UnitStepKind, String)> a237Steps;
               late List<List<Object>> lands;
               late List<String> ran;
-              late UnitLand failed;
               late List<String> wakes;
 
               setUpAll(() async {
@@ -80,6 +80,10 @@ projects:
                 await say(scripts, 'long');
                 await team.world.units.lands;
                 landed = await team.landed();
+                s80 = await team.world.git(team.repository, [
+                  'rev-parse',
+                  'main',
+                ]);
                 s358 = await team.world.unitOf(team.coordinator, 'S358');
                 findings = await team.world.lineIn(
                   team.implementer,
@@ -89,7 +93,6 @@ projects:
                 a237Steps = await team.world.stepsOf(team.coordinator, 'A237');
                 lands = await team.lands();
                 ran = await File('$scripts/checks.txt').readAsLines();
-                failed = (await team.world.landsOf(team.coordinator)).last;
                 wakes = await team.world.wakesOf(team.coordinator);
               });
 
@@ -98,16 +101,18 @@ projects:
               });
 
               test(
-                'then S358 went back to server-implementer, with its findings: a blocker that its patch doesn\'t apply, and the file it conflicts in.',
+                'then S358 went back to server-implementer as soon as S80 landed, with its findings: a blocker that its patch doesn\'t apply on S80\'s commit, the file it conflicts in, and that commit, which changed it since S358\'s base.',
                 () {
                   expect(
-                    [s358.status, findings[1], findings.last],
+                    [s358.status, ...findings.skip(1)],
                     [
                       UnitStatus.fixing,
-                      startsWith(
-                        'blocker: its patch doesn\'t apply on main at ',
-                      ),
+                      'blocker: its patch doesn\'t apply on main at '
+                          '${s80.substring(0, 7)}',
                       'a conflict in notes.txt',
+                      'notes.txt changed since its base '
+                          '${team.before.substring(0, 7)} in '
+                          '${s80.substring(0, 7)} (feat: Add S80)',
                     ],
                   );
                 },
@@ -155,10 +160,12 @@ projects:
                         .split('\n'),
                     [
                       'unit S358 went back to server-implementer, round 1: its '
-                          'patch doesn\'t apply · its worktree ${failed.worktree} '
-                          '· A237 stays passed, out of the queue: land it with '
-                          'S358\'s next round',
+                          'patch doesn\'t apply · A237 stays passed, out of the '
+                          'queue: land it with S358\'s next round',
                       'a conflict in notes.txt',
+                      'notes.txt changed since its base '
+                          '${team.before.substring(0, 7)} in '
+                          '${s80.substring(0, 7)} (feat: Add S80)',
                     ],
                   );
                 },
@@ -209,12 +216,12 @@ projects:
             'when you land S358 and A237 together while S80\'s check waits, and the gate then says long,',
             () {
               late List<String> landed;
+              late String s80;
               late TeamUnit a237;
               late List<String> findings;
               late TeamUnit s358;
               late List<(UnitStepKind, String)> s358Steps;
               late List<List<Object>> lands;
-              late UnitLand failed;
               late List<String> wakes;
 
               setUpAll(() async {
@@ -229,6 +236,10 @@ projects:
                 await say(scripts, 'long');
                 await team.world.units.lands;
                 landed = await team.landed();
+                s80 = await team.world.git(team.repository, [
+                  'rev-parse',
+                  'main',
+                ]);
                 a237 = await team.world.unitOf(team.coordinator, 'A237');
                 findings = await team.world.lineIn(
                   team.implementer,
@@ -237,7 +248,6 @@ projects:
                 s358 = await team.world.unitOf(team.coordinator, 'S358');
                 s358Steps = await team.world.stepsOf(team.coordinator, 'S358');
                 lands = await team.lands();
-                failed = (await team.world.landsOf(team.coordinator)).last;
                 wakes = await team.world.wakesOf(team.coordinator);
               });
 
@@ -246,16 +256,18 @@ projects:
               });
 
               test(
-                'then A237 went back to server-implementer, with its findings: a blocker that its patch doesn\'t apply, and the file it conflicts in.',
+                'then A237 went back to server-implementer as soon as S80 landed, with its findings: a blocker that its patch doesn\'t apply on S80\'s commit, the file it conflicts in, and that commit, which changed it since A237\'s base.',
                 () {
                   expect(
-                    [a237.status, findings[1], findings.last],
+                    [a237.status, ...findings.skip(1)],
                     [
                       UnitStatus.fixing,
-                      startsWith(
-                        'blocker: its patch doesn\'t apply on main at ',
-                      ),
+                      'blocker: its patch doesn\'t apply on main at '
+                          '${s80.substring(0, 7)}',
                       'a conflict in notes.txt',
+                      'notes.txt changed since its base '
+                          '${team.before.substring(0, 7)} in '
+                          '${s80.substring(0, 7)} (feat: Add S80)',
                     ],
                   );
                 },
@@ -297,10 +309,12 @@ projects:
                         .split('\n'),
                     [
                       'unit A237 went back to server-implementer, round 1: its '
-                          'patch doesn\'t apply · its worktree ${failed.worktree} '
-                          '· S358 stays passed, out of the queue: land it with '
-                          'A237\'s next round',
+                          'patch doesn\'t apply · S358 stays passed, out of the '
+                          'queue: land it with A237\'s next round',
                       'a conflict in notes.txt',
+                      'notes.txt changed since its base '
+                          '${team.before.substring(0, 7)} in '
+                          '${s80.substring(0, 7)} (feat: Add S80)',
                     ],
                   );
                 },

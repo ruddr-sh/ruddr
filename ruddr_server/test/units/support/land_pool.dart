@@ -148,6 +148,52 @@ final class LandPool {
     return other;
   }
 
+  /// Unit [name] passed after its one round, its patch deleting [path]
+  /// from the coordinator's HEAD, whose folder keeps it (mechanics only).
+  Future<void> passedDeleting(String name, String path) async {
+    await File('$repository/$path').delete();
+    final diff = await world.git(repository, [
+      'diff',
+      '--full-index',
+      'HEAD',
+      '--',
+      path,
+    ]);
+    await world.git(repository, ['restore', '--', path]);
+    final patch = File('$scripts/$name.patch');
+    await patch.writeAsString('$diff\n');
+    await world.passedWith(
+      coordinator,
+      implementer,
+      reviewer,
+      name,
+      patch.path,
+    );
+  }
+
+  /// Unit [name] passed after its one round, its patch renaming [from] to
+  /// [to] in the coordinator's HEAD, whose folder keeps [from] (mechanics
+  /// only).
+  Future<void> passedRenaming(String name, String from, String to) async {
+    await world.git(repository, ['mv', from, to]);
+    final diff = await world.git(repository, [
+      'diff',
+      '--cached',
+      '--full-index',
+      '--find-renames',
+    ]);
+    await world.git(repository, ['mv', to, from]);
+    final patch = File('$scripts/$name.patch');
+    await patch.writeAsString('$diff\n');
+    await world.passedWith(
+      coordinator,
+      implementer,
+      reviewer,
+      name,
+      patch.path,
+    );
+  }
+
   /// The folder the after-land script's gate is made in ([afterWaitsFor]).
   String get afters => '$scripts/after';
 
@@ -173,6 +219,30 @@ final class LandPool {
   Future<String> land(String name) => world.units.land(coordinator.token, [
     name,
   ], message: 'feat: Add $name');
+
+  /// Hands unit [name], back with its findings, in again with a patch
+  /// writing [files] at the coordinator's HEAD, and has the reviewer pass
+  /// its round 2, each resting after. Its findings have reached the
+  /// implementer before this is called (mechanics only).
+  Future<void> passedAgain(String name, Map<String, String> files) async {
+    await world.units.done(
+      implementer.token,
+      name,
+      await world.patchWriting(coordinator, files),
+      '',
+    );
+    await world.endTurn(implementer);
+    await world.watchWith(reviewer, 'unit $name to review, round 2');
+    await world.units.pass(reviewer.token, name);
+    await world.endTurn(reviewer);
+  }
+
+  /// The land queue now, as the coordinator's state draws it, in its
+  /// order: each land's units, and whether its check is under way.
+  List<(String, bool)> queue() => [
+    for (final land in world.units.stateLandsOf(coordinator.chatId))
+      (land.units.map((unit) => unit.name).join(' '), land.checking),
+  ];
 
   /// The subjects of main's commits since [before], the first first.
   Future<List<String>> landed() async {

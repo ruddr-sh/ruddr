@@ -14,12 +14,18 @@ typedef GitHome = ({String repository, String common});
 
 /// What git said when a unit's patches didn't apply, or its worktree
 /// couldn't be made: [patch], the first of them that didn't apply after
-/// those before it (S361); null when the worktree couldn't be made.
+/// those before it (S361); null when the worktree couldn't be made. And
+/// [files], those it conflicts in (S443); none for git's words.
 final class ReviewWorktreeException implements Exception {
-  const ReviewWorktreeException(this.message, {this.patch});
+  const ReviewWorktreeException(
+    this.message, {
+    this.patch,
+    this.files = const [],
+  });
 
   final String message;
   final String? patch;
+  final List<String> files;
 
   @override
   String toString() => message;
@@ -82,33 +88,61 @@ final class ReviewWorktrees {
     String at = 'HEAD',
     required FolderWorkView what,
     Future<void> Function(String index, List<String> trees)? onApplied,
+  }) async => (await conflictOf(
+    cwd,
+    patches,
+    at: at,
+    what: what,
+    onApplied: onApplied,
+  ))?.message;
+
+  /// [check]'s answer, whole: null when [patches] apply, else why they
+  /// don't, with the first that didn't apply after those before it and
+  /// the files it conflicts in, from the repository's top, as a land's
+  /// worktree says them ([prepareLand]), so a land that waits is tried on
+  /// a new tip as its own check will apply it (S443). They apply from the
+  /// top of [cwd]'s work tree, as git applies nothing outside the folder
+  /// it runs in, whatever folder of it [cwd] is.
+  Future<ReviewWorktreeException?> conflictOf(
+    String cwd,
+    List<String> patches, {
+    String at = 'HEAD',
+    required FolderWorkView what,
+    Future<void> Function(String index, List<String> trees)? onApplied,
   }) => _locked(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
+      final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
+      if (shown.exitCode != 0) return ReviewWorktreeException(_words(shown));
+      final top = '${shown.stdout}'.trim();
       final scratchIndex = '${scratch.path}/index';
       final read = await _git(
-        cwd,
+        top,
         ['read-tree', at],
         {
           'GIT_INDEX_FILE': scratchIndex,
         },
       );
-      if (read.exitCode != 0) return _words(read);
+      if (read.exitCode != 0) return ReviewWorktreeException(_words(read));
       final trees = <String>[];
       for (final patch in patches) {
         try {
           await applyPatch(
             (args, {index}) =>
-                _git(cwd, args, {'GIT_INDEX_FILE': index ?? scratchIndex}),
+                _git(top, args, {'GIT_INDEX_FILE': index ?? scratchIndex}),
             patch,
             index: scratchIndex,
             cached: true,
           );
         } on PatchConflict catch (error) {
-          return error.message;
+          return ReviewWorktreeException(
+            error.message,
+            patch: patch,
+            files: error.files,
+          );
         }
         if (onApplied != null) {
-          trees.add(await _treeOf(cwd, index: scratchIndex));
+          trees.add(await _treeOf(top, index: scratchIndex));
         }
       }
       await onApplied?.call(scratchIndex, trees);
@@ -384,7 +418,11 @@ final class ReviewWorktrees {
           threeWay.add(patch);
         }
       } on PatchConflict catch (error) {
-        throw ReviewWorktreeException(error.message, patch: patch);
+        throw ReviewWorktreeException(
+          error.message,
+          patch: patch,
+          files: error.files,
+        );
       }
       trees.add(await _treeOf(path, index: indexFile));
     }

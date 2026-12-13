@@ -9,11 +9,14 @@ typedef PatchGit =
     Future<ProcessResult> Function(List<String> args, {String? index});
 
 /// Why a unit's patch didn't apply (S298): the files it conflicts in, as
-/// `a conflict in notes.txt`, else git's words.
+/// `a conflict in notes.txt`, else git's words; and those [files], from
+/// the repository's top, or with git's words the files whose own changes
+/// don't apply (S443).
 final class PatchConflict implements Exception {
-  const PatchConflict(this.message);
+  const PatchConflict(this.message, {this.files = const []});
 
   final String message;
+  final List<String> files;
 
   @override
   String toString() => message;
@@ -62,11 +65,16 @@ Future<bool> applyPatch(
       final applied = await git([...exact, 'apply', into, '--3way', patch]);
       if (applied.exitCode != 0) {
         final conflicts = await _unmerged(git);
-        throw PatchConflict(switch (conflicts) {
-          [] => _words(applied),
-          [final only] => 'a conflict in $only',
-          _ => 'conflicts in ${wordList(conflicts)}',
-        });
+        throw PatchConflict(
+          switch (conflicts) {
+            [] => _words(applied),
+            [final only] => 'a conflict in $only',
+            _ => 'conflicts in ${wordList(conflicts)}',
+          },
+          files: conflicts.isEmpty
+              ? await _refusing(git, exact, patch, before, scratch.path)
+              : conflicts,
+        );
       }
       merged = await _treeOf(git);
     } on PatchConflict {
@@ -157,6 +165,80 @@ Future<void> _back(
   ]);
   if (back.exitCode != 0) throw PatchConflict(_words(back));
 }
+
+/// The files of [patch] whose own changes don't apply (S443), for git's
+/// words that name no file unmerged, as when a file it changes is gone:
+/// each file's changes applied alone, three-way, with [exact] as the
+/// patch was ([_asWritten]), on a copy of [before], the index from before
+/// it, in [scratch]; a rename's or a copy's both paths, its old one
+/// first. Git stops a patch at the first file its index can't take and
+/// says so in words alone, so each file is tried by git's own apply,
+/// never read from its words.
+Future<List<String>> _refusing(
+  PatchGit git,
+  List<String> exact,
+  String patch,
+  String before,
+  String scratch,
+) async {
+  final names = await _namesIn(git, patch);
+  // Reversed, a rename's or a copy's file goes under its old path, and
+  // git lists the files last first, as a reverse undoes them in turn.
+  final reversed = (await _namesIn(
+    git,
+    patch,
+    reversed: true,
+  )).reversed.toList();
+  final tried = '$scratch/tried';
+  final refusing = <String>[];
+  for (var at = 0; at < names.length; at++) {
+    final name = names[at];
+    await File(before).copy(tried);
+    final alone = await git([
+      ...exact,
+      'apply',
+      '--cached',
+      '--3way',
+      '--include=${_literally(name)}',
+      patch,
+    ], index: tried);
+    if (alone.exitCode == 0) continue;
+    final old = reversed.length == names.length ? reversed[at] : name;
+    for (final path in [old, name]) {
+      if (!refusing.contains(path)) refusing.add(path);
+    }
+  }
+  return refusing;
+}
+
+/// The path of each file [patch] changes, in its order, as git's include
+/// matches it: its new one, or a deleted file's old one; [reversed], the
+/// patch's reverse's. None when git can't read it.
+Future<List<String>> _namesIn(
+  PatchGit git,
+  String patch, {
+  bool reversed = false,
+}) async {
+  final listed = await git([
+    'apply',
+    '--numstat',
+    '-z',
+    if (reversed) '-R',
+    patch,
+  ]);
+  if (listed.exitCode != 0) return const [];
+  return [
+    // Each `<added>\t<deleted>\t<path>`, the path as it stands.
+    for (final entry in '${listed.stdout}'.split('\u0000'))
+      if (entry.split('\t') case [_, _, ...final path] when path.isNotEmpty)
+        path.join('\t'),
+  ];
+}
+
+/// [path] as a pattern of git's that matches it alone: its wildcards and
+/// backslashes escaped.
+String _literally(String path) =>
+    path.replaceAllMapped(RegExp(r'[\\*?\[\]]'), (found) => '\\${found[0]}');
 
 /// The paths [git]'s index holds unmerged, each once, in its order.
 Future<List<String>> _unmerged(PatchGit git) async {

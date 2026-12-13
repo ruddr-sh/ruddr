@@ -266,6 +266,36 @@ final class Landing {
     ];
   }
 
+  /// The commits from [from] to [to] in [cwd]'s repository that change
+  /// [path], from the repository's top, whatever folder of it [cwd] is,
+  /// oldest first, each as its commit and its subject (S443).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<({String commit, String subject})>> commitsOf(
+    String cwd,
+    String from,
+    String to,
+    String path,
+  ) async {
+    final log = await _git(cwd, [
+      'log',
+      '--reverse',
+      '--format=%H%x09%s',
+      '$from..$to',
+      '--',
+      ':(top,literal)$path',
+    ]);
+    if (log.exitCode != 0) throw LandException(_words(log));
+    return [
+      for (final line in '${log.stdout}'.split('\n'))
+        if (line.split('\t') case [
+          final commit,
+          ...final subject,
+        ] when commit.isNotEmpty)
+          (commit: commit, subject: subject.join('\t')),
+    ];
+  }
+
   /// The worktree of [cwd]'s repository that has [branch] checked out;
   /// null for none.
   Future<String?> holderOf(String cwd, String branch) async {

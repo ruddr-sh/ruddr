@@ -1127,30 +1127,11 @@ final class Units implements OwedLines, TeamUnits {
         throw _invalid('$names goes after another land');
       }
     }
-    final waiting = [
-      for (final each in _open.values.toList()..sort(_byTurn))
-        if (_waits(each) == 1 && each.key != land.key) each,
-    ];
-    final ({int turn, bool next}) place;
-    final shifted = <UnitLand>[];
-    if (behind == null || _waits(behind) == 0) {
-      place = (
-        turn:
-            waiting.fold<int>(
-              _turnOf(land),
-              (least, each) => min(least, _turnOf(each)),
-            ) -
-            1,
-        next: true,
-      );
-    } else {
-      place = (turn: _turnOf(behind) + 1, next: behind.goesNext ?? false);
-      for (final each in waiting) {
-        if (_turnOf(each) >= place.turn) {
-          shifted.add(each.copyWith(turn: _turnOf(each) + 1));
-        }
-      }
-    }
+    final (:place, :shifted) = _landPlaceAfter(
+      behind,
+      land.key,
+      _turnOf(land),
+    );
     final moved = land.copyWith(turn: place.turn, goesNext: place.next);
     final saved = await withSession(
       (session) => session.db.transaction((transaction) async {
@@ -1178,6 +1159,46 @@ final class Units implements OwedLines, TeamUnits {
       }
     }
     return '$names · ${_placeLine(_open[land.key] ?? moved)}';
+  }
+
+  /// Where a land whose key is [key] goes in the land queue to stand after
+  /// [behind] (S243): its turn the next after that one's, which goes next
+  /// when that one does, the lands that wait from that turn on shifted one
+  /// later, written with it; else, for no [behind] or one under way, first
+  /// among the lands that wait, below [from] too, going next, as
+  /// `--first`. A move takes it ([_moveLand]), and a land queued where its
+  /// unit's last one stood ([_queued], S443).
+  ({({int turn, bool next}) place, List<UnitLand> shifted}) _landPlaceAfter(
+    UnitLand? behind,
+    String key,
+    int from,
+  ) {
+    final waiting = [
+      for (final each in _open.values.toList()..sort(_byTurn))
+        if (_waits(each) == 1 && each.key != key) each,
+    ];
+    if (behind == null || _waits(behind) == 0) {
+      return (
+        place: (
+          turn:
+              waiting.fold<int>(
+                from,
+                (least, each) => min(least, _turnOf(each)),
+              ) -
+              1,
+          next: true,
+        ),
+        shifted: const [],
+      );
+    }
+    final turn = _turnOf(behind) + 1;
+    return (
+      place: (turn: turn, next: behind.goesNext ?? false),
+      shifted: [
+        for (final each in waiting)
+          if (_turnOf(each) >= turn) each.copyWith(turn: _turnOf(each) + 1),
+      ],
+    );
   }
 
   /// Takes [land], which takes [unit] and waits its turn, out of the land
@@ -1217,14 +1238,19 @@ final class Units implements OwedLines, TeamUnits {
   /// Steps each of units [ids], passed still and in no land, out of the
   /// land queue, by [by]: as `unit move --out` takes its land out (L276),
   /// or a land of units built one over another leaves those not at fault
-  /// (S361). Within the units' lock.
-  Future<void> _outOfQueue(Iterable<int> ids, String by) async {
+  /// (S361), each keeping [landsBefore], its land's place, for its next
+  /// (S443). Within the units' lock.
+  Future<void> _outOfQueue(
+    Iterable<int> ids,
+    String by, {
+    List<String>? landsBefore,
+  }) async {
     for (final id in ids) {
       final each = _units[id];
       if (each == null) continue;
       _changed(
         await _write(
-          each,
+          landsBefore == null ? each : each.copyWith(landsBefore: landsBefore),
           steps: [
             _stepOf(UnitStepKind.moved, by, text: 'out of the land queue'),
           ],
@@ -2508,6 +2534,7 @@ final class Units implements OwedLines, TeamUnits {
       },
       parts: parts,
       next: first || parts.isEmpty,
+      first: first,
       pullRequest: byPull
           ? LandPullRequest(branch: 'unit/${units.single.name}')
           : null,
@@ -2698,9 +2725,14 @@ final class Units implements OwedLines, TeamUnits {
   /// holds within the units' lock, where a free checker takes it at once
   /// when it can (S280). It takes the last turn, and goes before the lands
   /// that don't go next with [next] ([_byTurn], S243), and before those
-  /// that do too with no [parts] (S311). With [pullRequest], it lands by
-  /// pull request (S425): it's opened at once, and waits for its CI and
-  /// its turn ([_readPulls]).
+  /// that do too with no [parts] (S311). Unless called [first], a unit's
+  /// whose last land went back from the queue keeps that land's place
+  /// (S443; [TeamUnit.landsBefore]): after the nearest land before it that
+  /// still waits, else first among those that wait, going next, the first
+  /// such unit's of [entries]; each of its units' places is used up,
+  /// written with it.
+  /// With [pullRequest], it lands by pull request (S425): it's opened at
+  /// once, and waits for its CI and its turn ([_readPulls]).
   Future<UnitLand> _queued(
     int teamId,
     _Place place,
@@ -2709,58 +2741,110 @@ final class Units implements OwedLines, TeamUnits {
     void Function() ready, {
     required List<String> parts,
     required bool next,
+    bool first = false,
     LandPullRequest? pullRequest,
   }) async {
     final land = place.land!;
     final asked = await _locked(() async {
       ready();
-      final turn =
+      final last =
           _open.values.fold<int>(0, (last, each) => max(last, _turnOf(each))) +
           1;
-      final row = await withSession(
-        (session) => UnitLand.db.insertRow(
-          session,
-          _withEntries(
-            UnitLand(
-              key: _newKey(),
-              coordinatorChatId: teamId,
-              units: const [],
-              patches: const [],
-              shas: const [],
-              message: message,
-              checks: const [],
-              place: LandPlace(
-                project: place.project,
-                folder: place.folder,
-                branch: land.branch,
-                push: land.push,
-                guard: land.guard,
-                after: land.after,
-                team: place.team?.name,
-                named: place.team?.named,
-                check: land.check,
-                parts: [
-                  for (final part in land.parts)
-                    LandPart(
-                      name: part.name,
-                      paths: part.paths,
-                      check: part.check,
-                      after: part.after,
-                      reads: part.reads.isEmpty ? null : part.reads,
-                    ),
-                ],
+      final key = _newKey();
+      // Its units' places in the queue, as their last land left it.
+      final placed = [
+        for (final entry in entries)
+          if (_units[entry.unit] case final unit? when unit.landsBefore != null)
+            unit,
+      ];
+      final kept = first ? null : placed.firstOrNull?.landsBefore;
+      final (place: at, :shifted) = kept == null
+          ? (place: (turn: last, next: next), shifted: const <UnitLand>[])
+          : _landPlaceAfter(
+              [
+                for (final before in kept.reversed)
+                  if (_open[before] case final each? when _waits(each) == 1)
+                    each,
+              ].firstOrNull,
+              key,
+              last,
+            );
+      final (row, moved, used) = await withSession(
+        (session) => session.db.transaction((transaction) async {
+          final row = await UnitLand.db.insertRow(
+            session,
+            _withEntries(
+              UnitLand(
+                key: key,
+                coordinatorChatId: teamId,
+                units: const [],
+                patches: const [],
+                shas: const [],
+                message: message,
+                checks: const [],
+                place: LandPlace(
+                  project: place.project,
+                  folder: place.folder,
+                  branch: land.branch,
+                  push: land.push,
+                  guard: land.guard,
+                  after: land.after,
+                  team: place.team?.name,
+                  named: place.team?.named,
+                  check: land.check,
+                  parts: [
+                    for (final part in land.parts)
+                      LandPart(
+                        name: part.name,
+                        paths: part.paths,
+                        check: part.check,
+                        after: part.after,
+                        reads: part.reads.isEmpty ? null : part.reads,
+                      ),
+                  ],
+                ),
+                phase: LandPhase.queued,
+                queuedAt: _now().toUtc(),
+                turn: at.turn,
+                goesNext: at.next || next,
+                parts: parts,
+                pullRequest: pullRequest,
               ),
-              phase: LandPhase.queued,
-              queuedAt: _now().toUtc(),
-              turn: turn,
-              goesNext: next,
-              parts: parts,
-              pullRequest: pullRequest,
+              entries,
             ),
-            entries,
-          ),
-        ),
+            transaction: transaction,
+          );
+          return (
+            row,
+            [
+              for (final each in shifted)
+                ?await _writeByKey(
+                  session,
+                  each,
+                  transaction: transaction,
+                  columns: (t) => [t.turn],
+                ),
+            ],
+            [
+              for (final unit in placed)
+                await TeamUnit.db.updateRow(
+                  session,
+                  unit.copyWith(landsBefore: null),
+                  columns: (t) => [t.landsBefore],
+                  transaction: transaction,
+                ),
+            ],
+          );
+        }),
       );
+      for (final each in moved) {
+        if (_open[each.key] case final open?) {
+          _open[each.key] = open.copyWith(turn: each.turn);
+        }
+      }
+      for (final unit in used) {
+        _units[unit.id!] = _units[unit.id]!.copyWith(landsBefore: null);
+      }
       _open[row.key] = row;
       _count(row);
       // A land called takes up lands stuck at one that couldn't be written.
@@ -3360,6 +3444,8 @@ final class Units implements OwedLines, TeamUnits {
             : await _pullRebased(land, names);
         if (rebased == null) return true;
         var at = await _landCommitted(rebased, names);
+        // The lands that wait on its branch, tried on its new tip (S443).
+        await _triedOn(at);
         at = await _landSynced(at);
         await _landCleared(at, names);
         at = await _landPushed(at);
@@ -3380,6 +3466,162 @@ final class Units implements OwedLines, TeamUnits {
       await _dispatch();
     }
     return ran;
+  }
+
+  /// What [_taken] holds for a land that waits, tried on a new tip, while
+  /// it goes back (S443; [_triedOn]): no checker's name.
+  static const _triedNow = 'tried on a new tip';
+
+  /// Tries each land that waits on [landed]'s branch on the tip its
+  /// commits left (S443; SPEC §19, The land queue), in the queue's order:
+  /// its patches in their order, each three-way on a scratch index, as its
+  /// own check will apply them ([ReviewWorktrees.conflictOf]). One that
+  /// doesn't apply goes back at once, as it would at its turn
+  /// ([_landStage], [_givenBack]), keeping its place for its next land;
+  /// its findings name the files it conflicts in, and the landed commits
+  /// that changed each since its base ([_stoppedApplying]). One that
+  /// applies stays as it was. A land by pull request is tried as any
+  /// other, as its turn would rebase it (S425): one whose pull request is
+  /// read just then, as a minute's reads run, goes back once its read
+  /// ends ([_goesBack]). A land under way isn't tried, nor one of several
+  /// groups of entries, which its check splits ([_split]). It runs within
+  /// [landed]'s commits, before their checker is free to take the next
+  /// land, and takes each land that goes back as a checker would, so none
+  /// starts its check meanwhile; one another checker took first is left
+  /// to its check. What can't be read is logged, and the land stays.
+  Future<void> _triedOn(UnitLand landed) async {
+    final place = landed.place;
+    final tip = await landing.tipOf(place.folder, place.branch);
+    if (tip == null) return;
+    final waiting = [
+      for (final each in _open.values.toList()..sort(_byTurn))
+        if (_waits(each) == 1 &&
+            _sameBranch(each, landed) &&
+            _groupsOf(_entriesOf(each)).length == 1)
+          each,
+    ];
+    for (final land in waiting) {
+      if (_closed || _stuck) return;
+      final names = _landNames(land);
+      final _CheckFails failure;
+      try {
+        final conflict = await worktrees.conflictOf(
+          land.place.folder,
+          land.patches,
+          at: tip,
+          what: ReviewWorktrees.landOf(names),
+        );
+        if (conflict == null) continue;
+        failure = await _stoppedApplying(
+          land,
+          conflict,
+          since: landed.tip,
+          tip: tip,
+        );
+      } on Object catch (error) {
+        _log(
+          'the land of ${names.join(' ')} couldn\'t be tried on '
+          '${place.branch} at ${tip.substring(0, 7)}: $error',
+        );
+        continue;
+      }
+      await _goesBack(land.key, failure, tip);
+    }
+  }
+
+  /// The lands by pull request that a new tip found not applying while
+  /// their pull request was read, by their keys, each with why and that
+  /// tip (S443; [_goesBack]): each goes back once its read ends
+  /// ([_pullRead]).
+  final _backAfterRead = <String, ({_CheckFails failure, String tip})>{};
+
+  /// Sends the land whose key is [key] back from the queue, as [failure]
+  /// says, its patches not applying on [tip] (S443; [_triedOn]): taken as
+  /// a checker takes a land, then given back as at its turn
+  /// ([_landStage]). One under way or ended since stays as it is. One by
+  /// pull request whose pull request is read now goes back once its read
+  /// ends ([_backAfterRead]), [read] then, and none is read while one
+  /// goes back ([_pullsRead]).
+  Future<void> _goesBack(
+    String key,
+    _CheckFails failure,
+    String tip, {
+    bool read = false,
+  }) async {
+    UnitLand? taken;
+    try {
+      taken = await _locked(() async {
+        final now = _open[key];
+        if (now == null || _waits(now) == 0) return null;
+        if (now.pullRequest != null && !read && !_pullsRead.add(key)) {
+          _backAfterRead[key] = (failure: failure, tip: tip);
+          return null;
+        }
+        _taken[key] = _triedNow;
+        // The tip it doesn't apply on, as a check's land names it.
+        return _open[key] = now.copyWith(tip: tip);
+      });
+      if (taken == null) return;
+      var ran = false;
+      try {
+        ran = await _landStage(taken, (_, _) async => throw failure);
+      } finally {
+        _taken.remove(key);
+        if (!ran) _stuck = true;
+      }
+    } finally {
+      if (read || taken?.pullRequest != null) _pullsRead.remove(key);
+    }
+  }
+
+  /// [land]'s failure as it waits, its patches not applying on [tip] as
+  /// [conflict] says (S443): the files it conflicts in, then each with
+  /// the landed commits that changed it from its unit's base, the commit
+  /// its last done was checked on (S131), else from [since], the tip it
+  /// applied on last, to [tip], each by its commit and its subject; one
+  /// whose commits can't be read is named in the conflict alone.
+  Future<_CheckFails> _stoppedApplying(
+    UnitLand land,
+    ReviewWorktreeException conflict, {
+    required String? since,
+    required String tip,
+  }) async {
+    final entries = _entriesOf(land);
+    final faulty =
+        entries.where((entry) => entry.patch == conflict.patch).firstOrNull ??
+        entries.first;
+    final unit = _units[faulty.unit];
+    final base = unit == null
+        ? null
+        : (await _lastStep(unit, UnitStepKind.done))?.base;
+    final from = base ?? since;
+    final changes = <String>[];
+    if (from != null) {
+      for (final file in conflict.files) {
+        final List<({String commit, String subject})> commits;
+        try {
+          commits = await landing.commitsOf(land.place.folder, from, tip, file);
+        } on LandException catch (error) {
+          // Its conflict goes back still, named alone.
+          _log('the commits that changed $file can\'t be read: $error');
+          continue;
+        }
+        if (commits.isEmpty) continue;
+        changes.add(
+          '$file changed since ${base == null ? '' : 'its base '}'
+          '${from.substring(0, 7)} in ${wordList([for (final (:commit, :subject) in commits) '${commit.substring(0, 7)} ($subject)'])}',
+        );
+      }
+    }
+    final lines = [conflict.message, ...changes].join('\n');
+    return _CheckFails(
+      entries.length > 1
+          ? 'their patches don\'t apply'
+          : 'its patch doesn\'t apply',
+      tail: lines,
+      lines: lines,
+      patch: conflict.patch,
+    );
   }
 
   /// The order lands run in (S227; S243): the checks under way first, as a
@@ -3976,11 +4218,20 @@ final class Units implements OwedLines, TeamUnits {
   /// round ([_outOfQueue]); for their check that failed, each goes back
   /// so, the first with the land's row and the failing lines' tail. Its
   /// worktree and its log stay till one of its units lands or is dropped
-  /// ([_isCleared]).
+  /// ([_isCleared]). Each of its units keeps its place in its branch's
+  /// queue for its next land (S443; [TeamUnit.landsBefore]): the lands
+  /// before it in the queue's order ([_byPlace]), under way or not.
   Future<void> _givenBack(UnitLand land, _CheckFails failure) async {
     if (_closed) throw const _Stopped();
     if (_isForgotten(land)) throw const _Forgotten();
     final entries = _entriesOf(land);
+    final before = [
+      for (final each in _open.values.toList()..sort(_byPlace))
+        if (each.key != land.key &&
+            _sameBranch(each, land) &&
+            _byPlace(each, land) < 0)
+          each.key,
+    ];
     final short = land.tip?.substring(0, 7);
     final where = _whereOf(land, failure);
     // The unit whose patch doesn't apply, of several, or that its own
@@ -4046,6 +4297,7 @@ final class Units implements OwedLines, TeamUnits {
             status: UnitStatus.fixing,
             handedAt: _now().toUtc(),
             landFailed: words,
+            landsBefore: before,
           ),
           steps: [_stepOf(UnitStepKind.findings, 'ruddr', text: text)],
           lines: [
@@ -4076,7 +4328,11 @@ final class Units implements OwedLines, TeamUnits {
         }
         _changed(saved);
       }
-      await _outOfQueue([for (final each in stay) ?each.unit], 'ruddr');
+      await _outOfQueue(
+        [for (final each in stay) ?each.unit],
+        'ruddr',
+        landsBefore: before,
+      );
     });
   }
 
@@ -4930,7 +5186,16 @@ final class Units implements OwedLines, TeamUnits {
       });
       if (!ran) _stuck = true;
     } finally {
-      _pullsRead.remove(key);
+      // One a new tip found not applying as it was read goes back now,
+      // held from the reads till it did (S443; [_goesBack]).
+      final back = await _locked(() async {
+        final back = _backAfterRead.remove(key);
+        if (back == null) _pullsRead.remove(key);
+        return back;
+      });
+      if (back case (:final failure, :final tip)?) {
+        await _goesBack(key, failure, tip, read: true);
+      }
       await _dispatch();
     }
   }

@@ -52,6 +52,12 @@ fields:
   ### coordinator's wake says them (S157): what `ruddr wake land` answers
   ### until a land of it is called again; null for none, or once landed.
   landFailed: String?, scope=serverOnly
+  ### Where its land stood in its branch's queue when it went back from
+  ### it, its patch no longer applying or its check failed (S443): the
+  ### keys of the lands before it, the nearest last. Its next land goes
+  ### after the nearest of them still waiting, else next; null for none,
+  ### or once a land of it was queued again.
+  landsBefore: List<String>?, scope=serverOnly
   ### Its pull request on GitHub, once a land of it by pull request opened
   ### it (S425).
   pullRequest: UnitPullRequest?, scope=serverOnly

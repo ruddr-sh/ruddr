@@ -48,6 +48,7 @@ abstract class TeamUnit
     this.passedAt,
     this.landedAt,
     this.landFailed,
+    this.landsBefore,
     this.pullRequest,
     this.handedAt,
     required this.steppedAt,
@@ -79,6 +80,7 @@ abstract class TeamUnit
     DateTime? passedAt,
     DateTime? landedAt,
     String? landFailed,
+    List<String>? landsBefore,
     _itu1ttjt.UnitPullRequest? pullRequest,
     DateTime? handedAt,
     required DateTime steppedAt,
@@ -129,6 +131,11 @@ abstract class TeamUnit
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['landedAt']),
       landFailed: jsonSerialization['landFailed'] as String?,
+      landsBefore: jsonSerialization['landsBefore'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['landsBefore'],
+            ),
       pullRequest: jsonSerialization['pullRequest'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<_itu1ttjt.UnitPullRequest>(
@@ -224,6 +231,13 @@ abstract class TeamUnit
   /// until a land of it is called again; null for none, or once landed.
   String? landFailed;
 
+  /// Where its land stood in its branch's queue when it went back from
+  /// it, its patch no longer applying or its check failed (S443): the
+  /// keys of the lands before it, the nearest last. Its next land goes
+  /// after the nearest of them still waiting, else next; null for none,
+  /// or once a land of it was queued again.
+  List<String>? landsBefore;
+
   /// Its pull request on GitHub, once a land of it by pull request opened
   /// it (S425).
   _itu1ttjt.UnitPullRequest? pullRequest;
@@ -276,6 +290,7 @@ abstract class TeamUnit
     DateTime? passedAt = const _is.$UndefinedDateTime(),
     DateTime? landedAt = const _is.$UndefinedDateTime(),
     String? landFailed,
+    List<String>? landsBefore = const _is.$UndefinedList<String>(),
     _itu1ttjt.UnitPullRequest? pullRequest =
         const _UndefinedTeamUnit$pullRequest(),
     DateTime? handedAt = const _is.$UndefinedDateTime(),
@@ -310,6 +325,7 @@ abstract class TeamUnit
       if (passedAt != null) 'passedAt': passedAt?.toJson(),
       if (landedAt != null) 'landedAt': landedAt?.toJson(),
       if (landFailed != null) 'landFailed': landFailed,
+      if (landsBefore != null) 'landsBefore': landsBefore?.toJson(),
       if (pullRequest != null) 'pullRequest': pullRequest?.toJson(),
       if (handedAt != null) 'handedAt': handedAt?.toJson(),
       'steppedAt': steppedAt.toJson(),
@@ -410,6 +426,7 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? passedAt,
     DateTime? landedAt,
     String? landFailed,
+    List<String>? landsBefore,
     _itu1ttjt.UnitPullRequest? pullRequest,
     DateTime? handedAt,
     required DateTime steppedAt,
@@ -439,6 +456,7 @@ class _TeamUnitImpl extends TeamUnit {
          passedAt: passedAt,
          landedAt: landedAt,
          landFailed: landFailed,
+         landsBefore: landsBefore,
          pullRequest: pullRequest,
          handedAt: handedAt,
          steppedAt: steppedAt,
@@ -474,6 +492,7 @@ class _TeamUnitImpl extends TeamUnit {
     DateTime? passedAt = const _is.$UndefinedDateTime(),
     DateTime? landedAt = const _is.$UndefinedDateTime(),
     Object? landFailed = _Undefined,
+    List<String>? landsBefore = const _is.$UndefinedList<String>(),
     _itu1ttjt.UnitPullRequest? pullRequest =
         const _UndefinedTeamUnit$pullRequest(),
     DateTime? handedAt = const _is.$UndefinedDateTime(),
@@ -507,6 +526,9 @@ class _TeamUnitImpl extends TeamUnit {
       passedAt: passedAt is _is.UndefinedSentinel ? this.passedAt : passedAt,
       landedAt: landedAt is _is.UndefinedSentinel ? this.landedAt : landedAt,
       landFailed: landFailed is String? ? landFailed : this.landFailed,
+      landsBefore: landsBefore is _is.UndefinedSentinel
+          ? this.landsBefore?.map((e0) => e0).toList()
+          : landsBefore,
       pullRequest: pullRequest is _is.UndefinedSentinel
           ? this.pullRequest?.copyWith()
           : pullRequest,
@@ -644,6 +666,13 @@ class TeamUnitUpdateTable extends _is.UpdateTable<TeamUnitTable> {
     value,
   );
 
+  _is.ColumnValue<List<String>, List<String>> landsBefore(
+    List<String>? value,
+  ) => _is.ColumnValue(
+    table.landsBefore,
+    value,
+  );
+
   _is.ColumnValue<_itu1ttjt.UnitPullRequest, _itu1ttjt.UnitPullRequest>
   pullRequest(_itu1ttjt.UnitPullRequest? value) => _is.ColumnValue(
     table.pullRequest,
@@ -770,6 +799,10 @@ class TeamUnitTable extends _is.Table<int?> {
       'landFailed',
       this,
     );
+    landsBefore = _is.ColumnSerializable<List<String>>(
+      'landsBefore',
+      this,
+    );
     pullRequest = _is.ColumnSerializable<_itu1ttjt.UnitPullRequest>(
       'pullRequest',
       this,
@@ -862,6 +895,13 @@ class TeamUnitTable extends _is.Table<int?> {
   /// until a land of it is called again; null for none, or once landed.
   late final _is.ColumnString landFailed;
 
+  /// Where its land stood in its branch's queue when it went back from
+  /// it, its patch no longer applying or its check failed (S443): the
+  /// keys of the lands before it, the nearest last. Its next land goes
+  /// after the nearest of them still waiting, else next; null for none,
+  /// or once a land of it was queued again.
+  late final _is.ColumnSerializable<List<String>> landsBefore;
+
   /// Its pull request on GitHub, once a land of it by pull request opened
   /// it (S425).
   late final _is.ColumnSerializable<_itu1ttjt.UnitPullRequest> pullRequest;
@@ -909,6 +949,7 @@ class TeamUnitTable extends _is.Table<int?> {
     passedAt,
     landedAt,
     landFailed,
+    landsBefore,
     pullRequest,
     handedAt,
     steppedAt,
