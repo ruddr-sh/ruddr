@@ -88,10 +88,6 @@ final class StandInCloud {
   /// later cloud sells.
   String? planWord;
 
-  /// Why each move to Anywhere is refused, while set; else it moves
-  /// [holding] and [machinePlan] to Anywhere.
-  cloud.SubscriptionRefusal? moveRefused;
-
   /// The email its passes name; none, as a pass the cloud signed before
   /// its passes named one.
   String? email;
@@ -210,7 +206,6 @@ final class StandInCloud {
           return null;
         }),
         'machine.plan' => _holding(arguments, (_) => _plan()),
-        'machine.moveToAnywhere' => _holding(arguments, (_) => _move()),
         'machine.siteLink' => _holding(
           arguments,
           (_) => _siteLink(arguments),
@@ -277,16 +272,6 @@ final class StandInCloud {
     null => null,
     final plan => {...plan.toJson(), 'plan': planWord ?? plan.plan.name},
   };
-
-  /// Moves the account to Anywhere, unless the move is [moveRefused].
-  Object? _move() {
-    if (moveRefused case final reason?) {
-      throw cloud.SubscriptionRefused(reason: reason);
-    }
-    holding = Plan.anywhere;
-    machinePlan = machinePlan?.copyWith(plan: cloud.MachinePlanName.anywhere);
-    return null;
-  }
 
   /// A link to the page the arguments name, [siteToken] in its fragment.
   String _siteLink(Map<String, dynamic> arguments) {

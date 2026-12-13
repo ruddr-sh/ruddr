@@ -50,6 +50,9 @@ dependencies:
   yaml: ^3.1.3
 
 dev_dependencies:
+  # A pass naming a plan the cloud no longer sells, signed in the account's
+  # tests (S442), as ruddr_pass signs its passes: the version it brings.
+  dart_jsonwebtoken: ^3.4.1
   # The memory log's hours, passed in its tests on a fake clock (S158).
   fake_async: ^1.3.3
   # Reads a page's pictures in their tests (S93): their size and how light.

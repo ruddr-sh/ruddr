@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/account_world.dart';
+import 'support/passes.dart';
 import 'support/stand_in_cloud.dart';
 
 /// This machine signed in to its Ruddr account through its owner's browser,
@@ -24,7 +25,7 @@ import 'support/stand_in_cloud.dart';
 void main() {
   withServerpod('This machine\'s Ruddr account', (builder, endpoints) {
     group(
-      'Given the server signed out, on a machine whose /etc/machine-id is 5d41402abc4b2a76b9719d911017c592, named devbox, and Ruddr\'s cloud whose account holds Desk,',
+      'Given the server signed out, on a machine whose /etc/machine-id is 5d41402abc4b2a76b9719d911017c592, named devbox, and Ruddr\'s cloud whose account holds Anywhere,',
       () {
         late AccountWorld world;
 
@@ -33,7 +34,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts(name: 'devbox');
-          world.cloud.holding = Plan.desk;
+          world.cloud.holding = Plan.anywhere;
           world.appWatches(endpoints.account.watch(builder));
           await world.appReads(RuddrAccountStage.signedOut);
         });
@@ -97,11 +98,11 @@ void main() {
             });
 
             test(
-              'then the app reads it signed in to that account, on Desk, until 14 days from the second collect.',
+              'then the app reads it signed in to that account, on Anywhere, until 14 days from the second collect.',
               () {
                 expect(
                   [read.account, read.plan, read.until],
-                  [account, 'desk', DateTime.utc(2026, 12, 24, 9, 0, 6)],
+                  [account, 'anywhere', DateTime.utc(2026, 12, 24, 9, 0, 6)],
                 );
               },
             );
@@ -147,7 +148,7 @@ void main() {
     );
 
     group(
-      'Given the server signed out, and Ruddr\'s cloud whose account holds Desk, its passes naming you@example.com,',
+      'Given the server signed out, and Ruddr\'s cloud whose account holds Anywhere, its passes naming you@example.com,',
       () {
         final account = UuidValue.fromString(
           '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
@@ -160,7 +161,7 @@ void main() {
           );
           await world.serverStarts();
           world.cloud
-            ..holding = Plan.desk
+            ..holding = Plan.anywhere
             ..email = 'you@example.com';
           world.appWatches(endpoints.account.watch(builder));
           await world.appReads(RuddrAccountStage.signedOut);
@@ -168,7 +169,7 @@ void main() {
 
         test(
           'when the app signs in, and the browser finishes it, '
-          'then the app reads it signed in on Desk, with you@example.com (L389).',
+          'then the app reads it signed in on Anywhere, with you@example.com (L389).',
           () async {
             await world.signsIn(
               () => endpoints.account.signIn(builder),
@@ -179,7 +180,7 @@ void main() {
 
             expect(
               [read.stage, read.plan, read.email],
-              [RuddrAccountStage.signedIn, 'desk', 'you@example.com'],
+              [RuddrAccountStage.signedIn, 'anywhere', 'you@example.com'],
             );
           },
         );
@@ -210,7 +211,7 @@ void main() {
           machineId: '5d41402abc4b2a76b9719d911017c592',
         );
         await world.serverStarts();
-        world.cloud.holding = Plan.desk;
+        world.cloud.holding = Plan.anywhere;
         world.appWatches(endpoints.account.watch(builder));
         await endpoints.account.signIn(builder);
         await world.appReads(RuddrAccountStage.signingIn);
@@ -272,7 +273,7 @@ void main() {
     });
 
     group(
-      'Given the server signed in at 09:00:03 to an account holding Desk, with credential credential-of-devbox,',
+      'Given the server signed in at 09:00:03 to an account holding Anywhere, with credential credential-of-devbox,',
       () {
         final account = UuidValue.fromString(
           '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
@@ -284,7 +285,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.desk;
+          world.cloud.holding = Plan.anywhere;
           world.appWatches(endpoints.account.watch(builder));
           await world.signsIn(
             () => endpoints.account.signIn(builder),
@@ -310,7 +311,7 @@ void main() {
                 world.seen.last.plan,
                 ...world.cloud.calls.skip(world.cloud.calls.length - 2),
               ],
-              ['desk', 'machine.renewPass', 'machine.plan'],
+              ['anywhere', 'machine.renewPass', 'machine.plan'],
             );
           },
         );
@@ -536,7 +537,7 @@ void main() {
                   [world.cloud.credentials.last, read.plan, read.until],
                   [
                     'credential-of-devbox-again',
-                    'desk',
+                    'anywhere',
                     DateTime.utc(2026, 12, 25, 9, 0, 6),
                   ],
                 );
@@ -633,15 +634,62 @@ void main() {
           });
 
           test(
-            'then the app reads it signed in to the same account, on Desk, until the same time.',
+            'then the app reads it signed in to the same account, on Anywhere, until the same time.',
             () {
               expect(
                 [read.account, read.plan, read.until],
-                [account, 'desk', DateTime.utc(2026, 12, 24, 9, 0, 3)],
+                [account, 'anywhere', DateTime.utc(2026, 12, 24, 9, 0, 3)],
               );
             },
           );
         });
+
+        group(
+          'when the server stops, its file\'s pass swapped for one naming desk until 14 days on, as the cloud signed before it stopped selling Desk (go-to-market/p1 A), and starts again on its data folder,',
+          () {
+            late RuddrAccount read;
+
+            setUp(() async {
+              await world.account.close();
+              final kept =
+                  jsonDecode(File(world.file).readAsStringSync())
+                      as Map<String, dynamic>;
+              kept['pass'] = passNaming(
+                world.key,
+                plan: 'desk',
+                account: account.uuid,
+                machine: world.cloud.starts.single.machineId,
+                issuedAt: DateTime.utc(2026, 12, 10, 9, 0, 3),
+                endsAt: DateTime.utc(2026, 12, 24, 9, 0, 3),
+              );
+              File(world.file).writeAsStringSync(jsonEncode(kept));
+              world.seen.clear();
+              await world.serverStarts(dataFolder: world.dataFolder);
+              world.appWatches(endpoints.account.watch(builder));
+              read = await world.appReads(RuddrAccountStage.signedIn);
+            });
+
+            test(
+              'then the app reads it signed in to the same account, with no plan, as that pass isn\'t kept.',
+              () {
+                expect(
+                  [read.account, read.plan, read.until],
+                  [account, null, null],
+                );
+              },
+            );
+
+            test(
+              'then the server\'s log says that pass was refused as malformed.',
+              () {
+                expect(
+                  world.said,
+                  contains('a pass was refused, and isn\'t kept: malformed'),
+                );
+              },
+            );
+          },
+        );
 
         test(
           'when the server stops, and starts again on its data folder 14 days on, with the cloud unreachable, '
@@ -662,7 +710,7 @@ void main() {
     );
 
     group(
-      'Given Ruddr\'s cloud whose account holds Desk, its passes signed by a key the server doesn\'t know,',
+      'Given Ruddr\'s cloud whose account holds Anywhere, its passes signed by a key the server doesn\'t know,',
       () {
         late AccountWorld world;
 
@@ -671,7 +719,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.desk;
+          world.cloud.holding = Plan.anywhere;
           world.cloud.signer = PassSigningKey.generate(id: 'another-key');
           world.appWatches(endpoints.account.watch(builder));
         });
@@ -705,7 +753,7 @@ void main() {
     );
 
     group(
-      'Given Ruddr\'s cloud whose account holds Desk, its passes naming another machine,',
+      'Given Ruddr\'s cloud whose account holds Anywhere, its passes naming another machine,',
       () {
         late AccountWorld world;
 
@@ -714,7 +762,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.desk;
+          world.cloud.holding = Plan.anywhere;
           world.cloud.passMachine = 'another-machines-id';
           world.appWatches(endpoints.account.watch(builder));
         });
@@ -748,7 +796,7 @@ void main() {
     );
 
     group(
-      'Given Ruddr\'s cloud whose account holds Desk, its passes naming another account than the one signed in to (S418 answer 2),',
+      'Given Ruddr\'s cloud whose account holds Anywhere, its passes naming another account than the one signed in to (S418 answer 2),',
       () {
         late AccountWorld world;
 
@@ -757,7 +805,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.desk;
+          world.cloud.holding = Plan.anywhere;
           world.cloud.passAccount = 'a3c9e5f1-7b2d-4e6a-8c0f-1d3b5a7c9e2f';
           world.appWatches(endpoints.account.watch(builder));
         });
@@ -816,7 +864,7 @@ void main() {
             machineId: '5d41402abc4b2a76b9719d911017c592',
           );
           await world.serverStarts();
-          world.cloud.holding = Plan.desk;
+          world.cloud.holding = Plan.anywhere;
           world.appWatches(endpoints.account.watch(builder));
           await world.signsIn(
             () async => link = await endpoints.account.signIn(builder),

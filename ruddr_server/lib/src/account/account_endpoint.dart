@@ -9,10 +9,9 @@ import 'built_here.dart';
 
 /// This machine's Ruddr account (S418; payments.md, Signing in and the
 /// pass): where it stands, its sign-in through your browser, and its
-/// sign-out; and its plan, as the R reads it, the site opened signed in,
-/// and the move from Desk to Anywhere (S419; payments.md, Your plan, in the
-/// app). For the owner alone. Errors are [AgentException]s:
-/// `unauthorized` for an agent's process.
+/// sign-out; and its plan, as the R reads it, and the site opened signed
+/// in (S419; payments.md, Your plan, in the app). For the owner alone.
+/// Errors are [AgentException]s: `unauthorized` for an agent's process.
 class AccountEndpoint extends Endpoint {
   /// Where the machine stands now, then again at each change: signed out;
   /// signing in, with its link and when that ends; or signed in, with its
@@ -57,16 +56,6 @@ class AccountEndpoint extends Endpoint {
   /// in; a read that failed leaves the plan as it was.
   Future<void> readPlan(Session session) =>
       RuddrServices.ownerVoice.speak(session, RuddrServices.account.readPlan);
-
-  /// Moves your account from Desk to Anywhere, in one click, then renews
-  /// its pass at once; done once [watch] tells Anywhere.
-  ///
-  /// Throws `invalid` while the machine isn't signed in, when Ruddr's cloud
-  /// refused the move, in its words, or no longer knows the machine's
-  /// sign-in, signed out; `unavailable` when the cloud couldn't be reached,
-  /// or couldn't make it.
-  Future<void> moveToAnywhere(Session session) => RuddrServices.ownerVoice
-      .speak(session, RuddrServices.account.moveToAnywhere);
 
   /// A link that opens the site's [page] once, signed in as your account:
   /// your plan's page, for Manage your plan and Update card, its fragment

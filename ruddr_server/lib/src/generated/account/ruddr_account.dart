@@ -80,7 +80,7 @@ abstract class RuddrAccount
   _is.UuidValue? account;
 
   /// Signed in: the plan its pass names, as the pass words it, such as
-  /// `desk` (ruddr_pass's Plan): the raw word, so an app that doesn't know
+  /// `anywhere` (ruddr_pass's Plan): the raw word, so an app that doesn't know
   /// a plan the cloud adds still reads the rest (SPEC §12.1). None while it
   /// holds no pass.
   String? plan;

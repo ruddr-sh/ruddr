@@ -45,18 +45,17 @@ import '../whole_file.dart';
 ///   them, as the server starts signed in unless its renewal is due then,
 ///   and as the app asks ([readPlan]). One read that failed leaves the
 ///   last, until the next; one asked before another already shown is
-///   dropped. It is never kept in the file. [moveToAnywhere] moves Desk to
-///   Anywhere, then renews the pass once more, after the pass's renewal
-///   under way, if any; [siteLink] gives a link to the site signed in; and
-///   a sign-in may start for a plan's checkout.
+///   dropped. It is never kept in the file. [siteLink] gives a link to the
+///   site signed in, and a sign-in may start for a plan's checkout.
 ///
 /// Where the machine stands changes at once, and the app's [watch] tells
 /// it then; nothing waits on the cloud to change it. What the cloud answers
 /// is taken only while the machine stands where it asked from: an answer
 /// to a sign-in cancelled or ended since, or to a credential forgotten
 /// since, is dropped. The file is written one write after another, each
-/// writing where the machine stands as it runs. Nothing is gated by the
-/// pass yet.
+/// writing where the machine stands as it runs. Nothing on the machine is
+/// gated by the pass (go-to-market/p1 A): what Anywhere holds is the
+/// cloud's to give.
 final class CloudAccount {
   CloudAccount({
     required this.client,
@@ -121,10 +120,6 @@ final class CloudAccount {
   /// The credentials whose renewal is under way, its pass, then its plan:
   /// one at a time for each.
   final _renewing = <String>{};
-
-  /// Each credential's latest renewal of its pass, under way or done: one
-  /// after another for each.
-  final _passRenewals = <String, Future<_Passed>>{};
 
   /// How many plan reads were asked, and which of them was shown last.
   var _planAsks = 0;
@@ -273,63 +268,6 @@ final class CloudAccount {
   /// was.
   Future<void> readPlan() async {
     if (_stage case _SignedIn(:final credential)) await _showPlan(credential);
-  }
-
-  /// Moves the account from Desk to Anywhere, as the app asks at the
-  /// moment of the limit, then renews the pass once more, after the pass's
-  /// renewal under way, if any, which may have been asked before the move,
-  /// so the Anywhere pass comes before the cloud hears of it from Paddle;
-  /// done once that pass is in, its plan read after it.
-  ///
-  /// Throws [AgentException]: `invalid` while it isn't signed in, when the
-  /// cloud refused the move, in its words, or the credential, signed out;
-  /// `unavailable` when the cloud couldn't be reached, or couldn't make it,
-  /// and when it made it but no pass the machine keeps came after: one
-  /// whose renewal failed is tried again [retryAfter] later.
-  Future<void> moveToAnywhere() async {
-    final credential = _credentialNow();
-    try {
-      await client.machine.moveToAnywhere(credential: credential);
-    } on cloud.MachineCredentialRefused {
-      await _forget(credential, _noLongerKnown);
-      throw _signInAgain();
-    } on cloud.SubscriptionRefused catch (refused) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: _moveRefusedWords(refused.reason),
-      );
-    } on Object catch (error) {
-      _log('the move to Anywhere couldn\'t be made: ${_why(error)}');
-      throw AgentException(
-        kind: AgentErrorKind.unavailable,
-        message: 'Ruddr\'s cloud couldn\'t make the move now: try again',
-      );
-    }
-    _log('moved to Anywhere');
-    final now = _heldNow(credential);
-    if (now == null) return;
-    final pass = _renewPass(now);
-    unawaited(_thenPlan(now, pass));
-    switch (await pass) {
-      case _Passed.kept:
-        return;
-      case _Passed.forgotten:
-        throw _signInAgain();
-      case _Passed.failed:
-        throw AgentException(
-          kind: AgentErrorKind.unavailable,
-          message:
-              'your account moved to Anywhere, but this machine\'s pass '
-              'couldn\'t be renewed now: it\'s tried again within the hour',
-        );
-      case _Passed.none || _Passed.refused:
-        throw AgentException(
-          kind: AgentErrorKind.unavailable,
-          message:
-              'your account moved to Anywhere, but this machine didn\'t get '
-              'a pass it can keep: see the server\'s log',
-        );
-    }
   }
 
   /// A link to the site's [page], which opens it once, signed in as the
@@ -493,62 +431,48 @@ final class CloudAccount {
     );
   }
 
-  /// Renews [asked]'s pass, once its credential's renewal of it under way,
-  /// if any, is done: the cloud's new one kept at once while it's accepted,
-  /// none while its account holds nothing. One the cloud refused the
-  /// credential for forgets the sign-in. What the cloud answers counts only
-  /// while the same credential is held: the machine may have signed out,
-  /// or its pass ended, meanwhile.
-  Future<_Passed> _renewPass(_SignedIn asked) {
-    final before = _passRenewals[asked.credential];
-    return _passRenewals[asked.credential] = _passAfter(before, asked);
-  }
-
-  Future<_Passed> _passAfter(Future<_Passed>? before, _SignedIn asked) async {
-    await before?.then<void>((_) {}, onError: (Object _) {});
-    if (_heldNow(asked.credential) == null) return _Passed.forgotten;
+  /// Renews [asked]'s pass: the cloud's new one kept at once while it's
+  /// accepted, none while its account holds nothing. One the cloud refused
+  /// the credential for forgets the sign-in. What the cloud answers counts
+  /// only while the same credential is held: the machine may have signed
+  /// out, or its pass ended, meanwhile.
+  Future<_Renewal> _renewPass(_SignedIn asked) async {
     final String? token;
     try {
       token = await client.machine.renewPass(credential: asked.credential);
     } on cloud.MachineCredentialRefused {
       await _forget(asked.credential, _noLongerKnown);
-      return _Passed.forgotten;
+      return _Renewal.forgotten;
     } on Object catch (error) {
       if (_heldNow(asked.credential) != null) {
         _log('the pass couldn\'t be renewed now: ${_why(error)}; tried again');
       }
-      return _Passed.failed;
+      return _Renewal.failed;
     }
     final accepted = token == null
         ? null
         : await _accepted(token, asked.account);
     final now = _heldNow(asked.credential);
-    if (now == null) return _Passed.forgotten;
+    if (now == null) return _Renewal.forgotten;
     if (token == null) _log('the account holds nothing: no pass is kept');
     _enter(now.copy(pass: token == null ? null : accepted ?? now.pass));
-    return switch ((token, accepted)) {
-      (null, _) => _Passed.none,
-      (_, null) => _Passed.refused,
-      _ => _Passed.kept,
-    };
+    return _Renewal.answered;
   }
 
-  /// Once [pass], [asked]'s renewal of its pass, is done, whatever it did:
-  /// its plan read and shown, then its next renewal due [renewEvery] from
-  /// now, or [retryAfter] when [pass] failed, unless a later renewal of its
-  /// pass is its credential's latest, which sets it. Nothing more once the
+  /// Once [renewal], [asked]'s renewal of its pass, is done, whatever it
+  /// did: its plan read and shown, then its next renewal due [renewEvery]
+  /// from now, or [retryAfter] when [renewal] failed. Nothing more once the
   /// sign-in is forgotten. What fails is logged.
-  Future<void> _thenPlan(_SignedIn asked, Future<_Passed> pass) async {
+  Future<void> _thenPlan(_SignedIn asked, Future<_Renewal> renewal) async {
     try {
-      final passed = await pass;
-      if (passed == _Passed.forgotten) return;
+      final renewed = await renewal;
+      if (renewed == _Renewal.forgotten) return;
       await _showPlan(asked.credential);
-      if (_heldNow(asked.credential) case final now?
-          when identical(_passRenewals[asked.credential], pass)) {
+      if (_heldNow(asked.credential) case final now?) {
         _enter(
           now.copy(
             renewAt: _now().add(
-              passed == _Passed.failed ? retryAfter : renewEvery,
+              renewed == _Renewal.failed ? retryAfter : renewEvery,
             ),
           ),
         );
@@ -638,7 +562,6 @@ final class CloudAccount {
   Future<void> _forget(String credential, String why) async {
     if (_heldNow(credential) == null) return;
     _log(why);
-    _passRenewals.remove(credential)?.ignore();
     _enter(const _SignedOut());
     await written;
   }
@@ -739,7 +662,6 @@ final class CloudAccount {
   /// Throws [AgentException] `invalid` for one this server doesn't know.
   static Plan? _planOf(cloud.MachinePlanName? plan) => switch (plan) {
     null => null,
-    cloud.MachinePlanName.desk => Plan.desk,
     cloud.MachinePlanName.anywhere => Plan.anywhere,
     cloud.MachinePlanName.unknown => throw AgentException(
       kind: AgentErrorKind.invalid,
@@ -762,18 +684,6 @@ final class CloudAccount {
     ),
   };
 
-  static String _moveRefusedWords(
-    cloud.SubscriptionRefusal reason,
-  ) => switch (reason) {
-    cloud.SubscriptionRefusal.samePlan => 'your account holds Anywhere already',
-    cloud.SubscriptionRefusal.noSubscription =>
-      'your account doesn\'t hold Desk through a subscription, so it can\'t '
-          'move to Anywhere here',
-    cloud.SubscriptionRefusal.cancelScheduled =>
-      'your plan has a cancel ahead: keep your plan on the site first',
-    _ => 'Ruddr\'s cloud refused the move (${reason.name})',
-  };
-
   static String _wordsOf(cloud.MachineSignInRefusal reason) => switch (reason) {
     cloud.MachineSignInRefusal.tooManyAttempts =>
       'Ruddr\'s cloud took too many sign-ins from this address: try '
@@ -785,15 +695,10 @@ final class CloudAccount {
 }
 
 /// How a renewal of the pass went.
-enum _Passed {
-  /// A new pass came, and is kept.
-  kept,
-
-  /// None came, as while the account holds nothing: none is kept.
-  none,
-
-  /// One came that the check refused: the one before it stays.
-  refused,
+enum _Renewal {
+  /// The cloud answered: its new pass kept, none while the account holds
+  /// nothing, or the one before it staying when the check refused it.
+  answered,
 
   /// The cloud couldn't be reached, or failed: tried again later.
   failed,

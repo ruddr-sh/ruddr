@@ -1060,7 +1060,8 @@ Future<Serverpod> run(List<String> args) async {
   );
   // This machine's Ruddr account (S418; payments.md, Signing in and the
   // pass): its sign-in through your browser, and the pass it keeps and
-  // renews, read back as the server starts. Nothing is gated by it yet.
+  // renews, read back as the server starts. Nothing on the machine is gated
+  // by it (go-to-market/p1 A).
   final account = RuddrServices.account = CloudAccount(
     client: cloud.Client(thisMachine.cloud),
     folder: '${thisMachine.dataFolder}/account',

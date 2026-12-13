@@ -302,16 +302,6 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
                   .readPlan(session),
         ),
-        'moveToAnywhere': _is.MethodConnector(
-          name: 'moveToAnywhere',
-          params: {},
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
-                  .moveToAnywhere(session),
-        ),
         'siteLink': _is.MethodConnector(
           name: 'siteLink',
           params: {

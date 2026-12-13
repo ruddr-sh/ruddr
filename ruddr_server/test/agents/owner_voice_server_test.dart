@@ -20,9 +20,9 @@ import '../server_start_test.dart' show StartedServer;
 /// (S150), a phone's push target and a code that pairs another device
 /// (S269), a restart from the Mac app's build (S309), this machine's
 /// account's watch, sign-in, its cancel and sign-out (S418), and its plan's
-/// read, its move to Anywhere and a link to the site (S419). Then a launch
-/// with no task and a read of the server's changes (S90), which speak for
-/// no one. One line each:
+/// read and a link to the site (S419). Then a launch with no task and a
+/// read of the server's changes (S90), which speak for no one. One line
+/// each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
 const ownerCalls = r'''
 import 'dart:io';
@@ -152,10 +152,6 @@ Future<void> main(List<String> args) async {
     await call('account.signOut', () => client.account.signOut());
     await call('account.readPlan', () => client.account.readPlan());
     await call(
-      'account.moveToAnywhere',
-      () => client.account.moveToAnywhere(),
-    );
-    await call(
       'account.siteLink',
       () => client.account.siteLink(SiteLinkPage.account),
     );
@@ -212,7 +208,6 @@ const spoken = [
   'account.cancelSignIn',
   'account.signOut',
   'account.readPlan',
-  'account.moveToAnywhere',
   'account.siteLink',
 ];
 
