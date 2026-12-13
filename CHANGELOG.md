@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.271.1
+<!-- at 482054a8 -->
+
+- fix: In a page's Markdown, Files and the review's code, ↑ and ↓ move by the rows drawn, a wrapped line's each a row, at the column they keep, and Shift with them selects so <!-- 20261211185948-L390.md -->
+
 ## 0.271.0
 <!-- at bf2a4cfc -->
 
