@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.269.0
+<!-- at 1100b40c -->
+
+- perf: Next alone builds only the queue a step changes, each other's head and rows standing as they were <!-- 20261211170130-L387.md -->
+- feat: Wakes the coordinator when an implementer rests with nothing it can start, saying what holds each unit of its queue, or that it has none. <!-- 20261212165912-S439.md -->
+
 ## 0.268.4
 <!-- at 1837af26 -->
 
