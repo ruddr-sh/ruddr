@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.277.0
+<!-- at a75a372a -->
+
+- feat: Adds Find to a chat's Code Work, to Bring in and to a decision's History, on the desktop and the phone, as every list has it. <!-- 20261212114334-A295.md -->
+
 ## 0.276.0
 <!-- at 2457a198 -->
 
