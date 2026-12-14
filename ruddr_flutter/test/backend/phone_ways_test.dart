@@ -11,9 +11,12 @@ import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
-
 import '../support/local_servers.dart';
 import '../support/pc_tls.dart';
+import 'package:ruddr_flutter/src/model/pairing.dart';
+import '../support/fake_api.dart';
+import '../support/keychains.dart';
+import 'server_backend_test.dart' show backendOver;
 
 /// The phone's ways to its PC (A309; phone.md, *On your own Wi-Fi*): the
 /// ways in, key and name it paired with on the Wi-Fi, kept with its token;
@@ -250,6 +253,87 @@ void main() {
     },
   );
 
+  group(
+    "Given the phone keeping the PC Studio-PC, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, the PC answering at the tailnet's, "
+    "and the Wi-Fi's holding its answer for as long as the phone waits, a minute, as one away from home,",
+    () {
+      late int port;
+      late Completer<void> wifiAnswers;
+      late PhoneWays ways;
+
+      setUp(() async {
+        [port] = await freePorts(1);
+        wifiAnswers = Completer<void>();
+        await fakeRuddr(
+          port,
+          address: InternetAddress('127.0.0.2'),
+          secure: testPcSecurity(),
+          calls: {
+            '/ruddr/identify': (_) async {
+              await wifiAnswers.future;
+              return 'ruddr';
+            },
+          },
+        );
+        await fakeRuddr(port, secure: testPcSecurity());
+      });
+
+      group('when the phone starts,', () {
+        setUp(() async {
+          ways = await PhoneWays.start(
+            keep: MemoryTokens(
+              'phone-token',
+              PairedPc(
+                addresses: const ['127.0.0.2', '127.0.0.1'],
+                port: port,
+                key: testPcKey,
+                name: 'Studio-PC',
+              ),
+            ),
+            built: null,
+            within: const Duration(minutes: 1),
+          );
+        });
+
+        test(
+          "then it takes the tailnet's shortly after its answer, the Wi-Fi's still unanswered.",
+          () {
+            expect(
+              (ways.server.found, ways.server.address, wifiAnswers.isCompleted),
+              (true, Uri.parse('https://127.0.0.1:$port/'), false),
+            );
+          },
+        );
+      });
+
+      group("and the phone started at the tailnet's,", () {
+        setUp(() async {
+          ways = await PhoneWays.start(
+            keep: MemoryTokens(
+              'phone-token',
+              PairedPc(
+                addresses: const ['127.0.0.2', '127.0.0.1'],
+                port: port,
+                key: testPcKey,
+                name: 'Studio-PC',
+              ),
+            ),
+            built: null,
+            within: const Duration(minutes: 1),
+          );
+        });
+
+        test('when the Wi-Fi\'s answers again and the phone looks again, '
+            "then it goes back to the Wi-Fi's.", () async {
+          wifiAnswers.complete();
+          final address = await ways.server.lookAgain();
+
+          expect(address, Uri.parse('https://127.0.0.2:$port/'));
+        });
+      });
+    },
+  );
+
   test(
     'Given a build that names no server, and the phone keeping the test PC at 127.0.0.1, '
     'when the phone asks for its changes, '
@@ -456,8 +540,8 @@ void main() {
             }
           });
 
-          test('then no way in answers.', () {
-            expect(failure, isA<NoWayIn>());
+          test('then another key answers (A315).', () {
+            expect(failure, isA<KeyChanged>());
           });
 
           test('then nothing was claimed.', () {
@@ -753,6 +837,332 @@ void main() {
 
         expect(codes, isEmpty);
       });
+    },
+  );
+
+  test(
+    'Given the test PC over https at 127.0.0.1, and a phone that keeps nothing, '
+    'when the phone reads the key at its address, '
+    "then it's the test PC's.",
+    () async {
+      final [port, nowhere] = await freePorts(2);
+      await fakeRuddr(port, secure: testPcSecurity());
+      final ways = await PhoneWays.start(
+        keep: MemoryTokens(),
+        built: Uri.parse('http://127.0.0.1:$nowhere/'),
+      );
+
+      final key = await ways.keyAt('127.0.0.1', port);
+
+      expect(key, testPcKey);
+    },
+  );
+
+  test('Given nothing at a loopback port, and a phone that keeps nothing, '
+      'when the phone reads the key at that port, '
+      'then it reads none.', () async {
+    final [port, nowhere] = await freePorts(2);
+    final ways = await PhoneWays.start(
+      keep: MemoryTokens(),
+      built: Uri.parse('http://127.0.0.1:$nowhere/'),
+    );
+
+    final key = await ways.keyAt('127.0.0.1', port);
+
+    expect(key, isNull);
+  });
+
+  group('Given a phone that keeps nothing,', () {
+    late FakeApi api;
+    late ServerBackend backend;
+
+    setUp(() async {
+      api = FakeApi();
+      backend = backendOver(api);
+      final keep = MemoryTokens();
+      final ways = await PhoneWays.start(
+        keep: keep,
+        built: Uri.parse('http://127.0.0.1:1/'),
+      );
+      await backend.startPairing(
+        keep: keep,
+        platform: TargetPlatform.android,
+        phone: true,
+        ways: ways,
+      );
+      await pumpEventQueue();
+    });
+
+    test('when its pairing starts, its server unheard, '
+        'then it stands unpaired, for Pair with your PC.', () {
+      expect(backend.pairing.value, AppPairing.unpaired);
+    });
+
+    test('when its server says the open claim is free, '
+        'then it stands unpaired.', () async {
+      api.pairingWatches.last.states.add(
+        wire.PairingState(stand: wire.PairingStand.open),
+      );
+      await pumpEventQueue();
+
+      expect(backend.pairing.value, AppPairing.unpaired);
+    });
+  });
+
+  test(
+    'Given a phone keeping the token "phone-token" alone, as one paired at its build\'s address, '
+    'when its pairing starts, '
+    'then it stands unknown until its server says, not unpaired.',
+    () async {
+      final backend = backendOver(FakeApi());
+      final keep = MemoryTokens('phone-token');
+      final ways = await PhoneWays.start(
+        keep: keep,
+        built: Uri.parse('http://127.0.0.1:1/'),
+      );
+
+      await backend.startPairing(
+        keep: keep,
+        platform: TargetPlatform.android,
+        phone: true,
+        ways: ways,
+      );
+      await pumpEventQueue();
+
+      expect(backend.pairing.value, AppPairing.unknown);
+    },
+  );
+
+  group(
+    'Given a phone keeping Studio-PC with the token "phone-token", nothing answering at its way in,',
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        api = FakeApi();
+        backend = backendOver(api);
+        final keep = MemoryTokens(
+          'phone-token',
+          PairedPc(
+            addresses: const ['127.0.0.1'],
+            port: port,
+            key: testPcKey,
+            name: 'Studio-PC',
+          ),
+        );
+        final ways = await PhoneWays.start(keep: keep, built: null);
+        await backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          ways: ways,
+        );
+        await pumpEventQueue();
+      });
+
+      test('when its pairing starts, '
+          'then the PC it keeps is Studio-PC.', () {
+        expect(backend.pairedPc.value?.name, 'Studio-PC');
+      });
+
+      test(
+        'when its server says the open claim is free, as after a reset, '
+        'then it stands unpaired, for Pair with your PC, still keeping Studio-PC.',
+        () async {
+          api.pairingWatches.last.states.add(
+            wire.PairingState(stand: wire.PairingStand.open),
+          );
+          await pumpEventQueue();
+
+          expect(
+            (backend.pairing.value, backend.pairedPc.value?.name),
+            (AppPairing.unpaired, 'Studio-PC'),
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a phone keeping Studio-PC with no token, as after its PC reset its pairing, nothing answering at its way in, '
+    'when its pairing starts, '
+    'then it stands unpaired, for Pair with your PC, still keeping Studio-PC (A315).',
+    () async {
+      final [port] = await freePorts(1);
+      final backend = backendOver(FakeApi());
+      final keep = MemoryTokens(
+        null,
+        PairedPc(
+          addresses: const ['127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        ),
+      );
+      final ways = await PhoneWays.start(keep: keep, built: null);
+
+      await backend.startPairing(
+        keep: keep,
+        platform: TargetPlatform.android,
+        phone: true,
+        ways: ways,
+      );
+      await pumpEventQueue();
+
+      expect(
+        (backend.pairing.value, backend.pairedPc.value?.name),
+        (AppPairing.unpaired, 'Studio-PC'),
+      );
+    },
+  );
+
+  group(
+    'Given a new phone whose keychain answers its read only once the test lets it, and FCM, which gives it new push targets, its pairing started,',
+    () {
+      late SlowKeychain keep;
+      late StreamController<String> targets;
+      late ServerBackend backend;
+      late Future<void> starting;
+
+      setUp(() async {
+        keep = SlowKeychain()..holdingReads = true;
+        final ways = await PhoneWays.start(
+          keep: keep,
+          built: Uri.parse('http://127.0.0.1:1/'),
+        );
+        targets = StreamController<String>();
+        // Closed unheard while its read never ends.
+        addTearDown(() => unawaited(targets.close()));
+        backend = backendOver(FakeApi());
+        starting = backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          pushTarget: () async => 'fcm-2',
+          pushTargets: targets.stream,
+          ways: ways,
+        );
+        await pumpEventQueue();
+      });
+
+      test(
+        'when its read has yet to end, '
+        'then it stands reading, for neither Home nor Pair with your PC (A315).',
+        () {
+          expect(backend.pairing.value, AppPairing.reading);
+        },
+      );
+
+      test(
+        'when FCM gives it a new push target during the read, and the read ends, '
+        'then it stands unpaired, for Pair with your PC (A315).',
+        () async {
+          targets.add('fcm-2');
+          await pumpEventQueue();
+          keep.heldReads.single.complete();
+          await starting;
+          await pumpEventQueue();
+
+          expect(backend.pairing.value, AppPairing.unpaired);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a phone that keeps nothing, Office-PC at 127.0.0.1, whose claim gives "office-token" only once the test lets it, and Home-PC at 127.0.0.3, which gives "home-token",',
+    () {
+      late int office;
+      late int home;
+      late Completer<void> officeClaimed;
+      late Completer<void> officeAnswers;
+      late MemoryTokens keep;
+      late PhoneWays ways;
+      late ServerBackend backend;
+
+      PairingQr qrOf(String address, int port, String name) => PairingQr(
+        addresses: [address],
+        port: port,
+        code: 'KTF4QX',
+        key: testPcKey,
+        name: name,
+      );
+
+      setUp(() async {
+        final [officePort, homePort, nowhere] = await freePorts(3);
+        office = officePort;
+        home = homePort;
+        officeClaimed = Completer();
+        officeAnswers = Completer();
+        addTearDown(() {
+          if (!officeAnswers.isCompleted) officeAnswers.complete();
+        });
+        await fakeRuddr(
+          office,
+          secure: testPcSecurity(),
+          calls: {
+            '/pairing/claim': (_) async {
+              officeClaimed.complete();
+              await officeAnswers.future;
+              return 'office-token';
+            },
+          },
+        );
+        await fakeRuddr(
+          home,
+          address: InternetAddress('127.0.0.3'),
+          secure: testPcSecurity(),
+          calls: {'/pairing/claim': (_) => 'home-token'},
+        );
+        keep = MemoryTokens();
+        ways = await PhoneWays.start(
+          keep: keep,
+          built: Uri.parse('http://127.0.0.1:$nowhere/'),
+        );
+        final api = ClientApi.local(ways.server);
+        addTearDown(() => api.client.close());
+        backend = ServerBackend(api);
+        await backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          ways: ways,
+        );
+      });
+
+      group(
+        "when the phone pairs by Office-PC's QR, then by Home-PC's while Office-PC's claim waits, and Office-PC's claim ends last,",
+        () {
+          setUp(() async {
+            final first = backend.pairOnWiFi(
+              qrOf('127.0.0.1', office, 'Office-PC'),
+            );
+            await officeClaimed.future;
+            await backend.pairOnWiFi(qrOf('127.0.0.3', home, 'Home-PC'));
+            officeAnswers.complete();
+            await first;
+          });
+
+          test(
+            'then the keychain keeps "home-token" with Home-PC, the newest claim\'s.',
+            () async {
+              expect(
+                (await keep.read(), keep.pc?.name),
+                ('home-token', 'Home-PC'),
+              );
+            },
+          );
+
+          test('then its calls go to Home-PC, carrying "home-token".', () {
+            expect(
+              (ways.server.address, backend.pairedToken),
+              (Uri.parse('https://127.0.0.3:$home/'), 'home-token'),
+            );
+          });
+        },
+      );
     },
   );
 }

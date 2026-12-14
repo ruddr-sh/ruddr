@@ -101,7 +101,7 @@ final class LocalServer {
   }) async {
     final server = LocalServer(find: find, fallback: fallback);
     await server.lookAgain();
-    server._trusted = server._found;
+    server._trusted = server._found.value;
     return server;
   }
 
@@ -113,7 +113,7 @@ final class LocalServer {
 
   Uri _address;
   Future<Uri>? _looking;
-  bool _found = false;
+  final _found = ValueNotifier(false);
   bool _trusted = false;
 
   /// Where it was last found, else [fallback].
@@ -121,7 +121,11 @@ final class LocalServer {
 
   /// Whether its last look found it: none answered when it didn't, as a
   /// phone whose ways in all failed (A309).
-  bool get found => _found;
+  bool get found => _found.value;
+
+  /// [found], told as each look ends, as the phone's foot says its PC
+  /// moved only while a look found none (A315).
+  ValueListenable<bool> get finds => _found;
 
   /// Whether a stream may open at [address] without a look first: once the
   /// look as the app started found it, or a stream read from it since; not
@@ -159,7 +163,7 @@ final class LocalServer {
       found = await find();
     } catch (_) {}
     if (look != _looks) return _address;
-    _found = found != null;
+    _found.value = found != null;
     return _address = found ?? _address;
   }
 
@@ -171,7 +175,7 @@ final class LocalServer {
     _looks++;
     _looking = null;
     _address = address;
-    _found = true;
+    _found.value = true;
     _trusted = true;
   }
 }

@@ -1467,8 +1467,24 @@ abstract interface class Backend {
   /// that answers, over an https that takes its key alone; then it keeps
   /// its ways in, its key and its name with the token it got, and goes
   /// there from then on. A PC none of whose ways in answers is
-  /// [NoWayIn]; a code the server refuses is [Refused].
+  /// [NoWayIn], or [KeyChanged] when one answered with another key; a code
+  /// the server refuses is [Refused].
   Future<void> pairOnWiFi(PairingQr qr);
+
+  /// The PC the phone pairs with on the Wi-Fi, as it keeps it (A315): its
+  /// ways in, its key and the name it calls it; none on the desktop, or on
+  /// a phone that keeps none.
+  ValueListenable<PairedPc?> get pairedPc;
+
+  /// Whether one of the phone's ways in to [pairedPc] answered as Ruddr's
+  /// at its last look (phone.md, *On your own Wi-Fi*; A315): false once a
+  /// look found none, as when the PC moved; true on the desktop.
+  ValueListenable<bool> get pcAnswers;
+
+  /// The key the server at [host] offers on [port], the SHA-256 of its
+  /// certificate in hex, whatever it is, for you to match with your PC's,
+  /// as Type it reads it (A315); none when nothing answers there.
+  Future<String?> keyAt(String host, int port);
 
   /// Whether this app paired since you were last told it did, which the
   /// phone says once (S269).
@@ -1526,6 +1542,19 @@ class NoWayIn implements Exception {
 
   @override
   String toString() => 'No way in answers: ${pc.addresses.join(', ')}';
+}
+
+/// A PC whose way in answered with another key than the one the phone
+/// pairs with, as it pairs on the Wi-Fi ([Backend.pairOnWiFi]; A315):
+/// nothing was claimed or kept.
+class KeyChanged implements Exception {
+  const KeyChanged(this.pc);
+
+  /// The PC it tried, with the key it took.
+  final PairedPc pc;
+
+  @override
+  String toString() => 'Another key answers: ${pc.addresses.join(', ')}';
 }
 
 /// The backend the app runs on, which `main` sets.

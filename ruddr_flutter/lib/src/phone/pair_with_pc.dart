@@ -1,0 +1,767 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show BoxWidthStyle;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+import '../backend/backend.dart';
+import '../model/phone_pairing.dart';
+import '../shell/out_of_reach.dart' show PhoneFootWords;
+import '../shell/pair_phone.dart' show keyWords;
+import '../shell/pairing_state.dart' show pairedPcProvider;
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/touch_target.dart';
+import 'app_bar.dart' show PhoneAppBar;
+import 'local_network.dart';
+import 'page_screen.dart' show ListScreen;
+
+// The phone's Pair with your PC (phone.md, *On your own Wi-Fi*; design page
+// 84, its phone's states; A315): what a phone that keeps nothing opens on,
+// Scan and Type it over it, and Scan again over Home once its PC moved.
+
+/// Which of Pair with your PC's screens stands over the phone's first, or
+/// over Home: none, Scan or Type it.
+enum PairScreen { scan, type }
+
+/// The screen of Pair with your PC that shows, as Scan the code, Type it
+/// instead and Scan again open it, and Back or a pairing closes it.
+final pairScreenProvider = NotifierProvider<PairScreens, PairScreen?>(
+  PairScreens.new,
+);
+
+class PairScreens extends Notifier<PairScreen?> {
+  @override
+  PairScreen? build() => null;
+
+  /// Opens Scan, the camera.
+  void scan() => state = PairScreen.scan;
+
+  /// Opens Type it, in Scan's place when it shows.
+  void type() => state = PairScreen.type;
+
+  /// Back, or paired: what showed under it shows.
+  void leave() => state = null;
+}
+
+/// The phone's camera, reading QR codes (A315): Scan's view, which the
+/// tests stand a still one in for.
+abstract interface class QrScanner {
+  /// The camera's view, filling its place, telling [onRead] the words of
+  /// each QR it reads, as often as it reads one.
+  Widget view({required ValueChanged<String> onRead});
+}
+
+/// The phone's camera, through mobile_scanner.
+final qrScannerProvider = Provider<QrScanner>((ref) => const CameraScanner());
+
+/// [QrScanner] through mobile_scanner: QR codes alone, the camera's view
+/// covering its place.
+final class CameraScanner implements QrScanner {
+  const CameraScanner();
+
+  @override
+  Widget view({required ValueChanged<String> onRead}) =>
+      _CameraView(onRead: onRead);
+}
+
+class _CameraView extends HookWidget {
+  const _CameraView({required this.onRead});
+
+  final ValueChanged<String> onRead;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useMemoized(
+      () => MobileScannerController(formats: const [BarcodeFormat.qrCode]),
+    );
+    useEffect(
+      () =>
+          () => unawaited(controller.dispose()),
+      [controller],
+    );
+    return MobileScanner(
+      controller: controller,
+      onDetect: (capture) {
+        for (final code in capture.barcodes) {
+          if (code.rawValue case final words?) onRead(words);
+        }
+      },
+      // A camera it may not open, or that fails, stays dark: Type it is
+      // under it.
+      errorBuilder: (context, error) => const SizedBox.expand(),
+    );
+  }
+}
+
+/// What a pairing that failed says, in the words its screen gives it
+/// (the coordinator's answer on A315, 1): none of the PC's ways in
+/// answered, with [noWayIn]'s; another key answered; or the server refused
+/// the code, in its own words. Anything else is as none answering.
+String pairingFailed(Object error, {required String noWayIn}) =>
+    switch (error) {
+      KeyChanged() => keyChangedWords,
+      Refused(:final reason) => reason,
+      _ => noWayIn,
+    };
+
+/// What a pairing says when its PC answers with another key (A315).
+const keyChangedWords = 'Its key changed. Check the address on your PC.';
+
+/// What Scan and the moved foot say when none of a PC's ways in answers:
+/// [name] isn't at its Wi-Fi's [address] (design page 84, #phone-moved).
+String notAtWords(String name, String address) => "$name isn't at $address";
+
+/// The name a QR gives its PC, or Your PC for one that gives none.
+String _nameOf(PairingQr qr) => qr.name.isEmpty ? 'Your PC' : qr.name;
+
+/// What Pair with your PC says to do on the PC: as page 84 draws it
+/// (#phone-first), or, for a phone whose PC reset its pairing, on that
+/// PC, by the name [kept] it keeps, until a new QR replaces it (the
+/// coordinator's answers on A315).
+String _firstWords(String? kept) => switch (kept) {
+  final name? when name.isNotEmpty =>
+    "On $name, open the R's menu and choose Pair a phone. Your phone and "
+        '$name need the same Wi-Fi.',
+  _ =>
+    "On your PC, open the R's menu and choose Pair a phone. Your phone and "
+        'your PC need the same Wi-Fi.',
+};
+
+/// Pair with your PC, in place of the phone's Home while it holds no token
+/// (design page 84, #phone-first): Ruddr's mark, what to do on the PC, and
+/// Scan the code or Type it instead. It needs no sign-in.
+class PairWithPcScreen extends ConsumerWidget {
+  const PairWithPcScreen({super.key});
+
+  /// The width of its two buttons (`.nw-first .btn`).
+  static const _buttonWidth = 260.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final screens = ref.read(pairScreenProvider.notifier);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Glyph(Glyphs.mark, size: 44, color: palette.ink),
+            const SizedBox(height: 18),
+            Text(
+              'Pair with your PC',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                color: palette.ink,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              _firstWords(ref.watch(pairedPcProvider.select((pc) => pc?.name))),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: FontSizes.l,
+                height: 1.45,
+                color: palette.ink2,
+              ),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: _buttonWidth,
+              child: Button(
+                label: 'Scan the code',
+                glyph: Glyphs.scan,
+                look: ButtonLook.primary,
+                wide: true,
+                onPressed: screens.scan,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: _buttonWidth,
+              child: Button(
+                label: 'Type it instead',
+                look: ButtonLook.ghost,
+                wide: true,
+                onPressed: screens.type,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Scan (design page 84, #phone-scan): the camera, dark around the square
+/// you point at the code in Pair a phone, which pairs as it's read. While
+/// it claims, the line under the square says so; a pairing that failed
+/// says why there, and the camera reads on, so that the next code pairs,
+/// though not the same one again. Type it instead stands at its foot.
+class ScanScreen extends HookConsumerWidget {
+  const ScanScreen({super.key});
+
+  /// The camera's ground, the same in either theme (`.nw-cam`).
+  static const ground = Color(0xFF0D0F12);
+
+  /// What's said over it.
+  static const _words = Color(0xFFF4F4F6);
+
+  /// The square's side and its corners' (`.nw-sq`).
+  static const _square = 260.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final backend = ref.watch(backendProvider);
+    // The QR it pairs with now, and the last one that failed, with why.
+    final pairing = useState<PairingQr?>(null);
+    final failed = useState<(String, String)?>(null);
+    Future<void> read(String words) async {
+      if (pairing.value != null || failed.value?.$1 == words) return;
+      final qr = PairingQr.read(words);
+      if (qr == null) return;
+      pairing.value = qr;
+      try {
+        await ref.read(localNetworkProvider)?.ask();
+        await backend.pairOnWiFi(qr);
+        if (!context.mounted) return;
+        ref.read(pairScreenProvider.notifier).leave();
+      } catch (error) {
+        if (!context.mounted) return;
+        failed.value = (
+          words,
+          pairingFailed(
+            error,
+            noWayIn: notAtWords(_nameOf(qr), qr.addresses.first),
+          ),
+        );
+      } finally {
+        if (context.mounted) pairing.value = null;
+      }
+    }
+
+    final under = switch ((pairing.value, failed.value)) {
+      (final qr?, _) => Text(
+        'Pairing with ${_nameOf(qr)}…',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: FontSizes.l, color: _words),
+      ),
+      (null, (_, final why)) => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 8,
+        children: [
+          Glyph(Glyphs.alert, size: 16, color: palette.levelWarn),
+          Flexible(
+            child: Text(
+              why,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: FontSizes.l, color: _words),
+            ),
+          ),
+        ],
+      ),
+      (null, null) => Text(
+        'Point at the code in Pair a phone',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: FontSizes.l,
+          color: _words.withValues(alpha: .86),
+        ),
+      ),
+    };
+    return LayoutBuilder(
+      builder: (context, room) {
+        // The square stands where the drawing has it, or higher on a
+        // shorter screen.
+        final top = math.min(220.0, (room.maxHeight - _square) / 2);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ref.watch(qrScannerProvider).view(onRead: read),
+            CustomPaint(
+              painter: _SquarePainter(top: top, side: _square),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: PhoneAppBar.height,
+              // The phone's app bar, its ← and its words in the camera's
+              // white.
+              child: PhoneAppBar(
+                onBack: () => Navigator.of(context).maybePop(),
+                ink: _words,
+                title: const Text(
+                  'Scan the code on your PC',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: _words,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 24,
+              right: 24,
+              top: top + _square + 28,
+              child: under,
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 48,
+              child: Center(
+                child: _Words(
+                  'Type it instead',
+                  onTap: ref.read(pairScreenProvider.notifier).type,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Words that do what they say as you tap them, on the camera's dark.
+class _Words extends StatelessWidget {
+  const _Words(this.words, {required this.onTap});
+
+  final String words;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: words,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              words,
+              style: const TextStyle(
+                fontSize: FontSizes.l,
+                fontWeight: FontWeight.w500,
+                color: ScanScreen._words,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The square Scan points at its code with (`.nw-sq`): the camera
+/// darkened around it, and its four corners in white.
+class _SquarePainter extends CustomPainter {
+  const _SquarePainter({required this.top, required this.side});
+
+  final double top;
+  final double side;
+
+  static const _corner = 18.0;
+  static const _arm = 44.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final square = Rect.fromLTWH((size.width - side) / 2, top, side, side);
+    final round = RRect.fromRectAndRadius(
+      square,
+      const Radius.circular(_corner),
+    );
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(Offset.zero & size)
+        ..addRRect(round),
+      Paint()..color = const Color(0x73000000),
+    );
+    final corners = Path();
+    for (final (x, y, dx, dy) in [
+      (square.left, square.top, 1.0, 1.0),
+      (square.right, square.top, -1.0, 1.0),
+      (square.right, square.bottom, -1.0, -1.0),
+      (square.left, square.bottom, 1.0, -1.0),
+    ]) {
+      corners
+        ..moveTo(x, y + dy * _arm)
+        ..lineTo(x, y + dy * _corner)
+        ..arcToPoint(
+          Offset(x + dx * _corner, y),
+          radius: const Radius.circular(_corner),
+          clockwise: dx * dy > 0,
+        )
+        ..lineTo(x + dx * _arm, y);
+    }
+    canvas.drawPath(
+      corners,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SquarePainter old) => old.top != top || old.side != side;
+}
+
+/// Type it (design page 84, #phone-type), Can't scan?'s other half: the
+/// address and the code as the PC shows them, then the key the server at
+/// that address offers, its first eight characters, for you to match with
+/// the PC's, and Pair at the screen's foot, which claims over a connection
+/// that takes that key alone. The key is read once the address has a host
+/// and a port, the newest address winning; Pair waits for it and the
+/// code's six letters. What failed says so in the key's box (the
+/// coordinator's answer on A315, 1 to 3).
+class TypeItScreen extends HookConsumerWidget {
+  const TypeItScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final backend = ref.watch(backendProvider);
+    final address = useTextEditingController();
+    final code = useTextEditingController();
+    useListenable(code);
+    // The address its key was read at, and the key, or none when nothing
+    // answered there.
+    final read = useState<(String, int, String?)?>(null);
+    // How many addresses were typed: the key read for the newest alone
+    // shows, though an older one named the same address.
+    final typed = useRef(0);
+    final failed = useState<String?>(null);
+    final claiming = useState(false);
+    void addressChanged(String words) {
+      final reading = ++typed.value;
+      failed.value = null;
+      read.value = null;
+      final at = _addressOf(words);
+      if (at == null) return;
+      final (host, port) = at;
+      unawaited(() async {
+        await ref.read(localNetworkProvider)?.ask();
+        final key = await backend.keyAt(host, port);
+        if (!context.mounted || reading != typed.value) return;
+        read.value = (host, port, key);
+      }());
+    }
+
+    final letters = code.text.replaceAll(RegExp('[^A-Za-z0-9]'), '');
+    final key = read.value?.$3;
+    Future<void> pair() async {
+      final (host, port, _) = read.value!;
+      claiming.value = true;
+      failed.value = null;
+      try {
+        await backend.pairOnWiFi(
+          PairingQr(
+            addresses: [host],
+            port: port,
+            code: letters.toUpperCase(),
+            key: key!,
+            name: '',
+          ),
+        );
+        if (!context.mounted) return;
+        ref.read(pairScreenProvider.notifier).leave();
+      } catch (error) {
+        if (!context.mounted) return;
+        failed.value = pairingFailed(error, noWayIn: _nothingAt(host, port));
+      } finally {
+        if (context.mounted) claiming.value = false;
+      }
+    }
+
+    final box = switch (read.value) {
+      (_, _, final key?) => _KeyBox(offered: key, failed: failed.value),
+      (final host, final port, null) => _KeyBox(
+        offered: null,
+        failed: _nothingAt(host, port),
+      ),
+      null => null,
+    };
+    return ListScreen(
+      title: 'Pair with your PC',
+      detail: null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  _TypedField(
+                    label: 'Address',
+                    field: address,
+                    hint: 'As your PC shows it under Can\'t scan?',
+                    keyboard: TextInputType.url,
+                    onChanged: addressChanged,
+                  ),
+                  _TypedField(
+                    label: 'Code',
+                    field: code,
+                    spacing: .14,
+                    capitals: true,
+                    onChanged: (_) => failed.value = null,
+                  ),
+                  ?box,
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Button(
+              label: 'Pair',
+              look: ButtonLook.primary,
+              wide: true,
+              onPressed: key != null && letters.length == 6 && !claiming.value
+                  ? () => unawaited(pair())
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// What Type it says when nothing answers at [host] on [port].
+  static String _nothingAt(String host, int port) =>
+      'Nothing answers at $host:$port';
+
+  /// The host and port [typed] names, as `192.168.1.23:8744`: none while it
+  /// lacks either.
+  static (String, int)? _addressOf(String typed) {
+    final uri = Uri.tryParse('https://${typed.trim()}');
+    if (uri == null || uri.host.isEmpty || !uri.hasPort) return null;
+    if (uri.port < 1 || uri.port > 65535) return null;
+    return (uri.host, uri.port);
+  }
+}
+
+/// One of Type it's fields (`.nw-fld`): its [label], the box you type in,
+/// in the mono font, its letters [spacing] apart, in [capitals] when told,
+/// and a [hint] under it.
+class _TypedField extends StatelessWidget {
+  const _TypedField({
+    required this.label,
+    required this.field,
+    required this.onChanged,
+    this.hint,
+    this.keyboard,
+    this.spacing = 0,
+    this.capitals = false,
+  });
+
+  final String label;
+  final TextEditingController field;
+  final ValueChanged<String> onChanged;
+  final String? hint;
+  final TextInputType? keyboard;
+  final double spacing;
+  final bool capitals;
+
+  /// Its box's height (`.nw-fld > b`).
+  static const _height = 46.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hint = this.hint;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        Text(label, style: TextStyle(fontSize: 13, color: palette.ink3)),
+        Container(
+          height: _height,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: palette.well,
+            borderRadius: BorderRadius.circular(Radii.card),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: TextField(
+              controller: field,
+              maxLines: 1,
+              selectionWidthStyle: BoxWidthStyle.tight,
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: keyboard,
+              textCapitalization: capitals
+                  ? TextCapitalization.characters
+                  : TextCapitalization.none,
+              onChanged: onChanged,
+              onTapOutside: (_) => FocusScope.of(context).unfocus(),
+              cursorColor: palette.ink,
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                letterSpacing: spacing * 16,
+                height: 1.2,
+                color: palette.ink,
+              ),
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+              ),
+            ),
+          ),
+        ),
+        if (hint != null)
+          Text(hint, style: TextStyle(fontSize: 12.5, color: palette.ink3)),
+      ],
+    );
+  }
+}
+
+/// The key Type it found at the address (`.nw-keychk`): "Its key is" its
+/// first eight characters, and under them to pair only if your PC shows the
+/// same; or, where it [failed], why, in the warning's colour.
+class _KeyBox extends StatelessWidget {
+  const _KeyBox({required this.offered, required this.failed});
+
+  /// The key the address offered, in hex; none when nothing answered.
+  final String? offered;
+
+  final String? failed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final key = offered;
+    final failed = this.failed;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: palette.line2),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Glyph(
+              failed == null ? Glyphs.lock : Glyphs.alert,
+              size: 16,
+              color: failed == null ? palette.ink3 : palette.levelWarn,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 3,
+              children: [
+                if (key != null)
+                  Text.rich(
+                    TextSpan(
+                      text: 'Its key is ',
+                      children: [
+                        TextSpan(
+                          text: keyWords(key),
+                          style: TextStyle(
+                            fontFamily: Fonts.mono,
+                            fontSize: FontSizes.l,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: .06 * FontSizes.l,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: TextStyle(fontSize: 14, color: palette.ink2),
+                  ),
+                Text(
+                  failed ??
+                      'Pair only if your PC shows the same key under Can\'t '
+                          'scan?',
+                  style: TextStyle(
+                    fontSize: failed == null ? 12.5 : 14,
+                    color: failed == null ? palette.ink3 : palette.levelWarn,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Home's foot on a phone paired on the Wi-Fi whose PC none of its ways in
+/// reaches (design page 84, #phone-moved; phone-net/p3 A): where it looked,
+/// as "Studio-PC isn't at 192.168.1.23", and Scan again, which opens the
+/// camera, to pair as the first time did, its ways in replacing the old.
+class PcMovedFoot extends ConsumerWidget {
+  const PcMovedFoot({super.key, required this.name, required this.address});
+
+  /// What the phone calls the PC.
+  final String name;
+
+  /// Its Wi-Fi's way in, the first it tried.
+  final String address;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    void scan() => ref.read(pairScreenProvider.notifier).scan();
+    return PhoneFootWords(
+      words: notAtWords(name, address),
+      glyph: Glyphs.alert,
+      action: TouchTarget(
+        child: Semantics(
+          button: true,
+          label: 'Scan again',
+          onTap: scan,
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: scan,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 7, 6),
+              child: Text(
+                'Scan again',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

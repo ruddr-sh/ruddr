@@ -8,7 +8,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/call.dart';
 import '../model/chat.dart';
-import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../phone/push.dart';
 import 'call_toast.dart';
@@ -20,12 +19,14 @@ import 'machine_state.dart';
 import 'menu_toast.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
+import 'out_of_reach.dart' show serverReachProvider;
 import 'pages_state.dart';
 import 'pairing_state.dart';
 import 'pc_presence.dart';
 import 'rail_state.dart';
 import 'system_notifications.dart';
 import 'window_frame.dart';
+import '../widgets/glyph.dart' show Glyphs;
 
 /// How long without input, keyboard or mouse, before the PC counts as left
 /// (calls.md, *A42's answers*): the window's focus alone keeps no call from
@@ -144,6 +145,7 @@ class Calls extends HookConsumerWidget {
       }
     });
     _usePush(ref, latestShows);
+    _usePairedToast(ref);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -246,6 +248,39 @@ void Function(Call) _useNotifications(
   };
 }
 
+/// Once the phone pairs, by its pushed code here or behind the app, or on
+/// the Wi-Fi (A315), it says so once, in the desktop's own toast (the
+/// pairing page, 10), naming the machine as the phone calls it, once it's
+/// read and reached: a pairing again, as Scan again's, brings it back from
+/// out of reach, and waits for the reading of the PC it paired with. The
+/// desktop, which tells itself as it claims, never does.
+void _usePairedToast(WidgetRef ref) {
+  final backend = ref.watch(backendProvider);
+  final paired =
+      ref.watch(appPairingProvider) == AppPairing.paired &&
+      !ref.watch(serverReachProvider.select((reach) => reach.lost));
+  final machineRead = ref.watch(
+    machineProvider.select((machine) => machine.hasValue && !machine.isLoading),
+  );
+  useEffect(() {
+    if (!paired || !machineRead) return null;
+    var gone = false;
+    unawaited(() async {
+      if (!await backend.pairedUntold() || gone) return;
+      // Shown while it's paired and the window is up, then noted: nothing
+      // waits between the two.
+      ref
+          .read(menuToastProvider.notifier)
+          .show(
+            'Paired with ${ref.read(machineCalledProvider)}',
+            glyph: Glyphs.check,
+          );
+      await backend.pairedTold();
+    }());
+    return () => gone = true;
+  }, [backend, paired, machineRead]);
+}
+
 /// The phone's push (calls.md, *A42's answers* and its precision 2): its
 /// token registered at each start and refresh, the permission to notify
 /// asked for, each notification you tap opening its item, and, in front,
@@ -262,7 +297,10 @@ void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
   // A server from before pairing takes it as it always did.
   final registers = switch (pairing) {
     AppPairing.paired || AppPairing.unknown => true,
-    AppPairing.waiting || AppPairing.held => false,
+    AppPairing.waiting ||
+    AppPairing.held ||
+    AppPairing.unpaired ||
+    AppPairing.reading => false,
   };
   useEffect(() {
     if (push == null || !registers) return null;
@@ -280,28 +318,6 @@ void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
     final tokens = push.tokens.listen((token) => unawaited(register(token)));
     return () => unawaited(tokens.cancel());
   }, [push, backend, registers]);
-  // Once the phone pairs, by its pushed code here or behind the app, it
-  // says so once, in the desktop's own toast (the pairing page, 10): the
-  // machine named as Machine's head names it, once it's read.
-  final paired = pairing == AppPairing.paired;
-  final machineRead = ref.watch(
-    machineProvider.select((machine) => machine.hasValue),
-  );
-  useEffect(() {
-    if (push == null || !paired || !machineRead) return null;
-    var gone = false;
-    unawaited(() async {
-      if (!await backend.pairedUntold() || gone) return;
-      // Shown while it's paired and the window is up, then noted: nothing
-      // waits between the two.
-      final machine = ref.read(machineProvider).value ?? const Machine();
-      ref
-          .read(menuToastProvider.notifier)
-          .show('Paired with ${machineName(machine)}');
-      await backend.pairedTold();
-    }());
-    return () => gone = true;
-  }, [push, backend, paired, machineRead]);
   useEffect(() {
     if (push == null) return null;
     unawaited(push.askPermission());

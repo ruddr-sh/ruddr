@@ -258,12 +258,24 @@ class UnreachedFoot extends HookConsumerWidget {
 
 /// What Home's foot says on the phone in place of the machine's figures
 /// (page 26's `.pfoot .reach`): its icon in the warning's colour by
-/// [words], and under them [detail], muted, when there's any.
+/// [words], and under them [detail], muted, when there's any; [action]
+/// at its end, when given, as Scan again (design page 84's `.nw-again`).
 class PhoneFootWords extends StatelessWidget {
-  const PhoneFootWords({super.key, required this.words, this.detail});
+  const PhoneFootWords({
+    super.key,
+    required this.words,
+    this.detail,
+    this.glyph = Glyphs.offline,
+    this.action,
+  });
 
   final String words;
   final String? detail;
+
+  /// Its icon: the server out of reach's, unless given.
+  final GlyphData glyph;
+
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +286,7 @@ class PhoneFootWords extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          Glyph(Glyphs.offline, size: 16, color: palette.levelWarn),
+          Glyph(glyph, size: 16, color: palette.levelWarn),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -294,6 +306,7 @@ class PhoneFootWords extends StatelessWidget {
               ],
             ),
           ),
+          ?action,
         ],
       ),
     );

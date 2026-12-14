@@ -17,4 +17,15 @@ enum AppPairing {
   /// desktop, its push target for a phone: `ruddr pairing reset`, in your
   /// own terminal, clears it, and it pairs again.
   held,
+
+  /// A phone that holds no token and keeps no PC, as a new one: it opens
+  /// on Pair with your PC, which pairs it with its PC on the Wi-Fi
+  /// (phone.md, *On your own Wi-Fi*; A315). A code its server pushes still
+  /// pairs it.
+  unpaired,
+
+  /// A phone that pairs on the Wi-Fi, as it starts, while its keychain is
+  /// read: it shows neither Home nor Pair with your PC until the read says
+  /// whether it keeps a token (A315).
+  reading,
 }

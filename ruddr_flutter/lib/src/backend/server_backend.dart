@@ -3388,6 +3388,10 @@ final class ServerBackend implements Backend {
   /// Whether it's claiming the open claim now.
   var _claiming = false;
 
+  /// How many claims on the Wi-Fi started ([pairOnWiFi]): one that ends
+  /// after a newer one started keeps nothing, so that the newest wins.
+  var _claimsOnWiFi = 0;
+
   /// What opens the watch again once the server is heard after a drop,
   /// while the watch is over, as one a server from before pairing ended.
   VoidCallback? _watchWhenBack;
@@ -3429,11 +3433,14 @@ final class ServerBackend implements Backend {
     _platform = devicePlatformOf(platform);
     _phone = phone;
     _pushTarget = pushTarget;
+    // A phone that pairs on the Wi-Fi shows neither Home nor Pair with
+    // your PC until its keychain says which (A315).
+    if (phone && ways != null) pairing.value = AppPairing.reading;
     final listened = [_keptBehind, _newTargets];
     // Listened to before the keychain is read: a token kept behind the app
     // after that read is told.
     _keptBehind = keptBehind?.listen((_) => unawaited(_takeUpKept()));
-    _newTargets = pushTargets?.listen((_) => unawaited(_watchPairing()));
+    _newTargets = null;
     // Every call and stream waits for the keychain's read, before anything
     // here waits: none goes out without the key this app has.
     final kept = keep.read().then<String?>(
@@ -3445,12 +3452,28 @@ final class ServerBackend implements Backend {
       await before?.cancel();
     }
     final token = await kept;
+    // Read: it stands as nothing has told it yet, unless a token taken up
+    // meanwhile already told it.
+    if (pairing.value == AppPairing.reading) pairing.value = AppPairing.unknown;
+    // Each target FCM gives from now on opens the watch again; one given
+    // during the read is the one the watch's first opening asks FCM for.
+    _newTargets = pushTargets?.listen((_) => unawaited(_watchPairing()));
     // A token taken up meanwhile, kept behind the app, opened the watch
-    // already, and is newer than this read.
+    // already, and is newer than this read: nothing else opens it before.
     if (_watches > 0) return;
     _useToken(token);
+    // A phone that holds no token opens on Pair with your PC at once,
+    // whether or not its server answers: a new one, or one whose PC reset
+    // its pairing, which still names that PC there (A315).
+    if (_pairsByQr) pairing.value = AppPairing.unpaired;
     await _watchPairing();
   }
+
+  /// Whether it's a phone that pairs on the Wi-Fi, holding no token: one
+  /// its server took the token of pairs again on Pair with your PC, the PC
+  /// it keeps still named there, as no code is pushed to it (S449; the
+  /// coordinator's answer on A315).
+  bool get _pairsByQr => _phone && _token == null && _ways != null;
 
   void _useToken(String? token) {
     _token = token;
@@ -3524,7 +3547,7 @@ final class ServerBackend implements Backend {
     switch (state?.stand) {
       case null || wire.PairingStand.unknown:
         // A server from before pairing takes what you send as it did.
-        pairing.value = AppPairing.unknown;
+        pairing.value = _pairsByQr ? AppPairing.unpaired : AppPairing.unknown;
       case wire.PairingStand.paired:
         pairing.value = AppPairing.paired;
       case final stand:
@@ -3538,9 +3561,11 @@ final class ServerBackend implements Backend {
           await _claimOpen();
         } else {
           // A phone that named no target, FCM having none yet, is told
-          // only of the open claim, which isn't its own: it waits.
-          pairing.value =
-              stand == wire.PairingStand.held && (!_phone || _named != null)
+          // only of the open claim, which isn't its own: it waits; one
+          // that pairs on the Wi-Fi pairs on Pair with your PC (A315).
+          pairing.value = _pairsByQr
+              ? AppPairing.unpaired
+              : stand == wire.PairingStand.held && (!_phone || _named != null)
               ? AppPairing.held
               : AppPairing.waiting;
         }
@@ -3570,7 +3595,8 @@ final class ServerBackend implements Backend {
     await _watchPairing();
   }
 
-  /// Forgets a token the server no longer takes.
+  /// Forgets a token the server no longer takes: the PC kept stays, named
+  /// on Pair with your PC until a new QR replaces it (A315).
   Future<void> _forgetToken() async {
     if (_token == null) return;
     await _keep?.clear();
@@ -3607,7 +3633,9 @@ final class ServerBackend implements Backend {
   /// streams still go, over an https that takes its key alone, gives none
   /// of its token to it, nor takes the new PC's key. Paired, the PC and its
   /// token are kept as one, then the calls and streams go to that way in
-  /// with that token; else nothing changed.
+  /// with that token; else nothing changed. Of two claims, as Scan's
+  /// reopened while its first still claims, the newest wins: one that ends
+  /// after a newer one started keeps nothing (A315).
   @override
   Future<void> pairOnWiFi(PairingQr qr) async {
     final ways = _ways;
@@ -3615,6 +3643,8 @@ final class ServerBackend implements Backend {
       throw UnsupportedError('Only a phone pairs with its PC on the Wi-Fi');
     }
     final pc = PairedPc.of(qr);
+    final claim = ++_claimsOnWiFi;
+    bool newer() => claim != _claimsOnWiFi;
     final ({Uri address, String claimed}) paired;
     // What the watch says meanwhile, of the PC before, isn't a reset.
     _claiming = true;
@@ -3623,11 +3653,12 @@ final class ServerBackend implements Backend {
         pc,
         (address) => _api.claimPairingAt(address, _platform, qr.code),
       );
+      if (newer()) return;
       await _keep?.writePaired(paired.claimed, pc);
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     } finally {
-      _claiming = false;
+      if (!newer()) _claiming = false;
     }
     // Nothing waits between these: no call goes out to either PC with the
     // other's token.
@@ -3635,6 +3666,24 @@ final class ServerBackend implements Backend {
     _useToken(paired.claimed);
     await _watchPairing();
   }
+
+  @override
+  ValueListenable<PairedPc?> get pairedPc => _ways?.kept ?? _noPc;
+
+  /// What a desktop, or a phone with no ways, keeps of a PC: none.
+  static final _noPc = ValueNotifier<PairedPc?>(null);
+
+  @override
+  ValueListenable<bool> get pcAnswers => _ways?.server.finds ?? _answers;
+
+  /// What a desktop, or a phone with no ways, says of its PC's ways in:
+  /// that they answer, as it has none to look at.
+  static final _answers = ValueNotifier(true);
+
+  @override
+  Future<String?> keyAt(String host, int port) =>
+      _ways?.keyAt(host, port) ??
+      (throw UnsupportedError('Only a phone reads a PC\'s key'));
 
   @override
   Future<bool> pairedUntold() async {

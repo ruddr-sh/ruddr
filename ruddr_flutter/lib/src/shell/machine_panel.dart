@@ -132,7 +132,7 @@ class MachinePanel extends HookConsumerWidget {
       ),
     );
     return BarPanel(
-      title: machineName(machine),
+      title: ref.watch(machineCalledProvider),
       system: machineSystem(machine),
       width: width,
       onClose: onClose,

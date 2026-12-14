@@ -9,8 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../model/pairing.dart';
 import '../shell/agent_card.dart';
 import '../shell/bring_in.dart';
+import '../shell/chat_area.dart' show viewRise;
 import '../shell/chat_models.dart';
 import '../shell/chat_name.dart';
 import '../shell/context_donut.dart';
@@ -22,6 +24,7 @@ import '../shell/new_chat.dart';
 import '../shell/open_chat.dart';
 import '../shell/news.dart';
 import '../shell/pages_state.dart';
+import '../shell/pairing_state.dart';
 import '../shell/pause.dart';
 import '../shell/project_work.dart' show CodeShows, codeShowsProvider;
 import '../shell/phone_decision.dart';
@@ -49,6 +52,7 @@ import 'live_page_screen.dart';
 import 'code_screen.dart';
 import 'page_screen.dart';
 import 'threads_screen.dart';
+import 'pair_with_pc.dart';
 import 'phone_page.dart';
 import 'project_screen.dart';
 import 'roles_screen.dart';
@@ -99,6 +103,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   final _navigator = GlobalKey<NavigatorState>();
 
   static const _home = ValueKey(Home);
+
+  /// Pair with your PC's Scan and Type it, over it while the phone keeps
+  /// nothing, or over Home as Scan again opens Scan (A315).
+  static const _scan = ValueKey(ScanScreen);
+  static const _type = ValueKey(TypeItScreen);
 
   /// The agent's screen over its chat: one at most, as on the desktop.
   static const _screen = ValueKey(EmergencyScreen);
@@ -298,6 +307,16 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // And the pages, from the start, as a page's question opens its page
     // (L56).
     ref.listen(agentPagesProvider, (_, _) {});
+    // A phone that keeps nothing opens on Pair with your PC in Home's
+    // place, needing no sign-in (A315).
+    final stand = ref.watch(appPairingProvider);
+    // A phone its PC unpaired leaves every place it stood in over Home, so
+    // that pairing again, with that PC or another, opens on Home alone, as
+    // a new phone's does (A315).
+    ref.listen(appPairingProvider, (_, stand) {
+      if (stand == AppPairing.unpaired) _leaveAll();
+    });
+    final pairing = ref.watch(pairScreenProvider);
     final draft = ref.watch(newChatProvider);
     final chat = ref.watch(openChatProvider);
     final keys = ref.watch(chatKeysProvider);
@@ -518,9 +537,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                   child: Navigator(
                     key: _navigator,
                     pages: [
-                      const PhonePage(
+                      PhonePage(
                         key: _home,
-                        child: BetweenBars(child: Home()),
+                        child: BetweenBars(child: _HomeOrFirst(stand: stand)),
                       ),
                       if (bringing)
                         PhonePage(
@@ -876,6 +895,37 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                             ),
                           ),
                         ),
+                      if (pairing == PairScreen.scan)
+                        PhonePage(
+                          key: _scan,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            ground: ScanScreen.ground,
+                            // Nothing reaches it once it leaves, with Back,
+                            // for Type it, or as the phone pairs.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  ref.read(pairScreenProvider) ==
+                                  PairScreen.scan,
+                              child: const ScanScreen(),
+                            ),
+                          ),
+                        ),
+                      if (pairing == PairScreen.type)
+                        PhonePage(
+                          key: _type,
+                          duration: Motion.of(context).long,
+                          child: BetweenBars(
+                            // Nothing reaches it once it leaves, with Back,
+                            // or as the phone pairs.
+                            child: InputWhileShown(
+                              shows: (ref) =>
+                                  ref.read(pairScreenProvider) ==
+                                  PairScreen.type,
+                              child: const TypeItScreen(),
+                            ),
+                          ),
+                        ),
                     ],
                     onDidRemovePage: _closed,
                   ),
@@ -900,6 +950,20 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     );
   }
 
+  /// Leaves every place over Home: a decision, a new page, a new chat, a
+  /// chat, a project's view, Bring in, Roles and teams, and Home's panel.
+  /// A chat's panel stays as it was left, for the chat to open on (A54).
+  void _leaveAll() {
+    ref.read(phoneDecisionProvider.notifier).close();
+    ref.read(liveNewPageProvider.notifier).close();
+    ref.read(newChatProvider.notifier).leave();
+    ref.read(openChatIdProvider.notifier).close();
+    ref.read(railProvider.notifier).leavePage();
+    ref.read(bringInProvider.notifier).leave();
+    ref.read(rolesViewProvider.notifier).leave();
+    ref.read(sidePanelProvider.notifier).close();
+  }
+
   /// Back took [page] off, up one level (navigation.md, *‹ goes up one
   /// level*; A79): what it showed closes, the agent's screen back to its
   /// chat, a new page back to what it stood over, as Escape puts it away,
@@ -912,6 +976,17 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// none open.
   void _closed(Page<Object?> page) {
     if (page.key == _home) return;
+    if (page.key == _scan || page.key == _type) {
+      // Back, from either: what's under it shows. One that Type it took
+      // the place of, or a pairing closed, left already.
+      final shown = switch (ref.read(pairScreenProvider)) {
+        PairScreen.scan => _scan,
+        PairScreen.type => _type,
+        null => null,
+      };
+      if (page.key == shown) ref.read(pairScreenProvider.notifier).leave();
+      return;
+    }
     // A chat's screen kept hidden, which went from the stack as it was
     // kept no longer.
     if (page is PhonePage && page.hidden) return;
@@ -1113,6 +1188,75 @@ class _KeyboardBack extends HookWidget {
       focusNode: within,
       includeSemantics: false,
       child: child,
+    );
+  }
+}
+
+/// Home, or Pair with your PC in its place while the phone keeps nothing
+/// (A315): another view, which fades in from below as the phone pairs, and
+/// from above as a reset takes it back to Pair with your PC; the one that
+/// goes only fades (motion.md, *Another view fades in*). While its keychain
+/// is read, as it starts, it shows neither, and the first comes at once.
+class _HomeOrFirst extends StatefulWidget {
+  const _HomeOrFirst({required this.stand});
+
+  /// Where the phone stands with its pairing.
+  final AppPairing stand;
+
+  @override
+  State<_HomeOrFirst> createState() => _HomeOrFirstState();
+}
+
+class _HomeOrFirstState extends State<_HomeOrFirst> {
+  /// Whether the view that shows came at once: the first, once the
+  /// keychain was read.
+  var _atOnce = true;
+
+  @override
+  void didUpdateWidget(_HomeOrFirst oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _atOnce = oldWidget.stand == AppPairing.reading;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unpaired = widget.stand == AppPairing.unpaired;
+    final Widget view = switch (widget.stand) {
+      AppPairing.reading => const SizedBox.expand(
+        key: ValueKey(AppPairing.reading),
+      ),
+      AppPairing.unpaired => InputWhileShown(
+        key: const ValueKey(PairWithPcScreen),
+        // Nothing reaches it while Scan or Type it is over it.
+        shows: (ref) => ref.read(pairScreenProvider) == null,
+        child: const PairWithPcScreen(),
+      ),
+      _ => const Home(key: ValueKey(Home)),
+    };
+    return AnimatedSwitcher(
+      duration: _atOnce ? Duration.zero : Motion.of(context).medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: Offset(
+              0,
+              child.key != view.key
+                  ? 0
+                  : unpaired
+                  ? -viewRise
+                  : viewRise,
+            ),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: view,
     );
   }
 }

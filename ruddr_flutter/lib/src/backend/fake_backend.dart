@@ -8313,10 +8313,28 @@ class FakeBackend implements Backend {
 
   @override
   Stream<Machine> watchMachine() => Stream.multi((listener) {
-    listener.add(_machine);
+    var cancelled = false;
     final changes = _machineChanges.stream.listen(listener.add);
-    listener.onCancel = changes.cancel;
+    listener.onCancel = () {
+      cancelled = true;
+      return changes.cancel();
+    };
+    switch (firstReading) {
+      case final held?:
+        unawaited(
+          held.then((_) {
+            if (!cancelled) listener.add(_machine);
+          }),
+        );
+      case null:
+        listener.add(_machine);
+    }
   });
+
+  /// What each new watch of the machine waits for before its first
+  /// reading, as one of a PC just paired with does: none to give it at
+  /// once. A change meanwhile comes as it's made.
+  Future<void>? firstReading;
 
   /// The machine as the server read it last.
   Machine get machine => _machine;
@@ -8650,7 +8668,8 @@ class FakeBackend implements Backend {
   /// (S269).
   @override
   Future<void> registerDevice(String token) async {
-    if (pairing.value case AppPairing.waiting || AppPairing.held) {
+    if (pairing.value
+        case AppPairing.waiting || AppPairing.held || AppPairing.unpaired) {
       throw const Refused(
         'that\'s the owner\'s voice: use `ruddr agent send chat:<n>`',
       );
@@ -8685,15 +8704,68 @@ class FakeBackend implements Backend {
     pairing.value = AppPairing.paired;
   }
 
-  /// Each QR [pairOnWiFi] was given, in order: each pairs the phone.
+  /// Each QR [pairOnWiFi] was given, in order.
   final pairedOnWiFi = <PairingQr>[];
 
+  /// The key the PC's Wi-Fi listener offers, as Type it reads it ([keyAt])
+  /// and a pairing's https checks it: its made-up [phoneKey], unless a test
+  /// sets another; none while nothing answers there.
+  String? keyOffered = phoneKey;
+
+  /// Each address Type it read a key at, in order, as `192.168.1.23:8744`.
+  final keysRead = <String>[];
+
+  @override
+  Future<String?> keyAt(String host, int port) async {
+    keysRead.add('$host:$port');
+    final key = keyOffered;
+    await readingKey;
+    return key;
+  }
+
+  /// What each key read waits for before it answers with the key offered
+  /// as it began, as a slow Wi-Fi's: none to answer at once.
+  Future<void>? readingKey;
+
+  /// Why the PC refuses a pairing's code, in its words, while it's set.
+  String? codeRefusal;
+
+  /// What a pairing on the Wi-Fi waits for before the PC answers, as its
+  /// claim; none to answer at once.
+  Future<void>? claiming;
+
+  /// Pairs the phone with the PC [qr] names, as the PC answers: none of
+  /// its ways in answers while [keyOffered] is none, another key answers
+  /// while it's another than the QR's, and [codeRefusal] refuses the code.
+  /// Paired, it keeps the PC, and the server is heard again there.
   @override
   Future<void> pairOnWiFi(PairingQr qr) async {
     pairedOnWiFi.add(qr);
+    await claiming;
+    final pc = PairedPc.of(qr);
+    switch (keyOffered) {
+      case null:
+        throw NoWayIn(pc);
+      case final key when key != qr.key:
+        throw KeyChanged(pc);
+    }
+    if (codeRefusal case final reason?) throw Refused(reason);
+    pairedPc.value = pc;
+    pcAnswers.value = true;
     toldPaired = false;
     pairing.value = AppPairing.paired;
+    reachServer();
   }
+
+  /// The PC the phone pairs with on the Wi-Fi: none, unless a test sets
+  /// one or the phone pairs ([pairOnWiFi]).
+  @override
+  final ValueNotifier<PairedPc?> pairedPc = ValueNotifier(null);
+
+  /// Whether one of the phone's ways in answered at its last look: they
+  /// do, unless a test says none did, as when its PC moved.
+  @override
+  final ValueNotifier<bool> pcAnswers = ValueNotifier(true);
 
   @override
   Future<bool> pairedUntold() async => !toldPaired;

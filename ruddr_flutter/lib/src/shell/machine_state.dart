@@ -7,6 +7,8 @@ import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
+import '../theme/form_factor.dart' show onPhoneProvider;
+import 'pairing_state.dart' show pairedPcProvider;
 import 'time.dart';
 
 /// The machine as the server read it last (SPEC §23), the last reading
@@ -15,6 +17,14 @@ import 'time.dart';
 /// figure; from then on, a figure a reading hasn't read keeps the last one,
 /// as through a restart of the server (S301; [Machine.over]).
 final machineProvider = StreamProvider<Machine>((ref) {
+  // A phone that pairs with another PC, or its PC where it moved, as Scan
+  // again does, reads that one's from its first reading: none of the PC
+  // before stands over it (A315).
+  ref.watch(
+    pairedPcProvider.select(
+      (pc) => pc == null ? null : (pc.key, pc.port, pc.addresses.join(' ')),
+    ),
+  );
   Machine? last;
   return ref
       .watch(backendProvider)
@@ -1333,6 +1343,31 @@ String machineName(Machine machine) => switch (machine) {
   Machine(:final host?) => host,
   _ => 'Machine',
 };
+
+/// What this app calls its machine where Machine's head says This PC: on
+/// the phone, the name the PC was given, as its info tells it, else as the
+/// phone kept it as it paired (phone.md, *On your own Wi-Fi*; A315), the
+/// PC's before it while its reading of the new one comes; on the desktop,
+/// and on a phone with neither, Machine's head's ([machineName]).
+final machineCalledProvider = Provider<String>((ref) {
+  final head = ref.watch(
+    machineProvider.select(
+      (machine) => machineName(machine.value ?? const Machine()),
+    ),
+  );
+  if (!ref.watch(onPhoneProvider)) return head;
+  final given = ref.watch(
+    machineProvider.select(
+      (machine) => machine.isLoading ? null : machine.value?.name,
+    ),
+  );
+  final kept = ref.watch(pairedPcProvider.select((pc) => pc?.name));
+  return switch ((given, kept)) {
+    (final given?, _) when given.isNotEmpty => given,
+    (_, final kept?) when kept.isNotEmpty => kept,
+    _ => head,
+  };
+});
 
 /// The machine's system beside its name, as Windows 11 · WSL or macOS 27;
 /// none before it's read.

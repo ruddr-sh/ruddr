@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:ruddr_client/local_server.dart' show findWithin, firstAnswering;
 
 import '../model/phone_pairing.dart';
-import 'backend.dart' show NoWayIn;
+import 'backend.dart' show KeyChanged, NoWayIn;
 import 'server_address.dart';
 import 'token_keep.dart';
 
@@ -37,6 +37,11 @@ final class PinnedHttps extends HttpOverrides {
   /// The PC whose key it takes; none before the phone paired on the
   /// Wi-Fi.
   PairedPc? pc;
+
+  /// The ways in of [pc] whose certificate held another key than its own,
+  /// by their host: a PC whose key changed, or another server at its
+  /// address, as a pairing meets it (A315).
+  final otherKeyAt = <String>{};
 
   /// The context a pinned connection checks its certificate in: one that
   /// trusts no root, so that every certificate comes to the pin.
@@ -91,15 +96,25 @@ final class PinnedHttps extends HttpOverrides {
   }
 
   /// Whether it takes the certificate [der] from [host] on [port]: only at
-  /// [pc]'s ways in, and only its key.
+  /// [pc]'s ways in, and only its key. Another key there is noted
+  /// ([otherKeyAt]).
   bool takes(List<int> der, {required String host, required int port}) {
     final pc = this.pc;
-    return pc != null &&
-        port == pc.port &&
-        pc.addresses.contains(host) &&
-        '${sha256.convert(der)}' == pc.key.toLowerCase();
+    if (pc == null || port != pc.port || !pc.addresses.contains(host)) {
+      return false;
+    }
+    final taken = '${sha256.convert(der)}' == pc.key.toLowerCase();
+    if (!taken) otherKeyAt.add(host);
+    return taken;
   }
 }
+
+/// How long the phone's look waits for its PC's Wi-Fi's way in once its
+/// tailnet's answered (the coordinator, on A315): at home the Wi-Fi's
+/// answers within a few milliseconds and wins; away from home, the phone
+/// goes to the tailnet's no later than that after its answer, where it
+/// once waited out the Wi-Fi's whole [findWithin].
+const wifiAhead = Duration(milliseconds: 300);
 
 /// Where the phone finds its server (A309): at the PC [keep] holds, the
 /// first of its ways in that answers ([firstAnswering]), its https taking
@@ -121,7 +136,8 @@ final class PhoneWays {
   /// the push handler's behind the app starts its own. It starts before
   /// the isolate's first WebSocket, which keeps the https that stood then
   /// ([PinnedHttps]), and ends once its first look, which every way in is
-  /// asked in at once within [within], has.
+  /// asked in at once within [within], has: away from the Wi-Fi, the
+  /// tailnet's way in [wifiAhead] after it answered ([_find]).
   static Future<PhoneWays> start({
     required TokenKeep keep,
     required Uri? built,
@@ -167,14 +183,18 @@ final class PhoneWays {
   /// The PC it goes to; none, with none kept.
   PairedPc? get pc => _pc;
 
-  /// [pc], told as a pairing or the machine's info changes it.
+  /// The PC the keychain keeps, as the screens name it (A315): [pc], told
+  /// as a pairing or the machine's info changes it.
   ValueListenable<PairedPc?> get kept => _kept;
   late final ValueNotifier<PairedPc?> _kept = ValueNotifier(_pc);
 
-  /// Where a look finds it: the first of the PC's ways in that answers, or
+  /// Where a look finds it: the first of the PC's ways in that answers, the
+  /// Wi-Fi's whenever it answers, at once as at home, else the tailnet's,
+  /// within [wifiAhead] of its answer while the Wi-Fi's hasn't, as away
+  /// from home; each look again goes back to the Wi-Fi's as it answers. Or,
   /// with none kept, the build's address.
   Future<Uri?> _find() async => switch (_pc) {
-    final pc? => firstAnswering(pc.ways, within: _within),
+    final pc? => firstAnswering(pc.ways, within: _within, ahead: wifiAhead),
     null => built,
   };
 
@@ -183,16 +203,21 @@ final class PhoneWays {
   /// alone ([HttpOverrides.runWithHttpOverrides]), while the phone's calls
   /// and streams go on to the PC before it, over this isolate's, which
   /// takes that one's key alone, the looks for it included. None of its
-  /// ways in answering is [NoWayIn]. The way in it claimed at, and what the
+  /// ways in answering is [NoWayIn], and [KeyChanged] when one answered
+  /// with another key (A315). The way in it claimed at, and what the
   /// claim gave.
   Future<({Uri address, T claimed})> pairingWith<T>(
     PairedPc pc,
     Future<T> Function(Uri address) claim,
-  ) => HttpOverrides.runWithHttpOverrides(() async {
-    final address =
-        await firstAnswering(pc.ways, within: _within) ?? (throw NoWayIn(pc));
-    return (address: address, claimed: await claim(address));
-  }, PinnedHttps._(pc));
+  ) {
+    final pins = PinnedHttps._(pc);
+    return HttpOverrides.runWithHttpOverrides(() async {
+      final address =
+          await firstAnswering(pc.ways, within: _within) ??
+          (throw pins.otherKeyAt.isEmpty ? NoWayIn(pc) : KeyChanged(pc));
+      return (address: address, claimed: await claim(address));
+    }, pins);
+  }
 
   /// The phone paired with [pc] at [address], the way in [pairingWith]
   /// claimed at, and the keychain kept it: its calls and streams go there
@@ -203,6 +228,31 @@ final class PhoneWays {
     _kept.value = pc;
     pins.pc = pc;
     server.foundAt(address);
+  }
+
+  /// The key the server at [host] offers on [port], the SHA-256 of its
+  /// certificate in hex, whatever its roots or the pins say of it, for you
+  /// to match with your PC's, as Type it reads it (A315): none when
+  /// nothing answers there over TLS within the look's time.
+  Future<String?> keyAt(String host, int port) async {
+    final connecting = SecureSocket.connect(
+      host,
+      port,
+      onBadCertificate: (_) => true,
+      timeout: _within,
+    );
+    try {
+      final socket = await connecting.timeout(_within);
+      final der = socket.peerCertificate?.der;
+      socket.destroy();
+      return der == null ? null : '${sha256.convert(der)}';
+    } catch (_) {
+      // One that connects after its time is closed as it comes.
+      unawaited(
+        connecting.then((late) => late.destroy(), onError: (Object _) {}),
+      );
+      return null;
+    }
   }
 
   /// Takes the [name] the machine's info gives its PC, in place of the one

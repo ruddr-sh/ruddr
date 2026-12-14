@@ -651,6 +651,17 @@ abstract final class Glyphs {
     PathMark('M8 6.6v3M8 11.3v.1', stroke: 1.5, cap: StrokeCap.round),
   ]);
 
+  /// `#i-scan` (design page 84): a square's four corners, as Scan the code
+  /// on the phone's Pair with your PC (A315).
+  static const scan = GlyphData([
+    PathMark(
+      'M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2'
+      'M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2',
+      stroke: 1.45,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-off` (design page 26): a cloud struck through, as the server out
   /// of reach.
   static const offline = GlyphData([

@@ -83,13 +83,16 @@ class PhoneBarTitle extends StatelessWidget {
 
 /// The phone's app bar (app.css's `.appbar`): ← when it goes back, its title,
 /// then its actions at its end, 8 px apart, in a bar 56 px tall with 16 px
-/// before the title, or 8 before ←, and 8 after the last action.
+/// before the title, or 8 before ←, and 8 after the last action. Its ← is
+/// in the second ink, or in [ink] over a ground of its own, as Scan's over
+/// the camera (design page 84's `.nw-top`; A315).
 class PhoneAppBar extends StatelessWidget {
   const PhoneAppBar({
     super.key,
     this.onBack,
     required this.title,
     this.actions = const [],
+    this.ink,
   });
 
   /// How tall the bar is.
@@ -105,6 +108,9 @@ class PhoneAppBar extends StatelessWidget {
 
   final List<Widget> actions;
 
+  /// Its ←'s ink, where the second ink isn't.
+  final Color? ink;
+
   @override
   Widget build(BuildContext context) {
     final onBack = this.onBack;
@@ -118,6 +124,7 @@ class PhoneAppBar extends StatelessWidget {
               glyph: Glyphs.back,
               label: 'Back',
               small: false,
+              color: ink,
               onPressed: onBack,
             ),
             const SizedBox(width: 8),

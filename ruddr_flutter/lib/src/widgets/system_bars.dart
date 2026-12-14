@@ -36,14 +36,18 @@ class SystemBars extends StatelessWidget {
 /// the screen, for a menu's sheet, which spans the screen over it, to keep
 /// its menu out from under the bars. On a desktop the bars take no room.
 class BetweenBars extends StatelessWidget {
-  const BetweenBars({super.key, required this.child});
+  const BetweenBars({super.key, this.ground, required this.child});
+
+  /// The ground it lays under the bars, the page's unless given, as Scan's
+  /// camera's dark (A315).
+  final Color? ground;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: Palette.of(context).page,
+      color: ground ?? Palette.of(context).page,
       child: Padding(padding: MediaQuery.paddingOf(context), child: child),
     );
   }

@@ -4,6 +4,11 @@
          tailnet's *.ts.net hosts, and to the emulator's 10.0.2.2 in a debug
          build, as its network security config says. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Pair with your PC reaches the PC on the Wi-Fi (A315): Android 17
+         asks once for devices on the local network; earlier ones don't
+         know it. The camera, which Scan reads its QR with, comes with
+         mobile_scanner's own manifest. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
     <application
         android:label="Ruddr"
         android:name="${applicationName}"

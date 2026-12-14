@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart';
@@ -263,6 +264,38 @@ void main() {
           );
 
           expect(found, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a phone's ways into its PC, the Wi-Fi's then the tailnet's, looked for with a minute's wait ahead, and the tailnet's answering first,",
+    () {
+      final wifi = Uri.parse('https://192.168.1.23:8744/');
+      final tailnet = Uri.parse('https://100.101.102.103:8744/');
+      late Map<Uri, Completer<bool>> answering;
+      late Future<Uri?> look;
+
+      setUp(() async {
+        answering = {wifi: Completer(), tailnet: Completer()};
+        look = firstAnswering(
+          [wifi, tailnet],
+          ahead: const Duration(minutes: 1),
+          answers: (address, {within = findWithin}) =>
+              answering[address]!.future,
+        );
+        answering[tailnet]!.complete(true);
+        await pumpEventQueue();
+      });
+
+      test(
+        "when the Wi-Fi's answers after it, within the wait ahead, "
+        "then the look takes the Wi-Fi's (A315).",
+        () async {
+          answering[wifi]!.complete(true);
+
+          expect(await look, wifi);
         },
       );
     },

@@ -31,6 +31,7 @@ import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'pair_with_pc.dart' show PcMovedFoot;
 
 /// The machine at Home's foot (the shell page's home, its pin 4; shell.md,
 /// *The status bar*): the status bar's line, shorter, under a rule, in its
@@ -78,9 +79,17 @@ class MachineFoot extends HookConsumerWidget {
     // named as Machine's head names it (S269).
     final pairingWith = useOnItsWay(
       !reach.lost && pairing == AppPairing.waiting
-          ? machineName(ref.watch(machineProvider).value ?? const Machine())
+          ? ref.watch(machineCalledProvider)
           : null,
     );
+    // A phone paired on the Wi-Fi whose look found none of its PC's ways
+    // in answering says where it looked, with Scan again, in place of its
+    // server out of reach (A315); one whose look found its PC, though its
+    // streams don't open, is out of reach as any.
+    final moved = switch (ref.watch(pairedPcProvider)) {
+      final pc? when !ref.watch(pcAnswersProvider) => pc,
+      _ => null,
+    };
     final paint = reach.lost || unpaired || coreMissing
         ? unreachedPaint(palette, palette.page)
         : null;
@@ -97,7 +106,13 @@ class MachineFoot extends HookConsumerWidget {
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: reach.lost
-                  ? UnreachedFoot(reach: reach)
+                  ? switch (moved) {
+                      final pc? => PcMovedFoot(
+                        name: ref.watch(machineCalledProvider),
+                        address: pc.addresses.first,
+                      ),
+                      null => UnreachedFoot(reach: reach),
+                    }
                   : unpaired
                   ? const PhoneFootWords(
                       words: unpairedWords,

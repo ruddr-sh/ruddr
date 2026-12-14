@@ -5,6 +5,7 @@
 /// (A121). Apart from the client's main library, as it reads `dart:io`.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'ruddr_client.dart';
@@ -100,18 +101,54 @@ Future<Uri?> findLocalServer(
 }
 
 /// The first of [addresses], in their order, that answers as Ruddr's
-/// ([answersAsRuddr]) within [within], all of them asked at once; null when
-/// none does: this machine's ports (A121), or a phone's ways into its PC,
-/// the Wi-Fi's then the tailnet's (A309).
+/// ([answersAsRuddr], or as [answers] tells) within [within], all of them
+/// asked at once; null when none does: this machine's ports (A121), or a
+/// phone's ways into its PC, the Wi-Fi's then the tailnet's (A309). With
+/// [ahead], once a later one answered, it waits that long at most for
+/// those before it, then takes the first that answered by then: a phone
+/// away from its Wi-Fi takes the tailnet's without waiting out the Wi-Fi's
+/// [within] (A315).
 Future<Uri?> firstAnswering(
   List<Uri> addresses, {
   Duration within = findWithin,
-}) async {
-  final answers = [
-    for (final address in addresses) answersAsRuddr(address, within: within),
-  ];
-  for (final (index, answer) in answers.indexed) {
-    if (await answer) return addresses[index];
+  Duration? ahead,
+  Future<bool> Function(Uri address, {Duration within}) answers =
+      answersAsRuddr,
+}) {
+  final heard = List<bool?>.filled(addresses.length, null);
+  final look = Completer<Uri?>();
+  Timer? waitingAhead;
+  Uri? firstHeard() => [
+    for (final (index, answered) in heard.indexed)
+      if (answered == true) addresses[index],
+  ].firstOrNull;
+  void take(Uri? address) {
+    if (look.isCompleted) return;
+    waitingAhead?.cancel();
+    look.complete(address);
   }
-  return null;
+
+  void weigh() {
+    final unheard = heard.indexOf(null);
+    final first = firstHeard();
+    if (first != null &&
+        (unheard == -1 || addresses.indexOf(first) < unheard)) {
+      return take(first);
+    }
+    if (unheard == -1) return take(null);
+    if (first != null && ahead != null) {
+      waitingAhead ??= Timer(ahead, () => take(firstHeard()));
+    }
+  }
+
+  for (final (index, address) in addresses.indexed) {
+    unawaited(
+      answers(address, within: within).then((answered) {
+        heard[index] = answered;
+        weigh();
+      }),
+    );
+  }
+  weigh();
+  return look.future;
 }
