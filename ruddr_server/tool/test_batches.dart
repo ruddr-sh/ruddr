@@ -1,0 +1,437 @@
+// The server part's test files in batches (S457, as S454's probe measured
+// them): each batch a test file of its own that runs its files' tests in
+// one isolate, each file's under a group named by its path. dart test
+// compiles each file it's given apart, one at a time, and starts it in an
+// isolate of its own, its JIT cold: 40 batches in place of 468 files took
+// 21% less CPU and 17% less time in the land's check, the same tests
+// passing.
+//
+//   dart run tool/test_batches.dart --batches 40 test/transcripts test/chats
+//
+// Run it from the package's folder, each folder given from there. It
+// empties .dart_tool/test_batches/, which analysis and git leave alone,
+// and writes there the folders' test files, those dart test would find in
+// them (*_test.dart), sorted by path and dealt in turn into at most
+// --batches files, batch_<n>_test.dart. It prints what to give dart test,
+// a path a line, from the package's folder: the batches, then the files
+// it left out, which run alone, as dart test loads them.
+//
+// It reads each file as dart test does (test_core's parseMetadata), with
+// the analyzer's parser: its library annotations, those of its first
+// directive, and its main. @Tags, @Timeout, @Skip and @Retry go onto its
+// group, as dart test read them. A file runs alone when dart test skips
+// its tags whole (dart_test.yaml's hc and service), and when where it
+// loads or how it runs depends on the platform (@TestOn, @OnPlatform).
+// It exits 1, saying why, on a folder with no test file, on any other
+// library annotation, on one of those six dart test couldn't read either,
+// and on a main a group can't run: one that's async, gives a future or
+// takes arguments.
+import 'dart:io';
+import 'dart:math';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:yaml/yaml.dart';
+
+/// Where the batches go, from the package's folder.
+const batchesFolder = '.dart_tool/test_batches';
+
+/// Why the batches can't be written.
+final class TestBatchesException implements Exception {
+  TestBatchesException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Writes the test files of [folders], each from [root], the package's
+/// folder, into at most [batches] batches in [batchesFolder], emptied
+/// first. Returns what to give dart test, from [root]: the batches, then
+/// the files left out, which run alone.
+///
+/// Throws [TestBatchesException] for a folder that isn't there or holds no
+/// test file, and for a file whose library annotations or main a batch
+/// can't carry.
+List<String> writeTestBatches(
+  String root,
+  List<String> folders, {
+  required int batches,
+}) {
+  if (batches < 1) {
+    throw TestBatchesException('--batches is $batches, and needs 1 or more');
+  }
+  final skipped = _skippedTags(root);
+  final paths = <String>{};
+  for (final folder in folders) {
+    final found = _testFilesIn(root, folder);
+    if (found.isEmpty) {
+      throw TestBatchesException('$folder holds no test file');
+    }
+    paths.addAll(found);
+  }
+  final batched = <({String path, String arguments})>[];
+  final leftOut = <String>[];
+  for (final path in paths.toList()..sort()) {
+    final arguments = _groupArguments(
+      path,
+      File('$root/$path').readAsStringSync(),
+      skipped,
+    );
+    if (arguments == null) {
+      leftOut.add(path);
+    } else {
+      batched.add((path: path, arguments: arguments));
+    }
+  }
+  final out = Directory('$root/$batchesFolder');
+  if (out.existsSync()) out.deleteSync(recursive: true);
+  out.createSync(recursive: true);
+  final count = min(batches, batched.length);
+  final written = <String>[];
+  for (var batch = 0; batch < count; batch++) {
+    final name =
+        '$batchesFolder/batch_${batch.toString().padLeft(3, '0')}_test.dart';
+    final files = [
+      for (var index = batch; index < batched.length; index += count)
+        (index: index, file: batched[index]),
+    ];
+    File('$root/$name').writeAsStringSync(
+      [
+        '// Written by tool/test_batches.dart (S457): never edit it. Each',
+        '// file\'s tests, under a group named by its path.',
+        "import 'package:test/test.dart';",
+        '',
+        for (final (:index, :file) in files)
+          'import ${_quoted(Uri(path: '../../${file.path}').toString())} '
+              'as t$index;',
+        '',
+        'void main() {',
+        for (final (:index, :file) in files)
+          '  group(${_quoted(file.path)}, t$index.main${file.arguments});',
+        '}',
+        '',
+      ].join('\n'),
+    );
+    written.add(name);
+  }
+  return [...written, ...leftOut];
+}
+
+/// The tags whose tests dart_test.yaml in [root] skips: `skip` set on the
+/// tag's own settings. None without that file.
+Set<String> _skippedTags(String root) {
+  final config = File('$root/dart_test.yaml');
+  if (!config.existsSync()) return const {};
+  final tags = switch (loadYaml(config.readAsStringSync())) {
+    {'tags': final YamlMap tags} => tags,
+    _ => YamlMap(),
+  };
+  return {
+    for (final MapEntry(:key, :value) in tags.entries)
+      if (value case {'skip': final skip} when skip != null && skip != false)
+        '$key',
+  };
+}
+
+/// The test files in [folder], from [root], as dart test finds them there:
+/// each file under it whose name ends in `_test.dart`, links followed.
+List<String> _testFilesIn(String root, String folder) {
+  final trimmed = folder.replaceFirst(RegExp(r'^(\./)+'), '');
+  final within = trimmed.replaceFirst(RegExp(r'/+$'), '');
+  if (within.isEmpty ||
+      within.startsWith('/') ||
+      within.split('/').contains('..')) {
+    throw TestBatchesException(
+      '$folder isn\'t a folder inside the package, given from its folder',
+    );
+  }
+  final directory = Directory('$root/$within');
+  if (!directory.existsSync()) {
+    throw TestBatchesException('$folder isn\'t there');
+  }
+  return [
+    for (final entry in directory.listSync(recursive: true))
+      if (entry is File && entry.path.endsWith('_test.dart'))
+        entry.path.substring(root.length + 1),
+  ];
+}
+
+/// What the group of the test file at [path], which holds [text], takes
+/// after its body, its library annotations as dart test reads them, each
+/// as `, <name>: <value>`; null when the file runs alone: dart test skips
+/// its tags, which [skipped] holds, whole, or it names a platform.
+///
+/// Throws [TestBatchesException] for an annotation a batch can't carry
+/// and a main a group can't run.
+String? _groupArguments(String path, String text, Set<String> skipped) {
+  final unit = parseString(
+    content: text,
+    path: path,
+    throwIfDiagnostics: false,
+  ).unit;
+  final directives = unit.directives;
+  final prefixes = {
+    for (final directive in directives)
+      if (directive is ImportDirective) ?directive.prefix?.name,
+  };
+  final read = _Annotations(path, prefixes).read(
+    directives.isEmpty ? const [] : directives.first.metadata,
+  );
+  _mainOf(path, unit);
+  if (read == null || read.tags.any(skipped.contains)) return null;
+  return read.arguments;
+}
+
+/// The main of the test file at [path], [unit]: a group's body, which runs
+/// at once and gives no future.
+///
+/// Throws [TestBatchesException] for none at its top level, and for one
+/// that's async, gives a future or takes arguments.
+FunctionDeclaration _mainOf(String path, CompilationUnit unit) {
+  final main =
+      unit.declarations
+          .whereType<FunctionDeclaration>()
+          .where((declaration) => declaration.name.lexeme == 'main')
+          .firstOrNull ??
+      (throw TestBatchesException('$path: no main at its top level'));
+  final function = main.functionExpression;
+  if (function.body.isAsynchronous) {
+    throw TestBatchesException(
+      '$path: its main is async, and a group\'s body can\'t be',
+    );
+  }
+  if (main.returnType case NamedType(
+    :final name,
+  ) when name.lexeme == 'Future' || name.lexeme == 'FutureOr') {
+    throw TestBatchesException(
+      '$path: its main gives a future, and a group\'s body can\'t',
+    );
+  }
+  if (function.parameters?.parameters.isNotEmpty ?? false) {
+    throw TestBatchesException(
+      '$path: its main takes arguments, which a group gives none',
+    );
+  }
+  return main;
+}
+
+/// The library annotations of the test file at [path], read as test_core's
+/// parseMetadata reads them, its import prefixes, [prefixes], set apart
+/// from a named constructor.
+final class _Annotations {
+  _Annotations(this.path, this.prefixes);
+
+  final String path;
+  final Set<String> prefixes;
+
+  /// The tags of [annotations], and its group's named arguments, in the
+  /// batches' own words; null for a file that names a platform, which
+  /// runs alone.
+  ///
+  /// Throws [TestBatchesException] for an annotation dart test doesn't
+  /// read, and for one it reads that it couldn't read either.
+  ({Set<String> tags, String arguments})? read(List<Annotation> annotations) {
+    var alone = false;
+    final tags = <String>{};
+    String? timeout;
+    String? skip;
+    String? retry;
+    var tagged = false;
+    for (final annotation in annotations) {
+      final (name, constructor) = _resolve(
+        annotation.name,
+        annotation.constructorName,
+      );
+      final arguments = annotation.arguments?.arguments;
+      final written = [
+        annotation.name.name,
+        ?annotation.constructorName?.name,
+      ].join('.');
+      try {
+        switch (name) {
+          case 'TestOn' || 'OnPlatform':
+            alone = true;
+          case 'Timeout':
+            if (timeout != null) throw const FormatException('a second one');
+            timeout = _timeout(constructor, arguments);
+          case 'Skip':
+            if (skip != null) throw const FormatException('a second one');
+            skip = arguments == null || arguments.isEmpty
+                ? 'true'
+                : _quoted(_string(arguments.first.argumentExpression));
+          case 'Tags':
+            if (tagged) throw const FormatException('a second one');
+            tagged = true;
+            tags.addAll(_tags(_first(arguments)));
+          case 'Retry':
+            retry = '${_int(_first(arguments))}';
+          default:
+            throw TestBatchesException(
+              '$path: a library annotation a batch can\'t carry: @$written',
+            );
+        }
+      } on FormatException catch (error) {
+        throw TestBatchesException(
+          '$path: its @$written, which dart test couldn\'t read either: '
+          '${error.message}',
+        );
+      }
+    }
+    if (alone) return null;
+    return (
+      tags: tags,
+      arguments: [
+        if (tags.isNotEmpty) ', tags: [${tags.map(_quoted).join(', ')}]',
+        if (timeout != null) ', timeout: $timeout',
+        if (skip != null) ', skip: $skip',
+        if (retry != null) ', retry: $retry',
+      ].join(),
+    );
+  }
+
+  /// An annotation's class and its named constructor, as parseMetadata
+  /// resolves them: `x.y` is the class y of the import x when x is one
+  /// of [prefixes], and the constructor y of the class x when not.
+  (String, String?) _resolve(Identifier name, SimpleIdentifier? constructor) {
+    if (name is PrefixedIdentifier &&
+        !prefixes.contains(name.prefix.name) &&
+        constructor == null) {
+      return (name.prefix.name, name.identifier.name);
+    }
+    final className = name is PrefixedIdentifier
+        ? name.identifier.name
+        : name.name;
+    return (className, constructor?.name);
+  }
+
+  /// @Timeout's value: none, a factor, or a Duration of int literals.
+  String _timeout(String? constructor, List<Argument>? arguments) {
+    if (constructor == 'none') return 'Timeout.none';
+    final value = _first(arguments);
+    if (constructor == 'factor') {
+      return switch (value) {
+        IntegerLiteral(value: final int factor) => 'Timeout.factor($factor)',
+        DoubleLiteral(value: final factor) => 'Timeout.factor($factor)',
+        _ => throw const FormatException('a factor that isn\'t a number'),
+      };
+    }
+    if (constructor != null) throw const FormatException('no such Timeout');
+    return 'Timeout(Duration(microseconds: '
+        '${_duration(value).inMicroseconds}))';
+  }
+
+  /// A `Duration(...)`, its arguments int literals by name, as
+  /// parseMetadata reads it.
+  Duration _duration(Expression expression) {
+    final (className, arguments) = switch (expression) {
+      InstanceCreationExpression(:final constructorName, :final argumentList)
+          when constructorName.name == null =>
+        (constructorName.type.name.lexeme, argumentList.arguments),
+      MethodInvocation(:final methodName, :final argumentList) => (
+        methodName.name,
+        argumentList.arguments,
+      ),
+      _ => throw const FormatException('a timeout that isn\'t a Duration'),
+    };
+    if (className != 'Duration') {
+      throw const FormatException('a timeout that isn\'t a Duration');
+    }
+    final values = {
+      for (final argument in arguments)
+        if (argument is NamedArgument)
+          argument.name.lexeme: _int(argument.argumentExpression),
+    };
+    return Duration(
+      days: values['days'] ?? 0,
+      hours: values['hours'] ?? 0,
+      minutes: values['minutes'] ?? 0,
+      seconds: values['seconds'] ?? 0,
+      milliseconds: values['milliseconds'] ?? 0,
+      microseconds: values['microseconds'] ?? 0,
+    );
+  }
+
+  /// @Tags' names: a list of string literals, each a name dart test takes.
+  Iterable<String> _tags(Expression list) {
+    if (list is! ListLiteral) throw const FormatException('tags not a list');
+    return [
+      for (final element in list.elements)
+        if (element is Expression && _string(element).contains(_tagName))
+          _string(element)
+        else
+          throw const FormatException('a tag dart test doesn\'t take'),
+    ];
+  }
+
+  /// A tag's name, as test_api's anchoredHyphenatedIdentifier has it.
+  static final _tagName = RegExp(r'^[a-zA-Z_-][a-zA-Z0-9_-]*$');
+
+  Expression _first(List<Argument>? arguments) {
+    if (arguments == null || arguments.isEmpty) {
+      throw const FormatException('no argument');
+    }
+    return arguments.first.argumentExpression;
+  }
+
+  /// A string literal's value, adjacent ones joined.
+  String _string(Expression expression) => switch (expression) {
+    StringLiteral(:final String stringValue) => stringValue,
+    _ => throw const FormatException('not a string literal'),
+  };
+
+  int _int(Expression expression) => switch (expression) {
+    IntegerLiteral(value: final int value) => value,
+    _ => throw const FormatException('not an int literal'),
+  };
+}
+
+/// [value] as a Dart string literal, in single quotes, each character
+/// that would end it, interpolate or not read as itself escaped.
+String _quoted(String value) => [
+  "'",
+  for (final rune in value.runes)
+    switch (rune) {
+      0x5C => r'\\',
+      0x27 => r"\'",
+      0x24 => r'\$',
+      0x0A => r'\n',
+      0x0D => r'\r',
+      0x09 => r'\t',
+      < 0x20 ||
+      0x7F ||
+      >= 0xD800 && <= 0xDFFF => '\\u{${rune.toRadixString(16)}}',
+      _ => String.fromCharCode(rune),
+    },
+  "'",
+].join();
+
+void main(List<String> args) {
+  int? batches;
+  final folders = <String>[];
+  for (var index = 0; index < args.length; index++) {
+    if (args[index] == '--batches' && index + 1 < args.length) {
+      batches = int.tryParse(args[++index]);
+      if (batches == null) break;
+    } else {
+      folders.add(args[index]);
+    }
+  }
+  if (batches == null || folders.isEmpty) {
+    stderr.writeln(
+      'usage: dart run tool/test_batches.dart --batches <n> <folder>...',
+    );
+    exit(64);
+  }
+  final List<String> paths;
+  try {
+    paths = writeTestBatches(Directory.current.path, folders, batches: batches);
+  } on TestBatchesException catch (error) {
+    stderr.writeln('test_batches: $error');
+    exit(1);
+  }
+  for (final path in paths) {
+    stdout.writeln(path);
+  }
+}

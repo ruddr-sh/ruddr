@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -95,6 +96,139 @@ void main() {
       );
 
       expect((ran.exitCode != 0, File(output).existsSync()), (true, false));
+    },
+  );
+
+  group(
+    'Given a server checkout whose folders test/transcripts, test/chats, test/agents and test/machine hold five test files, and test/machine/core_test.dart, tagged hc, which its dart_test.yaml skips,',
+    () {
+      late String checkout;
+      late String server;
+      late String reports;
+
+      setUpAll(() async {
+        checkout = await scratchFolder('checkout');
+        for (final script in ['tool/ci/server.sh', 'tool/ci/fetch.sh']) {
+          copyExecutable(inRepository(script), '$checkout/$script');
+        }
+        server = '$checkout/ruddr_server';
+        await Directory('$checkout/ruddr_client').create();
+        await Directory('$server/tool').create(recursive: true);
+        await File(
+          '${Directory.current.path}/tool/test_batches.dart',
+        ).copy('$server/tool/test_batches.dart');
+        writeExecutable('$server/tool/grok_sdk.sh', '#!/bin/sh\n');
+        await File('$server/dart_test.yaml').writeAsString('''
+tags:
+  hc:
+    skip: 'starts a scratch hc core'
+  here: {}
+''');
+        for (final path in [
+          'test/transcripts/a_test.dart',
+          'test/chats/b_test.dart',
+          'test/chats/c_test.dart',
+          'test/agents/d_test.dart',
+          'test/machine/e_test.dart',
+        ]) {
+          await File('$server/$path').create(recursive: true);
+          await File('$server/$path').writeAsString('''
+import 'package:test/test.dart';
+
+void main() {
+  test('passes', () {});
+}
+''');
+        }
+        await File('$server/test/machine/core_test.dart').writeAsString('''
+@Tags(['hc'])
+library;
+
+import 'package:test/test.dart';
+
+void main() {
+  test('starts a core', () {});
+}
+''');
+        // A dart whose pub does nothing, whose run runs the tool with this
+        // package's packages, and whose test runs the files from this
+        // package's folder, each call's suites reported in a file of its
+        // own.
+        reports = (await Directory('$checkout/reports').create()).path;
+        writeExecutable('$checkout/bin/dart', r'''#!/usr/bin/env bash
+set -euo pipefail
+case $1 in
+  pub) exit 0 ;;
+  run) shift; exec "$REAL_DART" --packages="$PACKAGES" "$@" ;;
+  test)
+    shift
+    args=()
+    for arg in "$@"; do
+      case $arg in
+        *.dart) args+=("$PWD/$arg") ;;
+        *) args+=("$arg") ;;
+      esac
+    done
+    cd "$SERVER"
+    exec "$REAL_DART" test --file-reporter "json:$REPORTS/$$.json" "${args[@]}"
+    ;;
+esac
+exit 2
+''');
+      });
+
+      group('when the server\'s CI jobs 1 to 4 of 4 run, one after another,', () {
+        final exits = <int>[];
+        late List<String> suites;
+
+        setUpAll(() async {
+          for (final job in ['1', '2', '3', '4']) {
+            final ran = await Process.run(
+              '$checkout/tool/ci/server.sh',
+              [job, '4'],
+              workingDirectory: checkout,
+              environment: {
+                'PATH': '$checkout/bin:${Platform.environment['PATH']}',
+                'REAL_DART': Platform.resolvedExecutable,
+                'PACKAGES':
+                    '${Directory.current.path}/.dart_tool/package_config.json',
+                'SERVER': Directory.current.path,
+                'REPORTS': reports,
+              },
+            );
+            exits.add(ran.exitCode);
+          }
+          suites = [
+            for (final report in Directory(reports).listSync())
+              for (final line in LineSplitter.split(
+                File(report.path).readAsStringSync(),
+              ))
+                if (jsonDecode(line) case {
+                  'type': 'suite',
+                  'suite': {'path': final String path},
+                })
+                  path.substring(server.length + 1),
+          ]..sort();
+        });
+
+        test('then each job passes (S457).', () {
+          expect(exits, [0, 0, 0, 0]);
+        });
+
+        test(
+          'then together they run each of the five batches the tool writes, and test/machine/core_test.dart, once (S457).',
+          () {
+            expect(suites, [
+              '.dart_tool/test_batches/batch_000_test.dart',
+              '.dart_tool/test_batches/batch_001_test.dart',
+              '.dart_tool/test_batches/batch_002_test.dart',
+              '.dart_tool/test_batches/batch_003_test.dart',
+              '.dart_tool/test_batches/batch_004_test.dart',
+              'test/machine/core_test.dart',
+            ]);
+          },
+        );
+      });
     },
   );
 }

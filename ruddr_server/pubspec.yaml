@@ -53,6 +53,9 @@ dependencies:
   yaml_edit: ^2.2.4
 
 dev_dependencies:
+  # Reads a test file's library annotations and its main as dart test does,
+  # for tool/test_batches.dart (S457): test_core's own parser, its range.
+  analyzer: '>=13.0.0 <15.0.0'
   # A pass naming a plan the cloud no longer sells, signed in the account's
   # tests (S442), as ruddr_pass signs its passes: the version it brings.
   dart_jsonwebtoken: ^3.4.1
