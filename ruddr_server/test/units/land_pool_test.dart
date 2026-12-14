@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -1707,20 +1706,18 @@ projects:
                 await sayAt(again, 'pass');
                 await pool.untilPhase('S81', LandPhase.committing);
                 await pool.world.restart();
-                try {
-                  await until(
-                    () => pool.hasLanded('S81'),
-                    within: absentFor,
-                    what: 'S81 landed while S82\'s after-land script waits',
-                  );
-                  landedMeanwhile = true;
-                } on TimeoutException {
-                  landedMeanwhile = false;
-                }
                 await sayAt(after, 'pass');
                 await pool.untilLanded('S81');
                 await pool.world.units.lands;
                 landed = await pool.landed();
+                // By their rows' times, whatever the load (S451): S81's
+                // commit began before S82's after-land script ended, which
+                // waited for the test, if it went on while the script did.
+                final s81 = await pool.landOf('S81');
+                final s82 = await pool.landOf('S82');
+                landedMeanwhile = s81.commitStartedAt!.isBefore(
+                  s82.afterEndedAt!,
+                );
               });
 
               test(

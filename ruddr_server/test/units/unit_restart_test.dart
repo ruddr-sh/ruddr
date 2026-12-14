@@ -116,14 +116,28 @@ void main() {
       group(
         'Given S79 passed while the coordinator\'s wakes gather for 3s,',
         () {
+          const gather = Duration(seconds: 3);
           late UnitWorld world;
           late Teammate coordinator;
+          late DateTime clock;
+          late HeldTimers timers;
 
           setUpAll(() async {
+            // The units' clock and timers, held by the test, so the wakes
+            // still gather as the server restarts, however long its steps
+            // take under load (S451); whole milliseconds, as a unit's line
+            // keeps its time.
+            clock = DateTime.fromMillisecondsSinceEpoch(
+              DateTime.now().millisecondsSinceEpoch,
+              isUtc: true,
+            );
+            timers = HeldTimers();
             world = await UnitWorld.start(
               sessionBuilder,
               team: quietTeam,
-              gather: const Duration(seconds: 3),
+              gather: gather,
+              now: () => clock,
+              timers: timers,
             );
             coordinator = await world.coordinator();
             final implementer = await world.member(
@@ -151,6 +165,12 @@ void main() {
 
             setUpAll(() async {
               await world.restart();
+              await until(
+                () => timers.running.contains(gather),
+                what: 'the restarted server to gather the wakes again',
+              );
+              clock = clock.add(gather);
+              timers.fireFor(gather);
               wake = await world.watchWith(coordinator, 'unit S79 passed');
             });
 
@@ -410,7 +430,9 @@ void main() {
             setUpAll(() async {
               await failureOf(() => world.units.pass(reviewer.token, 'S79'));
               await world.restart();
-              wake = await world.watchWith(coordinator, 'unit S79 passed');
+              // The pass's own lines: its implementer's rest with no unit
+              // gathers with it when it comes within the gather (S439).
+              wake = await world.lineIn(coordinator, 'unit S79 passed');
             });
 
             test('then the coordinator is woken with the pass.', () {

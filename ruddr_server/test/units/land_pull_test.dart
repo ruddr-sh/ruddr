@@ -1583,7 +1583,20 @@ projects:
             late UnitStatus status;
 
             setUpAll(() async {
-              await lands.aMinutePasses();
+              lands.aMinuteTicks();
+              // Its merge's 2 s pass once it's asked, by the units' timers
+              // the test holds, however long its steps take (S451).
+              await until(
+                () => lands.gh.callsOf('pr merge').isNotEmpty,
+                what: 'S80\'s merge asked',
+              );
+              await until(
+                () => lands.timers.running.contains(const Duration(seconds: 2)),
+                what: 'S80\'s merge timed',
+              );
+              lands.timers.fireFor(const Duration(seconds: 2));
+              await lands.pool.world.units.lands;
+              await lands.pool.world.units.steps;
               wakes = await lands.pool.world.wakesOf(lands.pool.coordinator);
               landed = await lands.pool.landed();
               status = (await lands.pool.world.unitOf(
@@ -2046,6 +2059,15 @@ projects:
                   ),
                 ),
               );
+              // Its merge's 10 s pass only now, by the units' timers the
+              // test holds, however long the drop took (S451); then its
+              // land ends.
+              await until(
+                () =>
+                    lands.timers.running.contains(const Duration(seconds: 10)),
+                what: 'S80\'s merge timed',
+              );
+              lands.timers.fireFor(const Duration(seconds: 10));
               await lands.pool.world.units.lands;
             },
           );

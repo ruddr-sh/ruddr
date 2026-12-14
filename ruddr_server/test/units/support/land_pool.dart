@@ -19,8 +19,8 @@ import 'unit_world.dart';
 /// reach a checker's host with [start]'s `landSsh`, and GitHub with its
 /// `landGh`, each call killed once its `landGhWait` passed (S425), and its
 /// units' timers are [start]'s `timers`, held
-/// till the test fires them, when given (S281), and their clock its
-/// `now`, the wall clock's unless given.
+/// till the test fires them, when given (S281), those deadlines too
+/// (S451), and their clock its `now`, the wall clock's unless given.
 final class LandPool {
   LandPool._(
     this.world,

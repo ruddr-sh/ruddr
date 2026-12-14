@@ -34,7 +34,8 @@ final class PullLands {
   /// Starts it, its settings' `projects:` as [projects] gives them for
   /// the scripts' folder, each of [passed], by its name, passed, writing
   /// the files it names, its units' clock [now], the wall clock's unless
-  /// given, and each of its gh calls killed once [ghWait] passed.
+  /// given, and each of its gh calls killed once [ghWait] passed, by its
+  /// [timers], which the test fires (S451).
   static Future<PullLands> start(
     TestSessionBuilder sessionBuilder, {
     required String Function(String scripts) projects,

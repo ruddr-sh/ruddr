@@ -78,12 +78,30 @@ void main() {
       group(
         'Given S79 worked on by its server-implementer, on a coordinator whose wakes gather for 300 ms,',
         () {
+          const gather = Duration(milliseconds: 300);
           late UnitWorld world;
           late Teammate coordinator;
           late Teammate implementer;
+          late DateTime clock;
+          late HeldTimers timers;
 
           setUpAll(() async {
-            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            // The units' clock and timers, held by the test, so the gather
+            // ends as the test moves the clock past it, however long its
+            // steps take under load (S451); whole milliseconds, as a
+            // unit's line keeps its time.
+            clock = DateTime.fromMillisecondsSinceEpoch(
+              DateTime.now().millisecondsSinceEpoch,
+              isUtc: true,
+            );
+            timers = HeldTimers();
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              gather: gather,
+              now: () => clock,
+              timers: timers,
+            );
             coordinator = await world.coordinator();
             implementer = await world.member(
               coordinator,
@@ -123,6 +141,9 @@ void main() {
                     block: true,
                   ),
                 ];
+                // Both within the gather, which ends once its time passed.
+                clock = clock.add(gather);
+                timers.fire();
                 wake = await world.watchWith(coordinator, 'unit S79 question');
               });
 
@@ -388,10 +409,9 @@ void main() {
                 'blocker: the hold again. regression: round 2\'s fix of the hold.',
                 repeats: true,
               );
-              final wake = await world.watchWith(
-                coordinator,
-                'unit S79 parked',
-              );
+              // The park's own lines: its implementer's rest with no unit
+              // gathers with it when it comes within the gather (S439).
+              final wake = await world.lineIn(coordinator, 'unit S79 parked');
 
               expect(printed, 'S79 · parked: a repeat, for the owner');
               expect(wake, [

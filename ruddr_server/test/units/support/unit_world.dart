@@ -88,8 +88,9 @@ final class UnitWorld {
   /// Starts the services; [team] is the team's settings, team.yaml, when
   /// given, [gather] how long the coordinator's wakes wait for those that
   /// come with them, [now] the units' clock, the wall clock's unless
-  /// given, and [timers] their timers and the wakes' (S297), held until
-  /// the test fires them, when given; the decisions run [git] with
+  /// given, and [timers] their timers, the wakes' (S297) and the deadlines
+  /// of a land's gh calls (S451), held until the test fires them, when
+  /// given; the decisions run [git] with
   /// [gitEnvironment] too, as a HeldGit's script and its folder (S131),
   /// and read a review's code in [languages] (S162); a land runs
   /// [landGit], as a script that holds one of its steps (S164), and
@@ -349,6 +350,8 @@ final class UnitWorld {
         ghWait: _landGhWait,
         environment: _landEnvironment,
         runner: _landRunner,
+        // Its gh calls' deadlines are the units' timers too (S451).
+        timer: _timers?.create,
       ),
       compactor: compactor,
       state: state,

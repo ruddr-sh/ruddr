@@ -81,8 +81,10 @@ final class Landing {
     this.shell = LoginShell.bash,
     List<String>? runner,
     Map<String, String>? serverEnvironment,
+    Timer Function(Duration duration, void Function() callback)? timer,
   }) : runner = runner ?? runnerHere(),
-       serverEnvironment = serverEnvironment ?? Platform.environment;
+       serverEnvironment = serverEnvironment ?? Platform.environment,
+       _timer = timer ?? Timer.new;
 
   /// The `ssh` that reaches a checker's host (S281).
   final String ssh;
@@ -1153,6 +1155,10 @@ final class Landing {
   /// run no longer.
   final Duration ghWait;
 
+  /// Makes the timer that kills a call of [gh] once [ghWait] passed:
+  /// [Timer.new]'s unless given, as the units' timers are (S451).
+  final Timer Function(Duration duration, void Function() callback) _timer;
+
   /// Runs [gh] in [cwd] with [args], never asking, as the server runs it,
   /// for [ghWait] at most.
   ///
@@ -1184,7 +1190,7 @@ final class Landing {
         .transform(const Utf8Decoder(allowMalformed: true))
         .join();
     var late = false;
-    final waited = Timer(ghWait, () {
+    final waited = _timer(ghWait, () {
       late = true;
       process.kill(ProcessSignal.sigkill);
     });
