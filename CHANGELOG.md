@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.276.0
+<!-- at 2457a198 -->
+
+- feat: Updates Codex as Claude Code updates itself: Ruddr runs `codex update` as it starts and once a day, and each Codex agent moves onto the new version at its next rest. <!-- 20261212025526-S436.md -->
+
 ## 0.275.0
 <!-- at 18365616 -->
 
