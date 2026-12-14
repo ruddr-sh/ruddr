@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.277.1
+<!-- at 95102fab -->
+
+- fix: A Codex extension's call line names what it ran, as clock.sleep, in place of Extension <!-- 20261212102441-L396.md -->
+
 ## 0.277.0
 <!-- at a75a372a -->
 
