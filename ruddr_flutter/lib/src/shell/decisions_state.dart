@@ -19,7 +19,8 @@ import 'open_chat.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
-import 'files_state.dart' show filesPlaceProvider, FilesOf;
+import '../model/files.dart' show FilesLines;
+import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
@@ -1326,19 +1327,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   bool _codeGivenWindow() {
     final held = state.code;
     final chat = held.of;
-    final project = chat == null
-        ? null
-        : ref
-              .read(chatsProvider)
-              .value
-              ?.where((each) => each.id == chat)
-              .firstOrNull
-              ?.projectId;
+    final project = chat == null ? null : _projectCodeOf(chat);
     if (project == null) return false;
-    final opened = ref
-        .read(railProvider.notifier)
-        .openProjectPage(project, ProjectPage.code);
-    if (!opened) return false;
     final review = held.review;
     if (review == null) {
       if (held.shows == CodeShows.files) _filesGivenWindow(project, chat!);
@@ -1355,6 +1345,44 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         from: chat,
       ),
     );
+    return true;
+  }
+
+  /// Opens the project of chat [chat] at its Code, as Expand does, and
+  /// gives its project; null where it has none to go to.
+  ProjectId? _projectCodeOf(ChatId chat) {
+    final project = ref
+        .read(chatsProvider)
+        .value
+        ?.where((each) => each.id == chat)
+        .firstOrNull
+        ?.projectId;
+    if (project == null) return null;
+    final opened = ref
+        .read(railProvider.notifier)
+        .openProjectPage(project, ProjectPage.code);
+    return opened ? project : null;
+  }
+
+  /// Opens the project's Code at its Files on [lines], chat [chat]'s
+  /// thread [thread]'s, its card focused, as Expand gives a chat's Files
+  /// the window there (threads.md, *A thread on a file's lines says where
+  /// it is*): on the phone, the file's screen at its lines. Whether its
+  /// chat had a project to go to.
+  bool openFilesAt(ChatId chat, FilesLines lines, ChatThreadId thread) {
+    final project = _projectCodeOf(chat);
+    if (project == null) return false;
+    final places = ref.read(
+      filesPlaceProvider((project: project, chat: null)).notifier,
+    );
+    places
+      ..take(
+        FilesPlace(worktree: lines.folder, goes: places.state.goes),
+        worksIn: chat,
+      )
+      ..openFile(lines.path, line: lines.first)
+      ..focus(thread);
+    ref.read(codeShowsProvider(project).notifier).show(CodeShows.files);
     return true;
   }
 

@@ -13,6 +13,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
+import '../model/files.dart' show FilesLines;
 import '../model/quoted_words.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -26,6 +27,7 @@ import '../widgets/fold.dart' show RestsOnFoot;
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/marked_words.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/state_fade.dart';
@@ -1282,7 +1284,8 @@ class _PhoneCards extends HookConsumerWidget {
 /// as in Files' margin (A118), [onFocus] focuses it and [onUnfocus] lets it
 /// go where it is, with no Open in the panel; [under] stands under its head,
 /// as the lines it's on, and [foot] under its box, as the chat that answers
-/// it. Whole as it peeks, it shows no box until a click opens it
+/// it. In the chat's Threads, one on a file's lines names them under its
+/// head ([ThreadOnFile]). Whole as it peeks, it shows no box until a click opens it
 /// (patches/c6, rule 2), but one that stands open with its box,
 /// [restsBoxed], as Waiting on you does, keeps it to answer in place.
 class ThreadCard extends HookConsumerWidget {
@@ -1333,7 +1336,16 @@ class ThreadCard extends HookConsumerWidget {
       panel.showThreads(const ThreadList());
     }
 
-    final under = this.under;
+    final under =
+        this.under ??
+        switch (thread.lines) {
+          final lines? when inPanel => ThreadOnFile(
+            chat: chat,
+            thread: thread.id,
+            lines: lines,
+          ),
+          _ => null,
+        };
     final head = _CardHead(
       chat: chat,
       thread: thread,
@@ -1375,6 +1387,65 @@ class ThreadCard extends HookConsumerWidget {
     );
   }
 }
+
+/// Where a thread on a file's lines is, under its card's head in the
+/// chat's Threads (threads.md, *A thread on a file's lines says where it
+/// is*): the file and its lines, as `lib/src/picker.dart:42-43`, a link
+/// that opens the project's Files there, its card focused, as Expand gives
+/// a chat's Files the window ([SidePanelNotifier.openFilesAt]); on the
+/// phone, the file's screen at its lines. It takes its own click, never
+/// its card's ([OwnClick]).
+class ThreadOnFile extends ConsumerWidget {
+  const ThreadOnFile({
+    super.key,
+    required this.chat,
+    required this.thread,
+    required this.lines,
+  });
+
+  final ChatId chat;
+  final ChatThreadId thread;
+  final FilesLines lines;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final label = threadLinesLabel(lines);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: OwnClick(
+        // A touch on it is its own on the phone, though it falls in the
+        // touch of the title over it.
+        child: TouchTarget(
+          child: HeadLink(
+            label: 'Open $label in Files',
+            onPressed: () => ref
+                .read(sidePanelProvider.notifier)
+                .openFilesAt(chat, lines, thread),
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: Fonts.code,
+                fontSize: FontSizes.xs,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A file's lines as a thread's card names them: its path from its
+/// worktree, its first line and its last, as `lib/src/picker.dart:42-43`,
+/// or its one line, as `lib/src/picker.dart:42`.
+String threadLinesLabel(FilesLines lines) => lines.first == lines.last
+    ? '${lines.path}:${lines.first}'
+    : '${lines.path}:${lines.first}-${lines.last}';
 
 /// A card's head (`.tc-h`, [CardHead]): its thread's icon, a check once
 /// resolved, its topic, and how many replies and when, a dot before them
