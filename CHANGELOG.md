@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.278.1
+<!-- at 0ee9ab4d -->
+
+- fix: Lets a checker on another machine prepare its tools there before each check, sends a check its prepare or its guard there stopped back to check here without failing its unit, counts what a check there needs as no more than its guard's cap, and tells its coordinator once, with the figures, when its guard words can never fit that machine, as the Mac's never did. <!-- 20261212185006-S438.md -->
+
 ## 0.278.0
 <!-- at dbc0086b -->
 
