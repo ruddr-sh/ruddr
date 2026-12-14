@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.281.0
+<!-- at d387a1fd -->
+
+- feat: Names a thread's file and lines on its card in a chat's Threads, as `lib/src/picker.dart:42-43`, and opens Files there with its card focused on a click, or the file's screen at those lines on the phone. <!-- 20261212222507-L399.md -->
+
 ## 0.280.1
 <!-- at 45339214 -->
 
