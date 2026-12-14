@@ -548,4 +548,204 @@ void main() {
       expect(window.contains(words.center), isTrue);
     },
   );
+
+  test(
+    'Given a rule holding a draft its style keeps invisible, in its room, between Alpha and Omega, '
+    'when the words are selected across it and the Note chip clicked, '
+    'then the app hears a note on the words a reader sees, "Alpha Omega", from the rule\'s start.',
+    () async {
+      final page = await chromium.show(
+        '<p id="rule">Alpha <span style="visibility: hidden">Earlier draft</span> Omega</p>',
+        bridged: true,
+      );
+      addTearDown(page.close);
+      await page.drag(
+        (await page.rectOfWords('#rule', 'Alpha')).centerLeft +
+            const Offset(1, 0),
+        (await page.rectOfWords('#rule', 'Omega')).centerRight -
+            const Offset(1, 0),
+      );
+      await page.nextFrame();
+      await page.click((await chipRect(page))!.center);
+      await page.nextFrame();
+
+      expect(noteOf(await page.sent('ruddrNote')), (
+        path: '#rule',
+        text: 'Alpha Earlier draft Omega',
+        words: 'Alpha Omega',
+        start: 0,
+      ));
+    },
+  );
+
+  test(
+    'Given a rule holding a draft that is not displayed between Alpha and Omega, '
+    'when the words are selected across it and the Note chip clicked, '
+    'then the app hears a note on the words a reader sees, "Alpha Omega", from the rule\'s start.',
+    () async {
+      final page = await chromium.show(
+        '<p id="rule">Alpha <span hidden>Earlier draft</span> Omega</p>',
+        bridged: true,
+      );
+      addTearDown(page.close);
+      await page.drag(
+        (await page.rectOfWords('#rule', 'Alpha')).centerLeft +
+            const Offset(1, 0),
+        (await page.rectOfWords('#rule', 'Omega')).centerRight -
+            const Offset(1, 0),
+      );
+      await page.nextFrame();
+      await page.click((await chipRect(page))!.center);
+      await page.nextFrame();
+
+      expect(noteOf(await page.sent('ruddrNote')), (
+        path: '#rule',
+        text: 'Alpha Earlier draft Omega',
+        words: 'Alpha Omega',
+        start: 0,
+      ));
+    },
+  );
+
+  test(
+    'Given a rule holding a word faded out to nothing, "faded", between Alpha and Omega, '
+    'when the words are selected across it and the Note chip clicked, '
+    'then the app hears a note on all three, "Alpha faded Omega", as a fade leaves words seen.',
+    () async {
+      final page = await chromium.show(
+        '<p id="rule">Alpha <span style="opacity: 0">faded</span> Omega</p>',
+        bridged: true,
+      );
+      addTearDown(page.close);
+      await page.drag(
+        (await page.rectOfWords('#rule', 'Alpha')).centerLeft +
+            const Offset(1, 0),
+        (await page.rectOfWords('#rule', 'Omega')).centerRight -
+            const Offset(1, 0),
+      );
+      await page.nextFrame();
+      await page.click((await chipRect(page))!.center);
+      await page.nextFrame();
+
+      expect(noteOf(await page.sent('ruddrNote')), (
+        path: '#rule',
+        text: 'Alpha faded Omega',
+        words: 'Alpha faded Omega',
+        start: 0,
+      ));
+    },
+  );
+
+  test(
+    'Given a next version holding "Keep these words" first in a hidden part, then in a shown rule #new, its note\'s rule changed, '
+    'when the layer is put on it with the note on those words, '
+    'then the note stands where the words stand in #new.',
+    () async {
+      final page = await chromium.show(
+        '<main>'
+        '<section hidden><p id="copy">Keep these words</p></section>'
+        '<p id="old">The original rule changed</p>'
+        '<p id="new">The next rule says: Keep these words</p>'
+        '</main>',
+        bridged: true,
+      );
+      addTearDown(page.close);
+
+      await putLayer(page, {
+        'notes': [
+          {
+            'id': 'n1',
+            'path': '#old',
+            'text': 'The original rule said: Keep these words',
+            'words': {'text': 'Keep these words', 'start': 24},
+          },
+        ],
+      });
+      await page.nextFrame();
+
+      expect(
+        await notePlace(page, 'n1'),
+        toTheTenth(await page.rectOfWords('#new', 'Keep these words')),
+      );
+    },
+  );
+
+  test(
+    'Given a next version keeping its note\'s rule, still saying "Keep these words", invisible, and saying them again in a shown rule #new, '
+    'when the layer is put on it with the note on those words, '
+    'then the note stands where the words stand in #new.',
+    () async {
+      final page = await chromium.show(
+        '<main>'
+        '<p id="old" style="visibility: hidden">Original words: Keep these words</p>'
+        '<p id="new">Revised words: Keep these words</p>'
+        '</main>',
+        bridged: true,
+      );
+      addTearDown(page.close);
+
+      await putLayer(page, {
+        'notes': [
+          {
+            'id': 'n1',
+            'path': '#old',
+            'text': 'Original words: Keep these words',
+            'words': {'text': 'Keep these words', 'start': 16},
+          },
+        ],
+      });
+      await page.nextFrame();
+
+      expect(
+        await notePlace(page, 'n1'),
+        toTheTenth(await page.rectOfWords('#new', 'Keep these words')),
+      );
+    },
+  );
+
+  test(
+    'Given an HTML page that scrolls in its body, a table wider and taller than the window, a note on "release checklist" in its far-right column at its foot, the body scrolled to its top left, '
+    'when the app goes to the note on those words, '
+    'then the words stand in the window.',
+    () async {
+      final page = await chromium.show(
+        '<style>html { height: 100%; overflow: hidden }'
+        ' body { margin: 0; height: 100%; overflow: auto }</style>'
+        '<table style="width:max-content"><tr>'
+        '<td style="min-width:1100px; height:1400px">Item</td>'
+        '<td id="review" style="vertical-align: bottom">Read the release checklist.</td>'
+        '</tr></table>',
+        bridged: true,
+        reducedMotion: true,
+      );
+      addTearDown(page.close);
+      await page.evaluate('document.body.scrollTo(0, 0)');
+
+      await page.evaluate(
+        "__ruddr.go('', '#review', 'Read the release checklist.', 0, "
+        "{text: 'release checklist', start: 9})",
+      );
+      final window = Rect.fromLTWH(
+        0,
+        0,
+        (await page.evaluate('innerWidth') as num).toDouble(),
+        (await page.evaluate('innerHeight') as num).toDouble(),
+      );
+      final words = await page.rectOfWords('#review', 'release checklist');
+
+      expect(window.contains(words.center), isTrue);
+    },
+  );
+
+  test("Given an HTML page's two rules at the app's zoom, with Edit on, "
+      'when a drag of the mouse selects "$words" in its first rule, '
+      'then no Note chip shows.', () async {
+    final page = await chromium.show(dependsOn, bridged: true);
+    addTearDown(page.close);
+    await page.evaluate('__ruddr.edit(true, false)');
+
+    await selectByDrag(page, await page.rectOfWords('#card', words));
+
+    expect((await selectedText(page), await chipRect(page)), (words, null));
+  });
 }

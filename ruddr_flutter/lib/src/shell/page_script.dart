@@ -178,14 +178,33 @@ const _script = r'''
     }
     return best;
   }
-  // [el]'s text as [norm] reads it, with where each of its characters
-  // stands: a text node of [el]'s, and an offset in it.
+  // Whether a reader sees [node], a text node: no element around it is
+  // displayed as none, and its own is visible, which its visibility
+  // inherits; its opacity, a clip and a scroll leave it seen (A289's round
+  // 3). The one test of the words a note quotes and of those it finds
+  // again; [known] keeps what one reading learnt of each element.
+  function seen(node, known) {
+    const parent = node.parentElement;
+    if (!parent || getComputedStyle(parent).visibility !== 'visible') return false;
+    const displayed = (el) => {
+      if (!el) return true;
+      if (!known.has(el)) {
+        known.set(el, getComputedStyle(el).display !== 'none' && displayed(el.parentElement));
+      }
+      return known.get(el);
+    };
+    return displayed(parent);
+  }
+  // [el]'s text a reader sees ([seen]), as [norm] reads it, with where each
+  // of its characters stands: a text node of [el]'s, and an offset in it.
   function textMap(el) {
     let text = '';
     const at = [];
     let space = true;
+    const known = new Map();
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!seen(node, known)) continue;
       const value = node.nodeValue;
       for (let i = 0; i < value.length; i++) {
         const blank = /\s/.test(value[i]);
@@ -213,9 +232,8 @@ const _script = r'''
   }
   // The innermost element around [node], a text node's own or [node].
   const elementOf = (node) => (node.nodeType === 1 ? node : node.parentElement);
-  // What text in the page never shows, whose words no note is on.
-  const unseen = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'TITLE']);
-  // The page's text as [textMap] reads it, kept until the page changes.
+  // The page's text as [textMap] reads it, only what a reader sees, kept
+  // until the page changes.
   let pageText = null;
   // The elements that hold [words] now, wherever they are in the page,
   // their own tag or not: for each time they stand in the page's text, the
@@ -229,7 +247,7 @@ const _script = r'''
       let el = elementOf(map.at[i][0]);
       const last = map.at[i + words.length - 1][0];
       while (el && !el.contains(last)) el = el.parentElement;
-      if (!el || inLayer(el) || unseen.has(el.tagName)) continue;
+      if (!el || inLayer(el)) continue;
       for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
         if (!out.includes(e)) out.push(e);
       }
@@ -271,12 +289,13 @@ const _script = r'''
     return [left, top, right - left, bottom - top].map((v) => Math.round(v * 10) / 10);
   }
   // Brings [range] to the middle of each region of the page that scrolls
-  // around it, down and across, at once, the innermost first, so that the
-  // window's own scroll then brings it in sight.
+  // around it, down and across, at once, the innermost first, the page's
+  // body too where it scrolls in the window's place, so that the window's
+  // own scroll then brings it in sight.
   function reveal(range) {
     const scrolls = (overflow) => /(auto|scroll|overlay)/.test(overflow);
-    for (let e = elementOf(range.commonAncestorContainer); e && e !== document.body
-        && e !== document.documentElement; e = e.parentElement) {
+    const viewport = document.scrollingElement || document.documentElement;
+    for (let e = elementOf(range.commonAncestorContainer); e && e !== viewport; e = e.parentElement) {
       const style = getComputedStyle(e);
       const down = scrolls(style.overflowY) && e.scrollHeight > e.clientHeight;
       const across = scrolls(style.overflowX) && e.scrollWidth > e.clientWidth;
@@ -515,7 +534,8 @@ const _script = r'''
     const page = records.filter((r) => !inLayer(r.target));
     if (!page.length) return;
     tellTitle();
-    if (page.some((r) => r.type !== 'attributes')) pageText = null;
+    // An attribute too, as one can hide words or show them.
+    pageText = null;
     if (page.some((r) => r.type !== 'attributes' || r.attributeName === 'id')) stale = true;
     soon();
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -722,23 +742,27 @@ const _script = r'''
 
   // The words the page's selection holds, as a note on them keeps them
   // (S409's QuotedWords): the element that holds them all, their range,
-  // their text, each run of whitespace one space, and where they start in
-  // that element's text, as [textOf] reads it; null for none, and for a
-  // selection in a box you write in, whose words are the box's.
+  // their text a reader sees, each run of whitespace one space, and where
+  // they start in that element's, as [textMap] reads both; null for none,
+  // for a selection in a box you write in, whose words are the box's, and
+  // while Edit is on, where a click opens a block (A289's round 2).
   function selectedWords() {
     const selection = getSelection();
-    if (!selection || selection.isCollapsed || !selection.rangeCount || boxHasCursor()) return null;
+    if (!selection || selection.isCollapsed || !selection.rangeCount || edit.on || boxHasCursor()) return null;
     const range = selection.getRangeAt(0);
-    const text = norm(range.toString());
-    let el = range.commonAncestorContainer;
-    if (el.nodeType !== 1) el = el.parentElement;
-    if (!text || !el || inLayer(el)) return null;
-    const lead = document.createRange();
-    lead.setStart(el, 0);
-    lead.setEnd(range.startContainer, range.startOffset);
-    const before = lead.toString().replace(/\s+/g, ' ').replace(/^ /, '');
-    const start = nearest(norm(el.textContent), text, before.length);
-    return start < 0 ? null : { el, range, text, start };
+    const el = elementOf(range.commonAncestorContainer);
+    if (!el || inLayer(el)) return null;
+    const map = textMap(el);
+    const holds = ([node, i]) => range.comparePoint(node, i) === 0 && range.comparePoint(node, i + 1) === 0;
+    let first = -1;
+    let last = -1;
+    for (let k = 0; k < map.at.length; k++) {
+      if (map.text[k] === ' ' || !holds(map.at[k])) continue;
+      if (first < 0) first = k;
+      last = k;
+    }
+    if (first < 0) return null;
+    return { el, range, text: map.text.slice(first, last + 1), start: first };
   }
   // Whether [x], [y] in the window falls on one of [range]'s lines.
   const inside = (range, x, y) => Array.from(range.getClientRects()).some(
@@ -1377,9 +1401,11 @@ const _script = r'''
     // element at [path] with [text], or its [words] in it, to the window's
     // middle, or, with the share [covered] of the window under the app's
     // sheet at its foot, to the middle of the room above it (L55), its top
-    // there once it is taller than that room. [words] come to the middle
-    // across too, of each region that scrolls around them and of the
-    // window, whose whole width the sheet leaves them.
+    // there once it is taller than that room. [words] come into sight on
+    // both axes, the page's own scroll first, as the page scrolls to an
+    // element (A289's round 4), then to the middle of each region that
+    // scrolls around them, the innermost first, and across the window,
+    // whose whole width the sheet leaves them.
     async go(address, path, text, covered, words) {
       if (address && address !== location.hash) {
         location.hash = address;
@@ -1391,8 +1417,12 @@ const _script = r'''
       const el = at.el;
       if (el && shows(el)) {
         if (covered > 0 || at.range) {
-          if (at.range) reveal(at.range);
-          else el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          if (at.range) {
+            el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            reveal(at.range);
+          } else {
+            el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          }
           const [left, top, width, height] = placeOf(at) || rectOf(el);
           const room = innerHeight * (1 - covered);
           scrollBy({
