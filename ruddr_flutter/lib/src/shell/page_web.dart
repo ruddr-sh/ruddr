@@ -53,13 +53,6 @@ final class PageReady extends PageEvent {
   final String? name;
 }
 
-/// Your own key or click in the page's view, which the app acts on: none
-/// goes on to it while the sign-in holds the window, as its view's life
-/// hears it (`page_life.dart`).
-sealed class PageInput extends PageEvent {
-  const PageInput();
-}
-
 /// You clicked an element to note it, with note mode on or Ctrl held: its
 /// path, tag and text, where it is in the page's window, which is
 /// [viewport] big, and the page's address and state's name then. Its note
@@ -67,7 +60,7 @@ sealed class PageInput extends PageEvent {
 /// element starts its own thread). A note on [words] you selected in it, by
 /// its chip or a click to note inside them (docs.md, *A note on words*),
 /// has them, and [rect] is theirs.
-final class PageNoteClick extends PageInput {
+final class PageNoteClick extends PageEvent {
   const PageNoteClick({
     required this.path,
     required this.tag,
@@ -105,7 +98,7 @@ final class PageNoteClick extends PageInput {
 /// One of the window's keys was pressed in the page, which hands it on, as
 /// Ctrl+T, which asks for a new page as anywhere in its chat (live.md, *A
 /// new page*; A109), or Escape the page left ([handedKeys]).
-final class PageKey extends PageInput {
+final class PageKey extends PageEvent {
   const PageKey(this.key);
 
   final SiteKey key;
@@ -117,14 +110,14 @@ final class PageKey extends PageInput {
 /// from the key itself, as the view's host or the app's runner has it,
 /// never from the page's script, which could send your notes without you,
 /// so no script can tell it.
-final class PageSendKey extends PageInput {
+final class PageSendKey extends PageEvent {
   const PageSendKey();
 }
 
 /// With Edit on, you clicked a Markdown page's block (docs.md, *Read,
 /// Edit, Markdown*; A268): the lines it names in the text you edit, [first]
 /// to [last], from 1, and whether it's a list's [item].
-final class PageBlockClick extends PageInput {
+final class PageBlockClick extends PageEvent {
   const PageBlockClick({
     required this.first,
     required this.last,
@@ -190,7 +183,7 @@ List<int>? _linesOf(Object? named) {
 
 /// Ctrl+S, ⌘+S on a Mac, in the page while it has something to save: the
 /// app's Save (design page 73's hint, *Ctrl S saves*).
-final class PageSaveKey extends PageInput {
+final class PageSaveKey extends PageEvent {
   const PageSaveKey();
 }
 

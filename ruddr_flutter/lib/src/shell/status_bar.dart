@@ -77,30 +77,31 @@ import 'window_keys.dart' show Keys;
 ///
 /// A window too narrow for its right end alone cuts that off at its end.
 ///
-/// Once signed in, the R ends it on the desktop ([_AccountEnd]).
-/// Under the sign-in, [figuresOnly], it holds only its figures, which open
-/// nothing: no note button, Pause all, Start again or R (sign-in/p1 C;
-/// design page 79, rule 10).
+/// Once the server reads where this machine stands with its account,
+/// signed in or not, the R ends it on the desktop ([_AccountEnd]).
 class StatusBar extends HookConsumerWidget {
-  const StatusBar({super.key, this.figuresOnly = false});
+  const StatusBar({super.key});
 
   /// How tall it is, with its line over it.
   static const height = 28.0;
-
-  /// Whether it stands under the sign-in, holding only its figures.
-  final bool figuresOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
     // The R, on the desktop alone: Android has none, whatever its
-    // screen's size (the coordinator on A285, 5).
-    final signedIn =
-        !figuresOnly &&
+    // screen's size (the coordinator on A285, 5). Signed out too, when it
+    // offers Sign in (go-to-market/p1 A), but not before the server's
+    // first reading, nor with a stage the app doesn't know.
+    final accountRead =
         !ref.watch(onPhoneProvider) &&
         ref.watch(
-          accountProvider.select((account) => account.value is SignedIn),
+          accountProvider.select(
+            (account) => switch (account.value) {
+              SignedOut() || SigningIn() || SignedIn() => true,
+              AccountUnknown() || null => false,
+            },
+          ),
         );
     // While the server can't be reached, the bar is painted in the
     // warning's tint and says so at its start, its words the button that
@@ -167,28 +168,25 @@ class StatusBar extends HookConsumerWidget {
     // A figure's click shows [agents], its own agent, or the agents folded
     // behind Providers' button; Shift+click shows every agent; either swaps
     // what an open panel shows, in place, and closes it once it shows that
-    // already (providers-split/p1 A). Under the sign-in, the figures open
-    // nothing: no toggle ([figuresOnly]).
-    VoidCallback? shows(
+    // already (providers-split/p1 A).
+    void Function() shows(
       Object figure,
       List<AgentKind>? agents,
-      VoidCallback? toggle,
-    ) => toggle == null
-        ? null
-        : () {
-            final all = HardwareKeyboard.instance.isShiftPressed;
-            final from = all ? _all : figure;
-            final lit = providersFrom.value;
-            providersFrom.value = from;
-            if (lit != from) providersShow.value = all ? null : agents;
-            if (lit == null || lit == from) toggle();
-          };
+      VoidCallback toggle,
+    ) => () {
+      final all = HardwareKeyboard.instance.isShiftPressed;
+      final from = all ? _all : figure;
+      final lit = providersFrom.value;
+      providersFrom.value = from;
+      if (lit != from) providersShow.value = all ? null : agents;
+      if (lit == null || lit == from) toggle();
+    };
     // Providers' own button: its icon, and how many agents [folded] for
     // room after it.
     Widget door({
       required int folded,
       required bool on,
-      required VoidCallback? onTap,
+      required VoidCallback onTap,
     }) => _Item(
       tip: 'Providers',
       on: on,
@@ -198,9 +196,8 @@ class StatusBar extends HookConsumerWidget {
         if (folded > 0) _Figure('$folded'),
       ],
     );
-    // The agents' figures; signed out, with no toggle, they open nothing
-    // (sign-in/p1 C: the bar holds only its figures).
-    Widget vendors(BuildContext context, VoidCallback? toggle) => Padding(
+    // The agents' figures.
+    Widget vendors(BuildContext context, VoidCallback toggle) => Padding(
       padding: const EdgeInsets.only(left: 10),
       child: LayoutBuilder(
         builder: (context, room) {
@@ -316,19 +313,17 @@ class StatusBar extends HookConsumerWidget {
         },
       ),
     );
-    final vendorsEnd = figuresOnly
-        ? Builder(builder: (context) => vendors(context, null))
-        : Popover(
-            over: true,
-            overLeft: true,
-            rises: true,
-            onOpen: (open) {
-              if (!open) providersFrom.value = null;
-            },
-            anchor: vendors,
-            panel: (context, close) =>
-                ProvidersPanel(agents: providersShow.value, onClose: close),
-          );
+    final vendorsEnd = Popover(
+      over: true,
+      overLeft: true,
+      rises: true,
+      onOpen: (open) {
+        if (!open) providersFrom.value = null;
+      },
+      anchor: vendors,
+      panel: (context, close) =>
+          ProvidersPanel(agents: providersShow.value, onClose: close),
+    );
     // app.css's `.sb-sep`.
     final line = Center(
       child: SizedBox(
@@ -346,109 +341,94 @@ class StatusBar extends HookConsumerWidget {
     final machineOpen = useState(false);
     final tile = ref.watch(machineTileProvider);
     bool lit(MachineTile figure) => machineOpen.value && tile == figure;
-    VoidCallback? opens(MachineTile tile, VoidCallback? toggle) =>
-        toggle == null
-        ? null
-        : () {
-            final shown = machineOpen.value
-                ? ref.read(machineTileProvider)
-                : null;
-            ref.read(machineTileProvider.notifier).pick(tile);
-            if (shown == null || shown == tile) toggle();
-          };
-    // The machine's figures, then, but under the sign-in, past a line Pause
-    // all, and past another the R once signed in, on the desktop
-    // (payments.md; design page 79, rule 1), the bar's room after it. Under
-    // the sign-in, with no toggle, the figures open nothing.
-    Widget machineFigures(BuildContext context, VoidCallback? toggle) =>
-        Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: Row(
+    void Function() opens(MachineTile tile, VoidCallback toggle) => () {
+      final shown = machineOpen.value ? ref.read(machineTileProvider) : null;
+      ref.read(machineTileProvider.notifier).pick(tile);
+      if (shown == null || shown == tile) toggle();
+    };
+    // The machine's figures, then past a line Pause all, and past another
+    // the R, on the desktop (payments.md; design page 79, rule 1), the
+    // bar's room after it.
+    Widget machineFigures(BuildContext context, VoidCallback toggle) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Row(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
             children: [
               Row(
                 mainAxisSize: MainAxisSize.min,
+                spacing: 12,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 12,
-                    children: [
-                      _MachineItem(
-                        glyph: Glyphs.cpu,
-                        figure: cpuOf(machine),
-                        tip: cpuTip(machine),
-                        on: lit(MachineTile.cpu),
-                        onTap: opens(MachineTile.cpu, toggle),
-                      ),
-                      _MachineItem(
-                        glyph: Glyphs.ram,
-                        figure: ramOf(machine),
-                        tip: ramTip(machine),
-                        on: lit(MachineTile.memory),
-                        onTap: opens(MachineTile.memory, toggle),
-                      ),
-                      _MachineItem(
-                        glyph: Glyphs.disk,
-                        figure: diskOf(machine),
-                        tip: diskTip(machine),
-                        on: lit(MachineTile.disk),
-                        onTap: opens(MachineTile.disk, toggle),
-                      ),
-                    ],
+                  _MachineItem(
+                    glyph: Glyphs.cpu,
+                    figure: cpuOf(machine),
+                    tip: cpuTip(machine),
+                    on: lit(MachineTile.cpu),
+                    onTap: opens(MachineTile.cpu, toggle),
                   ),
-                  // Once Windows' figures stopped, each reading – and saying
-                  // why in its tip, ↻ starts them again, folding in after Disk
-                  // as they stop and away as they come again, its room with it
-                  // (S270; motion.md); none under the sign-in, which only
-                  // reads them.
-                  Fold(
-                    axis: Axis.horizontal,
-                    child: machine.windowsStopped == null || figuresOnly
-                        ? null
-                        : Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: Center(
-                              child: IconButtonGhost(
-                                glyph: Glyphs.reload,
-                                label: 'Start again',
-                                onPressed: () => ref
-                                    .read(backendProvider)
-                                    .startLoop()
-                                    .ignore(),
-                              ),
-                            ),
-                          ),
+                  _MachineItem(
+                    glyph: Glyphs.ram,
+                    figure: ramOf(machine),
+                    tip: ramTip(machine),
+                    on: lit(MachineTile.memory),
+                    onTap: opens(MachineTile.memory, toggle),
+                  ),
+                  _MachineItem(
+                    glyph: Glyphs.disk,
+                    figure: diskOf(machine),
+                    tip: diskTip(machine),
+                    on: lit(MachineTile.disk),
+                    onTap: opens(MachineTile.disk, toggle),
                   ),
                 ],
               ),
-
-              if (!figuresOnly) ...[
-                line,
-                PauseAllPopovers(
-                  builder: (context, pulls) => _PauseAllEnd(pulls: pulls),
-                ),
-              ],
-              if (signedIn) ...[
-                line,
-                const Padding(
-                  padding: EdgeInsets.only(left: 2),
-                  child: _AccountEnd(),
-                ),
-              ],
+              // Once Windows' figures stopped, each reading – and saying
+              // why in its tip, ↻ starts them again, folding in after Disk
+              // as they stop and away as they come again, its room with it
+              // (S270; motion.md).
+              Fold(
+                axis: Axis.horizontal,
+                child: machine.windowsStopped == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Center(
+                          child: IconButtonGhost(
+                            glyph: Glyphs.reload,
+                            label: 'Start again',
+                            onPressed: () =>
+                                ref.read(backendProvider).startLoop().ignore(),
+                          ),
+                        ),
+                      ),
+              ),
             ],
           ),
-        );
-    final machineEnd = figuresOnly
-        ? Builder(builder: (context) => machineFigures(context, null))
-        : Popover(
-            over: true,
-            rises: true,
-            onOpen: (open) => machineOpen.value = open,
-            anchor: machineFigures,
-            panel: (context, close) => MachinePanel(onClose: close),
-          );
+          line,
+          PauseAllPopovers(
+            builder: (context, pulls) => _PauseAllEnd(pulls: pulls),
+          ),
+          if (accountRead) ...[
+            line,
+            const Padding(
+              padding: EdgeInsets.only(left: 2),
+              child: _AccountEnd(),
+            ),
+          ],
+        ],
+      ),
+    );
+    final machineEnd = Popover(
+      over: true,
+      rises: true,
+      onOpen: (open) => machineOpen.value = open,
+      anchor: machineFigures,
+      panel: (context, close) => MachinePanel(onClose: close),
+    );
     // The note button, beside the machine's figures, past a line, on the
     // desktop alone (design page 20, v2): its dialog stands over the bar's
     // end.
@@ -465,7 +445,7 @@ class StatusBar extends HookConsumerWidget {
         ),
       ),
     );
-    final machineEnds = ref.watch(windowFrameProvider) == null || figuresOnly
+    final machineEnds = ref.watch(windowFrameProvider) == null
         ? dim(machineEnd)
         : Row(
             mainAxisSize: MainAxisSize.min,
@@ -623,9 +603,7 @@ class _MachineItem extends StatelessWidget {
   final Figure figure;
   final String tip;
   final bool on;
-
-  /// What a click does: none while signed out ([_Item.onTap]).
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => _Item(
@@ -649,8 +627,7 @@ class _MachineItem extends StatelessWidget {
 /// its subscriptions combined, Claude reads its week in all, with no
 /// subscription's name (the providers page's `#bar`). Lit ([on]) while
 /// Providers shows its agent alone from it; its tip ends saying what
-/// Shift+click does ([allProvidersTip]), but under the sign-in, where it
-/// opens nothing. With every window kept off, it
+/// Shift+click does ([allProvidersTip]). With every window kept off, it
 /// folds away, the room before it too, and a window whose eye goes off
 /// folds away whole (motion.md). Its figures and its tip read the agent
 /// once per reading of its windows, whatever else of the machine moves.
@@ -680,9 +657,7 @@ class _VendorItem extends HookConsumerWidget {
   /// Whether it folds away for the room its right end leaves (L365).
   final bool folded;
   final bool on;
-
-  /// What a click does: none while signed out ([_Item.onTap]).
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   /// The room between two agents' figures.
   static const _apart = 12.0;
@@ -701,10 +676,7 @@ class _VendorItem extends HookConsumerWidget {
     ];
     final leading = kept.firstOrNull;
     final item = _Item(
-      // Under the sign-in, where it opens nothing, its tip says no more.
-      tip: onTap == null
-          ? vendorTip(machine, vendor, now, read: read)
-          : '${vendorTip(machine, vendor, now, read: read)} · $allProvidersTip',
+      tip: '${vendorTip(machine, vendor, now, read: read)} · $allProvidersTip',
       on: on,
       onTap: onTap,
       children: [
@@ -825,10 +797,7 @@ class _Item extends HookWidget {
   });
 
   final String tip;
-
-  /// What a click does; with none, as while signed out, it is a figure
-  /// alone, which answers neither the pointer nor a click.
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
   final List<Widget> children;
 
   /// The keys that do what it does, which its tip names after [tip], as the
@@ -853,10 +822,9 @@ class _Item extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final keys = this.keys;
-    final opens = onTap != null;
     return TouchTarget(
       child: Semantics(
-        button: opens,
+        button: true,
         label: tip,
         onTap: onTap,
         excludeSemantics: true,
@@ -865,8 +833,8 @@ class _Item extends HookWidget {
           keys: keys,
           excludeFromSemantics: true,
           child: MouseRegion(
-            cursor: opens ? SystemMouseCursors.click : MouseCursor.defer,
-            onEnter: (_) => hovered.value = opens,
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => hovered.value = true,
             onExit: (_) => hovered.value = false,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -1046,11 +1014,12 @@ class MiniBar extends StatelessWidget {
   }
 }
 
-/// The R at the bar's right end, on its own after Pause all, once signed in
-/// (payments.md; design page 79, rules 1, 6 and 8): the app's mark, lit
-/// while its menu shows, which rises from it and sinks back into it
-/// ([AccountMenu]), standing 8 in from the window's right edge; each time
-/// it opens it, the server is asked to read the plan again. Its dot
+/// The R at the bar's right end, on its own after Pause all, signed in or
+/// out (payments.md, *Nothing on the desk waits on a sign-in*; design page
+/// 79, rules 1 to 8): the app's mark, lit while its menu shows, which rises
+/// from it and sinks back into it ([AccountMenu]), standing 8 in from the
+/// window's right edge; each time it opens on your account, the server is
+/// asked to read the plan again. Its dot
 /// turns amber while your plan waits on you, with a declined card, a
 /// cancel ahead or an ended plan, as the title bar's does for Needs you,
 /// and takes the R's colour otherwise (the payments page's #paying, rule
@@ -1075,9 +1044,12 @@ class _AccountEnd extends HookConsumerWidget {
       outdent: -2,
       onOpen: (shows) {
         open.value = shows;
-        // Each time it opens, the plan your account holds is read again,
-        // as it may have changed on the site.
-        if (shows) ref.read(backendProvider).readPlan().ignore();
+        // Each time it opens on your account, the plan your account holds
+        // is read again, as it may have changed on the site; the server
+        // reads it itself as you sign in.
+        if (shows && ref.read(accountProvider).value is SignedIn) {
+          ref.read(backendProvider).readPlan().ignore();
+        }
       },
       anchor: (context, toggle) => Center(
         child: _Item(

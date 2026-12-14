@@ -16,16 +16,8 @@ import 'package:ruddr_flutter/src/widgets/tip.dart';
 import 'app.dart' show findGlyph;
 import 'motion.dart';
 
-// Ruddr signed in, or asked to sign in (sign-in/p1 C; design page 79): the
-// sign-in that holds the window signed out, and the R at the bar's right
-// end, signed in.
-
-/// The sign-in, which holds the window, or the phone, while signed out.
-final signInView = find.byType(SignIn);
-
-/// What [finder] finds in the sign-in.
-Finder inSignIn(Finder finder) =>
-    find.descendant(of: signInView, matching: finder);
+// The R at the bar's right end, signed in or out (go-to-market/p1 A;
+// design page 79), its menu, and your plan's toasts.
 
 /// The R at the bar's right end, by its tip.
 final theR = find.byWidgetPredicate(
@@ -94,8 +86,8 @@ class KeptPlanTold extends PlanToldFile {
   ];
 }
 
-/// Clicks [finder], and lets what it moves come to rest: the sign-in
-/// crossing with the shell, or the R's menu rising.
+/// Clicks [finder], and lets what it moves come to rest, as the R's menu
+/// rising.
 Future<void> clickAndSettle(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await settle(tester);
@@ -113,6 +105,23 @@ class HeldSignIn extends FakeBackend {
   Future<String> signIn() async {
     if (held case final waits?) await waits.future;
     return super.signIn();
+  }
+}
+
+/// The fake server, whose sign-in starts at once, its watch reading the
+/// machine signing in, while its answer to the window's call waits for
+/// [signInAnswer], as when the watch's word comes ahead of the call's.
+class LateSignInAnswer extends FakeBackend {
+  LateSignInAnswer({super.chats, super.account, super.clock});
+
+  /// What the sign-in's answer waits for.
+  final signInAnswer = Completer<void>();
+
+  @override
+  Future<String> signIn() async {
+    final link = await super.signIn();
+    await signInAnswer.future;
+    return link;
   }
 }
 

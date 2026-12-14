@@ -1,55 +1,35 @@
 import 'dart:async';
-import 'dart:ui' show ViewFocusState;
 
 import 'package:clock/clock.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/account.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
-import 'package:ruddr_flutter/src/shell/message_images.dart' show WholeImage;
-import 'package:ruddr_flutter/src/shell/page_web.dart'
-    show LinkWay, PageKey, SiteKey, SiteLink;
-import 'package:ruddr_flutter/src/shell/providers_panel.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/app.dart';
-import '../support/calls.dart';
 import '../support/fixtures.dart';
-import '../support/images.dart' show searchScreen;
 import '../support/kept_chats.dart' show payments;
 import '../support/links.dart';
-import '../support/machine.dart' show barFigure, claudeMark, onBar;
-import '../support/machine_fixtures.dart';
+import '../support/machine.dart' show barFigure, onBar;
 import '../support/motion.dart';
-import '../support/page_fixtures.dart' show MarkdownPage;
-import '../support/pages.dart' show FakePageWeb, openPageIn;
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/sign_in.dart';
 import '../support/system.dart' show setReducedMotion;
-import '../support/threads.dart' show iconNamed, restOn;
-import 'call_toast_test.dart' show callIn, readSearchOnDesktop, toastOpen;
-import 'message_images_test.dart' show openWhole;
-import 'new_page_test.dart'
-    show drift, livePagesOf, openPages, transactions, withSaid;
-import 'page_edit_test.dart' show changeFirstItem, openInEdit;
 import 'opens_where_left_test.dart'
     show openFromRow, releaseNotes, repliesOf, scrollUpTo, topOf;
-import 'quick_note_test.dart' show noteDialog, pressNewNote;
 import 'team_lines_test.dart' show clipboardOf;
 import 'warm_chat_test.dart' show rowOf;
-import 'web_view_focus_test.dart' show tellWindowFocus;
-import 'window_keys_test.dart' show openDesignPages, withAllDoors;
 
-// Ruddr runs signed in, or asks you to sign in, with nothing lost
-// (sign-in/p1 C; payments.md, *Signed in, or asked to sign in*; design page
-// 79, #r-gate, #r-gwait and #r-in): signed out, the window holds only the
-// sign-in and the bar only its figures; Sign in waits with the link to
-// copy and goes on by itself once you're in; the R at the bar's right end
-// names your plan and signs you out.
+// Ruddr on the desk needs no account (go-to-market/p1 A; payments.md,
+// *Nothing on the desk waits on a sign-in*; design page 79 v3, #r-out,
+// #r-wait, #r-ended and #r-in): signed out, the window is the app as ever,
+// and the R's menu offers Sign in, for Anywhere; Sign in waits in the menu
+// with the link to copy, and turns into your account once you're in; a
+// link that runs out says so, and Cancel goes back to Sign in.
 
 /// The link a sign-in opens, the fake server's.
 const link = FakeBackend.signInLink;
@@ -57,139 +37,66 @@ const link = FakeBackend.signInLink;
 /// A clock at 14:30 that day, so that a sign-in's link works until 14:45.
 Clock halfPastTwo() => drawingClock(DateTime(2026, 12, 10, 14, 30));
 
+/// What the R's menu says signed out (#r-out).
+const signedOutMenu = [
+  'Not signed in',
+  'Anywhere and its pushes come with signing in',
+  'Sign in',
+  'ruddr.sh',
+];
+
 void main() {
   group(
     'Given Ruddr signed out as the window opens, Search and Payments its chats,',
     () {
       late FakeBackend backend;
+      late OpenedLinks links;
 
-      setUp(
-        () => backend = FakeBackend(
+      setUp(() {
+        links = OpenedLinks();
+        backend = FakeBackend(
           chats: [ChatState.search, payments],
           account: const SignedOut(),
-        ),
-      );
+        );
+      });
 
       testWidgets(
         'when nothing more happens, '
-        'then the window holds the sign-in: "Sign in to go on", your things as you left them, Sign in, and how your browser signs you in.',
+        "then the window holds both chats' rows, and the bar the note button, Pause all and the R (go-to-market/p1 A).",
         (tester) async {
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
 
           expect(
             [
-              for (final words in [
-                'Sign in to go on',
-                'Your chats, pages and agents are here, as you left them.',
-                'Sign in',
-                'Your browser opens on ruddr.sh, where an email code signs you in.',
-              ])
-                inSignIn(find.text(words)).evaluate().length,
-            ],
-            [1, 1, 1, 1],
+              rowOf(ChatState.search.id),
+              rowOf(payments.id),
+              onBar(findGlyph(Glyphs.note)),
+              find.text('Pause all'),
+              theR,
+            ].map((finder) => finder.evaluate().length),
+            [1, 1, 1, 1, 1],
           );
         },
       );
 
-      testWidgets('when nothing more happens, '
-          "then no chat's row, Pause all, note button or R shows.", (
-        tester,
-      ) async {
-        await pumpApp(tester, backend: backend, frame: FakeFrame());
-        await settle(tester);
-
-        expect(
-          [
-            rowOf(ChatState.search.id),
-            find.text('Pause all'),
-            onBar(findGlyph(Glyphs.note)),
-            theR,
-          ].map((finder) => finder.evaluate().length),
-          [0, 0, 0, 0],
-        );
-      });
-
-      testWidgets("when nothing more happens, "
-          "then the bar holds its figures: Claude's, CPU, RAM and Disk.", (
-        tester,
-      ) async {
-        await pumpApp(tester, backend: backend, frame: FakeFrame());
-        await settle(tester);
-
-        expect(
-          [
-            claudeMark,
-            Glyphs.cpu,
-            Glyphs.ram,
-            Glyphs.disk,
-          ].map((glyph) => onBar(findGlyph(glyph)).evaluate().length),
-          [1, 1, 1, 1],
-        );
-      });
-
       testWidgets(
-        "when the pointer rests on Claude's figure in the bar, "
-        'then its tip names Claude, and says nothing of Shift+click, which opens nothing here (A284).',
+        'when the R is clicked, '
+        'then its menu reads "Not signed in", "Anywhere and its pushes come with signing in", then Sign in on ruddr.sh.',
         (tester) async {
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
 
-          await restOn(tester, barFigure(claudeMark));
+          await clickAndSettle(tester, theR);
 
-          final tip = find
-              .ancestor(
-                of: barFigure(claudeMark),
-                matching: find.byType(Tooltip),
-                matchRoot: true,
-              )
-              .first;
-          expect(
-            (
-              claude: find
-                  .descendant(of: tip, matching: find.textContaining('Claude'))
-                  .evaluate()
-                  .length,
-              shift: find
-                  .descendant(
-                    of: tip,
-                    matching: find.textContaining('Shift+click'),
-                  )
-                  .evaluate()
-                  .length,
-            ),
-            (claude: 1, shift: 0),
-          );
+          expect(accountMenuWords(tester), signedOutMenu);
         },
       );
 
       testWidgets(
-        'when CPU and then Claude are clicked in the bar, '
-        'then neither Machine nor Providers opens (the coordinator on A285, 4).',
+        "when Sign in is clicked in the R's menu, "
+        'then the server is asked to sign in, and your browser opens at its link.',
         (tester) async {
-          await pumpApp(tester, backend: backend, frame: FakeFrame());
-          await settle(tester);
-
-          await tester.tap(onBar(findGlyph(Glyphs.cpu)), warnIfMissed: false);
-          await settle(tester);
-          await tester.tap(onBar(findGlyph(claudeMark)), warnIfMissed: false);
-          await settle(tester);
-
-          expect(
-            (
-              find.byType(MachinePanel).evaluate().length,
-              find.byType(ProvidersPanel).evaluate().length,
-            ),
-            (0, 0),
-          );
-        },
-      );
-
-      testWidgets(
-        'when Sign in is clicked, '
-        "then the server is asked to sign in, and your browser opens at its link.",
-        (tester) async {
-          final links = OpenedLinks();
           await pumpApp(
             tester,
             backend: backend,
@@ -198,7 +105,9 @@ void main() {
           );
           await settle(tester);
 
-          await clickAndSettle(tester, inSignIn(find.text('Sign in')));
+          await clickAndSettle(tester, theR);
+          await tester.tap(inAccountMenu(find.text('Sign in')));
+          await tester.pump();
 
           expect(backend.accountCalls, ['signIn']);
           expect(links.opened, [
@@ -206,29 +115,60 @@ void main() {
           ]);
         },
       );
+    },
+  );
+
+  group(
+    'Given Ruddr signed out, the server refusing a sign-in, "Ruddr\'s cloud can\'t be reached: try again",',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [ChatState.search],
+          account: const SignedOut(),
+        )..signInRefusal = "Ruddr's cloud can't be reached: try again",
+      );
 
       testWidgets(
-        'when the server refuses Sign in, "Ruddr\'s cloud can\'t be reached: try again", and Sign in is clicked, '
-        'then its words stand in place of how your browser signs you in.',
+        "when Sign in is clicked in the R's menu, "
+        "then its words stand in place of the menu's line (the coordinator on A299, 1).",
         (tester) async {
-          backend.signInRefusal = "Ruddr's cloud can't be reached: try again";
           await pumpApp(tester, backend: backend, frame: FakeFrame());
           await settle(tester);
 
-          await clickAndSettle(tester, inSignIn(find.text('Sign in')));
+          await clickAndSettle(tester, theR);
+          await clickAndSettle(tester, inAccountMenu(find.text('Sign in')));
+
+          expect(accountMenuWords(tester), [
+            'Not signed in',
+            "Ruddr's cloud can't be reached: try again",
+            'Sign in',
+            'ruddr.sh',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when Sign in is clicked in the R's menu, "
+        "then its words are in the warning's ink (the coordinator on A299, 1).",
+        (tester) async {
+          await pumpApp(tester, backend: backend, frame: FakeFrame());
+          await settle(tester);
+
+          await clickAndSettle(tester, theR);
+          await clickAndSettle(tester, inAccountMenu(find.text('Sign in')));
 
           expect(
-            (
-              inSignIn(
-                find.text("Ruddr's cloud can't be reached: try again"),
-              ).evaluate().length,
-              inSignIn(
-                find.text(
-                  'Your browser opens on ruddr.sh, where an email code signs you in.',
-                ),
-              ).evaluate().length,
-            ),
-            (1, 0),
+            tester
+                .widget<Text>(
+                  inAccountMenu(
+                    find.text("Ruddr's cloud can't be reached: try again"),
+                  ),
+                )
+                .style
+                ?.color,
+            Palette.light.levelWarn,
           );
         },
       );
@@ -238,7 +178,7 @@ void main() {
   testWidgets(
     'Given Ruddr signed out, its Sign in refused once, "Ruddr\'s cloud can\'t be reached: try again", '
     'when Sign in is clicked again, the server slow to answer, '
-    'then how your browser signs you in stands again in place of the words.',
+    "then the menu's line reads again \"Anywhere and its pushes come with signing in\".",
     (tester) async {
       final backend = HeldSignIn(
         chats: [ChatState.search],
@@ -246,80 +186,139 @@ void main() {
       )..signInRefusal = "Ruddr's cloud can't be reached: try again";
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await settle(tester);
-      await clickAndSettle(tester, inSignIn(find.text('Sign in')));
+      await clickAndSettle(tester, theR);
+      await clickAndSettle(tester, inAccountMenu(find.text('Sign in')));
       backend
         ..signInRefusal = null
         ..held = Completer();
 
-      await clickAndSettle(tester, inSignIn(find.text('Sign in')));
+      await clickAndSettle(tester, inAccountMenu(find.text('Sign in')));
 
-      expect(
-        (
-          inSignIn(
-            find.text(
-              'Your browser opens on ruddr.sh, where an email code signs you in.',
-            ),
-          ).evaluate().length,
-          inSignIn(
-            find.text("Ruddr's cloud can't be reached: try again"),
-          ).evaluate().length,
+      expect(accountMenuWords(tester), signedOutMenu);
+    },
+  );
+
+  group(
+    "Given Ruddr signed out at 14:30, Search its chat, and the R's menu open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [ChatState.search],
+          account: const SignedOut(),
+          clock: halfPastTwo(),
         ),
-        (1, 0),
+      );
+
+      testWidgets(
+        'when Sign in is clicked, '
+        "then the wait fades in over motion's short time in Sign in's place, a step at each frame.",
+        (tester) async {
+          await pumpApp(
+            tester,
+            backend: backend,
+            frame: FakeFrame(),
+            clock: halfPastTwo(),
+            overrides: [OpenedLinks().override],
+          );
+          await settle(tester);
+          await clickAndSettle(tester, theR);
+          final waits = inAccountMenu(find.text('Finish in your browser'));
+          double shown() =>
+              waits.evaluate().isEmpty ? 0 : opacityOver(tester, waits);
+
+          await tester.tap(inAccountMenu(find.text('Sign in')));
+          await deliver(tester);
+          final fades = [
+            shown(),
+            ...await eachFrame(tester, motionLimit, shown),
+          ];
+
+          expect(fades, stepsEachFrameTo(1));
+        },
+      );
+
+      testWidgets(
+        "when the system's motion is reduced, and Sign in is clicked, "
+        'then the wait stands whole in the menu from the next frame, "Not signed in" gone.',
+        (tester) async {
+          await pumpApp(
+            tester,
+            backend: backend,
+            frame: FakeFrame(),
+            clock: halfPastTwo(),
+            overrides: [OpenedLinks().override],
+          );
+          await settle(tester);
+          await clickAndSettle(tester, theR);
+
+          setReducedMotion(tester);
+          await settle(tester);
+          await tester.tap(inAccountMenu(find.text('Sign in')));
+          await deliver(tester);
+
+          expect(
+            (
+              inAccountMenu(
+                find.text('Finish in your browser'),
+              ).evaluate().length,
+              opacityOver(
+                tester,
+                inAccountMenu(find.text('Finish in your browser')),
+              ),
+              inAccountMenu(find.text('Not signed in')).evaluate().length,
+            ),
+            (1, 1.0, 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Sign in is clicked, '
+        "then the menu's top glides up to the wait's height, a step at each frame.",
+        (tester) async {
+          await pumpApp(
+            tester,
+            backend: backend,
+            frame: FakeFrame(),
+            clock: halfPastTwo(),
+            overrides: [OpenedLinks().override],
+          );
+          await settle(tester);
+          await clickAndSettle(tester, theR);
+          double top() => tester.getTopLeft(accountMenu).dy;
+          final from = top();
+
+          await tester.tap(inAccountMenu(find.text('Sign in')));
+          await deliver(tester);
+          final tops = [top(), ...await eachFrame(tester, motionLimit, top)];
+          final to = tops.last;
+
+          expect([
+            for (final at in tops) (from - at) / (from - to),
+          ], stepsEachFrameTo(1));
+        },
       );
     },
   );
 
-  group('Given Ruddr signed out at 14:30, Search its chat, and Sign in clicked,', () {
-    late FakeBackend backend;
+  group(
+    "Given Ruddr signed out at 14:30, Search its chat, and Sign in clicked in the R's menu,",
+    () {
+      late HeldSignIn backend;
 
-    setUp(
-      () => backend = FakeBackend(
-        chats: [ChatState.search],
-        account: const SignedOut(),
-        clock: halfPastTwo(),
-      ),
-    );
-
-    Future<void> signInClicked(WidgetTester tester) async {
-      await pumpApp(
-        tester,
-        backend: backend,
-        frame: FakeFrame(),
-        clock: halfPastTwo(),
-        overrides: [OpenedLinks().override],
+      setUp(
+        () => backend = HeldSignIn(
+          chats: [ChatState.search],
+          account: const SignedOut(),
+          clock: halfPastTwo(),
+        ),
       );
-      await settle(tester);
-      await tester.tap(inSignIn(find.text('Sign in')));
-      await tester.pump();
-      await tester.pump(motionLimit);
-    }
 
-    testWidgets(
-      'when nothing more happens, '
-      'then the window waits: "Finish in your browser", the link with Copy link, and "The link works until 14:45".',
-      (tester) async {
-        await signInClicked(tester);
-
-        expect(
-          [
-            for (final words in [
-              'Finish in your browser',
-              "Ruddr goes on by itself once you're in.",
-              link,
-              'Copy link',
-              'The link works until 14:45',
-            ])
-              inSignIn(find.text(words)).evaluate().length,
-          ],
-          [1, 1, 1, 1, 1],
-        );
-      },
-    );
-
-    testWidgets(
-      'when nothing more happens, '
-      "then the wait has faded in over motion's short time in the sign-in's place, a step at each frame.",
-      (tester) async {
+      /// Opens the window on [backend], clicks the R, then Sign in, and lets
+      /// the menu turn to its wait, whose mark turns as long as it waits.
+      Future<void> signInClicked(WidgetTester tester) async {
         await pumpApp(
           tester,
           backend: backend,
@@ -328,102 +327,268 @@ void main() {
           overrides: [OpenedLinks().override],
         );
         await settle(tester);
-        final waits = inSignIn(find.text('Finish in your browser'));
-        double shown() =>
-            waits.evaluate().isEmpty ? 0 : opacityOver(tester, waits);
-
-        await tester.tap(inSignIn(find.text('Sign in')));
-        await deliver(tester);
-        final fades = [shown(), ...await eachFrame(tester, motionLimit, shown)];
-
-        expect(fades, stepsEachFrameTo(1));
-      },
-    );
-
-    testWidgets('when Copy link is clicked, '
-        'then the clipboard holds the link.', (tester) async {
-      await signInClicked(tester);
-      final copied = clipboardOf(tester);
-
-      await tester.tap(inSignIn(find.text('Copy link')));
-      await tester.pump();
-
-      expect(copied, [link]);
-    });
-
-    testWidgets(
-      'when Cancel is clicked, '
-      'then the server is asked to cancel it, and the sign-in comes back with Sign in.',
-      (tester) async {
-        await signInClicked(tester);
-
-        await clickAndSettle(tester, inSignIn(find.text('Cancel')));
-
-        expect(backend.accountCalls, ['signIn', 'cancelSignIn']);
-        expect(inSignIn(find.text('Sign in to go on')), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'when Cancel is pressed, your browser finishes it, the server reading it signed in, '
-      'and the press is let go as the sign-in fades out, '
-      'then the server is asked to sign in and nothing more.',
-      (tester) async {
-        await signInClicked(tester);
-
-        final press = await tester.startGesture(
-          tester.getCenter(inSignIn(find.text('Cancel'))),
-          kind: PointerDeviceKind.mouse,
-        );
+        await clickAndSettle(tester, theR);
+        await tester.tap(inAccountMenu(find.text('Sign in')));
         await tester.pump();
-        backend.account = const SignedIn(plan: 'anywhere');
-        await deliver(tester);
-        await tester.pump(midMotion);
-        await press.up();
-        await settle(tester);
+        await tester.pump(motionLimit);
+      }
 
-        expect(backend.accountCalls, ['signIn']);
-      },
-    );
+      testWidgets(
+        'when nothing more happens, '
+        'then the menu waits: "Finish in your browser", "Ruddr goes on by itself once you\'re in", the link with Copy link, "The link works until 14:45", and Cancel.',
+        (tester) async {
+          await signInClicked(tester);
 
-    testWidgets(
-      'when its link ends unfinished, the server reading it signed out, '
-      'then the sign-in comes back with Sign in.',
-      (tester) async {
+          expect(accountMenuWords(tester), [
+            'Finish in your browser',
+            "Ruddr goes on by itself once you're in",
+            link,
+            'Copy link',
+            'The link works until 14:45',
+            'Cancel',
+          ]);
+        },
+      );
+
+      testWidgets('when Copy link is clicked, '
+          'then the clipboard holds the link.', (tester) async {
         await signInClicked(tester);
+        final copied = clipboardOf(tester);
 
-        backend.account = const SignedOut();
-        await settle(tester);
+        await tester.tap(inAccountMenu(find.text('Copy link')));
+        await tester.pump();
 
-        expect(
-          (
-            inSignIn(find.text('Sign in to go on')).evaluate().length,
-            inSignIn(find.text('Finish in your browser')).evaluate().length,
+        expect(copied, [link]);
+      });
+
+      testWidgets(
+        'when the menu is closed, and the R clicked again, '
+        'then it opens on the wait, "Finish in your browser" (design page 79, rule 4).',
+        (tester) async {
+          await signInClicked(tester);
+
+          await tester.tap(theR);
+          await tester.pump();
+          await tester.pump(motionLimit);
+          await tester.tap(theR);
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          expect(
+            inAccountMenu(find.text('Finish in your browser')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when Cancel is clicked, '
+        'then the server is asked to cancel it, and the menu offers Sign in again, as signed out (the coordinator on A299, 2).',
+        (tester) async {
+          await signInClicked(tester);
+
+          await clickAndSettle(tester, inAccountMenu(find.text('Cancel')));
+
+          expect(backend.accountCalls, ['signIn', 'cancelSignIn']);
+          expect(accountMenuWords(tester), signedOutMenu);
+        },
+      );
+
+      testWidgets(
+        'when Cancel is clicked, '
+        "then the menu's top glides down to Sign in's height, a step at each frame.",
+        (tester) async {
+          await signInClicked(tester);
+          double top() => tester.getTopLeft(accountMenu).dy;
+          final from = top();
+
+          await tester.tap(inAccountMenu(find.text('Cancel')));
+          await deliver(tester);
+          final tops = [top(), ...await eachFrame(tester, motionLimit, top)];
+          final to = tops.last;
+
+          expect([
+            for (final at in tops) (from - at) / (from - to),
+          ], stepsEachFrameTo(1));
+        },
+      );
+
+      testWidgets(
+        'when its link runs out unfinished at 14:45, the server reading it signed out, '
+        'then the menu reads "The link ended at 14:45", "You weren\'t signed in, and nothing changed", then Sign in again on ruddr.sh.',
+        (tester) async {
+          await signInClicked(tester);
+
+          await tester.pump(const Duration(minutes: 15));
+          backend.account = const SignedOut();
+          await settle(tester);
+
+          expect(accountMenuWords(tester), [
+            'The link ended at 14:45',
+            "You weren't signed in, and nothing changed",
+            'Sign in again',
+            'ruddr.sh',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when its link runs out unfinished, the server reading it signed out, '
+        "then Search's row still stands in the window.",
+        (tester) async {
+          await signInClicked(tester);
+
+          backend.account = const SignedOut();
+          await settle(tester);
+
+          expect(rowOf(ChatState.search.id), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when its link runs out unfinished, and the menu is closed and opened again, '
+        'then it reads "The link ended at 14:45" (the coordinator on A299, 3).',
+        (tester) async {
+          await signInClicked(tester);
+
+          backend.account = const SignedOut();
+          await settle(tester);
+          await clickAndSettle(tester, theR);
+          await clickAndSettle(tester, theR);
+
+          expect(
+            inAccountMenu(find.text('The link ended at 14:45')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when its link runs out unfinished, and Sign in again is clicked, '
+        'then the server is asked to sign in again, and the menu waits once more.',
+        (tester) async {
+          await signInClicked(tester);
+
+          backend.account = const SignedOut();
+          await settle(tester);
+          await tester.tap(inAccountMenu(find.text('Sign in again')));
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          expect(backend.accountCalls, ['signIn', 'signIn']);
+          expect(
+            inAccountMenu(find.text('Finish in your browser')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when its link runs out unfinished, and Sign in again is clicked, the server slow to answer, '
+        'then the menu reads as signed out, "Not signed in", with Sign in (the coordinator on A299, 3).',
+        (tester) async {
+          await signInClicked(tester);
+          backend.account = const SignedOut();
+          await settle(tester);
+
+          backend.held = Completer();
+          await clickAndSettle(
+            tester,
+            inAccountMenu(find.text('Sign in again')),
+          );
+
+          expect(accountMenuWords(tester), signedOutMenu);
+        },
+      );
+
+      testWidgets(
+        'when your browser finishes it, the server reading it signed in on Anywhere, '
+        'then the menu turns into your account: "Anywhere", then Manage your plan on ruddr.sh and Sign out.',
+        (tester) async {
+          await signInClicked(tester);
+
+          backend.account = const SignedIn(plan: 'anywhere');
+          await settle(tester);
+
+          expect(accountMenuWords(tester), [
+            'Anywhere',
+            'Manage your plan',
+            'ruddr.sh',
+            'Sign out',
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr signed out at 14:30, Sign in clicked in the R's menu, the server's watch reading the wait before the server answers the click, "
+    "when Cancel is clicked, and the server's answer then comes, "
+    'then your browser opens nothing.',
+    (tester) async {
+      final links = OpenedLinks();
+      final backend = LateSignInAnswer(
+        chats: [ChatState.search],
+        account: const SignedOut(),
+        clock: halfPastTwo(),
+      );
+      await pumpApp(
+        tester,
+        backend: backend,
+        frame: FakeFrame(),
+        clock: halfPastTwo(),
+        overrides: [links.override],
+      );
+      await settle(tester);
+      await clickAndSettle(tester, theR);
+      await tester.tap(inAccountMenu(find.text('Sign in')));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      await clickAndSettle(tester, inAccountMenu(find.text('Cancel')));
+      backend.signInAnswer.complete();
+      await deliver(tester);
+
+      expect(links.opened, isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr signed out at 14:30, the system's motion reduced, and the R's menu open, "
+    'when Sign in is clicked, '
+    'then the wait stands whole in the menu from the next frame, "Not signed in" gone.',
+    (tester) async {
+      setReducedMotion(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [ChatState.search],
+          account: const SignedOut(),
+          clock: halfPastTwo(),
+        ),
+        frame: FakeFrame(),
+        clock: halfPastTwo(),
+        overrides: [OpenedLinks().override],
+      );
+      await settle(tester);
+      await clickAndSettle(tester, theR);
+
+      await tester.tap(inAccountMenu(find.text('Sign in')));
+      await deliver(tester);
+
+      expect(
+        (
+          inAccountMenu(find.text('Finish in your browser')).evaluate().length,
+          opacityOver(
+            tester,
+            inAccountMenu(find.text('Finish in your browser')),
           ),
-          (1, 0),
-        );
-      },
-    );
-
-    testWidgets(
-      'when your browser finishes it, the server reading it signed in, '
-      "then the window holds Search's row and no sign-in.",
-      (tester) async {
-        await signInClicked(tester);
-
-        backend.account = const SignedIn(plan: 'anywhere');
-        await settle(tester);
-
-        expect(
-          (
-            rowOf(ChatState.search.id).evaluate().length,
-            signInView.evaluate().length,
-          ),
-          (1, 0),
-        );
-      },
-    );
-  });
+          inAccountMenu(find.text('Not signed in')).evaluate().length,
+        ),
+        (1, 1.0, 0),
+      );
+    },
+  );
 
   group(
     'Given Ruddr signed in, Release notes left open scrolled up to "Reply 8:", "Half a thought" in its box,',
@@ -451,34 +616,12 @@ void main() {
       }
 
       testWidgets(
-        'when the server reads it signed out, as its credential was refused, '
-        'then the window holds the sign-in, and no chat.',
-        (tester) async {
-          await leaveReleaseNotes(tester);
-
-          backend.account = const SignedOut();
-          await settle(tester);
-
-          expect(
-            (
-              signInView.evaluate().length,
-              rowOf(releaseNotes.id).evaluate().length,
-              composerField.evaluate().length,
-            ),
-            (1, 0, 0),
-          );
-        },
-      );
-
-      testWidgets(
-        'when the server reads it signed out, then signed in again, '
-        'then Release notes shows as you left it: "Reply 8:" where it stood, its box holding "Half a thought".',
+        'when the server reads it signed out, as the cloud refused its credential, '
+        'then Release notes stays as you left it: "Reply 8:" where it stood, its box holding "Half a thought" (go-to-market/p1 A).',
         (tester) async {
           final stood = await leaveReleaseNotes(tester);
 
           backend.account = const SignedOut();
-          await settle(tester);
-          backend.account = const SignedIn(plan: 'anywhere');
           await settle(tester);
 
           expect(
@@ -492,247 +635,20 @@ void main() {
       );
 
       testWidgets(
-        'when the server reads it signed out, '
-        "then the sign-in fades in over motion's medium time as the chat fades out, each a step at each frame.",
-        (tester) async {
-          await leaveReleaseNotes(tester);
-          double shownOf(Finder finder) =>
-              finder.evaluate().isEmpty ? 0 : opacityOver(tester, finder);
-          (double, double) shown() =>
-              (shownOf(signInView), shownOf(composerField));
-
-          backend.account = const SignedOut();
-          await deliver(tester);
-          final frames = [
-            shown(),
-            ...await eachFrame(tester, motionLimit, shown),
-          ];
-
-          expect([
-            for (final (signIn, _) in frames) signIn,
-          ], stepsEachFrameTo(1));
-          expect([for (final (_, chat) in frames) chat], stepsEachFrameTo(0));
-        },
-      );
-
-      testWidgets(
-        'when the server reads it signed out, and Ctrl+Enter is pressed as the chat fades out, '
-        'then Release notes is sent nothing.',
+        'when the server reads it signed out, as the cloud refused its credential, and the R is clicked, '
+        'then its menu offers Sign in, "Not signed in".',
         (tester) async {
           await leaveReleaseNotes(tester);
 
           backend.account = const SignedOut();
-          await deliver(tester);
-          await tester.pump(midMotion);
-          await ctrlEnter(tester);
-          await tester.pump();
-
-          expect(backend.sent, isEmpty);
-        },
-      );
-
-      testWidgets('when Send is pressed, the server reads it signed out, '
-          'and the press is let go as the chat fades out, '
-          'then Release notes is sent nothing.', (tester) async {
-        await leaveReleaseNotes(tester);
-
-        final press = await tester.startGesture(
-          tester.getCenter(find.bySemanticsLabel('Send')),
-          kind: PointerDeviceKind.mouse,
-        );
-        await tester.pump();
-        backend.account = const SignedOut();
-        await deliver(tester);
-        await tester.pump(midMotion);
-        await press.up();
-        await tester.pump();
-
-        expect(backend.sent, isEmpty);
-      });
-    },
-  );
-
-  group("Given Ruddr signed in, Design pages' page open in its panel,", () {
-    late FakeBackend backend;
-
-    setUp(() => backend = withAllDoors());
-
-    testWidgets(
-      'when the server reads it signed out, Ctrl+Shift+N is pressed as the window fades out, '
-      'and the server reads it signed in again, '
-      'then no note dialog shows.',
-      (tester) async {
-        await openDesignPages(tester, backend);
-        await openPageIn(tester);
-
-        backend.account = const SignedOut();
-        await deliver(tester);
-        await tester.pump(midMotion);
-        await pressNewNote(tester);
-        backend.account = const SignedIn(plan: 'anywhere');
-        await settle(tester);
-
-        expect(noteDialog, findsNothing);
-      },
-    );
-
-    testWidgets(
-      'when the server reads it signed out, the page hands on Ctrl+Shift+N as the window fades out, '
-      'and the server reads it signed in again, '
-      'then no note dialog shows.',
-      (tester) async {
-        final web = await openDesignPages(tester, backend);
-        await openPageIn(tester);
-
-        backend.account = const SignedOut();
-        await deliver(tester);
-        await tester.pump(midMotion);
-        web.shown.tell(const PageKey(SiteKey.newNote));
-        backend.account = const SignedIn(plan: 'anywhere');
-        await settle(tester);
-
-        expect(noteDialog, findsNothing);
-      },
-    );
-
-    testWidgets(
-      'when the server reads it signed out, the page hands on Ctrl+N as the window fades out, '
-      'and the server reads it signed in again, '
-      'then no new chat opens.',
-      (tester) async {
-        final web = await openDesignPages(tester, backend);
-        await openPageIn(tester);
-
-        backend.account = const SignedOut();
-        await deliver(tester);
-        await tester.pump(midMotion);
-        web.shown.tell(const PageKey(SiteKey.newChat));
-        backend.account = const SignedIn(plan: 'anywhere');
-        await settle(tester);
-
-        expect(inChatArea('New chat'), findsNothing);
-      },
-    );
-  });
-
-  testWidgets(
-    "Given Ruddr signed in, Design pages' page open in its panel, its view holding the platform's keyboard, "
-    'when the server reads it signed out, '
-    "then the window asks the platform for the keyboard's focus back.",
-    (tester) async {
-      final backend = withAllDoors();
-      await openDesignPages(tester, backend);
-      await openPageIn(tester);
-      tellWindowFocus(tester, focused: true);
-      tellWindowFocus(tester, focused: false);
-      await tester.pump();
-      tester.binding.platformDispatcher.resetFocusedViewTestValues();
-
-      backend.account = const SignedOut();
-      await deliver(tester);
-      await settle(tester);
-
-      expect(
-        [
-          for (final asked in tester.binding.platformDispatcher.testFocusEvents)
-            (asked.viewId, asked.state),
-        ],
-        [(tester.view.viewId, ViewFocusState.focused)],
-      );
-    },
-  );
-
-  group(
-    "Given Ruddr signed in, Design pages' Markdown page at v1 open given the window, in Edit,",
-    () {
-      late FakeBackend backend;
-      late FakePageWeb web;
-
-      setUp(() {
-        backend = MarkdownPage.backend();
-        web = FakePageWeb();
-      });
-
-      testWidgets(
-        "when the server reads it signed out, the page hands on a click of its list's first item as the window fades out, "
-        'and the server reads it signed in again, '
-        'then no block of it opens.',
-        (tester) async {
-          await openInEdit(tester, backend, web);
-
-          backend.account = const SignedOut();
-          await deliver(tester);
-          await tester.pump(midMotion);
-          web.shown.clickBlock(5, 5, item: true);
-          backend.account = const SignedIn(plan: 'anywhere');
           await settle(tester);
+          await clickAndSettle(tester, theR);
 
-          expect(web.shown.opened, isEmpty);
-        },
-      );
-
-      testWidgets(
-        "when its list's first item is changed, the server reads it signed out, the page hands on Ctrl+S as the window fades out, "
-        'and the server reads it signed in again, '
-        'then the server is sent no save.',
-        (tester) async {
-          await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
-
-          backend.account = const SignedOut();
-          await deliver(tester);
-          await tester.pump(midMotion);
-          web.shown.pressSave();
-          backend.account = const SignedIn(plan: 'anywhere');
-          await settle(tester);
-
-          expect(backend.markdownSaves, isEmpty);
+          expect(accountMenuWords(tester), signedOutMenu);
         },
       );
     },
   );
-
-  group("Given Ruddr signed in, drift's page live in Design pages' panel,", () {
-    late FakeBackend backend;
-
-    setUp(() => backend = withSaid());
-
-    testWidgets(
-      'when the server reads it signed out, the page hands on Ctrl+W as the window fades out, '
-      'and the server reads it signed in again, '
-      "then drift's page is still open.",
-      (tester) async {
-        final web = await openPages(tester, [drift], backend: backend);
-
-        backend.account = const SignedOut();
-        await deliver(tester);
-        await tester.pump(midMotion);
-        web.shownSite.press(SiteKey.close);
-        backend.account = const SignedIn(plan: 'anywhere');
-        await settle(tester);
-
-        expect(livePagesOf(tester), [drift]);
-      },
-    );
-
-    testWidgets(
-      'when the server reads it signed out, the page asks to open its transactions page behind as the window fades out, '
-      'and the server reads it signed in again, '
-      "then drift's page is still the only one open.",
-      (tester) async {
-        final web = await openPages(tester, [drift], backend: backend);
-
-        backend.account = const SignedOut();
-        await deliver(tester);
-        await tester.pump(midMotion);
-        web.shownSite.asks(SiteLink(transactions, LinkWay.behind));
-        backend.account = const SignedIn(plan: 'anywhere');
-        await settle(tester);
-
-        expect(livePagesOf(tester), [drift]);
-      },
-    );
-  });
 
   group('Given Ruddr signed in on Anywhere, Search and Payments its chats,', () {
     late FakeBackend backend;
@@ -799,8 +715,8 @@ void main() {
     );
 
     testWidgets(
-      'when Sign out is clicked in the R\'s menu, '
-      'then the server is asked to read the plan as the R opens, then to sign out, and the window holds the sign-in.',
+      "when Sign out is clicked in the R's menu, "
+      "then the server is asked to read the plan as the R opens, then to sign out, and both chats' rows stay (go-to-market/p1 A).",
       (tester) async {
         await pumpApp(tester, backend: backend, frame: FakeFrame());
         await settle(tester);
@@ -809,22 +725,6 @@ void main() {
         await clickAndSettle(tester, inAccountMenu(find.text('Sign out')));
 
         expect(backend.accountCalls, ['readPlan', 'signOut']);
-        expect(signInView, findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'when Sign out is clicked in the R\'s menu, and Ruddr signed in again, '
-      "then both chats' rows are there.",
-      (tester) async {
-        await pumpApp(tester, backend: backend, frame: FakeFrame());
-        await settle(tester);
-
-        await clickAndSettle(tester, theR);
-        await clickAndSettle(tester, inAccountMenu(find.text('Sign out')));
-        backend.account = const SignedIn(plan: 'anywhere');
-        await settle(tester);
-
         expect(
           (
             rowOf(ChatState.search.id).evaluate().length,
@@ -832,6 +732,21 @@ void main() {
           ),
           (1, 1),
         );
+      },
+    );
+
+    testWidgets(
+      "when Sign out is clicked in the R's menu, and the R clicked again, "
+      'then its menu offers Sign in, "Not signed in".',
+      (tester) async {
+        await pumpApp(tester, backend: backend, frame: FakeFrame());
+        await settle(tester);
+
+        await clickAndSettle(tester, theR);
+        await clickAndSettle(tester, inAccountMenu(find.text('Sign out')));
+        await clickAndSettle(tester, theR);
+
+        expect(accountMenuWords(tester), signedOutMenu);
       },
     );
   });
@@ -879,8 +794,8 @@ void main() {
 
   testWidgets(
     'Given a server whose account no reading has come from yet, Search its chat, '
-    "when the window opens, "
-    "then it shows as it does signed in: Search's row and Pause all, and no sign-in (the coordinator on A285, 3).",
+    'when the window opens, '
+    "then it shows Search's row and Pause all, and no R until the account is read.",
     (tester) async {
       await pumpApp(
         tester,
@@ -893,7 +808,7 @@ void main() {
         (
           rowOf(ChatState.search.id).evaluate().length,
           find.text('Pause all').evaluate().length,
-          signInView.evaluate().length,
+          theR.evaluate().length,
         ),
         (1, 1, 0),
       );
@@ -902,8 +817,8 @@ void main() {
 
   testWidgets(
     'Given a server telling a stage the app does not know, Search its chat, '
-    "when the window opens, "
-    "then it shows as it does signed in: Search's row and Pause all, and no sign-in (the coordinator on A285, 3).",
+    'when the window opens, '
+    "then it shows Search's row and Pause all, and no R (the coordinator on A285, 3).",
     (tester) async {
       await pumpApp(
         tester,
@@ -919,7 +834,7 @@ void main() {
         (
           rowOf(ChatState.search.id).evaluate().length,
           find.text('Pause all').evaluate().length,
-          signInView.evaluate().length,
+          theR.evaluate().length,
         ),
         (1, 1, 0),
       );
@@ -941,7 +856,7 @@ void main() {
       });
 
       testWidgets(
-        'when Sign in is clicked twice before it answers, and it answers, '
+        "when Sign in is clicked twice in the R's menu before it answers, and it answers, "
         'then your browser opens at its link once.',
         (tester) async {
           // Made in the test's own time, which its answer runs in.
@@ -953,13 +868,15 @@ void main() {
             overrides: [links.override],
           );
           await settle(tester);
+          await clickAndSettle(tester, theR);
 
-          await tester.tap(inSignIn(find.text('Sign in')));
+          await tester.tap(inAccountMenu(find.text('Sign in')));
           await tester.pump();
-          await tester.tap(inSignIn(find.text('Sign in')));
+          await tester.tap(inAccountMenu(find.text('Sign in')));
           await tester.pump();
           answer.complete();
-          await settle(tester);
+          await tester.pump();
+          await tester.pump(motionLimit);
 
           expect(links.opened, [
             (Uri.parse(link), LaunchMode.externalApplication),
@@ -968,7 +885,7 @@ void main() {
       );
 
       testWidgets(
-        "when Sign in is clicked, the window narrowed to a phone's before it answers, and it answers, "
+        "when Sign in is clicked in the R's menu, the window narrowed to a phone's before it answers, and it answers, "
         'then your browser opens at its link.',
         (tester) async {
           // Made in the test's own time, which its answer runs in.
@@ -980,8 +897,9 @@ void main() {
             overrides: [links.override],
           );
           await settle(tester);
+          await clickAndSettle(tester, theR);
 
-          await tester.tap(inSignIn(find.text('Sign in')));
+          await tester.tap(inAccountMenu(find.text('Sign in')));
           await tester.pump();
           setPhoneDrawingSize(tester);
           await settle(tester);
@@ -995,86 +913,6 @@ void main() {
       );
     },
   );
-
-  testWidgets("Given Ruddr signed out, Windows' figures stopped, "
-      'when the window opens, '
-      'then the bar under the sign-in offers no Start again.', (tester) async {
-    final backend = FakeBackend(
-      account: const SignedOut(),
-      machine: MachineDrawn.stopped,
-    );
-
-    await pumpApp(tester, backend: backend, frame: FakeFrame());
-    await settle(tester);
-
-    expect(onBar(iconNamed('Start again')), findsNothing);
-  });
-
-  testWidgets(
-    "Given Ruddr signed in, Search its chat, the system's motion reduced once the window shows, "
-    'when the server reads it signed out, '
-    'then the sign-in holds the window from the next frame, no chat left and nothing moving.',
-    (tester) async {
-      final backend = FakeBackend(chats: [ChatState.search]);
-      await pumpApp(tester, backend: backend, frame: FakeFrame());
-      await settle(tester);
-      setReducedMotion(tester);
-      await settle(tester);
-
-      backend.account = const SignedOut();
-      await deliver(tester);
-
-      expect(
-        (
-          signInView.evaluate().length,
-          rowOf(ChatState.search.id).evaluate().length,
-          moving(tester),
-        ),
-        (1, 0, false),
-      );
-    },
-  );
-
-  testWidgets('Given Ruddr signed out once Search was read on the desktop, '
-      'when another chat calls, '
-      'then no call shows over the sign-in.', (tester) async {
-    final backend = callsBackend();
-    await readSearchOnDesktop(tester, backend);
-    backend.account = const SignedOut();
-    await settle(tester);
-
-    await callIn(tester, backend, CallsPage.screenCheck);
-    await settle(tester);
-
-    expect(toastOpen, findsNothing);
-  });
-
-  testWidgets("Given Search's screenshot open at its full size, "
-      'when the server reads Ruddr signed out, '
-      'then the screenshot goes with the chat, and Sign in takes a click.', (
-    tester,
-  ) async {
-    final screen = searchScreen();
-    final backend = FakeBackend(
-      chats: ChatState.atRest,
-      threads: {ChatState.search.id: ChatState.searchThreadWithShot},
-      images: {(ChatState.search.id, ChatState.searchShotId): screen},
-    );
-    await pumpApp(tester, backend: backend, frame: FakeFrame());
-    await showChat(tester, ChatState.search.id);
-    await openWhole(tester, screen);
-
-    backend.account = const SignedOut();
-    await settle(tester);
-
-    expect(
-      (
-        find.byType(WholeImage).evaluate().length,
-        inSignIn(find.text('Sign in')).hitTestable().evaluate().length,
-      ),
-      (0, 1),
-    );
-  });
 }
 
 /// How strong what [finder] finds is drawn, of the fades over it.

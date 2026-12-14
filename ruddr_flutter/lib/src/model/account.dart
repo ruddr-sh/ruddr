@@ -2,14 +2,14 @@ import 'package:flutter/foundation.dart';
 
 /// Where this machine stands with its Ruddr account, as the server's watch
 /// tells it (S418; payments.md, *Signing in and the pass*): signed out,
-/// signing in through your browser, or signed in. No Ruddr works signed
-/// out (sign-in/p1 C): the window then holds only the sign-in.
+/// signing in through your browser, or signed in. Nothing on the desk waits
+/// on it (go-to-market/p1 A): signing in is for Anywhere.
 @immutable
 sealed class Account {
   const Account();
 }
 
-/// Signed out: the sign-in takes the window.
+/// Signed out: the R's menu offers Sign in.
 final class SignedOut extends Account {
   const SignedOut();
 

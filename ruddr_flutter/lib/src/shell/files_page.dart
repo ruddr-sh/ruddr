@@ -6,7 +6,6 @@ import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 
 import '../backend/backend.dart';
 import '../model/files.dart';
-import 'account.dart' show signInShowsProvider;
 import 'files_state.dart';
 import 'page_life.dart';
 import 'page_web.dart';
@@ -30,12 +29,7 @@ bool filesReadsAsPage(String path) => isMarkdownFile(path);
 /// once drawn, the file is read again, and a text that moved meanwhile is
 /// drawn in its place.
 class FilesPage extends ChangeNotifier {
-  FilesPage(
-    this.at,
-    PageWeb web,
-    this._backend, {
-    required bool Function() takesInput,
-  }) {
+  FilesPage(this.at, PageWeb web, this._backend) {
     _root = web.fileRoot(
       at.project,
       at.worktree,
@@ -45,7 +39,6 @@ class FilesPage extends ChangeNotifier {
     life = AgentPageLife.at(
       web,
       (version, file, address) => _root.urlOf(version, file, address: address),
-      takesInput: takesInput,
     );
   }
 
@@ -145,21 +138,17 @@ class FilesPage extends ChangeNotifier {
 /// asleep until you come back to it, Save or Discard, as a page's view is
 /// (A268; page_views.dart).
 class FilesPages {
-  FilesPages(this._web, this._backend, {required this._takesInput});
+  FilesPages(this._web, this._backend);
 
   final PageWeb _web;
   final Backend _backend;
-
-  /// Whether the window takes your input, the sign-in not over it
-  /// ([PageLife]).
-  final bool Function() _takesInput;
   final _kept = <FilesAt, FilesPage>{};
 
   /// The page of the file at [at]: the one kept, awake again, or a new one.
   FilesPage take(FilesAt at) {
     final kept = _kept.remove(at);
     if (kept == null) {
-      return FilesPage(at, _web, _backend, takesInput: _takesInput);
+      return FilesPage(at, _web, _backend);
     }
     kept.life.resume();
     return kept;
@@ -187,7 +176,6 @@ final filesPagesProvider = Provider<FilesPages>((ref) {
   final pages = FilesPages(
     ref.watch(pageWebProvider),
     ref.watch(backendProvider),
-    takesInput: () => !ref.read(signInShowsProvider),
   );
   ref.onDispose(pages.dispose);
   return pages;
