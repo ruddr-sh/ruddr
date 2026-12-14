@@ -150,7 +150,7 @@ void main() {
   );
 
   group(
-    'Given a Mac, and a scratch home whose data folder holds the server built from this checkout, with a scratch port and no hc in its settings, its log already holding 20 MB, and its LaunchAgent\'s plist written under a scratch label,',
+    'Given a Mac, and a scratch home whose data folder holds the server built from this checkout, with a scratch port, no hc and a login shell that reads no system profile in its settings, its log already holding 20 MB, and its LaunchAgent\'s plist written under a scratch label,',
     () {
       late _Build build;
 
@@ -271,9 +271,13 @@ final class _Build {
 
   /// Installs the server into a scratch home's data folder, as an install
   /// lays it out, its settings naming a free port and an hc that isn't
-  /// there, so it starts no core of its own; its log already holding
-  /// 20 MB; and writes its plist with `tool/launch_agent.sh`, under a
-  /// scratch label. The home is removed after the tests that made it.
+  /// there, so it starts no core of its own, and zsh as its login shell,
+  /// whose `.zshenv` in the scratch home turns the system's profiles off:
+  /// `/etc/zprofile`'s path_helper would put `/etc/paths.d`'s Homebrew on
+  /// its PATH, and the server would run the host's Codex updater (S437); its
+  /// log already holding 20 MB; and writes its plist with
+  /// `tool/launch_agent.sh`, under a scratch label. The home is removed
+  /// after the tests that made it.
   Future<_ScratchAgent> install() async {
     final root = (await Directory('/tmp').createTemp('s277.')).path;
     addTearDown(() => Directory(root).delete(recursive: true));
@@ -296,7 +300,10 @@ final class _Build {
     }
     await File(
       '$data/settings.yaml',
-    ).writeAsString('port: $port\ntools:\n  hc: $root/no-hc\n');
+    ).writeAsString(
+      'port: $port\nshell: /bin/zsh\ntools:\n  hc: $root/no-hc\n',
+    );
+    await File('${agent.home}/.zshenv').writeAsString('unsetopt GLOBAL_RCS\n');
     await Directory(File(agent.log).parent.path).create(recursive: true);
     await File(agent.log).writeAsBytes(Uint8List(20 * 1024 * 1024));
     final written = await Process.run(

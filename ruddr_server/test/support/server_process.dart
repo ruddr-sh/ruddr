@@ -37,6 +37,55 @@ Future<String> _build(String target) async {
   return (built.stdout as String).trim();
 }
 
+/// The environment of a server process a test starts in its scratch folder
+/// [directory] (S437), where neither the server nor its login shell finds
+/// the host's programs and runs their updaters, as Codex's `codex update`
+/// (S436):
+/// - the test's variables it carries, [carrying], this test's own unless
+///   named, but Serverpod's, the agents' homes (§8.5) and zsh's ZDOTDIR;
+/// - a port it binds itself;
+/// - a scratch HOME and XDG folders, where bash, zsh and fish read their
+///   profiles and the server the agents' homes, never the owner's, and the
+///   system's own XDG folders alone;
+/// - a PATH of [directory]'s `bin`, where a test puts the stand-ins it
+///   runs, and the system's folders alone;
+/// - a socket no core answers on, so it never reaches the owner's.
+///
+/// With [hcSession], the variables of a scratch hc session
+/// (ScratchSession.environment), its home, runtime and XDG folders and its
+/// HC_SESSION, its PATH aside, take the place of the scratch ones and of
+/// the socket: the server reaches that session's core, as the service
+/// would (S232).
+Map<String, String> serverEnvironment(
+  String directory, {
+  Map<String, String>? carrying,
+  Map<String, String>? hcSession,
+}) => {
+  for (final MapEntry(:key, :value)
+      in (carrying ?? Platform.environment).entries)
+    if (!key.startsWith('SERVERPOD_') &&
+        key != 'CLAUDE_CONFIG_DIR' &&
+        key != 'CODEX_HOME' &&
+        key != 'ZDOTDIR')
+      key: value,
+  'SERVERPOD_API_SERVER_PORT': '0',
+  'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
+  if (hcSession == null) ...{
+    'HOME': '$directory/home',
+    'XDG_CONFIG_HOME': '$directory/config-home',
+    'XDG_DATA_HOME': '$directory/data',
+    'XDG_STATE_HOME': '$directory/state',
+    'XDG_CACHE_HOME': '$directory/cache',
+    'XDG_RUNTIME_DIR': '$directory/run',
+    'HC_SOCKET': '$directory/no-core.sock',
+  } else
+    for (final MapEntry(:key, :value) in hcSession.entries)
+      if (key != 'PATH') key: value,
+  'XDG_CONFIG_DIRS': '/etc/xdg',
+  'XDG_DATA_DIRS': '/usr/local/share:/usr/share',
+  'PATH': '$directory/bin:/usr/bin:/bin',
+};
+
 /// The Mac app in [directory], `Ruddr.app`, carrying the server compiled
 /// from the sources ([compiledServer]) in its `Contents/Resources/server`,
 /// as carry_server.sh puts the bundle there, with [files] beside the
@@ -166,20 +215,7 @@ Future<(int, String)> startAndStop(
     await compiledServer(),
     ['--mode', 'development', '--apply-migrations'],
     workingDirectory: directory,
-    environment: {
-      for (final entry in Platform.environment.entries)
-        if (!entry.key.startsWith('SERVERPOD_') &&
-            entry.key != 'CLAUDE_CONFIG_DIR' &&
-            entry.key != 'CODEX_HOME')
-          entry.key: entry.value,
-      'SERVERPOD_API_SERVER_PORT': '0',
-      'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
-      // A scratch HOME: the server reads Claude's settings there, never
-      // the owner's (SPEC §9.1).
-      'HOME': '$directory/home',
-      // No core answers here, so the server never reaches the owner's.
-      'HC_SOCKET': '$directory/no-core.sock',
-    },
+    environment: serverEnvironment(directory),
     includeParentEnvironment: false,
   );
   final output = StringBuffer();
@@ -245,9 +281,10 @@ typedef ShellStart = ({String output, Set<String> shellVariables});
 /// shell, then stops it and that shell. The shell is a script that writes down its
 /// environment and holds the start there, so the server never reaches its
 /// database, its port or its backups. The server runs in a scratch
-/// environment under [directory]: its own HOME and XDG folders, so even the
-/// installed server's data folder is a scratch one, no hc core, a port of
-/// its own, and this test's PATH alone of this test's variables.
+/// environment under [directory] ([serverEnvironment]), none of this
+/// test's variables: its own HOME, PATH and XDG folders, so even the
+/// installed server's data folder is a scratch one, no hc core, and a port
+/// of its own.
 Future<ShellStart> startToShell(
   String directory, {
   required String server,
@@ -269,15 +306,7 @@ Future<ShellStart> startToShell(
     arguments,
     workingDirectory: directory,
     environment: {
-      'PATH': Platform.environment['PATH'] ?? '/usr/bin:/bin',
-      'HOME': '$directory/home',
-      'XDG_DATA_HOME': '$directory/data',
-      'XDG_CONFIG_HOME': '$directory/config-home',
-      'XDG_STATE_HOME': '$directory/state',
-      'XDG_CACHE_HOME': '$directory/cache',
-      'XDG_RUNTIME_DIR': '$directory/run',
-      'HC_SOCKET': '$directory/no-core.sock',
-      'SERVERPOD_API_SERVER_PORT': '0',
+      ...serverEnvironment(directory, carrying: const {}),
       'RUDDR_SHELL': shell.path,
     },
     includeParentEnvironment: false,

@@ -76,20 +76,7 @@ final class _Server {
       await compiledServer(),
       ['--mode', 'development', '--apply-migrations'],
       workingDirectory: directory,
-      environment: {
-        for (final entry in Platform.environment.entries)
-          if (!entry.key.startsWith('SERVERPOD_') &&
-              entry.key != 'CLAUDE_CONFIG_DIR' &&
-              entry.key != 'CODEX_HOME')
-            entry.key: entry.value,
-        'SERVERPOD_API_SERVER_PORT': '0',
-        'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
-        // A scratch HOME: the server reads the agents' homes there, never
-        // the owner's.
-        'HOME': '$directory/home',
-        // No core answers here, so the server never reaches the owner's.
-        'HC_SOCKET': '$directory/no-core.sock',
-      },
+      environment: serverEnvironment(directory),
       includeParentEnvironment: false,
     );
     final output = StringBuffer();

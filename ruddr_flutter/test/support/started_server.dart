@@ -10,11 +10,15 @@ import 'scratch_core.dart';
 /// executable `ruddr_server/tool/test_server.sh` compiles from the
 /// server's sources and every test reuses until they change, in a new
 /// folder with a fresh database, over [core], with a clean environment whose
-/// HOME is the core's. It binds a port of the system's choosing, and [port]
-/// is the one it bound, read from its own sockets: never the service's 8740,
-/// nor Serverpod's 8080 to 8082, which the owner's other projects hold, and
-/// never a port another test's server answers on. Never the service, and
-/// never the owner's core or transcripts. [stop] ends it by its pid.
+/// HOME is the core's and whose PATH holds the system's folders alone, as
+/// the server's own tests give it (`serverEnvironment`, S437): its login
+/// shell finds none of the host's agents, and runs none of their updaters,
+/// as Codex's `codex update`. It binds a port of the system's choosing, and
+/// [port] is the one it bound, read from its own sockets: never the
+/// service's 8740, nor Serverpod's 8080 to 8082, which the owner's other
+/// projects hold, and never a port another test's server answers on. Never
+/// the service, and never the owner's core or transcripts. [stop] ends it
+/// by its pid.
 final class StartedServer {
   StartedServer._(this._core, this._directory, this._executable);
 
@@ -87,7 +91,7 @@ final class StartedServer {
       workingDirectory: _directory.path,
       environment: {
         'HOME': _core.home,
-        'PATH': '/usr/local/bin:/usr/bin:/bin',
+        'PATH': '/usr/bin:/bin',
         'LANG': 'C.UTF-8',
         // The port it bound before, after a restart; else one of the
         // system's choosing, so no other process can hold it first.

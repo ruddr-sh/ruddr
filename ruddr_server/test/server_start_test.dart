@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart';
@@ -12,7 +13,8 @@ import 'hc/support/waits.dart';
 import 'support/server_process.dart';
 import 'support/tools_here.dart';
 import 'reviews/support/review_repos.dart';
-import 'support/executables.dart' show copyExecutable;
+import 'support/executables.dart' show copyExecutable, writeExecutable;
+import 'support/scratch_files.dart' show newScratch, textAt;
 import 'team/support/team_support.dart';
 
 void main() {
@@ -81,6 +83,91 @@ void main() {
         },
       );
     },
+  );
+
+  group(
+    'Given a host whose PATH and whose HOME\'s profile hold its own codex, installed at 0.169.0 as its ~/.codex/packages/standalone/current, which its update moves onto 0.177.3, '
+    'and the development server run from that host with a stand-in codex first on its own PATH, at 0.169.0, which writes down what it is asked and installs 0.177.3 when asked to update,',
+    () {
+      late String asked;
+      late String standIn;
+      late String current;
+      late String? installedBefore;
+      late Map<String, String> host;
+
+      setUpAll(() async {
+        final scratch = await newScratch('stand-in-codex');
+        final releases = '$scratch/host/.codex/packages/standalone/releases';
+        current = '$scratch/host/.codex/packages/standalone/current';
+        await Directory('$releases/0.169.0').create(recursive: true);
+        await Directory('$releases/0.177.3').create(recursive: true);
+        await Link(current).create('$releases/0.169.0');
+        writeExecutable(
+          '$scratch/host/bin/codex',
+          '#!/bin/sh\n'
+              'case \$1 in\n'
+              '  --version) echo "codex-cli \$(basename "\$(readlink \'$current\')")" ;;\n'
+              '  update) ln -sfn \'$releases/0.177.3\' \'$current\' ;;\n'
+              'esac\n',
+        );
+        await File(
+          '$scratch/host/.profile',
+        ).writeAsString('PATH="\$HOME/bin:\$PATH"\n');
+        host = {
+          ...Platform.environment,
+          'HOME': '$scratch/host',
+          'PATH': '$scratch/host/bin:/usr/bin:/bin',
+        };
+        installedBefore = _linkAsItStands(current);
+        asked = '$scratch/asked';
+        final version = '$scratch/version';
+        await File(version).writeAsString('codex-cli 0.169.0\n');
+        standIn = writeExecutable(
+          '$scratch/codex',
+          '#!/bin/sh\n'
+              'echo "\$*" >> \'$asked\'\n'
+              'case \$1 in\n'
+              '  --version) cat \'$version\' ;;\n'
+              '  update) echo \'codex-cli 0.177.3\' > \'$version\' ;;\n'
+              'esac\n',
+        ).path;
+      });
+
+      group(
+        'when it starts, and reads its codex\'s version after updating it,',
+        () {
+          late List<String> lines;
+          late String? installedAfter;
+
+          setUpAll(() async {
+            final server = await StartedServer.start(
+              carrying: host,
+              programs: {'codex': standIn},
+            );
+            addTearDown(server.stop);
+            await server.untilSaid('versions: codex 0.177.3 is installed');
+            // Nothing written down where it was never asked.
+            lines = const LineSplitter().convert(textAt(asked) ?? '');
+            installedAfter = _linkAsItStands(current);
+          });
+
+          test('then the stand-in codex was asked to update.', () {
+            expect(lines, contains('update'));
+          });
+
+          test(
+            'then the host\'s ~/.codex/packages/standalone/current still names 0.169.0, untouched.',
+            () {
+              expect(
+                [Link(current).targetSync().split('/').last, installedAfter],
+                ['0.169.0', installedBefore],
+              );
+            },
+          );
+        },
+      );
+    },
+    testOn: 'linux',
   );
 
   group(
@@ -328,19 +415,23 @@ class StartedServer {
   );
 
   /// Starts [entrypoint]'s server, which listens on [listeners] ports once
-  /// it serves; [environment] adds to its environment, or replaces a
-  /// variable of it, such as `HC_SOCKET`. Without [inherits], it takes none
-  /// of this test's variables, nor its scratch HOME or the socket no core
-  /// answers on: [environment] alone names them, as the service's clean
-  /// environment does (S232). [hooks] are scripts its hooks folder holds,
-  /// by name: copies of the paths given, to run.
+  /// it serves, in a test's environment ([serverEnvironment]): with the
+  /// test's variables it carries, [carrying], this test's own unless named,
+  /// and in the scratch hc session [hcSession] names, if any; [environment]
+  /// adds to it, or replaces a variable of it, such as `HC_SOCKET`. [hooks]
+  /// are scripts its hooks folder holds, by name: copies of the paths
+  /// given, to run. [programs] are the stand-ins its PATH finds first, by
+  /// name: copies of the paths given, in its folder's `bin`, which the
+  /// Linux tests alone run (AGENTS.md).
   static Future<StartedServer> start({
     String entrypoint = 'bin/main.dart',
     int listeners = 1,
     String extraConfiguration = '',
+    Map<String, String>? carrying,
+    Map<String, String>? hcSession,
     Map<String, String> environment = const {},
-    bool inherits = true,
     Map<String, String> hooks = const {},
+    Map<String, String> programs = const {},
   }) async {
     final package = Directory.current.path;
     final executable = await compiledServer(target: entrypoint);
@@ -361,39 +452,30 @@ class StartedServer {
           copyExecutable(source, '${directory.path}/hooks/$name');
         }
       }
+      for (final MapEntry(key: name, value: source) in programs.entries) {
+        copyExecutable(source, '${directory.path}/bin/$name');
+      }
 
-      final serverEnvironment = {
-        if (inherits)
-          for (final entry in Platform.environment.entries)
-            // Nor the agents' homes: the server would read them (§8.5).
-            if (!entry.key.startsWith('SERVERPOD_') &&
-                entry.key != 'CLAUDE_CONFIG_DIR' &&
-                entry.key != 'CODEX_HOME')
-              entry.key: entry.value,
-        'SERVERPOD_API_SERVER_PORT': '0',
-        'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
-        if (inherits) ...{
-          // A scratch HOME: the server reads Claude's settings there,
-          // never the owner's (SPEC §9.1).
-          'HOME': '${directory.path}/home',
-          // No core answers here, so the server never reaches the
-          // owner's.
-          'HC_SOCKET': '${directory.path}/no-core.sock',
-        },
+      final runsWith = {
+        ...serverEnvironment(
+          directory.path,
+          carrying: carrying,
+          hcSession: hcSession,
+        ),
         ...environment,
       };
       process = await Process.start(
         executable,
         ['--mode', 'development', '--apply-migrations'],
         workingDirectory: directory.path,
-        environment: serverEnvironment,
+        environment: runsWith,
         includeParentEnvironment: false,
       );
       return await _listening(
         process,
         directory,
         executable,
-        serverEnvironment,
+        runsWith,
         listeners,
       );
     } catch (_) {
@@ -539,4 +621,11 @@ Future<List<InternetAddress>> acceptingAddresses(
     }
   }
   return accepting;
+}
+
+/// The link at [path] as it stands: its inode, its time and its target, as
+/// `stat` has the link itself, which an update that moves it changes.
+String? _linkAsItStands(String path) {
+  final stat = Process.runSync('stat', ['--format', '%i %y %N', path]);
+  return stat.exitCode == 0 ? '${stat.stdout}' : null;
 }

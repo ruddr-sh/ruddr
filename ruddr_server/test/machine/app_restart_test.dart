@@ -12,7 +12,8 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/scratch_files.dart';
-import '../support/server_process.dart' show appCarrying, untilListening;
+import '../support/server_process.dart'
+    show appCarrying, serverEnvironment, untilListening;
 
 /// The restart a Mac app newer than its server asks for, once as it starts
 /// (S309; AppRestart): the server the app carries stops as a planned stop
@@ -184,18 +185,7 @@ void main() {
           '$carried/bundle/bin/main',
           ['--mode', 'development', '--apply-migrations', '--from-app'],
           workingDirectory: directory,
-          environment: {
-            'PATH': Platform.environment['PATH'] ?? '/usr/bin:/bin',
-            'HOME': '$directory/home',
-            'XDG_DATA_HOME': '$directory/data',
-            'XDG_CONFIG_HOME': '$directory/config-home',
-            'XDG_STATE_HOME': '$directory/state',
-            'XDG_CACHE_HOME': '$directory/cache',
-            'XDG_RUNTIME_DIR': '$directory/run',
-            'HC_SOCKET': '$directory/no-core.sock',
-            'SERVERPOD_API_SERVER_PORT': '0',
-            'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
-          },
+          environment: serverEnvironment(directory, carrying: const {}),
           includeParentEnvironment: false,
         );
         var running = true;
