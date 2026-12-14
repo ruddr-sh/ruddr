@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.280.0
+<!-- at 5500cbb3 -->
+
+- feat: Shows your plan in the R's menu, with your account's email, when it charges next and the card, and Manage your plan, which opens your plan's page on ruddr.sh in your browser. <!-- 20261212154228-A286.md -->
+- feat: Turns the R's dot amber while your plan waits on you, with a declined card, a cancel ahead or an ended plan, and says once when your card is declined or your 7 days end tomorrow. <!-- 20261212154228-A286.md -->
+- feat: Runs Ruddr on your machines with no account: signed out, the window shows your chats as ever, and the R's menu offers Sign in, for Anywhere and its pushes. <!-- 20261212172719-A299.md -->
+- feat: Adds Pair a phone to the R's menu on Windows: a QR that carries this PC's Wi-Fi and tailnet addresses, a one-time code, the server's key and the machine's name, which you can change, with a fresh code as each one ends and Can't scan? showing them in words. <!-- 20261213030334-A313.md -->
+- feat: Pairs a phone with your PC on your Wi-Fi: a new phone opens on Pair with your PC, where Scan reads the QR from the R's menu's Pair a phone, or Type it takes its address and code and shows the key to match, and Scan again pairs it anew once its PC's address changes. <!-- 20261213100238-A315.md -->
+
 ## 0.279.1
 <!-- at 2f2e1e9b -->
 
