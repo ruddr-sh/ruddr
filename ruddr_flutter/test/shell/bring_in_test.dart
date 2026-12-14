@@ -17,14 +17,11 @@ import 'package:ruddr_flutter/src/widgets/fold.dart';
 import '../support/app.dart';
 import '../support/bring_in.dart';
 import '../support/fixtures.dart';
+import '../support/list_find.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/buttons.dart';
-
-/// The words of the heading over Bring in's list.
-Finder heading(String words) =>
-    find.descendant(of: bringInShown, matching: find.text(words));
 
 /// The rail's row of the chat named [name].
 Finder railRowOf(String name) => find.descendant(
@@ -1617,6 +1614,158 @@ void main() {
       await letBringInCome(tester);
 
       expect(foundRows(tester).join(', '), running);
+    },
+  );
+
+  group(
+    "Given Bring in with two repositories found, herdr's Design pages and Review the server's pages, and pebble_sync's Sync v2, none at rest,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = BringInPage.backend(found: BringInPage.twoRepositories),
+      );
+
+      testWidgets(
+        'when the app starts, '
+        "then its Find stands first in its list, over herdr's heading (doors/p1 A).",
+        (tester) async {
+          await showBringInPage(tester, backend);
+
+          expect(
+            tester.getRect(findIn(bringInShown)).bottom,
+            lessThanOrEqualTo(tester.getRect(heading('herdr')).top),
+          );
+        },
+      );
+
+      testWidgets(
+        'when pebble_sync is typed in its Find, '
+        "then its list holds pebble_sync's Sync v2 alone, herdr's heading gone (doors/p1 A).",
+        (tester) async {
+          await showBringInPage(tester, backend);
+
+          await typeInFind(tester, bringInShown, 'pebble_sync');
+
+          expect(
+            (
+              rows: foundRows(tester).join(', '),
+              herdr: heading('herdr').evaluate().length,
+            ),
+            (rows: 'Sync v2: conflict resolution', herdr: 0),
+          );
+        },
+      );
+
+      testWidgets('when pebble_sync is typed in its Find, '
+          'then its Find says 1 found.', (tester) async {
+        await showBringInPage(tester, backend);
+
+        await typeInFind(tester, bringInShown, 'pebble_sync');
+
+        expect(foundSaid(tester, bringInShown), '1 found');
+      });
+
+      testWidgets(
+        'when server is typed in its Find, '
+        "then its list holds herdr's Review the server's pages alone, under herdr's heading.",
+        (tester) async {
+          await showBringInPage(tester, backend);
+
+          await typeInFind(tester, bringInShown, 'server');
+
+          expect(
+            (
+              rows: foundRows(tester).join(', '),
+              herdr: heading('herdr').evaluate().length,
+            ),
+            (rows: "Review the server's pages", herdr: 1),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a first start, page 17's sessions found, herdr's five at rest folded under its heading,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = BringInPage.backend());
+
+      testWidgets(
+        "when herdr's session 2 is typed in its Find, "
+        'then its list holds that session alone, unfolded under herdr, as Find opens what it finds.',
+        (tester) async {
+          await showBringInPage(tester, backend);
+
+          await typeInFind(tester, bringInShown, "herdr's session 2");
+
+          expect(foundRows(tester).join(', '), "herdr's session 2");
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Bring in with herdr's Design pages, Review the server's pages and Fix the flaky test found, the last two dropped onto Design pages as its members,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = BringInPage.backend(
+          found: [
+            FoundRepository(
+              name: BringInPage.herdr.name,
+              folder: BringInPage.herdr.folder,
+              projectId: BringInPage.herdr.projectId,
+              agents: [
+                BringInPage.designPages,
+                BringInPage.reviewPages,
+                BringInPage.flakyTest,
+              ],
+            ),
+          ],
+        ),
+      );
+
+      testWidgets(
+        'when server is typed in its Find, '
+        "then its list holds Review the server's pages under Design pages, its team's other member gone, as a chat list's Find keeps a team (L391).",
+        (tester) async {
+          await showBringInPage(tester, backend);
+          await dragRowOnto(
+            tester,
+            "Review the server's pages",
+            'Design pages',
+          );
+          await settle(tester);
+          await dragRowOnto(tester, 'Fix the flaky test', 'Design pages');
+          await settle(tester);
+
+          await typeInFind(tester, bringInShown, 'server');
+
+          expect(foundRows(tester), [
+            'Design pages',
+            "↳ Review the server's pages",
+          ]);
+        },
+      );
+
+      testWidgets('when server is typed in its Find, '
+          "then its Find says 1 found, Design pages over it aside.", (
+        tester,
+      ) async {
+        await showBringInPage(tester, backend);
+        await dragRowOnto(tester, "Review the server's pages", 'Design pages');
+        await settle(tester);
+        await dragRowOnto(tester, 'Fix the flaky test', 'Design pages');
+        await settle(tester);
+
+        await typeInFind(tester, bringInShown, 'server');
+
+        expect(foundSaid(tester, bringInShown), '1 found');
+      });
     },
   );
 }

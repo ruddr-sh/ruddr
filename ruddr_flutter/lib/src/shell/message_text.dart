@@ -414,6 +414,13 @@ class _MentionAsName extends md.InlineSyntax {
 String firstLineOf(String text, {ChatNames chats = ChatNames.none}) =>
     _linesOf(text, first: true, chats: chats).map((run) => run.words).join();
 
+/// A message's words as its bubble reads them, with no marks, every
+/// block's, a block a line, as [MessageLine] reads them where it shows them
+/// all, or as a table's cell's where [inline]: what a Find looks in for the
+/// words you see (A295), whatever marks they're written with.
+String messageWordsOf(String text, {bool inline = false}) =>
+    _linesOf(text, first: false, inline: inline).map((run) => run.words).join();
+
 /// A message's words where they show on a line, or a title's few, as its
 /// bubble reads them (A69): their bold, italic, struck and code words drawn
 /// so, a link as its words and an image as its own, and never a mark as

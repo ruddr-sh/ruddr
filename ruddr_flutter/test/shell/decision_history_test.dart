@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
+import '../support/list_find.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import 'team_lines_test.dart' show clipboardOf;
@@ -946,5 +949,298 @@ void main() {
     await tester.pump();
 
     expect(copied, ['shell/p8']);
+  });
+
+  group(
+    'Given P8 at v3 in the side panel, its agent having patched A after your note as v2, then B as v3,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(latestVersion: 3, seenVersion: 3),
+          ),
+          views: {DecisionsPage.p8.id: p8V3()},
+          versions: {
+            (DecisionsPage.p8.id, 1): DecisionsPage.p8View,
+            (DecisionsPage.p8.id, 2): DecisionsPage.p8Thread,
+          },
+        ),
+      );
+
+      testWidgets(
+        'when you click History, '
+        'then its Find stands first, over the question and v3, v2, your note and v1 (doors/p1 A).',
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+
+          await clickHistory(tester);
+
+          expect(
+            (
+              lines: historyLines(tester).join(', '),
+              above:
+                  tester.getRect(findIn(find.byType(DecisionHistory))).bottom <=
+                  tester.getRect(inHistory(find.byType(DecisionQuestion))).top,
+            ),
+            (lines: 'v3, v2, note, v1', above: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you click History and type with Expand, v2's words alone, in its Find, "
+        "then its lines are v2's alone, under the question (doors/p1 A).",
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await clickHistory(tester);
+
+          await typeInFind(tester, find.byType(DecisionHistory), 'with Expand');
+
+          expect(
+            (
+              lines: historyLines(tester).join(', '),
+              question: inHistory(
+                find.byType(DecisionQuestion),
+              ).evaluate().length,
+            ),
+            (lines: 'v2', question: 1),
+          );
+        },
+      );
+
+      testWidgets('when you click History and type with Expand in its Find, '
+          'then its Find says 1 found.', (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+        await clickHistory(tester);
+
+        await typeInFind(tester, find.byType(DecisionHistory), 'with Expand');
+
+        expect(foundSaid(tester, find.byType(DecisionHistory)), '1 found');
+      });
+
+      testWidgets(
+        "when you click History and type expand button, your note's words, in its Find, "
+        "then its lines are your note's alone.",
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await clickHistory(tester);
+
+          await typeInFind(
+            tester,
+            find.byType(DecisionHistory),
+            'expand button',
+          );
+
+          expect(historyLines(tester).join(', '), 'note');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given P8 at v3 in the side panel, v3 having rewritten B to Keep **commits** visible, commits in bold,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(latestVersion: 3, seenVersion: 3),
+          ),
+          views: {
+            DecisionsPage.p8.id: DecisionView(
+              version: 3,
+              blocks: [
+                ...p8V3().blocks.take(3),
+                const DecisionBlock(
+                  id: 'B',
+                  title: 'Keep the history',
+                  text: 'Keep **commits** visible',
+                ),
+              ],
+              captures: DecisionsPage.p8Captures,
+              thread: p8V3().thread,
+            ),
+          },
+          versions: {
+            (DecisionsPage.p8.id, 1): DecisionsPage.p8View,
+            (DecisionsPage.p8.id, 2): DecisionsPage.p8Thread,
+          },
+        ),
+      );
+
+      testWidgets(
+        "when you click History and type Keep commits visible, as v3's line shows it, in its Find, "
+        "then its lines are v3's alone, Find looking in the words you see.",
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await clickHistory(tester);
+
+          await typeInFind(
+            tester,
+            find.byType(DecisionHistory),
+            'Keep commits visible',
+          );
+
+          expect(historyLines(tester).join(', '), 'v3');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given P8 at v3 in the side panel, the server holding back v2, whose words alone say with Expand,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(latestVersion: 3, seenVersion: 3),
+          ),
+          views: {DecisionsPage.p8.id: p8V3()},
+          versions: {
+            (DecisionsPage.p8.id, 1): DecisionsPage.p8View,
+            (DecisionsPage.p8.id, 2): DecisionsPage.p8Thread,
+          },
+        ),
+      );
+
+      testWidgets(
+        'when you click History and type with Expand in its Find, '
+        'then its Find says nothing found, as v2 isn\'t known yet (loading.md, No empty state before the view knows).',
+        (tester) async {
+          // Made in the test, in its clock's zone, where it can end.
+          final v2 = Completer<void>();
+          addTearDown(() {
+            if (!v2.isCompleted) v2.complete();
+          });
+          backend.decisionVersionsWait[(DecisionsPage.p8.id, 2)] = v2.future;
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await clickHistory(tester);
+
+          await typeInFind(tester, find.byType(DecisionHistory), 'with Expand');
+
+          expect(foundSaid(tester, find.byType(DecisionHistory)), isNull);
+        },
+      );
+
+      testWidgets(
+        'when you click History, type with Expand in its Find, and v2 then comes, '
+        'then its Find says 1 found.',
+        (tester) async {
+          // Made in the test, in its clock's zone, where it can end.
+          final v2 = Completer<void>();
+          backend.decisionVersionsWait[(DecisionsPage.p8.id, 2)] = v2.future;
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await clickHistory(tester);
+
+          await typeInFind(tester, find.byType(DecisionHistory), 'with Expand');
+          v2.complete();
+          await tester.pump();
+          await settle(tester);
+
+          expect(foundSaid(tester, find.byType(DecisionHistory)), '1 found');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given P8 at v3 in the side panel, v3 having rewritten B to show lib/history.dart:4, its one line refreshCommits();,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p8.copyWith(latestVersion: 3, seenVersion: 3),
+          ),
+          views: {
+            DecisionsPage.p8.id: DecisionView(
+              version: 3,
+              blocks: [
+                ...p8V3().blocks.take(3),
+                const DecisionBlock(
+                  id: 'B',
+                  title: 'Keep the history',
+                  text: '[[lib/history.dart:4]]',
+                ),
+              ],
+              code: const [
+                DecisionCode(
+                  block: 'B',
+                  reference: 'lib/history.dart:4',
+                  firstLine: 4,
+                  lines: ['refreshCommits();'],
+                ),
+              ],
+              captures: DecisionsPage.p8Captures,
+              thread: p8V3().thread,
+            ),
+          },
+          versions: {
+            (DecisionsPage.p8.id, 1): DecisionsPage.p8View,
+            (DecisionsPage.p8.id, 2): DecisionsPage.p8Thread,
+          },
+        ),
+      );
+
+      testWidgets(
+        "when you click History and type refreshCommits, a word of v3's code, in its Find, "
+        "then its lines are v3's alone, Find looking in the code a line shows.",
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await clickHistory(tester);
+
+          await typeInFind(
+            tester,
+            find.byType(DecisionHistory),
+            'refreshCommits',
+          );
+
+          expect(historyLines(tester).join(', '), 'v3');
+        },
+      );
+    },
+  );
+
+  group('Given P8 at v3 in the side panel, the server unable to give v2,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(
+          DecisionsPage.p8.copyWith(latestVersion: 3, seenVersion: 3),
+        ),
+        views: {DecisionsPage.p8.id: p8V3()},
+        versions: {(DecisionsPage.p8.id, 1): DecisionsPage.p8View},
+      ),
+    );
+
+    testWidgets(
+      "when you click History and type expand button, your note's words, in its Find, "
+      "then its lines are your note's alone, v2's and v3's read by what they show without v2.",
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+        await clickHistory(tester);
+
+        await typeInFind(tester, find.byType(DecisionHistory), 'expand button');
+
+        expect(historyLines(tester).join(', '), 'note');
+      },
+    );
+
+    testWidgets('when you click History and type expand button in its Find, '
+        'then its Find says 1 found.', (tester) async {
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+      await clickHistory(tester);
+
+      await typeInFind(tester, find.byType(DecisionHistory), 'expand button');
+
+      expect(foundSaid(tester, find.byType(DecisionHistory)), '1 found');
+    });
   });
 }

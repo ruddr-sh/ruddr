@@ -25,6 +25,7 @@ import 'roles_view.dart';
 class BringInState {
   const BringInState({
     this.found,
+    this.read = false,
     this.failure,
     this.names = const {},
     this.drops = const {},
@@ -37,6 +38,13 @@ class BringInState {
   /// with each session you asked to come in that a newer one leaves kept
   /// in place; null until the server's first list comes.
   final List<FoundRepository>? found;
+
+  /// Whether the server's read of what runs, the one its newest list's
+  /// watch started, has ended, so that [found] is known: until then it may
+  /// be the list the server last told, from before (S174), and nothing
+  /// says it found none (loading.md, *No empty state before the view
+  /// knows*).
+  final bool read;
 
   /// Why the server couldn't be asked what it finds, until it is: Bring in
   /// says so, and asks again on a click, rather than finding none
@@ -86,6 +94,7 @@ class BringInState {
 
   BringInState copyWith({
     List<FoundRepository>? found,
+    bool? read,
     Object? failure = _asItWas,
     Map<String, String>? names,
     Map<String, String>? drops,
@@ -94,6 +103,7 @@ class BringInState {
     Set<String>? unfolded,
   }) => BringInState(
     found: found ?? this.found,
+    read: read ?? this.read,
     failure: identical(failure, _asItWas) ? this.failure : failure,
     names: names ?? this.names,
     drops: drops ?? this.drops,
@@ -186,7 +196,7 @@ class BringIn extends Notifier<BringInState?> {
                   (each) => each.agents.any((agent) => agent.running),
                 )) {
                   _asked.clear();
-                  state = BringInState(found: found);
+                  state = BringInState(found: found, read: true);
                 } else {
                   _unfollow();
                 }
@@ -202,6 +212,7 @@ class BringIn extends Notifier<BringInState?> {
             };
             state = shown.copyWith(
               found: kept,
+              read: told.read,
               failure: null,
               drops: {
                 for (final MapEntry(:key, :value) in shown.drops.entries)

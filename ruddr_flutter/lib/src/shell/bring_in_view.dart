@@ -22,7 +22,9 @@ import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'bring_in.dart';
 import 'chat_name.dart';
+import 'find_field.dart';
 import 'project_view.dart';
+import 'team.dart' show teamsFoundOf;
 import 'time.dart';
 import 'on_its_way.dart';
 
@@ -410,10 +412,93 @@ Chat? endedOf(BringInStart start, List<Chat> chats) => chats
     .where((each) => each.id == start.chat && each.state == AgentState.stopped)
     .firstOrNull;
 
-/// Bring in's list (`.ob-list`): each repository's heading, then its running
+/// What Bring in's Find looks for, while its list shows.
+final bringInFindProvider = NotifierProvider.autoDispose<FindText, String>(
+  FindText.new,
+);
+
+/// A repository as Bring in's list holds it: how many of its sessions
+/// aren't running, as its heading counts them, whether they show, the
+/// sessions it lists, each a member after the one it was dropped onto, its
+/// [coordinator], and how many of those hold what Find looks for, [found].
+typedef FoundListed = ({
+  FoundRepository repository,
+  int resting,
+  bool open,
+  List<({FoundAgent agent, FoundAgent? coordinator})> rows,
+  int found,
+});
+
+/// What Bring in's list holds of [shown]: each repository, then its running
 /// sessions, each followed by those dropped onto it as its members, then,
-/// once its count unfolds them, those not running, each moving to its
-/// place as it changes (motion.md). On the phone, the running alone.
+/// once its count unfolds them, those not running; on the [phone], the
+/// running alone. While [find] looks, the sessions whose name or whose
+/// repository's holds it, each with its team around it, as a list's chats
+/// are ([teamsFoundOf]), those not running unfolded, as every list's Find
+/// opens what it finds; a repository left with none goes. Each counts as
+/// found only where it holds what Find looks for, its team around it
+/// aside.
+List<FoundListed> foundListed(
+  BringInState shown, {
+  required bool phone,
+  String find = '',
+}) {
+  final finding = find.trim().isNotEmpty;
+  final listed = <FoundListed>[];
+  for (final repository in shown.found ?? const <FoundRepository>[]) {
+    if (phone && !repository.agents.any((agent) => agent.running)) continue;
+    final named = findsIn(find, [repository.name]);
+    bool holds(FoundAgent agent) =>
+        named || findsIn(find, [shown.nameOf(agent)]);
+    final kept = {
+      for (final agent in teamsFoundOf(
+        repository.agents,
+        holds,
+        id: (agent) => agent.session,
+        coordinator: (agent) => shown.drops[agent.session],
+        members: (agent) => shown.membersOf(agent.session),
+      ))
+        agent.session,
+    };
+    bool keeps(String session) => !finding || kept.contains(session);
+    final open = finding || shown.unfolded.contains(repository.folder);
+    final rows = <({FoundAgent agent, FoundAgent? coordinator})>[];
+    var resting = 0;
+    for (final agent in repository.agents) {
+      if (shown.drops.containsKey(agent.session) || !keeps(agent.session)) {
+        continue;
+      }
+      if (!agent.running) resting++;
+      if (!agent.running && (phone || !open)) continue;
+      rows.add((agent: agent, coordinator: null));
+      for (final member in shown.membersOf(agent.session)) {
+        if (!keeps(member)) continue;
+        if (shown.agentOf(member)?.agent case final found?) {
+          rows.add((agent: found, coordinator: agent));
+        }
+      }
+    }
+    if (finding && rows.isEmpty) continue;
+    listed.add((
+      repository: repository,
+      resting: phone
+          ? 0
+          : finding
+          ? resting
+          : repository.agents.where((agent) => !agent.running).length,
+      open: open,
+      rows: rows,
+      found: rows.where((row) => holds(row.agent)).length,
+    ));
+  }
+  return listed;
+}
+
+/// Bring in's list (`.ob-list`): on the desktop its Find first, as every
+/// list's (navigation.md, *Doors, menus and keys*, rule 4), then what it
+/// holds ([foundListed]), each repository's heading over its sessions,
+/// each moving to its place as it changes (motion.md). On the phone, its
+/// Find stands in the app bar ([BringInScreen]).
 class FoundList extends ConsumerWidget {
   const FoundList({super.key});
 
@@ -423,8 +508,17 @@ class FoundList extends ConsumerWidget {
     if (shown == null) return const SizedBox.shrink();
     final phone = FormFactor.of(context) == FormFactor.phone;
     final projects = ref.watch(projectsProvider).value ?? const <Project>[];
-    final children = <Widget>[];
-    for (final repository in shown.found ?? const <FoundRepository>[]) {
+    final children = <Widget>[
+      if (!phone)
+        const Padding(
+          key: ValueKey('find'),
+          padding: EdgeInsets.only(bottom: 4),
+          child: BringInFind(),
+        ),
+    ];
+    final find = ref.watch(bringInFindProvider);
+    for (final listed in foundListed(shown, phone: phone, find: find)) {
+      final repository = listed.repository;
       final project = projects
           .where((each) => each.id == repository.projectId)
           .firstOrNull;
@@ -432,42 +526,59 @@ class FoundList extends ConsumerWidget {
       final colors = project == null
           ? AvatarPalettes.slate
           : AvatarPalettes.of(project.palette);
-      final resting = repository.agents.where((agent) => !agent.running);
-      final open = shown.unfolded.contains(repository.folder);
-      if (phone && !repository.agents.any((agent) => agent.running)) continue;
       children.add(
         _RepositoryHeading(
           key: ValueKey(('repository', repository.folder)),
           repository: repository,
-          resting: phone ? 0 : resting.length,
-          open: open,
+          resting: listed.resting,
+          open: listed.open,
         ),
       );
-      for (final agent in repository.agents) {
-        if (shown.drops.containsKey(agent.session)) continue;
-        if (!agent.running && (phone || !open)) continue;
+      for (final (:agent, :coordinator) in listed.rows) {
         children.add(
           FoundRow(
             key: ValueKey(('session', agent.session)),
             agent: agent,
             colors: colors,
+            coordinator: coordinator,
           ),
         );
-        for (final member in shown.membersOf(agent.session)) {
-          final found = shown.agentOf(member);
-          if (found == null) continue;
-          children.add(
-            FoundRow(
-              key: ValueKey(('session', member)),
-              agent: found.agent,
-              colors: colors,
-              coordinator: agent,
-            ),
-          );
-        }
       }
     }
     return GlideColumn(children: children);
+  }
+}
+
+/// Bring in's Find, the first row of its list on the desktop, "Find an
+/// agent or a repository", and in the phone's app bar, "Find" beside its
+/// title, as Home's (L391): it looks among the sessions by their names and
+/// their repositories' as you type ([foundListed]), says how many sessions
+/// hold what it looks for while it looks, once the server's read of what
+/// runs has ended ([BringInState.read]), and × or Escape clears it.
+class BringInFind extends ConsumerWidget {
+  const BringInFind({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final find = ref.watch(bringInFindProvider);
+    final shown = ref.watch(bringInProvider);
+    return FindField(
+      hint: phone ? 'Find' : 'Find an agent or a repository',
+      text: find,
+      onChanged: ref.read(bringInFindProvider.notifier).look,
+      // None before the server's read of what runs has ended, whatever
+      // list it told from before meanwhile (loading.md, *No empty state
+      // before the view knows*).
+      found: find.trim().isEmpty || shown == null || !shown.read
+          ? null
+          : foundListed(
+              shown,
+              phone: phone,
+              find: find,
+            ).fold<int>(0, (sum, listed) => sum + listed.found),
+      maxWidth: double.infinity,
+    );
   }
 }
 

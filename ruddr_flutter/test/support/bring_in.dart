@@ -136,6 +136,23 @@ abstract final class BringInPage {
   /// Every repository, as Bring in lists them.
   static final found = [herdr, pebbleSync, serverpod];
 
+  /// Two repositories with no session at rest: herdr's Design pages and
+  /// Review the server's pages, and pebble_sync's Sync v2.
+  static final twoRepositories = [
+    FoundRepository(
+      name: Projects.herdr.name,
+      folder: Projects.herdr.folder,
+      projectId: Projects.herdr.id,
+      agents: [designPages, reviewPages],
+    ),
+    FoundRepository(
+      name: Projects.pebbleSync.name,
+      folder: Projects.pebbleSync.folder,
+      projectId: Projects.pebbleSync.id,
+      agents: [syncV2],
+    ),
+  ];
+
   /// A first start's server: no chat, the shell page's projects, and what
   /// Bring in finds, [found] unless given.
   static FakeBackend backend({
@@ -190,6 +207,11 @@ Future<void> letBringInCome(WidgetTester tester) async {
 Finder get bringInShown => find.byWidgetPredicate(
   (widget) => widget is BringInView || widget is BringInScreen,
 );
+
+/// The words of a heading in Bring in, its own or a repository's, on the
+/// desktop or on the phone.
+Finder heading(String words) =>
+    find.descendant(of: bringInShown, matching: find.text(words));
 
 /// The row of the session named [name] in Bring in's list.
 Finder foundRowOf(String name) => find.byWidgetPredicate(

@@ -25,9 +25,11 @@ String? _named(Decision? decision) =>
     decision == null ? null : '${decision.codeLabel} · ${decision.topicLabel}';
 
 /// Decision [id]'s history on the phone, over its screen ([ListScreen]):
-/// History over its code and topic, muted, then the history the desktop's
-/// panel shows, without its header ([DecisionHistory]); Show opens a
-/// version over it ([DecisionVersionScreen]).
+/// History over its code and topic, muted, its Find in the app bar
+/// ([HistoryFind]; navigation.md, *Doors, menus and keys*, the phone), then
+/// the history the desktop's panel shows, without its header
+/// ([DecisionHistory]); Show opens a version over it
+/// ([DecisionVersionScreen]).
 class DecisionHistoryScreen extends ConsumerWidget {
   const DecisionHistoryScreen({super.key, required this.id});
 
@@ -39,6 +41,7 @@ class DecisionHistoryScreen extends ConsumerWidget {
     return ListScreen(
       title: 'History',
       detail: _named(decision),
+      find: HistoryFind(id: id),
       child: MentionsFor(
         chat: decision?.chat,
         note: true,

@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glide_column.dart';
 import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
 
 import 'app.dart';
@@ -205,6 +206,21 @@ Future<void> clickInHistory(WidgetTester tester, String words) async {
   await tester.pump();
   await settle(tester);
 }
+
+/// The lines a decision's history lists, top to bottom, each by what it
+/// is, as `v2` or `note`: those under its question, its header's version
+/// aside.
+List<String> historyLines(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(
+      of: inHistory(find.byType(GlideColumn)),
+      matching: find.byType(Text),
+    ),
+  ))
+    if (text.data case final label?
+        when RegExp(r'^(v\d+|note|answer|settle)$').hasMatch(label))
+      label,
+];
 
 /// Where [words] stand from the top in the panel's history, as its lines
 /// are read in order.

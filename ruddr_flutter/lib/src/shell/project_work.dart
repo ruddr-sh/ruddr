@@ -74,9 +74,15 @@ final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
   ),
 );
 
-/// What the Find of project [id]'s Work looks for, while it shows.
+/// Whose work a Work lists: a project's, or narrowed to one chat's, in its
+/// Code door.
+typedef WorkOf = (ProjectId project, ChatId? chat);
+
+/// What the Find of a Work looks for, project [WorkOf]'s or one chat's in
+/// it, while it shows: each its own, so that a chat's never narrows its
+/// project's.
 final workFindProvider = NotifierProvider.autoDispose
-    .family<FindText, String, ProjectId>((_) => FindText());
+    .family<FindText, String, WorkOf>((_) => FindText());
 
 /// What Code's head switches between (`.ct-sw`): its Work, then its Files.
 enum CodeShows {
@@ -270,9 +276,11 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// goes; one that failed says why, and reads again on a click (loading.md).
 /// A project's folder in no repository says, under the still face, that
 /// Work has no changes to show (S212), while no chat of it opened another
-/// repository's branch (S283). Narrowed to [chat], it is that chat's work in its Code door (A156): its
-/// rows alone, with no Find over so few, nor the switch, which the door
-/// has, a row opening its review in the door.
+/// repository's branch (S283). Narrowed to [chat], it is that chat's work
+/// in its Code door (A156): its rows alone, under its own Find, as every
+/// list has (navigation.md, *Doors, menus and keys*, rule 4; doors/p2 A),
+/// without the switch, which the door has, a row opening its review in the
+/// door.
 class ProjectWork extends HookConsumerWidget {
   const ProjectWork({super.key, required this.project, this.chat});
 
@@ -312,7 +320,7 @@ class ProjectWork extends HookConsumerWidget {
             failed: "Couldn't read ${project.name}'s work",
             again: () => ref.invalidate(projectWorkProvider(project.id)),
           );
-    final find = chat == null ? ref.watch(workFindProvider(project.id)) : '';
+    final find = ref.watch(workFindProvider((project.id, chat)));
     final finding = find.trim().isNotEmpty;
     final groups = workByGroup(rows, workNames(ref, rows), find: find);
     final reviewedOpen = useState(false);
@@ -375,14 +383,21 @@ class ProjectWork extends HookConsumerWidget {
                 foot,
               ),
               slivers: [
+                // Built however far the list scrolls, as the rows past what
+                // shows aren't, so that Ctrl+F always finds it (navigation.md,
+                // *Keys for what's used most*), and brings it back into sight
+                // as the cursor goes into it.
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (phone && chat == null) codeSwitch,
+                      WorkFind(project: project.id, chat: chat),
+                    ],
+                  ),
+                ),
                 GlideList(
                   children: [
-                    if (phone && chat == null) codeSwitch,
-                    if (chat == null)
-                      KeyedSubtree(
-                        key: const ValueKey('find'),
-                        child: WorkFind(project: project.id),
-                      ),
                     for (final group in ReviewGroup.values)
                       if (groups[group] case final shown?
                           when shown.isNotEmpty) ...[
@@ -434,21 +449,28 @@ class ProjectWork extends HookConsumerWidget {
   }
 }
 
-/// The Find of project [project]'s Work (`.wl .fnd`): "Find work by its
-/// chat, folder or unit", "Find work" on the phone, as wide as the list,
-/// and how many rows it finds while it looks.
+/// The Find of project [project]'s Work (`.wl .fnd`), or of [chat]'s in
+/// it, in its Code door: "Find work by its chat, folder or unit", "Find
+/// work" on the phone, as wide as the list, and how many rows it finds
+/// while it looks, of the chat's alone in its door.
 class WorkFind extends ConsumerWidget {
-  const WorkFind({super.key, required this.project});
+  const WorkFind({super.key, required this.project, this.chat});
 
   final ProjectId project;
+  final ChatId? chat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final find = ref.watch(workFindProvider(project));
+    final WorkOf of = (project, chat);
+    final find = ref.watch(workFindProvider(of));
     final rows = find.trim().isEmpty
         ? null
-        : ref.watch(projectWorkProvider(project)).value?.rows ??
-              const <WorkRow>[];
+        : [
+            for (final row
+                in ref.watch(projectWorkProvider(project)).value?.rows ??
+                    const <WorkRow>[])
+              if (chat == null || row.chat == chat) row,
+          ];
     final found = rows == null
         ? null
         : workByGroup(
@@ -461,7 +483,7 @@ class WorkFind extends ConsumerWidget {
           ? 'Find work'
           : 'Find work by its chat, folder or unit',
       text: find,
-      onChanged: ref.read(workFindProvider(project).notifier).look,
+      onChanged: ref.read(workFindProvider(of).notifier).look,
       found: found,
       maxWidth: double.infinity,
     );

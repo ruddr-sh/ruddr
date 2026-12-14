@@ -4749,6 +4749,11 @@ class FakeBackend implements Backend {
   /// A decision this backend has no view of ends its watch with an error,
   /// as the server's answer does, and so does a version it doesn't have.
   /// An older version's watch gives it once.
+  /// The reads of a decision's older versions, by its id and the version's
+  /// number, that come once their future does, as a slow server's would;
+  /// each waits once.
+  final decisionVersionsWait = <(DecisionId, int), Future<void>>{};
+
   @override
   Stream<DecisionView> watchDecision(DecisionId id, {int? version}) =>
       Stream.multi((listener) {
@@ -4760,6 +4765,10 @@ class FakeBackend implements Backend {
             listener
               ..addError(StateError('no v$version of decision ${id.value}'))
               ..close();
+            return;
+          }
+          if (decisionVersionsWait.remove((id, version)) case final wait?) {
+            wait.then((_) => listener.add(older));
             return;
           }
           listener.add(older);

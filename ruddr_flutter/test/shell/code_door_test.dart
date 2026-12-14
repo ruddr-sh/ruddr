@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show CustomScrollView, Offset;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -11,6 +12,7 @@ import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListSection;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
     show filesWorktreesProvider;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show HeaderChip;
@@ -29,6 +31,7 @@ import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/keys.dart';
+import '../support/list_find.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -36,7 +39,8 @@ import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import 'chat_doors_test.dart' show doorRead;
-import 'project_code_test.dart' show workListed, workRow;
+import 'project_code_test.dart' show codeWork, workListed, workRow;
+import 'window_keys_test.dart' show clickComposer;
 
 // A Code door on each chat (A156; review.md, *Round 4*, Where a review
 // opens): beside Pages, Decisions and Threads once the chat has work in its
@@ -726,4 +730,143 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given Design pages' work in herdr, its own in herdr-pages, its team's and its review of PR #77, Picker keeps its place, on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend(
+          work: [
+            CodeWork.designPagesWork,
+            CodeWork.teamWork,
+            CodeWork.designPagesPull,
+          ],
+        ),
+      );
+
+      testWidgets(
+        'when its Code door opens, '
+        'then its Find stands first, over To review and its three rows (doors/p1 A).',
+        (tester) async {
+          await startOnHerdr(tester, backend);
+
+          await openCodeDoor(tester, CodeWork.designPages.id);
+
+          expect(
+            (
+              listed: workListed(tester).first,
+              above:
+                  tester.getRect(findIn(inPanel(codeWork))).bottom <=
+                  tester
+                      .getRect(
+                        find.descendant(
+                          of: inPanel(codeWork),
+                          matching: find.byType(ListSection),
+                        ),
+                      )
+                      .top,
+            ),
+            (listed: 'TO REVIEW 3', above: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Picker keeps its place is typed in its Code door's Find, "
+        "then its work holds the PR's row alone, under To review (doors/p1 A).",
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCodeDoor(tester, CodeWork.designPages.id);
+
+          await typeInFind(tester, inPanel(codeWork), 'Picker keeps its place');
+
+          expect(workListed(tester), [
+            'TO REVIEW 1',
+            'Design pages / Picker keeps its place / rocket-sled · picker / 5 files · +60 −8 / 15:10',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when herdr-pages, its own work's folder, is typed in its Code door's Find, "
+        'then its work holds its own row alone, under To review (doors/p1 A).',
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCodeDoor(tester, CodeWork.designPages.id);
+
+          await typeInFind(tester, inPanel(codeWork), 'herdr-pages');
+
+          expect(workListed(tester), [
+            'TO REVIEW 1',
+            'Design pages / Claude / herdr-pages · pages / 3 files · +40 −2 / 15:30',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when Picker keeps its place is typed in its Code door's Find, "
+        'then its Find says 1 found.',
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCodeDoor(tester, CodeWork.designPages.id);
+
+          await typeInFind(tester, inPanel(codeWork), 'Picker keeps its place');
+
+          expect(foundSaid(tester, inPanel(codeWork)), '1 found');
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Optimizer's work in herdr, 24 PRs to review, its Code door open on the desktop, scrolled down past its Find,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = CodeWork.backend(work: ManyWork.toReview(24)));
+
+      testWidgets(
+        'when the composer is clicked and Ctrl+F pressed, '
+        'then its Find takes the keys, as Ctrl+F finds in the list showing (doors/p1 A).',
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCodeDoor(tester, CodeWork.optimizer.id);
+          await scrollWork(tester, const Offset(0, -1600));
+
+          await clickComposer(tester);
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await settle(tester);
+
+          expect(findHasKeys(tester, inPanel(codeWork)), isTrue);
+        },
+      );
+
+      testWidgets('when the composer is clicked and Ctrl+F pressed, '
+          'then its Find scrolls back into sight.', (tester) async {
+        await startOnHerdr(tester, backend);
+        await openCodeDoor(tester, CodeWork.optimizer.id);
+        await scrollWork(tester, const Offset(0, -1600));
+
+        await clickComposer(tester);
+        await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+        await settle(tester);
+
+        expect(findIn(inPanel(codeWork)).hitTestable(), findsOneWidget);
+      });
+    },
+  );
+}
+
+/// Drags the side panel's Code Work by [by], and lets it come to rest.
+Future<void> scrollWork(WidgetTester tester, Offset by) async {
+  await tester.drag(
+    find.descendant(
+      of: inPanel(codeWork),
+      matching: find.byType(CustomScrollView),
+    ),
+    by,
+  );
+  await settle(tester);
 }

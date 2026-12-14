@@ -182,6 +182,31 @@ final _delimiter = RegExp(r'^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$');
   return (TablePart(head: head, rows: rows), 2 + rows.length);
 }
 
+/// [text], a decision's Markdown, in the words its panel shows, with no
+/// marks ([DecisionText]): its Markdown's as its bubble reads them, its
+/// tables' cells', and each code reference's as the panel names it, with
+/// the lines [code] has of it under its name; what a Find looks in for the
+/// words you see (A295).
+String decisionWordsOf(String text, {List<DecisionCode> code = const []}) => [
+  for (final part in decisionPartsOf(text))
+    switch (part) {
+      MarkdownPart(:final text) => messageWordsOf(text),
+      TablePart(:final head, :final rows) => [
+        for (final row in [head, ...rows])
+          [
+            for (final cell in row) messageWordsOf(cell, inline: true),
+          ].join(' '),
+      ].join('\n'),
+      final CodeReferencePart reference => [
+        reference.label,
+        ...?code
+            .where((lines) => lines.reference == reference.reference)
+            .firstOrNull
+            ?.lines,
+      ].join('\n'),
+    },
+].join('\n');
+
 /// A decision's Markdown, its context's or an option's, as its panel draws
 /// it, in the type [DefaultTextStyle] gives (decisions.md, *Embeds*): as
 /// the agent's words are drawn on the page, but for its tables, drawn in

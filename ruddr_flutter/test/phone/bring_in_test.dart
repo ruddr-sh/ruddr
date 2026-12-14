@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -9,6 +11,7 @@ import 'package:ruddr_flutter/src/phone/home.dart';
 import '../support/app.dart';
 import '../support/bring_in.dart';
 import '../support/fixtures.dart';
+import '../support/list_find.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
@@ -281,6 +284,172 @@ void main() {
           await tester.pump();
 
           expect(find.byType(BringInScreen), findsNothing);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Bring in on the phone with two repositories found, herdr's Design pages and Review the server's pages, and pebble_sync's Sync v2,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = BringInPage.backend(found: BringInPage.twoRepositories),
+      );
+
+      testWidgets('when the app starts, '
+          'then its app bar holds its Find, reading Find alone (doors/p2 A).', (
+        tester,
+      ) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        expect(
+          (
+            bar: findIn(find.byType(PhoneAppBar)).evaluate().length,
+            hint: find
+                .descendant(
+                  of: findIn(find.byType(BringInScreen)),
+                  matching: find.text('Find'),
+                )
+                .evaluate()
+                .length,
+          ),
+          (bar: 1, hint: 1),
+        );
+      });
+
+      testWidgets(
+        'when pebble_sync is typed in its Find, '
+        "then its list holds pebble_sync's Sync v2 alone, herdr's heading gone (doors/p2 A).",
+        (tester) async {
+          await showBringInPageOnPhone(tester, backend);
+
+          await typeInFind(tester, find.byType(BringInScreen), 'pebble_sync');
+
+          expect(
+            (
+              rows: foundRows(tester).join(', '),
+              herdr: heading('herdr').evaluate().length,
+            ),
+            (rows: 'Sync v2: conflict resolution', herdr: 0),
+          );
+        },
+      );
+
+      testWidgets('when pebble_sync is typed in its Find, '
+          'then its Find says 1 found.', (tester) async {
+        await showBringInPageOnPhone(tester, backend);
+
+        await typeInFind(tester, find.byType(BringInScreen), 'pebble_sync');
+
+        expect(foundSaid(tester, find.byType(BringInScreen)), '1 found');
+      });
+    },
+  );
+
+  group(
+    "Given chats on the phone, and the server holding back Bring in's first list, herdr's Design pages and Review the server's pages and pebble_sync's Sync v2,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = BringInPage.backend(
+          chats: ChatState.atRest,
+          found: BringInPage.twoRepositories,
+        ),
+      );
+
+      testWidgets(
+        'when Bring in is tapped on Home and pebble_sync typed in its Find, '
+        'then its Find says nothing found, as nothing is known yet (loading.md, No empty state before the view knows).',
+        (tester) async {
+          // Made in the test, in its clock's zone, where it can end.
+          final list = Completer<void>();
+          addTearDown(() {
+            if (!list.isCompleted) list.complete();
+          });
+          backend.foundWait.add(list.future);
+          await showBringInPageOnPhone(tester, backend);
+
+          await tester.tap(railBringIn);
+          await letBringInCome(tester);
+          await typeInFind(tester, find.byType(BringInScreen), 'pebble_sync');
+
+          expect(foundSaid(tester, find.byType(BringInScreen)), isNull);
+        },
+      );
+
+      testWidgets(
+        'when Bring in is tapped on Home, pebble_sync typed in its Find, and the list then comes, '
+        'then its Find says 1 found.',
+        (tester) async {
+          // Made in the test, in its clock's zone, where it can end.
+          final list = Completer<void>();
+          backend.foundWait.add(list.future);
+          await showBringInPageOnPhone(tester, backend);
+
+          await tester.tap(railBringIn);
+          await letBringInCome(tester);
+          await typeInFind(tester, find.byType(BringInScreen), 'pebble_sync');
+          list.complete();
+          await letBringInCome(tester);
+
+          expect(foundSaid(tester, find.byType(BringInScreen)), '1 found');
+        },
+      );
+    },
+  );
+
+  group(
+    "Given chats on the phone, and the server telling Bring in the empty list it last read while its read of what runs goes on,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = BringInPage.backend(
+          chats: ChatState.atRest,
+          found: const [],
+        ),
+      );
+
+      testWidgets(
+        'when Bring in is tapped on Home and pebble_sync typed in its Find, '
+        'then its Find says nothing found, as the list from before tells nothing yet (loading.md, No empty state before the view knows).',
+        (tester) async {
+          // Made in the test, in its clock's zone, where it can end.
+          final read = Completer<void>();
+          addTearDown(() {
+            if (!read.isCompleted) read.complete();
+          });
+          backend.foundRead = read.future;
+          await showBringInPageOnPhone(tester, backend);
+
+          await tester.tap(railBringIn);
+          await letBringInCome(tester);
+          await typeInFind(tester, find.byType(BringInScreen), 'pebble_sync');
+
+          expect(foundSaid(tester, find.byType(BringInScreen)), isNull);
+        },
+      );
+
+      testWidgets(
+        'when Bring in is tapped on Home, pebble_sync typed in its Find, and the read then ends finding Sync v2, '
+        'then its Find says 1 found.',
+        (tester) async {
+          // Made in the test, in its clock's zone, where it can end.
+          final read = Completer<void>();
+          backend.foundRead = read.future;
+          await showBringInPageOnPhone(tester, backend);
+
+          await tester.tap(railBringIn);
+          await letBringInCome(tester);
+          await typeInFind(tester, find.byType(BringInScreen), 'pebble_sync');
+          backend.found = BringInPage.twoRepositories;
+          read.complete();
+          await letBringInCome(tester);
+
+          expect(foundSaid(tester, find.byType(BringInScreen)), '1 found');
         },
       );
     },

@@ -17,9 +17,15 @@ import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'find_field.dart';
 import 'phone_decision.dart';
 import 'time.dart';
 import 'on_its_way.dart';
+
+/// What the Find of decision [DecisionId]'s history looks for, while it
+/// shows.
+final historyFindProvider = NotifierProvider.autoDispose
+    .family<FindText, String, DecisionId>((_) => FindText());
 
 /// A decision's history, in the side panel in its place (the decisions
 /// page's history state, How it behaves 1 to 3; decisions-app.md, A38's
@@ -30,9 +36,13 @@ import 'on_its_way.dart';
 /// struck through above the new; your notes, your answers and the settle
 /// among them; and last, as its agent opened it, v1. Replies and links
 /// aren't listed. Show opens a version as it was, read-only. What comes in
-/// the thread opens in at its place (motion.md). Without its [bar], as on
-/// the phone, whose app bar says what it is, and where Show opens the
-/// version on a screen of its own over it ([phoneHistoryProvider]; A114).
+/// the thread opens in at its place (motion.md). Find is its first row,
+/// over the question, as every list's (navigation.md, *Doors, menus and
+/// keys*, rule 4): it narrows the lines to those whose words hold what you
+/// type ([HistoryFind]), the question staying. Without its [bar], as on
+/// the phone, whose app bar says what it is and holds its Find, and where
+/// Show opens the version on a screen of its own over it
+/// ([phoneHistoryProvider]; A114).
 class DecisionHistory extends HookConsumerWidget {
   const DecisionHistory({
     super.key,
@@ -73,9 +83,10 @@ class DecisionHistory extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day + 1),
     );
+    final lines = ref.watch(_historyLinesProvider(id));
     // Until it's in, Ruddr's face once it has been on its way a while, and
     // it fades in as the face goes (loading.md).
-    if (decision == null || view == null) {
+    if (decision == null || view == null || lines == null) {
       return WaitsFor(
         wait:
             waitOf(
@@ -89,92 +100,7 @@ class DecisionHistory extends HookConsumerWidget {
         builder: (_) => const SizedBox(),
       );
     }
-    // Each version's blocks: the latest's from the decision's view, and the
-    // older ones' as the history reads them, once read.
-    final versions = <int, DecisionView?>{view.version: view};
-    for (final number in _olderVersionsOf(view)) {
-      versions[number] = ref.watch(decisionVersionProvider((id, number))).value;
-    }
-    final thread = view.thread;
-    final lines = <Widget>[];
-    for (var at = thread.length - 1; at >= 0; at--) {
-      final entry = thread[at];
-      switch (entry) {
-        // A patch whose version hasn't come yet waits for it: the server
-        // tells of the patch in the thread first (decisions.get).
-        case DecisionEntry(
-              kind: DecisionEntryKind.patch,
-              version: final number?,
-              :final block?,
-            )
-            when number <= view.version:
-          lines.add(
-            _PatchLine(
-              key: ValueKey('v$number'),
-              entry: entry,
-              block: block,
-              before: versions[number - 1],
-              after: versions[number],
-              cause: _causeOf(thread, at),
-              now: now,
-            ),
-          );
-        case DecisionEntry(kind: DecisionEntryKind.note):
-          final words = entry.text?.trim() ?? '';
-          lines.add(
-            _Line(
-              key: ValueKey('note ${entry.id ?? at}'),
-              label: 'note',
-              what: 'Your note, ${pinnedLabel(entry.pin ?? 'q')}',
-              at: entry.at,
-              now: now,
-              under: [if (words.isNotEmpty) _Quoted(words)],
-            ),
-          );
-        case DecisionEntry(kind: DecisionEntryKind.answer):
-          final words = entry.text?.trim() ?? '';
-          final answered = answeredLabel(decision, entry.options);
-          lines.add(
-            _Line(
-              key: ValueKey('answer ${entry.id ?? at}'),
-              label: 'answer',
-              what: decision.kind == DecisionKind.check
-                  ? answered
-                  : 'You $answered',
-              at: entry.at,
-              now: now,
-              under: [if (words.isNotEmpty) _Quoted(words)],
-            ),
-          );
-        case DecisionEntry(kind: DecisionEntryKind.settle):
-          lines.add(
-            _Line(
-              key: ValueKey('settle $at'),
-              label: 'settle',
-              what: settledLabel(decision, entry.options),
-              at: entry.at,
-              now: now,
-            ),
-          );
-        case DecisionEntry():
-          continue;
-      }
-    }
-    final opened = versions[1];
-    lines.add(
-      _Line(
-        key: const ValueKey('v1'),
-        label: 'v1',
-        what: 'Opened',
-        at: decision.openedAt,
-        now: now,
-        under: [
-          if (opened != null)
-            _Muted('Blocks ${_listed([for (final b in opened.blocks) b.id])}'),
-          const _ShowLink(1),
-        ],
-      ),
-    );
+    final find = ref.watch(historyFindProvider(id));
     final sides = expanded ? 28.0 : 16.0;
     return WaitsFor(
       wait: null,
@@ -204,8 +130,14 @@ class DecisionHistory extends HookConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 12,
                       children: [
+                        if (bar) HistoryFind(id: id),
                         DecisionQuestion(view.question),
-                        GlideColumn(children: lines),
+                        GlideColumn(
+                          children: [
+                            for (final line in lines)
+                              if (_shows(line, find)) line.draw(now),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -257,6 +189,181 @@ class DecisionHistory extends HookConsumerWidget {
   }
 }
 
+/// A line of a decision's history: its words as it shows them, which its
+/// Find looks in ([HistoryFind]), whether they're as read as they will be,
+/// a version's before and after it having come or been refused, and what
+/// draws it, its time as of now.
+typedef _HistoryLine = ({
+  List<String> words,
+  bool read,
+  Widget Function(DateTime now) draw,
+});
+
+/// The lines of decision [DecisionId]'s history once it and its view are
+/// read, null until then: read once for the history and its Find, and again
+/// only as what they're read from changes, never as you type in Find.
+final _historyLinesProvider = Provider.autoDispose
+    .family<List<_HistoryLine>?, DecisionId>((ref, id) {
+      final decision = ref.watch(
+        decisionsProvider.select(
+          (decisions) =>
+              decisions.value?.where((each) => each.id == id).firstOrNull,
+        ),
+      );
+      final view = ref.watch(decisionViewProvider(id)).value;
+      return decision == null || view == null
+          ? null
+          : _linesOf(ref, decision, view);
+    });
+
+/// Whether [line] shows while Find looks for [find]: its words hold it, or
+/// they aren't all read yet, and might.
+bool _shows(_HistoryLine line, String find) =>
+    !line.read || findsIn(find, line.words);
+
+/// The lines of [decision]'s history as [view] holds them, the newest
+/// first, and last v1, as its agent opened it: each version a patch made,
+/// your notes, your answers and the settle; replies and links aren't
+/// listed. It reads the older versions it needs as it goes.
+List<_HistoryLine> _linesOf(Ref ref, Decision decision, DecisionView view) {
+  // Each version's blocks: the latest's from the decision's view, and the
+  // older ones' as the history reads them, once read. One the server
+  // couldn't give is as read as it will be: its lines show without it, and
+  // Find looks in what they show.
+  final versions = <int, DecisionView?>{view.version: view};
+  final settled = <int>{view.version};
+  for (final number in DecisionHistory._olderVersionsOf(view)) {
+    final read = ref.watch(decisionVersionProvider((decision.id, number)));
+    versions[number] = read.value;
+    if (read.hasValue || read.hasError) settled.add(number);
+  }
+  final thread = view.thread;
+  final lines = <_HistoryLine>[];
+  for (var at = thread.length - 1; at >= 0; at--) {
+    final entry = thread[at];
+    switch (entry) {
+      // A patch whose version hasn't come yet waits for it: the server
+      // tells of the patch in the thread first (decisions.get).
+      case DecisionEntry(
+            kind: DecisionEntryKind.patch,
+            version: final number?,
+            :final block?,
+          )
+          when number <= view.version:
+        final patch = _Patch(
+          entry: entry,
+          block: block,
+          before: versions[number - 1],
+          after: versions[number],
+          cause: DecisionHistory._causeOf(thread, at),
+          read: settled.containsAll([number - 1, number]),
+        );
+        lines.add((
+          words: patch.words,
+          read: patch.read,
+          draw: (now) =>
+              _PatchLine(key: ValueKey('v$number'), patch: patch, now: now),
+        ));
+      case DecisionEntry(kind: DecisionEntryKind.note):
+        final words = entry.text?.trim() ?? '';
+        final what = 'Your note, ${pinnedLabel(entry.pin ?? 'q')}';
+        lines.add((
+          draw: (now) => _Line(
+            key: ValueKey('note ${entry.id ?? at}'),
+            label: 'note',
+            what: what,
+            at: entry.at,
+            now: now,
+            under: [if (words.isNotEmpty) _Quoted(words)],
+          ),
+          words: ['note', what, messageWordsOf(words)],
+          read: true,
+        ));
+      case DecisionEntry(kind: DecisionEntryKind.answer):
+        final words = entry.text?.trim() ?? '';
+        final answered = answeredLabel(decision, entry.options);
+        final what = decision.kind == DecisionKind.check
+            ? answered
+            : 'You $answered';
+        lines.add((
+          draw: (now) => _Line(
+            key: ValueKey('answer ${entry.id ?? at}'),
+            label: 'answer',
+            what: what,
+            at: entry.at,
+            now: now,
+            under: [if (words.isNotEmpty) _Quoted(words)],
+          ),
+          words: ['answer', what, messageWordsOf(words)],
+          read: true,
+        ));
+      case DecisionEntry(kind: DecisionEntryKind.settle):
+        final what = settledLabel(decision, entry.options);
+        lines.add((
+          draw: (now) => _Line(
+            key: ValueKey('settle $at'),
+            label: 'settle',
+            what: what,
+            at: entry.at,
+            now: now,
+          ),
+          words: ['settle', what],
+          read: true,
+        ));
+      case DecisionEntry():
+        continue;
+    }
+  }
+  final opened = versions[1];
+  final blocks = opened == null
+      ? null
+      : 'Blocks ${_listed([for (final b in opened.blocks) b.id])}';
+  lines.add((
+    draw: (now) => _Line(
+      key: const ValueKey('v1'),
+      label: 'v1',
+      what: 'Opened',
+      at: decision.openedAt,
+      now: now,
+      under: [if (blocks != null) _Muted(blocks), const _ShowLink(1)],
+    ),
+    words: ['v1', 'Opened', ?blocks],
+    read: settled.contains(1),
+  ));
+  return lines;
+}
+
+/// The Find of decision [id]'s history, its first row over its question
+/// in the side panel, and in the phone's app bar over it: "Find in its
+/// history", which narrows its lines to those whose words, as they show,
+/// hold what you type as you type it ([_linesOf]), how many it found while
+/// it looks, once every line's words are known, and × or Escape clearing it,
+/// as wide as the history, or as the bar leaves it.
+class HistoryFind extends ConsumerWidget {
+  const HistoryFind({super.key, required this.id});
+
+  final DecisionId id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(historyFindProvider(id));
+    final lines = find.trim().isEmpty
+        ? null
+        : ref.watch(_historyLinesProvider(id));
+    return FindField(
+      hint: 'Find in its history',
+      text: find,
+      onChanged: ref.read(historyFindProvider(id).notifier).look,
+      // None while a line's words aren't all read (loading.md, *No empty
+      // state before the view knows*).
+      found: lines == null || lines.any((line) => !line.read)
+          ? null
+          : lines.where((line) => _shows(line, find)).length,
+      maxWidth: double.infinity,
+    );
+  }
+}
+
 /// What brought about a patch: your note, or your answer.
 enum _Cause { note, answer }
 
@@ -267,40 +374,41 @@ String _listed(List<String> ids) => switch (ids) {
   [...final rest, final last] => '${rest.join(', ')} and $last',
 };
 
-/// A version a patch made, as its line in the history says it (the history
-/// state's `.hrow`, How it behaves 1 and 2): what it changed and after
-/// what, when, the blocks it left as they were, the block's old title and
-/// words struck through above its new ones, and Show.
-class _PatchLine extends StatelessWidget {
-  const _PatchLine({
-    super.key,
+/// A version a patch made, as its line in the history says it: the block
+/// it changed, by its id, the versions before it and its own, once read,
+/// and what brought it about.
+@immutable
+class _Patch {
+  const _Patch({
     required this.entry,
     required this.block,
     required this.before,
     required this.after,
     required this.cause,
-    required this.now,
+    required this.read,
   });
 
   final DecisionEntry entry;
-
-  /// The block it changed, by its id.
   final String block;
-
-  /// The version before it, and its own, once read.
   final DecisionView? before;
   final DecisionView? after;
-
   final _Cause? cause;
-  final DateTime now;
 
-  @override
-  Widget build(BuildContext context) {
-    final number = entry.version!;
-    final before = this.before;
-    final after = this.after;
-    final old = before?.blocks.where((each) => each.id == block).firstOrNull;
-    final made = after?.blocks.where((each) => each.id == block).firstOrNull;
+  /// Whether the versions its line reads, before it and its own, are as
+  /// read as they will be: each came, or the server couldn't give it.
+  final bool read;
+
+  /// The block as the version before had it, once read; null for an option
+  /// it added.
+  DecisionBlock? get old =>
+      before?.blocks.where((each) => each.id == block).firstOrNull;
+
+  /// The block as it made it, once read.
+  DecisionBlock? get made =>
+      after?.blocks.where((each) => each.id == block).firstOrNull;
+
+  /// What it changed, and after what.
+  String get what {
     // An option a patch appends is added; one it replaces, rewritten.
     final added = before != null && old == null;
     final what = switch (block) {
@@ -314,18 +422,68 @@ class _PatchLine extends StatelessWidget {
       _Cause.answer => ', after your answer',
       null => '',
     };
+    return '$what$because';
+  }
+
+  /// What it left as it was, as its line says it, while it left any.
+  String? get left {
     final left = [
-      if (after != null)
+      if (after case final after?)
         for (final each in after.blocks)
           if (each.id != block) each.id,
     ];
+    return left.isEmpty ? null : '${_listed(left)} unchanged';
+  }
+
+  /// Its line's words as it shows them, which Find looks in: its version,
+  /// what it changed, what it left, and the block's title and words as they
+  /// were and as it made them, with no marks ([decisionWordsOf]).
+  List<String> get words {
+    final (old, made) = (this.old, this.made);
+    final (before, after) = (this.before, this.after);
+    // The question is a title, read as its line; the rest Markdown, as the
+    // panel draws it, with the lines of its code references ([_Diff]).
+    String shown(String text, DecisionView version) => block == 'q'
+        ? messageWordsOf(text)
+        : decisionWordsOf(text, code: version.codeIn(block));
+    return [
+      'v${entry.version}',
+      what,
+      ?left,
+      if (made != null && before != null && after != null) ...[
+        if (old?.title case final title?) messageWordsOf(title),
+        if (old != null) shown(old.text, before),
+        if (made.title case final title?) messageWordsOf(title),
+        shown(made.text, after),
+      ],
+    ];
+  }
+}
+
+/// A version a patch made, [patch], as its line in the history says it
+/// (the history state's `.hrow`, How it behaves 1 and 2): what it changed
+/// and after what, when, the blocks it left as they were, the block's old
+/// title and words struck through above its new ones, and Show.
+class _PatchLine extends StatelessWidget {
+  const _PatchLine({super.key, required this.patch, required this.now});
+
+  final _Patch patch;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final number = patch.entry.version!;
+    final (before, after, block) = (patch.before, patch.after, patch.block);
+    final old = patch.old;
+    final made = patch.made;
+    final left = patch.left;
     return _Line(
       label: 'v$number',
-      what: '$what$because',
-      at: entry.at,
+      what: patch.what,
+      at: patch.entry.at,
       now: now,
       under: [
-        if (left.isNotEmpty) _Muted('${_listed(left)} unchanged'),
+        if (left != null) _Muted(left),
         if (made != null && before != null)
           _Diff(
             block: block,

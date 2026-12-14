@@ -10,8 +10,9 @@ import 'page_screen.dart';
 
 /// Bring in on the phone (design page 17's phone, Bring in): your running
 /// agents, each with its face, its name and its own Bring in, by repository,
-/// Bring in all at the foot; the agents start on your machine. Back leaves
-/// it, as Not now does; what is coming in goes on.
+/// Find in the app bar ([BringInFind]), Bring in all at the foot; the
+/// agents start on your machine. Back leaves it, as Not now does; what is
+/// coming in goes on.
 class BringInScreen extends ConsumerWidget {
   const BringInScreen({super.key});
 
@@ -23,6 +24,7 @@ class BringInScreen extends ConsumerWidget {
     return ListScreen(
       title: 'Bring in',
       detail: shown.found == null ? null : count.line,
+      find: const BringInFind(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

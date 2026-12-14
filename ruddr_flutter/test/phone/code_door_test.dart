@@ -9,6 +9,7 @@ import '../support/app.dart' show showChat;
 import '../support/motion.dart' show midMotion, settle;
 import '../support/phone.dart' show phoneDrawing;
 import '../support/files_fixtures.dart';
+import '../support/list_find.dart';
 import '../support/pages.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/work_fixtures.dart';
@@ -185,6 +186,85 @@ void main() {
             ),
             (file: 0, tree: 1),
           );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Design pages' work in herdr, its own in herdr-pages, its team's and its review of PR #77, Picker keeps its place, on the phone, Design pages open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend(
+          work: [
+            CodeWork.designPagesWork,
+            CodeWork.teamWork,
+            CodeWork.designPagesPull,
+          ],
+        ),
+      );
+
+      testWidgets(
+        "when its doors row's Code is tapped and Picker keeps its place typed in its Find, "
+        "then its work holds the PR's row alone, under To review (doors/p2 A).",
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+          await showChat(tester, CodeWork.designPages.id);
+          await settle(tester);
+          await tester.tap(onScreen(doorTo(PanelKind.code)));
+          await letPageSettle(tester);
+
+          await typeInFind(
+            tester,
+            find.byType(ChatCodeScreen),
+            'Picker keeps its place',
+          );
+
+          expect(workListed(tester), [
+            'TO REVIEW 1',
+            'Design pages / Picker keeps its place / rocket-sled · picker',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when its doors row's Code is tapped and herdr-pages, its own work's folder, typed in its Find, "
+        'then its work holds its own row alone, under To review (doors/p2 A).',
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+          await showChat(tester, CodeWork.designPages.id);
+          await settle(tester);
+          await tester.tap(onScreen(doorTo(PanelKind.code)));
+          await letPageSettle(tester);
+
+          await typeInFind(tester, find.byType(ChatCodeScreen), 'herdr-pages');
+
+          expect(workListed(tester), [
+            'TO REVIEW 1',
+            'Design pages / Claude / herdr-pages · pages',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when its doors row's Code is tapped and Picker keeps its place typed in its Find, "
+        'then its Find says 1 found.',
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+          await showChat(tester, CodeWork.designPages.id);
+          await settle(tester);
+          await tester.tap(onScreen(doorTo(PanelKind.code)));
+          await letPageSettle(tester);
+
+          await typeInFind(
+            tester,
+            find.byType(ChatCodeScreen),
+            'Picker keeps its place',
+          );
+
+          expect(foundSaid(tester, find.byType(ChatCodeScreen)), '1 found');
         },
       );
     },

@@ -48,25 +48,41 @@ List<Chat> listedChats(List<Chat> chats) {
 }
 
 /// [chats] as a Find narrows them to those [holds] (L391), each with its
+/// team around it ([teamsFoundOf]).
+List<Chat> teamsFound(List<Chat> chats, bool Function(Chat chat) holds) =>
+    teamsFoundOf(
+      chats,
+      holds,
+      id: (chat) => chat.id,
+      coordinator: (chat) => chat.coordinator,
+      members: (chat) => [for (final member in chat.members) member.chat],
+    );
+
+/// [rows] as a Find narrows them to those [holds] (L391), each with its
 /// team around it: a coordinator that holds it keeps its members under it,
 /// and a member that holds it keeps its coordinator over it, so that no
-/// member's row stands apart from its team's.
-List<Chat> teamsFound(List<Chat> chats, bool Function(Chat chat) holds) {
+/// member's row stands apart from its team's. Each row is told by its [id],
+/// and its team by its [coordinator]'s and its [members]': a list's chats,
+/// or Bring in's sessions, each with those dropped onto it.
+List<T> teamsFoundOf<T, K>(
+  List<T> rows,
+  bool Function(T row) holds, {
+  required K Function(T row) id,
+  required K? Function(T row) coordinator,
+  required Iterable<K> Function(T row) members,
+}) {
   final found = {
-    for (final chat in chats)
-      if (holds(chat)) chat.id,
+    for (final row in rows)
+      if (holds(row)) id(row),
   };
   final kept = {
     ...found,
-    for (final chat in chats)
-      if (found.contains(chat.id)) ...[
-        ?chat.coordinator,
-        for (final member in chat.members) member.chat,
-      ],
+    for (final row in rows)
+      if (found.contains(id(row))) ...[?coordinator(row), ...members(row)],
   };
   return [
-    for (final chat in chats)
-      if (kept.contains(chat.id)) chat,
+    for (final row in rows)
+      if (kept.contains(id(row))) row,
   ];
 }
 

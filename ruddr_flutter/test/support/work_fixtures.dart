@@ -244,6 +244,38 @@ abstract final class CodeWork {
   /// Every row, in no order, as the server sends them.
   static final rows = [implementer2Work, briefWork, optimizerWork, teamWork];
 
+  /// Design pages' own work, beside its team's, in its worktree
+  /// herdr-pages on branch pages, to review, written at 15:30.
+  static final designPagesWork = WorkRow(
+    key: 'chat:${designPages.id.value}',
+    kind: WorkKind.chat,
+    chat: designPages.id,
+    faces: [designPages.id],
+    folders: const [WorkFolder(name: 'herdr-pages', branch: 'pages')],
+    files: 3,
+    added: 40,
+    removed: 2,
+    at: DateTime(2026, 11, 19, 15, 30),
+    group: ReviewGroup.toReview,
+  );
+
+  /// Design pages' review of PR #77, "Picker keeps its place", from
+  /// rocket-sled's branch picker, to review, its agent last writing at
+  /// 15:10.
+  static final designPagesPull = WorkRow(
+    key: 'pr:77',
+    kind: WorkKind.pr,
+    chat: designPages.id,
+    faces: [designPages.id],
+    folders: const [WorkFolder(name: 'rocket-sled', branch: 'picker')],
+    title: 'Picker keeps its place',
+    files: 5,
+    added: 60,
+    removed: 8,
+    at: DateTime(2026, 11, 19, 15, 10),
+    group: ReviewGroup.toReview,
+  );
+
   /// Design pages' review of PR #212 ([PullReview]), on its review's page,
   /// titled [title], as its row stands once the review closed as [closed]
   /// says, with your thread on it (S291): under Reviewed, with no changes,
