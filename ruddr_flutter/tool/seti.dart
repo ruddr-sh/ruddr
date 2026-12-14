@@ -7,7 +7,8 @@
 /// - its notice, `extensions/theme-seti/ThirdPartyNotices.txt`, beside it;
 /// - its map, `extensions/theme-seti/icons/vs-seti-icon-theme.json`, and the
 ///   languages VS Code's built-in extensions name it by
-///   (`extensions/*/package.json`), as lib/src/model/seti_map.dart.
+///   (`extensions/*/package.json`), as lib/src/model/seti_map.dart, with
+///   Seti's notice and VS Code's at its head.
 ///
 /// Run it from ruddr_flutter with the folder of the install's
 /// `resources/app`: `dart run tool/seti.dart <resources/app>`.
@@ -53,15 +54,7 @@ void main(List<String> args) {
 
   final seti = RegExp(r'commit/(\w{7})').firstMatch('${map['version']}')![1];
   final out = StringBuffer()
-    ..write(
-      _comment(
-        '//',
-        "Seti's map, as VS Code $vscode ships it (seti-ui at $seti), and the "
-            'languages its built-in extensions name it by: written by '
-            "tool/seti.dart, never typed. Seti's notice, MIT, ships beside "
-            'its font (assets/fonts/seti/ThirdPartyNotices.txt).',
-      ),
-    )
+    ..write(_headOf(vscode, seti!, '$theme/ThirdPartyNotices.txt'))
     ..writeln()
     ..writeln("import 'dart:ui' show Color;")
     ..writeln();
@@ -225,6 +218,65 @@ void _writeLanguages(StringBuffer out, String app) {
         '`language-configuration.json`.',
     extensions,
   );
+}
+
+/// seti_map.dart's head: what it is, of VS Code [vscode] and seti-ui at
+/// [seti], and Seti's notice, from VS Code's [notices] file for it, then
+/// VS Code's.
+String _headOf(String vscode, String seti, String notices) =>
+    _comment(
+      '//',
+      "Seti's map, as VS Code $vscode ships it (seti-ui at $seti), and the "
+          'languages its built-in extensions name it by: written by '
+          "tool/seti.dart, never typed. Seti's notice, MIT, which also ships "
+          'beside its font (assets/fonts/seti/ThirdPartyNotices.txt), then '
+          "VS Code's, MIT:",
+    ) +
+    _noticeOf(_setiNotice(notices)) +
+    _noticeOf(_vsCodeNotice);
+
+/// Seti's notice in VS Code's [notices] file for it: from its copyright's
+/// line to the file's end, its lines as they are.
+String _setiNotice(String notices) {
+  final lines = File(
+    notices,
+  ).readAsStringSync().replaceAll('\r\n', '\n').trimRight().split('\n');
+  final from = lines.indexWhere((line) => line.startsWith('Copyright'));
+  if (from < 0) throw StateError('$notices holds no copyright');
+  return lines.sublist(from).join('\n');
+}
+
+/// VS Code's notice: its repository's LICENSE.txt.
+const _vsCodeNotice = '''
+MIT License
+
+Copyright (c) 2015 - present Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.''';
+
+/// [notice] as comment lines, as it's written, after an empty one.
+String _noticeOf(String notice) {
+  final out = StringBuffer()..writeln('//');
+  for (final line in notice.split('\n')) {
+    out.writeln(line.isEmpty ? '//' : '// $line');
+  }
+  return out.toString();
 }
 
 /// [text] as comment lines opening with [mark], none longer than 80.

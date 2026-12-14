@@ -4,9 +4,23 @@ The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
-`Ruddr (L371)`, `Ruddr (L384)` or `Ruddr (A209)` where it is.
-The example, the Dart tests, the README and the changelog are left out, and
-line endings are LF. Everything else is 0.6.0's.
+`Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)` or `Ruddr (S444)` where it
+is. The example, the Dart tests, the README and the changelog are left out, and
+line endings are LF. Everything else is 0.6.0's, with the notices of the code
+it carries from others added where 0.6.0 left them out (S444):
+
+- Skia's LICENSE, which swizzle.h's head names, beside it as
+  `windows/custom_platform_view/util/LICENSE.skia`, as Skia's repository has
+  it at fd05acd188b03cf6b211876b32b9903ab96e5722.
+- flutter-webview-windows' notice (BSD 3-Clause, Niklas Schulze), at the head
+  of each file that is, or holds part of, one of its files, as its repository
+  has them at 288d1dc7176f23775bebc33b8856093d1ca83567: all of
+  `windows/custom_platform_view/`, `in_app_webview.cpp`, `in_app_webview.h`,
+  `in_app_webview_manager.cpp` and `lib/src/in_app_webview/custom_platform_view.dart`.
+- cpuid's own head (BSD 3-Clause, Steinwurf) back on each of
+  `windows/custom_platform_view/util/cpuid/`'s files, and the `LICENSE.rst` it
+  names beside them, as cpuid's repository has them at
+  d4eb66f2fa21f992b38b2a3d7042dc9fa769c53f.
 
 Why: the owner read the first design page in the app and found it "very
 poorly rendered", stretched as it opened, and its scroll "too gross; runs
