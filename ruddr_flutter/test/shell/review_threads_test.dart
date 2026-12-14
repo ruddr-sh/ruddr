@@ -7,8 +7,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
-import 'package:ruddr_flutter/src/shell/review_code.dart'
-    show ReviewCode, ReviewFoldRow;
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewCode;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 
@@ -21,6 +20,7 @@ import '../support/review_details.dart'
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'page_one_margin_test.dart' show groundOf;
+import 'review_fold_test.dart' show theFold;
 import 'review_notes_test.dart'
     show ctrlClick, line42, line43, line44, newNote, noteBackend, standsBetween;
 
@@ -610,8 +610,7 @@ void main() {
         await openReviewExpanded(tester);
 
         expect(
-          rectOf(tester, inReviewCode(find.byType(ReviewFoldRow))).bottom <=
-              rectOf(tester, card).top,
+          rectOf(tester, theFold).bottom <= rectOf(tester, card).top,
           isTrue,
         );
       });

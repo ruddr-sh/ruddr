@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show
-        FaceLeaves,
         OnItsWayFace,
         OnItsWayLine,
         WaitFace,
@@ -15,9 +14,11 @@ import 'package:ruddr_flutter/src/shell/on_its_way.dart'
         historyRise,
         onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
-    show ReviewFileReading, ReviewHeadRow;
+    show CodeRealSize, ReviewCode, ReviewComingRow, ReviewHeadRow;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
+import '../support/builds.dart' show rebuildsOf;
 import '../support/motion.dart' show motionLimit, opacityOf;
 import '../support/pages.dart' show letPageSettle, wideWindow;
 import '../support/review_fixtures.dart';
@@ -25,29 +26,28 @@ import '../support/review_lists.dart'
     show historyDetail, historyDiffOf, openHistoryExpanded;
 import '../support/reviews.dart';
 import '../support/system.dart' show setReducedMotion;
-import 'review_fold_test.dart' show theFold;
+import 'review_fold_test.dart' show allOfTheFold;
 
 // What the review shows while what it reads is on its way (A242;
 // loading.md, *While it's on its way*; design page 57): the same face as
-// a chat's, at its size, in the code's middle while it shows nothing, and
-// where a file's lines will come once it shows something, rising out as
-// they rise in under it. A fold reading its lines keeps its line.
+// a chat's, at its size, in the code's middle while it shows nothing. A
+// file whose lines are on their way stands at its full height from the
+// start, a still bar in each row its lines will stand in, which they fade
+// in over (A273; review.md, *Round 5*'s *Loading*; page 72's #code-d,
+// rule 7). A fold reading its lines keeps its line.
 
-/// The face standing where a file's lines will come in the code.
-Finder get fileFace => inReviewCode(
-  find.descendant(
-    of: find.byType(ReviewFileReading),
-    matching: find.byType(OnItsWayFace),
+/// The rows of the file at [path] whose lines are on their way, in the
+/// code, each where one of its lines will stand.
+Finder rowsComingOf(String path) => inReviewCode(
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewComingRow && widget.row.file.path == path,
   ),
 );
 
-/// The face as it leaves from where it stood in the review.
-Finder get leavingFace => inReview(
-  find.descendant(
-    of: find.byType(FaceLeaves),
-    matching: find.byType(OnItsWayFace),
-  ),
-);
+/// The still bars standing in the rows of the file at [path] whose lines
+/// are on their way.
+Finder barsOf(String path) =>
+    find.descendant(of: rowsComingOf(path), matching: find.byType(StillBars));
 
 /// The avatar of [face], a face on its way.
 Finder avatarOf(Finder face) =>
@@ -99,7 +99,7 @@ void main() {
 
       testWidgets(
         "when its review opens given the window, the server holding lib/a.dart's lines, and All changes shows a while, "
-        "then under lib/a.dart's head its chat's agent's face stands at its size across the code's middle, over \"Reading its code…\", and no line of what's on its way stands.",
+        "then right under lib/a.dart's head one still bar stands where its line will, and no face stands in the code (page 72's #code-d, rule 7).",
         (tester) async {
           holdLines(backend);
           await startWithReview(tester, backend);
@@ -111,96 +111,164 @@ void main() {
           await letPageSettle(tester);
           await tester.pump(onItsWayAfter);
 
-          final avatar = tester.widget<WaitFace>(avatarOf(fileFace));
-          final face = tester.getRect(avatarOf(fileFace));
           expect(
             (
-              chat: avatar.chat?.id,
-              size: avatar.size,
-              across:
-                  (face.center.dx - tester.getCenter(reviewCode).dx).abs() < 1,
+              bars: barsOf('lib/a.dart').evaluate().length,
               underHead:
-                  face.top >= tester.getBottomLeft(headOf('lib/a.dart')).dy,
-              says:
-                  tester.getTopLeft(saysIn(fileFace, 'Reading its code…')).dy >=
-                  tester.getBottomLeft(avatarOf(fileFace)).dy,
-              lines: linesOnItsWay(),
+                  tester.getTopLeft(rowsComingOf('lib/a.dart')).dy -
+                  tester.getBottomLeft(headOf('lib/a.dart')).dy,
+              faces: inReviewCode(find.byType(OnItsWayFace)).evaluate().length,
             ),
-            (
-              chat: ReviewPage.chat.id,
-              size: OnItsWayFace.sizeOn(phone: false),
-              across: true,
-              underHead: true,
-              says: true,
-              lines: 0,
-            ),
+            (bars: 1, underHead: 0.0, faces: 0),
           );
         },
       );
 
       testWidgets(
-        "when its review opens given the window, the server holding lib/a.dart's lines, Wrap long lines is clicked off, and All changes shows a while, "
-        "then lib/b.dart's head stands below what lib/a.dart's face says, the face never over it.",
+        "when its review opens given the window, the server holding both files' lines, All changes shows and moves no more, and the wait then holds, "
+        "then lib/b.dart's bar shows with neither the code nor any of its rows built again (A273's measure: a file's bars showing cost a frame of the view's every row).",
         (tester) async {
           holdLines(backend);
+          holdLines(backend);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('All changes')));
+          await tester.pump();
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          var rows = 0;
+          final code = await rebuildsOf<ReviewCode>(() async {
+            rows = await rebuildsOf<CodeRealSize>(
+              () => tester.pump(onItsWayAfter - motionLimit),
+            );
+          });
+
+          expect(
+            (
+              bars: barsOf('lib/b.dart').evaluate().length,
+              code: code,
+              rows: rows,
+            ),
+            (bars: 1, code: 0, rows: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its review opens given the window, the server holding lib/b.dart's lines, All changes shows a while, and lib/a.dart's change is then marked reviewed, "
+        "then lib/b.dart's row still stands, built again for none of it (A273's measure: each change of the review built a frame of every row on its way again).",
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.reviewChangesWait.addAll([Future.value(), held.future]);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('All changes')));
+          await letPageSettle(tester);
+          await tester.pump(onItsWayAfter);
+
+          final rebuilt = await rebuildsOf<ReviewComingRow>(() async {
+            await tester.tap(boxOn('a();'));
+            await letPageSettle(tester);
+          });
+
+          expect(
+            (
+              rows: rowsComingOf('lib/b.dart').evaluate().length,
+              rebuilt: rebuilt,
+            ),
+            (rows: 1, rebuilt: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its review opens given the window, the server holding both files' lines, and All changes shows, before the wait has held, "
+        "then lib/b.dart's row stands empty, no bar in it yet (loading.md).",
+        (tester) async {
+          holdLines(backend);
+          holdLines(backend);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+
+          await tester.tap(inReviewList(find.text('All changes')));
+          await tester.pump();
+          await tester.pump();
+
+          expect(
+            (
+              rows: rowsComingOf('lib/b.dart').evaluate().length,
+              bars: barsOf('lib/b.dart').evaluate().length,
+            ),
+            (rows: 1, bars: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its review opens given the window, the server holding lib/a.dart's lines, Wrap long lines is clicked off, All changes shows a while, and then they come, "
+        "then lib/b.dart's head stands where it stood, as lib/a.dart stood at its full height from the start (page 72's #code-d, rule 7).",
+        (tester) async {
+          final held = holdLines(backend);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           await tester.tap(inReview(find.bySemanticsLabel('Wrap long lines')));
           await letPageSettle(tester);
           await tester.tap(inReviewList(find.text('Commits')));
           await letPageSettle(tester);
-
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
           await tester.pump(onItsWayAfter);
+          final stood = tester.getTopLeft(headOf('lib/b.dart')).dy;
+
+          held.complete();
+          await letPageSettle(tester);
 
           expect(
-            tester.getTopLeft(headOf('lib/b.dart')).dy >=
-                tester.getBottomLeft(saysIn(fileFace, 'Reading its code…')).dy,
-            isTrue,
+            (
+              line: codeLine('a();').evaluate().length,
+              at: tester.getTopLeft(headOf('lib/b.dart')).dy,
+            ),
+            (line: 1, at: stood),
           );
         },
       );
 
       testWidgets(
-        "when its review opens given the window, the server holding lib/a.dart's lines a while, then they come and half the rise passes, "
-        "then its face has risen from where it stood, fading, as lib/a.dart's line rises in under it, part shown, less than its rise below its place.",
+        "when its review opens given the window, the server holding lib/a.dart's lines a while, then they come and half the fade passes, "
+        "then lib/a.dart's line fades in where its bar stood, part shown, unmoved (page 72's #code-d, rule 7).",
         (tester) async {
           final held = holdLines(backend);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           await tester.pump(onItsWayAfter);
-          final stood = tester.getCenter(fileFace);
+          final stood = tester.getTopLeft(rowsComingOf('lib/a.dart')).dy;
 
           held.complete();
           await tester.pump();
           await tester.pump();
           await tester.pump(Motion.full.long ~/ 2);
-          final face = (
-            shows: opacityOf(tester, leavingFace),
-            at: tester.getCenter(leavingFace),
-          );
-          final line = (
-            shows: opacityOf(tester, codeLine('a();')),
-            top: tester.getTopLeft(codeLine('a();')).dy,
-          );
-          await tester.pump(Motion.full.long);
-          final rests = tester.getTopLeft(codeLine('a();')).dy;
 
+          final part = opacityOf(tester, codeLine('a();'));
           expect(
             (
-              risen: face.at.dy < stood.dy,
-              fading: face.shows > 0 && face.shows < 1,
-              line: line.shows > 0 && line.shows < 1,
-              below: line.top > rests && line.top - rests < historyRise,
+              part: part > 0 && part < 1,
+              at: tester.getTopLeft(codeLine('a();')).dy,
             ),
-            (risen: true, fading: true, line: true, below: true),
+            (part: true, at: stood),
           );
         },
       );
 
       testWidgets(
-        "when its review opens given the window, the server holding lib/a.dart's lines a while as All changes shows, then they come and half the rise passes, "
+        "when its review opens given the window, the server holding lib/a.dart's lines a while as All changes shows, then they come and half the fade passes, "
         "then lib/a.dart's head stands whole where it stood.",
         (tester) async {
           final held = holdLines(backend);
@@ -230,14 +298,14 @@ void main() {
 
       testWidgets(
         "when motion is reduced, its review opens given the window, the server holding lib/a.dart's lines a while, and then they come, "
-        'then on the next frame lib/a.dart\'s line shows whole where its face stood, and no face stands in the review.',
+        "then on the next frame lib/a.dart's line shows whole where its bar stood, and no bar stands in the code.",
         (tester) async {
           setReducedMotion(tester);
           final held = holdLines(backend);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           await tester.pump(onItsWayAfter);
-          final stood = fileFace.evaluate().length;
+          final stood = tester.getTopLeft(rowsComingOf('lib/a.dart')).dy;
 
           held.complete();
           await tester.pump();
@@ -245,88 +313,132 @@ void main() {
 
           expect(
             (
-              stood: stood,
               line: opacityOf(tester, codeLine('a();')),
-              faces: inReview(find.byType(OnItsWayFace)).evaluate().length,
+              at: tester.getTopLeft(codeLine('a();')).dy,
+              bars: inReviewCode(find.byType(StillBars)).evaluate().length,
             ),
-            (stood: 1, line: 1.0, faces: 0),
+            (line: 1.0, at: stood, bars: 0),
           );
         },
       );
     },
   );
 
-  testWidgets(
-    'Given the review of the branch "stages", sent in stages, its file lib/a.dart adding "a();", the server refusing its read of lib/a.dart\'s lines, saying "git can\'t read it", '
-    'when its review opens given the window, '
-    "then where its lines will come its agent's face stands still over \"Couldn't read its code\", and why under that.",
-    (tester) async {
-      final backend = stagedReview(
-        [
-          addedFile('lib/a.dart', 'a1', ['a();'], by: ReviewPage.second),
-        ],
-        commits: [
-          stagesCommit(ReviewPage.second, 'feat: Add a', ['a1']),
-        ],
-      );
-      backend.reviewChangesFailures['lib/a.dart'] = const Refused(
-        "git can't read it",
-        passes: true,
-      );
-      await startWithReview(tester, backend);
+  group(
+    'Given the review of the branch "stages", sent in stages, its file lib/a.dart adding "a();", "b();" and "c();", the server refusing its read of lib/a.dart\'s lines, saying "git can\'t read it",',
+    () {
+      late FakeBackend backend;
 
-      await openReviewExpanded(tester);
+      setUp(() {
+        backend = stagedReview(
+          [
+            addedFile('lib/a.dart', 'a1', [
+              'a();',
+              'b();',
+              'c();',
+            ], by: ReviewPage.second),
+          ],
+          commits: [
+            stagesCommit(ReviewPage.second, 'feat: Add a', ['a1']),
+          ],
+        );
+        backend.reviewChangesFailures['lib/a.dart'] = const Refused(
+          "git can't read it",
+          passes: true,
+        );
+      });
 
-      expect(
-        (
-          working: tester.widget<WaitFace>(avatarOf(fileFace)).working,
-          why:
-              tester.getTopLeft(saysIn(fileFace, "git can't read it")).dy >=
-              tester
-                  .getBottomLeft(saysIn(fileFace, "Couldn't read its code"))
-                  .dy,
-          lines: linesOnItsWay(),
-        ),
-        (working: false, why: true, lines: 0),
-      );
-    },
-  );
+      testWidgets(
+        'when its review opens given the window, '
+        "then lib/a.dart's first row says \"Couldn't read its code\", and why after that, with no face but the line's (page 72's #code-d, rule 7).",
+        (tester) async {
+          await startWithReview(tester, backend);
 
-  testWidgets(
-    'Given the review of the branch "stages", sent in stages, its files lib/a.dart adding "a();" and lib/b.dart adding "b();", in one commit, the server refusing its read of lib/a.dart\'s lines, saying "git can\'t read it", '
-    "when its review opens given the window, Wrap long lines is clicked off, All changes shows, the server can read them again, and \"git can't read it\" is tapped, "
-    "then lib/a.dart's line comes where its face stood.",
-    (tester) async {
-      final backend = stagedReview(
-        [
-          addedFile('lib/a.dart', 'a1', ['a();'], by: ReviewPage.second),
-          addedFile('lib/b.dart', 'b1', ['b();'], by: ReviewPage.second),
-        ],
-        commits: [
-          stagesCommit(ReviewPage.second, 'feat: Stages', ['a1', 'b1']),
-        ],
-      );
-      backend.reviewChangesFailures['lib/a.dart'] = const Refused(
-        "git can't read it",
-        passes: true,
-      );
-      await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
-      await tester.tap(inReview(find.bySemanticsLabel('Wrap long lines')));
-      await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('All changes')));
-      await letPageSettle(tester);
-      backend.reviewChangesFailures.clear();
+          await openReviewExpanded(tester);
 
-      await tester.tap(
-        saysIn(fileFace, "git can't read it"),
-        warnIfMissed: false,
+          final first = rowsComingOf('lib/a.dart').first;
+          final failed = find.descendant(
+            of: first,
+            matching: find.byType(OnItsWayLine),
+          );
+          expect(
+            (
+              says: find
+                  .descendant(
+                    of: failed,
+                    matching: find.text("Couldn't read its code"),
+                  )
+                  .evaluate()
+                  .length,
+              why:
+                  tester
+                      .getTopLeft(
+                        find.descendant(
+                          of: failed,
+                          matching: find.text("git can't read it"),
+                        ),
+                      )
+                      .dx >
+                  tester
+                      .getTopRight(
+                        find.descendant(
+                          of: failed,
+                          matching: find.text("Couldn't read its code"),
+                        ),
+                      )
+                      .dx,
+              faces: inReviewCode(find.byType(OnItsWayFace)).evaluate().length,
+            ),
+            (says: 1, why: true, faces: 0),
+          );
+        },
       );
-      await letPageSettle(tester);
 
-      expect(codeLine('a();'), findsOneWidget);
+      testWidgets(
+        'when its review opens given the window and the wait holds, '
+        "then under lib/a.dart's first row its two other rows stand as still bars (page 72's #code-d, rule 7).",
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+          await tester.pump(onItsWayAfter);
+
+          expect(
+            (
+              rows: rowsComingOf('lib/a.dart').evaluate().length,
+              bars: barsOf('lib/a.dart').evaluate().length,
+            ),
+            (rows: 3, bars: 2),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its review opens given the window, the server can read them again, and "git can\'t read it" is tapped, '
+        "then lib/a.dart's lines come where its rows stood.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          final stood = tester.getTopLeft(rowsComingOf('lib/a.dart').first).dy;
+          backend.reviewChangesFailures.clear();
+
+          await tester.tap(
+            inReviewCode(find.text("git can't read it")),
+            warnIfMissed: false,
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              lines: codeShown(
+                tester,
+              ).where((row) => row.contains('();')).join(' / '),
+              at: tester.getTopLeft(codeLine('a();')).dy,
+            ),
+            (lines: '1 + a(); / 2 + b(); / 3 + c();', at: stood),
+          );
+        },
+      );
     },
   );
 
@@ -503,7 +615,7 @@ void main() {
 
   testWidgets(
     'Given the review given a full-HD window, the picker shown, its 26 lines between its changes folded, and a server slow to read them, '
-    'when the fold is clicked and the wait holds, '
+    "when the fold's All 26 lines is clicked and the wait holds, "
     'then the fold says it reads its 26 lines on its line, with no face.',
     (tester) async {
       final backend = ReviewPage.backend();
@@ -513,7 +625,7 @@ void main() {
       await startWithReview(tester, backend, size: wideWindow);
       await openReviewExpanded(tester);
 
-      await tester.tap(theFold);
+      await tester.tap(allOfTheFold);
       await tester.pump();
       await tester.pump(onItsWayAfter);
 

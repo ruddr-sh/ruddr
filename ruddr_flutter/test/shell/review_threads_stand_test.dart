@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide, Review;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show DraftCommentChip, GitHubThreadCard, NoteCard, NoteFold, ThreadDraft;
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewLineRow;
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph, Glyphs;
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart' show UnreadDot;
 
@@ -58,6 +59,19 @@ Finder _lineOf(PageEntry note) => inReviewCode(
 /// What [finder] finds in [card].
 Finder inCard(Finder card, Finder finder) =>
     find.descendant(of: card, matching: finder);
+
+/// The code's line reading [text], laid out in its view or just past its
+/// foot: line 44 stands under the view's foot once the thread over it
+/// opens whole, the fold of the lines above the picker's first change
+/// standing over them all (A273).
+Finder lineLaidOut(String text) => find.descendant(
+  of: reviewCode,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is ReviewLineRow && widget.row.line.text == text,
+    skipOffstage: false,
+  ),
+  skipOffstage: false,
+);
 
 /// The words of each of [entries] that [card] shows, in the order it
 /// draws them, top to bottom, one line each.
@@ -275,12 +289,11 @@ void main() {
 
           expect(
             (
-              between: standsBetween(
-                tester,
-                card42,
-                above: line43,
-                below: line44,
-              ),
+              between:
+                  tester.getRect(codeLine(line43)).bottom <=
+                      tester.getTopLeft(card42).dy &&
+                  tester.getBottomLeft(card42).dy <=
+                      tester.getTopLeft(lineLaidOut(line44)).dy,
               words: wordsIn(tester, card42, exchange),
               more: inCard(card42, find.text('2 more')).evaluate().length,
             ),
@@ -295,16 +308,16 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          final before = tester.getTopLeft(codeLine(line44)).dy;
+          final before = tester.getTopLeft(lineLaidOut(line44)).dy;
 
           await tester.tap(inCard(card42, find.text('2 more')));
           await tester.pump();
           await tester.pump(midMotion);
-          final midway = tester.getTopLeft(codeLine(line44)).dy;
+          final midway = tester.getTopLeft(lineLaidOut(line44)).dy;
           await tester.pump(motionLimit - midMotion);
-          final atLimit = tester.getTopLeft(codeLine(line44)).dy;
+          final atLimit = tester.getTopLeft(lineLaidOut(line44)).dy;
           await letPageSettle(tester);
-          final settled = tester.getTopLeft(codeLine(line44)).dy;
+          final settled = tester.getTopLeft(lineLaidOut(line44)).dy;
 
           expect(
             (midway: before < midway && midway < settled, atLimit: atLimit),
@@ -353,16 +366,16 @@ void main() {
           await openReviewExpanded(tester);
           await tester.tap(inCard(card42, find.text('2 more')));
           await letPageSettle(tester);
-          final before = tester.getTopLeft(codeLine(line44)).dy;
+          final before = tester.getTopLeft(lineLaidOut(line44)).dy;
 
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pump();
           await tester.pump(midMotion);
-          final midway = tester.getTopLeft(codeLine(line44)).dy;
+          final midway = tester.getTopLeft(lineLaidOut(line44)).dy;
           await tester.pump(motionLimit - midMotion);
-          final atLimit = tester.getTopLeft(codeLine(line44)).dy;
+          final atLimit = tester.getTopLeft(lineLaidOut(line44)).dy;
           await letPageSettle(tester);
-          final settled = tester.getTopLeft(codeLine(line44)).dy;
+          final settled = tester.getTopLeft(lineLaidOut(line44)).dy;
 
           expect(
             (midway: settled < midway && midway < before, atLimit: atLimit),
@@ -726,11 +739,15 @@ void main() {
 
           await openReviewExpanded(tester);
 
-          final second = inReviewCode(
-            find.byWidgetPredicate(
+          // Built under the view's foot, wholly past it since the fold
+          // above the picker's first change stands over it (A273).
+          final second = find.descendant(
+            of: reviewCode,
+            matching: find.byWidgetPredicate(
               (widget) => widget is NoteCard && widget.note.id == 'n3',
               skipOffstage: false,
             ),
+            skipOffstage: false,
           );
           expect(
             (

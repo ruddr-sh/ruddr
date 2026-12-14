@@ -17,7 +17,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'rail_glide_test.dart' show writeLines;
 import 'review_code_test.dart' show pickBox;
-import 'review_fold_test.dart' show theFold;
+import 'review_fold_test.dart' show allOfTheFold;
 import 'review_language_test.dart' show line42, openPicker;
 import 'review_notes_test.dart' show line43, n1Card, noteBackend;
 
@@ -30,13 +30,13 @@ import 'review_notes_test.dart' show line43, n1Card, noteBackend;
 void main() {
   testWidgets(
     'Given the review given a full-HD window, the picker shown, its 26 lines between its changes folded, '
-    'when the fold is clicked and its lines come, '
+    "when the fold's All 26 lines is clicked and its lines come, "
     'then the review builds for none of the frames its lines grow open in.',
     (tester) async {
       await startWithReview(tester, ReviewPage.backend(), size: wideWindow);
       await openReviewExpanded(tester);
 
-      await tester.tap(theFold);
+      await tester.tap(allOfTheFold);
       await tester.pump();
       await tester.pump();
       final builds = await buildsOf<ReviewPane>(() => letPageSettle(tester));
@@ -120,7 +120,7 @@ void main() {
       Future<ScrollPosition> openItsFold(WidgetTester tester) async {
         await startWithReview(tester, backend, size: const Size(1280, 500));
         await openReviewExpanded(tester);
-        await tester.tap(theFold);
+        await tester.tap(allOfTheFold);
         await letPageSettle(tester);
         return tester
             .state<ScrollableState>(
@@ -187,7 +187,7 @@ void main() {
 
   testWidgets(
     'Given the review given a full-HD window, the long picker picked, its 300 lines between its changes folded, '
-    'when the fold is clicked and its lines grow open, '
+    "when the fold's All 300 lines is clicked and its lines grow open, "
     'then the code builds no more of its lines than its view holds.',
     (tester) async {
       await startWithReview(tester, LongReview.backend(), size: wideWindow);
@@ -197,7 +197,9 @@ void main() {
       final holds = linesHeldBy(tester);
 
       final built = await buildsOf<ReviewLineRow>(() async {
-        await tester.tap(inReviewCode(find.text('${LongReview.folded} lines')));
+        await tester.tap(
+          inReviewCode(find.text('All ${LongReview.folded} lines')),
+        );
         await letPageSettle(tester);
       });
 

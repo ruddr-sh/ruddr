@@ -31,6 +31,7 @@ import '../support/buttons.dart';
 /// The picker's lines, as the code shows them: its first change, the 26
 /// lines folded before its second, and its second.
 const pickerShown = [
+  pickerAbove,
   '10   Widget build(BuildContext context, WidgetRef ref) {',
   '11     final models = ref.watch(modelsProvider);',
   '12 −     return ModelList(models);',
@@ -59,6 +60,10 @@ const firstWrote = '    final picked = ref.watch(pickedProvider);';
 /// [firstWrote].
 const pickBox = '    return ModelList(models);';
 const keepBox = '    if (model == state) return;';
+
+/// The 9 lines folded above the picker's first change (A273; review.md,
+/// *Round 5*: every run of lines folds the same way).
+const pickerAbove = '9 lines';
 
 /// The picker's first change as the code shows it accepted (A150): its
 /// removed line folded away, its added lines with no sign, show diff at
@@ -210,7 +215,11 @@ void main() {
         await tester.tap(boxOn(pickBox));
         await letPageSettle(tester);
 
-        expect(codeShown(tester), [...pickAccepted, ...pickerShown.skip(6)]);
+        expect(codeShown(tester), [
+          pickerAbove,
+          ...pickAccepted,
+          ...pickerShown.skip(7),
+        ]);
         expect(
           (
             kept: lineOpacityOf(tester, keepFirst),
@@ -538,7 +547,7 @@ void main() {
 
           await openReviewExpanded(tester);
 
-          expect(codeShown(tester).take(5), pickAccepted);
+          expect(codeShown(tester).take(6), [pickerAbove, ...pickAccepted]);
         },
       );
 
@@ -552,10 +561,10 @@ void main() {
           await tester.tap(inReviewCode(find.bySemanticsLabel('show diff')));
           await letPageSettle(tester);
 
-          expect(codeShown(tester).take(6), [
-            ...pickerShown.take(2),
+          expect(codeShown(tester).take(7), [
+            ...pickerShown.take(3),
             '12 −     return ModelList(models); hide diff',
-            ...pickerShown.skip(3).take(3),
+            ...pickerShown.skip(4).take(3),
           ]);
         },
       );
@@ -576,8 +585,8 @@ void main() {
       await tester.pump();
 
       expect(
-        (shown: codeShown(tester).take(5).join('\n'), moving: moving(tester)),
-        (shown: pickAccepted.join('\n'), moving: false),
+        (shown: codeShown(tester).take(6).join('\n'), moving: moving(tester)),
+        (shown: [pickerAbove, ...pickAccepted].join('\n'), moving: false),
       );
     },
   );

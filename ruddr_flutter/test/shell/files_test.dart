@@ -136,6 +136,18 @@ void main() {
       );
 
       testWidgets(
+        'when socket_path.dart is opened, '
+        "then its code is drawn by the review's own code view, the one a review's changes are drawn by (A273; review.md, *Round 5*: one code view).",
+        (tester) async {
+          await showHerdrFiles(tester, backend);
+
+          await openFileInFiles(tester, CodeFiles.socketPath);
+
+          expect(inFilesCode(find.byType(ReviewCode)), findsOneWidget);
+        },
+      );
+
+      testWidgets(
         'when Files shows, '
         "then Code's head picks herdr on projects, and its tree lists herdr's top folders.",
         (tester) async {

@@ -6,22 +6,19 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
 import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
-import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewFoldRow;
 
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_outdated_test.dart' show card, pile;
 import 'review_beside_test.dart' show testRow;
+import 'review_fold_test.dart' show allOfTheFold;
 
 // A file under Waiting on you opens at the thread that waits on you (A215;
 // review.md, *Its list*): its row there opens the file's first thread with
 // an answer you haven't read, its agent's word its last, open or resolved,
 // in the file's order, as its row in Threads opens it; the same file in
 // the tree opens at its top.
-
-/// The picker's line 10 at the review's head, the first its changes show.
-const line10 = '  Widget build(BuildContext context, WidgetRef ref) {';
 
 /// The picker's rows in the review's list: under Waiting on you, the
 /// first, over its tree's, the last.
@@ -225,7 +222,8 @@ void main() {
             top: scroll.pixels == scroll.minScrollExtent,
             open: cardsOpen(tester),
           ),
-          (first: '10 $line10', top: true, open: ''),
+          // Its top the fold of the 9 lines above its first change (A273).
+          (first: '9 lines', top: true, open: ''),
         );
       });
     },
@@ -375,7 +373,7 @@ void main() {
       await openReviewExpanded(tester);
       await tester.tap(pickerRows.last);
       await letPageSettle(tester);
-      await tester.tap(inReviewCode(find.byType(ReviewFoldRow)));
+      await tester.tap(allOfTheFold);
       await letPageSettle(tester);
       await tester.tap(testRow);
       await letPageSettle(tester);

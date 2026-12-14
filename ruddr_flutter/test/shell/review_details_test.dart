@@ -34,8 +34,8 @@ const removedLine = '    return ModelList(models);';
 /// The picker's lines the second change adds, with nothing removed.
 const keepLine = '    state = model;';
 
-/// The picker's line 5, before its first change, which the code doesn't
-/// show: its import of `Model`.
+/// The picker's line 5, before its first change, folded above it: its
+/// import of `Model`.
 const importLine = "import '../model/model.dart' show Model;";
 
 /// The picker's line 25, between its changes, folded: a use of `Model`.
@@ -837,19 +837,24 @@ void main() {
       );
 
       testWidgets(
-        "when Model on the peek's line 41, then Model where it's declared on its line 3, then its usage on the picker's line 5 are clicked, "
-        "then the peek shows the picker's line 5, before its first change, as a definition.",
+        "when Model on the peek's line 41, then Model where it's declared on its line 3, then its usage on the picker's line 5 are clicked, and the frames pass as the code goes there, "
+        'then the lines above the first change open, and line 5 flashes once as the code lands and settles to no flash, as a line between the changes does (review.md, *Round 5*: every run of lines folds and opens the same way).',
         (tester) async {
           await openModelPeek(tester, backend);
           await clickPeekWord(tester, 41, 'Model');
           await clickPeekWord(tester, 3, 'Model');
 
           await tester.tap(inPeek(find.text('picker.dart:5')));
-          await letPageSettle(tester);
+          final flashes = await flashesAsFramesPass(
+            tester,
+            importLine,
+            frames: 24,
+            step: Motion.full.short ~/ 4,
+          );
 
           expect(
-            peekHeadOf(tester),
-            'Definition ${ReviewPage.picker}:5 this repo',
+            (once: flashesOnce(flashes), last: flashes.last),
+            (once: true, last: 0.0),
           );
         },
       );

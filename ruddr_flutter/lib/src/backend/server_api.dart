@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/paired_key.dart';
@@ -1608,9 +1609,19 @@ class ClientApi implements ServerApi {
     int to,
   ) => client.reviews.lines(pageId, path, side, from, to);
 
+  /// Asked, and its answer decoded, on a thread of its own, through the
+  /// generated client's own call there ([_codeOffThread]): Serverpod's
+  /// client 4.1.1 decodes every answer on the caller's thread, in
+  /// `_callServerEndpoint` › `parseData`, with no hook to move it, and
+  /// every line's tokens at both ends of a long file (S410), 787 KB for one,
+  /// would stall the window's frame there (review.md, *Round 5*'s
+  /// *Loading*).
   @override
-  Future<wire.ReviewCode?> reviewCode(int pageId, String path) =>
-      client.reviews.code(pageId, path);
+  Future<wire.ReviewCode?> reviewCode(int pageId, String path) async {
+    final host = client.host;
+    final key = await _key.authHeaderValue;
+    return _codeOffThread(host, key, pageId, path);
+  }
 
   @override
   Future<List<wire.ReviewText>> reviewTexts(int pageId, List<String> blobs) =>
@@ -2070,4 +2081,34 @@ class ClientApi implements ServerApi {
 
   @override
   Future<wire.ServerChanges> changes() => client.changes.list();
+}
+
+/// Review [pageId]'s file at [path]'s code, asked of the server at [host]
+/// through a client of the generated kind on a thread of its own, with
+/// [key] as its `Authorization`, as [ClientApi]'s client asks it there:
+/// its answer decoded there, its failures raised as the client raises
+/// them.
+Future<wire.ReviewCode?> _codeOffThread(
+  String host,
+  String? key,
+  int pageId,
+  String path,
+) => Isolate.run(() async {
+  final client = wire.Client(host)..authKeyProvider = _HeaderKey(key);
+  try {
+    return await client.reviews.code(pageId, path);
+  } finally {
+    client.close();
+  }
+}, debugName: 'reviews.code');
+
+/// The `Authorization` a client on another thread carries: the one
+/// [PairedKey] gave on the window's, a key not crossing threads.
+final class _HeaderKey implements wire.ClientAuthKeyProvider {
+  const _HeaderKey(this.value);
+
+  final String? value;
+
+  @override
+  Future<String?> get authHeaderValue async => value;
 }

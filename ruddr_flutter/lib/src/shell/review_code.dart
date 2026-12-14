@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
@@ -12,7 +13,6 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import 'package:ruddr_client/counts.dart';
 
 import '../shell.dart' show Shell;
-import '../model/chat.dart' show Chat;
 import '../model/code_brackets.dart';
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
@@ -46,13 +46,10 @@ import 'list_groups.dart' show ListButton;
 import 'message_text.dart';
 import 'on_its_way.dart'
     show
-        LeavingFaces,
         OnItsWayFace,
         OnItsWayLine,
-        RisesIn,
         ViewFailed,
         ViewNone,
-        ViewReading,
         ViewWait,
         useOnItsWay;
 import 'review_state.dart';
@@ -158,11 +155,34 @@ final class CodeHead extends CodeRow {
   Object get id => ('head', file.path);
 }
 
-/// The lines between two changes of a file, folded (`.fold`): at its
-/// [side], from line [from] to line [to], and from [oldFrom] at the base,
-/// which a click opens. While its lines are read, [reading], it says so,
-/// once the wait has held; once their reading failed, [failed], what
-/// failed and why, which reads them again (loading.md).
+/// Where a fold stands among its file's changes (review.md, *Round 5*'s
+/// *The code*: every run of lines folds and opens the same way): above the
+/// first, between two, or below the last.
+enum CodeFoldAt { above, between, below }
+
+/// What a click on a fold opens (round 5's `.cf.x`): the next lines down
+/// from the change over it, the next up from the change under it, as many
+/// as [codeFoldStep] at most, or all of them.
+enum CodeFoldOpen { down, up, all }
+
+/// How many lines a click on a fold opens toward its change, at most.
+const codeFoldStep = 20;
+
+/// How far a fold stands open: how many of its lines show from its top,
+/// under the change over it, [down], and from its foot, over the change
+/// under it, [up].
+typedef CodeFoldOpened = ({int down, int up});
+
+/// A fold none of whose lines show.
+const CodeFoldOpened codeFoldShut = (down: 0, up: 0);
+
+/// A run of a file's lines, folded (`.cf.x`): at its [side], from line
+/// [from] to line [to], and from [oldFrom] at the base, [at] its file's
+/// changes, after [before], which a click opens, toward its change or all
+/// at once ([CodeFoldOpen]). While its lines are read, [reading], it says
+/// so, once the wait has held; once their reading failed, [failed], what
+/// failed and why, which reads them again (loading.md). As it opens part
+/// of the way, it stands for what's still folded, its [key] the same.
 final class CodeFold extends CodeRow {
   const CodeFold(
     super.file, {
@@ -170,6 +190,8 @@ final class CodeFold extends CodeRow {
     required this.from,
     required this.to,
     required this.oldFrom,
+    this.at = CodeFoldAt.between,
+    this.before,
     this.next,
     this.reading = false,
     this.failed,
@@ -179,8 +201,12 @@ final class CodeFold extends CodeRow {
   final int from;
   final int to;
   final int oldFrom;
+  final CodeFoldAt at;
   final bool reading;
   final ViewFailed? failed;
+
+  /// The change over it, none for one above its file's first.
+  final ReviewChange? before;
 
   /// It as its lines' reading stands: [reading], or [failed].
   CodeFold readingAs({required bool reading, ViewFailed? failed}) => CodeFold(
@@ -189,6 +215,8 @@ final class CodeFold extends CodeRow {
     from: from,
     to: to,
     oldFrom: oldFrom,
+    at: at,
+    before: before,
     next: next,
     reading: reading,
     failed: failed,
@@ -200,8 +228,9 @@ final class CodeFold extends CodeRow {
   /// How many lines it folds.
   int get lines => to - from + 1;
 
-  /// What names it among the folds of the review.
-  String get key => '${file.path}:${side.name}:$from';
+  /// What names it among the folds of the review, the same as it opens
+  /// part of the way: its file, its end and the change over it.
+  String get key => codeFoldKeyOf(file, side, before);
 
   /// Its lines once read, [read] from [from], as the lines around them
   /// stand: numbered at both ends, no change's.
@@ -222,20 +251,32 @@ final class CodeFold extends CodeRow {
   Object get id => ('fold', key);
 }
 
-/// Where a line stands among lines growing open from their divider as
+/// What names the fold of [file]'s lines at [side] after [before], the
+/// change over it, none for one above its first change ([CodeFold.key]).
+String codeFoldKeyOf(ReviewFile file, CodeSide side, ReviewChange? before) =>
+    '${file.path}:${side.name}:${before?.id ?? '^'}';
+
+/// Where a line stands among lines growing open, or folding back, as
 /// [growth] goes (motion.md, *The review*: lines shown from a divider open
 /// downward from it), a fold's, a reviewed change's or a folded file's:
-/// the [at]th of [count], from 0. Each is a row of its own, so that only
-/// those in view are built as they grow (A134), and no more of them grow
-/// than the view shows (A163; [codeRowsOf]): together as tall as the
-/// divider at first and as all of them at last, they show from their top,
-/// each cut where the whole stands.
-typedef CodeOpens = ({Animation<double> growth, int at, int count});
+/// the [at]th of [count], from 0, from the divider's height, [divider], as
+/// the last of a fold's lines open, or from none, as a fold opens part of
+/// the way and stands on under them. Each is a row of its own, so that
+/// only those in view are built as they grow (A134), and no more of them
+/// grow than the view shows (A163; [codeRowsOf]): together as tall as the
+/// divider, or none, at first and as all of them at last, they show from
+/// their top, each cut where the whole stands.
+typedef CodeOpens = ({
+  Animation<double> growth,
+  int at,
+  int count,
+  bool divider,
+});
 
 /// How tall the line [opens] places stands as its lines grow open, each
-/// [line] tall, from a divider [fold] tall: as much of it as stands above
-/// where they all reach now, the last taking what's left, so that all of
-/// them together glide from the divider's height to their own.
+/// [line] tall, from a divider [fold] tall, or from none: as much of it as
+/// stands above where they all reach now, the last taking what's left, so
+/// that all of them together glide from the divider's height to their own.
 double openedHeightOf(
   CodeOpens opens, {
   required double line,
@@ -249,9 +290,10 @@ double openedHeightOf(
 );
 
 /// How tall the line [opens] places stands as its lines grow open from a
-/// divider [fold] tall, as they wrap (A134): [own] tall itself, those
-/// before it [above] tall together, and all of them [whole]; as much of it
-/// as stands above where they all reach now, the last taking what's left.
+/// divider [fold] tall, or from none, as they wrap (A134): [own] tall
+/// itself, those before it [above] tall together, and all of them
+/// [whole]; as much of it as stands above where they all reach now, the
+/// last taking what's left.
 double openedHeightIn(
   CodeOpens opens, {
   required double own,
@@ -259,7 +301,8 @@ double openedHeightIn(
   required double whole,
   required double fold,
 }) {
-  final reached = fold + (whole - fold) * opens.growth.value - above;
+  final from = opens.divider ? fold : 0.0;
+  final reached = from + (whole - from) * opens.growth.value - above;
   if (opens.at == opens.count - 1) return math.max(0, reached);
   return reached.clamp(0, own);
 }
@@ -364,66 +407,75 @@ String foldedKeyOf(ReviewFile file) => 'folded:${file.path}';
 
 /// Whether [row] is one of what a file's lines come as: a line, a fold
 /// between them, a reviewed change's folded lines or lines folding
-/// together, which rise in under its face as they come
-/// ([ReviewCode.riseOf]); not its head, nor what stands around them.
+/// together; not its head, nor what stands around them.
 bool comesWithLines(CodeRow row) => switch (row) {
   CodeLine() || CodeFold() || CodeReviewed() || CodeFolding() => true,
   _ => false,
 };
 
-/// A file whose changes' lines are on their way (S224; review.md, *Code
-/// first*), read for it alone as it shows: as tall as [changes]' lines
-/// will stand once they come, the face over what it reads at least, and
-/// the pane's view at least while lines wrap ([CodeLayout.stopBelow]),
-/// with the face in the middle of what the view shows of it (loading.md,
-/// *A view with nothing yet shows its face in its middle*; L381).
-final class CodeFileReading extends CodeRow {
-  const CodeFileReading(super.file, this.changes, {required this.lines});
+/// A row of a change whose lines are on their way (review.md, *Round 5*'s
+/// *Loading*; page 72's #code-d, rule 7), one for each row its change will
+/// stand as once they come: still bars where its text will be, on a plain
+/// ground, its gutter empty, so that its file stands at its full height
+/// from the start and what comes paints the rows that stand. The [at]th of
+/// its file's rows of lines; the first says why their reading failed, once
+/// it did ([ReviewCode.comingFailedOf]).
+final class CodeComing extends CodeRow {
+  const CodeComing(super.file, this.change, this.at);
 
-  /// Its changes the code shows.
-  final List<ReviewChange> changes;
-
-  /// How many rows of lines, and of folds between them, its changes stand
-  /// as once their lines come ([readingRowsOf]).
-  final ({int lines, int folds}) lines;
+  /// The change whose row it stands for.
+  final ReviewChange change;
+  final int at;
 
   @override
-  double get height => math.max(
-    CodeMetrics.desktop.face,
-    lines.lines * codeLineHeight + lines.folds * codeFoldHeight,
-  );
+  double get height => codeLineHeight;
 
   @override
-  Object get id => ('reading', file.path);
+  Object get id => ('coming', file.path, at);
 }
 
-/// How many rows of lines, and of folds between them, [changes] of a file
-/// stand as once their lines come, from their ranges and counts (S224), as
-/// [codeRowsOf] lays them out at rest: a marked change folded shows its
-/// lines around it and those it adds, its divider for one that only
-/// removes; any other, every line.
-({int lines, int folds}) readingRowsOf(
-  List<ReviewChange> changes, {
-  Set<String> marked = const {},
-  Set<String> unfolded = const {},
-}) {
-  var lines = 0;
-  var folds = 0;
-  ReviewChange? before;
-  for (final change in changes) {
-    if (before != null &&
-        change.newStart - (before.newStart + before.newCount) > 0) {
-      folds++;
-    }
-    final accepted =
-        marked.contains(change.id) && !unfolded.contains(change.id);
-    lines += accepted
-        ? change.newCount + (change.added == 0 ? 1 : 0)
-        : change.newCount + change.removed;
-    before = change;
-  }
-  return (lines: lines, folds: folds);
+/// The foot of a file whose last line shows (round 5's `.eof`): "End of"
+/// its name, past which it has no line; until its text has come, as its
+/// length isn't known yet, the room the fold below its last change or its
+/// end will take, with nothing in it, [known] false.
+final class CodeFileEnd extends CodeRow {
+  const CodeFileEnd(super.file, {this.known = true, this.failed});
+
+  final bool known;
+
+  /// Why the lines under its file's last change couldn't be read to its
+  /// end, while it isn't [known], as Whole file read them (A273).
+  final ViewFailed? failed;
+
+  @override
+  double get height => codeFoldHeight;
+
+  @override
+  Object get id => ('end', file.path);
 }
+
+/// How many rows [change] of a file stands as once its lines come, from
+/// its counts (S224; S410), as [codeRowsOf] lays them out at rest: a
+/// marked change folded, its lines around it and those it adds, its
+/// divider for one that only removes; any other, every line.
+int comingRowsOf(ReviewChange change, {required bool accepted}) => accepted
+    ? change.newCount + (change.added == 0 ? 1 : 0)
+    : change.newCount + change.removed;
+
+/// The first line of [change] at the head, its first line, or the one
+/// after where it stands for one that has none there; and the line after
+/// its last.
+int headFirstOf(ReviewChange change) =>
+    change.newCount == 0 ? change.newStart + 1 : change.newStart;
+int headAfterOf(ReviewChange change) =>
+    change.newCount == 0 ? change.newStart + 1 : change.newEnd;
+
+/// The same at the base.
+int baseFirstOf(ReviewChange change) =>
+    change.oldCount == 0 ? change.oldStart + 1 : change.oldStart;
+int baseAfterOf(ReviewChange change) => change.oldCount == 0
+    ? change.oldStart + 1
+    : change.oldStart + change.oldCount;
 
 /// A definition's peek as it opens (A102; page 4's `.peek`): where the name
 /// is defined, and its lines from [first] with their tokens by their
@@ -995,14 +1047,110 @@ class _EndsRoom extends CompoundAnimation<double> {
 /// check.
 const _endsRoomed = AlwaysStoppedAnimation<double>(1);
 
+/// The first line of [change] at [side]: its lines', once read, else its
+/// counts' (S224; S410); none for a change neither places.
+int? firstAt(ReviewChange change, CodeSide side) {
+  for (final line in change.lines) {
+    if (numberAt(line, side) case final number?) return number;
+  }
+  if (change.oldCount == 0 && change.newCount == 0) return null;
+  return side == CodeSide.head ? headFirstOf(change) : baseFirstOf(change);
+}
+
+/// The line after [change]'s last at [side], as [firstAt] reads it.
+int? afterAt(ReviewChange change, CodeSide side) {
+  for (final line in change.lines.reversed) {
+    if (numberAt(line, side) case final number?) return number + 1;
+  }
+  if (change.oldCount == 0 && change.newCount == 0) return null;
+  return side == CodeSide.head ? headAfterOf(change) : baseAfterOf(change);
+}
+
+/// The fold of [file]'s lines at [side] after [before] and over [after]
+/// ([codeRowsOf]): above its first change with no [before], below its last
+/// with no [after], to its text's end, [length]; none where no line stands
+/// between them, or where where they stand isn't known.
+CodeFold? codeFoldOf(
+  ReviewFile file,
+  CodeSide side,
+  ReviewChange? before,
+  ReviewChange? after, {
+  int? length,
+}) {
+  final from = before == null ? 1 : afterAt(before, side);
+  final to = switch (after) {
+    final after? => switch (firstAt(after, side)) {
+      final first? => first - 1,
+      null => null,
+    },
+    null => length,
+  };
+  if (from == null || to == null || to < from) return null;
+  return CodeFold(
+    file,
+    side: side,
+    from: from,
+    to: to,
+    oldFrom: switch ((before, after)) {
+      (null, _) => 1,
+      (final before?, _) when afterAt(before, CodeSide.base) != null => afterAt(
+        before,
+        CodeSide.base,
+      )!,
+      // One over it with no line at the base, as one that adds lines
+      // alone, counts back from the change under it.
+      (_, final after?) when firstAt(after, CodeSide.base) != null =>
+        firstAt(after, CodeSide.base)! - (to - from + 1),
+      _ => from,
+    },
+    at: before == null
+        ? CodeFoldAt.above
+        : after == null
+        ? CodeFoldAt.below
+        : CodeFoldAt.between,
+    before: before,
+    next: after,
+  );
+}
+
+/// The end [file]'s lines fold at: its head, a removed file's base.
+CodeSide foldSideOf(ReviewFile file) =>
+    file.status == ReviewFileStatus.removed ? CodeSide.base : CodeSide.head;
+
+/// How far the folds of a code's files stand open as they move (motion.md,
+/// *The review*): where each fold whose lines grow open or fold back, by
+/// its key, stood before, [from], those past it moving as [growth] goes,
+/// from 0 to 1 as they open and back as they fold; a folded file's opening,
+/// by its key ([foldedKeyOf]), with any.
+typedef CodeGrowing = ({
+  Map<String, CodeFoldOpened> from,
+  Animation<double> growth,
+});
+
 /// The rows of [sections], each file's head first with [heads], as a lens
-/// over several files shows them, and a fold between two changes that have
-/// lines between them: its lines in its place once [opened] holds them, by
-/// its key, while [growing] grows them open, by its key, as its motion
-/// goes. A folded file stands folded into one divider (S160, S202), after
-/// its head in a lens, until [unfolded] names it, by its key, and its lines
-/// are read; its one change holds its hunks, with a fold where their
-/// numbers jump.
+/// over several files shows them (review.md, *Round 5*: one code view).
+/// Every run of a file's lines its changes don't show folds the same way,
+/// above its first change, between two and below its last ([CodeFold]),
+/// each open as far as [opened] says, by its key, the lines it shows read
+/// from its file's text at its end, [textOf], or from those read for it,
+/// [readLines], by its file's path and end; a file [whole] names, by its
+/// path, shows every one of them open. A file's text ends where [textOf]'s
+/// does, else where a read for it came short, [readEnds], by its path and
+/// end. While [growing] moves, the lines
+/// each fold it names, by its key, shows past where it stood, as its
+/// [CodeGrowing.from] says, grow open, or fold back as it goes back. Under
+/// a file's last line, once it shows, its end ([CodeFileEnd]); while its
+/// text hasn't come, the room it or the fold over it will take.
+///
+/// A file whose changes' lines are on their way stands at its full height
+/// from the start (review.md, *Round 5*'s *Loading*): a row for each its
+/// changes will stand as ([CodeComing]), between the folds their counts
+/// tell, so that what comes paints the rows that stand and adds none.
+///
+/// A folded file stands folded into one divider (S160, S202), after its
+/// head in a lens, until [unfolded] names it, by its key, and its lines are
+/// read; its one change holds its hunks, with a fold where their numbers
+/// jump.
 ///
 /// A change of [marked] is accepted (round 4's *A check on each change*;
 /// A150): its added lines stay, its removed lines fold away, and one that
@@ -1040,8 +1188,12 @@ List<CodeRow> codeRowsOf(
   Set<String> unfolded = const {},
   Map<String, Animation<double>> folding = const {},
   Map<String, Animation<double>> marking = const {},
-  Map<String, List<String>> opened = const {},
-  (String, Animation<double>)? growing,
+  List<String>? Function(ReviewFile file, CodeSide side)? textOf,
+  Map<(String, CodeSide), Map<int, String>> readLines = const {},
+  Map<(String, CodeSide), int> readEnds = const {},
+  Map<String, CodeFoldOpened> opened = const {},
+  Set<String> whole = const {},
+  CodeGrowing? growing,
   CodePeekDrawn? peek,
   List<CodeThreadAt> threads = const [],
   List<CodePileAt> piles = const [],
@@ -1052,13 +1204,14 @@ List<CodeRow> codeRowsOf(
   Map<String, int> aboveView = const {},
 }) {
   final rows = <CodeRow>[];
-  // [lines] of [file] growing open from their divider as [growth] goes,
-  // each a row, as many of them as the view shows.
+  // [lines] of [file] growing open as [growth] goes, from their divider's
+  // height or from none, each a row, as many of them as the view shows.
   void opening(
     ReviewFile file,
     List<ReviewLine> lines,
-    Animation<double> growth,
-  ) {
+    Animation<double> growth, {
+    bool divider = true,
+  }) {
     final count = math.min(lines.length, inView ?? lines.length);
     for (var at = 0; at < count; at++) {
       rows.add(
@@ -1067,30 +1220,169 @@ List<CodeRow> codeRowsOf(
           null,
           lines[at],
           first: false,
-          opens: (growth: growth, at: at, count: count),
+          opens: (growth: growth, at: at, count: count, divider: divider),
         ),
       );
     }
   }
 
+  // Line [number] of [file] at [side], its text's, or as read for it.
+  String? textAt(ReviewFile file, CodeSide side, int number) {
+    final text = textOf?.call(file, side);
+    if (text != null) {
+      return number >= 1 && number <= text.length ? text[number - 1] : null;
+    }
+    return readLines[(file.path, side)]?[number];
+  }
+
+  // [fold]'s lines from [first] to [last], numbered as the lines around
+  // them stand; none while any of them isn't there to read.
+  List<ReviewLine>? foldLines(CodeFold fold, int first, int last) {
+    final lines = <ReviewLine>[];
+    for (var number = first; number <= last; number++) {
+      final text = textAt(fold.file, fold.side, number);
+      if (text == null) return null;
+      lines.add(
+        ReviewLine(
+          kind: ReviewLineKind.context,
+          oldLine: fold.oldFrom + number - fold.from,
+          newLine: fold.side == CodeSide.head ? number : null,
+          text: text,
+        ),
+      );
+    }
+    return lines;
+  }
+
+  // [lines] standing still, or growing open from where [fold] stood as
+  // [growing] goes, those past [from] of them, from its divider's height
+  // where none of the fold stands on.
+  void standOrGrow(
+    CodeFold fold,
+    List<ReviewLine> lines, {
+    required int grown,
+    required bool divider,
+  }) {
+    final growth = growing?.growth;
+    if (growth == null || grown >= lines.length) {
+      for (final line in lines) {
+        rows.add(CodeLine(fold.file, null, line, first: false));
+      }
+      return;
+    }
+    for (final line in lines.take(grown)) {
+      rows.add(CodeLine(fold.file, null, line, first: false));
+    }
+    opening(fold.file, lines.sublist(grown), growth, divider: divider);
+  }
+
+  // [fold], open as far as [opened] has it, or whole for a file [whole]
+  // names: the lines it shows from its top, then what's still folded, then
+  // the lines it shows from its foot; folded whole while any line it would
+  // show isn't there to read.
   void foldOf(CodeFold fold) {
-    switch ((opened[fold.key], growing)) {
-      case (final read?, (final key, final growth)) when key == fold.key:
-        opening(fold.file, fold.linesOf(read), growth);
-      case (final read?, _):
-        for (final line in fold.linesOf(read)) {
+    final count = fold.lines;
+    if (count <= 0) return;
+    CodeFoldOpened within(CodeFoldOpened open) {
+      final down = open.down.clamp(0, count);
+      return (down: down, up: open.up.clamp(0, count - down));
+    }
+
+    final open = whole.contains(fold.file.path)
+        ? (down: count, up: 0)
+        : within(opened[fold.key] ?? codeFoldShut);
+    final from = within(growing?.from[fold.key] ?? open);
+    final shut = count - open.down - open.up;
+    final top = foldLines(fold, fold.from, fold.from + open.down - 1);
+    final foot = foldLines(fold, fold.to - open.up + 1, fold.to);
+    if (top == null || foot == null) {
+      return rows.add(_foldAsRead(fold, reading: reading, failed: failed));
+    }
+    // Every line shows: those it showed stand, those under them grow open
+    // from its divider's height, as one run.
+    if (shut == 0) {
+      final all = [...top, ...foot];
+      final stood = math.min(from.down, all.length);
+      final stoodFoot = math.min(from.up, all.length - stood);
+      for (final line in all.take(stood)) {
+        rows.add(CodeLine(fold.file, null, line, first: false));
+      }
+      final middle = all.sublist(stood, all.length - stoodFoot);
+      if (growing case final growing? when middle.isNotEmpty) {
+        opening(fold.file, middle, growing.growth);
+      } else {
+        for (final line in middle) {
           rows.add(CodeLine(fold.file, null, line, first: false));
         }
-      case (null, _):
-        rows.add(
-          reading.contains(fold.key) || failed.containsKey(fold.key)
-              ? fold.readingAs(
-                  reading: reading.contains(fold.key),
-                  failed: failed[fold.key],
-                )
-              : fold,
-        );
+      }
+      for (final line in all.sublist(all.length - stoodFoot)) {
+        rows.add(CodeLine(fold.file, null, line, first: false));
+      }
+      return;
     }
+    standOrGrow(fold, top, grown: from.down, divider: false);
+    rows.add(
+      _foldAsRead(
+        CodeFold(
+          fold.file,
+          side: fold.side,
+          from: fold.from + open.down,
+          to: fold.to - open.up,
+          oldFrom: fold.oldFrom + open.down,
+          at: fold.at,
+          before: fold.before,
+          next: fold.next,
+        ),
+        reading: reading,
+        failed: failed,
+      ),
+    );
+    // Those under it, the nearest it first, grow open from it.
+    final grownFoot = math.min(from.up, foot.length);
+    final growsFoot = foot.length - grownFoot;
+    if (growing case final growing? when growsFoot > 0) {
+      opening(
+        fold.file,
+        foot.sublist(0, growsFoot),
+        growing.growth,
+        divider: false,
+      );
+    } else {
+      for (final line in foot.take(growsFoot)) {
+        rows.add(CodeLine(fold.file, null, line, first: false));
+      }
+    }
+    for (final line in foot.sublist(growsFoot)) {
+      rows.add(CodeLine(fold.file, null, line, first: false));
+    }
+  }
+
+  // [file]'s foot under [last], its last change: the fold below it, and its
+  // end once its last line shows; the room they'll take while its text
+  // hasn't come.
+  void footOf(ReviewFile file, CodeSide side, ReviewChange last) {
+    // An added file's lines, or a removed one's, are all its changes', its
+    // end where the last stops; another's is its text's.
+    final length = switch (file.status) {
+      ReviewFileStatus.added ||
+      ReviewFileStatus.removed => (afterAt(last, side) ?? 1) - 1,
+      _ => textOf?.call(file, side)?.length ?? readEnds[(file.path, side)],
+    };
+    if (length == null) {
+      rows.add(
+        CodeFileEnd(
+          file,
+          known: false,
+          failed: failed[codeFoldKeyOf(file, side, last)],
+        ),
+      );
+      return;
+    }
+    final below = codeFoldOf(file, side, last, null, length: length);
+    final before = rows.length;
+    if (below != null) foldOf(below);
+    final shows = rows.length == before || rows.last is! CodeFold;
+    if (shows) rows.add(CodeFileEnd(file));
   }
 
   // [change]'s lines, [accepted] or not, its removed lines folding as
@@ -1195,7 +1487,12 @@ List<CodeRow> codeRowsOf(
       if (jumps) {
         if (_foldBetween(
               file,
-              ReviewChange(id: change.id, lines: lines.sublist(run, at)),
+              // Named by where it jumps, so that each fold of its one
+              // change keeps a key of its own.
+              ReviewChange(
+                id: '${change.id}@$at',
+                lines: lines.sublist(run, at),
+              ),
               ReviewChange(id: change.id, lines: lines.sublist(at)),
             )
             case final fold?) {
@@ -1277,53 +1574,91 @@ List<CodeRow> codeRowsOf(
         ),
       );
     }
-    // Its lines on their way, read as it shows (S224).
-    if (!file.folded && !file.linesIn) {
-      rows.add(
-        CodeFileReading(
-          file,
-          changes,
-          lines: readingRowsOf(changes, marked: marked, unfolded: unfolded),
-        ),
-      );
-      continue;
-    }
     if (file.folded) {
       final key = foldedKeyOf(file);
       final read = changes.any((change) => change.lines.isNotEmpty);
       switch (growing) {
         // Opening from its divider once its lines are read, as a click on
         // it does.
-        case (final growing, final growth) when growing == key && read:
+        case final growing? when growing.from.containsKey(key) && read:
           opening(file, [
             for (final change in changes) ...change.lines,
-          ], growth);
+          ], growing.growth);
           continue;
         case _ when !read || !unfolded.contains(key):
           rows.add(CodeFoldedFile(file, changes));
           continue;
       }
     }
+    final side = foldSideOf(file);
+    // A binary file's, one renamed with no line changed, or a folded one,
+    // whose text is never read (S202), has no line to fold, nor an end to
+    // show.
+    final folds =
+        !file.binary &&
+        !file.folded &&
+        changes.any((change) => firstAt(change, side) != null);
+    // Its lines on their way, read as it shows (S224): a row for each; one
+    // for a file whose changes count none, as one renamed with no line
+    // changed, so that it shows, and reads them.
+    final coming = !file.folded && !file.linesIn;
+    final none =
+        coming &&
+        changes.every(
+          (change) =>
+              comingRowsOf(
+                change,
+                accepted:
+                    marked.contains(change.id) && !unfolded.contains(change.id),
+              ) ==
+              0,
+        );
+    var at = 0;
     ReviewChange? before;
     for (final change in changes) {
-      if (before != null) {
-        if (_foldBetween(file, before, change) case final fold?) {
+      if (folds) {
+        if (codeFoldOf(file, side, before, change) case final fold?) {
           foldOf(fold);
         }
       }
-      linesOf(
-        file,
-        change,
-        marked: marked.contains(change.id),
-        accepted: marked.contains(change.id) && !unfolded.contains(change.id),
-        folding: folding[change.id],
-        marking: marking[change.id],
-      );
+      final accepted =
+          marked.contains(change.id) && !unfolded.contains(change.id);
+      if (coming) {
+        final count = none && at == 0
+            ? 1
+            : comingRowsOf(change, accepted: accepted);
+        for (var row = 0; row < count; row++) {
+          rows.add(CodeComing(file, change, at++));
+        }
+      } else {
+        linesOf(
+          file,
+          change,
+          marked: marked.contains(change.id),
+          accepted: accepted,
+          folding: folding[change.id],
+          marking: marking[change.id],
+        );
+      }
       before = change;
     }
+    if (folds && before != null) footOf(file, side, before);
   }
   return withPeek(withPiles(withThreads(rows, threads), piles), peek);
 }
+
+/// [fold] saying it reads its lines while [reading] names it, by its key,
+/// or why their reading failed, as [failed] holds it; as it is else.
+CodeFold _foldAsRead(
+  CodeFold fold, {
+  required Set<String> reading,
+  required Map<String, ViewFailed> failed,
+}) => reading.contains(fold.key) || failed.containsKey(fold.key)
+    ? fold.readingAs(
+        reading: reading.contains(fold.key),
+        failed: failed[fold.key],
+      )
+    : fold;
 
 /// [rows] with a definition's [peek] under the line that names it, while
 /// that stands among them; as they are for none.
@@ -1373,6 +1708,7 @@ CodeFold? _foldBetween(
       oldFrom: lastOld == null
           ? (firstOld ?? firstNew) - (firstNew - lastNew - 1)
           : lastOld + 1,
+      before: before,
       next: after,
     );
   }
@@ -1383,30 +1719,26 @@ CodeFold? _foldBetween(
       from: lastOld + 1,
       to: firstOld - 1,
       oldFrom: lastOld + 1,
+      before: before,
       next: after,
     );
   }
   return null;
 }
 
-/// What the code's language reads of it (A102; A129): each file's tokens
-/// at both ends and its changes' symbols, as its language's server read
-/// them, and the tokens of the lines its folds opened, by their file's path
-/// and end; and the same as their grammars read them, at once
-/// ([CodeGrammar]), which the server's refine ([refinedBy]).
+/// What the code's language reads of it (A102; A129), every line's from
+/// one place, its file's at its end (review.md, *Round 5*'s *The code*):
+/// each file's tokens at both ends, every line's (S410), and its changes'
+/// symbols, as its language's server read them; and each file's colours as
+/// their grammars read them ([CodeGrammar]), its whole text once the review
+/// holds it, which the server's refine ([refinedBy]). A change's line, a
+/// fold's and Whole file's colour the same.
 @immutable
 class CodeLanguage {
-  const CodeLanguage({
-    this.code = const {},
-    this.opened = const {},
-    this.grammar = const {},
-    this.grammarOpened = const {},
-  });
+  const CodeLanguage({this.code = const {}, this.grammar = const {}});
 
   final Map<String, ReviewFileCode> code;
-  final Map<(String, CodeSide), CodeTokens> opened;
   final Map<String, ReviewFileCode> grammar;
-  final Map<(String, CodeSide), CodeTokens> grammarOpened;
 
   /// None read yet: the code draws plain.
   static const none = CodeLanguage();
@@ -1419,12 +1751,8 @@ class CodeLanguage {
     final number = numberAt(line, side);
     if (number == null) return const [];
     return refinedBy(
-      grammar[file.path]?.at(side, number) ??
-          grammarOpened[(file.path, side)]?[number] ??
-          const [],
-      code[file.path]?.at(side, number) ??
-          opened[(file.path, side)]?[number] ??
-          const [],
+      grammar[file.path]?.at(side, number) ?? const [],
+      code[file.path]?.at(side, number) ?? const [],
     );
   }
 
@@ -1433,24 +1761,15 @@ class CodeLanguage {
   String? symbolOf(ReviewFile file, ReviewChange? change) =>
       change == null ? null : code[file.path]?.symbols[change.id];
 
-  /// What [file]'s lines at [side] take their tokens from, each the same
-  /// until its colours change (A133): a line's tokens are worked out again
-  /// only once one of them changed, for each colour version.
-  CodeSources sourcesOf(ReviewFile file, CodeSide side) => (
-    grammar: grammar[file.path],
-    grammarOpened: grammarOpened[(file.path, side)],
-    code: code[file.path],
-    opened: opened[(file.path, side)],
-  );
+  /// What [file]'s lines take their tokens from, each the same until its
+  /// colours change (A133): a line's tokens are worked out again only once
+  /// one of them changed, for each colour version.
+  CodeSources sourcesOf(ReviewFile file, CodeSide side) =>
+      (grammar: grammar[file.path], code: code[file.path]);
 }
 
-/// What a file's lines at an end take their tokens from ([CodeLanguage]).
-typedef CodeSources = ({
-  Object? grammar,
-  Object? grammarOpened,
-  Object? code,
-  Object? opened,
-});
+/// What a file's lines take their tokens from ([CodeLanguage]).
+typedef CodeSources = ({Object? grammar, Object? code});
 
 /// Each line's tokens and its text's spans, kept with the line (A133), for
 /// the desktop's code and the phone's alike: worked out again only once
@@ -1554,10 +1873,7 @@ class CodeLineCache {
   }
 
   static bool _same(CodeSources a, CodeSources b) =>
-      identical(a.grammar, b.grammar) &&
-      identical(a.grammarOpened, b.grammarOpened) &&
-      identical(a.code, b.code) &&
-      identical(a.opened, b.opened);
+      identical(a.grammar, b.grammar) && identical(a.code, b.code);
 }
 
 /// Lines of a file, from [first] to [last] at an end of the review, [side],
@@ -1690,11 +2006,19 @@ bool isIn(CodeRow row, CodeLines? lines) {
   return at != null && at >= lines.first && at <= lines.last;
 }
 
-/// Whether [file]'s code, shown whole, reaches [lines]: one of its changes
-/// holds them, or they stand between two of them, where a fold opens
-/// them; not before its first change, nor past its last, which the code
-/// doesn't show.
+/// Whether [file]'s code reaches [lines]: as every run of its lines folds
+/// and opens the same way, above its first change, between two and below
+/// its last (review.md, *Round 5*'s *The code*), any line of a file whose
+/// lines fold; a folded file's, or one with no line to fold, those its
+/// changes hold alone, from the first to the last.
 bool reachedIn(ReviewFile file, CodeLines lines) {
+  final side = foldSideOf(file);
+  if (!file.folded &&
+      !file.binary &&
+      lines.first >= 1 &&
+      file.changes.any((change) => firstAt(change, side) != null)) {
+    return true;
+  }
   int? low;
   int? high;
   for (final change in file.changes) {
@@ -1819,7 +2143,8 @@ class ReviewCode extends StatefulWidget {
     this.onLink,
     this.hoverOf,
     this.peekOf,
-    this.readingOf,
+    this.comingOf,
+    this.onFold,
     this.riseOf,
     this.onLine,
     this.wraps = true,
@@ -1907,15 +2232,20 @@ class ReviewCode extends StatefulWidget {
   /// A definition's peek as the code draws it under its line.
   final Widget Function(CodePeek peek)? peekOf;
 
-  /// What stands where a file's lines will come while they're on their way
-  /// (S224): its agent's face over what it reads, or why they couldn't be
-  /// read ([ReviewFileReading]).
-  final Widget Function(CodeFileReading row)? readingOf;
+  /// How the rows of the file at a path whose lines are on their way stand
+  /// ([ReviewComingRow]): whether their still bars show, the wait having
+  /// held ([onItsWayAfter]), and why its lines couldn't be read, which its
+  /// first row says, none while they're read. With none, the bars show.
+  final CodeComingOf? comingOf;
 
-  /// How the rows that came with the lines of the file at a path rise in
-  /// where its face stood ([comesWithLines]), as they came after it showed
-  /// (S224; loading.md, *What it read rises in as the face goes*); null
-  /// for rows that stand. Its head, which stood already, stands.
+  /// A click on a fold's button: what of [CodeFold]'s lines it opens
+  /// ([CodeFoldOpen]); with none, [onOpen] opens all of them.
+  final void Function(CodeFold fold, CodeFoldOpen how)? onFold;
+
+  /// How the rows that came with the lines of the file at a path fade in
+  /// where its still bars stood ([comesWithLines]), as they came after they
+  /// showed (review.md, *Round 5*'s *Loading*; page 72's #code-d, rule 7);
+  /// null for rows that stand. Its head, which stood already, stands.
   final Animation<double>? Function(String path)? riseOf;
 
   /// The change the code went to last, whose lines flash as [CodePulse]
@@ -2002,8 +2332,8 @@ final class CodeRowOf extends CodeRowKey {
 /// next and previous, and the change picker go to it: one of its lines,
 /// its reviewed row ([CodeReviewed]) or its lines folding away
 /// ([CodeFolding]), else the divider of the folded file it's of
-/// ([CodeFoldedFile]), or the room of the file whose lines are on their way
-/// ([CodeFileReading]; S224).
+/// ([CodeFoldedFile]), or a row of its own while its lines are on their
+/// way ([CodeComing]; S224).
 final class CodeChangeRow extends CodeRowKey {
   const CodeChangeRow(this.path, this.change);
 
@@ -2017,8 +2347,8 @@ final class CodeChangeRow extends CodeRowKey {
         CodeLine(change: final of?) ||
         CodeReviewed(change: final of) ||
         CodeFolding(change: final of) => of.id == change,
-        CodeFoldedFile(:final changes) ||
-        CodeFileReading(:final changes) => changes.any((of) => of.id == change),
+        CodeComing(change: final of) => of.id == change,
+        CodeFoldedFile(:final changes) => changes.any((of) => of.id == change),
         _ => false,
       };
 
@@ -2454,8 +2784,8 @@ class _ReviewCodeState extends State<ReviewCode>
 
   /// Its lines wrap at [width], the code's, past the gutter, as
   /// [ReviewCode.wraps] has it, each column of their type as wide as it's
-  /// measured at the text's scale, in a view [view] tall.
-  void _wrapAt(double width, double view) {
+  /// measured at the text's scale.
+  void _wrapAt(double width) {
     final scaler = MediaQuery.textScalerOf(context);
     widget.layout.wrapAt(
       CodeWrap(
@@ -2469,7 +2799,6 @@ class _ReviewCodeState extends State<ReviewCode>
         scaler: scaler,
       ),
       ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
-      view: view,
     );
   }
 
@@ -2825,6 +3154,13 @@ class _ReviewCodeState extends State<ReviewCode>
     widget.onLine?.call(row);
   }
 
+  /// A click on [fold]'s button, which opens what [how] says of its lines:
+  /// all of them with no [ReviewCode.onFold].
+  void _openFold(CodeFold fold, CodeFoldOpen how) => switch (widget.onFold) {
+    final onFold? => onFold(fold, how),
+    null => widget.onOpen(fold),
+  };
+
   /// The ringed lines [row] is in, the first given; none for none.
   CodeLines? _ringedOf(CodeRow row) =>
       widget.ringed.where((lines) => isIn(row, lines)).firstOrNull;
@@ -3122,6 +3458,28 @@ class _ReviewCodeState extends State<ReviewCode>
         );
       case CodePeek() || CodeThread():
         return Object();
+      // Its bars, by its place, as the rows of a file whose lines are on
+      // their way are laid out again, as each change of the review lays
+      // them out, built again for none of that (A273's measure); the first
+      // says why its lines couldn't be read, once they couldn't.
+      case CodeComing(:final at, :final file):
+        final coming = widget.comingOf?.call(file.path);
+        return (
+          row.id,
+          palette,
+          coming?.shown,
+          at == 0 ? coming?.failed?.words : null,
+          at == 0 ? coming?.failed?.why : null,
+        );
+      case CodeFileEnd(:final known, :final failed):
+        return (
+          row.id,
+          row.file.name,
+          known,
+          failed?.words,
+          failed?.why,
+          palette,
+        );
       // Its box ringed while its change is the one in front of you.
       case CodeFoldedFile(:final changes):
         return (
@@ -3198,25 +3556,17 @@ class _ReviewCodeState extends State<ReviewCode>
             ),
           ),
         ),
-        // As tall as its face stands, measured as it's laid out, a failure's
-        // words under it too, the room its lines will take at the least,
-        // its face in the middle of what the view shows of it.
-        final CodeFileReading reading => CodeReadingBox(
-          layout: widget.layout,
-          id: row.id,
-          child: _drawnRow(reading, taken, palette),
-        ),
         // As tall as the layout has it, as it moves too.
         _ => CodeRowBox(
           layout: widget.layout,
           id: row.id,
           rest: widget.layout.restOf(row),
-          // Its lines rise in where its face stood; its head stands.
+          // Its lines fade in where its still bars stood; its head stands.
           child: switch (comesWithLines(row)
               ? widget.riseOf?.call(row.file.path)
               : null) {
-            final rise? => RisesIn(
-              rise: rise,
+            final rise? => FadeTransition(
+              opacity: rise,
               child: _drawnRow(row, taken, palette),
             ),
             null => _drawnRow(row, taken, palette),
@@ -3271,7 +3621,7 @@ class _ReviewCodeState extends State<ReviewCode>
                 // at one, before its rows are.
                 child: LayoutBuilder(
                   builder: (context, room) {
-                    _wrapAt(room.maxWidth, room.maxHeight);
+                    _wrapAt(room.maxWidth);
                     _endCursor();
                     _paneHeight = room.maxHeight;
                     listBuilt(room.maxHeight);
@@ -3621,9 +3971,16 @@ class _ReviewCodeState extends State<ReviewCode>
           child: ReviewFoldRow(
             fold,
             symbol: widget.language.symbolOf(fold.file, fold.next),
-            onOpen: () => widget.onOpen(fold),
+            onOpen: (how) => _openFold(fold, how),
           ),
         ),
+        final CodeComing coming => CodeRealSize(
+          child: ReviewComingRow(
+            coming,
+            of: widget.comingOf?.call(coming.file.path),
+          ),
+        ),
+        final CodeFileEnd end => CodeRealSize(child: ReviewFileEndRow(end)),
         final CodeReviewed reviewed => CodeRealSize(
           child: ReviewRemovedRow(
             reviewed,
@@ -3640,14 +3997,9 @@ class _ReviewCodeState extends State<ReviewCode>
               front: widget.front,
               onMark: widget.onMark,
             ),
-            onOpen: () => widget.onOpen(folded),
+            onOpen: (_) => widget.onOpen(folded),
           ),
         ),
-        // Its face in the middle of what the view shows of the room its
-        // lines will take, at the window's size, as every face on its way
-        // stands.
-        final CodeFileReading reading =>
-          widget.readingOf?.call(reading) ?? const ReviewFileReading(),
         // A line stands in one way, folding, opening or not, so that what
         // it draws keeps its own fades as it folds away or into its divider
         // and stays built as a fold opens: cut to its height, the divider
@@ -3775,10 +4127,17 @@ class SymbolName extends StatelessWidget {
 /// How many changes [count] is, as `3 changes`.
 String changesLabel(int count) => '$count ${count == 1 ? 'change' : 'changes'}';
 
-/// The lines between two changes, folded (`.fold`), or a folded file's
-/// (S160, S202): its chevron and how many, on the surface; a click opens
-/// it, [onOpen]. A change too long to show whole says so, and with [box],
-/// has its box in the boxes' column, which marks it.
+/// A run of a file's lines, folded (round 5's `.cf.x`), or a folded
+/// file's (S160, S202), on the surface. A fold's buttons open its lines
+/// toward its change, [codeFoldStep] at a time, and all of them, as
+/// [onOpen] tells ([CodeFoldOpen]): above a file's first change, those over
+/// it, "↑ 9 lines", or "↑ 20 more" and "All 26 lines"; below its last,
+/// those under it, "↓"; between two, "↓ 20 more" under the one over it,
+/// "↑ 20 more" over the one under it, and "All 26 lines", or all of them
+/// alone where they're as few as a click opens. A folded file's divider,
+/// its chevron and how many, opens on a click; a change too long to show
+/// whole says so, and with [box], has its box in the boxes' column, which
+/// marks it.
 class ReviewFoldRow extends StatelessWidget {
   const ReviewFoldRow(
     this.fold, {
@@ -3790,7 +4149,7 @@ class ReviewFoldRow extends StatelessWidget {
 
   /// A [CodeFold] or a [CodeFoldedFile].
   final CodeRow fold;
-  final VoidCallback onOpen;
+  final ValueChanged<CodeFoldOpen> onOpen;
 
   /// Its change's box, marked or not, ringed while its change is the one
   /// in front of you, and what a click on it marks.
@@ -3800,11 +4159,18 @@ class ReviewFoldRow extends StatelessWidget {
   /// until its language read it.
   final String? symbol;
 
+  /// The room between a fold's buttons, and how far in the first stands
+  /// (`.cf.x`), in a line's own pixels.
+  static const _gap = 4.0;
+  static const _buttonsIndent = 22.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final fold = this.fold;
+    if (fold is CodeFold) return _foldOf(fold, palette);
     final count = switch (fold) {
-      CodeFold(:final lines) || CodeFoldedFile(:final lines) => lines,
+      CodeFoldedFile(:final lines) => lines,
       _ => 0,
     };
     final words = switch (fold) {
@@ -3818,37 +4184,19 @@ class ReviewFoldRow extends StatelessWidget {
                 : '${withThousands(removed)} ${_linesWord(removed)} removed',
           'too many to show at once',
         ].join(', '),
-      _ => [
-        '$count ${_linesWord(count)}',
-        if (fold is CodeFoldedFile) 'generated',
-      ].join(', '),
+      _ => '$count ${_linesWord(count)}, generated',
     };
-    final symbol = this.symbol;
-    if (fold case CodeFold(
-      :final reading,
-      :final failed,
-    ) when reading || failed != null) {
-      return _FoldReading(
-        words: words,
-        reading: reading,
-        failed: failed,
-        ground: palette.surface,
-      );
-    }
     final box = this.box;
     final folded = Semantics(
       button: true,
-      label: switch (symbol) {
-        null => words,
-        _ => '$words, $symbol',
-      },
+      label: words,
       excludeSemantics: true,
-      onTap: onOpen,
+      onTap: () => onOpen(CodeFoldOpen.all),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
+          onTap: () => onOpen(CodeFoldOpen.all),
           child: Container(
             color: palette.surface,
             // Its chevron where the folds' stand, past the boxes' column.
@@ -3876,7 +4224,6 @@ class ReviewFoldRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (symbol != null) Flexible(child: SymbolName(symbol)),
               ],
             ),
           ),
@@ -3902,6 +4249,262 @@ class ReviewFoldRow extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// [fold]'s buttons, or, while its lines are read or once their reading
+  /// failed, what it says of them.
+  Widget _foldOf(CodeFold fold, Palette palette) {
+    final count = fold.lines;
+    final lines = '${withThousands(count)} ${_linesWord(count)}';
+    final few = count <= codeFoldStep;
+    final buttons = [
+      ...switch ((fold.at, few)) {
+        (CodeFoldAt.above, true) => [(CodeFoldOpen.up, lines)],
+        (CodeFoldAt.below, true) => [(CodeFoldOpen.down, lines)],
+        (CodeFoldAt.between, true) => [(CodeFoldOpen.all, lines)],
+        (CodeFoldAt.above, false) => [(CodeFoldOpen.up, '$codeFoldStep more')],
+        (CodeFoldAt.below, false) => [
+          (CodeFoldOpen.down, '$codeFoldStep more'),
+        ],
+        (CodeFoldAt.between, false) => [
+          (CodeFoldOpen.down, '$codeFoldStep more'),
+          (CodeFoldOpen.up, '$codeFoldStep more'),
+        ],
+      },
+      if (!few) (CodeFoldOpen.all, 'All $lines'),
+    ];
+    final symbol = this.symbol;
+    // Cut where a narrow pane ends, as a docked review's is; read as how
+    // many lines it folds and the symbol after it, then its buttons.
+    final buttonsRow = Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: symbol == null ? lines : '$lines, $symbol',
+      child: Container(
+        color: palette.surface,
+        padding: const EdgeInsets.fromLTRB(_buttonsIndent, 0, 16, 0),
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.centerLeft,
+            maxWidth: double.infinity,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (at, (how, words)) in buttons.indexed) ...[
+                  if (at > 0)
+                    Container(
+                      width: 1,
+                      height: 14,
+                      margin: const EdgeInsets.symmetric(horizontal: _gap + 4),
+                      color: palette.line2,
+                    ),
+                  _FoldButton(how: how, words: words, onTap: () => onOpen(how)),
+                ],
+                if (symbol != null) ...[
+                  const SizedBox(width: 8),
+                  ExcludeSemantics(child: SymbolName(symbol)),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!fold.reading && fold.failed == null) return buttonsRow;
+    return _FoldReading(
+      words: lines,
+      reading: fold.reading,
+      failed: fold.failed,
+      ground: palette.surface,
+      child: buttonsRow,
+    );
+  }
+}
+
+/// A fold's button (`.cf.x .xb`): its arrow, toward its change, or the
+/// mark of all of its lines, then its [words], on the raised hover's ground
+/// while the pointer rests on it; a click opens what it says, [onTap].
+class _FoldButton extends HookWidget {
+  const _FoldButton({
+    required this.how,
+    required this.words,
+    required this.onTap,
+  });
+
+  final CodeFoldOpen how;
+  final String words;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return Semantics(
+      container: true,
+      button: true,
+      label: switch (how) {
+        CodeFoldOpen.down => '$words, down',
+        CodeFoldOpen.up => '$words, up',
+        CodeFoldOpen.all => words,
+      },
+      excludeSemantics: true,
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          // Page 72's `.xb`, and `.xb.hv` as hovered: its words from the
+          // second ink to the ink, on the raised hover's ground.
+          child: StateFade(
+            on: hovered.value,
+            builder: (context, t, _) => Container(
+              height: 22,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: palette.hoverRaised.withValues(
+                  alpha: palette.hoverRaised.a * t,
+                ),
+                borderRadius: BorderRadius.circular(Radii.control(22)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  Glyph(
+                    switch (how) {
+                      CodeFoldOpen.down => Glyphs.arrowDown,
+                      CodeFoldOpen.up => Glyphs.arrowUp,
+                      CodeFoldOpen.all => Glyphs.unfold,
+                    },
+                    size: 13,
+                    color: palette.ink3,
+                  ),
+                  Text(
+                    words,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: Color.lerp(palette.ink2, palette.ink, t),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A file's end (round 5's `.eof`): "End of" its name, under its last line,
+/// where a line's text starts, in the fourth ink; nothing while its text
+/// hasn't come ([CodeFileEnd.known]), or once the lines under its last
+/// change couldn't be read to it, what failed and why, the words reading
+/// them again ([CodeFileEnd.failed]).
+class ReviewFileEndRow extends StatelessWidget {
+  const ReviewFileEndRow(
+    this.end, {
+    super.key,
+    this.gutter = CodeGutter.desktop,
+  });
+
+  final CodeFileEnd end;
+  final CodeGutter gutter;
+
+  @override
+  Widget build(BuildContext context) {
+    if (end.failed case final failed? when !end.known) {
+      return Padding(
+        padding: EdgeInsets.only(left: gutter.textStart),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: OnItsWayLine.failed(failed),
+        ),
+      );
+    }
+    if (!end.known) return const SizedBox.expand();
+    return Padding(
+      padding: EdgeInsets.only(left: gutter.textStart + 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          'End of ${end.file.name}',
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: FontSizes.s,
+            color: Palette.of(context).ink4,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How the rows of a file whose lines are on their way stand
+/// ([ReviewCode.comingOf]): whether their still bars [shown], the wait
+/// having held, which each row hears by itself, so that the code and its
+/// rows build nothing again as they show (A273's measure); and why its
+/// lines couldn't be read, [failed], once they couldn't.
+typedef CodeComingStands = ({ValueListenable<bool> shown, ViewFailed? failed});
+
+/// What [ReviewCode.comingOf] gives for a file's path.
+typedef CodeComingOf = CodeComingStands Function(String path);
+
+/// A row of a change whose lines are on their way ([CodeComing]; page 72's
+/// #code-d, rule 7): nothing until the wait has held, [of]'s `shown`, then
+/// a still bar where its text will be, its length as its place among its
+/// file's rows has it, on a plain ground, its gutter empty; the file's
+/// first, once its lines' reading failed, what failed and why, the words
+/// reading them again, the bars under it still. With no [of], its bar
+/// shows.
+class ReviewComingRow extends StatelessWidget {
+  const ReviewComingRow(
+    this.row, {
+    super.key,
+    this.of,
+    this.gutter = CodeGutter.desktop,
+  });
+
+  final CodeComing row;
+  final CodeComingStands? of;
+  final CodeGutter gutter;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = row.at == 0 ? of?.failed : null;
+    if (failed != null) {
+      return Padding(
+        padding: EdgeInsets.only(left: gutter.textStart),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: OnItsWayLine.failed(failed),
+        ),
+      );
+    }
+    final bars = LayoutBuilder(
+      builder: (context, room) => StillBars(
+        count: 1,
+        rowHeight: room.maxHeight,
+        start: gutter.textStart,
+        from: row.at,
+      ),
+    );
+    return switch (of?.shown) {
+      final shown? => ValueListenableBuilder(
+        valueListenable: shown,
+        builder: (context, shown, bars) =>
+            shown ? bars! : const SizedBox.expand(),
+        child: bars,
+      ),
+      null => bars,
+    };
   }
 }
 
@@ -4035,105 +4638,41 @@ const _foldIndent = 30.0;
 }
 
 /// A fold whose lines are on their way (loading.md, *Inside a view that
-/// already shows something*): its [words] until the wait has held
-/// [onItsWayAfter], then the line of what's on its way where its lines
-/// will come, reading them; once their reading [failed], at once, what
-/// failed and why, the line reading them again.
+/// already shows something*): as it stood, [child], its buttons, until the
+/// wait has held [onItsWayAfter], then the line of what's on its way where
+/// its lines will come, reading its [words]; once their reading [failed],
+/// at once, what failed and why, the line reading them again.
 class _FoldReading extends HookWidget {
   const _FoldReading({
     required this.words,
     required this.reading,
     required this.failed,
     required this.ground,
+    required this.child,
   });
 
   final String words;
   final bool reading;
   final ViewFailed? failed;
   final Color ground;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
     final failed = this.failed;
     final held = useOnItsWay(reading ? true : null) != null;
+    if (failed == null && !held) return child;
     return Container(
       color: ground,
       padding: const EdgeInsets.fromLTRB(_foldIndent, 0, 16, 0),
       alignment: Alignment.centerLeft,
       child: switch (failed) {
         final failed? => OnItsWayLine.failed(failed),
-        null when held => OnItsWayLine(what: 'Reading $words'),
-        null => Row(
-          spacing: 8,
-          children: [
-            Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
-            Text(
-              words,
-              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-            ),
-          ],
-        ),
+        null => OnItsWayLine(what: 'Reading $words'),
       },
     );
   }
 }
-
-/// Where a file's lines will come while they're on their way (S224;
-/// review.md, *Code first*), in the middle of what the code's view shows
-/// of the room they will take, both ways, as a view with nothing yet shows
-/// its face (loading.md; L381; [CodeReadingBox]): nothing until the wait
-/// has held [onItsWayAfter], then the face at its size, its agent's,
-/// [chat]'s, over "Reading its code"; once their reading [failed], at
-/// once, the face still over what failed and why, the words reading them
-/// again. A face that showed stays as they're read
-/// again (A182). It stands among [faces] by [id], when it's given them,
-/// from where it leaves as the lines come in under it (design page 57, 3).
-class ReviewFileReading extends HookWidget {
-  const ReviewFileReading({
-    super.key,
-    this.failed,
-    this.chat,
-    this.faces,
-    this.id,
-  }) : assert((faces == null) == (id == null));
-
-  final ViewFailed? failed;
-  final Chat? chat;
-  final LeavingFaces? faces;
-  final Object? id;
-
-  @override
-  Widget build(BuildContext context) {
-    final failed = this.failed;
-    final held = useOnItsWay(true) != null;
-    final faced = useRef(false);
-    final ViewWait? wait = switch (failed) {
-      final failed? => failed,
-      null when held || faced.value => const ViewReading(readingItsCode),
-      null => null,
-    };
-    faced.value = wait != null;
-    // As tall as it stands, which the code measures ([CodeThreadBox]).
-    return switch ((wait, faces, id)) {
-      (final wait?, final faces?, final id?) => faces.standing(
-        id,
-        wait: wait,
-        chat: chat,
-      ),
-      (final wait?, _, _) => OnItsWayFace(
-        wait: wait,
-        chat: chat,
-        lifted: false,
-      ),
-      (null, _, _) => const SizedBox.shrink(),
-    };
-  }
-}
-
-/// What the line of a file's lines on their way says (S224; design page
-/// 37's "Reading its code").
-const readingItsCode = 'Reading its code';
 
 /// A line of a change (`.cl`): the change's box on its first line, its
 /// number and its sign in the gutter, and its text, [span], on an added or
@@ -6623,15 +7162,19 @@ class ReviewPhoneCode extends StatefulWidget {
     this.across,
     this.pulse,
     this.textOf,
-    this.readingOf,
+    this.comingOf,
+    this.onFold,
     this.riseOf,
   });
 
-  /// What stands where a file's lines will come while they're on their
-  /// way, as the desktop's ([ReviewCode.readingOf]).
-  final Widget Function(CodeFileReading row)? readingOf;
+  /// How a file's rows stand while its lines are on their way, as the
+  /// desktop's ([ReviewCode.comingOf]).
+  final CodeComingOf? comingOf;
 
-  /// How a file's rows rise in as its lines came, as the desktop's
+  /// A click on a fold's button, as the desktop's ([ReviewCode.onFold]).
+  final void Function(CodeFold fold, CodeFoldOpen how)? onFold;
+
+  /// How a file's rows fade in as its lines came, as the desktop's
   /// ([ReviewCode.riseOf]).
   final Animation<double>? Function(String path)? riseOf;
 
@@ -6908,7 +7451,6 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
               ),
               metrics: CodeMetrics.phone(head: head),
               ends: ends,
-              view: room.maxHeight,
             );
             listBuilt(room.maxHeight);
             final rows = layout.rows;
@@ -6945,32 +7487,23 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   widget.onShown?.call(row.file.path);
                   return KeyedSubtree(
                     key: ValueKey<Object>(row.id),
-                    child: row is CodeFileReading
-                        // As tall as its face stands, measured, its face in
-                        // the middle of what the view shows of it, as the
-                        // desktop's.
-                        ? CodeReadingBox(
-                            layout: layout,
-                            id: row.id,
-                            child: _drawnRow(row, column, palette),
-                          )
-                        // As tall as the layout has it, as it moves too.
-                        : CodeRowBox(
-                            layout: layout,
-                            id: row.id,
-                            rest: layout.restOf(row),
-                            // Its lines rise in where its face stood; its head
-                            // stands.
-                            child: switch (comesWithLines(row)
-                                ? widget.riseOf?.call(row.file.path)
-                                : null) {
-                              final rise? => RisesIn(
-                                rise: rise,
-                                child: _drawnRow(row, column, palette),
-                              ),
-                              null => _drawnRow(row, column, palette),
-                            },
-                          ),
+                    // As tall as the layout has it, as it moves too.
+                    child: CodeRowBox(
+                      layout: layout,
+                      id: row.id,
+                      rest: layout.restOf(row),
+                      // Its lines fade in where its still bars stood; its
+                      // head stands.
+                      child: switch (comesWithLines(row)
+                          ? widget.riseOf?.call(row.file.path)
+                          : null) {
+                        final rise? => FadeTransition(
+                          opacity: rise,
+                          child: _drawnRow(row, column, palette),
+                        ),
+                        null => _drawnRow(row, column, palette),
+                      },
+                    ),
                   );
                 },
               ),
@@ -7019,8 +7552,17 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       final CodeFold fold => ReviewFoldRow(
         fold,
         symbol: language.symbolOf(fold.file, fold.next),
-        onOpen: () => widget.onOpen(fold),
+        onOpen: (how) => switch (widget.onFold) {
+          final onFold? => onFold(fold, how),
+          null => widget.onOpen(fold),
+        },
       ),
+      final CodeComing coming => ReviewComingRow(
+        coming,
+        gutter: CodeGutter.phone,
+        of: widget.comingOf?.call(coming.file.path),
+      ),
+      final CodeFileEnd end => ReviewFileEndRow(end, gutter: CodeGutter.phone),
       final CodeReviewed reviewed => ReviewRemovedRow(
         reviewed,
         gutter: CodeGutter.phone,
@@ -7030,12 +7572,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       final CodeFoldedFile folded => ReviewFoldRow(
         folded,
         box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
-        onOpen: () => widget.onOpen(folded),
+        onOpen: (_) => widget.onOpen(folded),
       ),
-      // Its face in the middle of what the view shows of the room its
-      // lines will take.
-      final CodeFileReading reading =>
-        widget.readingOf?.call(reading) ?? const ReviewFileReading(),
       // A line stands in one way, folding, opening or not, as the
       // desktop's: cut to its height, built once given room as a fold
       // opens, and its change's divider fading in over it as its change

@@ -98,8 +98,8 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
             for (final file in version.files)
               if (!file.generated) file,
           ];
-          if (grammar.readsNow(files)) {
-            await grammar.readFiles(files);
+          if (grammar.readsNow(files, textsOf: version.linesAt)) {
+            await grammar.readFiles(files, textsOf: version.linesAt);
             if (identical(latest, value)) show(version, value);
             return;
           }
@@ -108,7 +108,7 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
           // read.
           show(version, value);
           unawaited(
-            grammar.readFiles(files).then((_) {
+            grammar.readFiles(files, textsOf: version.linesAt).then((_) {
               if (ref.mounted) {
                 ref.read(reviewColoursProvider(page).notifier).came();
               }
@@ -346,37 +346,79 @@ class ReviewHold extends Notifier<String?> {
   }
 }
 
-/// What a review's code reads of its files' changes with their grammars
-/// (A129), as [CodeLanguage.grammar] holds it: each file's lines at each
-/// end, in runs of lines that follow on, each run read as one, before the
-/// review that holds them comes ([reviewProvider]), or, generated code's
-/// (S160), as it opens, never as it's drawn.
+/// What a review's code reads of its files with their grammars (A129), as
+/// [CodeLanguage.grammar] holds it, every line's from one place, its
+/// file's at its end (review.md, *Round 5*'s *The code*): each file's whole
+/// text at each end once the review holds it ([Review.linesAt]), read as
+/// one, so that a fold's lines and Whole file's colour as its changes'
+/// do; until then its changes' lines, in runs of lines that follow on,
+/// each run read as one. Read before the review that holds them comes
+/// ([reviewProvider]), or, generated code's (S160), as it opens, never as
+/// it's drawn; a file read before keeps its colours while it's read again
+/// whole.
 class ChangesGrammar {
-  /// Each file as it was read.
-  final _files = Expando<ReviewFileCode>();
+  /// Each file as it was last read, and the texts it was read from, none
+  /// for an end read from its changes' lines.
+  final _files =
+      Expando<
+        ({List<String>? base, List<String>? head, ReviewFileCode code})
+      >();
 
-  /// Each file being read on a thread of its own, until it's read.
-  final _reading = Expando<bool>();
+  /// Each file being read on a thread of its own, until it's read, and the
+  /// texts it's read from.
+  final _reading = Expando<({List<String>? base, List<String>? head})>();
 
-  /// Whether [file] is read, or being read.
-  bool _readOrReading(ReviewFile file) =>
-      _files[file] != null || _reading[file] != null;
+  /// [file]'s lines at each end, as their grammar last read them; none for
+  /// a file not read.
+  ReviewFileCode of(ReviewFile file) =>
+      _files[file]?.code ?? const ReviewFileCode();
 
-  /// [file]'s changes' lines at each end, as their grammar read them; none
-  /// for a file not read.
-  ReviewFileCode of(ReviewFile file) => _files[file] ?? const ReviewFileCode();
+  /// [file]'s texts at its ends as [textsOf] has them.
+  static ({List<String>? base, List<String>? head}) _textsIn(
+    ReviewFile file,
+    FileTextsOf textsOf,
+  ) => (base: textsOf(file, CodeSide.base), head: textsOf(file, CodeSide.head));
 
-  /// Whether [files]' changes' lines not read yet, nor being read, are
-  /// short enough to read at once, as [CodeGrammar.readAllSoon] reads them,
-  /// as Files reads a text (A134): no longer than [CodeGrammar.readsNow] in
-  /// all.
-  bool readsNow(Iterable<ReviewFile> files) {
+  /// Whether [file] is read from [texts], or being read from them.
+  bool _readOrReading(
+    ReviewFile file,
+    ({List<String>? base, List<String>? head}) texts,
+  ) {
+    bool same(({List<String>? base, List<String>? head})? read) =>
+        read != null &&
+        identical(read.base, texts.base) &&
+        identical(read.head, texts.head);
+    final read = _files[file];
+    return same(read == null ? null : (base: read.base, head: read.head)) ||
+        same(_reading[file]);
+  }
+
+  /// Whether [files]' lines not read yet, nor being read, are short enough
+  /// to read at once, as [CodeGrammar.readAllSoon] reads them, as Files
+  /// reads a text (A134): no longer than [CodeGrammar.readsNow] in all,
+  /// each file's whole texts where [textsOf] has them.
+  bool readsNow(Iterable<ReviewFile> files, {FileTextsOf? textsOf}) {
     var unread = 0;
     for (final file in files) {
-      if (_readOrReading(file)) continue;
-      for (final change in file.changes) {
-        for (final line in change.lines) {
-          unread += line.text.length + 1;
+      final texts = textsOf == null
+          ? (base: null, head: null)
+          : _textsIn(file, textsOf);
+      if (_readOrReading(file, texts)) continue;
+      for (final (side, text) in [
+        (CodeSide.head, texts.head),
+        (CodeSide.base, texts.base),
+      ]) {
+        if (text != null) {
+          for (final line in text) {
+            unread += line.length + 1;
+          }
+          continue;
+        }
+        for (final change in file.changes) {
+          for (final line in change.lines) {
+            final number = side == CodeSide.head ? line.newLine : line.oldLine;
+            if (number != null) unread += line.text.length + 1;
+          }
         }
       }
       if (unread > CodeGrammar.readsNow) return false;
@@ -384,45 +426,65 @@ class ChangesGrammar {
     return true;
   }
 
-  /// Reads [files]' changes' lines, those not read yet nor being read, in
-  /// runs: all of them now while they're short, else on a thread of their
-  /// own ([CodeGrammar.readAllSoon]), done once those are. One that fails
-  /// leaves them plain, to be read again as they next come.
-  Future<void> readFiles(Iterable<ReviewFile> files) async {
+  /// Reads [files]' lines, those not read yet nor being read, each file's
+  /// whole texts where [textsOf] has them, else its changes' lines in runs:
+  /// all of them now while they're short, else on a thread of their own
+  /// ([CodeGrammar.readAllSoon]), done once those are. One that fails
+  /// leaves them as they were, to be read again as they next come.
+  Future<void> readFiles(
+    Iterable<ReviewFile> files, {
+    FileTextsOf? textsOf,
+  }) async {
     final unread = [
       for (final file in files)
-        if (!_readOrReading(file)) file,
+        if (textsOf == null ? (base: null, head: null) : _textsIn(file, textsOf)
+            case final texts when !_readOrReading(file, texts))
+          (file: file, texts: texts),
     ];
     if (unread.isEmpty) return;
-    for (final file in unread) {
-      _reading[file] = true;
+    for (final (:file, :texts) in unread) {
+      _reading[file] = texts;
     }
     try {
       await _read(unread);
     } finally {
-      for (final file in unread) {
+      for (final (:file, texts: _) in unread) {
         _reading[file] = null;
       }
     }
   }
 
-  /// Reads [unread]'s changes' lines, as [readFiles] does.
-  Future<void> _read(List<ReviewFile> unread) async {
+  /// Reads [unread]'s lines, as [readFiles] does.
+  Future<void> _read(
+    List<({ReviewFile file, ({List<String>? base, List<String>? head}) texts})>
+    unread,
+  ) async {
     final runs =
         <({int file, bool head, int first, String text, String path})>[];
-    for (final (at, file) in unread.indexed) {
-      final head = <int, String>{};
-      final base = <int, String>{};
-      for (final change in file.changes) {
-        for (final line in change.lines) {
-          if (line.newLine case final number?) head[number] = line.text;
-          if (line.oldLine case final number?) base[number] = line.text;
-        }
-      }
-      for (final (lines, isHead, path) in [
-        (head, true, file.path),
-        (base, false, file.from ?? file.path),
+    for (final (at, (:file, :texts)) in unread.indexed) {
+      for (final (isHead, text, path) in [
+        (true, texts.head, file.path),
+        (false, texts.base, file.from ?? file.path),
       ]) {
+        // Its whole text, read as one.
+        if (text != null) {
+          runs.add((
+            file: at,
+            head: isHead,
+            first: 1,
+            text: text.join('\n'),
+            path: path,
+          ));
+          continue;
+        }
+        final lines = <int, String>{};
+        for (final change in file.changes) {
+          for (final line in change.lines) {
+            if ((isHead ? line.newLine : line.oldLine) case final number?) {
+              lines[number] = line.text;
+            }
+          }
+        }
         final numbers = lines.keys.toList()..sort();
         var from = 0;
         while (from < numbers.length) {
@@ -468,11 +530,19 @@ class ChangesGrammar {
         into[run.first + key - 1] = value;
       }
     }
-    for (final (at, file) in unread.indexed) {
-      _files[file] = ReviewFileCode(head: heads[at], base: bases[at]);
+    for (final (at, (:file, :texts)) in unread.indexed) {
+      _files[file] = (
+        base: texts.base,
+        head: texts.head,
+        code: ReviewFileCode(head: heads[at], base: bases[at]),
+      );
     }
   }
 }
+
+/// A file's text at an end of a review, as its lines, once the review holds
+/// it ([Review.linesAt]); none while it doesn't.
+typedef FileTextsOf = List<String>? Function(ReviewFile file, CodeSide side);
 
 /// What the window's reviews' changes read by their grammars, for its life.
 final changesGrammarProvider = Provider<ChangesGrammar>(

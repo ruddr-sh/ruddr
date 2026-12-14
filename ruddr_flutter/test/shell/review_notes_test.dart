@@ -438,10 +438,10 @@ void main() {
       );
       await letPageSettle(tester);
 
-      expect(codeShown(tester).take(6), [
-        ...pickerShown.take(2),
+      expect(codeShown(tester).take(7), [
+        ...pickerShown.take(3),
         '12 −     return ModelList(models); hide diff',
-        ...pickerShown.skip(3).take(3),
+        ...pickerShown.skip(4).take(3),
       ]);
     },
   );

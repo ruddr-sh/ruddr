@@ -80,8 +80,19 @@ const below = 'void pick(Model model) {';
 double topOf(WidgetTester tester, String text) =>
     tester.getTopLeft(phoneText(text)).dy;
 
-/// The divider of the 26 lines between the picker's changes.
-Finder get betweenDivider => inPhoneCode(find.byType(ReviewFoldRow));
+/// The fold of the 26 lines between the picker's changes.
+Finder get betweenFold => inPhoneCode(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is ReviewFoldRow &&
+        widget.fold is CodeFold &&
+        (widget.fold as CodeFold).at == CodeFoldAt.between,
+  ),
+);
+
+/// Its button that opens all of its 26 lines (round 5's `.cf.x`).
+Finder get betweenDivider =>
+    find.descendant(of: betweenFold, matching: find.text('All 26 lines'));
 
 /// The picker's first change two lines long, two calls the first commit
 /// added, before its second change.
@@ -157,6 +168,62 @@ FakeBackend pickerNotedOn(
 );
 
 void main() {
+  // Changes or Whole file on the phone's head: one button, as Wrap is,
+  // Whole file, in the accent's ink while the file shows whole (review.md,
+  // *Changes or Whole file*).
+  group(
+    "Given Design pages open on the phone, the review of its branch in its chat, the picker's code opened, and a server that gives its files' texts by their blobs,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend()..sendsTexts = true);
+
+      testWidgets(
+        'when its Whole file button is tapped, '
+        "then the picker shows whole, no fold standing, and the button takes the accent's ink.",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+
+          await tester.tap(wholeFileButton);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              folds: foldsStanding.evaluate().length,
+              ink: glyphInkOf(tester, wholeFileButton),
+            ),
+            (folds: 0, ink: Palette.of(tester.element(phoneCode)).accent),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Whole file button is tapped twice, '
+        'then its folds stand folded again, as many as before, and the button in the ink it had.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          await openOnPhone(tester, 'picker.dart');
+          final folds = foldsStanding.evaluate().length;
+          final ink = glyphInkOf(tester, wholeFileButton);
+          await tester.tap(wholeFileButton);
+          await letPageSettle(tester);
+
+          await tester.tap(wholeFileButton);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              folds: foldsStanding.evaluate().length,
+              ink: glyphInkOf(tester, wholeFileButton),
+            ),
+            (folds: folds, ink: ink),
+          );
+        },
+      );
+    },
+  );
+
   group(
     'Given Design pages open on the phone, the review of its branch in its chat, nothing marked yet,',
     () {
@@ -609,7 +676,7 @@ void main() {
       });
 
       testWidgets(
-        "when the divider of the 26 lines between the picker's changes is tapped, "
+        "when All 26 lines of the fold between the picker's changes is tapped, "
         'then the code below opens downward from where it stood, never above it.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
@@ -629,7 +696,7 @@ void main() {
       );
 
       testWidgets(
-        "when the divider of the 26 lines between the picker's changes is tapped, "
+        "when All 26 lines of the fold between the picker's changes is tapped, "
         'then midway its lines are growing open, short of their height.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
@@ -648,7 +715,7 @@ void main() {
       );
 
       testWidgets(
-        "when the divider of the 26 lines between the picker's changes is tapped, "
+        "when All 26 lines of the fold between the picker's changes is tapped, "
         "then within motion.md's limit its lines stand open.",
         (tester) async {
           await openReviewOnPhone(tester, backend);
@@ -756,7 +823,7 @@ void main() {
 
   testWidgets(
     'Given Design pages open on the phone, the review of its picker in its chat, its code open, and reduced motion, '
-    "when the divider of the 26 lines between the picker's changes is tapped, "
+    "when All 26 lines of the fold between the picker's changes is tapped, "
     'then the next frame shows its lines open, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);

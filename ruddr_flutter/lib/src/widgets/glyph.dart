@@ -934,6 +934,38 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#g-up`: what opens upward, as a fold's next lines over the change
+  /// under it (round 5's `.cf.x`).
+  static const arrowUp = GlyphData([
+    PathMark(
+      'M8 12.5V4M4.5 7.5L8 4l3.5 3.5',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#g-down`: what opens downward, as a fold's next lines under the
+  /// change over it.
+  static const arrowDown = GlyphData([
+    PathMark(
+      'M8 3.5V12M4.5 8.5L8 12l3.5-3.5',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#g-unfold`: what opens all of a fold's lines at once.
+  static const unfold = GlyphData([
+    PathMark(
+      'M3 3.5h10M3 12.5h10M8 5.5v5M6 7.5l2-2 2 2M6 8.5l2 2 2-2',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-expand`: gives a panel the whole window.
   static const expand = GlyphData([
     PathMark(

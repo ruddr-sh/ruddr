@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:ruddr_client/counts.dart' show withThousands;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead, MoreRow;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
@@ -158,7 +161,7 @@ Future<void> openWhole(WidgetTester tester, Finder card) async {
 }
 
 /// The review's code's view, where its rows show.
-Finder get _codeView => _viewOf(reviewCode);
+Finder get reviewCodeView => _viewOf(reviewCode);
 
 /// The view of the code [code] finds, the review's or Files', where its
 /// rows show.
@@ -174,7 +177,7 @@ Finder _viewOf(Finder code) => find
 
 /// The scroll of the review's code, down its lines.
 ScrollPosition codeScrollOf(WidgetTester tester) =>
-    tester.state<ScrollableState>(_codeView).position;
+    tester.state<ScrollableState>(reviewCodeView).position;
 
 /// The scroll of the code [code] finds, down its lines.
 ScrollPosition codeScrollIn(WidgetTester tester, Finder code) =>
@@ -222,11 +225,11 @@ int codeWindowLines(WidgetTester tester, Finder code) =>
 
 /// How much of the review's code's view its rows stand in drawing nothing
 /// there: neither a line's words, a ground that shows, a fold, a reviewed
-/// change's row nor a file's head, as a row standing for lines it draws
-/// no ground of would. A line's ground is read as it's painted now, its
+/// change's row, a file's head nor its end once known, as a row standing
+/// for lines it draws no ground of would. A line's ground is read as it's painted now, its
 /// colour's opacity ([RenderCodeLine.groundShown]).
 double codeBlankIn(WidgetTester tester) {
-  final view = tester.getRect(_codeView);
+  final view = tester.getRect(reviewCodeView);
   var blank = 0.0;
   for (final row
       in find
@@ -249,6 +252,7 @@ double codeBlankIn(WidgetTester tester) {
         (widget) =>
             widget is ReviewRemovedRow ||
             widget is ReviewFoldRow ||
+            (widget is ReviewFileEndRow && widget.end.known) ||
             widget is ReviewHeadRow,
         skipOffstage: false,
       ),
@@ -370,6 +374,19 @@ List<String> codeShown(WidgetTester tester) {
 /// ones: a line's number and sign as its one piece draws them
 /// ([RenderCodeLine]), then its text.
 String _rowTextsOf(WidgetTester tester, Finder row) {
+  // A fold, as how many lines it folds and the symbol after it, its
+  // buttons aside; what it says as its lines are read, as said.
+  if (tester.widget(row)
+      case ReviewFoldRow(fold: final CodeFold fold, :final symbol)
+      when find
+          .descendant(of: row, matching: find.byType(OnItsWayLine))
+          .evaluate()
+          .isEmpty) {
+    return [
+      '${withThousands(fold.lines)} ${fold.lines == 1 ? 'line' : 'lines'}',
+      ?symbol,
+    ].join(' ');
+  }
   final drawn = find.descendant(of: row, matching: find.byType(LinePaint));
   if (drawn.evaluate().isEmpty) return _textsOf(tester, row);
   final line = tester.renderObject<RenderCodeLine>(drawn);
@@ -803,6 +820,27 @@ Future<void> openOnPhone(WidgetTester tester, String name) async {
   await tester.tap(inReviewList(find.text(name)).first);
   await letPageSettle(tester);
 }
+
+/// Whole file's one button in the code's head, where the head is narrow
+/// and on the phone (review.md, *Changes or Whole file*).
+Finder get wholeFileButton => inReview(
+  find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == wholeFileLabel,
+  ),
+);
+
+/// The ink of the glyph of the one button [button] finds, at rest.
+Color? glyphInkOf(WidgetTester tester, Finder button) => tester
+    .widget<Glyph>(find.descendant(of: button, matching: find.byType(Glyph)))
+    .color;
+
+/// The folds that stand in the review's code, the desktop's or the
+/// phone's, shut or partly open.
+Finder get foldsStanding => inReview(
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewFoldRow && widget.fold is CodeFold,
+  ),
+);
 
 /// The review's code on the phone, and what [finder] finds in it.
 Finder get phoneCode => inReview(find.byType(ReviewPhoneCode));

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 
 import '../support/captures.dart';
 import '../support/code_cursor.dart' show clickWord;
@@ -134,6 +137,55 @@ Future<void> showFront(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
+/// The review given the window, its list on Files, the picker's first
+/// change reviewed, its texts read, as page 72's #code-b draws its folds:
+/// above its first change, between its two, and its end under its last
+/// line (A273).
+Future<void> showFolds(WidgetTester tester) async {
+  await startWithReview(
+    tester,
+    ReviewPage.backend(
+      review: ReviewPage.reviewOf(state: ReviewPage.stateOf(marked: {'c1'})),
+    )..sendsTexts = true,
+  );
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Files')));
+  await letPageSettle(tester);
+}
+
+/// The same, the picker shown whole, as page 72's #code-c draws it.
+Future<void> showWhole(WidgetTester tester) async {
+  await showFolds(tester);
+  await tester.tap(inReview(find.text('Whole file')));
+  await letPageSettle(tester);
+}
+
+/// The review given the window, sent in stages, All changes shown, the
+/// picker's lines read and its test's on their way a while, as page 72's
+/// #code-d draws lines on their way.
+Future<void> showComing(WidgetTester tester) async {
+  final backend =
+      ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            state: ReviewPage.stateOf(marked: {'c1'}),
+          ),
+        )
+        ..sendsStaged = true
+        ..sendsTexts = true;
+  // The picker's lines come at once, as it opens on it; its test's wait.
+  final held = Completer<void>();
+  addTearDown(() => held.isCompleted ? null : held.complete());
+  backend.reviewChangesWait.addAll([Future.value(), held.future]);
+  await startWithReview(tester, backend);
+  await openReviewExpanded(tester);
+  await tester.tap(inReviewList(find.text('Commits')));
+  await letPageSettle(tester);
+  await tester.tap(inReviewList(find.text('All changes')));
+  await letPageSettle(tester);
+  await tester.pump(onItsWayAfter);
+  await letPageSettle(tester);
+}
+
 /// History in the code's place, the review given the window, its list on
 /// Commits (A135's answer 1).
 Future<void> showHistory(WidgetTester tester) async {
@@ -194,6 +246,90 @@ void main() {
       await showFront(tester);
 
       final size = await captureWindow(tester, 'review-code-front.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its lines folded above its first change and between its two, its end under its last line, as page 72's #code-b draws them, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showFolds(tester);
+
+      final size = await captureWindow(tester, 'review-code-folds.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, its lines folded above its first change and between its two, its end under its last line, as page 72's #code-b draws them, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showFolds(tester);
+
+      final size = await captureWindow(tester, 'review-code-folds.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, the picker shown whole, as page 72's #code-c draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showWhole(tester);
+
+      final size = await captureWindow(tester, 'review-code-whole.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, the picker shown whole, as page 72's #code-c draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showWhole(tester);
+
+      final size = await captureWindow(tester, 'review-code-whole.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, All changes shown, the picker's test's lines on their way a while, as page 72's #code-d draws them, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showComing(tester);
+
+      final size = await captureWindow(tester, 'review-code-coming.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker's first change reviewed, All changes shown, the picker's test's lines on their way a while, as page 72's #code-d draws them, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showComing(tester);
+
+      final size = await captureWindow(tester, 'review-code-coming.dark');
 
       expect(size, desktopDrawing);
     },

@@ -13,7 +13,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 import 'review_code_test.dart'
-    show firstWrote, pickAccepted, pickBox, pickFirst, pickerShown;
+    show firstWrote, pickAccepted, pickBox, pickFirst, pickerAbove, pickerShown;
 import 'review_folded_test.dart' show benchReview;
 
 // A checked change, as the first design's (review.md, round 4's *A check on each
@@ -342,10 +342,13 @@ void main() {
 
         expect(
           (
-            shown: codeShown(tester).take(5).join('\n'),
+            shown: codeShown(tester).take(6).join('\n'),
             ground: groundOn(tester, firstWrote),
           ),
-          (shown: pickAccepted.join('\n'), ground: bandIn(tester)),
+          (
+            shown: [pickerAbove, ...pickAccepted].join('\n'),
+            ground: bandIn(tester),
+          ),
         );
       },
     );
@@ -412,12 +415,12 @@ void main() {
       await tester.pump();
 
       expect(
-        (shown: codeShown(tester).take(6).join('\n'), moving: moving(tester)),
+        (shown: codeShown(tester).take(7).join('\n'), moving: moving(tester)),
         (
           shown: [
-            ...pickerShown.take(2),
+            ...pickerShown.take(3),
             '12 −     return ModelList(models); hide diff',
-            ...pickerShown.skip(3).take(3),
+            ...pickerShown.skip(4).take(3),
           ].join('\n'),
           moving: false,
         ),
@@ -657,7 +660,7 @@ void main() {
 
       await captureWindow(tester, 'review-accepted.light');
 
-      expect(codeShown(tester).take(5), pickAccepted);
+      expect(codeShown(tester).take(6), [pickerAbove, ...pickAccepted]);
     },
   );
 
@@ -682,7 +685,7 @@ void main() {
       await captureWindow(tester, 'review-accepted-diff.light');
 
       expect(
-        codeShown(tester)[2],
+        codeShown(tester)[3],
         '12 −     return ModelList(models); hide diff',
       );
     },
@@ -726,7 +729,7 @@ void main() {
 
       await captureWindow(tester, 'review-accepted.dark');
 
-      expect(codeShown(tester).take(5), pickAccepted);
+      expect(codeShown(tester).take(6), [pickerAbove, ...pickAccepted]);
     },
   );
 
@@ -751,7 +754,7 @@ void main() {
       await captureWindow(tester, 'review-accepted-diff.dark');
 
       expect(
-        codeShown(tester)[2],
+        codeShown(tester)[3],
         '12 −     return ModelList(models); hide diff',
       );
     },

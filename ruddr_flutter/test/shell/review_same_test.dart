@@ -147,12 +147,14 @@ void main() {
               ReviewFile(
                 path: ReviewPage.picker,
                 changes: [
-                  for (final (id, line) in [('c1', 2), ('c2', 24)])
+                  // Each at the head after the lines before it, the first's
+                  // gone.
+                  for (final (id, line, at) in [('c1', 2, 1), ('c2', 24, 22)])
                     ReviewChange(
                       id: id,
                       oldStart: line,
                       oldCount: 1,
-                      newStart: line - 1,
+                      newStart: at,
                       lines: [
                         ReviewLine(
                           kind: ReviewLineKind.removed,
@@ -180,6 +182,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(codeShown(tester), [
+            '1 line',
             '1 removed line, reviewed same change ×2 show diff',
             '21 lines',
             '1 removed line, reviewed same change ×2 show diff',
@@ -201,12 +204,12 @@ void main() {
               ReviewFile(
                 path: ReviewPage.picker,
                 changes: [
-                  for (final (id, line) in [('c1', 2), ('c2', 30)])
+                  for (final (id, line, at) in [('c1', 2, 1), ('c2', 30, 17)])
                     ReviewChange(
                       id: id,
                       oldStart: line,
                       oldCount: 12,
-                      newStart: line - 1,
+                      newStart: at,
                       lines: [
                         for (var at = line; at < line + 12; at++)
                           ReviewLine(
@@ -273,7 +276,9 @@ void main() {
         ends: ends,
       );
       layout.lay(codeRowsOf(sections, heads: false, same: same));
-      final before = layout.heightAt(0);
+      // Its line's row, the fold of the line over it before it.
+      int lineAt() => layout.rows.indexWhere((row) => row is CodeLine);
+      final before = layout.heightAt(lineAt());
       final marking = AnimationController(
         vsync: tester,
         duration: const Duration(seconds: 1),
@@ -298,13 +303,13 @@ void main() {
         ),
         settled: codeRowsOf(sections, heads: false, marked: {'c1'}, same: same),
       );
-      final start = layout.heightAt(0);
+      final start = layout.heightAt(lineAt());
       // The motions' clock starts on the first frame.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      final halfway = layout.heightAt(0);
+      final halfway = layout.heightAt(lineAt());
       await tester.pumpAndSettle();
-      final settled = layout.heightAt(0);
+      final settled = layout.heightAt(lineAt());
 
       expect(
         [start, halfway > start && halfway < settled, settled],

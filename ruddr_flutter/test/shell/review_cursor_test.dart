@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 import '../support/builds.dart';
 import '../support/code_cursor.dart';
 import '../support/images.dart' show fakeClipboard;
+import '../support/motion.dart' show settle;
 import '../support/nested_code.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -823,7 +824,7 @@ void main() {
 
       testWidgets(
         "when the path bar's outer picks it with the cursor on line 10, "
-        'then the peek shows its declaration.',
+        "then the line folded above the change opens, the caret on outer's name in it, in sight (review.md, *Round 5*: every run of lines folds and opens the same way).",
         (tester) async {
           await showChanged(tester, backend(), 'outer.dart');
           await clickWord(tester, reviewCode, '  print(10);', 'print');
@@ -838,7 +839,13 @@ void main() {
           );
           await letPageSettle(tester);
 
-          expect(definitionLines(tester), contains('@1 $declaration'));
+          expect(
+            (
+              caret: caretIn(tester, reviewCode),
+              sight: linesInSight(tester, reviewCode).contains(declaration),
+            ),
+            (caret: (line: declaration, offset: 5), sight: true),
+          );
         },
       );
 
@@ -865,7 +872,7 @@ void main() {
 
       testWidgets(
         'when the code scrolls into its body and a click goes to it, kept over it, '
-        'then the peek shows its declaration.',
+        'then the line folded above the change opens, in sight (review.md, *Round 5*: every run of lines folds and opens the same way).',
         (tester) async {
           await showChanged(tester, backend(), 'outer.dart');
           await scrollNotches(tester, tester.getCenter(reviewCode), 5);
@@ -876,9 +883,10 @@ void main() {
               matching: lineTextReading(declaration),
             ),
           );
-          await letPageSettle(tester);
+          // The fold grows open, then the code goes up to its line.
+          await settle(tester);
 
-          expect(definitionLines(tester), contains('@1 $declaration'));
+          expect(linesInSight(tester, reviewCode), contains(declaration));
         },
       );
     },

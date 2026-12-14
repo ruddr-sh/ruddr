@@ -22,9 +22,11 @@ import 'team_from_role_test.dart' show openNewChatsRoles, pickTeam;
 
 // Captures of the face that stands where what a view reads will come
 // (A242; loading.md, *Inside a view that already shows something*), for
-// the coordinator to hold to design page 57: a review's file reading its
-// code, a review's lens on its way in the code's middle, History's diff
-// of a file too long to show, and New team's rows.
+// the coordinator to hold to design page 57: a review's lens on its way in
+// the code's middle, History's diff of a file too long to show, and New
+// team's rows. A review's file reading its code stands as still bars in
+// its rows instead (page 72's #code-d, rule 7; A273), which
+// review_captures_test captures.
 
 /// [text] said by a face on its way in the window.
 Finder saidByFace(String text) =>
@@ -32,72 +34,6 @@ Finder saidByFace(String text) =>
 
 void main() {
   setUpAll(startCodeThread);
-
-  testWidgets(
-    'Given the review of the branch "stages", sent in stages, its files lib/a.dart adding "a();" and lib/b.dart adding "b();", in one commit, in the light theme, '
-    "when its review opens given the window, the server holding lib/a.dart's lines, All changes shows a while and the window is captured, "
-    'then the capture holds its face over "Reading its code…" under lib/a.dart\'s head.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.light);
-      final backend = stagedReview(
-        [
-          addedFile('lib/a.dart', 'a1', ['a();'], by: ReviewPage.second),
-          addedFile('lib/b.dart', 'b1', ['b();'], by: ReviewPage.second),
-        ],
-        commits: [
-          stagesCommit(ReviewPage.second, 'feat: Stages', ['a1', 'b1']),
-        ],
-      );
-      final held = Completer<void>();
-      addTearDown(() => held.isCompleted ? null : held.complete());
-      backend.reviewChangesWait.add(held.future);
-      await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('All changes')));
-      await letPageSettle(tester);
-      await tester.pump(onItsWayAfter);
-      await tester.pump(motionLimit);
-
-      await captureWindow(tester, 'reading-face-code.light');
-
-      expect(saidByFace('Reading its code…'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'Given the review of the branch "stages", sent in stages, its files lib/a.dart adding "a();" and lib/b.dart adding "b();", in one commit, in the dark theme, '
-    "when its review opens given the window, the server holding lib/a.dart's lines, All changes shows a while and the window is captured, "
-    'then the capture holds its face over "Reading its code…" under lib/a.dart\'s head.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.dark);
-      final backend = stagedReview(
-        [
-          addedFile('lib/a.dart', 'a1', ['a();'], by: ReviewPage.second),
-          addedFile('lib/b.dart', 'b1', ['b();'], by: ReviewPage.second),
-        ],
-        commits: [
-          stagesCommit(ReviewPage.second, 'feat: Stages', ['a1', 'b1']),
-        ],
-      );
-      final held = Completer<void>();
-      addTearDown(() => held.isCompleted ? null : held.complete());
-      backend.reviewChangesWait.add(held.future);
-      await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('All changes')));
-      await letPageSettle(tester);
-      await tester.pump(onItsWayAfter);
-      await tester.pump(motionLimit);
-
-      await captureWindow(tester, 'reading-face-code.dark');
-
-      expect(saidByFace('Reading its code…'), findsOneWidget);
-    },
-  );
 
   testWidgets(
     'Given the review of the branch "stages", sent in stages, lib/a.dart by its first commit and lib/b.dart by its second, both since your review, the server holding their lenses, in the light theme, '

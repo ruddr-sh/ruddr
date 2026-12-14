@@ -331,6 +331,26 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
       _Glide(this, from: pixels, to: to, duration: glide, vsync: context.vsync),
     );
   }
+
+  /// Where it stands corrected to [value] as what it shows moved under it,
+  /// as rows above the view grow as their lines come (A273): a glide on its
+  /// way moves its whole way with it, so that it goes on from where the
+  /// content now stands, by the steps it had left.
+  @override
+  void correctPixels(double value) {
+    // Where it starts, as it's made, it has no place yet to move from.
+    final by = hasPixels ? value - pixels : 0.0;
+    super.correctPixels(value);
+    if (activity case final _Glide gliding) gliding.shift(by);
+  }
+
+  /// The same for a correction its list makes as it lays out what's above
+  /// the view at heights other than those it took them at.
+  @override
+  void correctBy(double correction) {
+    super.correctBy(correction);
+    if (activity case final _Glide gliding) gliding.shift(correction);
+  }
 }
 
 class _WheelGlidePosition extends ScrollPositionWithSingleContext
@@ -426,6 +446,14 @@ class _Glide extends ScrollActivity {
   /// How far through its way the latest notch is, from 0 to 1.
   double get _progress =>
       clampDouble((_now - _started).inMicroseconds / _span, 0, 1);
+
+  /// Moves its whole way [by], where it started, where it is and where it
+  /// ends, as what it scrolls moved under it.
+  void shift(double by) {
+    _from += by;
+    _at += by;
+    _to += by;
+  }
 
   /// Moves the glide's end to [to], a notch's step on.
   void moveTo(double to) {

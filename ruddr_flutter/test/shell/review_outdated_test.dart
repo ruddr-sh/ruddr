@@ -11,7 +11,8 @@ import 'package:ruddr_flutter/src/model/review.dart'
 import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
-import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPeekLine;
+import 'package:ruddr_flutter/src/shell/review_code.dart'
+    show ReviewLineRow, ReviewPeekLine;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart' show composerField;
@@ -591,11 +592,21 @@ void main() {
           await settle(tester);
           await takeCodeToFoot(tester);
 
-          final settings = inReview(find.text('settings_picker.dart')).first;
+          // Under its last line: its head stands over the view at its foot,
+          // the fold above its first change standing under the head (A273).
+          final settingsFoot = inReviewCode(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ReviewLineRow &&
+                  widget.row.file.path == ReviewPage.pickerRenamed.path &&
+                  widget.row.line.newLine == 45,
+            ),
+          );
           expect(
             (
               under:
-                  tester.getTopLeft(pile).dy >= tester.getRect(settings).bottom,
+                  tester.getTopLeft(pile).dy >=
+                  tester.getRect(settingsFoot).bottom,
               cards: card.evaluate().length,
             ),
             (under: true, cards: 0),

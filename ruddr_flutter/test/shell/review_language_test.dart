@@ -33,6 +33,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show reviewCommitOf;
 import '../support/reviews.dart';
 import '../support/system.dart';
+import 'review_fold_test.dart' show allOfTheFold;
 
 // A review's code takes its language (A102; review.md, *An abstract LSP*):
 // its tokens drawn at both ends in the theme's colours as they come, no line
@@ -234,8 +235,8 @@ void main() {
       );
 
       testWidgets(
-        "when its language's code comes, and the 26 lines between its changes are opened, "
-        "then their comments draw in the comments' colour.",
+        "when its language's code comes, and All 26 lines of the fold between its changes is clicked, "
+        "then their comments draw in the comments' colour, as the read of their lines gives their tokens (S117).",
         (tester) async {
           await openPicker(tester, backend);
           backend.tellReview(
@@ -245,9 +246,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await tester.tap(
-            inReviewCode(find.bySemanticsLabel(RegExp('^26 lines'))),
-          );
+          await tester.tap(allOfTheFold);
           await letPageSettle(tester);
 
           expect(
@@ -365,6 +364,44 @@ void main() {
           expect(
             colourOf(tester, codeTextOf(first), 'final'),
             paletteOf(tester).codeInks.keyword,
+          );
+        },
+      );
+    },
+  );
+
+  // Its colours from its text at its end (review.md, *Round 5*: every
+  // line's colours from one place), as the server gives it once the file
+  // shows (S172; A273).
+  group(
+    "Given the review given the window, the picker picked, its code not read yet by its language, and a server that gives its files' texts by their blobs,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend()..sendsTexts = true);
+
+      testWidgets(
+        "when its language's code comes, and All 26 lines of the fold between its changes is clicked, "
+        "then their comments draw in the comments' colour.",
+        (tester) async {
+          await openPicker(tester, backend);
+          backend.tellReview(
+            backend
+                .reviewOf(ReviewPage.id)!
+                .withCode(ReviewPage.picker, ReviewPage.pickerCode),
+          );
+          await letPageSettle(tester);
+
+          await tester.tap(allOfTheFold);
+          await letPageSettle(tester);
+
+          expect(
+            colourOf(
+              tester,
+              codeTextOf("  // The picker's line 20."),
+              "// The picker's line 20.",
+            ),
+            codeColorOf(CodeKind.comment, paletteOf(tester)),
           );
         },
       );

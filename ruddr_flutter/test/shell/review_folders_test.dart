@@ -894,7 +894,7 @@ void main() {
       );
 
       testWidgets(
-        "when the review opens given the window and the picker's row and then its fold are clicked, "
+        "when the review opens given the window and the picker's row and then its fold's All 26 lines are clicked, "
         "then the fold's lines, read at herdr-optimizer's head, stand in its place.",
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
@@ -902,7 +902,7 @@ void main() {
           await tester.tap(inReviewList(find.text('picker.dart')));
           await letPageSettle(tester);
 
-          await tester.tap(inReviewCode(find.text('26 lines')));
+          await tester.tap(inReviewCode(find.text('All 26 lines')));
           await letPageSettle(tester);
 
           expect(

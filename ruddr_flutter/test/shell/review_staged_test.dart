@@ -8,14 +8,14 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart'
     show PageEntry, PageEntryKind;
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeReadingBox;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show WaitFace, onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
-    show ReviewFileReading, ReviewHeadRow, codeTop;
+    show CodeLine, ReviewComingRow, ReviewHeadRow, codeTop;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
 import 'package:ruddr_flutter/src/shell/review_history.dart' show HistoryRow;
 import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
+import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
 import '../support/motion.dart' show midMotion, settle;
 import '../support/pages.dart' show letPageSettle;
@@ -40,6 +40,10 @@ import 'review_folders_test.dart' show inWorkLine;
 
 /// What the code's face of what's on its way says, reading its code.
 Finder get readingItsCode => inReviewCode(find.text('Reading its code…'));
+
+/// The [n]th of lines long enough to wrap in the review's code:
+/// "final value[n] = ", then "long + " 70 times over, then "end;".
+String wrappingLine(int n) => 'final value$n = ${'long + ' * 70}end;';
 
 /// The sha of the [n]th commit of 40, made up.
 String shaOf(int n) => n.toRadixString(16).padLeft(40, 'f');
@@ -160,7 +164,7 @@ void main() {
 
       testWidgets(
         'when its review opens given the window, the server holding the lines it reads first a while, '
-        "then where lib/a.dart's lines will stand, its code says it reads them, with its chat's agent's face.",
+        "then where lib/a.dart's line will stand a still bar stands, and no face stands in the code (page 72's #code-d, rule 7).",
         (tester) async {
           final held = Completer<void>();
           addTearDown(() => held.isCompleted ? null : held.complete());
@@ -171,22 +175,16 @@ void main() {
           await tester.pump(onItsWayAfter);
 
           expect(
-            [
-              readingItsCode.evaluate().length,
-              tester
-                  .widget<WaitFace>(
-                    find.descendant(
-                      of: find.ancestor(
-                        of: readingItsCode,
-                        matching: find.byType(ReviewFileReading),
-                      ),
-                      matching: find.byType(WaitFace),
-                    ),
-                  )
-                  .chat
-                  ?.id,
-            ],
-            [1, ReviewPage.chat.id],
+            (
+              bars: inReviewCode(
+                find.descendant(
+                  of: find.byType(ReviewComingRow),
+                  matching: find.byType(StillBars),
+                ),
+              ).evaluate().length,
+              faces: inReviewCode(find.byType(WaitFace)).evaluate().length,
+            ),
+            (bars: 1, faces: 0),
           );
         },
       );
@@ -1148,7 +1146,7 @@ void main() {
 
       testWidgets(
         "when All changes shows, its long lines wrapping, the server holding lib/a.dart's lines, "
-        "then lib/b.dart's head doesn't show in the code's view.",
+        "then lib/b.dart's head shows in the code's view under lib/a.dart's three rows, the code not stopping at them (review.md, *Round 5*'s *Loading*).",
         (tester) async {
           final held = Completer<void>();
           addTearDown(() => held.isCompleted ? null : held.complete());
@@ -1161,13 +1159,22 @@ void main() {
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
 
-          expect(headsInView(tester).keys, ['lib/a.dart']);
+          final rows = tester.getRect(
+            inReviewCode(find.byType(ReviewComingRow)).last,
+          );
+          expect(
+            (
+              heads: headsInView(tester).keys.join(' / '),
+              under: headsInView(tester)['lib/b.dart']!.dy >= rows.bottom,
+            ),
+            (heads: 'lib/a.dart / lib/b.dart', under: true),
+          );
         },
       );
 
       testWidgets(
         "when All changes shows, its long lines wrapping, the server holding lib/a.dart's lines, and then they come, "
-        "then each head shown before stands where it stood, and lib/b.dart's shows under lib/a.dart's lines.",
+        "then lib/a.dart's head stands where it stood, and lib/b.dart's stands under lib/a.dart's lines.",
         (tester) async {
           final held = Completer<void>();
           addTearDown(() => held.isCompleted ? null : held.complete());
@@ -1178,94 +1185,28 @@ void main() {
           await letPageSettle(tester);
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
-          final before = headsInView(tester);
+          final stood = headsInView(tester)['lib/a.dart'];
 
           held.complete();
           await letPageSettle(tester);
 
           final after = headsInView(tester);
           expect(
-            [
-              {for (final path in before.keys) path: after[path]},
-              after.containsKey('lib/b.dart') &&
+            (
+              a: after['lib/a.dart'],
+              b:
+                  after.containsKey('lib/b.dart') &&
                   tester.getBottomLeft(codeLine('a3();')).dy <=
                       after['lib/b.dart']!.dy,
-            ],
-            [before, true],
-          );
-        },
-      );
-
-      testWidgets(
-        "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, and the code's wheel scrolls it half its view down, "
-        "then lib/b.dart's head doesn't show in the code's view.",
-        (tester) async {
-          setReducedMotion(tester);
-          final held = Completer<void>();
-          addTearDown(() => held.isCompleted ? null : held.complete());
-          backend.reviewChangesWait.add(held.future);
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('All changes')));
-          await letPageSettle(tester);
-
-          final code = tester.getRect(reviewCode);
-          tester.binding.handlePointerEvent(
-            PointerScrollEvent(
-              position: code.center,
-              scrollDelta: Offset(0, code.height / 2),
             ),
-          );
-          await letPageSettle(tester);
-
-          expect(headsInView(tester).keys, isNot(contains('lib/b.dart')));
-        },
-      );
-
-      testWidgets(
-        "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, the code's wheel scrolls it half its view down, and then they come, "
-        "then lib/a.dart's first line stands at the top of the room its face of what's on its way stood in the middle of, and lib/b.dart's head shows (L381 A).",
-        (tester) async {
-          setReducedMotion(tester);
-          final held = Completer<void>();
-          addTearDown(() => held.isCompleted ? null : held.complete());
-          backend.reviewChangesWait.add(held.future);
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('All changes')));
-          await letPageSettle(tester);
-          final code = tester.getRect(reviewCode);
-          tester.binding.handlePointerEvent(
-            PointerScrollEvent(
-              position: code.center,
-              scrollDelta: Offset(0, code.height / 2),
-            ),
-          );
-          await letPageSettle(tester);
-          final reading = tester
-              .getTopLeft(inReviewCode(find.byType(CodeReadingBox)))
-              .dy;
-
-          held.complete();
-          await letPageSettle(tester);
-
-          expect(
-            [
-              tester.getTopLeft(codeLine('a1();')).dy,
-              headsInView(tester).containsKey('lib/b.dart'),
-            ],
-            [reading, true],
+            (a: stood, b: true),
           );
         },
       );
 
       testWidgets(
         "when its long lines are kept whole, Wrap long lines clicked off, All changes shows, the server holding lib/a.dart's lines, and then they come, "
-        "then lib/b.dart's head, shown before they came, rises to stand right under lib/a.dart's three lines, shorter than the face that stood for them.",
+        "then lib/b.dart's head, shown before they came, stands where it stood, right under lib/a.dart's three lines (page 72's #code-d, rule 7).",
         (tester) async {
           final held = Completer<void>();
           addTearDown(() => held.isCompleted ? null : held.complete());
@@ -1286,10 +1227,199 @@ void main() {
           final after = headsInView(tester)['lib/b.dart']!.dy;
           expect(
             (
-              risen: after < before,
+              at: after,
               under: after >= tester.getBottomLeft(codeLine('a3();')).dy,
             ),
-            (risen: true, under: true),
+            (at: before, under: true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the review of the branch "stages", sent in stages, its files lib/a.dart adding "a1();" to "a80();", 80 lines, and lib/b.dart adding "b();", in one commit,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = stagedReview(
+          [
+            addedFile('lib/a.dart', 'a1', [
+              for (var n = 1; n <= 80; n++) 'a$n();',
+            ], by: ReviewPage.second),
+            addedFile('lib/b.dart', 'b1', ['b();'], by: ReviewPage.second),
+          ],
+          commits: [
+            stagesCommit(ReviewPage.second, 'feat: Stages', ['a1', 'b1']),
+          ],
+        );
+      });
+
+      testWidgets(
+        "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, and the code's wheel scrolls it down as far as it goes, "
+        "then lib/b.dart's head shows in the code's view, the code not stopping at lib/a.dart's rows (review.md, *Round 5*'s *Loading*).",
+        (tester) async {
+          setReducedMotion(tester);
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.reviewChangesWait.add(held.future);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('All changes')));
+          await letPageSettle(tester);
+
+          final code = tester.getRect(reviewCode);
+          tester.binding.handlePointerEvent(
+            PointerScrollEvent(
+              position: code.center,
+              scrollDelta: Offset(0, code.height * 4),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(headsInView(tester).keys, contains('lib/b.dart'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the review of the branch "stages", sent in stages, its files lib/a.dart adding 28 lines, "final value1 = long + … end;" to "final value28 = long + … end;", each "long + " 70 times over so that it wraps, and lib/b.dart adding "b1();" to "b100();", in one commit,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = stagedReview(
+          [
+            addedFile('lib/a.dart', 'a1', [
+              for (var n = 1; n <= 28; n++) wrappingLine(n),
+            ], by: ReviewPage.second),
+            addedFile('lib/b.dart', 'b1', [
+              for (var n = 1; n <= 100; n++) 'b$n();',
+            ], by: ReviewPage.second),
+          ],
+          commits: [
+            stagesCommit(ReviewPage.second, 'feat: Both files', ['a1', 'b1']),
+          ],
+        );
+      });
+
+      testWidgets(
+        "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, the code's wheel scrolls it half its view down, and then they come, "
+        "then the line in the place of the row at the view's top stands where that row stood, the lines above it wrapping taller than their rows (review.md, *Round 5*'s *Loading*).",
+        (tester) async {
+          setReducedMotion(tester);
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.reviewChangesWait.add(held.future);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('All changes')));
+          await letPageSettle(tester);
+          final code = tester.getRect(reviewCode);
+          tester.binding.handlePointerEvent(
+            PointerScrollEvent(
+              position: code.center,
+              scrollDelta: Offset(0, code.height / 2),
+            ),
+          );
+          await letPageSettle(tester);
+          final view = tester.getTopLeft(reviewCodeView).dy;
+          final top = tester
+              .widgetList<ReviewComingRow>(
+                inReviewCode(find.byType(ReviewComingRow)),
+              )
+              .firstWhere(
+                (row) => tester.getRect(find.byWidget(row)).bottom > view,
+              );
+          final stood = tester.getTopLeft(find.byWidget(top)).dy;
+
+          held.complete();
+          await codeThreadAnswered(tester);
+          await letPageSettle(tester);
+
+          expect(
+            tester.getTopLeft(codeLine(wrappingLine(top.row.at + 1))).dy,
+            moreOrLessEquals(stood),
+          );
+        },
+      );
+
+      testWidgets(
+        "when All changes shows, its long lines wrapping, motion reduced, the server holding lib/a.dart's lines, the code's view taken 25 points into lib/b.dart's first line, and then they come, "
+        "then lib/b.dart's fifth line, \"b5();\", stands where it stood as lib/a.dart's lines wrap above the view (review.md, *Round 5*'s *Loading*).",
+        (tester) async {
+          setReducedMotion(tester);
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.reviewChangesWait.add(held.future);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('All changes')));
+          await letPageSettle(tester);
+          final layout = codeLayoutIn(tester, reviewCode);
+          final first = layout.rows.indexWhere(
+            (row) => row is CodeLine && row.line.text == 'b1();',
+          );
+          codeScrollOf(tester).jumpTo(layout.offsetOf(first) + 25);
+          await letPageSettle(tester);
+          final stood = tester.getTopLeft(codeLine('b5();')).dy;
+
+          held.complete();
+          await codeThreadAnswered(tester);
+          await letPageSettle(tester);
+
+          expect(
+            tester.getTopLeft(codeLine('b5();')).dy,
+            moreOrLessEquals(stood),
+          );
+        },
+      );
+
+      testWidgets(
+        "when All changes shows, its long lines wrapping, the server holding lib/a.dart's lines, the code's view taken 25 points into lib/b.dart's first line, the wheel turned a notch of 72 points down, and lib/a.dart's lines come as it glides, "
+        "then lib/b.dart's twelfth line, \"b12();\", stands 72 points above where it stood, as the notch alone takes it (review.md, *Round 5*'s *Loading*).",
+        (tester) async {
+          final held = Completer<void>();
+          addTearDown(() => held.isCompleted ? null : held.complete());
+          backend.reviewChangesWait.add(held.future);
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('All changes')));
+          await letPageSettle(tester);
+          final layout = codeLayoutIn(tester, reviewCode);
+          final first = layout.rows.indexWhere(
+            (row) => row is CodeLine && row.line.text == 'b1();',
+          );
+          codeScrollOf(tester).jumpTo(layout.offsetOf(first) + 25);
+          await letPageSettle(tester);
+          final stood = tester.getTopLeft(codeLine('b12();')).dy;
+
+          tester.binding.handlePointerEvent(
+            PointerScrollEvent(
+              position: tester.getCenter(reviewCodeView),
+              scrollDelta: const Offset(0, 72),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(midMotion);
+          held.complete();
+          await tester.pump();
+          await codeThreadAnswered(tester);
+          await letPageSettle(tester);
+
+          expect(
+            tester.getTopLeft(codeLine('b12();')).dy,
+            moreOrLessEquals(stood - 72),
           );
         },
       );

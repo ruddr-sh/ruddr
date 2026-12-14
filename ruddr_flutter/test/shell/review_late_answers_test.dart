@@ -12,7 +12,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_code_test.dart' show pickFirst;
 import 'review_details_test.dart' show detailsBackend, line42;
-import 'review_fold_test.dart' show theFold;
+import 'review_fold_test.dart' show allOfTheFold, buttonOf, theFold;
 
 // The review's reads land only under the view they were asked under (A144;
 // SPEC §12.5; A136's flags): a definition still on its way as Space goes on,
@@ -125,7 +125,7 @@ void main() {
 
   testWidgets(
     "Given the picker's review given the window, the server slow to read its fold's lines, "
-    'when the fold is clicked, the review comes at its third head, and the read then fails, '
+    "when the fold's All 26 lines is clicked, the review comes at its third head, and the read then fails, "
     'then the fold says nothing of its read failing.',
     (tester) async {
       final backend = ReviewPage.backend();
@@ -137,7 +137,7 @@ void main() {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
-      await tester.tap(theFold);
+      await tester.tap(allOfTheFold);
       await tester.pump();
       backend.tellReview(ReviewPage.atThird());
       await letPageSettle(tester);
@@ -156,7 +156,7 @@ void main() {
 
   testWidgets(
     "Given the picker's review given the window, the picker removed, its lines 10 and 15 taken out, the server slow to read its fold's lines, "
-    "when the fold is clicked, main moves the review's base on, its head as it was, and the read then fails, "
+    "when the fold of its 4 lines between them is clicked, main moves the review's base on, its head as it was, and the read then fails, "
     'then the fold says nothing of its read failing.',
     (tester) async {
       ReviewChange removed(int line, String text) => ReviewChange(
@@ -190,7 +190,7 @@ void main() {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
-      await tester.tap(theFold);
+      await tester.tap(buttonOf(theFold, '4 lines'));
       await tester.pump();
       backend.tellReview(
         Review(
