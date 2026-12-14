@@ -1,9 +1,11 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/builds.dart';
@@ -62,6 +64,25 @@ final batchRetriesAlone = StatePage.today.copyWith(
   units: [StatePage.batchRetriesUnit],
 );
 
+/// Whether [words] in Today and Next are drawn heavier than [than].
+bool heavier(WidgetTester tester, String words, {required String than}) =>
+    _weightOf(tester, words).value > _weightOf(tester, than).value;
+
+/// The weight [words] in Today and Next are drawn in.
+FontWeight _weightOf(WidgetTester tester, String words) {
+  final text = tester
+      .renderObject<RenderParagraph>(
+        inToday(find.text(words, findRichText: true)),
+      )
+      .text;
+  var weight = text.style?.fontWeight;
+  text.visitChildren((span) {
+    weight = span.style?.fontWeight ?? weight;
+    return true;
+  });
+  return weight ?? FontWeight.normal;
+}
+
 /// The words of the row of the unit titled [title] in Next alone that say
 /// [words].
 Finder rowSays(String title, String words) =>
@@ -93,7 +114,7 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then Batch retries' block stands before +2, apart from it, and both stand inside Today and Next.",
+        "then Batch retries' block stands before +2, apart from it, and both stand inside Today and Next (state-r3/p2 A).",
         (tester) async {
           await openToday(tester, backend, window: const Size(1052, 800));
 
@@ -162,7 +183,7 @@ void main() {
 
       testWidgets(
         'when you click Next › over the Next column, '
-        'then To land counts 7 on its head, and its rows end with and 2 more, the oldest waiting 9 h.',
+        'then To land counts 7 on its head, and its rows end with and 2 more, the oldest waiting 9 h (state-r3/p2 A).',
         (tester) async {
           await openToday(tester, backend);
 
@@ -187,7 +208,7 @@ void main() {
 
       testWidgets(
         'when you click Next › over the Next column, '
-        "then Crash on an empty table's row says checked since 18:40, and Retry jitter's waits 1 h.",
+        "then Crash on an empty table's row says checked since 18:40, and Retry jitter's waits 1 h (state-r3/p2 A).",
         (tester) async {
           await openToday(tester, backend);
 
@@ -206,26 +227,29 @@ void main() {
         },
       );
 
-      testWidgets('when you click Next › over the Next column, '
-          "then Crash on an empty table's row alone is ringed.", (
-        tester,
-      ) async {
-        await openToday(tester, backend);
+      testWidgets(
+        'when you click Next › over the Next column, '
+        "then Crash on an empty table's row alone is ringed (state-r3/p2 A).",
+        (tester) async {
+          await openToday(tester, backend);
 
-        await tapAndLetEnd(tester, nextOverColumn);
+          await tapAndLetEnd(tester, nextOverColumn);
 
-        expect(
-          [
-            for (final row in tester.widgetList<NextRow>(find.byType(NextRow)))
-              if (row.ringed) row.unit.title,
-          ],
-          ['Crash on an empty table'],
-        );
-      });
+          expect(
+            [
+              for (final row in tester.widgetList<NextRow>(
+                find.byType(NextRow),
+              ))
+                if (row.ringed) row.unit.title,
+            ],
+            ['Crash on an empty table'],
+          );
+        },
+      );
 
       testWidgets(
         "when you click Next › over the Next column and Upload resume's row after it, "
-        'then its card shows it, passed, to land.',
+        'then its card shows it, passed, to land (state-r3/p2 A).',
         (tester) async {
           await openToday(tester, backend);
 
@@ -246,13 +270,98 @@ void main() {
       );
 
       testWidgets('when you choose Next on the selector, '
-          "then the queues show alone, To land's first.", (tester) async {
+          "then the queues show alone, To land's first (state-r3/p2 A).", (
+        tester,
+      ) async {
         await openToday(tester, backend);
 
         await tapAndLetEnd(tester, zoomTab('Next'));
 
         expect(nextRowsInOrder(tester).first, 'Crash on an empty table');
       });
+
+      testWidgets(
+        'when it shows, '
+        "then the implementer's name stands nearer its lane's top line than the line under it.",
+        (tester) async {
+          await openToday(tester, backend);
+
+          final lane = tester.getRect(
+            find.byKey(TodayAndNext.dayOf('implementer')),
+          );
+          final name = tester.getCenter(inToday(find.text('implementer')));
+
+          expect(name.dy - lane.top < lane.bottom - name.dy, isTrue);
+        },
+      );
+
+      testWidgets(
+        'when you click Next › over the Next column, '
+        "then To land's word and the implementer's name are drawn heavier than their counts.",
+        (tester) async {
+          await openToday(tester, backend);
+
+          await tapAndLetEnd(tester, nextOverColumn);
+
+          expect(
+            (
+              toLand: heavier(tester, 'To land', than: '7'),
+              implementer: heavier(tester, 'implementer', than: '4'),
+            ),
+            (toLand: true, implementer: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click Next › over the Next column, '
+        "then Batch retries' marker stands under the implementer's name, its face over them smaller than its lane's was.",
+        (tester) async {
+          await openToday(tester, backend);
+          final onLane = tester.getSize(laneFaceOf(StatePage.implementer.id));
+
+          await tapAndLetEnd(tester, nextOverColumn);
+          final face = tester.getSize(laneFaceOf(StatePage.implementer.id));
+          final name = tester.getRect(inToday(find.text('implementer')));
+          final marker = tester.getRect(
+            find
+                .descendant(
+                  of: nextRowOf('Batch retries'),
+                  matching: find.byType(Glyph),
+                )
+                .first,
+          );
+
+          expect(
+            (
+              under: (marker.left - name.left).abs() < 1,
+              smaller: face.width < onLane.width,
+            ),
+            (under: true, smaller: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click Next › over the Next column, '
+        "then Retry jitter's row, a line of title, stands a row's least tall, from where Crash on an empty table's ends.",
+        (tester) async {
+          await openToday(tester, backend);
+
+          await tapAndLetEnd(tester, nextOverColumn);
+          final crash = tester.getRect(nextRowOf('Crash on an empty table'));
+          final retry = tester.getRect(nextRowOf('Retry jitter'));
+          final tall = tester.getSize(nextRowOf('Retry jitter')).height;
+
+          expect(
+            (
+              tall: (tall - NextRow.least).abs() < .01,
+              touching: (retry.top - crash.bottom).abs() < .01,
+            ),
+            (tall: true, touching: true),
+          );
+        },
+      );
     },
   );
 

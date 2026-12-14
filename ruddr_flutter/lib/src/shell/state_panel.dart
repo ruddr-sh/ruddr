@@ -686,6 +686,7 @@ class ItemHistory extends ConsumerWidget {
     this.unit,
     required this.now,
     required this.titleAt,
+    this.end = StateHistory.under,
   });
 
   /// The chat whose state holds it.
@@ -698,6 +699,9 @@ class ItemHistory extends ConsumerWidget {
 
   /// Where its item's title starts, from its left ([StateHistory.titleAt]).
   final double titleAt;
+
+  /// The room under its last step ([StateHistory.end]).
+  final double end;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -712,7 +716,7 @@ class ItemHistory extends ConsumerWidget {
       null => whole,
     };
     if (lines.isEmpty) return const SizedBox.shrink();
-    return StateHistory(lines: lines, now: now, titleAt: titleAt);
+    return StateHistory(lines: lines, now: now, titleAt: titleAt, end: end);
   }
 }
 
@@ -1227,6 +1231,7 @@ class StateHistory extends StatelessWidget {
     required this.lines,
     required this.now,
     this.titleAt = _rowTitle,
+    this.end = under,
   });
 
   /// The steps it shows, the latest first.
@@ -1235,6 +1240,12 @@ class StateHistory extends StatelessWidget {
 
   /// Where its item's title starts, from its left.
   final double titleAt;
+
+  /// The room under its last step: under a row, the next row's ([under]).
+  final double end;
+
+  /// The room under its last step under a row of the list.
+  static const under = 10.0;
 
   /// Where its words start, from the list's left: the thread and the field
   /// under it start there too.
@@ -1253,16 +1264,17 @@ class StateHistory extends StatelessWidget {
     final palette = Palette.of(context);
     return Stack(
       children: [
-        // From its first dot to its last, as the page's `.hist2::before`.
+        // From its first dot to its last, as the page's `.hist2::before`,
+        // whatever the room under its last step.
         Positioned(
           left: titleAt - _before,
           top: 8,
-          bottom: 15,
+          bottom: end + 5,
           width: 1,
           child: ColoredBox(color: palette.line2),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(titleAt + _after, 2, 10, 10),
+          padding: EdgeInsets.fromLTRB(titleAt + _after, 2, 10, end),
           child: GlideColumn(
             gap: 6,
             children: [

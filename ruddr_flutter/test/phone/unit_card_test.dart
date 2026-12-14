@@ -249,6 +249,35 @@ void main() {
       });
 
       testWidgets(
+        "when you tap S318's block, "
+        "then its item's row follows its last step by less than twice the room between its steps.",
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+
+          await tapAndLetEnd(tester, nextBlockOf(grokAccount.title));
+          final before = tester.getRect(
+            onCard(
+              find.text(
+                'S318 · in review, round 1 · reviewer',
+                findRichText: true,
+              ),
+            ),
+          );
+          final last = tester.getRect(
+            onCard(
+              find.text('S318 · queued for implementer', findRichText: true),
+            ),
+          );
+          final row = tester.getRect(itemRowOnCard(grokItem));
+
+          expect(
+            row.top - last.bottom < 2 * (last.top - before.bottom),
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
         "when you tap S318's block, scroll down to its item's row and tap it, "
         "then the item's history opens at its head, its ‹ in reach (A225).",
         (tester) async {

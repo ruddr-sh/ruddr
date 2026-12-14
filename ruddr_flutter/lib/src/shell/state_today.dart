@@ -217,7 +217,9 @@ class TodayAndNext extends HookConsumerWidget {
   /// sideways.
   static const _dayMost = 480.0;
 
-  /// A lane's height, and the scrollbar's under the lanes.
+  /// A lane's band, from its top line: where its face, its day's bars and
+  /// marks and its Next's blocks stand, and the whole lane on the phone. On
+  /// the desktop the lane runs on under it ([_Look.lane]).
   static const lane = 44.0;
 
   /// The key of the lane of [name], the member's or the coordinator's, in
@@ -704,9 +706,11 @@ class TodayAndNext extends HookConsumerWidget {
                       onLanes[lane.name],
                       index == lanes.length - 1,
                       look.allWords,
+                      look.lane,
                     ),
                     builder: (_) => _LaneDay(
                       key: TodayAndNext.dayOf(lane.name),
+                      height: look.lane,
                       last: index == lanes.length - 1,
                       day: theDay,
                       allWords: look.allWords,
@@ -732,7 +736,7 @@ class TodayAndNext extends HookConsumerWidget {
               left: 0,
               right: 0,
               top: look.axis,
-              height: lane * lanes.length,
+              height: look.lane * lanes.length,
               child: IgnorePointer(
                 child: ShownFade(
                   shown: none,
@@ -747,7 +751,7 @@ class TodayAndNext extends HookConsumerWidget {
                 left: 0,
                 right: 0,
                 top: look.axis,
-                height: lane * lanes.length,
+                height: look.lane * lanes.length,
                 child: IgnorePointer(
                   child: _OnDay(
                     day: theDay,
@@ -801,11 +805,17 @@ class TodayAndNext extends HookConsumerWidget {
                   for (final (index, lane) in lanes.indexed)
                     _Keeps(
                       key: ValueKey(lane.name),
-                      value: (lane.chat, look.named, index == lanes.length - 1),
+                      value: (
+                        lane.chat,
+                        look.named,
+                        index == lanes.length - 1,
+                        look.lane,
+                      ),
                       builder: (_) => _LaneHead(
                         name: lane.name,
                         chat: lane.chat,
                         named: look.named,
+                        height: look.lane,
                         last: index == lanes.length - 1,
                       ),
                     ),
@@ -849,9 +859,11 @@ class TodayAndNext extends HookConsumerWidget {
                             nextWidth,
                             index == lanes.length - 1,
                             look.beside,
+                            look.lane,
                           ),
                           builder: (_) => _NextLane(
                             key: TodayAndNext.nextOf(lane.name),
+                            height: look.lane,
                             queue: lane.name == _coordinator
                                 ? [for (final land in toLand) land.units]
                                 : [
@@ -879,7 +891,7 @@ class TodayAndNext extends HookConsumerWidget {
                     left: 1.5 + look.beside.inset,
                     right: 0,
                     top: look.axis,
-                    height: lane * lanes.length,
+                    height: look.lane * lanes.length,
                     child: IgnorePointer(
                       child: ShownFade(
                         shown: none,
@@ -994,6 +1006,7 @@ class _Look {
     required this.nextGap,
     required this.allWords,
     required this.beside,
+    this.lane = TodayAndNext.lane,
     this.opensAlone = true,
   });
 
@@ -1017,6 +1030,12 @@ class _Look {
   final double dayLeast;
   final double nextInset;
   final double nextGap;
+
+  /// A lane's height, from its line to the next's: on the desktop, design
+  /// page 47's `.lq`, its band, its 7 px of room over its blocks and its
+  /// line (#next-a), what's on it standing in its band from its top; on
+  /// the phone, its band alone (round 2's `.tgp`).
+  final double lane;
 
   /// Whether every mark whose words fit and every bar says its words, or
   /// only the latest mark and the bars at now, for the room.
@@ -1044,6 +1063,7 @@ class _Look {
     nextGap: 10,
     allWords: true,
     beside: _NextLook.beside,
+    lane: TodayAndNext.lane + 8,
   );
 
   static const sideways = _Look(
@@ -2139,12 +2159,16 @@ class UnitCard extends HookWidget {
       // Its own steps, never its siblings', then its item, whose whole
       // history its title opens (page 47's hist, A).
       if (history case (:final chat, :final block)) ...[
+        // Its item's row follows its last step at page 47's room, its
+        // steps' 6.5 px and the row's 4 (`.itl`, `.iall`), the panel's gap
+        // and a little more.
         ItemHistory(
           chat: chat,
           block: block,
           unit: unit.name,
           now: now,
           titleAt: StateMarker.size + _gap,
+          end: 2,
         ),
         Align(
           alignment: Alignment.centerLeft,
@@ -2677,23 +2701,27 @@ class _Dashes extends CustomPainter {
   bool shouldRepaint(_Dashes old) => old.colour != colour;
 }
 
-/// A lane's head (the page's `.lh`): its [_LaneFace], between its lines.
+/// A lane's head (the page's `.lh`): its [_LaneFace], between its lines,
+/// in the lane's band, [height] tall.
 class _LaneHead extends StatelessWidget {
   const _LaneHead({
     required this.name,
     required this.chat,
     required this.named,
+    required this.height,
     required this.last,
   });
 
   final String name;
   final ChatId chat;
   final bool named;
+  final double height;
   final bool last;
 
   @override
   Widget build(BuildContext context) => Container(
-    height: TodayAndNext.lane,
+    height: height,
+    padding: EdgeInsets.only(bottom: height - TodayAndNext.lane),
     decoration: _laneEdges(Palette.of(context), last: last),
     child: _LaneFace(name: name, chat: chat, named: named),
   );
@@ -2708,6 +2736,9 @@ class _LaneFace extends ConsumerWidget {
     required this.chat,
     required this.named,
     this.after,
+    this.face = _LaneAvatar.lane,
+    this.apart = gap,
+    this.weight = FontWeight.w500,
   });
 
   final String name;
@@ -2721,7 +2752,14 @@ class _LaneFace extends ConsumerWidget {
   /// Next alone.
   final Widget? after;
 
-  /// The room after its face, and its name's words but for their ink.
+  /// Its face's size, the room after it and its name's weight: a lane's,
+  /// or a queue's head's in Next alone (page 47's `.nq .qh`).
+  final double face;
+  final double apart;
+  final FontWeight weight;
+
+  /// The room after a lane's face, and its name's words but for their ink
+  /// and weight.
   static const gap = 7.0;
   static const nameStyle = TextStyle(
     fontSize: FontSizes.s,
@@ -2739,14 +2777,14 @@ class _LaneFace extends ConsumerWidget {
       ),
     );
     return Row(
-      spacing: gap,
+      spacing: apart,
       children: [
         // Apart from the lane: it steps while its agent works and builds
         // again as its chat changes, Today and Next standing as it was.
         if (has)
           Apart(
-            size: const Size.square(_LaneAvatar.size),
-            child: _LaneAvatar(chat: chat),
+            size: Size.square(face),
+            child: _LaneAvatar(chat: chat, size: face),
           ),
         // Cut in its middle where it doesn't fit, so that names that
         // differ at their end read apart (A186).
@@ -2754,7 +2792,7 @@ class _LaneFace extends ConsumerWidget {
           Flexible(
             child: MiddleCut(
               name,
-              style: nameStyle.copyWith(color: palette.ink),
+              style: nameStyle.copyWith(color: palette.ink, fontWeight: weight),
             ),
           ),
         ?after,
@@ -2766,12 +2804,15 @@ class _LaneFace extends ConsumerWidget {
 /// A lane's agent's avatar, built again as its [chat] changes, the rest of
 /// its lane's head as it was.
 class _LaneAvatar extends ConsumerWidget {
-  const _LaneAvatar({required this.chat});
+  const _LaneAvatar({required this.chat, required this.size});
 
   final ChatId chat;
 
   /// How large it is.
-  static const size = 24.0;
+  final double size;
+
+  /// How large a lane's is.
+  static const lane = 24.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2808,12 +2849,15 @@ BoxDecoration _laneEdges(Palette palette, {required bool last, Color? left}) =>
 class _LaneDay extends StatelessWidget {
   const _LaneDay({
     super.key,
+    required this.height,
     required this.last,
     required this.day,
     required this.allWords,
     required this.children,
   });
 
+  /// Its height: its gridlines run all of it, what's on it in its band.
+  final double height;
   final bool last;
   final _Day day;
   final bool allWords;
@@ -2823,12 +2867,15 @@ class _LaneDay extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Container(
-      height: TodayAndNext.lane,
+      height: height,
       decoration: _laneEdges(palette, last: last),
       child: ClipRect(
         child: CustomPaint(
           painter: _Gridlines(day, palette.line),
-          child: _OnDay(day: day, allWords: allWords, children: children),
+          child: Padding(
+            padding: EdgeInsets.only(bottom: height - TodayAndNext.lane),
+            child: _OnDay(day: day, allWords: allWords, children: children),
+          ),
         ),
       ),
     );
@@ -3045,6 +3092,7 @@ class _NextLane extends HookWidget {
     this.firstAlone = false,
     this.ringed = const {},
     required this.width,
+    required this.height,
     required this.last,
     required this.look,
     required this.card,
@@ -3063,6 +3111,9 @@ class _NextLane extends HookWidget {
   /// The names of the units drawn ringed: the land being checked's.
   final Set<String> ringed;
   final double width;
+
+  /// Its height, its blocks standing from its top line.
+  final double height;
   final bool last;
   final _NextLook look;
   final Widget Function(StateUnit unit) card;
@@ -3171,7 +3222,7 @@ class _NextLane extends HookWidget {
       ],
     );
     return Container(
-      height: TodayAndNext.lane,
+      height: height,
       padding: EdgeInsets.fromLTRB(look.inset, 6, 0, 0),
       decoration: _laneEdges(palette, last: last, left: palette.accent),
       alignment: Alignment.topLeft,
@@ -3411,8 +3462,15 @@ class _Queues extends StatelessWidget {
   /// How many lands of To land show before how many more.
   static const _landsShown = 5;
 
-  /// How far a row stands in, its marker under its head's name.
-  static const _inset = _LaneAvatar.size + _LaneFace.gap;
+  /// A queue's head's face, the room after it and its name's weight
+  /// (page 47's `.nq .qh`).
+  static const _face = 20.0;
+  static const _apart = 8.0;
+  static const _head = FontWeight.w600;
+
+  /// How far a row stands in, its marker under its head's name (the
+  /// page's `.nq .qr`).
+  static const _inset = _face + _apart;
 
   /// How many a head counts, in its words.
   static TextStyle _countIn(Palette palette) => TextStyle(
@@ -3462,10 +3520,10 @@ class _Queues extends StatelessWidget {
               final palette = Palette.of(context);
               return _QueueHead(
                 child: Row(
-                  spacing: _LaneFace.gap,
+                  spacing: _apart,
                   children: [
                     SizedBox.square(
-                      dimension: _LaneAvatar.size,
+                      dimension: _face,
                       child: Center(
                         child: Glyph(
                           Glyphs.land,
@@ -3476,7 +3534,10 @@ class _Queues extends StatelessWidget {
                     ),
                     Text(
                       'To land',
-                      style: _LaneFace.nameStyle.copyWith(color: palette.ink),
+                      style: _LaneFace.nameStyle.copyWith(
+                        color: palette.ink,
+                        fontWeight: _head,
+                      ),
                     ),
                     Text('${toLand.length}', style: _countIn(palette)),
                   ],
@@ -3520,6 +3581,9 @@ class _Queues extends StatelessWidget {
                     name: lane.name,
                     chat: lane.chat,
                     named: true,
+                    face: _face,
+                    apart: _apart,
+                    weight: _head,
                     after: Text(
                       '${units.length}',
                       style: _countIn(Palette.of(context)),
@@ -3589,6 +3653,9 @@ class NextRow extends HookWidget {
   static const name = 40.0;
   static const gap = 8.0;
 
+  /// A one-line row's height (the page's `.nq .qr`).
+  static const least = 24.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -3600,8 +3667,11 @@ class NextRow extends HookWidget {
       child: StateFade(
         on: hovered.value,
         builder: (context, t, child) => Container(
-          constraints: const BoxConstraints(minHeight: 24),
-          padding: EdgeInsets.fromLTRB(inset + inside, 4, 6, 4),
+          // A row a line tall is the page's 24 px, as tight as the page
+          // sets them; a title over more lines takes them, with a little
+          // room over and under.
+          constraints: const BoxConstraints(minHeight: least),
+          padding: EdgeInsets.fromLTRB(inset + inside, 2, 6, 2),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
