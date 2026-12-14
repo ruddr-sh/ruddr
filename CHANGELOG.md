@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.275.0
+<!-- at 18365616 -->
+
+- feat: Gathers every chat's terminals in the project's Terminals, after Code, dotted when one printed while hidden, each row opening its chat on it. <!-- 20261210014255-A258.md -->
+
 ## 0.274.0
 <!-- at b174c155 -->
 
