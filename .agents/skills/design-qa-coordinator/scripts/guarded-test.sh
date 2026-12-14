@@ -32,6 +32,9 @@
 #      GUARD_DRIVE (default ~/.config/guarded-test/drive) - a file whose one line, `<min free bytes> <path>`, names a
 #        path on the drive that holds the disk, such as /mnt/c for WSL's ext4.vhdx on C:, and the free space that drive
 #        must keep (the owner, disk/p4, 2026-12-04: "Change the cap to space available on C instead of WSL size").
+#      GUARD_STOPPED (default none) - a file the guard writes why into, one line, when it stops the run itself: for
+#        memory, the disk, the drive or a quiet log. A land's check on another machine sets it, so a check the guard
+#        there stops goes back to the queue and checks again here, never failing its unit (S438).
 #      GUARD_WAIT (default 1) - 0 starts the run at once, whatever room the machine has and whatever run waits, its
 #        CPU cap at what is free, at least 1: for a test of what the guard does around its run, on a machine whose
 #        room isn't the test's (S412: in a test on a GitHub runner, a land's guard waited for 14 GB of disk room in
@@ -658,6 +661,7 @@ trap 'exit 143' TERM
 # Kills the run for the reason given.
 kill_run() {
   echo "GUARD: $1, killing the run" | tee -a "$log" >&2
+  [[ -n ${GUARD_STOPPED:-} ]] && printf '%s\n' "$1" > "$GUARD_STOPPED"
   killed=1
   kill -TERM -- "-$pid" 2>/dev/null; sleep 5; kill -KILL -- "-$pid" 2>/dev/null
 }

@@ -48,6 +48,7 @@ abstract class UnitLand
     this.turn,
     this.goesNext,
     this.checker,
+    this.checksHere,
     this.parts,
     this.rechecks,
     this.checkingAt,
@@ -95,6 +96,7 @@ abstract class UnitLand
     int? turn,
     bool? goesNext,
     String? checker,
+    bool? checksHere,
     List<String>? parts,
     int? rechecks,
     DateTime? checkingAt,
@@ -163,6 +165,9 @@ abstract class UnitLand
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['goesNext']),
       checker: jsonSerialization['checker'] as String?,
+      checksHere: jsonSerialization['checksHere'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['checksHere']),
       parts: jsonSerialization['parts'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
@@ -326,6 +331,13 @@ abstract class UnitLand
   /// a land from before S280.
   String? checker;
 
+  /// Whether a checker here takes its next check (S438): its check on
+  /// another machine didn't end there, its host gone mid-check or its
+  /// guard there stopping it, for memory or as you came back to it, so it
+  /// checks again here, never on another machine, while its pool has a
+  /// checker here; null for any checker.
+  bool? checksHere;
+
   /// The parts its patches touch, by their names (S280), as its call found
   /// them, and its check again: which checkers take it, which checks under
   /// way it shares one with, and which commits make it check one again;
@@ -439,6 +451,7 @@ abstract class UnitLand
     int? turn,
     bool? goesNext,
     String? checker,
+    bool? checksHere,
     List<String>? parts = const _is.$UndefinedList<String>(),
     int? rechecks,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
@@ -491,6 +504,7 @@ abstract class UnitLand
       if (turn != null) 'turn': turn,
       if (goesNext != null) 'goesNext': goesNext,
       if (checker != null) 'checker': checker,
+      if (checksHere != null) 'checksHere': checksHere,
       if (parts != null) 'parts': parts?.toJson(),
       if (rechecks != null) 'rechecks': rechecks,
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
@@ -580,6 +594,7 @@ class _UnitLandImpl extends UnitLand {
     int? turn,
     bool? goesNext,
     String? checker,
+    bool? checksHere,
     List<String>? parts,
     int? rechecks,
     DateTime? checkingAt,
@@ -625,6 +640,7 @@ class _UnitLandImpl extends UnitLand {
          turn: turn,
          goesNext: goesNext,
          checker: checker,
+         checksHere: checksHere,
          parts: parts,
          rechecks: rechecks,
          checkingAt: checkingAt,
@@ -677,6 +693,7 @@ class _UnitLandImpl extends UnitLand {
     Object? turn = _Undefined,
     Object? goesNext = _Undefined,
     Object? checker = _Undefined,
+    Object? checksHere = _Undefined,
     List<String>? parts = const _is.$UndefinedList<String>(),
     Object? rechecks = _Undefined,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
@@ -727,6 +744,7 @@ class _UnitLandImpl extends UnitLand {
       turn: turn is int? ? turn : this.turn,
       goesNext: goesNext is bool? ? goesNext : this.goesNext,
       checker: checker is String? ? checker : this.checker,
+      checksHere: checksHere is bool? ? checksHere : this.checksHere,
       parts: parts is _is.UndefinedSentinel
           ? this.parts?.map((e0) => e0).toList()
           : parts,
@@ -879,6 +897,11 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
 
   _is.ColumnValue<String, String> checker(String? value) => _is.ColumnValue(
     table.checker,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> checksHere(bool? value) => _is.ColumnValue(
+    table.checksHere,
     value,
   );
 
@@ -1106,6 +1129,10 @@ class UnitLandTable extends _is.Table<int?> {
       'checker',
       this,
     );
+    checksHere = _is.ColumnBool(
+      'checksHere',
+      this,
+    );
     parts = _is.ColumnSerializable<List<String>>(
       'parts',
       this,
@@ -1280,6 +1307,13 @@ class UnitLandTable extends _is.Table<int?> {
   /// a land from before S280.
   late final _is.ColumnString checker;
 
+  /// Whether a checker here takes its next check (S438): its check on
+  /// another machine didn't end there, its host gone mid-check or its
+  /// guard there stopping it, for memory or as you came back to it, so it
+  /// checks again here, never on another machine, while its pool has a
+  /// checker here; null for any checker.
+  late final _is.ColumnBool checksHere;
+
   /// The parts its patches touch, by their names (S280), as its call found
   /// them, and its check again: which checkers take it, which checks under
   /// way it shares one with, and which commits make it check one again;
@@ -1387,6 +1421,7 @@ class UnitLandTable extends _is.Table<int?> {
     turn,
     goesNext,
     checker,
+    checksHere,
     parts,
     rechecks,
     checkingAt,

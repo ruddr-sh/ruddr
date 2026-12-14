@@ -1284,8 +1284,9 @@ final class Landing {
   /// SPEC §19, Checkers, a pool), as [start] does a check here, so it
   /// outlives the server: its shipment made in [ship], a folder here, of
   /// [worktree]'s staged patch against its HEAD, [tip], the check's
-  /// [command], its [guard] words, [environment], its [heartbeat] and the
-  /// scripts that run it there ([remotePrepare], [remoteCheck]); then
+  /// [command], its [guard] words, its checker's [prepare] (S438), none for
+  /// null, [environment], its [heartbeat] and the scripts that run it there
+  /// ([remotePrepare], [remoteCheck]); then
   /// [remoteRun], by
   /// its runner with [files], which ships it, pushes [tip] there, runs the
   /// check, brings its log back to [log], and writes to [away] why a check
@@ -1299,6 +1300,7 @@ final class Landing {
     required String tip,
     required String command,
     required String? guard,
+    String? prepare,
     required Map<String, String> environment,
     required String ship,
     required String log,
@@ -1313,6 +1315,7 @@ final class Landing {
       ('tip', '$tip\n'),
       ('command', command),
       ('guard', guard ?? ''),
+      ('prepare', prepare ?? ''),
       (
         'env',
         [
@@ -1371,7 +1374,11 @@ final class Landing {
         includeParentEnvironment: false,
       );
     } on ProcessException catch (error) {
-      return (takes: false, words: 'it\'s away: ${error.message}');
+      return (
+        answer: HostAnswer.away,
+        words: 'it\'s away: ${error.message}',
+        misfit: null,
+      );
     }
     // A host that ended its ssh before reading it leaves its pipe broken.
     process.stdin.add(utf8.encode(hostAsk));
@@ -1396,8 +1403,9 @@ final class Landing {
       process.kill(ProcessSignal.sigkill);
       await process.exitCode;
       return (
-        takes: false,
+        answer: HostAnswer.away,
         words: 'it\'s away: it didn\'t answer within ${askWait.inSeconds} s',
+        misfit: null,
       );
     }
     return hostSaidIn(host, ended, await output, await errors);

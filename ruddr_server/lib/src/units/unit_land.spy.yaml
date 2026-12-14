@@ -57,6 +57,12 @@ fields:
   ### ended, or went back to the queue to check again; null before, or on
   ### a land from before S280.
   checker: String?
+  ### Whether a checker here takes its next check (S438): its check on
+  ### another machine didn't end there, its host gone mid-check or its
+  ### guard there stopping it, for memory or as you came back to it, so it
+  ### checks again here, never on another machine, while its pool has a
+  ### checker here; null for any checker.
+  checksHere: bool?
   ### The parts its patches touch, by their names (S280), as its call found
   ### them, and its check again: which checkers take it, which checks under
   ### way it shares one with, and which commits make it check one again;

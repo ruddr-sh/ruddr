@@ -103,7 +103,11 @@ typedef ProjectLand = ({
 /// project's checkers takes all its parts, so each land has one. Its
 /// [guard] words run its checks in place of its project's, which they run
 /// under when it names none (S281); its [host], another machine its checks
-/// run on, reached over SSH, null for this one.
+/// run on, reached over SSH, null for this one; and its [prepare], a shell
+/// line its host runs in the shipped tree before each check there, as the
+/// tools and packages its checks read (S438): what it exports holds for the
+/// check, and one that fails sends the land back to check here, never
+/// failing its unit; none without a host, null for none.
 typedef LandChecker = ({
   String name,
   int? cores,
@@ -111,6 +115,7 @@ typedef LandChecker = ({
   List<String>? parts,
   String? guard,
   LandHost? host,
+  String? prepare,
 });
 
 /// The other machine a checker checks on (S281; SPEC §19, Checkers, a
@@ -134,6 +139,7 @@ const LandChecker checkerHere = (
   parts: null,
   guard: null,
   host: null,
+  prepare: null,
 );
 
 /// A part of a project (S227; patches/c5): its name, a word of letters,
@@ -274,7 +280,7 @@ final class TeamWorkflow {
 ///     checkers: # a pool, each taking the oldest land it can check
 ///       here-1: { cores: 6, jobs: 8 }
 ///       here-2: { cores: 6, jobs: 8, parts: [server, client] }
-///       mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, jobs: 2, guard: … }
+///       mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, jobs: 2, guard: …, prepare: … }
 ///     teams: # by the coordinator's chat's name
 ///       Payments: { branch: cloud, worktree: herdr-cloud }
 /// ```
@@ -625,6 +631,7 @@ LandChecker _checker(YamlNode node, String name, Set<String> parts) {
     'host',
     'folder',
     'load',
+    'prepare',
   });
   int? count(String key) => switch (fields.nodes[key]) {
     null => null,
@@ -663,6 +670,10 @@ LandChecker _checker(YamlNode node, String name, Set<String> parts) {
       null => null,
     },
     host: _host(fields, name),
+    prepare: switch (fields.nodes['prepare']) {
+      final prepare? => _text(prepare, 'checker $name\'s prepare'),
+      null => null,
+    },
   );
 }
 
@@ -671,11 +682,11 @@ LandChecker _checker(YamlNode node, String name, Set<String> parts) {
 final _destination = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9._@-]*$');
 
 /// Checker [name]'s host, as its line's [fields] give it (S281): none
-/// without `host:`, which `folder:` and `load:` need.
+/// without `host:`, which `folder:`, `load:` and `prepare:` need (S438).
 LandHost? _host(YamlMap fields, String name) {
   final address = fields.nodes['host'];
   if (address == null) {
-    for (final key in const ['folder', 'load']) {
+    for (final key in const ['folder', 'load', 'prepare']) {
       if (fields.nodes[key] case final node?) {
         throw TeamSettingsException(
           '${_at(node)}: checker $name\'s $key is its host\'s: name its '

@@ -555,6 +555,49 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose checker here names a prepare and no host, '
+    'when the server reads it, then it is refused on the prepare\'s line: a prepare runs on a host (S438).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      here:
+        prepare: tool/ci/fetch.sh ruddr_server
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker here\'s prepare is its host\'s: name its host, as '
+        'ruddr-mac',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac, under guard words of its own, its prepare fetching its packages, '
+    'when the server reads it, then mac\'s prepare is that line (S438).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, guard: 'GUARD_PROFILE=small guard.sh', prepare: 'tool/ci/fetch.sh ruddr_client ruddr_server' }
+''');
+
+      final mac = TeamSettings(
+        path: path,
+      ).current.projects['herdr']?.checkers.single;
+
+      expect(mac?.prepare, 'tool/ci/fetch.sh ruddr_client ruddr_server');
+    },
+  );
+
+  test(
     'Given a team.yaml whose checker mac is on host ruddr-mac under load 0, '
     'when the server reads it, then it is refused on the load\'s line: a load is a number above 0.',
     () async {

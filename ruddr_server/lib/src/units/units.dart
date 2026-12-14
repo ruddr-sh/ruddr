@@ -368,10 +368,11 @@ final class Units implements OwedLines, TeamUnits {
   /// their own: an answer that it takes one goes with the land it took.
   final _hostSaid = <String, ({HostSaid said, DateTime at})>{};
 
-  /// Whether each checker on another machine took a land when its host was
-  /// last asked, as logged, by the checker ([_askKey]; S281): a change is
-  /// logged once.
-  final _hostTook = <String, bool>{};
+  /// What each checker on another machine's host answered when last
+  /// asked, as logged, by the checker ([_askKey]; S281): whether it took a
+  /// land, or why it took none (S438; [HostAnswer]); a change is logged
+  /// once.
+  final _hostAnswered = <String, HostAnswer>{};
 
   /// The checkers whose hosts are asked now ([_askKey]; S281).
   final _hostsAsked = <String>{};
@@ -3040,7 +3041,13 @@ final class Units implements OwedLines, TeamUnits {
         );
         if (busy || _folderBusy(checker)) continue;
         final picked = _pick(checker, lands);
-        if (picked == null || !_hostTakes(checker, picked.place.guard, pool)) {
+        if (picked == null ||
+            !_hostTakes(
+              checker,
+              picked.place.guard,
+              pool,
+              picked.coordinatorChatId,
+            )) {
           continue;
         }
         lands.remove(picked);
@@ -3082,8 +3089,15 @@ final class Units implements OwedLines, TeamUnits {
   /// asked, by its rule, its checks under [guard], its project's guard
   /// words, unless they're its own ([LandChecker.guard]), unless it's
   /// asked now, or its answer that it takes none still holds; [pool] is
-  /// the pool it checks in ([_poolOf]). Within the units' lock.
-  bool _hostTakes(LandChecker checker, String? guard, String pool) {
+  /// the pool it checks in ([_poolOf]), and coordinator chat [chatId] the
+  /// one whose land it would take, told should it never fit its host
+  /// (S438). Within the units' lock.
+  bool _hostTakes(
+    LandChecker checker,
+    String? guard,
+    String pool,
+    int chatId,
+  ) {
     if (checker.host == null) return true;
     final key = _askKey(pool, checker);
     final last = _hostSaid[key];
@@ -3093,7 +3107,7 @@ final class Units implements OwedLines, TeamUnits {
       return true;
     }
     if (!holds && _hostsAsked.add(key)) {
-      _run(() => _askHost(checker, checker.guard ?? guard, key));
+      _run(() => _askHost(checker, checker.guard ?? guard, key, chatId));
     }
     return false;
   }
@@ -3101,17 +3115,26 @@ final class Units implements OwedLines, TeamUnits {
   /// Asks [checker]'s host, [key] naming the checker ([_askKey]), whether
   /// it takes a land, by the checker's rule, its
   /// checks under [guard] (S281; [Landing.askHost]); then keeps its answer,
-  /// logs it when it changed whether it takes one, has it asked again once
-  /// [hostAskEvery] passed when it takes none, and hands the lands on.
-  Future<void> _askHost(LandChecker checker, String? guard, String key) async {
+  /// logs it when its answer changed ([_heardFrom]), has it asked again once
+  /// [hostAskEvery] passed when it takes none, and hands the lands on. One
+  /// whose checks never fit its host by its settings wakes coordinator chat
+  /// [chatId] too, once for those figures (S438; [_misfitLine]): a log
+  /// alone told nobody for 12 days.
+  Future<void> _askHost(
+    LandChecker checker,
+    String? guard,
+    String key,
+    int chatId,
+  ) async {
     HostSaid said;
     try {
       said = guard == null
           // Its idle rule reads its guard's history and settings, as the
           // team's settings ask of a checker on another machine.
           ? (
-              takes: false,
+              answer: HostAnswer.unguarded,
               words: 'its checks have no guard words to tell what they expect',
+              misfit: null,
             )
           : await landing.askHost(
               checker.host!,
@@ -3119,25 +3142,45 @@ final class Units implements OwedLines, TeamUnits {
               stop: _closing.future,
             );
     } on Object catch (error) {
-      said = (takes: false, words: 'it couldn\'t be asked: $error');
+      said = (
+        answer: HostAnswer.away,
+        words: 'it couldn\'t be asked: $error',
+        misfit: null,
+      );
     }
     await _locked(() async {
       _hostsAsked.remove(key);
       if (_closed) return;
       _heardFrom(checker, key, said);
+      if (said.misfit case final misfit?) {
+        await _owedWake(chatId, _misfitLine(checker, misfit), once: true);
+      }
       _dispatched();
     });
   }
 
+  /// The line that wakes the coordinator of a land [checker] would take,
+  /// its host's checks never fitting it by their figures [misfit] (S438):
+  /// what never fits, and what in the team's settings sizes it.
+  static String _misfitLine(LandChecker checker, HostMisfit misfit) =>
+      'checker ${checker.name}, on ${checker.host!.address}, never takes a '
+      'land: the ${misfit.expects} MB its checks expect and the '
+      '${misfit.keeps} MB its guard keeps free come to '
+      '${misfit.expects + misfit.keeps} MB, not under its ${misfit.total} MB '
+      '· size its guard words in team.yaml to fit it: MAX_MEMORY, what its '
+      'checks expect with no runs there yet, and MIN_AVAILABLE_MB, what its '
+      'guard keeps free';
+
   /// Keeps what [checker]'s host [said] (S281), [key] naming the checker
-  /// ([_askKey]), logged once
-  /// it changed whether it takes a land; one that takes none is asked
+  /// ([_askKey]), logged once its answer changed: whether it takes a land,
+  /// or why it takes none (S438; [HostAnswer]), as a host busy, then away,
+  /// says each; one that takes none is asked
   /// again once [hostAskEvery] passed, its answer dropped as the lands are
   /// handed on again.
   void _heardFrom(LandChecker checker, String key, HostSaid said) {
     _hostSaid[key] = (said: said, at: _now());
-    if (_hostTook[key] != said.takes) {
-      _hostTook[key] = said.takes;
+    if (_hostAnswered[key] != said.answer) {
+      _hostAnswered[key] = said.answer;
       _log(
         'checker ${checker.name}, on ${checker.host!.address}, '
         '${said.takes ? 'takes lands' : 'takes no land'}: ${said.words}',
@@ -3236,6 +3279,7 @@ final class Units implements OwedLines, TeamUnits {
           parts: null,
           guard: null,
           host: null,
+          prepare: null,
         );
   }
 
@@ -3243,8 +3287,20 @@ final class Units implements OwedLines, TeamUnits {
   /// part [land] touches; one that touches none goes to any. A land that
   /// touches a part its project's settings name no more, as an edit
   /// renamed it, goes to one that takes all their parts now, which they
-  /// always list ([parseTeamWorkflow]).
-  bool _takes(LandChecker checker, UnitLand land) {
+  /// always list ([parseTeamWorkflow]). One whose check on another machine
+  /// didn't end there goes to a checker here, while its pool has one that
+  /// takes its parts, else to one on another machine again (S438;
+  /// [UnitLand.checksHere]).
+  bool _takes(LandChecker checker, UnitLand land) =>
+      _takesParts(checker, land) &&
+      !(checker.host != null &&
+          (land.checksHere ?? false) &&
+          _checkersOf(
+            land,
+          ).any((each) => each.host == null && _takesParts(each, land)));
+
+  /// Whether [checker] takes the parts [land] touches (S280; [_takes]).
+  bool _takesParts(LandChecker checker, UnitLand land) {
     final taken = checker.parts;
     if (taken == null) return true;
     final named = {
@@ -4810,6 +4866,7 @@ final class Units implements OwedLines, TeamUnits {
             tip: tip,
             command: command,
             guard: guard,
+            prepare: checker.prepare,
             environment: _checkEnvironment(checker),
             ship: '$worktree.ship',
             log: log,
@@ -4906,8 +4963,9 @@ final class Units implements OwedLines, TeamUnits {
   /// [land], whose check on [checker], on another machine, didn't run to
   /// its end there for the reason [words] gives, back to the queue's front
   /// (S281; SPEC §19, Checkers, a pool): it goes next, its checks the same,
-  /// on whichever checker takes it, and [checker]'s host takes no land till
-  /// it's asked again.
+  /// on a checker here while its pool has one (S438; [UnitLand.checksHere]),
+  /// as a check its host's guard stopped never fails its unit, and
+  /// [checker]'s host takes no land till it's asked again.
   Future<UnitLand> _wentAway(
     UnitLand land,
     List<String> names,
@@ -4916,8 +4974,9 @@ final class Units implements OwedLines, TeamUnits {
   ) async {
     if (checker.host != null) {
       _heardFrom(checker, _askKey(_poolOf(land), checker), (
-        takes: false,
+        answer: HostAnswer.dropped,
         words: words,
+        misfit: null,
       ));
     }
     _log(
@@ -4925,7 +4984,7 @@ final class Units implements OwedLines, TeamUnits {
       'check on ${checker.name} didn\'t end there: $words',
     );
     return _saveLand(
-      land.copyWith(phase: LandPhase.queued, goesNext: true),
+      land.copyWith(phase: LandPhase.queued, goesNext: true, checksHere: true),
     );
   }
 
@@ -8147,11 +8206,34 @@ final class Units implements OwedLines, TeamUnits {
     int chatId,
     String line,
     Future<void> Function(Session session, Transaction transaction) write,
-  ) => _locked(() async {
+  ) => _locked(() => _owedWake(chatId, line, write: write));
+
+  /// Writes [line], a wake owed to coordinator chat [chatId] on no unit's
+  /// step, with what [write] writes, in one transaction, and keeps it to be
+  /// told ([wakeWith]); with [once], none when that chat was owed that line
+  /// on no unit's step before (S438). Within the units' lock.
+  Future<void> _owedWake(
+    int chatId,
+    String line, {
+    Future<void> Function(Session session, Transaction transaction)? write,
+    bool once = false,
+  }) async {
     final at = _now().toUtc();
     final owed = await withSession(
       (session) => session.db.transaction((transaction) async {
-        await write(session, transaction);
+        if (once &&
+            await UnitLine.db.findFirstRow(
+                  session,
+                  where: (t) =>
+                      t.chatId.equals(chatId) &
+                      t.unitId.equals(null) &
+                      t.line.equals(line),
+                  transaction: transaction,
+                ) !=
+                null) {
+          return const <UnitLine>[];
+        }
+        await write?.call(session, transaction);
         return [
           await UnitLine.db.insertRow(
             session,
@@ -8162,7 +8244,7 @@ final class Units implements OwedLines, TeamUnits {
       }),
     );
     _keep(owed);
-  });
+  }
 
   /// Keeps [owed], lines just written, until they're told: a member's due
   /// at once, and its member looked at, which wakes it while it's paused

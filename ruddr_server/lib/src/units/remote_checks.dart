@@ -21,8 +21,55 @@ const sshOptions = [
 ];
 
 /// What a checker's host said when asked whether it takes a land (S281):
-/// whether it does, and why not when it doesn't.
-typedef HostSaid = ({bool takes, String words});
+/// its answer, that it does or why it doesn't (S438; [HostAnswer]), in its
+/// words; and, for one whose checks can never fit its memory by its
+/// checker's settings, their figures (S438; [HostMisfit]), else null.
+typedef HostSaid = ({HostAnswer answer, String words, HostMisfit? misfit});
+
+/// Whether a checker's host takes a land (S281), as its answer says.
+extension HostSaidTakes on HostSaid {
+  bool get takes => answer == HostAnswer.idle;
+}
+
+/// What a checker's host answered (S438): that it takes a land, or why it
+/// takes none. Its words' figures change from one ask to the next, its
+/// answer only as what holds there changes, which the log says once.
+enum HostAnswer {
+  /// It takes a land: it's idle.
+  idle,
+
+  /// It couldn't be reached, didn't answer in time, or couldn't be asked.
+  away,
+
+  /// Its folder holds what isn't a checker's.
+  notOurs,
+
+  /// It said what isn't an answer.
+  unread,
+
+  /// Its checker has no guard words to tell what its checks expect.
+  unguarded,
+
+  /// Its checks never fit its memory ([HostMisfit]).
+  misfit,
+
+  /// Its load is at its rule's or above.
+  busy,
+
+  /// Its free memory doesn't cover what its checks expect and what its
+  /// guard keeps free.
+  short,
+
+  /// A check of its didn't end there: its host went away mid-check, its
+  /// prepare failed, or its guard stopped it.
+  dropped,
+}
+
+/// The figures of a host whose checks never fit it (S438): the MB its
+/// checks expect, the MB its guard keeps free, and its memory, the MB it
+/// has, no more than the two together, so it never has the room to take a
+/// land, however idle it is.
+typedef HostMisfit = ({int expects, int keeps, int total});
 
 /// How a checker's host is asked whether it takes a land (S281), as `sh`
 /// reads it there, given its folder and its checker's guard's settings, as
@@ -31,13 +78,15 @@ typedef HostSaid = ({bool takes, String words});
 /// empty when unset. It runs nothing of the guard's words. It says
 /// `not-ours` for a folder that holds what isn't a checker's: one Ruddr
 /// didn't make, neither missing nor empty. Else
-/// `checker <load> <free MB> <expected MB> <kept free MB>`: its one minute
-/// load; its free memory, as Activity Monitor counts it on a Mac, its RAM
-/// less what its apps, the kernel and the compressor hold (S271's
-/// MacReader), and `MemAvailable` on Linux; the memory its checks expect,
-/// the coordinator's rule (SPEC §19): the highest of its guard's profile's
-/// last five runs in the guard's history there, and a quarter more, or
-/// its cap while it has none; and the memory its guard keeps free. Its
+/// `checker <load> <free MB> <expected MB> <kept free MB> <memory MB>`:
+/// its one minute load; its free memory, as Activity Monitor counts it on
+/// a Mac, its RAM less what its apps, the kernel and the compressor hold
+/// (S271's MacReader), and `MemAvailable` on Linux; the memory its checks
+/// expect, the coordinator's rule (SPEC §19): the highest of its guard's
+/// profile's last five runs in the guard's history there, and a quarter
+/// more, from 512 MB to its cap, as its guard bounds what a run expects
+/// (S438), or its cap while it has none; the memory its guard keeps free;
+/// and the memory it has (S438), a Mac's RAM, `MemTotal` on Linux. Its
 /// settings default as the guard's own: `GUARD_PROFILE`, `suite`;
 /// `GUARD_STATE`, the guard's own folder; `MAX_MEMORY`, the profile's cap,
 /// as the guard's header gives it; and `MIN_AVAILABLE_MB`, 6144.
@@ -64,6 +113,7 @@ case $(uname -s) in
   Darwin)
     load=$(sysctl -n vm.loadavg | awk '{print $2}')
     total=$(sysctl -n hw.memsize)
+    ram=$(( total / 1048576 ))
     free=$(vm_stat | awk -v total="$total" '
       /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") page = $(i + 1) }
       { n = $NF; sub(/\.$/, "", n) }
@@ -76,17 +126,19 @@ case $(uname -s) in
   *)
     read -r load _ < /proc/loadavg
     free=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+    ram=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo)
     ;;
 esac
-expected=$(awk -v p="$profile" -v none="$cap" '
+expected=$(awk -v p="$profile" -v cap="$cap" '
   $1 == p { peaks[++n] = $3 }
   END {
-    if (!n) { print none; exit }
+    if (!n) { print cap; exit }
     m = 0; for (i = (n > 5 ? n - 4 : 1); i <= n; i++) if (peaks[i] > m) m = peaks[i]
-    print int(m * 1.25 + 0.5)
+    e = int(m * 1.25 + 0.5); if (e < 512) e = 512; if (e > cap) e = cap
+    print e
   }' "$state/history" 2>/dev/null) || expected=$cap
 [ -n "$expected" ] || expected=$cap
-echo "checker $load $free $expected $floor"
+echo "checker $load $free $expected $floor $ram"
 ''';
 
 /// What makes a land's check ready in a checker's folder there (S281), as
@@ -134,7 +186,8 @@ if [[ ! -d .git ]]; then
 fi
 mkdir -p "$ruddr" || exit 1
 stop_left
-rm -rf "$ruddr/ship" "$ruddr/exit" "$ruddr/check.log" "$ruddr/check.pgid"
+rm -rf "$ruddr/ship" "$ruddr/exit" "$ruddr/check.log" "$ruddr/check.pgid" \
+  "$ruddr/stopped" "$ruddr/away" "$ruddr/prepare.log" "$ruddr/prepared"
 mv "$shipped" "$ruddr/ship"
 ''';
 
@@ -142,17 +195,25 @@ mv "$shipped" "$ruddr/ship"
 /// it, from the folder, through its login shell: it notes its process
 /// group, which is its own as SSH starts it; puts the folder at the
 /// shipment's tip, clean as a new worktree, with its patch applied, its
-/// index too, as here; then runs its command under the shipment's guard
-/// words, with its environment, as a check here runs under its project's,
-/// the guard keeping its log, else with its output kept as the log; and
-/// writes its exit beside the log once it ended, which a check that never
-/// ended leaves unwritten. Its runner here beats on the session's input
-/// every [heartbeat] ([remoteRun]): once it hears no beat for four of
-/// them, or the input ends, it stops its own process group, as a check
-/// whose runner lost the host, or whose host slept, would run on with no
-/// one to hear it.
+/// index too, as here; takes the shipment's environment; runs its
+/// checker's prepare there, when it has one (S438; `prepare:`), its output
+/// kept in `prepare.log`, what it exported then holding for the check,
+/// which still runs at the tree's top whatever folder the prepare went to;
+/// then runs its command under the shipment's guard words, as a check here
+/// runs under its project's, the guard keeping its log and writing why to
+/// `stopped` beside it should it stop the run itself (S438; the guard's
+/// `GUARD_STOPPED`), else with its output kept as the log; and writes its
+/// exit beside the log once it ended, which a check that never ended
+/// leaves unwritten. A prepare that failed, or a run its guard stopped,
+/// writes why to `away` beside the exit, so its land checks again here,
+/// never failing its unit: the prepare's last line, or the guard's words.
+/// Its runner here beats on the session's input every [heartbeat]
+/// ([remoteRun]): once it hears no beat for four of them, or the input
+/// ends, it stops its own process group, as a check whose runner lost the
+/// host, or whose host slept, would run on with no one to hear it.
 const remoteCheck = r'''
 set -u
+root=$PWD
 ruddr=.git/ruddr
 ship=$ruddr/ship
 echo $$ > "$ruddr/check.pgid"
@@ -173,12 +234,34 @@ if (( status == 0 )); then
   while IFS= read -r setting; do
     [[ -n $setting ]] && export "$setting"
   done < "$ship/env"
+  # The prepare runs in a shell of its own, so its exit can't end this one,
+  # and what it exported comes back through `export -p`, taken at the
+  # tree's top, as the check runs there whatever folder it went to.
+  if [[ -s $ship/prepare ]]; then
+    (
+      set +u
+      . "$ship/prepare" && cd "$root" && export -p > "$ruddr/prepared"
+    ) > "$ruddr/prepare.log" 2>&1
+    status=$?
+    if (( status == 0 )); then
+      . "$ruddr/prepared" 2> /dev/null
+    else
+      last=$(grep -v '^[[:space:]]*$' "$ruddr/prepare.log" | tail -n 1)
+      printf 'its prepare failed there (exit %s): %s\n' "$status" "${last:-it said nothing}" > "$ruddr/away"
+    fi
+  fi
+fi
+if (( status == 0 )); then
   if [[ -s $ship/guard ]]; then
-    /bin/bash -c "$(cat "$ship/guard") \"\$@\"" ruddr-land "$PWD/$ruddr/check.log" /bin/bash -c "$command"
+    GUARD_STOPPED=$root/$ruddr/stopped \
+      /bin/bash -c "$(cat "$ship/guard") \"\$@\"" ruddr-land "$root/$ruddr/check.log" /bin/bash -c "$command"
   else
     /bin/bash -c "$command" ruddr-land >> "$ruddr/check.log" 2>&1
   fi
   status=$?
+  if [[ -s $ruddr/stopped ]]; then
+    printf 'its guard there stopped it: %s\n' "$(head -n 1 "$ruddr/stopped")" > "$ruddr/away"
+  fi
 fi
 kill "$watchdog" 2>/dev/null
 echo "$status" > "$ruddr/exit"
@@ -193,10 +276,12 @@ exit "$status"
 /// which [remotePrepare] makes ready there; pushes the shipment's tip, the
 /// land's base, to the folder's repository as `refs/ruddr/check`; runs
 /// [remoteCheck] there, beating on its input every [heartbeat]; and
-/// brings its exit and its log back, exiting with that exit. A check that
-/// didn't run to its end there, its host away or gone mid-check, writes
-/// why to its away file, its run stopped there if the host answers, and
-/// exits 75, `EX_TEMPFAIL`, which reads as no pass. What it has the host
+/// brings its exit and its log back, its prepare's output first, exiting
+/// with that exit. A check that didn't run to its end there, its host away
+/// or gone mid-check, its prepare failing there, or its guard there
+/// stopping it (S438), for memory or the disk, writes why to its away
+/// file, its run stopped there if the host answers, its log brought back
+/// if it ran, and exits 75, `EX_TEMPFAIL`, which reads as no pass. What it has the host
 /// run goes through `/bin/sh` there, as any login shell, `fish` too, runs
 /// a `sh -c` whose words are in single quotes, the folder's too, which
 /// holds none ([LandHost]).
@@ -232,10 +317,12 @@ ran=$?
 kill "$beat" 2> /dev/null
 rm -rf "$beats"
 said=$(mktemp) || exit 70
-if on_host "/bin/sh -c 'cd \"\$1/.git/ruddr\" && cat exit && cat check.log' sh $there" > "$said"; then
+if on_host "/bin/sh -c 'cd \"\$1/.git/ruddr\" && cat exit && { if [ -s away ]; then head -n 1 away; else echo; fi; } && { [ ! -f prepare.log ] || cat prepare.log; } && cat check.log' sh $there" > "$said"; then
   status=$(head -n 1 "$said")
-  tail -n +2 "$said" > "$log"
+  why=$(sed -n 2p "$said")
+  tail -n +3 "$said" > "$log"
   rm -f "$said"
+  [[ -z $why ]] || gone "$why"
   [[ $status =~ ^[0-9]+$ ]] || gone "its check there wrote no exit"
   exit "$status"
 fi
@@ -255,22 +342,27 @@ const heartbeat = Duration(seconds: 15);
 /// it's there, its folder is one Ruddr checks in, its load is under its
 /// rule's, and its free memory above what its checks expect and what
 /// their guard keeps free, as its guard would start the check at once.
+/// One whose memory is no more than those two together takes none however
+/// idle it is (S438): it says so, with their figures ([HostMisfit]),
+/// whatever its load.
 HostSaid hostSaidIn(LandHost host, int exit, String output, String errors) {
   final said = output.trim().split(RegExp(r'\s+'));
   if (exit != 0 || said.isEmpty || said.first.isEmpty) {
     final why = errors.trim().split('\n').where((line) => line.isNotEmpty);
     return (
-      takes: false,
+      answer: HostAnswer.away,
       words:
           'it\'s away: ${why.isEmpty ? 'ssh ended with exit $exit' : why.last}',
+      misfit: null,
     );
   }
   if (said.first == 'not-ours') {
     return (
-      takes: false,
+      answer: HostAnswer.notOurs,
       words:
           'its folder ${host.folder} holds what isn\'t a checker\'s: Ruddr '
           'checks in a folder that\'s missing, empty or its own',
+      misfit: null,
     );
   }
   if (said case [
@@ -279,33 +371,62 @@ HostSaid hostSaidIn(LandHost host, int exit, String output, String errors) {
     final free,
     final expected,
     final kept,
+    final memory,
   ]) {
     final (loadNow, freeNow) = (double.tryParse(load), int.tryParse(free));
     if (loadNow == null || freeNow == null) {
-      return (takes: false, words: 'it said what isn\'t a load and memory');
+      return (
+        answer: HostAnswer.unread,
+        words: 'it said what isn\'t a load and memory',
+        misfit: null,
+      );
+    }
+    final (needs, floor, total) = (
+      int.tryParse(expected),
+      int.tryParse(kept),
+      int.tryParse(memory),
+    );
+    if (needs == null || floor == null || total == null) {
+      return (
+        answer: HostAnswer.unread,
+        words: 'it said what isn\'t what checks expect',
+        misfit: null,
+      );
+    }
+    if (total <= needs + floor) {
+      return (
+        answer: HostAnswer.misfit,
+        words:
+            'its checks never fit it: the $needs MB they expect and the '
+            '$floor MB its guard keeps free come to ${needs + floor} MB, '
+            'not under its $total MB',
+        misfit: (expects: needs, keeps: floor, total: total),
+      );
     }
     final most = host.load;
     if (loadNow >= most) {
       final rule = most == most.roundToDouble() ? '${most.round()}' : '$most';
       return (
-        takes: false,
+        answer: HostAnswer.busy,
         words: 'it\'s busy: its load is $load, not under its $rule',
+        misfit: null,
       );
-    }
-    final (needs, floor) = (int.tryParse(expected), int.tryParse(kept));
-    if (needs == null || floor == null) {
-      return (takes: false, words: 'it said what isn\'t what checks expect');
     }
     if (freeNow <= needs + floor) {
       return (
-        takes: false,
+        answer: HostAnswer.short,
         words:
             'it\'s short of memory: $freeNow MB free, not above the '
             '$needs MB its checks expect and the $floor MB its guard keeps '
             'free',
+        misfit: null,
       );
     }
-    return (takes: true, words: 'it\'s idle');
+    return (answer: HostAnswer.idle, words: 'it\'s idle', misfit: null);
   }
-  return (takes: false, words: 'it said ${output.trim()}');
+  return (
+    answer: HostAnswer.unread,
+    words: 'it said ${output.trim()}',
+    misfit: null,
+  );
 }
