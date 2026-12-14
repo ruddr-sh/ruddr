@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.280.1
+<!-- at 45339214 -->
+
+- fix: Spaces Today and Next's lanes on the desktop as the design draws them, their faces, bars and blocks where they stood. <!-- 20261212215745-L398.md -->
+- fix: Sets Next alone's heads in bold and its rows closer together, each under its head's name. <!-- 20261212215745-L398.md -->
+- fix: Brings a unit's item row nearer its steps in its phone sheet, so the sheet stands lower. <!-- 20261212215745-L398.md -->
+
 ## 0.280.0
 <!-- at 5500cbb3 -->
 
