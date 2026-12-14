@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.279.1
+<!-- at 2f2e1e9b -->
+
+- fix: On the phone, Home's Find stands as its glass beside Chats and Projects, and a tap opens it across the bar <!-- 20261212145754-L397.md -->
+
 ## 0.279.0
 <!-- at d0e82999 -->
 
