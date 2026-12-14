@@ -3215,6 +3215,13 @@ final class ServerBackend implements Backend {
   @override
   Future<void> signOut() => _refusedIn(_api.signOut);
 
+  @override
+  Future<void> readPlan() => _refusedIn(_api.readPlan);
+
+  @override
+  Future<String> planPageLink() =>
+      _refusedIn(() => _api.siteLink(wire.SiteLinkPage.account));
+
   /// After a drop, the server's first reading gives the machine again,
   /// whole, and the last one stands until it comes. The server's word that
   /// it's restarting, as it stops, goes to the reach (S301; [Reach.restarting]).

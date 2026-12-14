@@ -1733,9 +1733,10 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
 
 /// [account] as the window reads where the machine stands with its Ruddr
 /// account (S418): its link and when that ends while signing in; the plan
-/// its pass names, as the pass words it, and when the pass ends, while
-/// signed in. A stage the app doesn't know, or signing in with no link,
-/// reads as [AccountUnknown]: no reading (SPEC §12.1).
+/// its pass names, as the pass words it, the email it names and when the
+/// pass ends, while signed in, with the plan its account holds as the R
+/// reads it ([heldPlanOf]; S419). A stage the app doesn't know, or signing
+/// in with no link, reads as [AccountUnknown]: no reading (SPEC §12.1).
 Account accountOf(wire.RuddrAccount account) => switch (account) {
   wire.RuddrAccount(stage: wire.RuddrAccountStage.signedOut) =>
     const SignedOut(),
@@ -1746,11 +1747,65 @@ Account accountOf(wire.RuddrAccount account) => switch (account) {
   ) =>
     SigningIn(link: link, endsAt: linkEndsAt),
   wire.RuddrAccount(stage: wire.RuddrAccountStage.signedIn) => SignedIn(
+    id: account.account?.uuid,
     plan: account.plan,
+    email: account.email,
     until: account.until,
+    held: switch (account.planHeld) {
+      final held? => heldPlanOf(held),
+      null => null,
+    },
   ),
   _ => const AccountUnknown(),
 };
+
+/// [plan], the plan an account holds as Ruddr's cloud gives it (S419), as
+/// the R reads it. A plan, a way of holding it or a status the app doesn't
+/// know, which a later cloud adds, reads as no known plan: none (SPEC
+/// §12.1). A cycle it doesn't know reads as none.
+HeldPlan? heldPlanOf(wire.MachinePlan plan) {
+  final name = switch (plan.plan) {
+    wire.MachinePlanName.anywhere => PlanName.anywhere,
+    wire.MachinePlanName.unknown => null,
+  };
+  final through = switch (plan.through) {
+    wire.MachinePlanHolding.paddle => PlanHolding.paddle,
+    wire.MachinePlanHolding.grant => PlanHolding.grant,
+    wire.MachinePlanHolding.admin => PlanHolding.admin,
+    wire.MachinePlanHolding.unknown => null,
+  };
+  final status = switch (plan.status) {
+    wire.MachinePlanStatus.trialing => PlanStatus.trialing,
+    wire.MachinePlanStatus.active => PlanStatus.active,
+    wire.MachinePlanStatus.pastDue => PlanStatus.pastDue,
+    wire.MachinePlanStatus.cancelAhead => PlanStatus.cancelAhead,
+    wire.MachinePlanStatus.ended => PlanStatus.ended,
+    wire.MachinePlanStatus.unknown => null,
+  };
+  if (name == null || through == null || status == null) return null;
+  return HeldPlan(
+    plan: name,
+    cycle: switch (plan.cycle) {
+      wire.MachinePlanCycle.monthly => PlanCycle.monthly,
+      wire.MachinePlanCycle.yearly => PlanCycle.yearly,
+      wire.MachinePlanCycle.unknown || null => null,
+    },
+    through: through,
+    status: status,
+    until: plan.until,
+    trialEndsAt: plan.trialEndsAt,
+    nextCharge: switch (plan.nextCharge) {
+      final charge? => (
+        at: charge.at,
+        amount: charge.total.amount,
+        currency: charge.total.currency,
+      ),
+      null => null,
+    },
+    card: plan.card?.last4,
+    declinedAt: plan.declinedAt,
+  );
+}
 
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
 /// its windows as [usageWindowOf] reads it, what the server heard of each

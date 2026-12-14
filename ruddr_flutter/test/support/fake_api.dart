@@ -2658,6 +2658,18 @@ class FakeApi implements ServerApi {
   @override
   Future<void> signOut() async => calls.add(['signOut']);
 
+  @override
+  Future<void> readPlan() async => calls.add(['readPlan']);
+
+  /// The link `account.siteLink(page)` gives for each page.
+  final siteLinks = <wire.SiteLinkPage, String>{};
+
+  @override
+  Future<String> siteLink(wire.SiteLinkPage page) async {
+    calls.add(['siteLink', page]);
+    return siteLinks[page]!;
+  }
+
   /// Each opening of the machine's stream, in order.
   final machines = <StreamController<wire.MachineEvent>>[];
 

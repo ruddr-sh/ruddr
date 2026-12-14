@@ -35,6 +35,7 @@ import 'providers_panel.dart';
 import 'quick_note.dart';
 import 'startup.dart';
 import 'time.dart';
+import 'window_bar.dart' show WaitingMark;
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
 
@@ -1048,33 +1049,42 @@ class MiniBar extends StatelessWidget {
 /// The R at the bar's right end, on its own after Pause all, once signed in
 /// (payments.md; design page 79, rules 1, 6 and 8): the app's mark, lit
 /// while its menu shows, which rises from it and sinks back into it
-/// ([AccountMenu]), standing 8 in from the window's right edge.
-class _AccountEnd extends HookWidget {
+/// ([AccountMenu]), standing 8 in from the window's right edge; each time
+/// it opens it, the server is asked to read the plan again. Its dot
+/// turns amber while your plan waits on you, with a declined card, a
+/// cancel ahead or an ended plan, as the title bar's does for Needs you,
+/// and takes the R's colour otherwise (the payments page's #paying, rule
+/// 1).
+class _AccountEnd extends HookConsumerWidget {
   const _AccountEnd();
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final waits = ref.watch(
+      accountProvider.select(
+        (account) => switch (account.value) {
+          SignedIn(:final held?) => held.waits,
+          _ => false,
+        },
+      ),
+    );
     final open = useState(false);
     return Popover(
       over: true,
       rises: true,
       outdent: -2,
-      onOpen: (shows) => open.value = shows,
+      onOpen: (shows) {
+        open.value = shows;
+        // Each time it opens, the plan your account holds is read again,
+        // as it may have changed on the site.
+        if (shows) ref.read(backendProvider).readPlan().ignore();
+      },
       anchor: (context, toggle) => Center(
         child: _Item(
           tip: 'Ruddr: your plan',
           on: open.value,
           onTap: toggle,
-          children: [
-            Glyph(
-              Glyphs.mark,
-              size: 14,
-              color: palette.ink,
-              ground: palette.page,
-              accent: palette.page,
-            ),
-          ],
+          children: [WaitingMark(waits: waits, size: 14)],
         ),
       ),
       panel: (context, close) => AccountMenu(close: close),

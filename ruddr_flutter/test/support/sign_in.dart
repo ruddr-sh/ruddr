@@ -1,11 +1,19 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show Color;
 
+import 'package:flutter/widgets.dart' show Text;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/account.dart';
 import 'package:ruddr_flutter/src/shell/account.dart';
+import 'package:ruddr_flutter/src/shell/call_toast.dart' show CallToastLayer;
+import 'package:ruddr_flutter/src/shell/plan.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
 
+import 'app.dart' show findGlyph;
 import 'motion.dart';
 
 // Ruddr signed in, or asked to sign in (sign-in/p1 C; design page 79): the
@@ -30,6 +38,61 @@ final accountMenu = find.byType(AccountMenu);
 /// What [finder] finds in the R's menu.
 Finder inAccountMenu(Finder finder) =>
     find.descendant(of: accountMenu, matching: finder);
+
+/// The words the R's menu shows, in order: its head, the plan's lines, and
+/// each item's words.
+List<String> accountMenuWords(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(inAccountMenu(find.byType(Text))))
+    ?text.data,
+];
+
+/// The colour of the R's dot.
+Color? theRDotOf(WidgetTester tester) => tester
+    .widget<Glyph>(find.descendant(of: theR, matching: findGlyph(Glyphs.mark)))
+    .accent;
+
+/// Where a call's toast stands, and your plan's.
+final toastPlace = find.byType(CallToastLayer);
+
+/// Your plan's toast, while it shows.
+final planToasts = find.byType(PlanToastStay);
+
+/// What [finder] finds in your plan's toasts.
+Finder inPlanToasts(Finder finder) =>
+    find.descendant(of: planToasts, matching: finder);
+
+/// What Paddle charges next, [amount] in cents, in dollars, [at].
+PlanCharge dollars(String amount, {required DateTime at}) =>
+    (at: at, amount: amount, currency: 'USD');
+
+/// A machine's keeping of what your plan's toasts told, held in memory in
+/// place of its file, as it writes and reads it ([PlanToldFile.encode] and
+/// [PlanToldFile.decode]), so that a test starts the window again on what
+/// the last one kept.
+class KeptPlanTold extends PlanToldFile {
+  KeptPlanTold() : super(File('kept-in-memory'));
+
+  String? _kept;
+
+  @override
+  Future<PlansTold> read() async => now;
+
+  @override
+  Future<void> write(PlansTold told) async => _kept = PlanToldFile.encode(told);
+
+  /// What it keeps now, as the next window reads it.
+  PlansTold get now => switch (_kept) {
+    final kept? => PlanToldFile.decode(kept),
+    null => PlanToldFile.nothingTold,
+  };
+
+  /// The window's overrides, to start with what it keeps and keep what its
+  /// toasts tell.
+  List<Override> get overrides => [
+    planToldFileProvider.overrideWithValue(this),
+    planToldAtStartProvider.overrideWithValue(now),
+  ];
+}
 
 /// Clicks [finder], and lets what it moves come to rest: the sign-in
 /// crossing with the shell, or the R's menu rising.

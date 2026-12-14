@@ -146,6 +146,18 @@ String dayLabel(DateTime at, DateTime now) {
   return day.year == now.toLocal().year ? date : '$date, ${day.year}';
 }
 
+/// The day [at], a time to come, is at [now], as the R says when your plan
+/// renews or ends (design page 79, #r-in: "Renews Jan 9"): its date, with
+/// its year only once it's a year or more away.
+String aheadDayLabel(DateTime at, DateTime now) {
+  final day = at.toLocal();
+  final today = now.toLocal();
+  final date = '${_months[day.month - 1]} ${day.day}';
+  return day.isBefore(DateTime(today.year + 1, today.month, today.day))
+      ? date
+      : '$date, ${day.year}';
+}
+
 /// The day [at] was, as the label beside a thread's thumb names it on the
 /// phone as you drag it (scroll.md): Today, Yesterday, and the date before
 /// that, as [dayLabel] gives it.

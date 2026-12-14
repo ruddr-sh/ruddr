@@ -1343,8 +1343,8 @@ abstract interface class Backend {
   /// Where this machine stands with its Ruddr account (S418; payments.md,
   /// *Signing in and the pass*), now, then again at each change: signed
   /// out, signing in through your browser, with its link and when that
-  /// ends, or signed in, with the plan its pass names and when the pass
-  /// ends.
+  /// ends, or signed in, with the plan and the email its pass names, when
+  /// the pass ends, and the plan its account holds, once read.
   Stream<Account> watchAccount();
 
   /// Starts signing the machine in (S418): the link for your browser to
@@ -1361,6 +1361,17 @@ abstract interface class Backend {
   /// its pass, even when Ruddr's cloud can't be reached, and
   /// [watchAccount] reads it signed out.
   Future<void> signOut();
+
+  /// Reads the plan your account holds again, as the R opens (S419):
+  /// [watchAccount] tells it once read. Nothing happens while the machine
+  /// isn't signed in, and a read that failed leaves the plan as it was.
+  Future<void> readPlan();
+
+  /// A link that opens your plan's page on Ruddr's site once, signed in as
+  /// your account (S419's `siteLink`), for Manage your plan and Update
+  /// card. One the server refuses, as Ruddr's cloud out of reach, is
+  /// [Refused], in its words.
+  Future<String> planPageLink();
 
   /// The app's reach of its server, as every stream it reads tells it
   /// (loading.md, *Out of reach*).

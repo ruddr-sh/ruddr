@@ -27,17 +27,33 @@ class LiveMark extends ConsumerWidget {
   const LiveMark({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final waits = ref.watch(
+  Widget build(BuildContext context, WidgetRef ref) => WaitingMark(
+    waits: ref.watch(
       chatsProvider.select(
         (chats) => needsOf(chats.value ?? const <Chat>[]).isNotEmpty,
       ),
-    );
+    ),
+  );
+}
+
+/// The app's mark at [size], its dot amber while something [waits] on you
+/// and the colour of its r otherwise, changing as a colour does (brand.md):
+/// the title bar's, for Needs you ([LiveMark]), and the R's at the status
+/// bar's right end, for your plan (payments.md, *Your plan, in the app*).
+class WaitingMark extends StatelessWidget {
+  const WaitingMark({super.key, required this.waits, this.size = 16});
+
+  final bool waits;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
     return StateFade(
       on: waits,
       builder: (context, t, _) => Glyph(
         Glyphs.mark,
+        size: size,
         color: palette.ink,
         ground: palette.page,
         accent: Color.lerp(palette.page, palette.accent, t),

@@ -15,6 +15,7 @@ import 'chat_avatar.dart';
 import 'mentions.dart' show chatNamesProvider;
 import 'message_text.dart';
 import 'open_item.dart';
+import 'plan.dart' show PlanToastStay, planToastProvider;
 import 'window_bar.dart';
 import 'window_frame.dart';
 
@@ -25,6 +26,11 @@ import 'window_frame.dart';
 /// It rises in at its place and fades out after its [stays], which run
 /// while it isn't hovered, starting again as the pointer leaves it
 /// (motion.md, *Toast*); a newer call takes its place.
+///
+/// Your plan's toast stands in the same place, on the desktop, as the
+/// payments page draws it (#paying, rule 4): a call comes first, as it
+/// waits on you, and your plan's shows once no call's does, with its whole
+/// time, still once ([PlanToastStay]; the coordinator on A286, round 1).
 class CallToastLayer extends ConsumerWidget {
   const CallToastLayer({super.key});
 
@@ -48,21 +54,23 @@ class CallToastLayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final call = ref.watch(callToastProvider);
-    final showing = switch (call) {
-      final call? => ValueKey(call.id),
-      null => null,
+    final plan = ref.watch(planToastProvider);
+    final Widget? shows = switch ((call, plan)) {
+      (final call?, _) => ToastStay(
+        key: ValueKey(call.id),
+        shown: call.id,
+        onGone: () => ref.read(callToastProvider.notifier).hide(call),
+        child: _Toast(call: call),
+      ),
+      (null, final plan?) => PlanToastStay(
+        key: PlanToastStay.keyOf(plan),
+        shown: plan,
+      ),
+      (null, null) => null,
     };
     final toast = ToastSwitcher(
-      showing: showing,
-      child: switch (call) {
-        final call? => ToastStay(
-          key: showing,
-          shown: call.id,
-          onGone: () => ref.read(callToastProvider.notifier).hide(call),
-          child: _Toast(call: call),
-        ),
-        null => const SizedBox.shrink(),
-      },
+      showing: shows?.key,
+      child: shows ?? const SizedBox.shrink(),
     );
     if (FormFactor.of(context) == FormFactor.phone) {
       return Positioned(

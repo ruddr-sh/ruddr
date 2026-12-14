@@ -8242,7 +8242,7 @@ class FakeBackend implements Backend {
   String? signInRefusal;
 
   /// Each call the window made of the account, in order: `signIn`,
-  /// `cancelSignIn` or `signOut`.
+  /// `cancelSignIn`, `signOut`, `readPlan` or `planPageLink`.
   final accountCalls = <String>[];
 
   @override
@@ -8275,6 +8275,34 @@ class FakeBackend implements Backend {
   Future<void> signOut() async {
     accountCalls.add('signOut');
     if (_account is! SignedOut) account = const SignedOut();
+  }
+
+  /// The plan your account holds at Ruddr's cloud now, which a read of the
+  /// plan brings to the account signed in, while it's set; none leaves the
+  /// account's as it was, as a read that failed does.
+  HeldPlan? heldAtCloud;
+
+  @override
+  Future<void> readPlan() async {
+    accountCalls.add('readPlan');
+    if ((_account, heldAtCloud) case (final SignedIn signedIn, final held?)) {
+      account = SignedIn(
+        id: signedIn.id,
+        plan: signedIn.plan,
+        email: signedIn.email,
+        until: signedIn.until,
+        held: held,
+      );
+    }
+  }
+
+  /// The link that opens your plan's page on the site, signed in.
+  static const planPage = 'https://ruddr.sh/account?once=k3Vd#built=14.41.230';
+
+  @override
+  Future<String> planPageLink() async {
+    accountCalls.add('planPageLink');
+    return planPage;
   }
 
   /// The machine as the server read it last, which its stream starts with:

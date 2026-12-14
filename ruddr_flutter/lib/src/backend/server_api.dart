@@ -839,6 +839,13 @@ abstract interface class ServerApi {
   /// `account.signOut()` (S418).
   Future<void> signOut();
 
+  /// `account.readPlan()` (S419).
+  Future<void> readPlan();
+
+  /// `account.siteLink(page)` (S419): a link that opens the site's [page]
+  /// once, signed in.
+  Future<String> siteLink(wire.SiteLinkPage page);
+
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
 
@@ -1998,6 +2005,13 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> signOut() => client.account.signOut();
+
+  @override
+  Future<void> readPlan() => client.account.readPlan();
+
+  @override
+  Future<String> siteLink(wire.SiteLinkPage page) =>
+      client.account.siteLink(page);
 
   @override
   Stream<wire.MachineEvent> watchMachine() =>

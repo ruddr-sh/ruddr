@@ -13,6 +13,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/system_bars.dart';
@@ -20,6 +21,7 @@ import '../widgets/turning.dart';
 import '../widgets/zoom.dart';
 import 'input_while_shown.dart' show InputGate;
 import 'message_text.dart' show launchLinkProvider;
+import 'plan.dart';
 import 'status_bar.dart' show StatusBar;
 import 'time.dart';
 import 'window_bar.dart';
@@ -516,10 +518,19 @@ class SignInWindow extends ConsumerWidget {
   }
 }
 
-/// The R's menu, rising from it at the bar's right end (#r-in; rules 6 and
-/// 8): its head names the plan the pass gives, else "Signed in" while the
-/// machine holds no pass yet; then Sign out, which the server does even
-/// when Ruddr's cloud can't be reached, and the sign-in takes the window.
+/// The R's menu, rising from it at the bar's right end (page 79's #r-in,
+/// rules 6 to 8; the payments page's #paying, rules 2 and 4): its head
+/// names the plan your account holds once it's read, as it may have
+/// changed on the site since the pass was signed, else the plan the pass
+/// gives, else "Signed in" while the machine holds no pass yet (the
+/// coordinator on A286, round 1, 2); then the email its account
+/// signed up with; under them, once the plan your account holds is read,
+/// what it says of it ([planLines]), which opens in as it comes. Then
+/// Manage your plan, or Update card in its place while the card is
+/// declined, which opens your plan's page in your browser
+/// ([openPlanPage]); and Sign out, which the server does even when Ruddr's
+/// cloud can't be reached, and the sign-in takes the window. The R asks
+/// the server to read the plan again each time it opens it.
 class AccountMenu extends ConsumerWidget {
   const AccountMenu({super.key, required this.close});
 
@@ -531,23 +542,65 @@ class AccountMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final head = switch (ref.watch(accountProvider).value) {
-      SignedIn(:final plan?) => planName(plan),
-      _ => 'Signed in',
+    final account = ref.watch(accountProvider).value;
+    final (head, email, held) = switch (account) {
+      SignedIn(:final plan, :final email, :final held) => (
+        switch ((held, plan)) {
+          (final held?, _) => planName(held.plan.name),
+          (null, final plan?) => planName(plan),
+          (null, null) => 'Signed in',
+        },
+        email,
+        held,
+      ),
+      _ => ('Signed in', null, null),
     };
+    final now = ref.watch(clockProvider).now();
+    final lines = held == null ? const <String>[] : planLines(held, now);
+    final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     return MenuPanel(
       width: width,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
-          child: Text(
-            head,
-            style: TextStyle(
-              fontSize: FontSizes.m,
-              fontWeight: FontWeight.w600,
-              color: palette.ink,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(
+                head,
+                style: TextStyle(
+                  fontSize: FontSizes.m,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
+              if (email != null) Text(email, style: muted),
+              Fold(
+                child: lines.isEmpty
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          for (final line in lines) Text(line, style: muted),
+                        ],
+                      ),
+              ),
+            ],
           ),
+        ),
+        const MenuDivider(),
+        MenuItem(
+          glyph: Glyphs.external,
+          label: held?.status == PlanStatus.pastDue
+              ? 'Update card'
+              : 'Manage your plan',
+          trailing: const _Site(),
+          onTap: () {
+            close();
+            openPlanPage(ref);
+          },
         ),
         const MenuDivider(),
         MenuItem(
@@ -561,4 +614,19 @@ class AccountMenu extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Where Manage your plan opens, beside its words, as a menu item's key
+/// stands (`.menu-i .k`): the site, ruddr.sh.
+class _Site extends StatelessWidget {
+  const _Site();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 12),
+    child: Text(
+      'ruddr.sh',
+      style: TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3),
+    ),
+  );
 }

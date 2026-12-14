@@ -24,6 +24,8 @@ import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/out_of_reach.dart';
 import 'src/shell/pc_presence.dart';
+import 'src/shell/plan.dart'
+    show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
 import 'src/shell/phone_decision.dart'
     show startPhoneDecisionProvider, startPhoneHistoryProvider;
 import 'src/shell/project_work.dart' show startCodeShowsProvider;
@@ -142,6 +144,10 @@ Future<void> main(List<String> args) async {
   // How you left the list's filter and grouping on this device (L202).
   final railChoices = RailChoicesFile.here();
   final railChoicesAtStart = await railChoices?.read();
+  // What your plan's toasts told on this machine, so each shows once
+  // (payments.md, *Your plan, in the app*).
+  final planTold = PlanToldFile.here();
+  final planToldAtStart = await planTold?.read();
   // The windows whose figures you took off the status bar on this device
   // (other-agents.md, *Usage, read alike*).
   final barWindows = BarWindowsFile.here();
@@ -230,6 +236,10 @@ Future<void> main(List<String> args) async {
         railChoicesFileProvider.overrideWithValue(railChoices),
         railChoicesAtStartProvider.overrideWithValue(
           railChoicesAtStart ?? const RailChoices(),
+        ),
+        planToldFileProvider.overrideWithValue(planTold),
+        planToldAtStartProvider.overrideWithValue(
+          planToldAtStart ?? PlanToldFile.nothingTold,
         ),
         barWindowsFileProvider.overrideWithValue(barWindows),
         barWindowsHiddenAtStartProvider.overrideWithValue(

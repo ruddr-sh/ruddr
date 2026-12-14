@@ -53,8 +53,8 @@ void main() {
     );
 
     test(
-      'when the server tells it signed in, its pass on Anywhere until Dec 24, '
-      'then the window reads it signed in, on anywhere, until Dec 24.',
+      'when the server tells it signed in to account 6f1c3a52-0b7e-4c1d-9a2f-3e5b8d7c4a10, its pass on Anywhere until Dec 24, '
+      'then the window reads it signed in to that account, on anywhere, until Dec 24.',
       () async {
         await api.tellAccount(
           wire.RuddrAccount(
@@ -69,8 +69,129 @@ void main() {
 
         expect(
           accounts.said.single,
-          SignedIn(plan: 'anywhere', until: DateTime.utc(2026, 12, 24)),
+          SignedIn(
+            id: '6f1c3a52-0b7e-4c1d-9a2f-3e5b8d7c4a10',
+            plan: 'anywhere',
+            until: DateTime.utc(2026, 12, 24),
+          ),
         );
+      },
+    );
+
+    test(
+      'when the server tells it signed in as you@example.com, its pass on Anywhere until Dec 24, its account holding Anywhere monthly through Paddle in its 7 days until Nov 26, \$9.99 charged then on the card ending 4242, '
+      'then the window reads it signed in as you@example.com on anywhere until Dec 24, holding that plan.',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            plan: 'anywhere',
+            email: 'you@example.com',
+            until: DateTime.utc(2026, 12, 24),
+            planHeld: wire.MachinePlan(
+              plan: wire.MachinePlanName.anywhere,
+              cycle: wire.MachinePlanCycle.monthly,
+              through: wire.MachinePlanHolding.paddle,
+              status: wire.MachinePlanStatus.trialing,
+              trialEndsAt: DateTime.utc(2026, 11, 26, 13),
+              nextCharge: wire.NextCharge(
+                at: DateTime.utc(2026, 11, 26, 13),
+                total: wire.Money(amount: '999', currency: 'USD'),
+              ),
+              card: wire.PaymentCard(
+                brand: 'visa',
+                last4: '4242',
+                expiryMonth: 4,
+                expiryYear: 2030,
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          accounts.said.single,
+          SignedIn(
+            plan: 'anywhere',
+            email: 'you@example.com',
+            until: DateTime.utc(2026, 12, 24),
+            held: HeldPlan(
+              plan: PlanName.anywhere,
+              cycle: PlanCycle.monthly,
+              through: PlanHolding.paddle,
+              status: PlanStatus.trialing,
+              trialEndsAt: DateTime.utc(2026, 11, 26, 13),
+              nextCharge: (
+                at: DateTime.utc(2026, 11, 26, 13),
+                amount: '999',
+                currency: 'USD',
+              ),
+              card: '4242',
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'when the server tells it signed in on Anywhere, its account holding a plan whose word, "team", the app does not know, '
+      'then the window reads it signed in on anywhere, holding no plan it knows.',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            plan: 'anywhere',
+            planHeld: wire.MachinePlan.fromJson({
+              'plan': 'team',
+              'cycle': 'monthly',
+              'through': 'paddle',
+              'status': 'active',
+            }),
+          ),
+        );
+
+        expect(accounts.said.single, const SignedIn(plan: 'anywhere'));
+      },
+    );
+
+    test(
+      'when the server tells it signed in on Anywhere, its account holding Anywhere through a way whose word, "reseller", the app does not know, '
+      'then the window reads it signed in on anywhere, holding no plan it knows.',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            plan: 'anywhere',
+            planHeld: wire.MachinePlan.fromJson({
+              'plan': 'anywhere',
+              'cycle': 'monthly',
+              'through': 'reseller',
+              'status': 'active',
+            }),
+          ),
+        );
+
+        expect(accounts.said.single, const SignedIn(plan: 'anywhere'));
+      },
+    );
+
+    test(
+      'when the server tells it signed in on Anywhere, its account holding Anywhere in a state whose word, "paused", the app does not know, '
+      'then the window reads it signed in on anywhere, holding no plan it knows.',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            plan: 'anywhere',
+            planHeld: wire.MachinePlan.fromJson({
+              'plan': 'anywhere',
+              'cycle': 'monthly',
+              'through': 'paddle',
+              'status': 'paused',
+            }),
+          ),
+        );
+
+        expect(accounts.said.single, const SignedIn(plan: 'anywhere'));
       },
     );
 
@@ -145,4 +266,31 @@ void main() {
       ['signOut'],
     ]);
   });
+
+  test('Given a server signed in, '
+      'when the window reads the plan again, '
+      'then the server is asked to read it.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).readPlan();
+
+    expect(api.calls, [
+      ['readPlan'],
+    ]);
+  });
+
+  test(
+    "Given a server whose link to your plan's page on the site is https://ruddr.sh/account?once=k3Vd, "
+    "when the window asks for your plan page's link, "
+    'then it has that link.',
+    () async {
+      final api = FakeApi()
+        ..siteLinks[wire.SiteLinkPage.account] =
+            'https://ruddr.sh/account?once=k3Vd';
+
+      final link = await backendOver(api).planPageLink();
+
+      expect(link, 'https://ruddr.sh/account?once=k3Vd');
+    },
+  );
 }

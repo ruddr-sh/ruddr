@@ -800,7 +800,7 @@ void main() {
 
     testWidgets(
       'when Sign out is clicked in the R\'s menu, '
-      'then the server is asked to sign out, and the window holds the sign-in.',
+      'then the server is asked to read the plan as the R opens, then to sign out, and the window holds the sign-in.',
       (tester) async {
         await pumpApp(tester, backend: backend, frame: FakeFrame());
         await settle(tester);
@@ -808,7 +808,7 @@ void main() {
         await clickAndSettle(tester, theR);
         await clickAndSettle(tester, inAccountMenu(find.text('Sign out')));
 
-        expect(backend.accountCalls, ['signOut']);
+        expect(backend.accountCalls, ['readPlan', 'signOut']);
         expect(signInView, findsOneWidget);
       },
     );
