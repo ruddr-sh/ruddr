@@ -173,8 +173,7 @@ void main() {
   });
 
   testWidgets(
-    "Given Larch's Decisions view, its Home P1 withdrawn, Home open under Settled, "
-    'in the light theme, '
+    "Given Larch's Decisions view, its Home P1 withdrawn, Home open under Settled, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -185,8 +184,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Larch's Decisions view, its Home P1 withdrawn, Home open under Settled, "
-    'in the dark theme, '
+    "Given Larch's Decisions view, its Home P1 withdrawn, Home open under Settled, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

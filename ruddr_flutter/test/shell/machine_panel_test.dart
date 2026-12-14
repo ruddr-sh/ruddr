@@ -51,10 +51,7 @@ DiskReading herdrWorktrees(List<String> names) => DiskReading(
       folder: 2 * MachineDrawn.gb,
       worktrees: [
         for (final name in names)
-          WorktreeDisk(
-            path: '/home/you/code/$name',
-            size: 4 * MachineDrawn.gb,
-          ),
+          WorktreeDisk(path: '/home/you/code/$name', size: 4 * MachineDrawn.gb),
       ],
       checkouts: MachineDrawn.gb,
       checkoutCount: 2,
@@ -296,7 +293,9 @@ void main() {
       );
 
       testWidgets('when you click RAM and then 2 more, '
-          "then Observações's and Triage's rows open under it.", (tester) async {
+          "then Observações's and Triage's rows open under it.", (
+        tester,
+      ) async {
         await showDesktop(tester, backend);
         await openMachinePanel(tester, findGlyph(Glyphs.ram));
 

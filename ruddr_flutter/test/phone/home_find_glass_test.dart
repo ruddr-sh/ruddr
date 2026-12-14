@@ -109,7 +109,7 @@ void main() {
     );
 
     testWidgets(
-      "when you tap Find's glass with the keyboard coming up, type Consent, clear it with its × and the keyboard goes down, "
+      "when you tap Find's glass with the keyboard coming up, type Contag, clear it with its × and the keyboard goes down, "
       'then Find stands as its glass again, and Chats and Projects whole.',
       (tester) async {
         setWindowSize(tester, const Size(360, 800));
@@ -117,7 +117,7 @@ void main() {
 
         await tester.tap(homeGlass);
         await raiseKeyboard(tester, 300);
-        await typeIn(tester, Home, 'Consent');
+        await typeIn(tester, Home, 'Contag');
         await tapAndSettle(tester, clearOf(Home));
         await lowerKeyboard(tester, 300);
         await settle(tester);
@@ -129,20 +129,20 @@ void main() {
     );
 
     testWidgets(
-      "when you tap Find's glass with the keyboard coming up, type Consent and the keyboard goes down, "
-      'then the field stays open across the bar, holding Consent.',
+      "when you tap Find's glass with the keyboard coming up, type Contag and the keyboard goes down, "
+      'then the field stays open across the bar, holding Contag.',
       (tester) async {
         setWindowSize(tester, const Size(360, 800));
         await pumpApp(tester, backend: backend);
 
         await tester.tap(homeGlass);
         await raiseKeyboard(tester, 300);
-        await typeIn(tester, Home, 'Consent');
+        await typeIn(tester, Home, 'Contag');
         await lowerKeyboard(tester, 300);
         await settle(tester);
 
         expect(homeGlass, findsNothing);
-        expect(wordsIn(tester, Home), 'Consent');
+        expect(wordsIn(tester, Home), 'Contag');
         expect(linksShown(tester), 0);
       },
     );

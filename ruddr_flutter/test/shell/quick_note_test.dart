@@ -1117,19 +1117,18 @@ void main() {
     });
   });
 
-  group(
-    'Given Search opened on the desktop and closed again, no chat open,',
-    () {
-      testWidgets('when the note dialog opens, '
-          'then its chip names Larch, the project used last.', (tester) async {
-        await startWith(tester, notesBackend(), chat: ChatState.search.id);
-        containerOf(tester).read(openChatIdProvider.notifier).close();
-        await settle(tester);
+  testWidgets(
+    'Given Search opened on the desktop and closed again, no chat open, '
+    'when the note dialog opens, '
+    'then its chip names Larch, the project used last.',
+    (tester) async {
+      await startWith(tester, notesBackend(), chat: ChatState.search.id);
+      containerOf(tester).read(openChatIdProvider.notifier).close();
+      await settle(tester);
 
-        await openNoteDialog(tester);
+      await openNoteDialog(tester);
 
-        expect(tester.widget<HeaderChip>(projectChip).label, 'Larch');
-      });
+      expect(tester.widget<HeaderChip>(projectChip).label, 'Larch');
     },
   );
 

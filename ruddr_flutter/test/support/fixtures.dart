@@ -1341,10 +1341,7 @@ abstract final class ProjectState {
   /// Contagens, done, over the idle rule's mark: the server
   /// times its compaction for 14:33.
   static final contagens =
-      TeamState.teamOf(ChatState.contagens, [
-        implementer,
-        reviewer,
-      ]).copyWith(
+      TeamState.teamOf(ChatState.contagens, [implementer, reviewer]).copyWith(
         agentId: 't45',
         word: 'done',
         status: 'Ready for you to look at',
@@ -1371,8 +1368,8 @@ abstract final class ProjectState {
       );
 
   /// Observações, done, asking to run the app for you.
-  static final observacoes = TeamState.teamOf(ChatState.observacoes, [prototyper])
-      .copyWith(
+  static final observacoes =
+      TeamState.teamOf(ChatState.observacoes, [prototyper]).copyWith(
         approvals: [
           Approval(
             id: 'live',

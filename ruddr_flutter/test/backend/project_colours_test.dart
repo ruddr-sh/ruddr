@@ -179,8 +179,7 @@ void main() {
     setUp(() async {
       api = FakeApi()
         ..projectViews = [pebbleSyncView()]
-        ..madeViews['/home/you/code/weather_app'] =
-            weatherAppView();
+        ..madeViews['/home/you/code/weather_app'] = weatherAppView();
       backend = backendOver(api);
       projects = Heard(backend.watchProjects());
       await projects.next;

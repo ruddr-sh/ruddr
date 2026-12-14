@@ -141,11 +141,7 @@ void main() {
 
       await lookThrough(tester, 'Focus');
 
-      expect(focusLines(tester), [
-        'Working and new',
-        'Triage',
-        'Contagens',
-      ]);
+      expect(focusLines(tester), ['Working and new', 'Triage', 'Contagens']);
     },
   );
 
@@ -177,11 +173,7 @@ void main() {
 
       await lookThrough(tester, 'Focus');
 
-      expect(focusLines(tester), [
-        'Working and new',
-        'Triage',
-        'Contagens',
-      ]);
+      expect(focusLines(tester), ['Working and new', 'Triage', 'Contagens']);
     },
   );
 

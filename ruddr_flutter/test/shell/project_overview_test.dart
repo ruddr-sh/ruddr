@@ -135,90 +135,94 @@ void main() {
     });
   });
 
-  testWidgets("Given field_notebook's three chats and their teams at 14:31, "
-      "Contagens at 168k on a model Claude's settings give no window, "
-      'when its Overview shows, '
-      "then Contagens's row reads 168k.", (tester) async {
-    setDesktopDrawingSize(tester);
-    final noWindow = ProjectState.contagens.copyWith(
-      context: const AgentContext(tokens: 168000),
-    );
-    await pumpApp(
-      tester,
-      backend: FakeBackend(
-        chats: [
-          for (final chat in ProjectState.chats)
-            chat.id == noWindow.id ? noWindow : chat,
-        ],
-      ),
-      clock: drawingClock(ProjectState.drawnAt),
-    );
-
-    await showProject(tester, Projects.fieldNotebook.id);
-
-    expect(inRow(treeRow('Contagens'), '168k'), findsOneWidget);
-  });
-
-  group("Given field_notebook's three chats and their teams at 14:31, "
-      'in the narrowest window the desktop takes,', () {
-    testWidgets('when its Overview shows, '
-        'then every row fits its width.', (tester) async {
-      setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
+  testWidgets(
+    "Given field_notebook's three chats and their teams at 14:31, Contagens at 168k on a model Claude's settings give no window, "
+    'when its Overview shows, '
+    "then Contagens's row reads 168k.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      final noWindow = ProjectState.contagens.copyWith(
+        context: const AgentContext(tokens: 168000),
+      );
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ProjectState.chats),
+        backend: FakeBackend(
+          chats: [
+            for (final chat in ProjectState.chats)
+              chat.id == noWindow.id ? noWindow : chat,
+          ],
+        ),
         clock: drawingClock(ProjectState.drawnAt),
       );
 
       await showProject(tester, Projects.fieldNotebook.id);
 
-      expect(tester.takeException(), isNull);
-    });
+      expect(inRow(treeRow('Contagens'), '168k'), findsOneWidget);
+    },
+  );
 
-    testWidgets('when its Overview shows, '
-        "then Contagens's row reads its name and its status only.", (
-      tester,
-    ) async {
-      setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
-      await pumpApp(
+  group(
+    "Given field_notebook's three chats and their teams at 14:31, in the narrowest window the desktop takes,",
+    () {
+      testWidgets('when its Overview shows, '
+          'then every row fits its width.', (tester) async {
+        setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ProjectState.chats),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+
+        await showProject(tester, Projects.fieldNotebook.id);
+
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('when its Overview shows, '
+          "then Contagens's row reads its name and its status only.", (
         tester,
-        backend: FakeBackend(chats: ProjectState.chats),
-        clock: drawingClock(ProjectState.drawnAt),
-      );
+      ) async {
+        setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ProjectState.chats),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
 
-      await showProject(tester, Projects.fieldNotebook.id);
+        await showProject(tester, Projects.fieldNotebook.id);
 
-      final row = treeRow('Contagens');
-      expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
-      expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
-      expect(inRow(row, 'done'), findsNothing);
-      expect(inRow(row, '168k'), findsNothing);
-      expect(inRow(row, 'warm 12 min, compacts in 2'), findsNothing);
-    });
+        final row = treeRow('Contagens');
+        expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
+        expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
+        expect(inRow(row, 'done'), findsNothing);
+        expect(inRow(row, '168k'), findsNothing);
+        expect(inRow(row, 'warm 12 min, compacts in 2'), findsNothing);
+      });
 
-    testWidgets('when its Overview shows, '
-        "then Contagens's name gives way to its status, cut short.", (
-      tester,
-    ) async {
-      setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
-      await pumpApp(
+      testWidgets('when its Overview shows, '
+          "then Contagens's name gives way to its status, cut short.", (
         tester,
-        backend: FakeBackend(chats: ProjectState.chats),
-        clock: drawingClock(ProjectState.drawnAt),
-      );
+      ) async {
+        setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ProjectState.chats),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
 
-      await showProject(tester, Projects.fieldNotebook.id);
+        await showProject(tester, Projects.fieldNotebook.id);
 
-      expect(
-        tester
-            .renderObject<RenderParagraph>(
-              inRow(treeRow('Contagens'), 'Contagens · Claude'),
-            )
-            .didExceedMaxLines,
-        isTrue,
-      );
-    });
-  });
+        expect(
+          tester
+              .renderObject<RenderParagraph>(
+                inRow(treeRow('Contagens'), 'Contagens · Claude'),
+              )
+              .didExceedMaxLines,
+          isTrue,
+        );
+      });
+    },
+  );
 
   testWidgets(
     "Given field_notebook's three chats and their teams at 14:31, in a window 900 wide, "
@@ -465,9 +469,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ProjectPageView),
-          matching: find.text(
-            '3 chats · 7 agents · ~/code/field_notebook',
-          ),
+          matching: find.text('3 chats · 7 agents · ~/code/field_notebook'),
         ),
         findsOneWidget,
       );

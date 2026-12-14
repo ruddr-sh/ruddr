@@ -104,23 +104,22 @@ void main() {
         expect(backend.pauses, [ProjectState.implementer.id]);
       });
 
-      testWidgets(
-        "when Archive is chosen on Contagens's row, "
-        'then Contagens, its implementer and its reviewer leave the tree.',
-        (tester) async {
-          await showOverview(tester, backend);
+      testWidgets("when Archive is chosen on Contagens's row, "
+          'then Contagens, its implementer and its reviewer leave the tree.', (
+        tester,
+      ) async {
+        await showOverview(tester, backend);
 
-          await chooseOnRow(tester, ProjectState.contagens.id, 'Archive');
+        await chooseOnRow(tester, ProjectState.contagens.id, 'Archive');
 
-          expect(backend.archives, [ProjectState.contagens.id]);
-          expect(treeNames(tester), [
-            'Observações',
-            'prototyper',
-            'Cadernos',
-            'implementer',
-          ]);
-        },
-      );
+        expect(backend.archives, [ProjectState.contagens.id]);
+        expect(treeNames(tester), [
+          'Observações',
+          'prototyper',
+          'Cadernos',
+          'implementer',
+        ]);
+      });
 
       testWidgets(
         "when Delete… is chosen on Contagens's row and Delete in its sheet, "

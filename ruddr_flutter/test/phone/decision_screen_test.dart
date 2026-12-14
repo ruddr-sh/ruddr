@@ -329,7 +329,10 @@ void main() {
           ChatState.observacoes.id,
         );
 
-        expect(onDecision(find.text('Observações: which way?')), findsOneWidget);
+        expect(
+          onDecision(find.text('Observações: which way?')),
+          findsOneWidget,
+        );
       });
 
       testWidgets(
@@ -1745,7 +1748,9 @@ void main() {
           );
 
           expect(
-            onDecision(find.text('Observações · approved, waits on Observações')),
+            onDecision(
+              find.text('Observações · approved, waits on Observações'),
+            ),
             findsOneWidget,
           );
         },

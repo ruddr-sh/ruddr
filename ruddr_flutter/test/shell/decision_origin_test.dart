@@ -272,7 +272,9 @@ void main() {
     });
 
     testWidgets('when you open it, '
-        "then the check's back arrow says Back to Observações.", (tester) async {
+        "then the check's back arrow says Back to Observações.", (
+      tester,
+    ) async {
       await openTheNotification(tester);
 
       expect(

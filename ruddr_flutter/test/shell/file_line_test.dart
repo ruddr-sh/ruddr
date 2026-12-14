@@ -98,10 +98,10 @@ void main() {
 
     test('when a file elsewhere under its home is placed, '
         'then its line shows the name, then the folder from ~.', () {
-      expect(
-        filePlaceOf('/home/you/Downloads/brief.pdf', chatFolder: chat),
-        (name: 'brief.pdf', folder: '~/Downloads'),
-      );
+      expect(filePlaceOf('/home/you/Downloads/brief.pdf', chatFolder: chat), (
+        name: 'brief.pdf',
+        folder: '~/Downloads',
+      ));
     });
 
     test('when a file right in its home is placed, '
@@ -133,10 +133,7 @@ void main() {
       'when a file under /home/you is placed, '
       'then its line shows the name, then the whole folder.', () {
     expect(
-      filePlaceOf(
-        '/home/you/Downloads/brief.pdf',
-        chatFolder: '/srv/command',
-      ),
+      filePlaceOf('/home/you/Downloads/brief.pdf', chatFolder: '/srv/command'),
       (name: 'brief.pdf', folder: '/home/you/Downloads'),
     );
   });

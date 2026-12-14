@@ -409,9 +409,7 @@ void main() {
             (
               field: nameFieldHolds(tester),
               words: find
-                  .text(
-                    'nothing moved: ~/code/sync_engine is there already',
-                  )
+                  .text('nothing moved: ~/code/sync_engine is there already')
                   .evaluate()
                   .length,
               row: inPebbleSyncRow(
@@ -435,9 +433,7 @@ void main() {
 
           expect(
             find
-                .text(
-                  'nothing moved: ~/code/sync_engine is there already',
-                )
+                .text('nothing moved: ~/code/sync_engine is there already')
                 .evaluate()
                 .length,
             0,
@@ -556,9 +552,7 @@ void main() {
 
           expect(
             find
-                .text(
-                  'nothing moved: ~/code/sync_engine is there already',
-                )
+                .text('nothing moved: ~/code/sync_engine is there already')
                 .evaluate()
                 .length,
             0,
@@ -578,9 +572,7 @@ void main() {
           expect(
             (
               words: find
-                  .text(
-                    'nothing moved: ~/code/sync_engine is there already',
-                  )
+                  .text('nothing moved: ~/code/sync_engine is there already')
                   .evaluate()
                   .length,
               field: nameField.evaluate().length,

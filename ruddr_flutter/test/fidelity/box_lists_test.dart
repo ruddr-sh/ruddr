@@ -187,10 +187,7 @@ void main() {
     "then the capture shows serverpod's two files on this machine.",
     (tester) async {
       await showPage(tester, Brightness.light);
-      await typeInComposer(
-        tester,
-        'Compare with #~/code/serverpod/CON',
-      );
+      await typeInComposer(tester, 'Compare with #~/code/serverpod/CON');
 
       await captureWindow(tester, 'shortcuts-fa.light');
 

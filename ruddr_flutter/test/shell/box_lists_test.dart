@@ -395,10 +395,7 @@ void main() {
         (tester) async {
           await showCoordinator(tester, backend);
 
-          await typeInComposer(
-            tester,
-            'Compare with #~/code/serverpod/CON',
-          );
+          await typeInComposer(tester, 'Compare with #~/code/serverpod/CON');
 
           expect(linesListed(tester), [
             'FILES',
@@ -436,10 +433,7 @@ void main() {
         "then the composer's chip shows its whole path, as no project's worktree holds it.",
         (tester) async {
           await showCoordinator(tester, backend);
-          await typeInComposer(
-            tester,
-            'Compare with #~/code/serverpod/REA',
-          );
+          await typeInComposer(tester, 'Compare with #~/code/serverpod/REA');
 
           await press(tester, LogicalKeyboardKey.enter);
 
@@ -454,10 +448,7 @@ void main() {
         'then the server gets its chip as its whole path on the machine, /home/you/code/serverpod/README.md.',
         (tester) async {
           await showCoordinator(tester, backend);
-          await typeInComposer(
-            tester,
-            'Compare with #~/code/serverpod/REA',
-          );
+          await typeInComposer(tester, 'Compare with #~/code/serverpod/REA');
           await press(tester, LogicalKeyboardKey.enter);
           await typeOn(tester, 'first');
 

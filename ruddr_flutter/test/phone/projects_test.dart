@@ -396,11 +396,7 @@ void main() {
         await tapAndSettle(tester, footRow('Larch'));
         await tapAndSettle(tester, footRow('field_notebook'));
 
-        expect(homeChats(tester), [
-          'Observações',
-          'Contagens',
-          'Cadernos',
-        ]);
+        expect(homeChats(tester), ['Observações', 'Contagens', 'Cadernos']);
       });
 
       testWidgets('when you tap Larch at the foot and then field_notebook, '

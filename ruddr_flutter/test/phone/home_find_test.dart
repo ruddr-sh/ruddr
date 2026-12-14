@@ -111,13 +111,13 @@ void main() {
         },
       );
 
-      testWidgets("when you type 'Consent' in Home's Find, "
+      testWidgets("when you type 'Contag' in Home's Find, "
           'then Home lists Contagens alone.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
 
         await tapAndSettle(tester, homeGlass);
-        await typeIn(tester, Home, 'Consent');
+        await typeIn(tester, Home, 'Contag');
 
         expect(homeChats(tester), ['Contagens']);
       });
@@ -150,34 +150,34 @@ void main() {
         },
       );
 
-      testWidgets("when you type 'Consent' in Home's Find and then tap its ×, "
+      testWidgets("when you type 'Contag' in Home's Find and then tap its ×, "
           'then Home lists every chat again, as before.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
         final before = homeChats(tester);
 
         await tapAndSettle(tester, homeGlass);
-        await typeIn(tester, Home, 'Consent');
+        await typeIn(tester, Home, 'Contag');
         await tapAndSettle(tester, clearOf(Home));
 
         expect(homeChats(tester), before);
       });
 
       testWidgets(
-        "when you type 'Consent' in Home's Find, swipe across the list to Projects and back to All, "
-        "then Chats' Find still holds Consent.",
+        "when you type 'Contag' in Home's Find, swipe across the list to Projects and back to All, "
+        "then Chats' Find still holds Contag.",
         (tester) async {
           setPhoneDrawingSize(tester);
           await pumpApp(tester, backend: backend);
 
           await tapAndSettle(tester, homeGlass);
-          await typeIn(tester, Home, 'Consent');
+          await typeIn(tester, Home, 'Contag');
           await swipeAcross(tester, -.8);
           await swipeAcross(tester, -.8);
           await swipeAcross(tester, .8);
           await swipeAcross(tester, .8);
 
-          expect(wordsIn(tester, Home), 'Consent');
+          expect(wordsIn(tester, Home), 'Contag');
         },
       );
     },

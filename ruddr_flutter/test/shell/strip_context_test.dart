@@ -31,11 +31,7 @@ void main() {
         "then the implementer's row reads 96k, as its row on the Overview does.",
         (tester) async {
           setDesktopDrawingSize(tester);
-          await openStrip(
-            tester,
-            ProjectState.contagens.id,
-            backend: backend,
-          );
+          await openStrip(tester, ProjectState.contagens.id, backend: backend);
 
           expect(
             tester.getSize(inStripRow('implementer', '96k')).width,
@@ -49,11 +45,7 @@ void main() {
         "then the implementer's 96k stands after its step, at the row's end.",
         (tester) async {
           setDesktopDrawingSize(tester);
-          await openStrip(
-            tester,
-            ProjectState.contagens.id,
-            backend: backend,
-          );
+          await openStrip(tester, ProjectState.contagens.id, backend: backend);
 
           final row = tester.getRect(stripRowOf('implementer'));
           final step = tester.getRect(
