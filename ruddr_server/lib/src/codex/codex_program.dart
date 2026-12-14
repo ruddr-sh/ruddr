@@ -312,6 +312,14 @@ final class CodexProgram extends AgentProgram {
 
   // 9. Its version and log in.
 
+  /// `codex update` (S436's probe, 0.169.0 to 0.177.3): its standalone
+  /// install runs Codex's own `install.sh` with no prompt and needs no
+  /// terminal, about 12 s with a download and 1.4 s on the latest; its
+  /// launches keep `check_for_update_on_startup=false`, since its "Update
+  /// available" screen blocks a start (SPEC §8.2).
+  @override
+  List<String> get updateArgs => const ['update'];
+
   @override
   String loginFileIn(String home) => '$home/auth.json';
 

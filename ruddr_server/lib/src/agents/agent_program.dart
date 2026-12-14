@@ -567,6 +567,13 @@ abstract base class AgentProgram {
 
   // 9. Its version and log in.
 
+  /// What updates its program (S436; other-agents.md, *Its updates*): the
+  /// arguments Ruddr runs its [command] with, outside any chat, through
+  /// the login shell, as the server starts and a day after each run
+  /// (AgentVersions): Codex's `update`. Null for an agent that updates
+  /// itself as it runs, as Claude Code, Grok and Antigravity do.
+  List<String>? get updateArgs => null;
+
   /// The file its login writes under its [home], whose change says it may
   /// work again (S146; AutoResume.loginFiles): Claude's
   /// `.credentials.json`, Codex's `auth.json`; null for none.

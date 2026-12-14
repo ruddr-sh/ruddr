@@ -10,7 +10,14 @@ import 'package:test/test.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../transcripts/support/fixtures.dart';
-import 'compaction_world.dart' show claudePrompt, claudeReply, claudeTurnEnd;
+import 'compaction_world.dart'
+    show
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexPrompt,
+        codexReply,
+        codexTurnEnd;
 import 'installed_programs.dart';
 import 'pause_world.dart';
 import 'relaunch_fixtures.dart' show transcriptOf;
@@ -35,15 +42,47 @@ Future<DateTime> turnEnds(
   required String replyModel,
   String words = 'Go on.',
   String state = 'idle',
+}) => _turnEndsWith(
+  world,
+  agent,
+  (id, at) => [
+    claudePrompt('$id-ask', words, at),
+    claudeReply('$id-reply', 'Done.', at, tokens: 41000, model: replyModel),
+    claudeTurnEnd('$id-end', at),
+  ],
+  state: state,
+);
+
+/// Ends a turn of Codex's [agent] now, as [turnEnds] ends Claude's: its
+/// rollout writes your [words], its reply and its end (S436).
+Future<DateTime> codexTurnEnds(
+  PauseWorld world,
+  AgentView agent, {
+  String words = 'Go on.',
+  String state = 'idle',
+}) => _turnEndsWith(
+  world,
+  agent,
+  (id, at) => [
+    codexPrompt('$id-ask', words, at),
+    codexReply('$id-reply', 'Done.', at),
+    codexTurnEnd(at),
+  ],
+  state: state,
+);
+
+/// Ends a turn of [agent] now, its transcript writing the [lines] made
+/// from an id and the turn's time, as [turnEnds] says.
+Future<DateTime> _turnEndsWith(
+  PauseWorld world,
+  AgentView agent,
+  List<String> Function(String id, DateTime at) lines, {
+  required String state,
 }) async {
   await world.status(agent.id, 'working');
   final at = DateTime.now().toUtc();
   final id = '${agent.id}-${at.microsecondsSinceEpoch}';
-  await appendLines(transcriptOf(world, agent), [
-    claudePrompt('$id-ask', words, at),
-    claudeReply('$id-reply', 'Done.', at, tokens: 41000, model: replyModel),
-    claudeTurnEnd('$id-end', at),
-  ]);
+  await appendLines(transcriptOf(world, agent), lines(id, at));
   await rowRead(
     world.list,
     agent.chatId,

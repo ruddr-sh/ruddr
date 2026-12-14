@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/agent_versions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -10,11 +12,14 @@ import '../chats/support/installed_programs.dart';
 import '../hc/support/waits.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../transcripts/support/fixtures.dart';
+import 'support/codex_update_probe.dart';
 
 /// The versions of Claude Code and Codex installed (S147; agents.md, Onto a
 /// new Claude Code or Codex): each program's `--version`, as the launch
 /// runs it, read as the server starts and every 30 minutes, and when each
-/// was first read as it is.
+/// was first read as it is. Codex's own update, `codex update`, runs as
+/// the server starts and a day after each run, the versions read again
+/// at once (S436; other-agents.md, *Its updates*).
 void main() {
   group(
     'Given claude printing "2.1.330 (Claude Code)", codex printing "codex-cli 0.169.0", agy printing "1.5.15" and no grok installed,',
@@ -386,6 +391,509 @@ void main() {
     },
   );
 
+  group(
+    'Given claude printing "2.1.330 (Claude Code)", codex printing "codex-cli 0.169.0", agy printing "1.5.15" and grok printing "0.9.4", and codex update installing Codex 0.177.3, printing what S436\'s probe\'s did,',
+    () {
+      late FakeClock clock;
+      late InstalledPrograms programs;
+      late AgentVersions versions;
+
+      setUp(() {
+        clock = FakeClock(DateTime.utc(2026, 12, 11, 17));
+        programs = InstalledPrograms(
+          claude: '2.1.330 (Claude Code)',
+          codex: 'codex-cli 0.169.0',
+          antigravity: '1.5.15',
+          grok: '0.9.4',
+        );
+        programs.updates['codex'] = (
+          exitCode: 0,
+          stdout: CodexUpdateProbe.updated,
+          stderr: '',
+          installs: 'codex-cli 0.177.3',
+        );
+        versions = AgentVersions(
+          run: programs.run,
+          now: clock.now,
+          timer: clock.timer,
+        );
+        addTearDown(versions.close);
+      });
+
+      group('when the versions start at 17:00,', () {
+        setUp(() async {
+          await versions.start();
+          await until(
+            () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+            what: 'the next update to wait for its day',
+          );
+        });
+
+        test(
+          'then codex update ran once, after the first read of each version, and Codex\'s alone was read again after it, no other program\'s update run (S436).',
+          () {
+            expect(programs.asked, [
+              'claude --version',
+              'codex --version',
+              'agy --version',
+              'grok --version',
+              'codex update',
+              'codex --version',
+            ]);
+          },
+        );
+
+        test('then Codex\'s is 0.177.3, found at 17:00 (S436).', () {
+          expect(
+            (
+              versions.installed(AgentKind.codex),
+              versions.foundAt(AgentKind.codex),
+            ),
+            ('0.177.3', DateTime.utc(2026, 12, 11, 17)),
+          );
+        });
+      });
+
+      group(
+        'when the versions start at 17:00, and the clock then reaches 16:59 the next day,',
+        () {
+          setUp(() async {
+            await versions.start();
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+              what: 'the next update to wait for its day',
+            );
+            clock.moveTo(DateTime.utc(2026, 12, 12, 16, 59));
+            await until(
+              () =>
+                  programs.asked
+                      .where((ask) => ask == 'grok --version')
+                      .length ==
+                  2,
+              what: 'the read due at 17:30 to end',
+            );
+          });
+
+          test('then codex update has run once alone (S436).', () {
+            expect(
+              programs.asked.where((ask) => ask == 'codex update').length,
+              1,
+            );
+          });
+        },
+      );
+
+      group(
+        'when the versions start at 17:00, and the clock then reaches 17:00 the next day,',
+        () {
+          setUp(() async {
+            await versions.start();
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+              what: 'the next update to wait for its day',
+            );
+            clock.moveTo(DateTime.utc(2026, 12, 12, 17));
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 13, 17)),
+              what: 'the update after it to wait for its day',
+            );
+          });
+
+          test('then codex update has run a second time (S436).', () {
+            expect(
+              programs.asked.where((ask) => ask == 'codex update').length,
+              2,
+            );
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given codex printing "codex-cli 0.169.0", whose update ends 1 offline, printing what S436\'s probe\'s did, and no other program installed,',
+    () {
+      late FakeClock clock;
+      late InstalledPrograms programs;
+      late List<String> messages;
+      late AgentVersions versions;
+
+      setUp(() {
+        clock = FakeClock(DateTime.utc(2026, 12, 11, 17));
+        programs = InstalledPrograms(claude: null, codex: 'codex-cli 0.169.0');
+        programs.updates['codex'] = (
+          exitCode: 1,
+          stdout: CodexUpdateProbe.offline,
+          stderr: CodexUpdateProbe.offlineErrors,
+          installs: null,
+        );
+        messages = <String>[];
+        versions = AgentVersions(
+          run: programs.run,
+          now: clock.now,
+          timer: clock.timer,
+          log: messages.add,
+        );
+        addTearDown(versions.close);
+      });
+
+      group('when the versions start at 17:00,', () {
+        setUp(() async {
+          await versions.start();
+          await until(
+            () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+            what: 'the next update to wait for its day',
+          );
+        });
+
+        test(
+          'then its failure is logged with its exit and the last line it wrote to stderr (S436).',
+          () {
+            expect(
+              messages,
+              contains(
+                r'codex update failed: exit 1, Error: `sh -c '
+                r"'s=$(curl -fsSL https://chatgpt.com/codex/install.sh) && "
+                r'CODEX_NON_INTERACTIVE=1 eval "$s"'
+                r"'` failed with status exit status: 6",
+              ),
+            );
+          },
+        );
+
+        test('then Codex\'s is still 0.169.0 (S436).', () {
+          expect(versions.installed(AgentKind.codex), '0.169.0');
+        });
+      });
+
+      group(
+        'when the versions start at 17:00, and the clock then reaches 17:00 the next day,',
+        () {
+          setUp(() async {
+            await versions.start();
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+              what: 'the next update to wait for its day',
+            );
+            clock.moveTo(DateTime.utc(2026, 12, 12, 17));
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 13, 17)),
+              what: 'the update after it to wait for its day',
+            );
+          });
+
+          test('then codex update has run again (S436).', () {
+            expect(
+              programs.asked.where((ask) => ask == 'codex update').length,
+              2,
+            );
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given codex a program whose update starts a child and never ends, the two writing their pids, and whose --version prints "codex-cli 0.169.0", found on the shell\'s PATH, which holds it alone with claude printing "2.1.330 (Claude Code)",',
+    () {
+      late List<String> shell;
+      late File pids;
+      late FakeClock clock;
+      late List<String> messages;
+
+      setUp(() async {
+        final folder = await scratchFolder();
+        pids = File('${folder.path}/codex.pids');
+        shell = await _shellFinding(
+          folder,
+          claude: '#!/bin/sh\necho "2.1.330 (Claude Code)"\n',
+          codex: _updateNeverEnding(pids),
+        );
+        addTearDown(() => _stopStandIn(pids));
+        clock = FakeClock(DateTime.utc(2026, 12, 11, 17));
+        messages = <String>[];
+      });
+
+      group(
+        'when the versions start at 17:00 with a second for each update, its group started by Linux\'s setsid,',
+        () {
+          late AgentVersions versions;
+
+          setUp(() async {
+            versions = AgentVersions(
+              shell: shell,
+              updateFor: const Duration(seconds: 1),
+              group: AgentVersions.groupOn(macOS: false),
+              now: clock.now,
+              timer: clock.timer,
+              log: messages.add,
+            );
+            addTearDown(versions.close);
+            await versions.start();
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+              what: 'the next update to wait for its day',
+            );
+          });
+
+          test(
+            'then the update and the child it started have both ended (S436).',
+            () {
+              expect(_pidsIn(pids).map(_alive), [false, false]);
+            },
+          );
+
+          test('then its run is logged as over its time (S436).', () {
+            expect(messages, contains(contains('codex ran over its time')));
+          });
+
+          test('then Codex\'s is still 0.169.0 (S436).', () {
+            expect(versions.installed(AgentKind.codex), '0.169.0');
+          });
+        },
+      );
+
+      group(
+        'when the versions start at 17:00 with a second for each update, its group started by Linux\'s setsid, and the clock then reaches 17:00 the next day,',
+        () {
+          setUp(() async {
+            final versions = AgentVersions(
+              shell: shell,
+              updateFor: const Duration(seconds: 1),
+              group: AgentVersions.groupOn(macOS: false),
+              now: clock.now,
+              timer: clock.timer,
+              log: messages.add,
+            );
+            addTearDown(versions.close);
+            await versions.start();
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+              what: 'the next update to wait for its day',
+            );
+            clock.moveTo(DateTime.utc(2026, 12, 12, 17));
+            await until(
+              () => clock.waiting.contains(DateTime.utc(2026, 12, 13, 17)),
+              what: 'the update after it to wait for its day',
+            );
+          });
+
+          test(
+            'then its update has run again, its pids and its child\'s written a second time (S436).',
+            () {
+              expect(_pidsIn(pids), hasLength(4));
+            },
+          );
+        },
+      );
+
+      test(
+        'when the versions start with a second for each update, its group started by macOS\'s form, perl\'s setpgrp, '
+        'then the update and the child it started have both ended (S436).',
+        () async {
+          final versions = AgentVersions(
+            shell: shell,
+            updateFor: const Duration(seconds: 1),
+            group: AgentVersions.groupOn(macOS: true),
+            now: clock.now,
+            timer: clock.timer,
+            log: messages.add,
+          );
+          addTearDown(versions.close);
+
+          await versions.start();
+          await until(
+            () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
+            what: 'the next update to wait for its day',
+          );
+
+          expect(_pidsIn(pids).map(_alive), [false, false]);
+        },
+      );
+
+      test(
+        'when the versions close while its update runs, '
+        'then the update and the child it started end with them (S436).',
+        () async {
+          final versions = AgentVersions(
+            shell: shell,
+            group: AgentVersions.groupOn(macOS: false),
+            log: messages.add,
+          );
+          final updating = versions.update();
+          await until(
+            () => _pidsIn(pids).length == 2,
+            what: 'the update and its child to write their pids',
+          );
+
+          await versions.close();
+          await updating;
+
+          expect(_pidsIn(pids).map(_alive), [false, false]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given codex a program whose update starts a child that holds its output open, then ends at once, the two writing their pids, found on the shell\'s PATH, which holds it alone with claude printing "2.1.330 (Claude Code)",',
+    () {
+      late File pids;
+      late List<String> messages;
+      late AgentVersions versions;
+
+      setUp(() async {
+        final folder = await scratchFolder();
+        pids = File('${folder.path}/codex.pids');
+        final shell = await _shellFinding(
+          folder,
+          claude: '#!/bin/sh\necho "2.1.330 (Claude Code)"\n',
+          codex: _updateLeavingChild(pids),
+        );
+        addTearDown(() => _stopStandIn(pids));
+        messages = <String>[];
+        versions = AgentVersions(
+          shell: shell,
+          updateFor: const Duration(seconds: 1),
+          group: AgentVersions.groupOn(macOS: false),
+          log: messages.add,
+        );
+        addTearDown(versions.close);
+      });
+
+      group('when the versions update with a second for each update,', () {
+        setUp(() => versions.update());
+
+        test(
+          'then its run is logged as over its time, its output still open at its second (S436).',
+          () {
+            expect(messages, contains(contains('codex ran over its time')));
+          },
+        );
+
+        test(
+          'then the child that held its output has ended with its group (S436).',
+          () {
+            expect(_pidsIn(pids).map(_alive), [false, false]);
+          },
+        );
+      });
+    },
+  );
+
+  test(
+    'Given codex a program whose update writes to stderr a byte no UTF-8 holds, closes it and sleeps on, writing its pid, found on the shell\'s PATH, which holds it alone with claude printing "2.1.330 (Claude Code)", '
+    'when the versions update with a second for each update, '
+    'then its run is logged as over its time, the byte read as any other (S436).',
+    () async {
+      final folder = await scratchFolder();
+      final pids = File('${folder.path}/codex.pids');
+      final shell = await _shellFinding(
+        folder,
+        claude: '#!/bin/sh\necho "2.1.330 (Claude Code)"\n',
+        codex: _updateWritingMalformed(pids),
+      );
+      addTearDown(() => _stopStandIn(pids));
+      final messages = <String>[];
+      final versions = AgentVersions(
+        shell: shell,
+        updateFor: const Duration(seconds: 1),
+        group: AgentVersions.groupOn(macOS: false),
+        log: messages.add,
+      );
+      addTearDown(versions.close);
+
+      await versions.update();
+
+      expect(messages, contains(contains('codex ran over its time')));
+    },
+  );
+
+  test(
+    'Given claude printing "2.1.330 (Claude Code)", its next check held until the test lets it answer, codex printing "codex-cli 0.169.0", and codex update installing 0.177.3, '
+    'when the versions update, '
+    'then Codex\'s 0.177.3 is read with claude\'s check still held, claude never asked (S436).',
+    () async {
+      final programs = InstalledPrograms(
+        claude: '2.1.330 (Claude Code)',
+        codex: 'codex-cli 0.169.0',
+      );
+      programs.updates['codex'] = (
+        exitCode: 0,
+        stdout: CodexUpdateProbe.updated,
+        stderr: '',
+        installs: 'codex-cli 0.177.3',
+      );
+      final claudeHeld = Completer<void>();
+      programs.held['claude'] = claudeHeld;
+      addTearDown(claudeHeld.complete);
+      final versions = AgentVersions(run: programs.run);
+      addTearDown(versions.close);
+
+      await versions.update();
+
+      expect(
+        [versions.installed(AgentKind.codex), programs.asked],
+        [
+          '0.177.3',
+          ['codex update', 'codex --version'],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given codex printing "codex-cli 0.169.0", its next check held once it has read its version, codex update installing 0.177.3, and no other program installed, '
+    'when a read begins, the versions update while its check of codex is held, and that check then answers, '
+    'then Codex\'s is 0.177.3, the held check\'s older answer telling nothing (S436).',
+    () async {
+      final programs = InstalledPrograms(
+        claude: null,
+        codex: 'codex-cli 0.169.0',
+      );
+      programs.updates['codex'] = (
+        exitCode: 0,
+        stdout: CodexUpdateProbe.updated,
+        stderr: '',
+        installs: 'codex-cli 0.177.3',
+      );
+      final codexHeld = Completer<void>();
+      programs.held['codex'] = codexHeld;
+      final versions = AgentVersions(run: programs.run);
+      addTearDown(versions.close);
+
+      final reading = versions.read();
+      await until(
+        () => programs.asked.contains('codex --version'),
+        what: 'the read to check codex',
+      );
+      await versions.update();
+      codexHeld.complete();
+      await reading;
+
+      expect(versions.installed(AgentKind.codex), '0.177.3');
+    },
+  );
+
+  test(
+    'Given the agents\' programs, '
+    'when each is asked what updates it, '
+    'then Codex names its update, and Claude Code, Antigravity and Grok, which update themselves, name none (S436).',
+    () {
+      expect(
+        {
+          for (final program in agentPrograms) program.kind: program.updateArgs,
+        },
+        {
+          AgentKind.claude: null,
+          AgentKind.codex: ['update'],
+          AgentKind.antigravity: null,
+          AgentKind.grok: null,
+        },
+      );
+    },
+  );
+
   test(
     'Given the versions 2.1.330, 2.2.0 and 0.169.0, '
     'when each is compared with the one it would move from, '
@@ -430,28 +938,84 @@ String _neverEnding(File pidFile) =>
     '#!/bin/sh\nSTAND_IN="${pidFile.path}" exec /bin/sh -c '
     '\'echo \$\$ > "\$STAND_IN"; exec /bin/sleep 600\'\n';
 
-/// Kills, should it stay, the stand-in claude that wrote its pid in
-/// [pidFile] (S327): none when the file is empty, as a check killed
-/// between the shell's making it and its echo leaves it, and none once
-/// that pid is no longer the stand-in's, whose STAND_IN names [pidFile]
-/// ([_neverEnding]), as when it ended and the system gave its pid to
-/// another process. A pid that ends and is given again between the read
-/// and the kill isn't caught: the pid counter would have to come round,
-/// and dart:io signals by pid alone.
-Future<void> _stopStandIn(File pidFile) async {
-  final pid = int.tryParse(
-    pidFile.existsSync() ? pidFile.readAsStringSync().trim() : '',
-  );
-  if (pid == null) return;
-  final List<int> variables;
+/// A stand-in codex whose `--version` prints "codex-cli 0.169.0", and
+/// whose update starts a child that sleeps on and sleeps on itself, each
+/// writing its pid in [pidFile], a line each, with STAND_IN naming
+/// [pidFile] among their variables, so that [_stopStandIn] knows them
+/// (S436).
+String _updateNeverEnding(File pidFile) =>
+    '#!/bin/sh\nexport STAND_IN="${pidFile.path}"\n'
+    'if [ "\$1" = update ]; then\n'
+    '  /bin/sh -c \'echo \$\$ >> "\$STAND_IN"; exec /bin/sleep 600\' &\n'
+    '  echo \$\$ >> "\$STAND_IN"\n'
+    '  exec /bin/sleep 600\n'
+    'fi\n'
+    'echo "codex-cli 0.169.0"\n';
+
+/// A stand-in codex whose update starts a child that sleeps on, holding
+/// the update's output open, and ends at once, each writing its pid in
+/// [pidFile] as [_updateNeverEnding]'s do (S436).
+String _updateLeavingChild(File pidFile) =>
+    '#!/bin/sh\nexport STAND_IN="${pidFile.path}"\n'
+    'if [ "\$1" = update ]; then\n'
+    '  /bin/sh -c \'echo \$\$ >> "\$STAND_IN"; exec /bin/sleep 600\' &\n'
+    '  echo \$\$ >> "\$STAND_IN"\n'
+    '  exit 0\n'
+    'fi\n'
+    'echo "codex-cli 0.169.0"\n';
+
+/// A stand-in codex whose update writes its pid in [pidFile] as
+/// [_updateNeverEnding]'s does, writes byte 0xFF, which no UTF-8 holds, to
+/// stderr, closes it, and sleeps on (S436).
+String _updateWritingMalformed(File pidFile) =>
+    '#!/bin/sh\nexport STAND_IN="${pidFile.path}"\n'
+    'if [ "\$1" = update ]; then\n'
+    '  echo \$\$ >> "\$STAND_IN"\n'
+    '  printf \'\\377\\n\' >&2\n'
+    '  exec 2>&-\n'
+    '  exec /bin/sleep 600\n'
+    'fi\n'
+    'echo "codex-cli 0.169.0"\n';
+
+/// The pids written in [pidFile], one a line, none before it's made.
+List<int> _pidsIn(File pidFile) => [
+  if (pidFile.existsSync())
+    for (final line in pidFile.readAsLinesSync()) ?int.tryParse(line.trim()),
+];
+
+/// Whether process [pid] still runs: there, and not ended, as one its
+/// parent hasn't reaped yet has (its state `Z` in its `stat`).
+bool _alive(int pid) {
+  final String stat;
   try {
-    variables = await File('/proc/$pid/environ').readAsBytes();
+    stat = File('/proc/$pid/stat').readAsStringSync();
   } on FileSystemException {
-    return; // It ended, or it isn't ours to read.
+    return false;
   }
-  // Any process's bytes, read as they come.
-  final entries = utf8.decode(variables, allowMalformed: true).split('\x00');
-  if (entries.contains('STAND_IN=${pidFile.path}')) {
-    Process.killPid(pid, ProcessSignal.sigkill);
+  return !stat.substring(stat.lastIndexOf(')') + 2).startsWith('Z');
+}
+
+/// Kills, should it stay, each stand-in that wrote its pid in [pidFile], a
+/// line each (S327, S436): none when the file is empty, as a check killed
+/// between the shell's making it and its echo leaves it, and none once
+/// that pid is no longer a stand-in's, whose STAND_IN names [pidFile]
+/// ([_neverEnding], [_updateNeverEnding], [_updateLeavingChild],
+/// [_updateWritingMalformed]), as when it ended and the system
+/// gave its pid to another process. A pid that ends and is given again
+/// between the read and the kill isn't caught: the pid counter would have
+/// to come round, and dart:io signals by pid alone.
+Future<void> _stopStandIn(File pidFile) async {
+  for (final pid in _pidsIn(pidFile)) {
+    final List<int> variables;
+    try {
+      variables = await File('/proc/$pid/environ').readAsBytes();
+    } on FileSystemException {
+      continue; // It ended, or it isn't ours to read.
+    }
+    // Any process's bytes, read as they come.
+    final entries = utf8.decode(variables, allowMalformed: true).split('\x00');
+    if (entries.contains('STAND_IN=${pidFile.path}')) {
+      Process.killPid(pid, ProcessSignal.sigkill);
+    }
   }
 }
