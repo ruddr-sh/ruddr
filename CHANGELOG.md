@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.278.0
+<!-- at dbc0086b -->
+
+- feat: Opens a Markdown file in Files as it reads, with Read, Edit and Markdown, and saves the blocks you edit to the file in the folder you picked, telling the chat working there. <!-- 20261211191655-A269.md -->
+
 ## 0.277.1
 <!-- at 95102fab -->
 
