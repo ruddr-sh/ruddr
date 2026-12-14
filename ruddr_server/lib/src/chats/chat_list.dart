@@ -80,8 +80,10 @@ final class ChatList {
     this.keepAfter = const Duration(seconds: 2),
     this.tailPace,
     DateTime Function()? now,
+    Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
+       _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}) {
     // What its rules read of a session's turns (S85, S133): one that has
     // had none has nothing to compact, as its transcripts, once read, tell.
@@ -131,6 +133,11 @@ final class ChatList {
   final Future<void>? Function(int chatId)? tailPace;
 
   final DateTime Function() _now;
+
+  /// Makes the timer a row's change waits on before its read is kept
+  /// ([keepAfter]): [Timer.new]'s unless given, as a test holds one
+  /// (S461).
+  final Timer Function(Duration duration, void Function() callback) _timer;
   final void Function(String message) _log;
 
   /// Each row's read as the server's start found it kept ([restore]),
@@ -351,12 +358,13 @@ final class ChatList {
   /// change not kept yet.
   void _keep(int chatId) {
     if (reads == null || _closed || !_rows.containsKey(chatId)) return;
-    _keeping[chatId] ??= Timer(keepAfter, () => _keepOf(chatId));
+    _keeping[chatId] ??= _timer(keepAfter, () => _keepOf(chatId));
   }
 
   /// Keeps now what each row read and hasn't kept yet, as the server
   /// stops, its tail's lines that changed nothing on it included, and
-  /// returns once they're kept.
+  /// returns once they're kept. Once the list is stopped, it keeps nothing
+  /// more ([close]), and returns once what it was keeping is kept.
   Future<void> keepNow() async {
     for (final chatId in [..._rows.keys]) {
       _keepOf(chatId);
@@ -366,6 +374,8 @@ final class ChatList {
 
   void _keepOf(int chatId) {
     _keeping.remove(chatId)?.cancel();
+    // Nothing after the stop's keep, the list's last write (S461).
+    if (_closed) return;
     final reads = this.reads;
     if (reads == null) return;
     final read = _readOf(chatId);
@@ -508,9 +518,14 @@ final class ChatList {
     _update(chatId, row.copyWith(hasArtifacts: read.isNotEmpty));
   }
 
+  /// Stops the list, once what each row read as it stops is kept: its last
+  /// write. A change told while that's kept, as when a chat's session
+  /// began, read late, keeps nothing after it (S461), so what the next
+  /// start reads back is what this stop kept, whatever the timing.
   Future<void> close() async {
-    await keepNow();
+    final kept = keepNow();
     _closed = true;
+    await kept;
     if (!_ready.isCompleted) _ready.complete();
     if (!_summarized.isCompleted) _summarized.complete();
     // A record being read for its artifacts keeps what it read first.

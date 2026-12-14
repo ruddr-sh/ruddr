@@ -59,6 +59,7 @@ final class ChatWorld {
     SessionTitles? titles,
     bool keepsReads = false,
     RowReads? reads,
+    Timer Function(Duration duration, void Function() callback)? keepTimer,
     Future<void>? Function(int chatId)? tailPace,
   }) : streams = ChatStreams(
          agents: agents,
@@ -74,6 +75,7 @@ final class ChatWorld {
       titles: titles,
       reads: reads ?? (keepsReads ? DatabaseRowReads(_withSession) : null),
       keepAfter: const Duration(milliseconds: 10),
+      timer: keepTimer,
       tailPace: tailPace,
     );
     warming = ChatWarming(
@@ -130,7 +132,9 @@ final class ChatWorld {
   /// [onWsl], it runs as a server in WSL does (S233). With [keepsReads],
   /// each row's read is kept in the database as it changes, and a start
   /// serves the rows from what was kept, as `run` has it (S301); with
-  /// [reads], in what it keeps them in; each live chat's tail waits for
+  /// [reads], in what it keeps them in, and with [keepTimer], each row's
+  /// change waits on the timer it makes before its read is kept, as a test
+  /// holds one (S461); each live chat's tail waits for
   /// [tailPace] before it opens, when given. hc's gateway subscribes
   /// again, a snapshot squaring every record, each time nothing comes for
   /// [heartbeatTimeout], as the fake core sends no heartbeat: hc's own
@@ -187,6 +191,7 @@ final class ChatWorld {
     void Function(String message)? log,
     bool keepsReads = false,
     RowReads? reads,
+    Timer Function(Duration duration, void Function() callback)? keepTimer,
     bool keepsScans = false,
     Future<void>? Function(int chatId)? tailPace,
     Duration heartbeatTimeout = const Duration(seconds: 45),
@@ -295,6 +300,7 @@ final class ChatWorld {
       titles: titles,
       keepsReads: keepsReads,
       reads: reads,
+      keepTimer: keepTimer,
       tailPace: tailPace,
     );
     transcripts.start();

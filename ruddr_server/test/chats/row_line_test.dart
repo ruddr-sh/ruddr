@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
@@ -15,10 +16,12 @@ import '../machine/support/subscriptions.dart';
 import '../state/support/state_world.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show appendLines, scratchFolder;
+import '../units/support/unit_world.dart' show HeldTimers;
 import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd, claudeWork, codexPrompt;
 import 'support/fake_clock.dart';
+import 'support/held_reads.dart';
 import 'support/limit_world.dart';
 import 'support/link_lines.dart' show claudeToolUse;
 import 'support/resume_world.dart';
@@ -739,29 +742,57 @@ void main() {
       );
 
       group(
-        'Given a Claude chat whose row read its agent\'s "Done with the parser." at 09:03, kept as a server before S380 kept it, its migration having taken its words and its marks, '
-        'and a switch of its to Second at 09:01, and the server stopped,',
+        'Given a Claude chat whose row read its agent\'s "Done with the parser." at 09:03, its turn\'s end told while the server\'s stop kept the rows\' reads, its agent gone and the server stopped, '
+        'and its row\'s read kept as a server before S380 kept it, its migration having taken its words and its marks, before what the stopped server had left to keep was let go, '
+        'and a switch of its to Second at 09:01,',
         () {
           final parsed = DateTime.utc(2026, 12, 2, 9, 3);
           late ChatWorld before;
           late AgentView agent;
 
           setUpAll(() async {
-            before = await ChatWorld.start(builder, keepsReads: true);
+            final keeps = HeldTimers();
+            final reads = HeldRowReads(
+              DatabaseRowReads(<T>(action) => action(builder.build())),
+            );
+            before = await ChatWorld.start(
+              builder,
+              keepsReads: true,
+              reads: reads,
+              keepTimer: keeps.create,
+            );
             agent = await before.launch();
-            await before.recordFor(agent, [
+            final path = await before.recordFor(agent, [
               claudePrompt('p1', 'Fix the parser.', parsed),
               claudeReply('r1', 'Done with the parser.', parsed, tokens: 1000),
-              claudeTurnEnd('e1', parsed),
             ], session: 's380-upgrade');
             await rowRead(
               before.list,
               agent.chatId,
               (row) => row.latestMessage == 'Done with the parser.',
             );
+            // Its stop's keep held, as a loaded machine is slow to make it,
+            // while its tail tells its turn's end (S461).
+            reads.hold();
+            final asked = reads.asked;
+            final stopping = before.close();
+            // Its world's own close returns at once once this one began.
+            addTearDown(() async {
+              reads.letGo();
+              await stopping;
+            });
+            await until(() => reads.asked > asked, what: 'the stop\'s keep');
+            await appendLines(path, [claudeTurnEnd('e1', parsed)]);
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == parsed,
+              what: 'its turn\'s end told',
+            );
             before.terminals.exit(agent.id);
             await until(() => !before.list.follows(agent.chatId));
-            await before.close();
+            reads.letGo();
+            await stopping;
             final session = builder.build();
             final kept = await ChatRowRead.db.findFirstRow(
               session,
@@ -771,6 +802,9 @@ void main() {
               session,
               kept!.copyWith(latestWords: null, readFrom: []),
             );
+            // What a keep timer set as it stopped would write comes now.
+            keeps.fireAll();
+            await reads.settled();
             await ChatSwitch.db.insertRow(
               session,
               ChatSwitch(
