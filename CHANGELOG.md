@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.279.0
+<!-- at d0e82999 -->
+
+- feat: Opens the lines around a review's changes anywhere, above the first, between two and below the last, 20 at a time toward the change or all at once, and says where a file ends. <!-- 20261210102838-A273.md -->
+- feat: Shows a review's file whole with Whole file in its code's head, on the phone and in a narrow head too, and its changes alone again. <!-- 20261210102838-A273.md -->
+- fix: Keeps a review's code still as a file's lines come, its rows standing as still bars at their count meanwhile, so the scroll never stops at it. <!-- 20261210102838-A273.md -->
+- fix: Colours the lines a review's fold opens as its changes' lines are coloured. <!-- 20261210102838-A273.md -->
+- perf: Decodes a review's file's code away from the window's frame, so a long file's colours coming never stall it. <!-- 20261210102838-A273.md -->
+
 ## 0.278.1
 <!-- at 0ee9ab4d -->
 
