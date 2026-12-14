@@ -217,7 +217,7 @@ final class CodexAdapter implements TranscriptAdapter {
           id: id,
           kind: ChatItemKind.toolCall,
           at: at,
-          toolName: type,
+          toolName: _calledOf(type, item),
           toolKind: codexToolKind(_calledOf(type, item)),
           toolAsCalled: _calledOf(type, item),
           toolCallId: id,
@@ -231,7 +231,8 @@ final class CodexAdapter implements TranscriptAdapter {
   /// The tool an item of [type] stands for, as Codex's rollout names it
   /// (S424): an extension's item by its `kind`, as `web.search` (Codex
   /// 0.169's `ExtensionItem`, `<namespace>.<item kind>`), any other by its
-  /// type, as `WebSearch`.
+  /// type, as `WebSearch`. Its line names it so too, as an `McpToolCall`'s
+  /// names its tool (L396; other-agents.md, *A call's kind*).
   static String _calledOf(String type, Map<dynamic, dynamic> item) =>
       switch ((type, item['kind'])) {
         ('Extension', final String kind) => kind,

@@ -242,6 +242,29 @@ void main() {
   );
 
   testWidgets(
+    "Given Search's thread ending in its agent's call of Codex's extension clock.sleep, named by its kind, "
+    'when the chat opens, '
+    "then its line leads with <>, then reads clock.sleep alone (tool-icons/p1 A; L396).",
+    (tester) async {
+      await openOnDesktop(
+        tester,
+        chats: ChatState.chats,
+        thread: searchThen([
+          callOf(
+            1,
+            'clock.sleep',
+            kind: ToolKind.other,
+            asCalled: 'clock.sleep',
+          ),
+        ]),
+      );
+
+      expect(iconOf(tester, 'clock.sleep'), Glyphs.code);
+      expect(wordsOf(tester, 'clock.sleep'), ['clock.sleep']);
+    },
+  );
+
+  testWidgets(
     "Given Search's thread ending in its agent's Skill call, taking up probe-lemon, "
     'when the chat opens, '
     "then its line reads the skill's \$, then the skill's name alone (tool-icons/p1 A).",

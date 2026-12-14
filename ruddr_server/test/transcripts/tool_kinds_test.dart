@@ -346,7 +346,7 @@ void main() {
 
     test(
       'when its standalone web search\'s completed Extension item of kind web.search is read, '
-      'then it is web, its tool its kind, by its query (tool-icons/p1 A).',
+      'then it is web, named by its kind and its query (tool-icons/p1 A; L396).',
       () {
         final item = itemOf('event_msg', {
           'type': 'item_completed',
@@ -362,14 +362,14 @@ void main() {
 
         expect(
           (item.toolName, item.toolAsCalled, item.toolSummary, item.toolKind),
-          ('Extension', 'web.search', 'kiwi season', ToolKind.web),
+          ('web.search', 'web.search', 'kiwi season', ToolKind.web),
         );
       },
     );
 
     test(
       'when a completed Extension item of kind clock.sleep, which Codex\'s cell doesn\'t name, is read, '
-      'then it is other, its tool its kind (tool-icons/p1 A).',
+      'then it is other, named by its kind (tool-icons/p1 A; L396).',
       () {
         final item = itemOf('event_msg', {
           'type': 'item_completed',
@@ -383,7 +383,7 @@ void main() {
 
         expect(
           (item.toolName, item.toolAsCalled, item.toolKind),
-          ('Extension', 'clock.sleep', ToolKind.other),
+          ('clock.sleep', 'clock.sleep', ToolKind.other),
         );
       },
     );
