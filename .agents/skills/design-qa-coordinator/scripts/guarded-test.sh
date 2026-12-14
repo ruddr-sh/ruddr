@@ -39,13 +39,18 @@
 #        CPU cap at what is free, at least 1: for a test of what the guard does around its run, on a machine whose
 #        room isn't the test's (S412: in a test on a GitHub runner, a land's guard waited for 14 GB of disk room in
 #        a /dev/shm of 3.9 GB until the test timed out). Its floors, MIN_AVAILABLE_MB and MIN_DISK_MB, still hold.
+#      GUARD_CPU_WAIT (default 1) - 0 starts the run once the machine has its memory and disk, without waiting for
+#        idle CPUs, its CPU cap its own from the start: its GUARD_CPU_WEIGHT shares the CPUs with the runs already
+#        going, as a land's check takes them (team.yaml's guard; S450: at a load of 27 on 15 CPUs, a server land
+#        waited 17 to 24 of its 45 to 65 minutes for 3 idle CPUs, and a commit-only land up to 21 for its 5 s check).
+#        Its place in the line and the memory and disk rules hold as with 1.
 # A run starts on the machine's resources alone, unless GUARD_WAIT is 0:
 #   memory - it expects the highest peak its profile and command reached in their last five runs, and a quarter more,
 #     or its cap while it has no history. It starts when MemAvailable covers that, what the runs already going may
 #     still grow into (their expected peak less their cgroup's use now) and MIN_AVAILABLE_MB.
-#   CPUs - it starts when at least half its CPUs are idle on the machine, over two seconds, less the CPUs of the runs
-#     started in the last 30 seconds, which may not show yet. Its CPU cap starts at what is free, up to its own, and
-#     rises as CPUs free up.
+#   CPUs - unless GUARD_CPU_WAIT is 0, it starts when at least half its CPUs are idle on the machine, over two
+#     seconds, less the CPUs of the runs started in the last 30 seconds, which may not show yet. Its CPU cap starts at
+#     what is free, up to its own, and rises as CPUs free up.
 #   order - while a run of a higher GUARD_CPU_WEIGHT waits for room, as a land's check does, no run of a lower one
 #     starts, so the many members' runs can't take the CPUs that free up before the land can. A waiting run keeps its
 #     place in $GUARD_STATE/waiting, renewed as it polls and dropped once it starts or ends; a place not renewed for
@@ -93,6 +98,7 @@ quiet_limit=${MAX_QUIET_SECONDS:-900}
 cache_days=${GUARD_CACHE_DAYS:-3}
 weight=${GUARD_CPU_WEIGHT:-20}
 wait_room=${GUARD_WAIT:-1}
+cpu_wait=${GUARD_CPU_WAIT:-1}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.ruddr/scratch}}
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
@@ -125,6 +131,10 @@ if ! [[ $weight =~ ^[1-9][0-9]*$ ]] || (( weight > 10000 )); then
 fi
 if ! [[ $wait_room =~ ^[01]$ ]]; then
   echo "GUARD: GUARD_WAIT must be 1, to wait for room, or 0, to start at once, got '${wait_room}'" >&2
+  exit 2
+fi
+if ! [[ $cpu_wait =~ ^[01]$ ]]; then
+  echo "GUARD: GUARD_CPU_WAIT must be 1, to wait for idle CPUs, or 0, to start on memory and disk alone, got '${cpu_wait}'" >&2
   exit 2
 fi
 if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
@@ -505,7 +515,7 @@ digest() {
 # `id expected_mb expiry cpu_cap 0 label started`; guards that predate the machine-resource rule read the fifth field
 # as a full suite that runs alone, and wrote no `started`. Each run also keeps `expected_disk_mb disk_mb` in
 # $state/disk/<id>. `reserve <idle hundredths>` adds this run when the machine has room for it and prints its starting
-# CPU cap, `renew` refreshes its lease and `release` removes it.
+# CPU cap, the idle CPUs unread with GUARD_CPU_WAIT=0; `renew` refreshes its lease and `release` removes it.
 # The runs waiting for room keep `id weight expiry label` in $waiting_file: `reserve` refuses a run while one of a
 # higher weight waits, and keeps a refused run's own line there for wait_seconds; a run that reserves or releases
 # drops it.
@@ -548,19 +558,29 @@ ledger() {
         grep -q "^${file##*/} " <<< "$others" || rm -f -- "$file"
       done
       avail=$(available_mb)
-      free=$(( $2 - ramping * 100 ))
       drive_cap
       room=$(disk_room_mb)
       over=$(drive_short)
-      if (( wait_room )) && { (( avail < expect_mb + growth + min_mb || free < min_cpus * 100 \
+      # With GUARD_CPU_WAIT=0 the run waits for no CPU and starts at its own cap.
+      cpus_short=0
+      cpu_need=""
+      if (( cpu_wait )); then
+        free=$(( $2 - ramping * 100 ))
+        (( free < min_cpus * 100 )) && cpus_short=1
+        cpu_need="needs ${min_cpus} of ${cpus} CPUs with $(( $2 / 100 )) idle, ${ramping} starting; "
+      fi
+      if (( wait_room )) && { (( avail < expect_mb + growth + min_mb || cpus_short \
         || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over ]]; }; then
-        echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; needs ${min_cpus} of ${cpus} CPUs with $(( $2 / 100 )) idle, ${ramping} starting; needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}"
+        echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; ${cpu_need}needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}"
         wait_here 1
         exit 1
       fi
-      start_cpus=$(( free / 100 ))
-      (( start_cpus > cpus )) && start_cpus=$cpus
-      (( start_cpus < 1 )) && start_cpus=1
+      start_cpus=$cpus
+      if (( cpu_wait )); then
+        start_cpus=$(( free / 100 ))
+        (( start_cpus > cpus )) && start_cpus=$cpus
+        (( start_cpus < 1 )) && start_cpus=1
+      fi
       echo "$start_cpus"
       cpu_cap=$start_cpus
       echo "$expect_disk_mb 0" > "$disk_file"
@@ -597,7 +617,8 @@ next_note=0
 # A guard that ends while it waits gives up its place at once.
 trap 'ledger release' EXIT
 while :; do
-  idle=$(idle_now)
+  idle=0
+  (( cpu_wait )) && idle=$(idle_now)
   note=$(ledger reserve "$idle") && break
   if (( SECONDS >= next_note )); then
     echo "GUARD: waiting for room: ${note}" | tee -a "$log" >&2
