@@ -35,6 +35,7 @@ import '../model/thread.dart';
 import '../model/work.dart';
 import 'backend.dart';
 import 'keyed_reads.dart';
+import 'phone_ways.dart';
 import 'reach.dart';
 import 'reconnecting.dart';
 import 'server_api.dart';
@@ -3234,7 +3235,11 @@ final class ServerBackend implements Backend {
         kind: wire.MachineEventKind.reading,
         :final machine?,
       ):
-        return [machineOf(machine)];
+        final reading = machineOf(machine);
+        // The name the phone keeps for its PC follows the machine's
+        // (A309).
+        unawaited(_ways?.named(reading.name));
+        return [reading];
       case wire.MachineEvent(kind: wire.MachineEventKind.restarting):
         reach.restarting();
     }
@@ -3395,6 +3400,10 @@ final class ServerBackend implements Backend {
   /// first.
   StreamSubscription<String>? _newTargets;
 
+  /// The phone's ways to its PC, which a pairing on the Wi-Fi changes
+  /// (A309); none for a desktop.
+  PhoneWays? _ways;
+
   /// Starts this app's pairing (S269; platform.md, *Answering as you*):
   /// every call and stream carries the token [keep] holds, and it watches
   /// where this app stands. A desktop app on [platform] takes the open
@@ -3403,7 +3412,8 @@ final class ServerBackend implements Backend {
   /// pushes it, and watches again with each target FCM gives it later,
   /// [pushTargets]. A token the server no longer takes, as after a reset,
   /// is forgotten. Each event of [keptBehind] says a token was kept behind
-  /// the app, as the phone's push handler keeps one, which it takes up.
+  /// the app, as the phone's push handler keeps one, which it takes up. A
+  /// phone pairs on the Wi-Fi through its [ways] ([pairOnWiFi]; A309).
   Future<void> startPairing({
     required TokenKeep keep,
     required TargetPlatform platform,
@@ -3411,8 +3421,10 @@ final class ServerBackend implements Backend {
     Future<String?> Function()? pushTarget,
     Stream<String>? pushTargets,
     Stream<void>? keptBehind,
+    PhoneWays? ways,
   }) async {
     _keep = keep;
+    _ways = ways;
     // As the server names it, as a device registers (S272).
     _platform = devicePlatformOf(platform);
     _phone = phone;
@@ -3565,6 +3577,8 @@ final class ServerBackend implements Backend {
     _useToken(null);
   }
 
+  /// Claims with [code], the one its server pushed to the phone, where
+  /// the app's calls go: its token is used at once, and kept after.
   @override
   Future<void> pairWith(String code) async {
     // While it claims, what the watch says is its own claim's doing: it
@@ -3584,6 +3598,42 @@ final class ServerBackend implements Backend {
       await _watchPairing();
     }
     await _keep?.write(token);
+  }
+
+  /// Finds the first of the PC's ways in that answers, and claims there,
+  /// over an https of their own that takes its key alone, and a client of
+  /// its own with no token ([PhoneWays.pairingWith],
+  /// [ServerApi.claimPairingAt]): the PC before it, where the calls and
+  /// streams still go, over an https that takes its key alone, gives none
+  /// of its token to it, nor takes the new PC's key. Paired, the PC and its
+  /// token are kept as one, then the calls and streams go to that way in
+  /// with that token; else nothing changed.
+  @override
+  Future<void> pairOnWiFi(PairingQr qr) async {
+    final ways = _ways;
+    if (ways == null) {
+      throw UnsupportedError('Only a phone pairs with its PC on the Wi-Fi');
+    }
+    final pc = PairedPc.of(qr);
+    final ({Uri address, String claimed}) paired;
+    // What the watch says meanwhile, of the PC before, isn't a reset.
+    _claiming = true;
+    try {
+      paired = await ways.pairingWith(
+        pc,
+        (address) => _api.claimPairingAt(address, _platform, qr.code),
+      );
+      await _keep?.writePaired(paired.claimed, pc);
+    } on wire.AgentException catch (error) {
+      throw refusedOf(error);
+    } finally {
+      _claiming = false;
+    }
+    // Nothing waits between these: no call goes out to either PC with the
+    // other's token.
+    ways.paired(pc, address: paired.address);
+    _useToken(paired.claimed);
+    await _watchPairing();
   }
 
   @override

@@ -6,9 +6,11 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../backend/backend.dart';
+import '../backend/phone_ways.dart';
 import '../backend/server_address.dart';
 import '../backend/server_api.dart';
 import '../backend/server_backend.dart';
@@ -234,14 +236,9 @@ Future<void> onPushBehind(RemoteMessage message) async {
   if (pairingCodeOf(message.data) case final code?) {
     ClientApi? api;
     try {
-      api = ClientApi.at(
-        serverAddress(
-          defined: const String.fromEnvironment('RUDDR_SERVER'),
-          platform: defaultTargetPlatform,
-          debug: kDebugMode,
-        ),
-      );
-      await pairBehind(code, api: api, keep: KeychainTokens());
+      final keep = KeychainTokens();
+      api = await apiBehind(keep: keep, built: _built());
+      await pairBehind(code, api: api, keep: keep);
     } catch (_) {
       // The next code, pushed at the server's next start, pairs it.
     } finally {
@@ -260,14 +257,9 @@ Future<void> onPushBehind(RemoteMessage message) async {
   Call? call;
   ClientApi? api;
   try {
-    api = ClientApi.at(
-      serverAddress(
-        defined: const String.fromEnvironment('RUDDR_SERVER'),
-        platform: defaultTargetPlatform,
-        debug: kDebugMode,
-      ),
-    );
-    call = await readCallBehind(item, api: api, keep: KeychainTokens());
+    final keep = KeychainTokens();
+    api = await apiBehind(keep: keep, built: _built());
+    call = await readCallBehind(item, api: api, keep: keep);
   } catch (_) {
     // A build with no server it may reach posts the kind alone.
   } finally {
@@ -276,6 +268,28 @@ Future<void> onPushBehind(RemoteMessage message) async {
   final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
   await notifications.start();
   await notifications.post(item, call, posted: DateTime.now());
+}
+
+/// The server the build names, as the app's [serverAddress]: one the app
+/// may not talk to throws; none for a build that names none.
+Uri? _built() => serverAddress(
+  defined: const String.fromEnvironment('RUDDR_SERVER'),
+  platform: defaultTargetPlatform,
+  debug: kDebugMode,
+);
+
+/// The phone's server behind the app (A309; SPEC §24), as the app in front
+/// finds it ([PhoneWays]): the first of the kept PC's ways in that answers
+/// within [within], its https taking that PC's key alone through this
+/// isolate's own [HttpOverrides], as the app's doesn't reach it; with none
+/// kept, [built], the build's, when it names one.
+Future<ClientApi> apiBehind({
+  required TokenKeep keep,
+  required Uri? built,
+  Duration within = findWithin,
+}) async {
+  final ways = await PhoneWays.start(keep: keep, built: built, within: within);
+  return ClientApi.local(ways.server);
 }
 
 /// [item]'s call, read behind the app as [readCallWithin] reads it, its

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 /// What the server tells of a phone pairing on your Wi-Fi while Pair a
@@ -156,4 +158,83 @@ final class PairingQr {
 
   @override
   String toString() => payload;
+}
+
+/// The PC a phone paired with on the Wi-Fi, as it keeps it beside its
+/// token (phone.md, *On your own Wi-Fi*; A309): its [addresses], in the
+/// order the phone tries them, the Wi-Fi's first, then the tailnet's; the
+/// [port] they answer on; the SHA-256 of its certificate, its [key], in
+/// hex, the one the phone's https takes there; and the [name] the phone
+/// calls it, the QR's, or the machine's info's since.
+@immutable
+final class PairedPc {
+  const PairedPc({
+    required this.addresses,
+    required this.port,
+    required this.key,
+    required this.name,
+  });
+
+  /// The PC [qr] pairs with.
+  PairedPc.of(PairingQr qr)
+    : addresses = qr.addresses,
+      port = qr.port,
+      key = qr.key,
+      name = qr.name;
+
+  final List<String> addresses;
+  final int port;
+  final String key;
+  final String name;
+
+  /// Its ways in, over https, in order, as
+  /// `https://192.168.1.23:8744/`.
+  List<Uri> get ways => [
+    for (final address in addresses)
+      Uri(scheme: 'https', host: address, port: port, path: '/'),
+  ];
+
+  /// This, but named [name].
+  PairedPc named(String name) =>
+      PairedPc(addresses: addresses, port: port, key: key, name: name);
+
+  /// It as the keychain keeps it, beside the token it gave.
+  Map<String, Object?> get json => {
+    'addresses': addresses,
+    'port': port,
+    'key': key,
+    'name': name,
+  };
+
+  /// What [json] gave, read back: none for anything else.
+  static PairedPc? fromJson(Object? json) => switch (json) {
+    {
+      'addresses': final List<Object?> addresses,
+      'port': final int port,
+      'key': final String key,
+      'name': final String name,
+    }
+        when addresses.isNotEmpty =>
+      PairedPc(
+        addresses: [for (final address in addresses) '$address'],
+        port: port,
+        key: key,
+        name: name,
+      ),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is PairedPc &&
+      listEquals(other.addresses, addresses) &&
+      other.port == port &&
+      other.key == key &&
+      other.name == name;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(addresses), port, key, name);
+
+  @override
+  String toString() => jsonEncode(json);
 }

@@ -900,6 +900,15 @@ abstract interface class ServerApi {
   /// with [code], or with none as the open claim.
   Future<String> claimPairing(wire.DevicePlatform platform, String? code);
 
+  /// `pairing.claim(platform, code)` at [address], a PC the phone pairs
+  /// with on the Wi-Fi (A314), over a client of its own that carries no
+  /// token: the token of the PC before it never reaches it.
+  Future<String> claimPairingAt(
+    Uri address,
+    wire.DevicePlatform platform,
+    String code,
+  );
+
   /// `pairing.watch(pushTarget)` (S269): where this app stands with the
   /// pairing, then each change; a phone names [pushTarget], its FCM token.
   /// A server from before pairing has none: its stream says null, and
@@ -2070,6 +2079,20 @@ class ClientApi implements ServerApi {
   @override
   Future<String> claimPairing(wire.DevicePlatform platform, String? code) =>
       client.pairing.claim(platform, code);
+
+  @override
+  Future<String> claimPairingAt(
+    Uri address,
+    wire.DevicePlatform platform,
+    String code,
+  ) async {
+    final bare = wire.Client('$address');
+    try {
+      return await bare.pairing.claim(platform, code);
+    } finally {
+      bare.close();
+    }
+  }
 
   @override
   Stream<wire.PairingState?> watchPairing(String? pushTarget) =>

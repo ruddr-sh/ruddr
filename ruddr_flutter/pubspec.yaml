@@ -62,6 +62,10 @@ dependencies:
   # Windows' Credential Manager, Linux's Secret Service. Pinned, as it holds
   # what answers as you.
   flutter_secure_storage: 11.2.0
+  # The SHA-256 of the PC's certificate, the key the phone's https takes
+  # alone there (phone.md, *On your own Wi-Fi*; A309). Pinned, as it says
+  # whom the phone talks to.
+  crypto: 3.0.8
   # A project's colour (agents.md, *A project of your own*; A94): the last
   # swatch's colour area and hue slider, pure Dart. Pinned, as it draws
   # what you pick.

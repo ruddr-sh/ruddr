@@ -2866,6 +2866,19 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<String> claimPairingAt(
+    Uri address,
+    wire.DevicePlatform platform,
+    String code,
+  ) async {
+    calls.add(['claimPairingAt', address, platform, code]);
+    final answer = claimAnswers.removeAt(0);
+    if (answer is wire.AgentException) throw answer;
+    if (answer is Future<String>) return answer;
+    return answer as String;
+  }
+
+  @override
   Stream<wire.PairingState?> watchPairing(String? pushTarget) {
     final states = StreamController<wire.PairingState?>();
     pairingWatches.add((

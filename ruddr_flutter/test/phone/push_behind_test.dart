@@ -1,0 +1,181 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:serverpod_client/serverpod_client.dart'
+    show SerializationManager;
+
+import '../support/calls.dart';
+import '../support/decision_fixtures.dart';
+import '../support/fixtures.dart';
+import '../support/local_servers.dart';
+import '../support/pc_tls.dart';
+
+/// A push behind the app reads its call's words from the PC the phone
+/// paired with on the Wi-Fi (A309; SPEC §24): at the first of its ways in
+/// that answers, over the push isolate's own https, which takes that PC's
+/// key alone. The PC is a server on a scratch loopback port, over https
+/// with a certificate made for these tests.
+void main() {
+  // The push handler makes its https its isolate's own: each test puts
+  // back the one before.
+  setUp(reachLoopback);
+
+  /// Search's decision's call as the server sends it.
+  Object? searchDecisionSent(Map<String, Object?> _) => jsonDecode(
+    SerializationManager.encode(
+      wire.CallView(
+        id: 42,
+        type: wire.CallType.decision,
+        chatId: ChatState.search.id.value,
+        decisionId: DecisionsPage.search.id.value,
+        at: CallsPage.at,
+        chatName: 'Search',
+        avatarSeed: 'search',
+        title: 'Search: empty state',
+      ),
+    ),
+  );
+
+  test(
+    "Given the test PC over https holding Search's decision's call, answering at its tailnet's way in, 127.0.0.1, and not at its Wi-Fi's, 127.0.0.2, and the phone keeping both with its key, the Wi-Fi's first, "
+    "when a push behind the app reads the call's words, "
+    'then they are its chat and kind over its title.',
+    () async {
+      final [port, nowhere] = await freePorts(2);
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        calls: {'/calls/read': searchDecisionSent},
+      );
+      final keep = MemoryTokens(
+        'phone-token',
+        PairedPc(
+          addresses: const ['127.0.0.2', '127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        ),
+      );
+
+      final api = await apiBehind(
+        keep: keep,
+        built: Uri.parse('http://127.0.0.1:$nowhere/'),
+      );
+      addTearDown(() => api.client.close());
+      final call = await readCallBehind(
+        CallsPage.searchDecision.item,
+        api: api,
+        keep: keep,
+      );
+      final words = pushedWords(CallsPage.searchDecision.item, call);
+
+      expect(words, (title: 'Search · Decision', body: 'Search: empty state'));
+    },
+  );
+
+  test(
+    "Given a build that names no server, and the test PC over https at 127.0.0.1 holding Search's decision's call, the phone keeping it with its key, "
+    "when a push behind the app reads the call's words, "
+    'then they are its chat and kind over its title.',
+    () async {
+      final [port] = await freePorts(1);
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        calls: {'/calls/read': searchDecisionSent},
+      );
+      final keep = MemoryTokens(
+        'phone-token',
+        PairedPc(
+          addresses: const ['127.0.0.1'],
+          port: port,
+          key: testPcKey,
+          name: 'Studio-PC',
+        ),
+      );
+
+      final api = await apiBehind(keep: keep, built: null);
+      addTearDown(() => api.client.close());
+      final call = await readCallBehind(
+        CallsPage.searchDecision.item,
+        api: api,
+        keep: keep,
+      );
+      final words = pushedWords(CallsPage.searchDecision.item, call);
+
+      expect(words, (title: 'Search · Decision', body: 'Search: empty state'));
+    },
+  );
+
+  test(
+    'Given a build that names no server, and the phone keeping the test PC at 127.0.0.1, whose token a reset forgot, the PC giving "new-token" for the code C1, '
+    'when its push brings the code C1 behind the app, '
+    'then the phone keeps "new-token" with the test PC.',
+    () async {
+      final [port] = await freePorts(1);
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        calls: {
+          '/pairing/claim': (arguments) =>
+              arguments['code'] == 'C1' ? 'new-token' : null,
+        },
+      );
+      final pc = PairedPc(
+        addresses: const ['127.0.0.1'],
+        port: port,
+        key: testPcKey,
+        name: 'Studio-PC',
+      );
+      final keep = MemoryTokens('old-token', pc);
+      await keep.clear();
+
+      final api = await apiBehind(keep: keep, built: null);
+      addTearDown(() => api.client.close());
+      await pairBehind('C1', api: api, keep: keep);
+
+      expect((await keep.read(), keep.pc), ('new-token', pc));
+    },
+  );
+
+  test(
+    "Given the test PC over https at 127.0.0.1 holding Search's decision's call, and the phone keeping it with another key, "
+    "when a push behind the app reads the call's words, "
+    'then they are its kind alone.',
+    () async {
+      final [port, nowhere] = await freePorts(2);
+      await fakeRuddr(
+        port,
+        secure: testPcSecurity(),
+        calls: {'/calls/read': searchDecisionSent},
+      );
+      final keep = MemoryTokens(
+        'phone-token',
+        PairedPc(
+          addresses: const ['127.0.0.1'],
+          port: port,
+          key: otherPcKey,
+          name: 'Studio-PC',
+        ),
+      );
+
+      final api = await apiBehind(
+        keep: keep,
+        built: Uri.parse('http://127.0.0.1:$nowhere/'),
+      );
+      addTearDown(() => api.client.close());
+      final call = await readCallBehind(
+        CallsPage.searchDecision.item,
+        api: api,
+        keep: keep,
+      );
+      final words = pushedWords(CallsPage.searchDecision.item, call);
+
+      expect(words, (title: 'Decision', body: null));
+    },
+  );
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
 /// A keychain that holds [token] at first, whose reads, while
 /// [holdingReads], answer what they read only once the test completes
@@ -45,6 +46,16 @@ final class SlowKeychain implements TokenKeep {
   }
 
   @override
+  Future<void> writePaired(String token, PairedPc pc) async {
+    if (holdingWrites) {
+      final release = Completer<void>();
+      heldWrites.add(release);
+      await release.future;
+    }
+    await _kept.writePaired(token, pc);
+  }
+
+  @override
   Future<void> clear() => _kept.clear();
 
   @override
@@ -52,4 +63,10 @@ final class SlowKeychain implements TokenKeep {
 
   @override
   Future<void> tell() => _kept.tell();
+
+  @override
+  Future<PairedPc?> readPc() => _kept.readPc();
+
+  @override
+  Future<void> writePc(PairedPc pc) => _kept.writePc(pc);
 }

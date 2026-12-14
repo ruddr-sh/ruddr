@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'src/app.dart';
 import 'src/backend/backend.dart';
+import 'src/backend/phone_ways.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
@@ -19,6 +20,7 @@ import 'src/shell/server_setup.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/live_pages.dart';
+import 'src/shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'src/shell/code_wrap.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
@@ -54,7 +56,9 @@ const installedBuild = String.fromEnvironment('RUDDR_BUILD');
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  // A build whose server the app may not talk to stops here.
+  // A build whose server the app may not talk to stops here; an Android
+  // one that names none has none built in, its phone going to the PC it
+  // paired with (A314).
   final server = serverAddress(
     defined: definedServer,
     platform: defaultTargetPlatform,
@@ -163,22 +167,31 @@ Future<void> main(List<String> args) async {
     now: DateTime.now(),
     platform: defaultTargetPlatform,
   );
-  final backend = ServerBackend(
-    local == null ? ClientApi.at(server) : ClientApi.local(local),
-  );
-  // What you send in your voice carries the token this app was given at
-  // pairing (S269): a desktop app takes the open claim after the update, a
-  // phone the code its server pushes it, and each keeps its token in its
-  // own keychain.
   final phone = switch (defaultTargetPlatform) {
     TargetPlatform.android || TargetPlatform.iOS => true,
     _ => false,
   };
+  final keep = KeychainTokens();
+  // A phone goes to the PC it paired with on the Wi-Fi, at the first of
+  // its ways in that answers, its https taking that PC's key alone; one
+  // paired before, at its build's address (A309).
+  final ways = phone ? await PhoneWays.start(keep: keep, built: server) : null;
+  final backend = ServerBackend(switch ((local, ways)) {
+    (final local?, _) => ClientApi.local(local),
+    (_, final ways?) => ClientApi.local(ways.server),
+    // Away from the phone, a build always has its server's address.
+    _ => ClientApi.at(server!),
+  });
+  // What you send in your voice carries the token this app was given at
+  // pairing (S269): a desktop app takes the open claim after the update, a
+  // phone the code its server pushes it, or its pairing on the Wi-Fi, and
+  // each keeps its token in its own keychain.
   unawaited(
     backend.startPairing(
-      keep: KeychainTokens(),
+      keep: keep,
       platform: defaultTargetPlatform,
       phone: phone,
+      ways: ways,
       pushTarget: push?.token,
       pushTargets: push?.tokens,
       // The phone's push handler pairs it behind the app, and says so.
@@ -192,6 +205,16 @@ Future<void> main(List<String> args) async {
         // Where the server is, which says whether it is on a tailnet when
         // it can't be reached (loading.md).
         serverAddressProvider.overrideWithValue(local == null ? server : null),
+        // Where the phone's web views reach its PC's localhost links: the
+        // tailnet's way in alone (SPEC §14; A314).
+        localhostHostProvider.overrideWith(
+          (ref) => localhostHostOf(
+            ref,
+            local: local,
+            kept: ways?.kept,
+            built: server,
+          ),
+        ),
         windowFrameProvider.overrideWithValue(frame),
         pcPresenceProvider.overrideWithValue(
           windows ? WindowsPresence() : null,

@@ -1,19 +1,31 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../model/phone_pairing.dart';
+
 /// Where this app keeps the token it was given at pairing (S269;
 /// platform.md, *Answering as you*), and whether you were told it paired.
+/// A phone that paired on the Wi-Fi keeps its PC with it, as one entry
+/// (A314): no token is ever kept without its PC, and the PC stays once
+/// its token is forgotten, where a pushed code pairs the phone again.
 abstract interface class TokenKeep {
   /// The token kept; none before this app paired.
   Future<String?> read();
 
-  /// Keeps [token], a new pairing's, which you weren't told of yet.
+  /// Keeps [token], a new pairing's, which you weren't told of yet: with
+  /// the PC kept, when there's one, as its push's code pairs a phone again
+  /// at the PC it reaches.
   Future<void> write(String token);
 
-  /// Forgets the token: the server no longer takes it.
+  /// Keeps [token] with [pc], as the phone pairs with [pc] on the Wi-Fi: as
+  /// one entry, in place of what was kept, which you weren't told of yet.
+  Future<void> writePaired(String token, PairedPc pc);
+
+  /// Forgets the token: the server no longer takes it. The PC stays.
   Future<void> clear();
 
   /// Whether you were told this app paired since its token was kept.
@@ -21,12 +33,21 @@ abstract interface class TokenKeep {
 
   /// Notes that you were told this app paired.
   Future<void> tell();
+
+  /// The PC the phone paired with on the Wi-Fi (A309); none for a desktop,
+  /// or a phone that paired at its build's address.
+  Future<PairedPc?> readPc();
+
+  /// Keeps [pc] in place of the PC kept, with its token, as the machine's
+  /// info renames it; nothing while none is kept.
+  Future<void> writePc(PairedPc pc);
 }
 
 /// The token in this device's own keychain, through flutter_secure_storage:
 /// Android's Keystore, the Mac's Keychain, Windows' Credential Manager and
 /// Linux's Secret Service. No agent is given it, and the server keeps its
-/// hash alone.
+/// hash alone. A phone's PC and its token are one entry, written at once,
+/// and what's tidied after a write never undoes it.
 final class KeychainTokens implements TokenKeep {
   KeychainTokens([FlutterSecureStorage? storage])
     : _storage =
@@ -39,20 +60,51 @@ final class KeychainTokens implements TokenKeep {
 
   final FlutterSecureStorage _storage;
 
+  /// A token with no PC, a desktop's or a phone's at its build's address.
   static const _token = 'ruddr.pairing.token';
   static const _told = 'ruddr.pairing.told';
 
+  /// A PC paired with on the Wi-Fi with its token, as one entry: the PC
+  /// alone once its token is forgotten.
+  static const _paired = 'ruddr.pairing.pc';
+
+  Future<_Paired?> _readPaired() async =>
+      _Paired.read(await _storage.read(key: _paired));
+
   @override
-  Future<String?> read() => _storage.read(key: _token);
+  Future<String?> read() async => switch (await _readPaired()) {
+    final paired? => paired.token,
+    null => await _storage.read(key: _token),
+  };
 
   @override
   Future<void> write(String token) async {
     await _storage.delete(key: _told);
-    await _storage.write(key: _token, value: token);
+    if (await _readPaired() case final paired?) {
+      await _storage.write(key: _paired, value: _Paired(token, paired.pc).kept);
+    } else {
+      await _storage.write(key: _token, value: token);
+    }
+  }
+
+  @override
+  Future<void> writePaired(String token, PairedPc pc) async {
+    // The pairing first, whole: what's after it only tidies, and a tidy
+    // that fails leaves it kept.
+    await _storage.write(key: _paired, value: _Paired(token, pc).kept);
+    try {
+      await _storage.delete(key: _told);
+      await _storage.delete(key: _token);
+    } catch (_) {
+      // The pairing's entry is read before either.
+    }
   }
 
   @override
   Future<void> clear() async {
+    if (await _readPaired() case final paired?) {
+      await _storage.write(key: _paired, value: _Paired(null, paired.pc).kept);
+    }
     await _storage.delete(key: _token);
     await _storage.delete(key: _told);
   }
@@ -62,14 +114,56 @@ final class KeychainTokens implements TokenKeep {
 
   @override
   Future<void> tell() => _storage.write(key: _told, value: '1');
+
+  @override
+  Future<PairedPc?> readPc() async => (await _readPaired())?.pc;
+
+  @override
+  Future<void> writePc(PairedPc pc) async {
+    final paired = await _readPaired();
+    if (paired == null) return;
+    await _storage.write(key: _paired, value: _Paired(paired.token, pc).kept);
+  }
 }
 
-/// A token kept in memory alone, for a test.
+/// A PC paired with on the Wi-Fi and the token it gave, as the keychain
+/// keeps them, in one entry; the PC alone once its token is forgotten.
+final class _Paired {
+  const _Paired(this.token, this.pc);
+
+  final String? token;
+  final PairedPc pc;
+
+  String get kept => jsonEncode({'token': token, 'pc': pc.json});
+
+  /// What [kept] wrote, read back: none for anything else.
+  static _Paired? read(String? kept) {
+    if (kept == null) return null;
+    try {
+      return switch (jsonDecode(kept)) {
+        {'token': final String? token, 'pc': final Object? pc} =>
+          switch (PairedPc.fromJson(pc)) {
+            final pc? => _Paired(token, pc),
+            null => null,
+          },
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+/// A token kept in memory alone, for a test, and the PC paired with on the
+/// Wi-Fi, [pc], kept with it, and kept once its token is forgotten.
 final class MemoryTokens implements TokenKeep {
-  MemoryTokens([this._token]);
+  MemoryTokens([this._token, this.pc]);
 
   String? _token;
   var _told = false;
+
+  /// The PC kept.
+  PairedPc? pc;
 
   @override
   Future<String?> read() async => _token;
@@ -77,6 +171,13 @@ final class MemoryTokens implements TokenKeep {
   @override
   Future<void> write(String token) async {
     _token = token;
+    _told = false;
+  }
+
+  @override
+  Future<void> writePaired(String token, PairedPc pc) async {
+    _token = token;
+    this.pc = pc;
     _told = false;
   }
 
@@ -91,6 +192,14 @@ final class MemoryTokens implements TokenKeep {
 
   @override
   Future<void> tell() async => _told = true;
+
+  @override
+  Future<PairedPc?> readPc() async => pc;
+
+  @override
+  Future<void> writePc(PairedPc pc) async {
+    if (this.pc != null) this.pc = pc;
+  }
 }
 
 /// A token kept behind the app in front (S269), as the phone's push handler

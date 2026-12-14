@@ -96,11 +96,22 @@ Future<Uri?> findLocalServer(
       if (portIn(folder) case final port?) return at(port);
     }
   }
+  return firstAnswering([for (final port in ports) at(port)], within: within);
+}
+
+/// The first of [addresses], in their order, that answers as Ruddr's
+/// ([answersAsRuddr]) within [within], all of them asked at once; null when
+/// none does: this machine's ports (A121), or a phone's ways into its PC,
+/// the Wi-Fi's then the tailnet's (A309).
+Future<Uri?> firstAnswering(
+  List<Uri> addresses, {
+  Duration within = findWithin,
+}) async {
   final answers = [
-    for (final port in ports) answersAsRuddr(at(port), within: within),
+    for (final address in addresses) answersAsRuddr(address, within: within),
   ];
   for (final (index, answer) in answers.indexed) {
-    if (await answer) return at(ports[index]);
+    if (await answer) return addresses[index];
   }
   return null;
 }

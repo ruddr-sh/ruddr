@@ -21,6 +21,8 @@ import 'package:ruddr_client/content_types.dart';
 import 'package:ruddr_client/page_kit.dart';
 
 import '../backend/backend.dart';
+import '../backend/server_address.dart' show LocalServer;
+import '../model/phone_pairing.dart' show PairedPc;
 import '../backend/keyed_reads.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
@@ -28,7 +30,7 @@ import '../model/project.dart' show ProjectId;
 import '../model/quoted_words.dart';
 import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
-import 'out_of_reach.dart' show serverAddressProvider;
+import 'out_of_reach.dart' show onTailscale, serverAddressProvider;
 import 'page_script.dart';
 import '../widgets/primary_key.dart';
 
@@ -960,21 +962,65 @@ abstract class PageWeb {
 typedef LocalhostProxy = ({String host, int port});
 
 /// The server's proxy the phone's web views reach localhost through
-/// (S375): at the server's own host, which the build names, and the port
-/// its readings name; none while they name none, and for a window whose
-/// server is this machine's, whose localhost the server shares. Loading
-/// until the server's first reading says which.
+/// (S375): at its host ([localhostHostProvider]) and the port its readings
+/// name; none while they name none, and for a window whose server is this
+/// machine's, whose localhost the server shares. Loading until the
+/// server's first reading says which.
 final localhostProxyProvider = Provider<AsyncValue<LocalhostProxy?>>((ref) {
-  final server = ref.watch(serverAddressProvider);
-  if (server == null) return const AsyncData(null);
+  final host = ref.watch(localhostHostProvider);
+  if (host == null) return const AsyncData(null);
   final (:read, :port) = ref.watch(
     machineProvider.select(
       (machine) => (read: machine.hasValue, port: machine.value?.proxyPort),
     ),
   );
   if (!read) return const AsyncLoading();
-  return AsyncData(port == null ? null : (host: server.host, port: port));
+  return AsyncData(port == null ? null : (host: host, port: port));
 });
+
+/// The host of the server's proxy for the phone's localhost links, which
+/// listens on the tailnet alone (SPEC §14): the build's server's, as it
+/// names it ([serverAddressProvider]), unless the app says otherwise
+/// ([localhostHostOf]); none where the window doesn't know it.
+final localhostHostProvider = Provider<String?>(
+  (ref) => ref.watch(serverAddressProvider)?.host,
+);
+
+/// Where the phone's web views send localhost when the PC it keeps has no
+/// way in on the tailnet: a name that never resolves (RFC 6761's
+/// `.invalid`), so that a localhost link is out of reach, as when the
+/// tailnet is down (the coordinator's ruling on A314, round 4).
+const noTailnetHost = 'no-tailnet.invalid';
+
+/// The host of the server's proxy for [localhostHostProvider] (the
+/// coordinator's ruling on A314, round 4): none for this machine's [local]
+/// server, whose localhost the window shares; for a phone that keeps its
+/// PC, the PC's way in on the tailnet, read again as a pairing or the
+/// machine's info changes the PC [kept], or [noTailnetHost] for a PC with
+/// none; else, as for a phone paired before A314, the host the build
+/// names, [built]'s. Never where the phone's calls go now: the Wi-Fi's has
+/// no proxy.
+String? localhostHostOf(
+  Ref ref, {
+  LocalServer? local,
+  ValueListenable<PairedPc?>? kept,
+  Uri? built,
+}) {
+  if (local != null) return null;
+  if (kept != null) {
+    void changed() => ref.invalidateSelf();
+    kept.addListener(changed);
+    ref.onDispose(() => kept.removeListener(changed));
+  }
+  return switch (kept?.value) {
+    final pc? =>
+      pc.addresses
+              .where((address) => onTailscale(Uri(host: address)))
+              .firstOrNull ??
+          noTailnetHost,
+    null => built?.host,
+  };
+}
 
 /// The web side of pages the window uses: WebView2 on Windows, and each
 /// version served from the server's copy.

@@ -1,0 +1,169 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+
+/// The phone's keychain (S269; A314): its token, and the PC it paired with
+/// on the Wi-Fi kept with it as one entry, so that neither is ever read
+/// without the other. Each keychain is a map of entries, read again as the
+/// next start reads it.
+void main() {
+  const studio = PairedPc(
+    addresses: ['192.168.1.23', '100.101.102.103'],
+    port: 8744,
+    key: '3f9ac21e7b04d5a8e61f2c93b8d047ae5c19f6b2a83d40e7c5b91f28d6a4e03b',
+    name: 'Studio-PC',
+  );
+  const office = PairedPc(
+    addresses: ['192.168.1.40'],
+    port: 8744,
+    key: '56bdc54a6bdd5c69ac597527a47eac2b0f24317965d3b9c2e2a73b964a36c362',
+    name: 'Office-PC',
+  );
+
+  test(
+    'Given the keychain keeping "old-token" with Studio-PC, '
+    'when the phone keeps "new-token" with Office-PC and the keychain fails after its first write, '
+    'then nothing fails, and on its next start it reads "new-token" with Office-PC.',
+    () async {
+      final entries = <String, String>{};
+      await KeychainTokens(_Entries(entries)).writePaired('old-token', studio);
+
+      Object? failed;
+      try {
+        await KeychainTokens(
+          _Entries(entries, stopsAfter: 1),
+        ).writePaired('new-token', office);
+      } on _Stopped catch (stopped) {
+        failed = stopped;
+      }
+      final restarted = KeychainTokens(_Entries(entries));
+      final kept = (await restarted.read(), await restarted.readPc());
+
+      expect(
+        (failed: failed, kept: kept),
+        (failed: null, kept: ('new-token', office)),
+      );
+    },
+  );
+
+  test(
+    'Given the keychain keeping "old-token" alone, as a phone paired at its build\'s address before A314, '
+    'when the phone starts, '
+    'then it reads "old-token" and no PC.',
+    () async {
+      final entries = {'ruddr.pairing.token': 'old-token'};
+
+      final keep = KeychainTokens(_Entries(entries));
+      final kept = (await keep.read(), await keep.readPc());
+
+      expect(kept, ('old-token', null));
+    },
+  );
+
+  test('Given the keychain keeping "old-token" with Studio-PC, '
+      'when its push\'s code pairs the phone again with "new-token", '
+      'then it reads "new-token" with Studio-PC.', () async {
+    final entries = <String, String>{};
+    await KeychainTokens(_Entries(entries)).writePaired('old-token', studio);
+
+    await KeychainTokens(_Entries(entries)).write('new-token');
+    final keep = KeychainTokens(_Entries(entries));
+    final kept = (await keep.read(), await keep.readPc());
+
+    expect(kept, ('new-token', studio));
+  });
+
+  test(
+    'Given the keychain keeping "old-token" with Studio-PC, '
+    'when the server no longer takes its token, '
+    'then it reads no token, and Studio-PC still, where a pushed code pairs it again.',
+    () async {
+      final entries = <String, String>{};
+      await KeychainTokens(_Entries(entries)).writePaired('old-token', studio);
+
+      await KeychainTokens(_Entries(entries)).clear();
+      final keep = KeychainTokens(_Entries(entries));
+      final kept = (await keep.read(), await keep.readPc());
+
+      expect(kept, (null, studio));
+    },
+  );
+
+  test('Given the keychain keeping Studio-PC, its token forgotten by a reset, '
+      'when its push\'s code pairs the phone again with "new-token", '
+      'then it reads "new-token" with Studio-PC.', () async {
+    final entries = <String, String>{};
+    await KeychainTokens(_Entries(entries)).writePaired('old-token', studio);
+    await KeychainTokens(_Entries(entries)).clear();
+
+    await KeychainTokens(_Entries(entries)).write('new-token');
+    final keep = KeychainTokens(_Entries(entries));
+    final kept = (await keep.read(), await keep.readPc());
+
+    expect(kept, ('new-token', studio));
+  });
+}
+
+/// A keychain whose [entries] the test holds: each write and delete is
+/// one, and once [stopsAfter] of them are done, the next stops, as a phone
+/// killed between them.
+final class _Entries extends FlutterSecureStorage {
+  _Entries(this.entries, {this.stopsAfter});
+
+  final Map<String, String> entries;
+  final int? stopsAfter;
+  var _done = 0;
+
+  void _one() {
+    if (stopsAfter case final stops? when _done >= stops) throw _Stopped();
+    _done++;
+  }
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => entries[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _one();
+    if (value == null) {
+      entries.remove(key);
+    } else {
+      entries[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _one();
+    entries.remove(key);
+  }
+}
+
+/// What a keychain that stopped throws.
+final class _Stopped implements Exception {}

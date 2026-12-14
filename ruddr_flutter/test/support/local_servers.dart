@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -44,20 +45,38 @@ Future<List<int>> freePorts(int count) async {
 /// opened with: none for none.
 typedef OpenedStream = ({String endpoint, String method, String? key});
 
-/// A server on [port] that answers as Ruddr's: `ruddr.identify` with
-/// `ruddr`, `changes.list` with [build] and no changes, and every other
-/// call with 404; and over its WebSocket, `machine.watch` with one reading,
+/// A call the app made to a [fakeRuddr], by its path, as
+/// `/pairing/claim`, and the `Authorization` it carried: none for none.
+typedef MadeCall = ({String path, String? key});
+
+/// A server on [port] that answers as Ruddr's: each call whose path
+/// [calls] holds, as `/pairing/claim`, with what it gives for the call's
+/// arguments, once that comes; else `ruddr.identify` with `ruddr`,
+/// `changes.list` with [build] and no changes, and every other call with
+/// 404; and over its WebSocket, `machine.watch` with one reading,
 /// `pairing.watch` with [pairing] when given, as a server with pairing
-/// (S269), and every other stream as one it doesn't have. Each stream the
-/// app opens is told to [opened] when given. Its stop, which closes its
-/// WebSockets and itself, as a server that goes away does.
+/// (S269), and every other stream as one it doesn't have. Each call the
+/// app makes is told to [made], and each stream it opens to [opened], when
+/// given. It listens at [address], 127.0.0.1 unless given, over https with
+/// [secure]'s certificate when given, as a PC the phone paired with on the
+/// Wi-Fi (A309). Its stop, which closes its WebSockets and itself, as a
+/// server that goes away does.
 Future<Future<void> Function()> fakeRuddr(
   int port, {
   String build = '',
   wire.PairingStand? pairing,
   Sink<OpenedStream>? opened,
+  Sink<MadeCall>? made,
+  Map<String, FutureOr<Object?> Function(Map<String, Object?> arguments)>
+      calls =
+      const {},
+  InternetAddress? address,
+  SecurityContext? secure,
 }) async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  final at = address ?? InternetAddress.loopbackIPv4;
+  final server = secure == null
+      ? await HttpServer.bind(at, port)
+      : await HttpServer.bindSecure(at, port, secure);
   final sockets = <WebSocket>[];
   Future<void> stop() async {
     for (final socket in sockets) {
@@ -81,8 +100,15 @@ Future<Future<void> Function()> fakeRuddr(
       );
       return;
     }
-    await utf8.decoder.bind(request).join();
+    final body = await utf8.decoder.bind(request).join();
+    made?.add((
+      path: request.uri.path,
+      key: request.headers.value(HttpHeaders.authorizationHeader),
+    ));
     final answer = switch (request.uri.path) {
+      final path when calls.containsKey(path) => await calls[path]!(
+        body.isEmpty ? const {} : jsonDecode(body) as Map<String, Object?>,
+      ),
       '/ruddr/identify' => 'ruddr',
       '/changes/list' => {'build': build, 'changes': <Object>[]},
       _ => null,

@@ -22,15 +22,14 @@ void main() {
 
   test('Given an Android release build with no server define, '
       'when its server address is resolved, '
-      'then it refuses with an error that names RUDDR_SERVER.', () {
-    expect(
-      () => serverAddress(
-        defined: '',
-        platform: TargetPlatform.android,
-        debug: false,
-      ),
-      throwsErrorNamingRuddrServer,
+      'then it has none built in (phone-net/p1 A).', () {
+    final address = serverAddress(
+      defined: '',
+      platform: TargetPlatform.android,
+      debug: false,
     );
+
+    expect(address, isNull);
   });
 
   test('Given a Windows debug build with no server define, '
@@ -174,8 +173,8 @@ void main() {
         debug: false,
       );
 
-      expect(address.host, 'pc.tailnet.ts.net');
-      expect(address.port, 80);
+      expect(address?.host, 'pc.tailnet.ts.net');
+      expect(address?.port, 80);
     },
   );
 
@@ -283,9 +282,9 @@ void main() {
         debug: false,
       );
 
-      expect(address.host, 'pc.tailnet.ts.net');
-      expect(address.userInfo, 'outside.example');
-      expect(address.port, 8740);
+      expect(address?.host, 'pc.tailnet.ts.net');
+      expect(address?.userInfo, 'outside.example');
+      expect(address?.port, 8740);
     },
   );
 

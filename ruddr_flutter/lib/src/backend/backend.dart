@@ -1462,6 +1462,14 @@ abstract interface class Backend {
   /// (S269). A code the server refuses is [Refused].
   Future<void> pairWith(String code);
 
+  /// Pairs the phone with the PC [qr] names, on the Wi-Fi (phone.md, *On
+  /// your own Wi-Fi*; A309): with its code, at the first of its ways in
+  /// that answers, over an https that takes its key alone; then it keeps
+  /// its ways in, its key and its name with the token it got, and goes
+  /// there from then on. A PC none of whose ways in answers is
+  /// [NoWayIn]; a code the server refuses is [Refused].
+  Future<void> pairOnWiFi(PairingQr qr);
+
   /// Whether this app paired since you were last told it did, which the
   /// phone says once (S269).
   Future<bool> pairedUntold();
@@ -1506,6 +1514,18 @@ class Refused implements Exception {
 /// does once you confirm.
 class NoFolder extends Refused {
   const NoFolder(super.reason);
+}
+
+/// A PC none of whose ways in answers, as the phone pairs with it on the
+/// Wi-Fi ([Backend.pairOnWiFi]; A309): nothing was claimed or kept.
+class NoWayIn implements Exception {
+  const NoWayIn(this.pc);
+
+  /// The PC it tried, its ways in in the order it tried them.
+  final PairedPc pc;
+
+  @override
+  String toString() => 'No way in answers: ${pc.addresses.join(', ')}';
 }
 
 /// The backend the app runs on, which `main` sets.

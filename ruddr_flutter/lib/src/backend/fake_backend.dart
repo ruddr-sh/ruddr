@@ -8685,6 +8685,16 @@ class FakeBackend implements Backend {
     pairing.value = AppPairing.paired;
   }
 
+  /// Each QR [pairOnWiFi] was given, in order: each pairs the phone.
+  final pairedOnWiFi = <PairingQr>[];
+
+  @override
+  Future<void> pairOnWiFi(PairingQr qr) async {
+    pairedOnWiFi.add(qr);
+    toldPaired = false;
+    pairing.value = AppPairing.paired;
+  }
+
   @override
   Future<bool> pairedUntold() async => !toldPaired;
 

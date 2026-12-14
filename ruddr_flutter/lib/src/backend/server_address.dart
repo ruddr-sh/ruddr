@@ -22,10 +22,12 @@ final _tailnetName = RegExp(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+ts\.net$');
 /// On Android the app talks to its server over https, or over http to a
 /// `*.ts.net` host on the tailnet, or to the emulator's `10.0.2.2` in a debug
 /// build. dart:io's sockets don't follow Android's network security config, so
-/// the address is checked here: a build that names any other server, or a
-/// profile or release build for Android that names none, is refused with an
-/// [ArgumentError] that names `RUDDR_SERVER`.
-Uri serverAddress({
+/// the address is checked here: a build that names any other server is
+/// refused with an [ArgumentError] that names `RUDDR_SERVER`. A profile or
+/// release build for Android that names none has none built in (null): the
+/// phone goes to the PC it paired with on the Wi-Fi (phone.md, *On your own
+/// Wi-Fi*; A314).
+Uri? serverAddress({
   required String defined,
   required TargetPlatform platform,
   required bool debug,
@@ -36,12 +38,7 @@ Uri serverAddress({
     );
   }
   if (defined.isEmpty) {
-    if (debug) return Uri.parse('http://10.0.2.2:8740/');
-    throw ArgumentError(
-      'an Android profile or release build names its server, such as '
-          'http://<host>.ts.net:8740/',
-      'RUDDR_SERVER',
-    );
+    return debug ? Uri.parse('http://10.0.2.2:8740/') : null;
   }
   final address = Uri.parse(defined);
   final tailnet = _tailnetName.hasMatch(address.host);
@@ -122,6 +119,10 @@ final class LocalServer {
   /// Where it was last found, else [fallback].
   Uri get address => _address;
 
+  /// Whether its last look found it: none answered when it didn't, as a
+  /// phone whose ways in all failed (A309).
+  bool get found => _found;
+
   /// Whether a stream may open at [address] without a look first: once the
   /// look as the app started found it, or a stream read from it since; not
   /// once a stream to it was lost, until one reads from it again. A later
@@ -140,18 +141,37 @@ final class LocalServer {
   /// answers.
   Future<Uri> lookAgain() {
     if (_looking case final looking?) return looking;
-    final looking = _look();
+    final looking = _look(++_looks);
     _looking = looking;
-    looking.whenComplete(() => _looking = null).ignore();
+    looking.whenComplete(() {
+      if (identical(_looking, looking)) _looking = null;
+    }).ignore();
     return looking;
   }
 
-  Future<Uri> _look() async {
+  /// How many looks started, and moves: a look ends having moved it only
+  /// while it's the last of them.
+  var _looks = 0;
+
+  Future<Uri> _look(int look) async {
     Uri? found;
     try {
       found = await find();
     } catch (_) {}
+    if (look != _looks) return _address;
     _found = found != null;
     return _address = found ?? _address;
+  }
+
+  /// It was found at [address], where a phone just paired with its PC
+  /// (A314): its calls and streams go there at once. A look under way, for
+  /// where it was before, ends without moving it, and the next one starts
+  /// anew.
+  void foundAt(Uri address) {
+    _looks++;
+    _looking = null;
+    _address = address;
+    _found = true;
+    _trusted = true;
   }
 }
