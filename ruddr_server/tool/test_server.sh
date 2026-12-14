@@ -5,8 +5,8 @@
 # runs this one executable, reused until lib/, bin/, the target, the
 # dependencies (the lib/ of those taken from a path among them) or the Dart
 # that compiles change, however many test files run at once: builds go one
-# at a time, under a lock, and each test still gives its server its own
-# port, folder and database.
+# at a time, under a lock, a build there already is given out at once, and
+# each test still gives its server its own port, folder and database.
 #
 #   tool/test_server.sh [target]
 #
@@ -61,18 +61,52 @@ key() {
   } | sha256sum | cut -c1-16
 }
 
+# The build for the sources and the Dart as they are now, and its
+# executable, which dart build names after the target's file.
+look() {
+  start=$(key)
+  build="$cache/$name-$start"
+  executable="$build/bundle/bin/$(basename "$target" .dart)"
+}
+
+# Gives the build out, its mark renewed: every start of the build renews
+# it too, as the tests' server_process.dart and the app's
+# started_server.dart do, at <build>/used, beside the bundle that holds the
+# executable. Then the builds no test started for an hour go, under the
+# prune lock alone, so none goes while a request looks: a test file's run
+# is minutes.
+give() {
+  touch "$build/used"
+  flock 8
+  find "$cache" -mindepth 2 -maxdepth 2 -name used -mmin +60 |
+    while read -r used; do
+      rm -rf "$(dirname "$used")"
+    done
+  printf '%s\n' "$executable"
+  exit 0
+}
+
+# A build there already for the sources as they are now is given out at
+# once, never behind another target's build (S447: a fixture's build held
+# the server's starts 100 s). Builds are moved into place whole, and go
+# only under the prune lock, which a request holds shared while it looks.
+exec 8>"$cache/prune.lock"
+flock -s 8
+look
+if [ -x "$executable" ]; then give; fi
+flock -u 8
+
 exec 9>"$cache/lock"
 flock 9
 
-# Read once the lock is held: a request queued behind a build gets the
-# sources and the Dart as they are when its turn comes.
+# Read again once the lock is held: a request queued behind a build gets
+# the sources and the Dart as they are when its turn comes.
 attempt=0
 while :; do
-  start=$(key)
-  build="$cache/$name-$start"
-  # dart build names the executable after the target's file.
-  executable="$build/bundle/bin/$(basename "$target" .dart)"
-  [ -x "$executable" ] && break
+  flock -s 8
+  look
+  if [ -x "$executable" ]; then give; fi
+  flock -u 8
   rm -rf "$build.partial"
   if ! "$dart" build cli --target "$target" --output "$build.partial" >&2; then
     rm -rf "$build.partial"
@@ -91,16 +125,5 @@ while :; do
     continue
   fi
   mv "$build.partial" "$build"
-  break
+  give
 done
-
-# Given out now. Every start of the build renews this mark too, as the
-# tests' server_process.dart and the app's started_server.dart do: it is
-# at <build>/used, beside the bundle that holds the executable.
-touch "$build/used"
-# Builds no test started for an hour go: a test file's run is minutes.
-find "$cache" -mindepth 2 -maxdepth 2 -name used -mmin +60 |
-  while read -r used; do
-    rm -rf "$(dirname "$used")"
-  done
-printf '%s\n' "$executable"

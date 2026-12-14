@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
+import '../support/kernel_programs.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 
@@ -17,8 +18,16 @@ void main() {
   late OutsideHomes homes;
   late FakeHcCore core;
   late StartedServer server;
+  late String program;
 
   setUpAll(() async {
+    final folder = await Directory.systemTemp.createTemp('bring_in.');
+    addTearDown(() => folder.delete(recursive: true));
+    program = await kernelProgram(
+      '$client/bin/bring_in.dart',
+      packages: '$client/.dart_tool/package_config.json',
+      folder: folder.path,
+    );
     homes = await OutsideHomes.create();
     core = await FakeHcCore.start();
     addTearDown(core.stop);
@@ -34,7 +43,8 @@ void main() {
     await until(() => core.connections > 0);
   });
 
-  /// Runs the script with [args] against the server, from [workingDirectory].
+  /// Runs the script, compiled once, with [args] against the server, from
+  /// [workingDirectory].
   Future<ProcessResult> bringIn(
     List<String> args, {
     String? workingDirectory,
@@ -42,7 +52,7 @@ void main() {
     Platform.resolvedExecutable,
     [
       '--packages=$client/.dart_tool/package_config.json',
-      '$client/bin/bring_in.dart',
+      program,
       ...args,
     ],
     environment: {'RUDDR_SERVER': 'http://127.0.0.1:${server.port}/'},

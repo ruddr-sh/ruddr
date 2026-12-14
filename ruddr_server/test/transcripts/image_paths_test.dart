@@ -61,6 +61,9 @@ final png = ByteData.sublistView(
 /// store whose clock reads [now]: returns it and that folder. Each message
 /// queued in it is one Ruddr typed (S220), as each test's own message is,
 /// though the probes' lines it writes after date them by the probe's clock.
+/// A message with images holds its agent's lane a second at most, where
+/// the server holds it 10 s for its line: each test writes its transcript
+/// once its send is done, so the hold always runs out (S447).
 Future<(ChatWorld, String)> imagesWorld(
   TestSessionBuilder builder, {
   DateTime Function()? now,
@@ -70,6 +73,7 @@ Future<(ChatWorld, String)> imagesWorld(
     builder,
     images: ChatImages(directory: images, now: now),
     typedByRuddr: typedThroughHcIn,
+    pasteHold: const Duration(seconds: 1),
   );
   return (world, images);
 }

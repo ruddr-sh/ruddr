@@ -7,6 +7,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../machine/support/fake_accounts.dart';
 import '../server_start_test.dart' show StartedServer;
+import '../support/kernel_programs.dart';
 
 /// Each call that speaks or answers for the owner, made by a script on
 /// ruddr_client against the server given first, with ids no chat or
@@ -220,7 +221,7 @@ void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
   late StartedServer server;
   late FakeAccounts accounts;
-  late String script;
+  late String program;
 
   setUpAll(() async {
     final core = await FakeHcCore.start();
@@ -247,8 +248,13 @@ void main() {
     await until(() => core.connections > 0);
     final folder = await Directory.systemTemp.createTemp('owner.');
     addTearDown(() => folder.delete(recursive: true));
-    script = '${folder.path}/owner_calls.dart';
-    await File(script).writeAsString(ownerCalls);
+    final source = '${folder.path}/owner_calls.dart';
+    await File(source).writeAsString(ownerCalls);
+    program = await kernelProgram(
+      source,
+      packages: '$client/.dart_tool/package_config.json',
+      folder: folder.path,
+    );
   });
 
   /// [ownerCalls]' lines, run in a process whose environment is
@@ -258,7 +264,7 @@ void main() {
       Platform.resolvedExecutable,
       [
         '--packages=$client/.dart_tool/package_config.json',
-        script,
+        program,
         'http://127.0.0.1:${server.port}/',
       ],
       environment: environment,

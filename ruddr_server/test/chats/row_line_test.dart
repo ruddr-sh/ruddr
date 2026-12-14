@@ -25,6 +25,11 @@ import 'support/resume_world.dart';
 
 typedef _Agent = ({String agentId, int chatId, String path});
 
+/// How long Ruddr looks for Claude's limit question at a limit here: a
+/// second, as no scenario of this file shows it after its limit, where the
+/// server looks 10 s (S447).
+const _questionWithin = Duration(seconds: 1);
+
 /// A chat's row names its newest line at rest (S380; shell.md, *Changed by
 /// Quiet chats*), as the server decides it: the newest of your words and
 /// its agent's, never a failure's, Ruddr's lines of a usage limit, its wait
@@ -65,6 +70,7 @@ void main() {
         );
         final world = await ResumeWorld.start(
           builder,
+          questionWithin: _questionWithin,
           clock: clock,
           core: machine.core,
           terminals: machine.terminals,
@@ -120,9 +126,15 @@ void main() {
         );
       }
 
-      /// [agent]'s new process reports in, Ruddr's "Continue where you
-      /// stopped." goes into it, and its switch's line is kept.
-      Future<void> comesBack(ResumeWorld world, _Agent agent) async {
+      /// [agent]'s new process reports in on its [session], its
+      /// SessionStart hook naming its transcript as a resume's does, so its
+      /// tail follows what its agent writes there, Ruddr's "Continue where
+      /// you stopped." goes into it, and its switch's line is kept.
+      Future<void> comesBack(
+        ResumeWorld world,
+        _Agent agent, {
+        required String session,
+      }) async {
         final back = world.chats.terminals.records.entries
             .lastWhere(
               (entry) =>
@@ -130,6 +142,16 @@ void main() {
                   '${agent.chatId}',
             )
             .key;
+        await world.chats.labelSession(
+          back,
+          sessionId: session,
+          path: agent.path,
+          source: 'resume',
+        );
+        await until(
+          () => world.chats.list.follows(agent.chatId),
+          what: 'its tail on its new process',
+        );
         await world.status(back, 'idle');
         await until(
           () => world.typedInto(back).contains(resumeNote),
@@ -175,7 +197,7 @@ void main() {
                   at: limitAt,
                   resetsAt: mainReset,
                 );
-                await comesBack(world, agent);
+                await comesBack(world, agent, session: 's380-calls-after');
                 await world.writes(agent.path, [
                   claudePrompt('resume', resumeNote, goesOnAt),
                   claudeToolUse('call-1', 'Read', {
@@ -239,7 +261,7 @@ void main() {
                 at: limitAt,
                 resetsAt: mainReset,
               );
-              await comesBack(world, agent);
+              await comesBack(world, agent, session: 's380-words-after');
               await world.writes(agent.path, [
                 claudePrompt('resume', resumeNote, goesOnAt),
                 claudeReply(

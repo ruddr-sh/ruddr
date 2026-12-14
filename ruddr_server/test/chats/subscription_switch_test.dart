@@ -28,6 +28,11 @@ import 'support/fake_clock.dart';
 import 'support/limit_screens.dart';
 import 'support/resume_world.dart';
 
+/// How long Ruddr looks for Claude's limit question at a limit here: a
+/// second, as no scenario of this file shows it after its limit, where the
+/// server looks 10 s (S447).
+const _questionWithin = Duration(seconds: 1);
+
 /// The switch at a limit (S204; subscriptions.md, The switch, at the
 /// limit): a Claude chat whose turn its subscription's usage limit stops
 /// goes on at once with the first other one that has room, its process
@@ -102,6 +107,7 @@ void main() {
         await machine.machine.readProviders();
         final world = await ResumeWorld.start(
           builder,
+          questionWithin: _questionWithin,
           clock: clock,
           core: machine.core,
           terminals: machine.terminals,
@@ -136,6 +142,7 @@ void main() {
             );
             world = await ResumeWorld.start(
               builder,
+              questionWithin: _questionWithin,
               clock: clock,
               core: machine.core,
               terminals: machine.terminals,
@@ -316,6 +323,7 @@ void main() {
             await machine.machine.readProviders();
             world = await ResumeWorld.start(
               builder,
+              questionWithin: _questionWithin,
               clock: clock,
               core: machine.core,
               terminals: machine.terminals,
@@ -414,6 +422,7 @@ void main() {
             await machine.machine.readProviders();
             world = await ResumeWorld.start(
               builder,
+              questionWithin: _questionWithin,
               clock: clock,
               core: machine.core,
               terminals: machine.terminals,
@@ -1062,6 +1071,7 @@ void main() {
             );
             world = await ResumeWorld.start(
               builder,
+              questionWithin: _questionWithin,
               clock: clock,
               core: machine.core,
               terminals: machine.terminals,
@@ -1265,6 +1275,7 @@ void main() {
             );
             world = await ResumeWorld.start(
               builder,
+              questionWithin: _questionWithin,
               clock: clock,
               core: machine.core,
               terminals: machine.terminals,

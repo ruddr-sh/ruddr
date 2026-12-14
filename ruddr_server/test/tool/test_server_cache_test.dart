@@ -120,14 +120,45 @@ void main() {
   });
 
   group(
+    'Given a cached server and an earlier build no test started for two hours,',
+    () {
+      late String earlier;
+
+      setUp(() async {
+        await project.source('earlier');
+        earlier = await project.build();
+        await project.source('first');
+        await project.build();
+        await project.startedAt(
+          earlier,
+          DateTime.now().subtract(const Duration(hours: 2)),
+        );
+      });
+
+      test(
+        'when another test requests the cached server, '
+        'then the earlier build is gone.',
+        () async {
+          await project.build();
+
+          expect(await File(earlier).exists(), isFalse);
+        },
+      );
+    },
+  );
+
+  group(
     'Given a cached server and another request waiting for the build lock,',
     () {
       late Future<String> waiting;
 
       setUp(() async {
-        await project.source('first');
+        await project.source('cached');
         await project.build();
         await project.gateLock();
+        // The request's sources have no build yet: a request for a cached
+        // build gets it without the build lock (S447).
+        await project.source('first');
         waiting = project.build();
         await project.atLock();
       });
@@ -171,9 +202,12 @@ void main() {
     late Future<String> waiting;
 
     setUp(() async {
-      await project.source('first');
+      await project.source('cached');
       await project.build();
       await project.gateLock();
+      // The request's sources have no build yet: a request for a cached
+      // build gets it without the build lock (S447).
+      await project.source('first');
       waiting = project.build();
       await project.atLock();
     });
@@ -223,6 +257,37 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a cached server and another target\'s build holding the build lock,',
+    () {
+      setUp(() async {
+        await project.source('first');
+        await project.file('bin/other.dart').writeAsString('void main() {}\n');
+        await project.build();
+        await project.gateCompiler();
+        final other = project.build(target: 'bin/other.dart');
+        addTearDown(() async {
+          await project.releaseCompiler();
+          await other;
+        });
+        await project.atCompiler();
+      });
+
+      test(
+        'when another test requests the cached server, '
+        'then it gets it while that build still runs (S447).',
+        () async {
+          final path = await untilDone(
+            project.build(),
+            'the cached server while another target builds',
+          );
+
+          expect(await project.run(path), 'first|sdk-one');
+        },
+      );
+    },
+  );
 }
 
 /// A private package plus a compiler double, in a folder of its own beside
@@ -273,10 +338,12 @@ class _Project {
     await file('pubspec.lock').writeAsString(_lockTakingPackage);
   }
 
-  Future<ProcessResult> invoke({String sdk = 'sdk-one'}) async {
+  /// Runs the script as the tests do, with [target] when given, else with
+  /// none, as the app's started_server.dart runs it.
+  Future<ProcessResult> invoke({String sdk = 'sdk-one', String? target}) async {
     final process = await Process.start(
       'sh',
-      [file('tool/test_server.sh').path],
+      [file('tool/test_server.sh').path, ?target],
       environment: {
         'PATH': '${directory.path}/tools:/usr/bin:/bin',
         'DART_BIN': file('tools/$sdk').path,
@@ -291,8 +358,8 @@ class _Project {
     return ProcessResult(process.pid, exit, await out, await err);
   }
 
-  Future<String> build({String sdk = 'sdk-one'}) async {
-    final result = await invoke(sdk: sdk);
+  Future<String> build({String sdk = 'sdk-one', String? target}) async {
+    final result = await invoke(sdk: sdk, target: target);
     if (result.exitCode != 0) throw StateError('${result.stderr}');
     return (result.stdout as String).trim();
   }
@@ -304,6 +371,12 @@ class _Project {
   }
 
   Future<List<String>> builds() => file('builds').readAsLines();
+
+  /// Dates the last start of [executable]'s build at [time], in the mark
+  /// beside its bundle that every start renews.
+  Future<void> startedAt(String executable, DateTime time) => File(
+    '${File(executable).parent.parent.parent.path}/used',
+  ).setLastModified(time);
 
   Future<void> gateLock() => file('hold-lock').writeAsString('hold');
 
@@ -398,8 +471,9 @@ executable.write_text('#!/usr/bin/python3\nprint(' + repr(source + '|' + sdk) + 
 executable.chmod(0o755)
 ''';
 
-// Observe the request at the lock boundary without a timing guess, then
-// delegate to the real lock. Only this scratch package sees the wrapper.
+// Observe the request at the build lock's boundary (`flock 9`; the prune
+// lock is fd 8) without a timing guess, then delegate to the real lock.
+// Only this scratch package sees the wrapper.
 const _flock = r'''#!/usr/bin/python3
 import os
 import pathlib
@@ -407,7 +481,7 @@ import sys
 import time
 
 root = pathlib.Path(os.environ['FIXTURE_ROOT'])
-if (root / 'hold-lock').exists():
+if sys.argv[1:] == ['9'] and (root / 'hold-lock').exists():
     (root / 'at-lock').touch()
     while (root / 'hold-lock').exists():
         time.sleep(0.005)
