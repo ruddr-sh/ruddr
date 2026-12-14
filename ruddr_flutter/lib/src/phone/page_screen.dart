@@ -19,6 +19,8 @@ import '../shell/project_decisions.dart';
 import '../shell/web_page_pane.dart' show NewPageAsked, NewPageButton;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/buttons.dart' show IconButtonGhost;
+import '../widgets/glyph.dart' show Glyphs;
 import '../widgets/over_keyboard.dart';
 import 'app_bar.dart';
 
@@ -187,8 +189,11 @@ class ListScreen extends StatelessWidget {
 /// most, and all of it while it holds words or has the keyboard, the title
 /// going as it widens and coming back as it narrows (L155; L391). A title
 /// that [keepsWidth], as Home's Chats and Projects, which can't end in …,
-/// keeps its own width at rest, Find taking what it leaves, up to its half;
-/// any other gives way to Find's half.
+/// stands whole at rest, Find beside it as its glass alone, a head too
+/// short for the field (L397; doors/p2 A, pin 4). A tap on the glass opens
+/// the field across the bar, with the focus and the keyboard; empty, it
+/// gives way to its glass again as the keyboard goes down or the focus
+/// leaves. Any other title gives way to Find's half.
 class FindBesideTitle extends HookWidget {
   const FindBesideTitle({
     super.key,
@@ -200,18 +205,31 @@ class FindBesideTitle extends HookWidget {
   final Widget title;
   final Widget find;
 
-  /// Whether [title] keeps its own width at rest, Find narrowing to what it
-  /// leaves.
+  /// Whether [title] keeps its own width at rest, Find standing beside it
+  /// as its glass until it's tapped.
   final bool keepsWidth;
 
   /// What stands between the title and [find].
   static const _gap = 8.0;
+
+  /// The glass Find stands as beside a title that [keepsWidth]: the bar's
+  /// icon button, as its filter is.
+  static const glassSide = 28.0;
 
   @override
   Widget build(BuildContext context) {
     final motion = Motion.of(context);
     final written = useState(false);
     final focused = useState(false);
+    // The field's own nodes are under it, the words' among them.
+    final field = useFocusNode(
+      debugLabel: 'Find beside a title',
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
+    // Whether the keyboard came up since Find took the focus, so that its
+    // going down leaves an empty Find beside a title that keeps its width.
+    final keyboardCame = useRef(false);
     final holds = useCallback((bool now) {
       if (context.mounted) written.value = now;
     }, const []);
@@ -220,9 +238,25 @@ class FindBesideTitle extends HookWidget {
         // Whether the keyboard is up reads here, where it widens Find, so
         // that its steps build the title's row alone.
         final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-        final widens = written.value || (focused.value && keyboard);
+        if (keepsWidth && focused.value) {
+          if (keyboard) {
+            keyboardCame.value = true;
+          } else if (keyboardCame.value) {
+            keyboardCame.value = false;
+            if (!written.value) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => field.unfocus(),
+              );
+            }
+          }
+        }
+        final widens =
+            written.value ||
+            (keepsWidth ? focused.value : focused.value && keyboard);
         final whole = room.maxWidth;
-        final resting = FindField.besideTitle(whole - _gap);
+        final resting = keepsWidth
+            ? glassSide
+            : FindField.besideTitle(whole - _gap);
         return TweenAnimationBuilder<double>(
           tween: Tween(end: widens ? 1 : 0),
           duration: motion.medium,
@@ -237,6 +271,10 @@ class FindBesideTitle extends HookWidget {
                 child: Opacity(opacity: 1 - t, child: this.title),
               ),
             );
+            // Find stands as its glass while it rests beside a title that
+            // keeps its width, the field kept out of sight under it, with
+            // its words and its nodes.
+            final glass = keepsWidth && !widens && t == 0;
             return Row(
               children: [
                 if (keepsWidth)
@@ -255,7 +293,22 @@ class FindBesideTitle extends HookWidget {
                     alignment: AlignmentDirectional.centerEnd,
                     child: SizedBox(
                       width: lerpDouble(resting, whole, t),
-                      child: find,
+                      child: Stack(
+                        alignment: AlignmentDirectional.centerEnd,
+                        children: [
+                          Offstage(offstage: glass, child: find),
+                          if (glass)
+                            IconButtonGhost(
+                              glyph: Glyphs.search,
+                              label: 'Find',
+                              small: false,
+                              onPressed: () => field
+                                  .traversalDescendants
+                                  .firstOrNull
+                                  ?.requestFocus(),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -265,9 +318,9 @@ class FindBesideTitle extends HookWidget {
           child: FindHolder(
             holds: holds,
             child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
+              focusNode: field,
               onFocusChange: (now) {
+                keyboardCame.value = false;
                 if (context.mounted) focused.value = now;
               },
               child: find,

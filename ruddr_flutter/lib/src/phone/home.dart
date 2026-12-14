@@ -83,7 +83,8 @@ class Home extends HookConsumerWidget {
           builder: (context, at, _) => ViewLinks(toProjects: at),
         ),
         find: HomeFind(projects: projects),
-        // Chats and Projects stand whole, Find taking what they leave.
+        // Chats and Projects stand whole, Find beside them as its glass
+        // until it's tapped (L397).
         keepsWidth: true,
       ),
       actions: const [

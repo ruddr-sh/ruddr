@@ -38,6 +38,14 @@ Future<void> typeIn(WidgetTester tester, Type screen, String text) async {
   await settle(tester);
 }
 
+/// The glass Home's Find stands as at rest, which opens it (L397).
+Finder get homeGlass => find.descendant(
+  of: find.byType(Home),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == 'Find',
+  ),
+);
+
 /// The × of [screen]'s Find, which clears it.
 Finder clearOf(Type screen) => find.descendant(
   of: findOf(screen),
@@ -47,10 +55,18 @@ Finder clearOf(Type screen) => find.descendant(
   ),
 );
 
-/// The words [screen]'s Find holds.
+/// The words [screen]'s Find holds, out of sight under its glass or not.
 String wordsIn(WidgetTester tester, Type screen) => tester
     .widget<EditableText>(
-      find.descendant(of: findOf(screen), matching: find.byType(EditableText)),
+      find.descendant(
+        of: find.descendant(
+          of: find.byType(screen),
+          matching: find.byType(FindField),
+          skipOffstage: false,
+        ),
+        matching: find.byType(EditableText),
+        skipOffstage: false,
+      ),
     )
     .controller
     .text;
@@ -79,21 +95,17 @@ void main() {
 
       testWidgets(
         'when Home shows, '
-        "then its Find reads 'Find', whole, beside Chats and Projects in its app bar, as on Roles and teams.",
+        'then its Find stands as its glass, beside Chats and Projects in its app bar (L397).',
         (tester) async {
           setPhoneDrawingSize(tester);
           await pumpApp(tester, backend: backend);
 
-          final field = tester.getRect(findOf(Home));
+          final glass = tester.getRect(homeGlass);
           final links = tester.getRect(find.byType(ViewLinks));
+          expect(findOf(Home), findsNothing);
+          expect(glass.left, greaterThanOrEqualTo(links.right));
           expect(
-            find.descendant(of: findOf(Home), matching: find.text('Find')),
-            findsOneWidget,
-          );
-          expect(cutShort(tester, Home), isFalse);
-          expect(field.left, greaterThanOrEqualTo(links.right));
-          expect(
-            field.center.dy,
+            glass.center.dy,
             moreOrLessEquals(links.center.dy, epsilon: 1),
           );
         },
@@ -104,6 +116,7 @@ void main() {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
 
+        await tapAndSettle(tester, homeGlass);
         await typeIn(tester, Home, 'Consent');
 
         expect(homeChats(tester), ['Contagens']);
@@ -116,6 +129,7 @@ void main() {
           setPhoneDrawingSize(tester);
           await pumpApp(tester, backend: backend);
 
+          await tapAndSettle(tester, homeGlass);
           await typeIn(tester, Home, 'triager');
 
           expect(homeChats(tester), ['Triage']);
@@ -129,6 +143,7 @@ void main() {
           setPhoneDrawingSize(tester);
           await pumpApp(tester, backend: backend);
 
+          await tapAndSettle(tester, homeGlass);
           await typeIn(tester, Home, 'header spacings');
 
           expect(homeChats(tester), ['Home']);
@@ -141,6 +156,7 @@ void main() {
         await pumpApp(tester, backend: backend);
         final before = homeChats(tester);
 
+        await tapAndSettle(tester, homeGlass);
         await typeIn(tester, Home, 'Consent');
         await tapAndSettle(tester, clearOf(Home));
 
@@ -154,6 +170,7 @@ void main() {
           setPhoneDrawingSize(tester);
           await pumpApp(tester, backend: backend);
 
+          await tapAndSettle(tester, homeGlass);
           await typeIn(tester, Home, 'Consent');
           await swipeAcross(tester, -.8);
           await swipeAcross(tester, -.8);
@@ -174,17 +191,14 @@ void main() {
       setUp(() => backend = FakeBackend(chats: TeamState.atRest));
 
       testWidgets('when Projects shows, '
-          "then Home's Find reads 'Find', whole.", (tester) async {
+          "then Home's Find stands as its glass (L397).", (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
 
         await tapAndSettle(tester, viewLink('Projects'));
 
-        expect(
-          find.descendant(of: findOf(Home), matching: find.text('Find')),
-          findsOneWidget,
-        );
-        expect(cutShort(tester, Home), isFalse);
+        expect(homeGlass, findsOneWidget);
+        expect(findOf(Home), findsNothing);
       });
 
       testWidgets(
@@ -195,6 +209,7 @@ void main() {
           await pumpApp(tester, backend: backend);
           await tapAndSettle(tester, viewLink('Projects'));
 
+          await tapAndSettle(tester, homeGlass);
           await typeIn(tester, Home, 'sync');
 
           expect(footNames(tester), ['pebble_sync']);
@@ -210,6 +225,7 @@ void main() {
         await tapAndSettle(tester, viewLink('Projects'));
         final before = footNames(tester);
 
+        await tapAndSettle(tester, homeGlass);
         await typeIn(tester, Home, 'sync');
         await tapAndSettle(tester, clearOf(Home));
 
@@ -225,6 +241,7 @@ void main() {
           final every = homeChats(tester);
           await tapAndSettle(tester, viewLink('Projects'));
 
+          await tapAndSettle(tester, homeGlass);
           await typeIn(tester, Home, 'sync');
           await swipeAcross(tester, .8);
           await swipeAcross(tester, .8);
