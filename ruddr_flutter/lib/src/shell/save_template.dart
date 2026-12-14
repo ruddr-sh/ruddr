@@ -237,7 +237,7 @@ class SaveTemplateSheet extends HookConsumerWidget {
                       child: NameField(
                         field: field,
                         focus: focus,
-                        ringed: true,
+                        look: NameFieldLook.ringed,
                         style: TextStyle(
                           fontSize: phone ? FontSizes.m : FontSizes.s,
                           color: palette.ink,

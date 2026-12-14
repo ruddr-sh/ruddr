@@ -152,10 +152,18 @@ String planName(String plan) => _plans[plan] ?? plan;
 /// last, which only fades, while its height glides from the last's to the
 /// next's ([ViewSwap]; motion.md), and turns into your account by itself
 /// once you're in.
+///
+/// Pair a phone stands under each one's head, signed in or out, on every
+/// plan or none, where this PC reads its network (design page 84,
+/// #desk-menu, rule 1; [onPair]).
 class AccountMenu extends ConsumerWidget {
-  const AccountMenu({super.key, required this.close});
+  const AccountMenu({super.key, required this.close, this.onPair});
 
   final VoidCallback close;
+
+  /// What Pair a phone does: none where this PC reads no network, as off
+  /// Windows, which leaves it out.
+  final VoidCallback? onPair;
 
   /// How wide it stands (the page's `.si-menu`).
   static const width = 300.0;
@@ -169,20 +177,24 @@ class AccountMenu extends ConsumerWidget {
         key: const ValueKey(SignedIn),
         account: account,
         close: close,
+        onPair: onPair,
       ),
       (final SigningIn signingIn, _) => _Waits(
         key: const ValueKey(SigningIn),
         signingIn: signingIn,
+        onPair: onPair,
       ),
       (_, final ended?) => _SignIn(
         key: const ValueKey(#ended),
         ended: ended,
         refused: null,
+        onPair: onPair,
       ),
       _ => _SignIn(
         key: const ValueKey(SignedOut),
         ended: null,
         refused: asked.refused,
+        onPair: onPair,
       ),
     };
     final turns = Motion.of(context).short;
@@ -253,10 +265,16 @@ class _Head extends StatelessWidget {
 /// it refused the last, [refused]. Once a link ran out unfinished
 /// (#r-ended), when it [ended], that nothing changed, and Sign in again.
 class _SignIn extends ConsumerWidget {
-  const _SignIn({super.key, required this.ended, required this.refused});
+  const _SignIn({
+    super.key,
+    required this.ended,
+    required this.refused,
+    required this.onPair,
+  });
 
   final DateTime? ended;
   final String? refused;
+  final VoidCallback? onPair;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -274,6 +292,7 @@ class _SignIn extends ConsumerWidget {
                 'The link ended at ${hourLabel(ended)}',
                 line: "You weren't signed in, and nothing changed",
               ),
+        ..._pairItem(context, onPair),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.external,
@@ -289,9 +308,10 @@ class _SignIn extends ConsumerWidget {
 /// Signing in (#r-wait): the link your browser opened, to copy, when it
 /// ends, its mark turning, and Cancel.
 class _Waits extends ConsumerWidget {
-  const _Waits({super.key, required this.signingIn});
+  const _Waits({super.key, required this.signingIn, required this.onPair});
 
   final SigningIn signingIn;
+  final VoidCallback? onPair;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -320,6 +340,7 @@ class _Waits extends ConsumerWidget {
             ],
           ),
         ),
+        ..._pairItem(context, onPair),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.x,
@@ -389,10 +410,16 @@ class _Link extends StatelessWidget {
 /// which the server does even when Ruddr's cloud can't be reached, and the
 /// menu offers Sign in again, Ruddr going on as it was.
 class _Yours extends ConsumerWidget {
-  const _Yours({super.key, required this.account, required this.close});
+  const _Yours({
+    super.key,
+    required this.account,
+    required this.close,
+    required this.onPair,
+  });
 
   final SignedIn account;
   final VoidCallback close;
+  final VoidCallback? onPair;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -423,6 +450,7 @@ class _Yours extends ConsumerWidget {
                   ),
           ),
         ),
+        ..._pairItem(context, onPair),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.external,
@@ -448,6 +476,26 @@ class _Yours extends ConsumerWidget {
     );
   }
 }
+
+/// Pair a phone, past a line under the menu's head, "on this Wi-Fi" at its
+/// end (design page 84, #desk-menu): none where [onPair] is none.
+List<Widget> _pairItem(BuildContext context, VoidCallback? onPair) => [
+  if (onPair != null) ...[
+    const MenuDivider(),
+    MenuItem(
+      glyph: Glyphs.phone,
+      label: 'Pair a phone',
+      trailing: Text(
+        'on this Wi-Fi',
+        style: TextStyle(
+          fontSize: FontSizes.xs,
+          color: Palette.of(context).ink3,
+        ),
+      ),
+      onTap: onPair,
+    ),
+  ],
+];
 
 /// Where Sign in and Manage your plan open, beside their words, as a menu
 /// item's key stands (`.menu-i .k`): the site, ruddr.sh.

@@ -23,6 +23,7 @@ import 'src/shell/code_wrap.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/out_of_reach.dart';
+import 'src/shell/pc_network.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/plan.dart'
     show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
@@ -195,6 +196,9 @@ Future<void> main(List<String> args) async {
         pcPresenceProvider.overrideWithValue(
           windows ? WindowsPresence() : null,
         ),
+        // This PC's addresses, which Pair a phone's QR carries: Windows'
+        // alone, where the app forwards the phone's Wi-Fi (A308, A310).
+        pcNetworkProvider.overrideWithValue(windows ? WindowsNetwork() : null),
         systemNotificationsProvider.overrideWithValue(notifications),
         // WSL, which the foot asks whether it runs, and starts (A179).
         wslProvider.overrideWithValue(wsl ? const WslExe() : null),

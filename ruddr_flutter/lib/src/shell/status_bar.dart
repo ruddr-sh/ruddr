@@ -30,7 +30,9 @@ import 'machine_panel.dart';
 import 'interrupted.dart';
 import 'machine_state.dart';
 import 'out_of_reach.dart';
+import 'pair_phone.dart';
 import 'pause_all.dart';
+import 'pc_network.dart';
 import 'providers_panel.dart';
 import 'quick_note.dart';
 import 'startup.dart';
@@ -1024,6 +1026,12 @@ class MiniBar extends StatelessWidget {
 /// cancel ahead or an ended plan, as the title bar's does for Needs you,
 /// and takes the R's colour otherwise (the payments page's #paying, rule
 /// 1).
+///
+/// Pair a phone in its menu sinks the menu as its own panel rises from the
+/// R in its place (design page 84, #desk-qr-side; [PairPhonePanel]), the R
+/// lit while that shows too, and a click on the R sinks that. Its code ends
+/// as the panel starts to sink, at once (motion.md), and one opened again
+/// as it sinks shows a new code.
 class _AccountEnd extends HookConsumerWidget {
   const _AccountEnd();
 
@@ -1037,29 +1045,59 @@ class _AccountEnd extends HookConsumerWidget {
         },
       ),
     );
-    final open = useState(false);
+    final menuOpen = useState(false);
+    final pairOpen = useState(false);
+    final pairAsks = useMemoized(PopoverAsks.new);
+    useEffect(() => pairAsks.dispose, [pairAsks]);
+    final pairs = ref.watch(pcNetworkProvider) != null;
     return Popover(
       over: true,
       rises: true,
       outdent: -2,
+      asks: pairAsks,
       onOpen: (shows) {
-        open.value = shows;
-        // Each time it opens on your account, the plan your account holds
-        // is read again, as it may have changed on the site; the server
-        // reads it itself as you sign in.
-        if (shows && ref.read(accountProvider).value is SignedIn) {
-          ref.read(backendProvider).readPlan().ignore();
+        pairOpen.value = shows;
+        if (!ref.read(pairPhoneProvider.exists)) return;
+        if (shows) {
+          // Opened again as it sank, it shows a new code: the one it
+          // showed ended as it started to sink.
+          ref.invalidate(pairPhoneProvider);
+        } else {
+          ref.read(pairPhoneProvider.notifier).end();
         }
       },
-      anchor: (context, toggle) => Center(
-        child: _Item(
-          tip: 'Ruddr: your plan',
-          on: open.value,
-          onTap: toggle,
-          children: [WaitingMark(waits: waits, size: 14)],
+      anchor: (context, togglePair) => Popover(
+        over: true,
+        rises: true,
+        outdent: -2,
+        onOpen: (shows) {
+          menuOpen.value = shows;
+          // Each time it opens on your account, the plan your account holds
+          // is read again, as it may have changed on the site; the server
+          // reads it itself as you sign in.
+          if (shows && ref.read(accountProvider).value is SignedIn) {
+            ref.read(backendProvider).readPlan().ignore();
+          }
+        },
+        anchor: (context, toggleMenu) => Center(
+          child: _Item(
+            tip: 'Ruddr: your plan',
+            on: menuOpen.value || pairOpen.value,
+            onTap: pairOpen.value ? togglePair : toggleMenu,
+            children: [WaitingMark(waits: waits, size: 14)],
+          ),
+        ),
+        panel: (context, close) => AccountMenu(
+          close: close,
+          onPair: pairs
+              ? () {
+                  close();
+                  pairAsks.ask();
+                }
+              : null,
         ),
       ),
-      panel: (context, close) => AccountMenu(close: close),
+      panel: (context, close) => PairPhonePanel(onClose: close),
     );
   }
 }

@@ -401,12 +401,28 @@ class RefusalUnder extends HookWidget {
   }
 }
 
-/// The field a name turns into as you rename it, in its place, as wide as
-/// what is in it: a chat's in its header, on the well inside the line, and
-/// a session's in Bring in's list, [ringed], on the page inside the
-/// accent's ring (design page 17's `.nm.ed`). Enter keeps what you typed,
-/// and so does a touch elsewhere, as a click does; Esc leaves the name as
-/// it was. Its owner keeps what you typed as the focus leaves it.
+/// How a [NameField] is drawn.
+enum NameFieldLook {
+  /// On the well inside the line, as wide as what is in it: a chat's name
+  /// in its header.
+  well,
+
+  /// On the page inside the accent's ring, as wide as what is in it: a
+  /// session's in Bring in's list (design page 17's `.nm.ed`).
+  ringed,
+
+  /// A box as wide as its place and 30 high, on the page inside the second
+  /// line: the machine's name in Pair a phone (design page 84's `.nw-in`).
+  boxed,
+}
+
+/// The field a name turns into as you rename it, in its place, drawn as
+/// its [look] says: a chat's in its header, a session's in Bring in's list,
+/// or the machine's in Pair a phone, which stands as a field. Enter keeps
+/// what you typed, and so does a touch elsewhere, as a click does; Esc
+/// leaves the name as it was. Its owner keeps what you typed as the focus
+/// leaves it. It takes the focus as it comes when [autofocus], as a name
+/// turning into it does.
 class NameField extends StatelessWidget {
   const NameField({
     super.key,
@@ -415,7 +431,8 @@ class NameField extends StatelessWidget {
     required this.style,
     required this.onKeep,
     required this.onLeave,
-    this.ringed = false,
+    this.look = NameFieldLook.well,
+    this.autofocus = true,
   });
 
   final TextEditingController field;
@@ -430,12 +447,34 @@ class NameField extends StatelessWidget {
   /// Leaves the name as it was.
   final VoidCallback onLeave;
 
-  /// Whether it is drawn on the page inside the accent's ring.
-  final bool ringed;
+  final NameFieldLook look;
+  final bool autofocus;
+
+  /// A boxed one's height.
+  static const boxHeight = 30.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final text = TextField(
+      controller: field,
+      focusNode: focus,
+      selectionWidthStyle: BoxWidthStyle.tight,
+      autofocus: autofocus,
+      maxLines: 1,
+      onSubmitted: (_) => onKeep(),
+      // A touch elsewhere keeps it, as a click does: a field keeps
+      // its focus through a touch outside it.
+      onTapOutside: (_) => focus.unfocus(),
+      cursorColor: palette.ink,
+      // The name's own type, not the field's from the theme.
+      style: style.copyWith(letterSpacing: 0, height: 1.2),
+      decoration: const InputDecoration(
+        isCollapsed: true,
+        contentPadding: EdgeInsets.zero,
+        border: InputBorder.none,
+      ),
+    );
     return CallbackShortcuts(
       bindings: {
         // A keyboard's Enter, as well as the soft keyboard's Done.
@@ -444,40 +483,40 @@ class NameField extends StatelessWidget {
         const SingleActivator(LogicalKeyboardKey.escape): onLeave,
       },
       child: Container(
-        padding: ringed
-            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-            : const EdgeInsets.symmetric(horizontal: 6),
+        height: look == NameFieldLook.boxed ? boxHeight : null,
+        alignment: look == NameFieldLook.boxed ? Alignment.centerLeft : null,
+        padding: switch (look) {
+          NameFieldLook.well => const EdgeInsets.symmetric(horizontal: 6),
+          NameFieldLook.ringed => const EdgeInsets.symmetric(
+            horizontal: 6,
+            vertical: 2,
+          ),
+          NameFieldLook.boxed => const EdgeInsets.symmetric(horizontal: 10),
+        },
         decoration: ControlDecoration(
-          color: ringed ? palette.page : palette.well,
+          color: look == NameFieldLook.well ? palette.well : palette.page,
         ),
         foregroundDecoration: ControlDecoration(
-          border: ringed
-              ? Border.all(color: palette.accent, width: 1.5)
-              : PixelBorder.allOf(context, color: palette.line),
+          border: switch (look) {
+            NameFieldLook.well => PixelBorder.allOf(
+              context,
+              color: palette.line,
+            ),
+            NameFieldLook.ringed => Border.all(
+              color: palette.accent,
+              width: 1.5,
+            ),
+            NameFieldLook.boxed => PixelBorder.allOf(
+              context,
+              color: palette.line2,
+            ),
+          },
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: IntrinsicWidth(
-            child: TextField(
-              controller: field,
-              focusNode: focus,
-              selectionWidthStyle: BoxWidthStyle.tight,
-              autofocus: true,
-              maxLines: 1,
-              onSubmitted: (_) => onKeep(),
-              // A touch elsewhere keeps it, as a click does: a field keeps
-              // its focus through a touch outside it.
-              onTapOutside: (_) => focus.unfocus(),
-              cursorColor: palette.ink,
-              // The name's own type, not the field's from the theme.
-              style: style.copyWith(letterSpacing: 0, height: 1.2),
-              decoration: const InputDecoration(
-                isCollapsed: true,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
-              ),
-            ),
-          ),
+          child: look == NameFieldLook.boxed
+              ? text
+              : IntrinsicWidth(child: text),
         ),
       ),
     );

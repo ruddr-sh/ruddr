@@ -23,6 +23,7 @@ import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
+import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/quoted_words.dart';
@@ -3594,6 +3595,18 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> pairedTold() async => _keep?.tell();
+
+  /// Refused until the server's Wi-Fi listener gives its codes, its port
+  /// and its key (S448): never a QR without the key, which a phone pins
+  /// (the coordinator on A308, 1).
+  @override
+  Stream<PhonePairing> pairPhone() => Stream.error(const Refused(_noWiFi));
+
+  @override
+  Future<void> renameMachine(String name) async => throw const Refused(_noWiFi);
+
+  /// Why a server from before its Wi-Fi listener pairs no phone there.
+  static const _noWiFi = "This server can't pair a phone on your Wi-Fi yet";
 
   @override
   Future<ServerChanges> serverChanges() async =>

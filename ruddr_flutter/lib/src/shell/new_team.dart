@@ -1191,7 +1191,7 @@ class TeamRowView extends HookConsumerWidget {
               field: field,
               focus: focus,
               style: nameStyle,
-              ringed: true,
+              look: NameFieldLook.ringed,
               onKeep: keep,
               onLeave: () => editing.value = false,
             ),

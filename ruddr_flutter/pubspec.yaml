@@ -79,6 +79,9 @@ dependencies:
   # tokenizer, ported to pure Dart with an Oniguruma engine, as knot
   # colours code with Shiki. Pinned, as it reads every file you see.
   shiki_flutter: 1.1.0
+  # Pair a phone's QR (phone.md, *On your own Wi-Fi*; A308): its modules
+  # from what it carries, pure Dart, BSD-3. Pinned, as a phone reads it.
+  qr: 3.0.3
 
 dependency_overrides:
   # The Windows part as the app forks it (L45; its FORK.md): the page drawn

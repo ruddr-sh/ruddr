@@ -24,6 +24,7 @@ import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
+import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/quoted_words.dart';
@@ -1467,6 +1468,17 @@ abstract interface class Backend {
 
   /// Notes that you were told this app paired.
   Future<void> pairedTold();
+
+  /// Pairs a phone on your Wi-Fi while Pair a phone shows (phone.md, *On
+  /// your own Wi-Fi*; A308, S448): a code with what its QR carries of the
+  /// server and when it ends, a fresh one as each ends, then the phone that
+  /// paired with one, after which it ends. Its cancel ends the code. A
+  /// server that can't pair one refuses, as [Refused], in its words.
+  Stream<PhonePairing> pairPhone();
+
+  /// Renames this machine as a phone calls it, at its pairing and after
+  /// (S448): its own name at first.
+  Future<void> renameMachine(String name);
 
   /// The server's build and its changes, as its install baked them (S90,
   /// `changes.list`). Throws for a server older than them, which can't say.

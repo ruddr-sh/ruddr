@@ -1319,7 +1319,7 @@ class _NameRow extends HookWidget {
           child: NameField(
             field: field,
             focus: focus,
-            ringed: true,
+            look: NameFieldLook.ringed,
             style: TextStyle(
               fontSize: phone ? Sizes.of(context).rowName : FontSizes.s,
               color: palette.ink,

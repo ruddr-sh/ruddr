@@ -802,6 +802,13 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// Design page 84's `#i-phone`: a phone, as Pair a phone in the R's
+  /// menu.
+  static const phone = GlyphData([
+    RectMark(4.2, 1.8, 7.6, 12.4, radius: 1.8, stroke: 1.35),
+    PathMark('M7 12h2', stroke: 1.35, cap: StrokeCap.round),
+  ]);
+
   /// Design page 8's `#i-ci`: how CI stands, in the routine's pills.
   static const ci = GlyphData([
     CircleMark(8, 8, 6, stroke: 1.5),

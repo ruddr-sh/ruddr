@@ -5,27 +5,36 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../widgets/glyph.dart';
 import '../widgets/toast.dart';
 import 'chat_menu.dart';
 import 'team.dart';
 
-/// What a chat's menu says it did, or why it didn't, while its toast shows
-/// (A101, A119): its head, the line under it when it has one, and how many
-/// times one has shown, so that another shows its own.
-final menuToastProvider =
-    NotifierProvider<MenuToast, ({String head, String? line, int shown})?>(
-      MenuToast.new,
-    );
+/// What a menu's toast says: its head, with its [glyph] before it when it
+/// has one, the line under it when it has one, and how many times one has
+/// shown, so that another shows its own.
+typedef MenuToastSaid = ({
+  String head,
+  GlyphData? glyph,
+  String? line,
+  int shown,
+});
 
-class MenuToast extends Notifier<({String head, String? line, int shown})?> {
+/// What a chat's menu says it did, or why it didn't, while its toast shows
+/// (A101, A119), and what Pair a phone says once a phone paired (A308).
+final menuToastProvider = NotifierProvider<MenuToast, MenuToastSaid?>(
+  MenuToast.new,
+);
+
+class MenuToast extends Notifier<MenuToastSaid?> {
   var _shown = 0;
 
   @override
-  ({String head, String? line, int shown})? build() => null;
+  MenuToastSaid? build() => null;
 
-  /// Shows [head], with [line] under it.
-  void show(String head, {String? line}) =>
-      state = (head: head, line: line, shown: ++_shown);
+  /// Shows [head], with [glyph] before it and [line] under it.
+  void show(String head, {GlyphData? glyph, String? line}) =>
+      state = (head: head, glyph: glyph, line: line, shown: ++_shown);
 
   /// Says [refusal]'s words, as the server gave them, under [chat]'s name
   /// as its row has it; alone, once the chat is gone (L320).
@@ -75,15 +84,24 @@ class MenuToastLayer extends ConsumerWidget {
           onGone: () => ref.read(menuToastProvider.notifier).gone(said.shown),
           child: ToastFrame(
             child: ToastBody(
-              head: Text(
-                said.head,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: sizes.rowName,
-                  fontWeight: FontWeight.w600,
-                  color: palette.ink,
-                ),
+              head: Row(
+                spacing: 8,
+                children: [
+                  if (said.glyph case final glyph?)
+                    Glyph(glyph, size: 14, color: palette.ink),
+                  Flexible(
+                    child: Text(
+                      said.head,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: sizes.rowName,
+                        fontWeight: FontWeight.w600,
+                        color: palette.ink,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               line: switch (said.line) {
                 final line? => Text(

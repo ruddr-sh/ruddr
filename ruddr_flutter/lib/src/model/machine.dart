@@ -21,6 +21,7 @@ class Machine {
     this.providers = const [],
     this.subscriptions = const [],
     this.host,
+    this.name,
     this.os,
     this.vm,
     this.holders,
@@ -76,6 +77,11 @@ class Machine {
   /// The machine's name, as the network knows it (S143; machine.md, *Its
   /// head*).
   final String? host;
+
+  /// The name a phone calls it (S448; phone.md, *On your own Wi-Fi*):
+  /// [host]'s until a paired desktop renames it, and [host]'s again once
+  /// renamed to nothing. Null from a server before S448.
+  final String? name;
 
   /// Its system, by name and version: "Windows 11" where WSL runs inside
   /// Windows, "Ubuntu 24.04" or "macOS 27"; null for one not read.
@@ -180,6 +186,7 @@ class Machine {
           },
       ],
       host: kept(host, last.host),
+      name: kept(name, last.name),
       os: kept(os, last.os, windowsOwn: true),
       vm: vm,
       holders: kept(holders, last.holders, windowsOwn: true),
@@ -192,15 +199,16 @@ class Machine {
 
   /// It with [remaining], [providers] and [subscriptions] as given, as a
   /// vendor's reading changes them alone, the distro the server runs in,
-  /// [wslDistro], and whether hc's core [coreAnswers], as its start changes
-  /// it; the rest as it was, why Windows' figures stopped and its proxy's
-  /// port too.
+  /// [wslDistro], whether hc's core [coreAnswers], as its start changes
+  /// it, and its [name], as a rename changes it; the rest as it was, why
+  /// Windows' figures stopped and its proxy's port too.
   Machine copyWith({
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
     List<Subscription>? subscriptions,
     String? wslDistro,
     bool? coreAnswers,
+    String? name,
   }) => Machine(
     cpu: cpu,
     ramTotal: ramTotal,
@@ -213,6 +221,7 @@ class Machine {
     providers: providers ?? this.providers,
     subscriptions: subscriptions ?? this.subscriptions,
     host: host,
+    name: name ?? this.name,
     os: os,
     vm: vm,
     holders: holders,

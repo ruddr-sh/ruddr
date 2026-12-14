@@ -54,6 +54,7 @@ import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
+import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/project_kept.dart';
@@ -8691,6 +8692,90 @@ class FakeBackend implements Backend {
   Future<void> pairedTold() async {
     await noting;
     toldPaired = true;
+  }
+
+  /// The codes [pairPhone] gives, in order, a fresh one as each ends, from
+  /// the server's letters: made-up ones.
+  List<String> phoneCodes = const ['KTF4QX', 'M7TQ38', 'H2WZ9C'];
+
+  /// How long a code pairs a phone.
+  static const phoneCodeLasts = Duration(minutes: 5);
+
+  /// The port the server's Wi-Fi listener answers on (SPEC §14).
+  static const phonePort = 8744;
+
+  /// The SHA-256 of the made-up certificate its Wi-Fi listener serves, in
+  /// hex.
+  static const phoneKey =
+      '3f9ac21e7b04d5a8e61f2c93b8d047ae5c19f6b2a83d40e7c5b91f28d6a4e03b';
+
+  /// Why the server refuses to pair a phone, in its words, while it's set.
+  String? phonePairingRefusal;
+
+  /// Each code the window ended before a phone paired with it, in order.
+  final phoneCodesEnded = <String>[];
+
+  /// Each name the machine was renamed to, in order.
+  final machineRenames = <String>[];
+
+  /// The pairing that shows, the code it gave last, and when that ends.
+  StreamController<PhonePairing>? _phonePairing;
+  String? _phoneCode;
+  Timer? _phoneCodeEnds;
+  var _phoneCodesGiven = 0;
+
+  @override
+  Stream<PhonePairing> pairPhone() {
+    if (phonePairingRefusal case final reason?) {
+      return Stream.error(Refused(reason));
+    }
+    late final StreamController<PhonePairing> pairing;
+    void offer() {
+      final code = phoneCodes[_phoneCodesGiven++ % phoneCodes.length];
+      _phoneCode = code;
+      pairing.add(
+        PairingOffer(
+          code: code,
+          endsAt: _clock.now().add(phoneCodeLasts),
+          port: phonePort,
+          key: phoneKey,
+        ),
+      );
+      _phoneCodeEnds = Timer(phoneCodeLasts, offer);
+    }
+
+    pairing = StreamController(
+      onListen: offer,
+      onCancel: () {
+        if (!identical(_phonePairing, pairing)) return;
+        _phoneCodeEnds?.cancel();
+        if (_phoneCode case final code?) phoneCodesEnded.add(code);
+        _phonePairing = null;
+        _phoneCode = null;
+      },
+    );
+    return (_phonePairing = pairing).stream;
+  }
+
+  /// A phone on [system] pairs with the code the pairing that shows gave
+  /// last: it says so, and ends.
+  void phonePairs({String? system = 'Android'}) {
+    final pairing = _phonePairing;
+    if (pairing == null) throw StateError('No pairing shows');
+    _phoneCodeEnds?.cancel();
+    _phonePairing = null;
+    _phoneCode = null;
+    pairing
+      ..add(PhonePaired(system: system))
+      ..close();
+  }
+
+  /// Renames the machine, as the server does: its info tells the new name,
+  /// or for an empty one its host's again.
+  @override
+  Future<void> renameMachine(String name) async {
+    machineRenames.add(name);
+    machine = machine.copyWith(name: name.isEmpty ? machine.host : name);
   }
 
   /// What the server runs, its build and its changes, which
