@@ -52,7 +52,30 @@ import 'on_its_way.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'vs_code.dart';
-import 'page_pane.dart' show marginHead;
+import 'composer_text.dart' show ComposerMarks;
+import 'files_page.dart';
+import 'page_edit.dart';
+import 'page_life.dart' show AgentPageLife;
+import 'page_pane.dart'
+    show
+        MarkdownEditor,
+        MarkdownSend,
+        PageEditsBar,
+        PageModeTabs,
+        PageOrMarkdown,
+        SavedToast,
+        marginHead,
+        pageLayerColors;
+import 'page_web.dart'
+    show
+        LoadFailed,
+        PageBlockClick,
+        PageBlockClosed,
+        PageBlockTyped,
+        PageEvent,
+        PageKey,
+        PageSaveKey;
+import 'window_keys.dart' show windowKey, windowKeysWork;
 import 'path_tree.dart';
 import 'project_work.dart';
 import 'decisions_state.dart' show sidePanelProvider;
@@ -1071,7 +1094,10 @@ class FilesCode extends ConsumerStatefulWidget {
 }
 
 class _FilesCodeState extends ConsumerState<FilesCode>
-    with TickerProviderStateMixin, CodePeeks<FilesCode, String> {
+    with
+        TickerProviderStateMixin,
+        CodePeeks<FilesCode, String>,
+        MarkdownEditor<FilesCode> {
   final _scroll = WheelGlideController();
 
   /// What takes the code to a row, built or not ([goToCodeRow]).
@@ -1170,14 +1196,163 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     path: widget.path,
   );
 
+  /// A Markdown file read as its page (A269; docs.md, *A Markdown file in
+  /// Files*): its view's life and your edit of it, kept while your changes
+  /// wait ([FilesPages]); none for code, which stays VS Code's to edit
+  /// (BRIEF §3).
+  FilesPage? _page;
+  StreamSubscription<PageEvent>? _heard;
+
+  /// Where its page comes from, kept or new, and goes.
+  late final FilesPages _pages = ref.read(filesPagesProvider);
+
   @override
   void initState() {
     super.initState();
     _leaveEscapes;
-    _wentFor = ref.read(filesPlaceProvider(widget.files)).goes - 1;
+    final place = ref.read(filesPlaceProvider(widget.files));
+    _wentFor = place.goes - 1;
     _scroll.addListener(_colourInView);
     _cursor.addListener(_cursorMoved);
+    if (filesReadsAsPage(widget.path)) {
+      final page = _pages.take(_at);
+      _page = page;
+      final editing = page.life.editing;
+      // It opens as it reads (#files-b), but in its lines, its threads
+      // beside them, when Files goes to a line of it, as a found line's or
+      // a thread's (A269's answer 4); and as you left it, your changes
+      // waiting.
+      if (!editing.holds && place.line != null) {
+        editing.mode = PageMode.markdown;
+      }
+      editing
+        ..actions = this
+        ..addListener(_editingMoved);
+      page.life.addListener(_lifeMoved);
+      page
+        ..addListener(_editingMoved)
+        // A text that moved as its page drew it is Files' to read again,
+        // its Markdown showing the text its page draws.
+        ..onMoved = () => ref.invalidate(filesShownProvider(_at));
+      _heard = page.life.events.listen(_hearPage);
+      ref.listenManual(filesShownProvider(_at), (_, shown) {
+        if (shown.value case final shown?) unawaited(page.read(shown.file));
+      }, fireImmediately: true);
+    }
   }
+
+  /// What the page's view tells: your edit of it, and the window's keys,
+  /// pressed in it, which do what they do anywhere, as a page's pane has
+  /// them (navigation.md, *Doors, menus and keys*, rule 5).
+  void _hearPage(PageEvent event) {
+    if (!mounted) return;
+    switch (event) {
+      case PageBlockClick() ||
+          PageBlockTyped() ||
+          PageBlockClosed() ||
+          PageSaveKey():
+        editHeard(event);
+      case PageKey(:final key):
+        if (windowKeysWork(context, ref)) windowKey(ref, key);
+      default:
+    }
+  }
+
+  /// As its view's life moves: a version shown, which the text you edit
+  /// follows while none of your words holds it.
+  void _lifeMoved() {
+    if (!mounted) return;
+    versionMoved();
+    setState(() {});
+  }
+
+  /// As your edit moves: how it reads, which the margin follows; and as
+  /// its page draws a text, or can't.
+  void _editingMoved() {
+    if (mounted) setState(() {});
+  }
+
+  // Your edit of a Markdown file (A269): of the text Files read of it, the
+  // one its view shows once it does, and Save writing the file in the
+  // folder picked (S408's files.save).
+
+  @override
+  AgentPageLife get editedLife => _page!.life;
+
+  @override
+  int? get editedVersion => _page?.life.shown ?? _page?.version;
+
+  @override
+  Future<String?> textOf(int version) async => _page?.textOf(version);
+
+  /// Its Markdown is the file as it stands, read-only while your changes
+  /// wait (A269's answer 3).
+  @override
+  bool get editsMarkdown => false;
+
+  @override
+  MarkdownSend get sendOf {
+    final page = _page!;
+    final at = _at;
+    final backend = ref.read(backendProvider);
+    final windows = ProviderScope.containerOf(context, listen: false);
+    return (sent) async {
+      final opened =
+          page.textOf(sent.version) ??
+          (throw StateError('no text of v${sent.version} of ${at.path}'));
+      final done = await backend.filesSave(
+        at.project,
+        at.worktree,
+        at.path,
+        opened: opened,
+        changes: sent.pending,
+      );
+      // The chat told is the one working there as the save wrote it, which
+      // the server reads from the worktrees as they stand then, as Files
+      // reads them again now, before its toast names it (A269's answer 1).
+      if (done.saved.isNotEmpty) {
+        try {
+          await windows.refresh(filesWorktreesProvider(at.project).future);
+        } on Exception catch (error, stack) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'ruddr',
+              context: ErrorDescription("while reading who's told of a save"),
+            ),
+          );
+        }
+      }
+      // Files reads it again: saved, the page draws what was written
+      // (#files-d); refused, Markdown shows the words its agent wrote there,
+      // as the file stands (A269's answer 3). Gone, it reads it again as it
+      // opens it.
+      if (mounted) ref.invalidate(filesShownProvider(at));
+      return done;
+    };
+  }
+
+  @override
+  Future<void> quietly(Future<void> future, String doing) async {
+    try {
+      await future;
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription(doing),
+        ),
+      );
+    }
+  }
+
+  /// Whether it shows the file's lines in the code view: code, or a
+  /// Markdown file in Markdown (#files-c).
+  bool get _inCode =>
+      _page == null || _page!.life.editing.mode == PageMode.markdown;
 
   /// The cursor moved: the places of the name it's on are read, as its
   /// language's server marks them, and those of a name it left go.
@@ -1344,6 +1519,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     super.didChangeDependencies();
     pacePeek();
     _marginIn.duration = Motion.of(context).medium;
+    // A Markdown file's page takes the app's colours, as they change.
+    if (_page case final page?) {
+      unawaited(
+        quietly(
+          page.life.theme(pageLayerColors(Palette.of(context))),
+          "while giving a page the app's colours",
+        ),
+      );
+    }
   }
 
   /// While a long file's colours are on their way (A134), those of the
@@ -1361,6 +1545,17 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   @override
   void dispose() {
+    if (_page case final page?) {
+      unawaited(_heard?.cancel());
+      page.life.removeListener(_lifeMoved);
+      page
+        ..removeListener(_editingMoved)
+        ..onMoved = null;
+      final editing = page.life.editing..removeListener(_editingMoved);
+      if (identical(editing.actions, this)) editing.actions = null;
+      // Kept while your changes wait, or let go.
+      _pages.release(page);
+    }
     _leaveEscapes();
     _scroll.dispose();
     _list.dispose();
@@ -1378,8 +1573,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     super.dispose();
   }
 
+  /// Whether the margin stands beside the code: in the code view alone, as
+  /// a Markdown file's threads are on its lines (A269's answer 4).
   bool _marginShowsWith(List<ChatThread> notes) =>
-      _composing || (!_putAway && notes.isNotEmpty);
+      _inCode && (_composing || (!_putAway && notes.isNotEmpty));
 
   void _moveMargin(bool shows) {
     if (!_marginInSet) {
@@ -1678,6 +1875,99 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     );
   }
 
+  /// A Markdown file as it reads (#files-b): its page as the server draws
+  /// it, at 100% as a browser draws it, in the page view a page's pane
+  /// shows, Edit opening a block where you click it (#files-d); in
+  /// Markdown, its lines in [code] over it (#files-c); a save's toast at its
+  /// foot, naming the chat told, the one working there; and what an open
+  /// block's styling is read under. Until its page shows, Ruddr's face
+  /// says it reads [name], or why it couldn't.
+  Widget _asPage(FilesPage page, Widget code, String name) {
+    final palette = Palette.of(context);
+    final life = page.life;
+    // Its text not drawn, or its drawing not shown.
+    final failure = page.failure ?? life.failure;
+    final wait = switch (failure) {
+      final failure? => ViewFailed(
+        "Couldn't read $name",
+        why: whyOf(failure) ?? (failure is LoadFailed ? failure.reason : null),
+        again: failure is Refused && !failure.passes
+            ? null
+            : page.failure != null
+            ? page.again
+            : life.again,
+      ),
+      null =>
+        life.opening || page.version == null
+            ? ViewReading('Reading $name')
+            : null,
+    };
+    final told = widget.worktree.answers ?? widget.worktree.chats.firstOrNull;
+    final toldName = told == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (chats) => chats.value
+                  ?.where((each) => each.id == told)
+                  .firstOrNull
+                  ?.name,
+            ),
+          );
+    final view = ColoredBox(
+      color: palette.well,
+      child: life.view(
+        key: ObjectKey(life),
+        over: [
+          Positioned.fill(
+            child: IgnorePointer(
+              ignoring: wait == null,
+              child: WaitsFor(
+                wait: wait,
+                frame: (face) => ColoredBox(color: palette.well, child: face),
+                builder: (_) => const SizedBox(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PageOrMarkdown(
+          editing: life.editing,
+          ofEdits: false,
+          page: view,
+          // On the code's ground, over the page's.
+          markdown: (_) => ColoredBox(color: palette.page, child: code),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: SavedToast(
+            saved: life.editing.saved,
+            words: (_) => (
+              'Saved',
+              switch (toldName) {
+                final name? => "· $name's agent is told what changed",
+                null => null,
+              },
+            ),
+          ),
+        ),
+        // What an open block's styling is read under (A268).
+        Positioned(
+          left: 0,
+          top: 0,
+          width: 0,
+          height: 0,
+          child: ComposerMarks(child: SizedBox.shrink(key: marks)),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -1716,13 +2006,27 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       WidgetsBinding.instance.addPostFrameCallback((_) => _colourInView());
     }
     final language = _language;
-    // A found line's go takes the code there, once its lines are here.
+    // A found line's go takes the code there, once its lines are here: a
+    // Markdown file's first into its lines, the code view (A269's answer
+    // 4).
     if (read != null && goes != _wentFor) {
       _wentFor = goes;
       if (ref.read(filesPlaceProvider(widget.files)).line case final line?) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+        void go() => WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _goToLine(line);
         });
+        if (_inCode) {
+          go();
+        } else {
+          unawaited(
+            quietly(
+              chooseNow(PageMode.markdown).then((_) {
+                if (mounted) go();
+              }),
+              'while going to a line',
+            ),
+          );
+        }
       }
     }
     CodeLines? linesOf(String? key) => switch (key) {
@@ -1811,8 +2115,27 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               detail: '${notes.length}',
               look: ButtonLook.ghost,
               small: true,
-              onPressed: () => setState(() => _putAway = false),
+              // In Read and Edit, into its lines, its threads beside them
+              // (A269's answer 4).
+              onPressed: () {
+                setState(() => _putAway = false);
+                if (!_inCode) choose(PageMode.markdown);
+              },
             ),
+          // A Markdown file's changes, and its switch (#files-b, #files-d),
+          // once its text is read.
+          // The changes take their own width, the path giving way first,
+          // so the switch stands at the head's end.
+          if (_page case final page? when read?.file.text != null) ...[
+            IntrinsicWidth(
+              child: PageEditsBar(
+                editing: page.life.editing,
+                save: 'Save',
+                refusedOf: (_) => 'Changed since you opened it',
+              ),
+            ),
+            PageModeTabs(editing: page.life.editing),
+          ],
         ],
       ),
     );
@@ -1830,7 +2153,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         ),
       );
     } else {
-      inner = Focus(
+      final code = Focus(
         focusNode: _codeFocus,
         // F12 opens a name's definition, and Alt+Z wraps the long lines, or
         // no longer does.
@@ -1908,6 +2231,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           ),
         ),
       );
+      inner = switch (_page) {
+        final page? => _asPage(page, code, name),
+        null => code,
+      };
     }
     final body = WaitsFor(
       wait: read == null

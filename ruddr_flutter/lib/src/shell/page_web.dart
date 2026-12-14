@@ -24,6 +24,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../model/project.dart' show ProjectId;
 import '../model/quoted_words.dart';
 import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
@@ -905,6 +906,20 @@ abstract class PageWeb {
   /// [address].
   Future<Uri> urlOf(PageId page, int version, String file, {String address});
 
+  /// Serves the Markdown file at [path] of [worktree] of [project] as
+  /// Files reads it, as its page (A269; docs.md, *A Markdown file in
+  /// Files*), until its root is let go ([FilePageRoot.drop]): each version
+  /// of it, `<path>.html`, as [drawn] gives that version's drawing, the
+  /// server's of the text Files read as it (S433), the same at each load;
+  /// beside it, the files it loads by a relative address, read from the
+  /// worktree.
+  FilePageRoot fileRoot(
+    ProjectId project,
+    String worktree,
+    String path, {
+    required String? Function(int version) drawn,
+  });
+
   /// Why the app's server couldn't serve the file at [url] the last time it
   /// was asked, in what the server said, as [Refused] or a timeout; null
   /// once it served it, or for none it failed (L256).
@@ -1019,15 +1034,35 @@ class WebPageWeb implements PageWeb {
     String address = '',
   }) async {
     final server = await (_server ??= _serve());
-    final path = [
-      for (final part in file.split('/'))
-        if (part.isNotEmpty) Uri.encodeComponent(part),
-    ].join('/');
+    final path = _encoded(file);
     return Uri.parse(
       'http://127.0.0.1:${server.port}/p${page.value}/v$version/$path'
       '$address',
     );
   }
+
+  /// The Markdown files it serves for Files, by the number their
+  /// addresses carry ([fileRoot]), while their roots stand.
+  final _fileRoots = <int, _FileRoot>{};
+  var _nextRoot = 0;
+
+  @override
+  FilePageRoot fileRoot(
+    ProjectId project,
+    String worktree,
+    String path, {
+    required String? Function(int version) drawn,
+  }) {
+    final root = _FileRoot(this, _nextRoot++, project, worktree, path, drawn);
+    _fileRoots[root.number] = root;
+    return root;
+  }
+
+  /// [file]'s path, each of its parts encoded for an address.
+  static String _encoded(String file) => [
+    for (final part in file.split('/'))
+      if (part.isNotEmpty) Uri.encodeComponent(part),
+  ].join('/');
 
   Future<HttpServer> _serve() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -1043,8 +1078,9 @@ class WebPageWeb implements PageWeb {
   int? _pagesPort;
 
   /// Answers [request] for `/p<page>/v<version>/<path>` with the file the
-  /// server keeps, and for [kitAddress] with the kit the server serves
-  /// (S208), or 404.
+  /// server keeps, for `/f<worktree>/v<version>/<path>` with a worktree's
+  /// file for Files ([_answerFile]), and for [kitAddress] with the kit the
+  /// server serves (S208), or 404.
   Future<void> _answer(HttpRequest request) async {
     final response = request.response;
     try {
@@ -1055,6 +1091,9 @@ class WebPageWeb implements PageWeb {
         return;
       }
       final segments = request.uri.pathSegments;
+      if (segments.isNotEmpty && segments[0].startsWith('f')) {
+        return await _answerFile(request, segments);
+      }
       final page = segments.isNotEmpty && segments[0].startsWith('p')
           ? int.tryParse(segments[0].substring(1))
           : null;
@@ -1085,6 +1124,48 @@ class WebPageWeb implements PageWeb {
     } finally {
       await response.close();
     }
+  }
+
+  /// Answers [request], whose path's [segments] are
+  /// `f<root>/v<version>/<path>`, for Files (A269): the root's Markdown
+  /// file's page, `<its path>.html`, that version's drawing, the same at
+  /// each load ([fileRoot]); any other file, as a page loads one beside it,
+  /// read from the worktree; or 404, for a root let go or a version it
+  /// keeps no drawing of.
+  Future<void> _answerFile(HttpRequest request, List<String> segments) async {
+    final response = request.response;
+    final root = _fileRoots[int.tryParse(segments[0].substring(1)) ?? -1];
+    final version = segments.length > 1 && segments[1].startsWith('v')
+        ? int.tryParse(segments[1].substring(1))
+        : null;
+    final path = segments.length > 2 ? segments.skip(2).join('/') : '';
+    if (request.method != 'GET' ||
+        root == null ||
+        version == null ||
+        path.isEmpty ||
+        segments.contains('..')) {
+      response.statusCode = HttpStatus.notFound;
+      return;
+    }
+    if (path == '${root.path}.html') {
+      final html = root.drawn(version);
+      if (html == null) {
+        response.statusCode = HttpStatus.notFound;
+        return;
+      }
+      _whys.remove(request.uri.path);
+      response.headers.contentType = contentTypeOf(path);
+      response.add(utf8.encode(html));
+      return;
+    }
+    final bytes = await backend.filesPageFile(
+      root.project,
+      root.worktree,
+      path,
+    );
+    _whys.remove(request.uri.path);
+    response.headers.contentType = contentTypeOf(path);
+    response.add(bytes);
   }
 
   /// WebView2's environment, its data in the app's own folder, made once
@@ -2838,4 +2919,47 @@ class _WebViewState extends State<_WebView> {
     widget.onBuilt?.call(false);
     super.dispose();
   }
+}
+
+/// A Markdown file the app's server serves for Files, as its page
+/// ([PageWeb.fileRoot]; A269).
+abstract interface class FilePageRoot {
+  /// Where version [version] of the file is served, the file [file] beside
+  /// it, at [address].
+  Future<Uri> urlOf(int version, String file, {String address});
+
+  /// Lets it go: its addresses are served no more.
+  void drop();
+}
+
+/// A Markdown file [WebPageWeb] serves for Files, by the [number] its
+/// addresses carry.
+class _FileRoot implements FilePageRoot {
+  _FileRoot(
+    this._web,
+    this.number,
+    this.project,
+    this.worktree,
+    this.path,
+    this.drawn,
+  );
+
+  final WebPageWeb _web;
+  final int number;
+  final ProjectId project;
+  final String worktree;
+  final String path;
+  final String? Function(int version) drawn;
+
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) async {
+    final server = await (_web._server ??= _web._serve());
+    return Uri.parse(
+      'http://127.0.0.1:${server.port}/f$number/v$version/'
+      '${WebPageWeb._encoded(file)}$address',
+    );
+  }
+
+  @override
+  void drop() => _web._fileRoots.remove(number);
 }

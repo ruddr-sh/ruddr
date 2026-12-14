@@ -1201,6 +1201,37 @@ abstract interface class Backend {
     List<MessageChip> chips = const [],
   });
 
+  /// The Markdown file at [path] of [worktree] as it stands, drawn as its
+  /// page (S433's files.page; docs.md, *A Markdown file in Files*): its
+  /// HTML, as a page's version draws it. One the server refuses, as a file
+  /// that isn't Markdown, is [Refused].
+  Future<String> filesPage(ProjectId project, String worktree, String path);
+
+  /// The file at [path] of [worktree] a drawn Markdown file loads by a
+  /// relative address, as an image beside it (S433's files.pageFile): its
+  /// bytes, typed by its path, as a page's loads are. One out of the
+  /// worktree, or not there, is [Refused].
+  Future<Uint8List> filesPageFile(
+    ProjectId project,
+    String worktree,
+    String path,
+  );
+
+  /// Saves your [changes] to the Markdown file at [path] of [worktree],
+  /// made on [opened], its text as you opened it (S408's files.save;
+  /// docs.md, *A Markdown file in Files*): written in that folder, a change
+  /// whose lines its agent changed since left out (docs.md, *Build notes*),
+  /// and the chat working there told. Returns no version, a file having
+  /// none, and the changes that saved and those that didn't, by their
+  /// lines. One the server refuses is [Refused].
+  Future<MarkdownSaved> filesSave(
+    ProjectId project,
+    String worktree,
+    String path, {
+    required String opened,
+    required List<MarkdownEdit> changes,
+  });
+
   /// The threads on lines of [worktree]'s files, each chat's, in the order
   /// they were started, then again at each change of one, a new one too.
   Stream<List<ChatThread>> watchFilesNotes(ProjectId project, String worktree);

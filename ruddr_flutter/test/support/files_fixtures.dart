@@ -14,11 +14,12 @@ import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/project_work.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
-import 'app.dart' show drawingClock;
+import 'app.dart' show drawingClock, showProject;
 import 'calls.dart' show containerOf;
 import 'fixtures.dart';
 import 'pages.dart';
@@ -147,6 +148,32 @@ abstract final class CodeFiles {
     3: [CodeToken(0, 5, CodeKind.keyword), CodeToken(15, 12, CodeKind.method)],
   };
 
+  /// A doc of herdr's, as design page 73's #files-b reads one (A269),
+  /// its words made up: its title, a paragraph and a list of two items.
+  static const threadsDoc = 'docs/features/threads.md';
+  static const threadsDocText =
+      "# A chat's threads\n"
+      '\n'
+      'A thread starts from a message, or from nothing.\n'
+      '\n'
+      '- The chat shows its line alone.\n'
+      "- The agent's answer lands in the thread.\n";
+
+  /// [path] of [worktree] holding [text], a Markdown file no language
+  /// server reads, its text's hash made up from it.
+  static FilesFile markdown(
+    String path,
+    String text, {
+    String worktree = herdr,
+  }) => FilesFile(
+    worktree: worktree,
+    path: path,
+    full: '$worktree/$path',
+    size: text.length,
+    text: text,
+    hash: hashOf(text),
+  );
+
   /// Where hc's files sit in herdr, each folder of the drawing's tree
   /// holding a file so that it lists, made up past socket_path.dart and
   /// gateway.dart.
@@ -262,6 +289,18 @@ Future<void> showFiles(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
+/// Starts the app on herdr's Files on the desktop, on [backend], its pages
+/// on [web], as Code's switch shows them.
+Future<void> showFilesOn(
+  WidgetTester tester,
+  FakeBackend backend,
+  FakePageWeb web,
+) async {
+  await startOnHerdr(tester, backend, web: web);
+  await showProject(tester, Projects.herdr.id, page: ProjectPage.code);
+  await showFiles(tester);
+}
+
 /// Files' tree's rows, while they show.
 Finder get filesTree => find.byType(FilesTreeList);
 
@@ -352,6 +391,27 @@ Future<void> openFileInFiles(WidgetTester tester, String path) async {
         filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier,
       )
       .openFile(path);
+  await letPageSettle(tester);
+}
+
+/// Opens [path] in herdr's Files at its [line], as a found line or a
+/// thread's lines take it there, and lets it settle.
+Future<void> openFileInFilesAt(
+  WidgetTester tester,
+  String path,
+  int line,
+) async {
+  containerOf(tester)
+      .read(
+        filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier,
+      )
+      .openFile(path, line: line);
+  await letPageSettle(tester);
+}
+
+/// Clicks [mode] in the switch of Files' Markdown file, and lets it settle.
+Future<void> chooseMode(WidgetTester tester, String mode) async {
+  await tester.tap(inFilesCode(find.text(mode)));
   await letPageSettle(tester);
 }
 

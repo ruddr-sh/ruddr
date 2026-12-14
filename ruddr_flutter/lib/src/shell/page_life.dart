@@ -17,6 +17,16 @@ import 'page_web.dart';
 // patches/c1, area 3): the panes show what it says, and none decides a
 // fade, a picture or a well.
 
+/// A version of a page as its view shows it: its number, and the file it
+/// opens with.
+typedef PageVersion = ({int version, String file});
+
+/// Where a page's view loads [version] of it, [file], at [address] in it:
+/// an agent's page's from the server's copy of its versions, or a Markdown
+/// file of Files' as the server draws it (A269).
+typedef PageUrlOf =
+    Future<Uri> Function(int version, String file, String address);
+
 /// One page view's life (patches/c1): its view, made with it and let go
 /// with it, awake or suspended as it's told; what the window drew of it
 /// as it left the screen, standing in its place once it's built again
@@ -196,9 +206,22 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 /// view it takes. Until it stands where it opens down its page, the
 /// panel's well stands in its place (L192). Should its view's renderer go,
 /// as Android ends it, it opens again in a new view from the server's
-/// copy, where it stood (A93).
+/// copy, where it stood (A93). A Markdown file Files reads takes one too,
+/// each of its texts a version (A269; docs.md, *A Markdown file in
+/// Files*).
 class AgentPageLife extends PageLife<PageSurface> {
-  AgentPageLife(this.page, this._web, {required super.takesInput})
+  /// Page [page]'s, each of its versions from the server's copy.
+  AgentPageLife(PageId page, PageWeb web, {required bool Function() takesInput})
+    : this.at(
+        web,
+        (version, file, address) =>
+            web.urlOf(page, version, file, address: address),
+        takesInput: takesInput,
+      );
+
+  /// One whose versions load from where [_urlOf] says, as a Markdown file
+  /// of Files' does, drawn by the server (A269).
+  AgentPageLife.at(this._web, this._urlOf, {required super.takesInput})
     : super(_web.surface) {
     _hear();
     editing.addListener(_edited);
@@ -235,8 +258,10 @@ class AgentPageLife extends PageLife<PageSurface> {
       ? (on: false, saves: false)
       : (on: editing.mode == PageMode.edit, saves: editing.count > 0);
 
-  final PageId page;
   final PageWeb _web;
+
+  /// Where its view loads a version, its file, at an address in it.
+  final PageUrlOf _urlOf;
 
   /// What its view tells, whichever view it is: the one shown; your own
   /// keys and clicks ([PageInput]) only while the window takes your input
@@ -255,7 +280,7 @@ class AgentPageLife extends PageLife<PageSurface> {
   bool get opening => _shown == null && _failure == null;
 
   /// The page as it's to show it, and where the first view opens.
-  AgentPageView? _wanted;
+  PageVersion? _wanted;
   String _opensAt = '';
 
   /// Where it opens, as it was handed over, until it first shows.
@@ -426,7 +451,11 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Shows [view] once it is a version it doesn't show yet: the first where
   /// it was handed over, else at [at]; a newer one where you are, loaded
   /// beside the one shown.
-  void want(AgentPageView view, {String at = ''}) {
+  void want(AgentPageView view, {String at = ''}) =>
+      show((version: view.version, file: view.file), at: at);
+
+  /// Shows [view] once it is a version it doesn't show yet, as [want] does.
+  void show(PageVersion view, {String at = ''}) {
     if (_wanted?.version != view.version) {
       _failed = null;
       // A newer one wanted first since it was away came meanwhile (L260).
@@ -510,16 +539,11 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Loads [view] in its first view, where it was handed over or at its
   /// state for what the panel shows, as far down, under the well while it
   /// goes down there.
-  Future<void> _open(AgentPageView view) async {
+  Future<void> _open(PageVersion view) async {
     final surface = _surface;
     final address = _handed?.address ?? _opensAt;
     final y = _handed?.y;
-    final url = await _web.urlOf(
-      page,
-      view.version,
-      view.file,
-      address: address,
-    );
+    final url = await _urlOf(view.version, view.file, address);
     if (_stale(surface)) return;
     await surface.load(url);
     if (_stale(surface)) return;
@@ -549,7 +573,7 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// new one goes there too and paints again, until it has painted where
   /// the one shown still stands; and while it's held ([hold]), it waits,
   /// then goes there.
-  Future<void> _loadBeside(AgentPageView view) async {
+  Future<void> _loadBeside(PageVersion view) async {
     final shown = _surface;
     final beside = _make();
     _beside = beside;
@@ -558,7 +582,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     _redraw();
     try {
       var at = _address;
-      final url = await _web.urlOf(page, view.version, view.file, address: at);
+      final url = await _urlOf(view.version, view.file, at);
       if (_stale(shown)) return;
       await beside.load(url);
       if (_stale(shown)) return;

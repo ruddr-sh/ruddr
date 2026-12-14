@@ -1,60 +1,82 @@
 part of 'page_pane.dart';
 
-// A Markdown page edited where you read it (docs.md, *Read, Edit,
-// Markdown*; design page 73; A268): the pane's half, which hears the
+// A Markdown file edited where you read it (docs.md, *Read, Edit,
+// Markdown*, and *A Markdown file in Files*; design page 73; A268, A269):
+// the half of the pane showing it, a page's or Files', which hears the
 // page's blocks open and close, keeps your changes on its view's life
 // ([PageEditing]), and does what its bar's switch, Discard and Save ask.
 
-/// The pane's edit of a Markdown page (A268): Edit has a click on a block
-/// open its lines where it stands, as its Markdown, its marks muted as the
-/// composer mutes them ([composerStylesOf]), styled again as you type; Esc,
-/// or a click elsewhere, closes it, your words a change to the version you
-/// edit ([MarkdownEdits]), and the page draws it again from its Markdown
-/// (S408's pages.block). Markdown shows the whole text to edit as the code
-/// view does ([PageMarkdown]). Save sends the changes as the page's next
-/// version (S408's pages.save): saved, the page reads its new version,
-/// which it outlines as it does today, and a toast says so; a change its
-/// agent's words stood in the way of stays, its block open again with your
-/// words, and the bar says who changed it (docs.md, *Build notes*).
-/// Discard drops them all, the page drawn as its version draws it.
-mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
-  AgentPageLife get _life;
-  Future<void> _quietly(Future<void> future, String doing);
+/// How a pane's edit sends your changes [sent], as Save does: to the page's
+/// next version, or to the file in the folder Files picked. Made at Save's
+/// click, before anything waits, of what it needs then, as the pane may go
+/// before the answer comes.
+typedef MarkdownSend = Future<MarkdownSaved> Function(MarkdownEdits sent);
 
-  PageEditing get _editing => _life.editing;
+/// A pane's edit of a Markdown file shown as its page (A268; A269 for
+/// Files'): Edit has a click on a block open its lines where it stands, as
+/// its Markdown, its marks muted as the composer mutes them
+/// ([composerStylesOf]), styled again as you type; Esc, or a click
+/// elsewhere, closes it, your words a change to the version you edit
+/// ([MarkdownEdits]), and the page draws it again from its Markdown (S408's
+/// pages.block). Markdown shows the whole text, a page's to edit as the
+/// code view does ([PageMarkdown]), Files' in its code view. Save sends the
+/// changes ([sendOf]): saved, the page reads what was written, which a
+/// page outlines as it does today, and a toast says so; a change its
+/// agent's words stood in the way of stays, its block open again with your
+/// words, and the bar says so (docs.md, *Build notes*). Discard drops them
+/// all, the page drawn as its version draws it.
+mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
+    implements PageEditActions {
+  /// The life of the view the pane shows the file in.
+  AgentPageLife get editedLife;
+
+  /// The version you edit: the one the page shows, else, before it shows
+  /// one, the one its pane reads; null for none.
+  int? get editedVersion;
+
+  /// Version [version]'s whole text; null for a file that isn't Markdown.
+  Future<String?> textOf(int version);
+
+  /// How Save sends your changes, made at its click ([MarkdownSend]).
+  MarkdownSend get sendOf;
+
+  /// Runs [future], reporting what it throws, as the pane does [doing].
+  Future<void> quietly(Future<void> future, String doing);
+
+  /// Whether Markdown edits the text, as a page's does; Files' shows the
+  /// file as it stands, read-only (A269's answer 3).
+  bool get editsMarkdown => true;
+
+  PageEditing get _editing => editedLife.editing;
 
   /// What stands under [ComposerMarks], whose styles an open block takes.
-  final _marks = GlobalKey(debugLabel: "The composer's marks");
+  final marks = GlobalKey(debugLabel: "The composer's marks");
 
   /// The version you edit, its text read once Edit or Markdown first needs
   /// it, with your changes: the one the page shows, read again once it
-  /// shows another while none of your changes holds it; null for a page
+  /// shows another while none of your changes holds it; null for a file
   /// that isn't Markdown, or none shown.
   Future<MarkdownEdits?> _editsNow() async {
-    final shown = _life.shown;
+    final shown = editedVersion;
     final had = _editing.edits;
     if (had != null && (had.version == shown || had.count > 0)) return had;
-    final row = ref.read(agentPageProvider(widget.page));
-    if (shown == null || row == null || !row.markdown) return null;
-    final backend = ref.read(backendProvider);
-    final bytes = await backend.agentPageFile(widget.page, shown, row.file);
+    if (shown == null) return null;
+    final text = await textOf(shown);
+    if (text == null) return null;
     final now = _editing.edits;
     if (now != null && (now.version == shown || now.count > 0)) return now;
-    return _editing.edits = MarkdownEdits.of(
-      shown,
-      utf8.decode(bytes, allowMalformed: true),
-    );
+    return _editing.edits = MarkdownEdits.of(shown, text);
   }
 
   /// What the page's view tells of your edit.
-  void _editHeard(PageEvent event) {
+  void editHeard(PageEvent event) {
     switch (event) {
       case PageBlockClick():
-        unawaited(_quietly(_openBlock(event), 'while opening a block'));
+        unawaited(quietly(_openBlock(event), 'while opening a block'));
       case PageBlockTyped(:final text):
         unawaited(
-          _quietly(
-            _life.surface.styleBlock(text, _marksOf(text)),
+          quietly(
+            editedLife.surface.styleBlock(text, _marksOf(text)),
             'while styling a block',
           ),
         );
@@ -79,7 +101,7 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
     final lines = edits.lines;
     if (first < 1 || last < first || last > lines.length) return;
     final text = lines.sublist(first - 1, last).join('\n');
-    final opened = await _life.surface.openBlock(
+    final opened = await editedLife.surface.openBlock(
       first,
       last,
       text: text,
@@ -91,7 +113,7 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
   /// [text] as the composer styles it, run by run: its marks muted, its
   /// bold, italic, struck and linked words, and its code (A268).
   List<BlockMarks> _marksOf(String text) {
-    final context = _marks.currentContext;
+    final context = marks.currentContext;
     if (context == null || text.isEmpty) return const [];
     final palette = Palette.of(context);
     final styles = composerStylesOf(
@@ -135,10 +157,10 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
     final next = edits.replaced(closed.first, closed.last, closed.lines);
     _editing.edits = next;
     final backend = ref.read(backendProvider);
-    final surface = _life.surface;
+    final surface = editedLife.surface;
     final count = closed.lines.length;
     unawaited(
-      _quietly(() async {
+      quietly(() async {
         final html = count == 0
             ? null
             : await backend.markdownBlock(
@@ -155,13 +177,13 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
   /// Closes the block open, keeping your words, as Esc does.
   Future<void> _closeOpen() async {
     if (!_editing.open) return;
-    final closed = await _life.surface.closeBlock();
+    final closed = await editedLife.surface.closeBlock();
     _editing.open = false;
     if (closed != null) _closed(closed);
   }
 
   /// What your typing in the whole Markdown made of the text you edit.
-  void _typed(String text) {
+  void typedMarkdown(String text) {
     final edits = _editing.edits;
     if (edits == null) return;
     final next = edits.typed(text);
@@ -179,7 +201,7 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
     if (edits.changes.isEmpty) {
       // Typed back as it was: the page as its version draws it.
       _editing.behind = false;
-      _life.drawAgain();
+      editedLife.drawAgain();
       return;
     }
     final html = await ref
@@ -190,13 +212,16 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
           to: math.max(1, edits.lines.length),
           item: false,
         );
-    await _life.surface.drawAll(html ?? '', changed: edits.changedRuns);
+    await editedLife.surface.drawAll(html ?? '', changed: edits.changedRuns);
     _editing.behind = false;
   }
 
   @override
   void choose(PageMode mode) =>
-      unawaited(_quietly(_choose(mode), 'while switching how a page reads'));
+      unawaited(quietly(_choose(mode), 'while switching how a page reads'));
+
+  /// Switches to [mode], as [choose] does, done once it has.
+  Future<void> chooseNow(PageMode mode) => _choose(mode);
 
   Future<void> _choose(PageMode mode) async {
     final was = _editing.mode;
@@ -210,11 +235,11 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
 
   @override
   void discard() =>
-      unawaited(_quietly(_discard(), 'while dropping your changes'));
+      unawaited(quietly(_discard(), 'while dropping your changes'));
 
   Future<void> _discard() async {
     final edits = _editing.edits;
-    if (_editing.open) await _life.surface.closeBlock();
+    if (_editing.open) await editedLife.surface.closeBlock();
     _editing.open = false;
     if (edits == null) return;
     final changed = edits.changes.isNotEmpty || _editing.behind;
@@ -225,11 +250,11 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
     _editing
       ..edits = edits.dropped()
       ..behind = false;
-    if (changed) _life.drawAgain();
+    if (changed) editedLife.drawAgain();
   }
 
   @override
-  void save() => unawaited(_quietly(_save(), 'while saving your changes'));
+  void save() => unawaited(quietly(_save(), 'while saving your changes'));
 
   Future<void> _save() async {
     final editing = _editing;
@@ -240,9 +265,8 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
     // no typing, so that the answer is of the text you see. The bar says
     // the newest save's outcome, the last one's refusal no more. What
     // follows is the view's life's, as the pane may go before it comes.
-    final life = _life;
-    final page = widget.page;
-    final backend = ref.read(backendProvider);
+    final life = editedLife;
+    final send = sendOf;
     editing
       ..failed = false
       ..saving = true
@@ -253,11 +277,7 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
       if (sent == null || sent.count == 0) return;
       final MarkdownSaved done;
       try {
-        done = await backend.saveMarkdownPage(
-          page,
-          version: sent.version,
-          changes: sent.pending,
-        );
+        done = await send(sent);
       } on Exception {
         // It didn't save, or no answer came within the server's time (its
         // client's): the page is yours again, your words as they were, and
@@ -265,10 +285,11 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
         editing.failed = true;
         return;
       }
-      if (done.version case final version?) editing.wrote(version);
+      // A page's save writes its next version, a file's none.
+      if (done.saved.isNotEmpty) editing.wrote(done.version);
       if (done.refused.isEmpty) {
-        // Saved, the page reads its new version (design page 73's
-        // #doc-d).
+        // Saved, the page reads what was written (design page 73's #doc-d
+        // and #files-d).
         editing
           ..clear()
           ..behind = false
@@ -278,10 +299,11 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
       final after = sent.savedAs(saved: done.saved, refused: done.refused);
       editing.edits = after;
       // A change its agent's words stood in the way of stays, its block
-      // open again with your words (docs.md, *Build notes*); one that only
-      // took lines out has none to open.
-      if (editing.mode == PageMode.markdown) return;
-      if (editing.mode == PageMode.read) editing.mode = PageMode.edit;
+      // open again with your words (docs.md, *Build notes*), in Edit, but
+      // in a Markdown you edit, which shows them; one that only took lines
+      // out has none to open.
+      if (editing.mode == PageMode.markdown && editsMarkdown) return;
+      if (editing.mode != PageMode.edit) editing.mode = PageMode.edit;
       editing.saving = false;
       final refused = after.refusedLines
           .where((lines) => lines.last >= lines.first)
@@ -297,39 +319,49 @@ mixin _PageEditor on ConsumerState<PagePane> implements PageEditActions {
 
   /// The text you edit read again, once the page shows another version
   /// while none of your words holds it, its Markdown showing it (A268).
-  void _versionMoved() {
+  void versionMoved() {
     final edits = _editing.edits;
-    if (edits == null || edits.version == _life.shown || _editing.holds) {
+    if (edits == null || edits.version == editedVersion || _editing.holds) {
       return;
     }
     if (_editing.mode != PageMode.markdown) return;
-    unawaited(_quietly(_editsNow(), 'while reading a page again'));
+    unawaited(quietly(_editsNow(), 'while reading a page again'));
   }
 }
 
 /// The page, and its whole Markdown over it while [editing] is in
 /// Markdown, [markdown] of the text it edits (A268; design page 73's
-/// #doc-c): the one that comes fades in as another view does (motion.md,
-/// *Another view fades in*), the Markdown going forward, from below, and
-/// the page coming back, from above; the one that goes only fades. The
-/// page stands under the Markdown all along, its view as its life keeps
-/// it.
-class _PageOrMarkdown extends StatefulWidget {
-  const _PageOrMarkdown({
+/// #doc-c), or, not [ofEdits], of the file as it stands, as Files' code
+/// view shows it (A269; #files-c): the one that comes fades in as another
+/// view does (motion.md, *Another view fades in*), the Markdown going
+/// forward, from below, and the page coming back, from above; the one that
+/// goes only fades. The page stands under the Markdown all along, its view
+/// as its life keeps it.
+class PageOrMarkdown extends StatefulWidget {
+  const PageOrMarkdown({
+    super.key,
     required this.editing,
     required this.page,
     required this.markdown,
+    this.ofEdits = true,
   });
 
   final PageEditing editing;
   final Widget page;
-  final Widget? Function(MarkdownEdits edits) markdown;
+
+  /// The Markdown, of the text [editing] edits, null before it's read.
+  final Widget? Function(MarkdownEdits? edits) markdown;
+
+  /// Whether the Markdown is of the text you edit, which it waits for, as a
+  /// page's is, whose Markdown you edit; not Files', which shows the file
+  /// as it stands (A269).
+  final bool ofEdits;
 
   @override
-  State<_PageOrMarkdown> createState() => _PageOrMarkdownState();
+  State<PageOrMarkdown> createState() => _PageOrMarkdownState();
 }
 
-class _PageOrMarkdownState extends State<_PageOrMarkdown>
+class _PageOrMarkdownState extends State<PageOrMarkdown>
     with SingleTickerProviderStateMixin {
   /// The page coming back as the Markdown goes, at 1 while it stands.
   late final _back = AnimationController(vsync: this, value: 1);
@@ -348,7 +380,7 @@ class _PageOrMarkdownState extends State<_PageOrMarkdown>
   }
 
   @override
-  void didUpdateWidget(_PageOrMarkdown old) {
+  void didUpdateWidget(PageOrMarkdown old) {
     super.didUpdateWidget(old);
     if (identical(old.editing, widget.editing)) return;
     old.editing.removeListener(_moved);
@@ -364,7 +396,8 @@ class _PageOrMarkdownState extends State<_PageOrMarkdown>
   }
 
   bool get _shows =>
-      widget.editing.mode == PageMode.markdown && widget.editing.edits != null;
+      widget.editing.mode == PageMode.markdown &&
+      (!widget.ofEdits || widget.editing.edits != null);
 
   void _moved() {
     final shows = _shows;
@@ -379,10 +412,7 @@ class _PageOrMarkdownState extends State<_PageOrMarkdown>
 
   @override
   Widget build(BuildContext context) {
-    final text = switch ((_markdown, widget.editing.edits)) {
-      (true, final edits?) => widget.markdown(edits),
-      _ => null,
-    };
+    final text = _markdown ? widget.markdown(widget.editing.edits) : null;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -403,14 +433,19 @@ class _PageOrMarkdownState extends State<_PageOrMarkdown>
 }
 
 /// The toast of a save from where you read the page (design page 73's
-/// `.toast2`, `#doc-d`): Saved as v2, and that its chat's agent is told
-/// what changed, at the page's foot, in its middle, on the surface, its
-/// check in the positive's ink. It rises in and fades out after as long as
-/// every notification stays (motion.md, *Toast*).
-class _SavedToast extends StatelessWidget {
-  const _SavedToast({required this.saved});
+/// `.toast2`, `#doc-d`): what [words] says of the save, as Saved as v2, and
+/// that its chat's agent is told what changed, at the page's foot, in its
+/// middle, on the surface, its check in the positive's ink. It rises in and
+/// fades out after as long as every notification stays (motion.md,
+/// *Toast*).
+class SavedToast extends StatelessWidget {
+  const SavedToast({super.key, required this.saved, required this.words});
 
-  final ValueNotifier<({int version, int shown})?> saved;
+  final ValueNotifier<({int? version, int shown})?> saved;
+
+  /// What it says of a save that wrote [version], a page's, or none, a
+  /// file's: its words in bold, then what follows them, if anything.
+  final (String, String?) Function(int? version) words;
 
   /// Its room from the page's foot.
   static const _foot = 22.0;
@@ -432,7 +467,7 @@ class _SavedToast extends StatelessWidget {
               onGone: () {
                 if (saved.value?.shown == said.shown) saved.value = null;
               },
-              child: _SavedPill(version: said.version),
+              child: _SavedPill(words: words(said.version)),
             ),
             null => const SizedBox.shrink(),
           },
@@ -442,15 +477,17 @@ class _SavedToast extends StatelessWidget {
   );
 }
 
-/// What the Saved toast says, on its pill (`.toast2`).
+/// What the Saved toast says, on its pill (`.toast2`): its [words] in bold,
+/// then what follows them.
 class _SavedPill extends StatelessWidget {
-  const _SavedPill({required this.version});
+  const _SavedPill({required this.words});
 
-  final int version;
+  final (String, String?) words;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final (bold, after) = words;
     return Container(
       height: 34,
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -470,10 +507,10 @@ class _SavedPill extends StatelessWidget {
           children: [
             Glyph(Glyphs.check, size: 14, color: palette.positive),
             Text(
-              'Saved as v$version',
+              bold,
               style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
             ),
-            const Text("· the chat's agent is told what changed"),
+            if (after != null) Text(after),
           ],
         ),
       ),

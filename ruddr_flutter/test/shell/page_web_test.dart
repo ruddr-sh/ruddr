@@ -8,6 +8,7 @@ import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show PageId;
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -136,6 +137,85 @@ void main() {
       expect(url.host, '127.0.0.1');
     });
   });
+
+  group(
+    "Given the app serving herdr's docs/features/threads.md for Files over 127.0.0.1, its version 1 drawn, which names thread.png beside it, the server drawing the file otherwise now,",
+    () {
+      late WebPageWeb web;
+      late FilePageRoot threads;
+      const herdr = '/home/you/code/herdr';
+      const drawnAsV1 = "<!doctype html>\n<title>A chat's threads</title>\n";
+      const drawnNow =
+          "<!doctype html>\n<title>A chat's threads, renamed</title>\n";
+
+      setUp(() {
+        web = WebPageWeb(
+          FakeBackend()
+            ..filesPages[(herdr, 'docs/features/threads.md')] = drawnNow
+            ..filesPageFiles[(herdr, 'docs/features/thread.png')] = utf8.encode(
+              'a picture of a thread',
+            ),
+        );
+        threads = web.fileRoot(
+          const ProjectId(3),
+          herdr,
+          'docs/features/threads.md',
+          drawn: (version) => version == 1 ? drawnAsV1 : null,
+        );
+      });
+
+      tearDown(() => web.dispose());
+
+      test(
+        "when version 1's page is fetched at the address Files shows it at, "
+        "then version 1's drawing is served, as HTML, not the server's drawing of the file now (A269, round 1's finding 1).",
+        () async {
+          final url = await threads.urlOf(1, 'docs/features/threads.md.html');
+
+          final fetched = await fetch(url);
+
+          expect(fetched, (200, 'text/html', drawnAsV1));
+        },
+      );
+
+      test("when version 2's page, which it keeps no drawing of, is fetched, "
+          'then none is found (A269).', () async {
+        final url = await threads.urlOf(2, 'docs/features/threads.md.html');
+
+        final (status, _, _) = await fetch(url);
+
+        expect(status, 404);
+      });
+
+      test("when its root is let go and version 1's page fetched, "
+          'then none is found (A269).', () async {
+        final url = await threads.urlOf(1, 'docs/features/threads.md.html');
+
+        threads.drop();
+        final (status, _, _) = await fetch(url);
+
+        expect(status, 404);
+      });
+
+      test('when thread.png is fetched at its address from the page, '
+          'then the file beside it is served, as PNG (A269; S433).', () async {
+        final page = await threads.urlOf(1, 'docs/features/threads.md.html');
+
+        final fetched = await fetch(page.resolve('thread.png'));
+
+        expect(fetched, (200, 'image/png', 'a picture of a thread'));
+      });
+
+      test('when a file herdr hasn\'t is fetched from the page, '
+          'then none is found (A269).', () async {
+        final page = await threads.urlOf(1, 'docs/features/threads.md.html');
+
+        final (status, _, _) = await fetch(page.resolve('app.css'));
+
+        expect(status, 404);
+      });
+    },
+  );
 
   group(
     "Given the app serving the page's versions over 127.0.0.1, the server's reads of them not answering in 20 s,",

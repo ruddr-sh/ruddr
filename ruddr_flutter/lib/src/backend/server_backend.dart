@@ -1976,13 +1976,22 @@ final class ServerBackend implements Backend {
     PageId id, {
     required int version,
     required List<MarkdownEdit> changes,
-  }) async {
-    final saved = await _refusedIn(
-      () => _api.savePage(id.value, version, [
+  }) async => _markdownSavedOf(
+    await _refusedIn(
+      () => _api.savePage(id.value, version, _wireChangesOf(changes)),
+    ),
+  );
+
+  /// [changes] as the server takes them.
+  static List<wire.MarkdownChange> _wireChangesOf(List<MarkdownEdit> changes) =>
+      [
         for (final MarkdownEdit(:from, :to, :lines) in changes)
           wire.MarkdownChange(from: from, to: to, lines: lines),
-      ]),
-    );
+      ];
+
+  /// What a save did, as the server tells it: the version it wrote, and
+  /// the changes that saved and those that didn't, by their lines.
+  static MarkdownSaved _markdownSavedOf(wire.MarkdownSaved saved) {
     List<({int from, int to})> linesOf(List<wire.MarkdownChange> changes) => [
       for (final wire.MarkdownChange(:from, :to) in changes)
         (from: from, to: to),
@@ -3143,6 +3152,44 @@ final class ServerBackend implements Backend {
       chatId: chat?.value,
       images: wireImagesOf(images),
       chips: wireChipsOf(chips),
+    ),
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<String> filesPage(ProjectId project, String worktree, String path) =>
+      _refusedIn(() => _api.filesPage(project.value, worktree, path));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<Uint8List> filesPageFile(
+    ProjectId project,
+    String worktree,
+    String path,
+  ) async {
+    final bytes = await _refusedIn(
+      () => _api.filesPageFile(project.value, worktree, path),
+    );
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  }
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<MarkdownSaved> filesSave(
+    ProjectId project,
+    String worktree,
+    String path, {
+    required String opened,
+    required List<MarkdownEdit> changes,
+  }) async => _markdownSavedOf(
+    await _refusedIn(
+      () => _api.filesSave(
+        project.value,
+        worktree,
+        path,
+        opened,
+        _wireChangesOf(changes),
+      ),
     ),
   );
 

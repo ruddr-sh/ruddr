@@ -237,12 +237,11 @@ class PagePane extends ConsumerStatefulWidget {
 }
 
 class _PagePaneState extends ConsumerState<PagePane>
-    with TickerProviderStateMixin, _PageEditor {
+    with TickerProviderStateMixin, MarkdownEditor<PagePane> {
   /// The page's view's life (patches/c1): its version, its place, whether
   /// it has painted and what the window drew of it; kept as the last pane
   /// of it in its panel left it, or new ([PageViews]; L192). What its view
   /// tells, the pane hears, whichever view it is.
-  @override
   late final AgentPageLife _life;
   late final StreamSubscription<PageEvent> _heard;
   late final PageSpots _spots;
@@ -428,7 +427,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // while it shows the page (A268), read again should a version have
     // come while it was away.
     _life.editing.actions = this;
-    _versionMoved();
+    versionMoved();
     // It tells where the page stands once it shows, not while it warms
     // out of sight (A65), below.
     _spots = ref.read(pageSpotsProvider);
@@ -664,7 +663,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (shown != _lastShown) {
       final first = _lastShown == null;
       _lastShown = shown;
-      _versionMoved();
+      versionMoved();
       if (shown == null) {
         // A new view, its renderer gone: Ctrl isn't held in it.
         _ctrl = false;
@@ -808,7 +807,7 @@ class _PagePaneState extends ConsumerState<PagePane>
           PageBlockTyped() ||
           PageBlockClosed() ||
           PageSaveKey():
-        _editHeard(event);
+        editHeard(event);
       // Its life shows why, in its view's place (L256), and tells of its
       // title, which its bar shows (L259).
       case PageFailed() || PageTitled():
@@ -1294,7 +1293,40 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   // ----
 
+  // Your edit of a Markdown page (A268): of the version its view shows,
+  // its file's text read from the server's copy, and Save writing the
+  // page's next version (S408's pages.save).
+
   @override
+  AgentPageLife get editedLife => _life;
+
+  @override
+  int? get editedVersion => _life.shown;
+
+  @override
+  Future<String?> textOf(int version) async {
+    final row = ref.read(agentPageProvider(widget.page));
+    if (row == null || !row.markdown) return null;
+    final backend = ref.read(backendProvider);
+    final bytes = await backend.agentPageFile(widget.page, version, row.file);
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
+  @override
+  MarkdownSend get sendOf {
+    final page = widget.page;
+    final backend = ref.read(backendProvider);
+    return (sent) => backend.saveMarkdownPage(
+      page,
+      version: sent.version,
+      changes: sent.pending,
+    );
+  }
+
+  @override
+  Future<void> quietly(Future<void> future, String doing) =>
+      _quietly(future, doing);
+
   Future<void> _quietly(Future<void> future, String doing) async {
     try {
       await future;
@@ -1691,7 +1723,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                         top: 0,
                         bottom: 0,
                         width: math.max(0, marginLeft),
-                        child: _PageOrMarkdown(
+                        child: PageOrMarkdown(
                           editing: _life.editing,
                           page: ClipRect(
                             child: OverflowBox(
@@ -1701,15 +1733,15 @@ class _PagePaneState extends ConsumerState<PagePane>
                               child: pageView,
                             ),
                           ),
-                          markdown: (edits) => switch (page) {
-                            final page? => PageMarkdown(
+                          markdown: (edits) => switch ((page, edits)) {
+                            (final page?, final edits?) => PageMarkdown(
                               path: page.file,
                               edits: edits,
                               saving: _life.editing.saving,
-                              onTyped: _typed,
+                              onTyped: typedMarkdown,
                               onSave: save,
                             ),
-                            null => null,
+                            _ => null,
                           },
                         ),
                       ),
@@ -1717,7 +1749,13 @@ class _PagePaneState extends ConsumerState<PagePane>
                         left: 0,
                         bottom: 0,
                         width: math.max(0, marginLeft),
-                        child: _SavedToast(saved: _life.editing.saved),
+                        child: SavedToast(
+                          saved: _life.editing.saved,
+                          words: (version) => (
+                            'Saved as v$version',
+                            "· the chat's agent is told what changed",
+                          ),
+                        ),
                       ),
                       // What an open block's styling is read under (A268).
                       Positioned(
@@ -1726,7 +1764,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                         width: 0,
                         height: 0,
                         child: ComposerMarks(
-                          child: SizedBox.shrink(key: _marks),
+                          child: SizedBox.shrink(key: marks),
                         ),
                       ),
                       // On the phone, the sheet over the page's lower half

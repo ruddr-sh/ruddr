@@ -22,12 +22,13 @@ import 'review_fixtures.dart';
 
 /// Starts the app as a desktop drawing on [backend], telling the time by
 /// Code's drawing ([CodeWork.now]), with herdr open in Projects on its
-/// Overview, in a window of [frame] when given, with any other
-/// [overrides].
+/// Overview, in a window of [frame] when given, its pages on [web], else
+/// on a stand-in's, with any other [overrides].
 Future<void> startOnHerdr(
   WidgetTester tester,
   FakeBackend backend, {
   WindowFrame? frame,
+  PageWeb? web,
   List<Override> overrides = const [],
 }) async {
   tester.view
@@ -39,7 +40,10 @@ Future<void> startOnHerdr(
     backend: backend,
     frame: frame,
     clock: drawingClock(CodeWork.now),
-    overrides: [pageWebProvider.overrideWithValue(FakePageWeb()), ...overrides],
+    overrides: [
+      pageWebProvider.overrideWithValue(web ?? FakePageWeb()),
+      ...overrides,
+    ],
   );
   await showProject(tester, Projects.herdr.id);
 }

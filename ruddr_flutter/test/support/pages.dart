@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
@@ -864,6 +865,44 @@ class FakePageWeb implements PageWeb {
   }) async =>
       Uri.parse('http://page.test/p${page.value}/v$version/$file$address');
 
+  /// Each Markdown file it serves for Files, by the number its addresses
+  /// carry, as the app's server numbers them, and those let go.
+  final fileRoots =
+      <
+        ({
+          ProjectId project,
+          String worktree,
+          String path,
+          String? Function(int version) drawn,
+        })
+      >[];
+  final filesLetGo = <int>{};
+
+  @override
+  FilePageRoot fileRoot(
+    ProjectId project,
+    String worktree,
+    String path, {
+    required String? Function(int version) drawn,
+  }) {
+    fileRoots.add((
+      project: project,
+      worktree: worktree,
+      path: path,
+      drawn: drawn,
+    ));
+    return _FakeFileRoot(this, fileRoots.length - 1);
+  }
+
+  /// What the app's server would serve at a Markdown file's page's [url]
+  /// for Files: its version's drawing, as its root keeps it; null for none.
+  String? fileDrawnAt(Uri url) {
+    final [root, version, ...] = url.pathSegments;
+    final number = int.parse(root.substring(1));
+    if (filesLetGo.contains(number)) return null;
+    return fileRoots[number].drawn(int.parse(version.substring(1)));
+  }
+
   @override
   PageSurface surface() {
     final surface =
@@ -1357,4 +1396,20 @@ class KeptLivePages extends LivePagesFile {
       kept == null ? const LivePages() : LivePagesFile.decode(kept!),
     ),
   ];
+}
+
+/// A Markdown file [FakePageWeb] serves for Files, at its made-up
+/// addresses.
+class _FakeFileRoot implements FilePageRoot {
+  _FakeFileRoot(this._web, this._number);
+
+  final FakePageWeb _web;
+  final int _number;
+
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) async =>
+      Uri.parse('http://page.test/f$_number/v$version/$file$address');
+
+  @override
+  void drop() => _web.filesLetGo.add(_number);
 }

@@ -2481,6 +2481,53 @@ class FakeApi implements ServerApi {
         ));
   }
 
+  /// Each Markdown file the server draws as its page (S433), and each file
+  /// such a page loads, by the project, the worktree and the path; one not
+  /// set it refuses, as not there.
+  final filesPages = <(int, String, String), String>{};
+  final filesPageFiles = <(int, String, String), ByteData>{};
+
+  @override
+  Future<String> filesPage(int projectId, String worktree, String path) async {
+    calls.add(['filesPage', projectId, worktree, path]);
+    return filesPages[(projectId, worktree, path)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no $path in $worktree',
+        ));
+  }
+
+  @override
+  Future<ByteData> filesPageFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) async {
+    calls.add(['filesPageFile', projectId, worktree, path]);
+    return filesPageFiles[(projectId, worktree, path)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no $path in $worktree',
+        ));
+  }
+
+  /// What [filesSave] answers, unless it throws [filesSaveRefusal].
+  wire.MarkdownSaved filesSaved = wire.MarkdownSaved(saved: [], refused: []);
+  wire.AgentException? filesSaveRefusal;
+
+  @override
+  Future<wire.MarkdownSaved> filesSave(
+    int projectId,
+    String worktree,
+    String path,
+    String opened,
+    List<wire.MarkdownChange> changes,
+  ) async {
+    calls.add(['filesSave', projectId, worktree, path, opened, changes]);
+    if (filesSaveRefusal case final refusal?) throw refusal;
+    return filesSaved;
+  }
+
   @override
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) {
     final controller = StreamController<wire.ThreadEvent>();

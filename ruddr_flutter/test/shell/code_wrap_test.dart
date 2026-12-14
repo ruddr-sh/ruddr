@@ -609,8 +609,8 @@ void main() {
 
   testWidgets(
     'Given herdr\'s Files on the desktop, its arabic.md a paragraph of 80 Arabic phrases, '
-    'when arabic.md opens, '
-    'then the paragraph stands in more rows than one, all of its words in them in order.',
+    'when arabic.md opens in Markdown, its lines, '
+    'then the paragraph stands in more rows than one, all of its words in them in order (A269).',
     (tester) async {
       const path = 'docs/arabic.md';
       final paragraph = List.filled(80, 'مرحبا بالعالم').join(' ');
@@ -621,7 +621,8 @@ void main() {
       );
       await showHerdrFiles(tester, backend);
 
-      await openUntilDrawn(tester, path, paragraph.substring(0, 20));
+      await openFileInFiles(tester, path);
+      await tester.tap(inFilesCode(find.text('Markdown')));
       await letPageSettle(tester);
 
       final rows = rowsOfLine(tester, 1);

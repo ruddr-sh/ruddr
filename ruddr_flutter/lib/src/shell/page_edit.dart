@@ -3,8 +3,9 @@ import 'package:flutter/foundation.dart';
 import '../model/markdown_edits.dart';
 
 // A Markdown page edited where you read it (docs.md, *Read, Edit,
-// Markdown*; A268): how its view reads it, and your changes to it, kept
-// with its view's life as long as they wait for Save (page_life.dart).
+// Markdown*; A268), or a Markdown file in Files (A269): how its view reads
+// it, and your changes to it, kept with its view's life as long as they
+// wait for Save (page_life.dart).
 
 /// How a Markdown page's view reads it, its bar's switch (design page 73's
 /// `.pmode`): as it's drawn, today's page; as it's drawn, a click opening
@@ -96,15 +97,17 @@ class PageEditing extends ChangeNotifier {
   /// What the pane showing the page does, while one does.
   PageEditActions? actions;
 
-  /// The save that wrote the page's last version, which its toast says,
-  /// and how many did, so that each shows its own; null before any. It
-  /// stays with the page's view, so that a save whose pane went before its
-  /// answer came still says so (design page 73's #doc-d).
-  final saved = ValueNotifier<({int version, int shown})?>(null);
+  /// The last save that wrote your changes, which its toast says: the
+  /// page's version it wrote, none for a file in Files (A269), and how many
+  /// did, so that each shows its own; null before any. It stays with the
+  /// page's view, so that a save whose pane went before its answer came
+  /// still says so (design page 73's #doc-d).
+  final saved = ValueNotifier<({int? version, int shown})?>(null);
   var _saves = 0;
 
-  /// A save wrote [version].
-  void wrote(int version) => saved.value = (version: version, shown: ++_saves);
+  /// A save wrote your changes, as the page's [version], or, a file's, as
+  /// none.
+  void wrote(int? version) => saved.value = (version: version, shown: ++_saves);
 
   @override
   void dispose() {

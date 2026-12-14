@@ -145,7 +145,7 @@ void main() {
   });
 
   testWidgets(
-    "Given herdr's Files with a Markdown file open, its paragraph on line 3 wrapping into three rows, the cursor clicked on its word decision, "
+    "Given herdr's Files with a Markdown file open, Markdown chosen in its switch, its paragraph on line 3 wrapping into three rows, the cursor clicked on its word decision, "
     'when ↓ is pressed, '
     "then the caret stands on the paragraph's second row, in the column it was clicked in (L390).",
     (tester) async {
@@ -168,6 +168,7 @@ void main() {
       );
       await showHerdrFiles(tester, backend);
       await openFileInFiles(tester, path);
+      await chooseMode(tester, 'Markdown');
       await clickWord(tester, filesCode, paragraph, 'decision');
       final clicked = caretBoxIn(tester, filesCode);
 

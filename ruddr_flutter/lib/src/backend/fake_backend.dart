@@ -5428,6 +5428,12 @@ class FakeBackend implements Backend {
       item: item,
     ));
     await markdownBlockAnswers;
+    return _drawnLines(markdown, from, to);
+  }
+
+  /// Lines [from] to [to] of [markdown], each its own paragraph naming its
+  /// line; none for no line.
+  static String? _drawnLines(String markdown, int from, int to) {
     final lines = MarkdownEdits.linesOf(markdown);
     if (to < from || from > lines.length) return null;
     return [
@@ -7519,6 +7525,11 @@ class FakeBackend implements Backend {
   Future<List<FilesWorktree>> filesWorktrees(ProjectId project) async =>
       _worktrees[project] ?? const [];
 
+  /// [project]'s worktrees as the server lists them from now on, as once
+  /// another chat wrote in one.
+  void tellWorktrees(ProjectId project, List<FilesWorktree> worktrees) =>
+      _worktrees[project] = List.unmodifiable(worktrees);
+
   /// What [chat]'s box lists, as [shortcuts] holds it, then again as it's
   /// set; none while it holds none for the chat.
   @override
@@ -7855,6 +7866,127 @@ class FakeBackend implements Backend {
       _inAgentsForm(answers, text, chips),
       topic: topic,
       lines: (folder: worktree, path: path, first: first, last: last),
+    );
+  }
+
+  /// Each Markdown file of Files' drawn as its page, in order, by its
+  /// worktree and path.
+  final filesPagesAsked = <(String, String)>[];
+
+  /// The file at each place drawn as its page, as the server draws it
+  /// (S433), by its worktree and path, and the files such a page loads
+  /// beside it; one not set is drawn as [markdownBlock] draws lines.
+  final filesPages = <(String, String), String>{};
+  final filesPageFiles = <(String, String), Uint8List>{};
+
+  /// What an agent writes in a file of Files' as the server draws it, just
+  /// after it reads it, by its worktree and path: once each.
+  final filesWrittenAsDrawn = <(String, String), FilesFile>{};
+
+  /// The Markdown file at [path] drawn as its page: as set, else its lines
+  /// as [markdownBlock] draws lines, in a page; one that isn't Markdown, or
+  /// isn't there, refused, as the server refuses it.
+  @override
+  Future<String> filesPage(
+    ProjectId project,
+    String worktree,
+    String path,
+  ) async {
+    filesPagesAsked.add((worktree, path));
+    if (filesPages[(worktree, path)] case final page?) return page;
+    if (!isMarkdownFile(path)) throw Refused('$path is no Markdown file');
+    final text =
+        _files[(worktree, path)]?.text ?? (throw Refused('no file $path'));
+    if (filesWrittenAsDrawn.remove((worktree, path)) case final written?) {
+      tellFile(written);
+    }
+    final blocks = _drawnLines(text, 1, MarkdownEdits.linesOf(text).length);
+    return '<!doctype html>\n<main class="md">\n${blocks ?? ''}\n</main>\n';
+  }
+
+  @override
+  Future<Uint8List> filesPageFile(
+    ProjectId project,
+    String worktree,
+    String path,
+  ) async =>
+      filesPageFiles[(worktree, path)] ?? (throw Refused('no file $path'));
+
+  /// Each save of your changes to a Markdown file of Files', in order.
+  final filesSaves =
+      <
+        ({
+          String worktree,
+          String path,
+          String opened,
+          List<MarkdownEdit> changes,
+        })
+      >[];
+
+  /// What a save of Files' throws, as the server refusing it.
+  Object? filesSaveRefusal;
+
+  /// What each save of Files' waits for before it answers, the file
+  /// written; none for none.
+  Future<void>? filesSaveAnswers;
+
+  /// Saves your [changes] to the file as the server does: those
+  /// [refusesSaves] names left out, the others written on [opened], the
+  /// file's hash made up from its new text as the fixtures make it up; and
+  /// no version, a file having none.
+  @override
+  Future<MarkdownSaved> filesSave(
+    ProjectId project,
+    String worktree,
+    String path, {
+    required String opened,
+    required List<MarkdownEdit> changes,
+  }) async {
+    filesSaves.add((
+      worktree: worktree,
+      path: path,
+      opened: opened,
+      changes: changes,
+    ));
+    if (filesSaveRefusal case final refusal?) throw refusal;
+    final saved = [
+      for (final change in changes)
+        if (!refusesSaves.contains((from: change.from, to: change.to))) change,
+    ];
+    final refused = [
+      for (final change in changes)
+        if (refusesSaves.contains((from: change.from, to: change.to)))
+          (from: change.from, to: change.to),
+    ];
+    final file = _files[(worktree, path)];
+    if (saved.isNotEmpty && file != null) {
+      var edits = MarkdownEdits.of(0, opened);
+      var shift = 0;
+      for (final change in saved) {
+        edits = edits.replaced(
+          change.from + shift,
+          change.to + shift,
+          change.lines,
+        );
+        shift += change.lines.length - change.span;
+      }
+      final text = '${edits.text}\n';
+      _files[(worktree, path)] = FilesFile(
+        worktree: file.worktree,
+        path: file.path,
+        full: file.full,
+        size: text.length,
+        text: text,
+        hash: '${text.length}-${text.hashCode.toRadixString(16)}',
+        language: file.language,
+        wslDistro: file.wslDistro,
+      );
+    }
+    await filesSaveAnswers;
+    return (
+      version: null,
+      saved: [for (final change in saved) (from: change.from, to: change.to)],
+      refused: refused,
     );
   }
 

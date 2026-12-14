@@ -741,6 +741,21 @@ abstract interface class ServerApi {
     List<wire.MessageChip>? chips,
   });
 
+  /// `files.page(projectId, worktree, path)` (S433).
+  Future<String> filesPage(int projectId, String worktree, String path);
+
+  /// `files.pageFile(projectId, worktree, path)` (S433).
+  Future<ByteData> filesPageFile(int projectId, String worktree, String path);
+
+  /// `files.save(projectId, worktree, path, opened, changes)` (S408).
+  Future<wire.MarkdownSaved> filesSave(
+    int projectId,
+    String worktree,
+    String path,
+    String opened,
+    List<wire.MarkdownChange> changes,
+  );
+
   /// `files.notes(projectId, worktree)`: the threads on its files' lines,
   /// then each change of one.
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree);
@@ -1853,6 +1868,23 @@ class ClientApi implements ServerApi {
     images: images,
     chips: chips,
   );
+
+  @override
+  Future<String> filesPage(int projectId, String worktree, String path) =>
+      client.files.page(projectId, worktree, path);
+
+  @override
+  Future<ByteData> filesPageFile(int projectId, String worktree, String path) =>
+      client.files.pageFile(projectId, worktree, path);
+
+  @override
+  Future<wire.MarkdownSaved> filesSave(
+    int projectId,
+    String worktree,
+    String path,
+    String opened,
+    List<wire.MarkdownChange> changes,
+  ) => client.files.save(projectId, worktree, path, opened, changes);
 
   @override
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) =>
