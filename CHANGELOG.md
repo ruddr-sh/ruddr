@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.284.4
+<!-- at 947ac667 -->
+
+- fix: The path bar's symbols change once the code stops scrolling, the kept scopes still following it <!-- 20261212171837-A298.md -->
+- fix: The scopes kept over the code stand on its own ground under a hairline, in place of a shadow <!-- 20261212171837-A298.md -->
+- fix: Files' path bar names the folders, the file and its symbols alone, with no count of lines or language <!-- 20261212171837-A298.md -->
+- fix: A review's code stands on the same ground as Files', its list and path bar on the page's <!-- 20261212171837-A298.md -->
+- fix: The list a box opens at its mark stands still as the box's words lay out again, on whole pixels of the screen, and draws no line at its ends <!-- 20261214173453-A326.md -->
+
 ## 0.284.3
 <!-- at 8c25782f -->
 
