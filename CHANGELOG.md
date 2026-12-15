@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.283.0
+<!-- at 1fecf45b -->
+
+- feat: Offers Start a thread on the words you select in a chat's message on the phone, after the toolbar's own items, opening a thread on them in Threads with the words marked in the message, as on the desktop. <!-- 20261212224700-A304.md -->
+- fix: Keeps a chat going on under its Threads on the phone, so a thread's mark leaves as the thread closes and what arrived meanwhile is in place as Back takes the screen off. <!-- 20261212224700-A304.md -->
+
 ## 0.282.0
 <!-- at f4db684a -->
 
