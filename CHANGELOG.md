@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.284.1
+<!-- at 2c9c9a9c -->
+
+- fix: Wakes a paused chat when your note or answer on its decision, page or review goes to it, as your message does, and gives it the note once it is back. <!-- 20261214165714-S462.md -->
+
 ## 0.284.0
 <!-- at 0e08e177 -->
 
