@@ -110,6 +110,21 @@ Future<void> deliver(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Tells [backend] that chat [id] changed as [change] makes it anew, and
+/// lets it reach the window, its rows to their places.
+Future<void> changeChat(
+  WidgetTester tester,
+  FakeBackend backend,
+  ChatId id,
+  Chat Function(Chat chat) change,
+) async {
+  backend.chats = [
+    for (final chat in backend.chats) chat.id == id ? change(chat) : chat,
+  ];
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
 /// Turns a mouse's wheel over [at] by [by], up when it is less than zero, as
 /// Flutter's embedder makes a notch of it.
 Future<void> turnWheel(WidgetTester tester, Offset at, double by) async {

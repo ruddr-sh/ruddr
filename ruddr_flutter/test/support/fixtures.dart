@@ -64,6 +64,82 @@ abstract final class Projects {
   ];
 }
 
+/// Made-up projects and their chats, at rest, for the tests of the open
+/// paths, which name none of the owner's projects nor their folders
+/// (AGENTS.md, *The open paths name neither*).
+abstract final class MadeUp {
+  static const atlas = Project(
+    id: ProjectId(11),
+    name: 'atlas',
+    folder: '/work/atlas',
+    palette: ProjectPalette.warm,
+  );
+
+  static const harbor = Project(
+    id: ProjectId(12),
+    name: 'harbor',
+    folder: '/work/harbor',
+    palette: ProjectPalette.teal,
+  );
+
+  static const tide = Project(
+    id: ProjectId(13),
+    name: 'tide',
+    folder: '/work/tide',
+    palette: ProjectPalette.blue,
+  );
+
+  /// atlas's chat, its agent asking you since 14:25 to allow a push.
+  static final mapTiles = Chat(
+    id: const ChatId(71),
+    name: 'Map tiles',
+    project: atlas.name,
+    projectId: atlas.id,
+    palette: atlas.palette,
+    folder: atlas.folder,
+    approvals: [
+      Approval(
+        id: 'push',
+        summary: 'git push origin tiles',
+        requestedAt: DateTime(2026, 11, 6, 14, 25),
+        tool: 'Bash',
+      ),
+    ],
+    latest: 'The push needs your OK.',
+    latestAt: DateTime(2026, 11, 6, 14, 30),
+    seed: 'ab12',
+  );
+
+  /// harbor's chat, with nothing new on it.
+  static final docsPass = Chat(
+    id: const ChatId(72),
+    name: 'Docs pass',
+    project: harbor.name,
+    projectId: harbor.id,
+    palette: harbor.palette,
+    folder: harbor.folder,
+    latest: 'The guide reads through.',
+    latestAt: DateTime(2026, 11, 6, 14, 20),
+    seed: 'ab34',
+  );
+
+  /// tide's chat, with nothing new on it.
+  static final ship = Chat(
+    id: const ChatId(73),
+    name: 'Ship 2.1',
+    project: tide.name,
+    projectId: tide.id,
+    palette: tide.palette,
+    folder: tide.folder,
+    latest: 'The notes for 2.1 are drafted.',
+    latestAt: DateTime(2026, 11, 6, 14, 10),
+    seed: 'ab56',
+  );
+
+  /// Every chat, by its latest activity.
+  static final chats = [mapTiles, docsPass, ship];
+}
+
 /// The shell page's chat state (`design/shell/index.html#d-chat`) in its own
 /// words, as far as this round backs it.
 abstract final class ChatState {

@@ -90,12 +90,13 @@ class Need {
     _ => null,
   };
 
-  /// The same chat as it stands, the same Allow? and the same entries: a
-  /// changed Allow? comes with its chat changed.
+  /// The same chat as it draws ([Chat.drawsAs]), the same Allow? and the
+  /// same entries: a changed Allow? comes with its chat changed, and one
+  /// whose seen time alone moved is the same.
   @override
   bool operator ==(Object other) =>
       other is Need &&
-      identical(other.chat, chat) &&
+      other.chat.drawsAs(chat) &&
       other.approval?.id == approval?.id &&
       other.notBlocking == notBlocking &&
       listEquals(other.entries, entries);
@@ -510,10 +511,12 @@ Map<ChatId, ChatWaits> waitsByChat(
 }
 
 /// What waits on you on each chat's row as the window has it now
-/// ([waitsByChat]): its counts, its line and its card.
+/// ([waitsByChat]): its counts, its line and its card. It reads the chats
+/// as the rows draw them ([drawnChats]), so that a chat's seen time alone
+/// moving makes none of it again.
 final chatWaitsProvider = Provider<Map<ChatId, ChatWaits>>(
   (ref) => waitsByChat(
-    ref.watch(chatsProvider).value ?? const <Chat>[],
+    ref.watch(drawnChats).chats,
     ref.watch(listedDecisionsProvider),
     ref.watch(agentPagesProvider).value ?? const <AgentPage>[],
   ),

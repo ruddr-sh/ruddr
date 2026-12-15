@@ -155,10 +155,69 @@ class _GlideColumnState extends State<GlideColumn>
 
   static bool _never(Key key) => false;
 
+  /// Each child's slot as the column last built it, with what it built it
+  /// from, so that a build of the column, as when its selection moves or
+  /// one of its children changes, builds again only the slots whose child,
+  /// fold, room or shut changed: a slot built from the same is the one it
+  /// built (A323).
+  var _slots = <Key, ({Object from, Widget slot})>{};
+
   @override
   Widget build(BuildContext context) {
     // The selection shows while its child is in the column.
     final items = _motion.items.items;
+    // It keeps its top as it opens or folds, or its foot under a
+    // RestsOnFoot.
+    final alignment = RestsOnFoot.alignmentOf(context);
+    final slots = <Key, ({Object from, Widget slot})>{};
+    Widget slotOf(GlideItem item) {
+      final from = (
+        item.child,
+        item.leaving,
+        item.size,
+        item.shut,
+        widget.gap,
+        widget.keeps == null,
+        alignment,
+      );
+      final slot = switch (_slots[item.key]) {
+        (from: final last, :final slot) when last == from => slot,
+        _ => _Slot(
+          key: item.key,
+          id: item.key,
+          line: switch (item.child) {
+            final GlideTile tile => tile._line,
+            _ => null,
+          },
+          leaving: item.leaving,
+          fold: item.size,
+          // Each its own layer, which a glide places again as it moves,
+          // painting none of it (A210).
+          child: RepaintBoundary(
+            // Open, its child may draw past it, as a line's ground does.
+            child: FoldTransition(
+              sizeFactor: item.size,
+              alignment: alignment,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: item.child is OwnRoom ? 0 : widget.gap,
+                ),
+                child: widget.keeps == null
+                    ? item.child
+                    : OutOfSight(
+                        hidden: item.shut,
+                        excludesFocus: false,
+                        child: item.child,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      };
+      slots[item.key] = (from: from, slot: slot);
+      return slot;
+    }
+
     final selected = _motion.selected;
     final selection = switch ((widget.selection, selected)) {
       (final selection?, final key?)
@@ -166,7 +225,7 @@ class _GlideColumnState extends State<GlideColumn>
         selection,
       _ => null,
     };
-    return _Glide(
+    final column = _Glide(
       gap: widget.gap,
       glide: _motion.gliding,
       changes: _motion.items.changes,
@@ -183,42 +242,11 @@ class _GlideColumnState extends State<GlideColumn>
               child: FadeTransition(opacity: _motion.showing, child: selection),
             ),
           ),
-        for (final item in items)
-          _Slot(
-            key: item.key,
-            id: item.key,
-            line: switch (item.child) {
-              final GlideTile tile => tile._line,
-              _ => null,
-            },
-            leaving: item.leaving,
-            fold: item.size,
-            // Each its own layer, which a glide places again as it moves,
-            // painting none of it (A210).
-            child: RepaintBoundary(
-              // Open, its child may draw past it, as a line's ground does.
-              child: FoldTransition(
-                sizeFactor: item.size,
-                // It keeps its top as it opens or folds, or its foot under a
-                // RestsOnFoot.
-                alignment: RestsOnFoot.alignmentOf(context),
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    top: item.child is OwnRoom ? 0 : widget.gap,
-                  ),
-                  child: widget.keeps == null
-                      ? item.child
-                      : OutOfSight(
-                          hidden: item.shut,
-                          excludesFocus: false,
-                          child: item.child,
-                        ),
-                ),
-              ),
-            ),
-          ),
+        for (final item in items) slotOf(item),
       ],
     );
+    _slots = slots;
+    return column;
   }
 }
 

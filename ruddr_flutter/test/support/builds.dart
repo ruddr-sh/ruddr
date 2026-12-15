@@ -35,6 +35,41 @@ Future<List<T>> builtOf<T extends Widget>(
   return built;
 }
 
+/// How many times the one widget [child] finds, or one that holds it under
+/// its nearest [T] above, built while [during] ran (A323): what holds a
+/// child in its place in a list, as a column's slot does, the child
+/// included and the [T] not. One that [child] finds made anew in its place
+/// fails, as one with no [T] above it does.
+Future<int> buildsHolding<T extends Widget>(
+  Finder child,
+  Future<void> Function() during,
+) async {
+  final held = child.evaluate().single;
+  final holding = {held};
+  var reached = false;
+  held.visitAncestorElements((ancestor) {
+    reached = ancestor.widget is T;
+    if (!reached) holding.add(ancestor);
+    return !reached;
+  });
+  if (!reached) throw TestFailure('$child stands under no $T.');
+  var builds = 0;
+  final was = debugOnRebuildDirtyWidget;
+  debugOnRebuildDirtyWidget = (element, builtOnce) {
+    if (holding.contains(element)) builds++;
+    was?.call(element, builtOnce);
+  };
+  try {
+    await during();
+  } finally {
+    debugOnRebuildDirtyWidget = was;
+  }
+  if (child.evaluate().single != held) {
+    throw TestFailure('$child was made anew.');
+  }
+  return builds;
+}
+
 /// How many times a widget built while [during] ran that is a [T] or
 /// stands under one, out of sight too (A181).
 Future<int> buildsUnder<T extends Widget>(

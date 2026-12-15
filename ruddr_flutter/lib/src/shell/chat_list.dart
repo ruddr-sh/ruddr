@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -125,7 +126,11 @@ class ChatList extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final grouped = this.grouped && !focus;
     final open = ref.watch(openChatIdProvider);
-    final waits = ref.watch(chatWaitsProvider);
+    // What it reads of what waits on its rows, which its rows draw
+    // themselves.
+    final waits = ref.watch(
+      chatWaitsProvider.select((all) => ListedWaits.of(all, focus: focus)),
+    );
     final draft = ref.watch(newChatProvider);
     final keys = ref.watch(chatKeysProvider);
     // The new chats you left with words in their boxes, by the ids their
@@ -207,7 +212,7 @@ class ChatList extends HookConsumerWidget {
       for (final chat in listedChats(
         needsYouFirst(
           chats,
-          dotted: (chat) => dotted(chat) || (waits[chat.id]?.gold ?? 0) > 0,
+          dotted: (chat) => dotted(chat) || waits.gold.contains(chat.id),
         ),
       ))
         if (shown(chat)) chat,
@@ -332,6 +337,61 @@ enum FocusPart {
   final RowReads reads;
 }
 
+/// What the list of chats reads of what waits on its rows
+/// ([chatWaitsProvider]), which the rows draw themselves: those something
+/// needs you on, which lead it (chat-list/p1 A), and in Focus, what parts
+/// and orders those with anything waiting ([FocusParts]). A change of what
+/// waits that changes none of it builds no list.
+@immutable
+class ListedWaits {
+  ListedWaits.of(Map<ChatId, ChatWaits> waits, {required bool focus})
+    : gold = {
+        for (final MapEntry(:key, :value) in waits.entries)
+          if (value.gold > 0) key,
+      },
+      parts = {
+        if (focus)
+          for (final MapEntry(:key, :value) in waits.entries)
+            if (!value.isEmpty)
+              key: (
+                first: switch (value.first) {
+                  Need(approval: null, entries: []) => 0,
+                  Need() => 1,
+                  _ => 2,
+                },
+                since: value.firstSince,
+                // Only a row in Not blocking is ordered by it.
+                notBlockingSince: value.gold > 0
+                    ? null
+                    : value.notBlockingSince,
+              ),
+      };
+
+  /// The rows something needs you on, their gold counts.
+  final Set<ChatId> gold;
+
+  /// In Focus, each row with anything waiting on you, by its chat: what
+  /// needs you there first, in shell.md's order, a stop (0), an Allow? (1)
+  /// or a decision (2), and since when it has waited ([ChatWaits.first]),
+  /// and, on a row nothing needs you on, which Not blocking orders by it,
+  /// since when the newest of what goes on without you was asked. None
+  /// outside Focus, which reads none of it.
+  final Map<ChatId, ({int first, DateTime? since, DateTime? notBlockingSince})>
+  parts;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ListedWaits &&
+      setEquals(other.gold, gold) &&
+      mapEquals(other.parts, parts);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(gold),
+    Object.hashAllUnordered(parts.keys),
+  );
+}
+
 /// [rows], the list's rows in its order, as Focus parts them
 /// (needs-you/p2 E, n15 to n17), one for each [FocusPart]: those that
 /// something needs you on, as [waits] has them, in shell.md's order, as
@@ -349,7 +409,7 @@ enum FocusPart {
 class FocusParts {
   factory FocusParts(
     List<Chat> rows,
-    Map<ChatId, ChatWaits> waits, {
+    ListedWaits waits, {
     required List<Chat> chats,
     required bool Function(Chat chat) fresh,
   }) {
@@ -362,45 +422,37 @@ class FocusParts {
     bool works(Chat chat) =>
         worksOn(chat) ||
         chat.members.any((member) => worksOn(byId[member.chat]));
-    ChatWaits waitsOf(Chat chat) => waits[chat.id] ?? ChatWaits.none;
+    bool gold(Chat chat) => waits.gold.contains(chat.id);
+    bool waiting(Chat chat) => waits.parts.containsKey(chat.id);
     final news = teamNewsOf(chats);
     final wrote = teamWroteOf(chats);
-    int rank(Chat chat) => switch (waitsOf(chat).first) {
-      Need(approval: null, entries: []) => 0,
-      Need() => 1,
-      _ => 2,
-    };
     final resting = [
       for (final chat in rows)
-        if (waitsOf(chat).isEmpty && !works(chat) && !fresh(chat))
+        if (!waiting(chat) && !works(chat) && !fresh(chat))
           if (wrote[chat.id] case final at?) (chat: chat, wrote: at),
     ]..sort((a, b) => b.wrote.compareTo(a.wrote));
     return FocusParts._(
       needs: _sortedBy(
         [
           for (final chat in rows)
-            if (waitsOf(chat).gold > 0) chat,
+            if (gold(chat)) chat,
         ],
-        (chat) => waitsOf(chat).firstSince,
+        (chat) => waits.parts[chat.id]?.since,
         newestFirst: false,
-        rank: rank,
+        rank: (chat) => waits.parts[chat.id]?.first ?? 2,
       ),
       notBlocking: _sortedBy(
         [
           for (final chat in rows)
-            if (waitsOf(chat) case ChatWaits(
-              gold: 0,
-              :final ring,
-            ) when ring > 0)
-              chat,
+            if (waiting(chat) && !gold(chat)) chat,
         ],
-        (chat) => waitsOf(chat).notBlockingSince,
+        (chat) => waits.parts[chat.id]?.notBlockingSince,
         newestFirst: true,
       ),
       active: _sortedBy(
         [
           for (final chat in rows)
-            if (waitsOf(chat).isEmpty && (works(chat) || fresh(chat))) chat,
+            if (!waiting(chat) && (works(chat) || fresh(chat))) chat,
         ],
         (chat) => news[chat.id],
         newestFirst: true,
