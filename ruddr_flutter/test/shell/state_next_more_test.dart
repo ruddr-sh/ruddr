@@ -34,10 +34,13 @@ List<String> moreListed(WidgetTester tester) {
 /// with room for a second block.
 const fitsOne = Size(1130, 800);
 
-/// Opens Sync v2's state on [backend] in [fitsOne], where the implementer's
-/// Next fits Batch retries and says +3.
-Future<void> openToday(WidgetTester tester, FakeBackend backend) async {
-  await showStatePage(tester, backend, StatePage.syncV2.id, window: fitsOne);
+/// Opens Sync v2's state on [backend] in [window].
+Future<void> openToday(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required Size window,
+}) async {
+  await showStatePage(tester, backend, StatePage.syncV2.id, window: window);
   await openState(tester);
 }
 
@@ -53,7 +56,7 @@ void main() {
         "when the mouse rests on the implementer's +3, "
         'then it lists Schema export, Offline banner wraps and Export to CSV, in their order.',
         (tester) async {
-          await openToday(tester, backend);
+          await openToday(tester, backend, window: fitsOne);
 
           await restMouseOn(tester, implementerMore);
 
@@ -69,7 +72,7 @@ void main() {
           "then it lists them only once a hover's wait has passed.", (
         tester,
       ) async {
-        await openToday(tester, backend);
+        await openToday(tester, backend, window: fitsOne);
 
         final listing = await restMouseReading(
           tester,
@@ -87,7 +90,7 @@ void main() {
         "when the mouse rests on the implementer's +3 and you click Export to CSV there, "
         "then its item's row opens under Today and Next.",
         (tester) async {
-          await openToday(tester, backend);
+          await openToday(tester, backend, window: fitsOne);
 
           await restMouseOn(tester, implementerMore);
           await tapAndLetEnd(tester, inMoreList(find.text('Export to CSV')));
@@ -105,7 +108,7 @@ void main() {
         "when the mouse rests on the implementer's +3 and Dark theme joins the end of its queue, "
         'then it lists Dark theme last.',
         (tester) async {
-          await openToday(tester, backend);
+          await openToday(tester, backend, window: fitsOne);
 
           await restMouseOn(tester, implementerMore);
           backend.tellState(
@@ -138,7 +141,7 @@ void main() {
         "when the mouse rests on the implementer's +3 and Offline banner wraps is dropped, "
         'then it lists Schema export and Export to CSV.',
         (tester) async {
-          await openToday(tester, backend);
+          await openToday(tester, backend, window: fitsOne);
 
           await restMouseOn(tester, implementerMore);
           backend.tellState(
@@ -169,13 +172,60 @@ void main() {
     },
   );
 
+  group(
+    "Given Sync v2 coming back with its team's units, its state open, Today and Next 660 points wide, the implementer's Next fitting Batch retries alone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets(
+        "when the mouse rests on the implementer's +3, "
+        'then it lists Schema export, Offline banner wraps and Export to CSV, in their order.',
+        (tester) async {
+          await openToday(tester, backend, window: next660);
+
+          await restMouseOn(tester, implementerMore);
+
+          expect(moreListed(tester), [
+            'Schema export',
+            'Offline banner wraps',
+            'Export to CSV',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when the mouse rests on the implementer's +3 and you click Export to CSV there, "
+        "then its item's row opens under Today and Next.",
+        (tester) async {
+          await openToday(tester, backend, window: next660);
+
+          await restMouseOn(tester, implementerMore);
+          await tapAndLetEnd(tester, inMoreList(find.text('Export to CSV')));
+
+          expect(
+            tester.getTopLeft(blockRow('Export to CSV')).dy,
+            greaterThanOrEqualTo(
+              tester.getBottomLeft(find.byType(TodayAndNext)).dy,
+            ),
+          );
+        },
+      );
+    },
+  );
+
   testWidgets(
     "Given Sync v2 coming back with its team's units, its state open, the mouse on the implementer's +3, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of the window, 1130 wide.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openToday(tester, StatePage.backend(state: StatePage.today));
+      await openToday(
+        tester,
+        StatePage.backend(state: StatePage.today),
+        window: fitsOne,
+      );
       await restMouseOn(tester, implementerMore);
 
       final size = await captureWindow(tester, 'l136/next-more.light');
@@ -190,7 +240,11 @@ void main() {
     'then the capture is the size of the window, 1130 wide.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openToday(tester, StatePage.backend(state: StatePage.today));
+      await openToday(
+        tester,
+        StatePage.backend(state: StatePage.today),
+        window: fitsOne,
+      );
       await restMouseOn(tester, implementerMore);
 
       final size = await captureWindow(tester, 'l136/next-more.dark');

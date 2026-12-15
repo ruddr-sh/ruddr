@@ -3257,7 +3257,8 @@ class _NextLane extends HookWidget {
       // The blocks and how many more laid out together, the count after
       // the blocks as their width moves, in the room the lane leaves it,
       // so that it stands inside the lane on every frame; upright, under
-      // its block.
+      // its block. They stand in the whole of the lane's room, which a
+      // pointer finds the count in, past the blocks' places too.
       child: AnimatedBuilder(
         animation: glide,
         child: column,
@@ -3268,31 +3269,36 @@ class _NextLane extends HookWidget {
             Motion.curve.transform(glide.value),
           )!;
           final after = look.one ? 0.0 : math.min(fit * (shown + _gap), room);
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              if (places > 0)
-                SizedBox(width: places * (shown + _gap) - _gap, child: column),
-              if (more > 0)
-                Positioned(
-                  left: after,
-                  top: look.one ? look.blockHeight + 1 : 0,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: look.one
-                          ? double.infinity
-                          : math.max(0.0, room - after),
-                    ),
-                    child: _MoreUnits(
-                      count: more,
-                      units: [for (final group in queue.skip(fit)) ...group],
-                      height: look.one ? _moreUnder : look.blockHeight,
-                      fontSize: look.one ? _small : _type,
-                      onOpen: onOpen,
+          return SizedBox.expand(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (places > 0)
+                  SizedBox(
+                    width: places * (shown + _gap) - _gap,
+                    child: column,
+                  ),
+                if (more > 0)
+                  Positioned(
+                    left: after,
+                    top: look.one ? look.blockHeight + 1 : 0,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: look.one
+                            ? double.infinity
+                            : math.max(0.0, room - after),
+                      ),
+                      child: _MoreUnits(
+                        count: more,
+                        units: [for (final group in queue.skip(fit)) ...group],
+                        height: look.one ? _moreUnder : look.blockHeight,
+                        fontSize: look.one ? _small : _type,
+                        onOpen: onOpen,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           );
         },
       ),
