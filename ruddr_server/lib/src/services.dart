@@ -78,6 +78,9 @@ abstract final class RuddrServices {
 
   static set agents(AgentService? service) => _agents = service;
 
+  /// The agents when `run` set them up; none before.
+  static AgentService? get agentsIfSet => _agents;
+
   static TranscriptService? _transcripts;
 
   /// The chats' transcripts. Throws [StateError] before `run` set it up.

@@ -21,6 +21,16 @@ core as the `hc` CLI does (`HC_SOCKET`, else
 `$XDG_RUNTIME_DIR/herdr-core/<HC_SESSION>.sock`), and never starts one
 (§9.1).
 
+Every call takes a token (S446; SPEC §15): a paired app's, its scope
+`owner`, through Serverpod's `requiredScopes` on the classes that are yours
+alone and `OwnerVoice.check` on your calls in the others, or an agent's own
+`RUDDR_TOKEN`, which its `ruddr` sends as each call's bearer, its scope
+`agent`. `ruddr.identify`, `pairing.watch` and a claim with a code take
+none; from this machine alone, neither do the open claim, `pairing.reset`
+and `ruddr.savings`: a loopback socket with none of `X-Forwarded-For`,
+`X-Forwarded-Host` or `Forwarded` (`fromThisMachine`), as `tailscale serve`
+adds the first two to each call it forwards.
+
 `--mode production` runs it as the service does, with
 `config/production.yaml`: the same address, and `ruddr.db` in the
 system's data folder, whatever folder it starts from.
@@ -732,22 +742,11 @@ A session that ran outside the app comes in by resuming it under the app's
 launch (SPEC §8.5): `--resume <session>` for Claude, `resume <thread id>`
 for Codex, in its folder, as a new chat named after its first message, with
 no first message of its own. The app's way in is its Bring in (below);
-this script is for an agent you ask to run it. From `ruddr_client/`:
-
-```
-dart run bin/bring_in.dart --list ~/Codes/project            # Claude's
-dart run bin/bring_in.dart --list ~/Codes/project --agent codex
-dart run bin/bring_in.dart ~/Codes/project <session> [--agent <agent>] \
-    [--model <model>] [--effort <effort>] [--stop]
-```
-
-It calls `RUDDR_SERVER`, else `http://localhost:8740/`, and prints the
-folder's sessions no chat holds, newest first, at most 20 (id, last
-activity, whether a Claude one runs, first message), or what the bring-in
-did, `brought in (chat N)`, `already in (chat N)` or `replayed (chat N)`,
-or the server's refusal (exit 1). `agents.sessions(kind, folder)` serves the
-list; `agents.bringIn`, with `LaunchRequest.session`, `.effort` and `.stop`,
-the rest, and says which it did (`BringInResult`).
+an agent brings a session of its project in as a member of its team, with
+its own token, by `ruddr agent start <role> --name <name> --session
+<session>`. The script that brought one in with no token,
+`ruddr_client/bin/bring_in.dart`, went with S446, as every call to the
+server takes a token.
 
 Bringing a session in again is safe, as often as it's asked, should one
 get stuck (SPEC §8.5). The chat that holds it answers for it, and a repeat
@@ -810,10 +809,10 @@ unset); one whose transcript isn't in the folder
 (`notFound`); and a Claude session that runs (`running`). The labels are
 read again with nothing awaited before the launch, so one that came while
 the server looked still refuses it. While the server starts,
-`agents.sessions` and a launch wait for the chat rows and for hc's first
+a launch waits for the chat rows and for hc's first
 snapshot, which holds the labels a terminal got while the server was away,
 so a held session is never free and no process is signalled before both
-are read; when hc's first try gives no snapshot, they fail as unavailable. It runs while a record in
+are read; when hc's first try gives no snapshot, it fails as unavailable. It runs while a record in
 `~/.claude/sessions/<pid>.json` names it and a process whose start, from
 `/proc/<pid>/stat`, is the record's `procStart`, so a reused pid doesn't
 count. A live process whose record can't be read, or doesn't say which
@@ -874,7 +873,7 @@ first, then the latest written; each transcript's start is read once while
 its size and time stay.
 
 `agents.bringInFound(request)`, yours alone as it stops what runs
-elsewhere, brings one in as `agents.bringIn` does, the same path, and
+elsewhere, brings one in by the path a launch with a session takes, and
 answers once its chat stands (`BringInStart`: what it came to, its chat,
 how it's coming), the rest going on: the chat's row says how its session is
 coming (`ChatListRow.comingIn`) until its agent is in, and its line why when

@@ -11,6 +11,7 @@ import '../team/support/team_support.dart';
 import 'support/pull_on_github.dart';
 import 'support/review_repos.dart';
 import 'support/work_events.dart';
+import '../support/sessions.dart';
 
 /// A review closes (S291; review.md, A PR's review closes with its PR): a
 /// PR's once gh's read finds the PR merged or closed, a branch's with
@@ -1271,7 +1272,7 @@ void main() {
 
             setUpAll(() async {
               reopened = await endpoints.reviews.reopen(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pull.pageId,
               );
               await _readAgain(pull, 2);
@@ -1378,7 +1379,7 @@ void main() {
           late ReviewEvent snapshot;
 
           setUpAll(() async {
-            await endpoints.reviews.reopen(sessionBuilder, pageId);
+            await endpoints.reviews.reopen(asOwner(sessionBuilder), pageId);
             row = await _openRowIn(work, 'chat:${first.chatId}');
             thread = world.pageThreadOf(first, 'review-picker');
             snapshot = await world.reviews.get(pageId).first;
@@ -1450,7 +1451,7 @@ void main() {
             final page = (await pull.world.pageRowsOf(pull.first)).single;
 
             final reopened = await endpoints.reviews.reopen(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pull.pageId,
             );
 
@@ -1492,7 +1493,7 @@ void main() {
           'then it is refused as not found: no review has its id.',
           () async {
             final refusal = await failureOf(
-              () => endpoints.reviews.reopen(sessionBuilder, pageId),
+              () => endpoints.reviews.reopen(asOwner(sessionBuilder), pageId),
             );
 
             expect(
@@ -1568,14 +1569,17 @@ void main() {
               holding = true;
               final agents = runZoned(
                 () => endpoints.reviews.openFor(
-                  sessionBuilder,
+                  asAgent(sessionBuilder),
                   first.token,
                   null,
                 ),
                 zoneValues: {agentsCall: true},
               );
               await held.future;
-              final yours = endpoints.reviews.reopen(sessionBuilder, pageId);
+              final yours = endpoints.reviews.reopen(
+                asOwner(sessionBuilder),
+                pageId,
+              );
               // Yours as far as it goes while the agent's write is held.
               await pumpEventQueue();
               release.complete();

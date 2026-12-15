@@ -9,6 +9,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/call_world.dart';
+import '../support/sessions.dart';
 
 /// A call's view names the chats its title numbers (S376): the phone's
 /// push, behind the app, has no list of chats, so the view carries each
@@ -62,7 +63,7 @@ void main() {
           await world.made();
           return overTheWire(
             await endpoints.calls.read(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               caller.chatId,
               CallType.decision,
               (await world.decisions.rowsOf(caller)).single.id,
@@ -142,7 +143,7 @@ void main() {
 
             final read = overTheWire(
               await endpoints.calls.read(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 caller.chatId,
                 CallType.decision,
                 (await world.decisions.rowsOf(caller)).single.id,
@@ -196,7 +197,7 @@ void main() {
 
             final read = overTheWire(
               await endpoints.calls.read(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 caller.chatId,
                 CallType.decision,
                 (await world.decisions.rowsOf(caller)).single.id,

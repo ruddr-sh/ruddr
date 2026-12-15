@@ -38,7 +38,7 @@ void main() {
         final server = await StartedServer.start(core: core);
         addTearDown(server.stop);
         final api = ClientApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
-        addTearDown(api.client.close);
+        addTearDown(api.close);
         backend = ServerBackend(api);
         await pairAsDesktop(api);
       });

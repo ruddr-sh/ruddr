@@ -924,34 +924,100 @@ abstract interface class ServerApi {
   /// none that speaks as you goes out before its key.
   set pairedTokenLoading(Future<String?> loading);
 
+  /// Whether this app is paired, as its pairing watch says (S446): while
+  /// it isn't, each call and stream waits, but the pairing's own, as the
+  /// server takes none of them without a paired app's token. Paired until
+  /// told otherwise, as for the phone's push handler, which watches
+  /// nothing.
+  set paired(bool paired);
+
   /// `changes.list()`: the server's build and its changes (S90).
   Future<wire.ServerChanges> changes();
 }
 
-/// The server's endpoints through its generated client.
-class ClientApi implements ServerApi {
-  ClientApi(wire.Client client) : _client = client, _local = null {
-    client.authKeyProvider = _key;
+/// Whether [error] is the server's refusal of a call or stream for the
+/// token it carries, none or one it doesn't take (S446): Serverpod's own,
+/// before the method runs, a bare 401 or 403, as a stream's
+/// `authenticationFailed` or `authorizationDeclined` reaches the client.
+/// It says the server is there.
+bool isTokenRefusal(Object error) =>
+    error is wire.ServerpodClientUnauthorized ||
+    error is wire.ServerpodClientForbidden;
+
+/// [PairedKey]'s token, held while [held] (S446): each call that asks for
+/// it then waits until it's let go, and takes the token then. A stream
+/// waits for it outside ([ClientApi._paired]), since Serverpod asks for a
+/// stream's key before a cancel can reach it.
+final class _HeldKey implements wire.ClientAuthKeyProvider {
+  _HeldKey(this._key);
+
+  final PairedKey _key;
+  Completer<void>? _holding;
+
+  set held(bool held) {
+    if (held) {
+      _holding ??= Completer<void>();
+    } else {
+      _holding?.complete();
+      _holding = null;
+    }
   }
 
+  /// Completes once it's let go: at once while it isn't held.
+  Future<void> get let async {
+    for (var holding = _holding; holding != null; holding = _holding) {
+      await holding.future;
+    }
+  }
+
+  @override
+  Future<String?> get authHeaderValue async {
+    await let;
+    return _key.authHeaderValue;
+  }
+}
+
+/// The server's endpoints through its generated client.
+class ClientApi implements ServerApi {
+  /// Its calls through [client], and its streams and the pairing's own
+  /// calls through [streams] (S446): through [client] too when none is
+  /// given, as a test's recording client takes them all, its key then held
+  /// for them alike.
+  ClientApi(wire.Client client, {wire.Client? streams})
+    : this._(client, null, streams);
+
   /// The client of the server at [uri], such as `http://localhost:8740/`.
-  ClientApi.at(Uri uri) : this(wire.Client(uri.toString()));
+  ClientApi.at(Uri uri)
+    : this(wire.Client('$uri'), streams: wire.Client('$uri'));
 
   /// The client of Ruddr's server on this machine (A121), where [local]
   /// last found it. Each of its streams that ends or fails, as when the
   /// server it went to is gone, has [local] look for it again, and the
   /// calls and streams after the look go where it found it.
   ClientApi.local(LocalServer local)
-    : _local = local,
-      _client = wire.Client('${local.address}') {
-    _client.authKeyProvider = _key;
+    : this._(
+        wire.Client('${local.address}'),
+        local,
+        wire.Client('${local.address}'),
+      );
+
+  ClientApi._(wire.Client client, this._local, wire.Client? streams)
+    : _client = client,
+      _streams = streams ?? client {
+    client.authKeyProvider = _held;
+    if (!identical(_streams, client)) _streams.authKeyProvider = _key;
   }
 
   final LocalServer? _local;
   wire.Client _client;
+  wire.Client _streams;
 
   /// The token every client it makes carries (S269).
   final _key = PairedKey();
+
+  /// [_key], held while this app isn't [paired] (S446): what every call
+  /// but the pairing's own carries.
+  late final _held = _HeldKey(_key);
 
   @override
   set pairedToken(String? token) => _key.token = token;
@@ -959,16 +1025,44 @@ class ClientApi implements ServerApi {
   @override
   set pairedTokenLoading(Future<String?> loading) => _key.loading = loading;
 
+  @override
+  set paired(bool paired) => _held.held = !paired;
+
   /// The client its calls go through: for this machine's server, the one
   /// where it was last found, the one before closed once it moved.
   wire.Client get client {
-    final local = _local;
-    if (local != null && _client.host != '${local.address}') {
-      final before = _client;
-      _client = wire.Client('${local.address}')..authKeyProvider = _key;
-      before.close();
-    }
+    _follow();
     return _client;
+  }
+
+  /// The client every stream and the pairing's own calls go through
+  /// (S446): its key is never held, as the pairing is what lets the others
+  /// go, and Serverpod asks for a stream's key before a cancel can reach
+  /// it. A stream of yours waits for the pairing before it opens
+  /// ([_paired]). For this machine's server, beside [client], where it
+  /// goes.
+  wire.Client get streams {
+    _follow();
+    return _streams;
+  }
+
+  /// For this machine's server, moves the clients where [_local] last found
+  /// it, closing the ones before.
+  void _follow() {
+    final local = _local;
+    if (local == null || _client.host == '${local.address}') return;
+    final before = [_client, _streams];
+    _client = wire.Client('${local.address}')..authKeyProvider = _held;
+    _streams = wire.Client('${local.address}')..authKeyProvider = _key;
+    for (final client in before) {
+      client.close();
+    }
+  }
+
+  /// Closes its clients, the streams' with them.
+  void close() {
+    _client.close();
+    if (!identical(_streams, _client)) _streams.close();
   }
 
   /// The stream [open] opens, with this machine's server looked for again
@@ -978,20 +1072,28 @@ class ClientApi implements ServerApi {
   /// none has read from it since, so that a stream opened again after its
   /// wait goes where the server is by then, not where it was lost (SPEC
   /// §12.4). The server's own refusal, a [wire.AgentException], says the
-  /// server is there, and starts no look. As it is for a server the build
-  /// names.
-  Stream<T> _watched<T>(Stream<T> Function() open) {
+  /// server is there, and starts no look; so does its refusal of the token
+  /// ([isTokenRefusal]), and the end after it (S446); and so does a stream
+  /// it closes with an error, as a pairing reset closes yours: Serverpod's
+  /// [wire.ConnectionClosedException] comes from a server that's there,
+  /// and a server gone ends a stream with [wire.WebSocketClosedException]
+  /// (S446). As it is for a server the build names. Each stream of yours
+  /// waits for the pairing first ([_paired]); the [pairing]'s own doesn't.
+  Stream<T> _watched<T>(Stream<T> Function() open, {bool pairing = false}) {
+    Stream<T> opened() => pairing ? open() : _paired(open);
     final local = _local;
-    if (local == null) return open();
+    if (local == null) return opened();
     return Stream.multi((listener) {
       StreamSubscription<T>? subscription;
       var cancelled = false;
+      // The server ended it itself: it's there.
+      var answered = false;
 
       void start() {
         if (cancelled) return;
         final Stream<T> stream;
         try {
-          stream = open();
+          stream = opened();
         } catch (error, stack) {
           listener
             ..addError(error, stack)
@@ -1004,7 +1106,10 @@ class ClientApi implements ServerApi {
             listener.add(event);
           },
           onError: (Object error, StackTrace stack) {
-            if (error is! wire.AgentException) {
+            if (isTokenRefusal(error) ||
+                error is wire.ConnectionClosedException) {
+              answered = true;
+            } else if (error is! wire.AgentException) {
               local
                 ..lost()
                 ..lookAgain().ignore();
@@ -1012,8 +1117,10 @@ class ClientApi implements ServerApi {
             listener.addError(error, stack);
           },
           onDone: () async {
-            local.lost();
-            await local.lookAgain();
+            if (!answered) {
+              local.lost();
+              await local.lookAgain();
+            }
             unawaited(listener.close());
           },
         );
@@ -1035,13 +1142,47 @@ class ClientApi implements ServerApi {
     });
   }
 
+  /// The stream [open] opens once this app is [paired] (S446): opened
+  /// while it isn't, it waits, and a cancel then opens nothing. Serverpod
+  /// would ask for the stream's key before its cancel can reach it, so a
+  /// held key would let a cancelled stream open once paired.
+  Stream<T> _paired<T>(Stream<T> Function() open) => Stream.multi((listener) {
+    StreamSubscription<T>? subscription;
+    var cancelled = false;
+    listener
+      ..onPause = (() => subscription?.pause())
+      ..onResume = (() => subscription?.resume())
+      ..onCancel = () {
+        cancelled = true;
+        return subscription?.cancel();
+      };
+    _held.let.then((_) {
+      if (cancelled) return;
+      final Stream<T> stream;
+      try {
+        stream = open();
+      } catch (error, stack) {
+        listener
+          ..addError(error, stack)
+          ..close();
+        return;
+      }
+      subscription = stream.listen(
+        listener.add,
+        onError: listener.addError,
+        onDone: listener.close,
+      );
+      if (listener.isPaused) subscription!.pause();
+    });
+  });
+
   @override
   Stream<wire.ChatListEvent> watchList() =>
-      _watched(() => client.chats.watchList());
+      _watched(() => streams.chats.watchList());
 
   @override
   Stream<wire.ChatEvent> watchChat(int chatId) =>
-      _watched(() => client.chat.watch(chatId));
+      _watched(() => streams.chat.watch(chatId));
 
   @override
   Future<wire.ChatPage> page(int chatId, {String? before}) =>
@@ -1049,7 +1190,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view) =>
-      _watched(() => client.chats.watchModels(view));
+      _watched(() => streams.chats.watchModels(view));
 
   @override
   Future<wire.ChatModel> model(int chatId) => client.chat.model(chatId);
@@ -1087,7 +1228,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ShortcutsEvent> watchShortcuts(int chatId) =>
-      client.agents.watchShortcuts(chatId);
+      _paired(() => streams.agents.watchShortcuts(chatId));
 
   @override
   Stream<wire.ShortcutsEvent> watchShortcutsFor(
@@ -1095,11 +1236,13 @@ class ClientApi implements ServerApi {
     String folder, {
     String? role,
     int? projectId,
-  }) => client.agents.watchShortcutsFor(
-    kind,
-    folder,
-    role: role,
-    projectId: projectId,
+  }) => _paired(
+    () => streams.agents.watchShortcutsFor(
+      kind,
+      folder,
+      role: role,
+      projectId: projectId,
+    ),
   );
 
   @override
@@ -1137,7 +1280,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.FoundEvent> watchFound() =>
-      _watched(() => client.agents.watchFound());
+      _watched(() => streams.agents.watchFound());
 
   @override
   Future<wire.BringInStart> bringInFound(wire.LaunchRequest request) =>
@@ -1182,11 +1325,11 @@ class ClientApi implements ServerApi {
   Stream<wire.TerminalEvent> terminal(
     int chatId,
     Stream<wire.TerminalView> view,
-  ) => _watched(() => client.agents.sizedTerminal(chatId, view));
+  ) => _watched(() => streams.agents.sizedTerminal(chatId, view));
 
   @override
   Stream<wire.TerminalsEvent> watchTerminals(int chatId) =>
-      _watched(() => client.terminals.watch(chatId));
+      _watched(() => streams.terminals.watch(chatId));
 
   @override
   Stream<wire.TerminalsEvent> watchProjectTerminals(int projectId) =>
@@ -1200,7 +1343,7 @@ class ClientApi implements ServerApi {
   Stream<wire.TerminalEvent> yourTerminal(
     String address,
     Stream<wire.TerminalView> view,
-  ) => _watched(() => client.terminals.view(address, view));
+  ) => _watched(() => streams.terminals.view(address, view));
 
   @override
   Future<void> endTerminal(String address) => client.terminals.end(address);
@@ -1335,11 +1478,11 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ArtifactsEvent> watchProjectArtifacts(int projectId) =>
-      _watched(() => client.projects.watchArtifacts(projectId));
+      _watched(() => streams.projects.watchArtifacts(projectId));
 
   @override
   Stream<wire.ProjectEvent> watchProjects() =>
-      _watched(() => client.projects.watch());
+      _watched(() => streams.projects.watch());
 
   @override
   Future<wire.ProjectView> makeProject(
@@ -1394,13 +1537,13 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.DecisionEvent> watchDecisions() =>
-      _watched(() => client.decisions.watch());
+      _watched(() => streams.decisions.watch());
 
   @override
   Stream<wire.DecisionViewEvent> watchDecision(
     int decisionId, {
     int? version,
-  }) => _watched(() => client.decisions.get(decisionId, version));
+  }) => _watched(() => streams.decisions.get(decisionId, version));
 
   @override
   Future<List<wire.DecisionMatch>> searchDecisions(
@@ -1473,11 +1616,11 @@ class ClientApi implements ServerApi {
   Future<void> seenChat(int chatId) => client.chats.seen(chatId);
 
   @override
-  Stream<wire.PageEvent> watchPages() => _watched(() => client.pages.watch());
+  Stream<wire.PageEvent> watchPages() => _watched(() => streams.pages.watch());
 
   @override
   Stream<wire.PageViewEvent> watchPage(int pageId, {int? version}) =>
-      _watched(() => client.pages.get(pageId, version));
+      _watched(() => streams.pages.get(pageId, version));
 
   @override
   Future<ByteData> pageFile(int pageId, int version, String path) =>
@@ -1577,11 +1720,11 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ReviewEvent> watchReview(int pageId) =>
-      _watched(() => client.reviews.get(pageId, true));
+      _watched(() => streams.reviews.get(pageId, true));
 
   @override
   Stream<wire.WorkEvent> watchWork(int projectId) =>
-      _watched(() => client.reviews.work(projectId));
+      _watched(() => streams.reviews.work(projectId));
 
   @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) =>
@@ -1788,7 +1931,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree) =>
-      client.files.watchFilesTree(projectId, worktree);
+      _paired(() => streams.files.watchFilesTree(projectId, worktree));
 
   @override
   Future<wire.FilesCode?> filesCode(
@@ -1915,11 +2058,11 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) =>
-      client.files.notes(projectId, worktree);
+      _paired(() => streams.files.notes(projectId, worktree));
 
   @override
   Stream<wire.StateEvent> watchState(int chatId) =>
-      _watched(() => client.state.watch(chatId));
+      _watched(() => streams.state.watch(chatId));
 
   @override
   Future<wire.StateBlockView> stateBlock(int chatId, String block) =>
@@ -1950,7 +2093,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ThreadEvent> watchThreads(int chatId) =>
-      _watched(() => client.threads.watch(chatId));
+      _watched(() => streams.threads.watch(chatId));
 
   @override
   Future<wire.ChatPage> threadPage(int threadId, String? before) =>
@@ -2004,7 +2147,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.RuddrAccount> watchAccount() =>
-      _watched(() => client.account.watch());
+      _watched(() => streams.account.watch());
 
   @override
   Future<String> signIn() => client.account.signIn();
@@ -2024,11 +2167,11 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.MachineEvent> watchMachine() =>
-      _watched(() => client.machine.watch());
+      _watched(() => streams.machine.watch());
 
   @override
   Stream<wire.DiskEvent> watchDisk() =>
-      _watched(() => client.machine.watchDisk());
+      _watched(() => streams.machine.watchDisk());
 
   @override
   Future<void> measureDisk() => client.machine.measureDisk();
@@ -2062,7 +2205,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>
-      _watched(() => client.calls.watch(place));
+      _watched(() => streams.calls.watch(place));
 
   @override
   Future<wire.CallView?> readCall(
@@ -2078,7 +2221,7 @@ class ClientApi implements ServerApi {
 
   @override
   Future<String> claimPairing(wire.DevicePlatform platform, String? code) =>
-      client.pairing.claim(platform, code);
+      streams.pairing.claim(platform, code);
 
   @override
   Future<String> claimPairingAt(
@@ -2097,7 +2240,8 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.PairingState?> watchPairing(String? pushTarget) =>
       _watched<wire.PairingState>(
-        () => client.pairing.watch(pushTarget),
+        () => streams.pairing.watch(pushTarget),
+        pairing: true,
       ).transform(
         // From the client's states to the app's, where none is an old
         // server's: the stream the client gives holds states alone.

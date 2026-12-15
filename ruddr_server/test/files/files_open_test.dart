@@ -12,6 +12,7 @@ import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// Files at an editor's speed (S148; review/p1): a file asked of stays open
 /// in its language's server, so a second definition sends no open and
@@ -119,7 +120,7 @@ void main() {
             analysisGate: gate,
           );
           await endpoints.files.definition(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
@@ -135,7 +136,7 @@ void main() {
             await File(gate).delete();
             places = [
               for (final place in await endpoints.files.definition(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/sled.sled',
@@ -188,7 +189,7 @@ void main() {
             files: {'lib/sled.sled': sled},
           );
           await endpoints.files.definition(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
@@ -250,7 +251,7 @@ void main() {
             setUpAll(() async {
               for (var number = 1; number <= 21; number++) {
                 await endpoints.files.hover(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   projectId,
                   app,
                   'lib/s$number.sled',
@@ -300,7 +301,7 @@ void main() {
             serve: servers.serve,
           );
           await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
@@ -326,7 +327,7 @@ void main() {
                 '$app/lib/sled.sled',
               ).writeAsString(heldSled.replaceAll('slow', 'slide'));
               await endpoints.files.file(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/sled.sled',
@@ -334,7 +335,7 @@ void main() {
               await until(() => servers.given.where(reading).length == 2);
               final before = servers.given.length;
               final defining = endpoints.files.definition(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/sled.sled',
@@ -393,13 +394,13 @@ void main() {
             files: {'lib/sled.sled': sled},
           );
           final file = await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
           );
           await endpoints.files.tokens(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
@@ -422,7 +423,7 @@ void main() {
               log,
             ).where((line) => line.startsWith('start ')).length;
             await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.sled',
@@ -468,13 +469,13 @@ void main() {
             ),
           );
           final file = await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
           );
           await endpoints.files.tokens(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
@@ -494,7 +495,7 @@ void main() {
               log,
             ).where((line) => line.startsWith('start ')).length;
             await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.sled',
@@ -542,13 +543,13 @@ void main() {
           }
           for (final worktree in worktrees) {
             final file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               worktree,
               'lib/sled.sled',
             );
             await endpoints.files.tokens(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               worktree,
               'lib/sled.sled',
@@ -569,7 +570,7 @@ void main() {
               log,
             ).where((line) => line.startsWith('start ')).length;
             await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.sled',
@@ -621,7 +622,7 @@ void main() {
             serve: servers.serve,
           );
           await endpoints.files.definition(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/sled.sled',
@@ -642,7 +643,7 @@ void main() {
               int given() =>
                   servers.given.where((given) => given.uri == sledUri).length;
               await endpoints.files.file(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/held.sled',
@@ -654,7 +655,7 @@ void main() {
               );
               final before = given();
               final defining = endpoints.files.definition(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/sled.sled',
@@ -725,7 +726,7 @@ void main() {
             serve: servers.serve,
           );
           await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/held.sled',
@@ -746,7 +747,7 @@ void main() {
             setUpAll(() async {
               Future<FilesFile> show(String path) async {
                 final file = await endpoints.files.file(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   projectId,
                   app,
                   path,
@@ -766,7 +767,7 @@ void main() {
               final lastUri = Uri.file('$app/${last.path}').toString();
               final evictedUri = Uri.file('$app/lib/evicted.sled').toString();
               final definition = endpoints.files.definition(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 last.path,
@@ -784,7 +785,7 @@ void main() {
               );
               await File(gate).writeAsString('');
               await endpoints.files.tokens(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 last.path,
@@ -864,13 +865,13 @@ void main() {
             serve: servers.serve,
           );
           final cached = await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/cached.sled',
           );
           await endpoints.files.tokens(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             cached.path,
@@ -885,7 +886,7 @@ void main() {
             ),
           );
           await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/held.sled',
@@ -905,7 +906,7 @@ void main() {
               final queuedUri = Uri.file('$app/lib/queued.sled').toString();
               final cachedUri = Uri.file('$app/lib/cached.sled').toString();
               final queued = await endpoints.files.file(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/queued.sled',
@@ -916,7 +917,7 @@ void main() {
               final before = serverLines(log).length;
               final given = servers.given.length;
               await endpoints.files.file(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/cached.sled',
@@ -928,7 +929,7 @@ void main() {
               );
               await File(gate).writeAsString('');
               await endpoints.files.tokens(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 queued.path,

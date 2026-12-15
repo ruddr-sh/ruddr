@@ -9,6 +9,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -621,7 +622,7 @@ void main() {
             events = [];
             onDisk = [];
             final subscription = endpoints.decisions
-                .watch(sessionBuilder)
+                .watch(asOwner(sessionBuilder))
                 .listen((event) {
                   events.add(event);
                   onDisk.add(version.existsSync());

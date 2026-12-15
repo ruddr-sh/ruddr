@@ -71,11 +71,15 @@ Future<void> main(List<String> args) async {
 /// whether a reply is unseen. Its arguments: the server, the topic, the
 /// code.
 const appRow = r'''
+import 'dart:io';
+
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 Future<void> main(List<String> args) async {
   final [server, topic, code] = args;
-  final client = Client(server);
+  final client = Client(server)
+    ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   try {
     final snapshot = await client.decisions.watch().first;
     final row = snapshot.decisions!.lastWhere(
@@ -204,7 +208,9 @@ void main() {
     final http = HttpClient();
     addTearDown(() => http.close(force: true));
     final request = await http.post('127.0.0.1', server.port, '/agents/launch');
-    request.headers.contentType = ContentType.json;
+    request.headers
+      ..contentType = ContentType.json
+      ..set(HttpHeaders.authorizationHeader, 'Bearer ${await server.appToken}');
     request.write(
       jsonEncode({
         'request': {'kind': 'claude', 'cwd': folder.path},
@@ -231,7 +237,9 @@ void main() {
     final http = HttpClient();
     addTearDown(() => http.close(force: true));
     final request = await http.post('127.0.0.1', server.port, '/chat/page');
-    request.headers.contentType = ContentType.json;
+    request.headers
+      ..contentType = ContentType.json
+      ..set(HttpHeaders.authorizationHeader, 'Bearer ${await server.appToken}');
     request.write(jsonEncode({'chatId': chatId}));
     final response = await request.close();
     final body = await response.transform(utf8.decoder).join();
@@ -269,13 +277,17 @@ void main() {
     String topic,
     String code,
   ) async {
-    final result = await Process.run(Platform.resolvedExecutable, [
-      '--packages=$client/.dart_tool/package_config.json',
-      appRowScript,
-      'http://127.0.0.1:${server.port}/',
-      topic,
-      code,
-    ]);
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      [
+        '--packages=$client/.dart_tool/package_config.json',
+        appRowScript,
+        'http://127.0.0.1:${server.port}/',
+        topic,
+        code,
+      ],
+      environment: {'APP_TOKEN': await server.appToken},
+    );
     if (result.exitCode != 0) {
       throw StateError('The app\'s read failed: ${result.stderr}');
     }
@@ -1889,7 +1901,12 @@ void main() {
               server.port,
               '/decisions/seen',
             );
-            request.headers.contentType = ContentType.json;
+            request.headers
+              ..contentType = ContentType.json
+              ..set(
+                HttpHeaders.authorizationHeader,
+                'Bearer ${await server.appToken}',
+              );
             request.write(jsonEncode({'decisionId': decisionId}));
             final response = await request.close();
             await response.drain<void>();

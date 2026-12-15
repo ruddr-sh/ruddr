@@ -11,6 +11,7 @@ import '../chats/support/model_world.dart';
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../support/sessions.dart';
 
 /// "The model: a dropdown or tabs?": A, recommended, drawn at #a-dropdown,
 /// B at #b-tabs, and C, "Not now", with nothing to draw.
@@ -336,7 +337,7 @@ void main() {
           'then it prints v2 with p1 opened, which waits for you, of several choices, on "#model".',
           () async {
             final line = await endpoints.pages.publishWithDecision(
-              sessionBuilder,
+              asAgent(sessionBuilder),
               chat.token,
               'picker',
               const [],

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:test/test.dart';
 
@@ -48,7 +49,8 @@ void main() {
         late bool leftAfterStop;
 
         setUpAll(() async {
-          final client = Client('http://127.0.0.1:${server.port}/');
+          final client = Client('http://127.0.0.1:${server.port}/')
+            ..authKeyProvider = PairedKey(await server.appToken);
           try {
             await client.machine.readProviders();
           } finally {

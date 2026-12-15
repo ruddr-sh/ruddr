@@ -17,8 +17,11 @@ import 'package:ruddr_client/local_server.dart' show serverPorts;
 ///   it (Pairing.authenticate). One without is answered 407, which asks
 ///   the web view for it.
 /// - **Only this machine:** it forwards to `localhost` and the loopback
-///   addresses alone, and to none of [keptOff]; anything else is answered
-///   403.
+///   addresses alone, and to none of [keptOff], nor to the server's own
+///   [apiPort]; anything else is answered 403. A call through it would
+///   reach the server from 127.0.0.1, with no proxy's header, as this
+///   machine's own (S446; `fromThisMachine`): the server is reached through
+///   `tailscale serve` alone.
 /// - **Both forms a web view sends:** a request for a whole address,
 ///   forwarded with its body, and a `CONNECT`, a tunnel to the port, as a
 ///   live reload's WebSocket and an `https://` page take. One that nothing
@@ -36,11 +39,18 @@ import 'package:ruddr_client/local_server.dart' show serverPorts;
 /// - **Itself:** a request for no address of another, as the app sends to
 ///   see that the tailnet reaches it, is answered 200 with [name].
 final class LocalProxy {
-  LocalProxy({required this.isPaired, void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  LocalProxy({
+    required this.isPaired,
+    this.apiPort,
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
 
   /// Whether a paired app holds [token].
   final Future<bool> Function(String token) isPaired;
+
+  /// The port the server's API listens on, which it reaches none of
+  /// (S446); none for a proxy beside no server.
+  final int? apiPort;
 
   final void Function(String message) _log;
 
@@ -296,7 +306,7 @@ final class LocalProxy {
 
   /// Why a request for [host]'s [port] is refused, and its status; null
   /// when it goes on.
-  static ({int status, String why})? _refusalOf(String host, int port) {
+  ({int status, String why})? _refusalOf(String host, int port) {
     if (!_isLoopback(host)) {
       return (
         status: HttpStatus.forbidden,
@@ -309,6 +319,14 @@ final class LocalProxy {
       return (
         status: HttpStatus.forbidden,
         why: 'Ruddr\'s proxy reaches no port kept off the tailnet, as $port',
+      );
+    }
+    if (port == apiPort) {
+      return (
+        status: HttpStatus.forbidden,
+        why:
+            'Ruddr\'s proxy never reaches Ruddr\'s server, on $port: the '
+            'tailnet reaches it through tailscale serve',
       );
     }
     return null;

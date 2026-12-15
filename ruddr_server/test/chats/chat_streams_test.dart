@@ -10,6 +10,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
+import '../support/sessions.dart';
 
 void main() {
   withServerpod('Chat pages and streams', (sessionBuilder, endpoints) {
@@ -316,7 +317,7 @@ void main() {
         'then its first event is a resync.',
         () async {
           final first = await endpoints.chat
-              .watch(sessionBuilder, agent.chatId)
+              .watch(asOwner(sessionBuilder), agent.chatId)
               .first
               .timeout(hangAfter);
 
@@ -328,7 +329,10 @@ void main() {
         'when its newest page is asked for through the endpoint before its agent wrote anything, '
         'then it is empty and at the chat\'s start.',
         () async {
-          final page = await endpoints.chat.page(sessionBuilder, agent.chatId);
+          final page = await endpoints.chat.page(
+            asOwner(sessionBuilder),
+            agent.chatId,
+          );
 
           expect(page.items, isEmpty);
           expect(page.before, isNull);

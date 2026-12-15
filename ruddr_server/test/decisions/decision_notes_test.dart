@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -92,7 +93,7 @@ void main() {
 
               setUpAll(() async {
                 entry = await endpoints.decisions.note(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   1,
                   'A',
@@ -455,7 +456,7 @@ void main() {
 
             setUpAll(() async {
               entry = await endpoints.decisions.answer(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 decisionId,
                 1,
                 ['A'],
@@ -857,7 +858,7 @@ void main() {
 
             setUpAll(() async {
               snapshot = await endpoints.decisions
-                  .get(sessionBuilder, decisionId, null)
+                  .get(asOwner(sessionBuilder), decisionId, null)
                   .first;
             });
 

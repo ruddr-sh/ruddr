@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:test/test.dart';
@@ -98,7 +99,8 @@ void main() {
     required String path,
     required int review,
   }) async {
-    final client = Client('http://127.0.0.1:${server.port}/');
+    final client = Client('http://127.0.0.1:${server.port}/')
+      ..authKeyProvider = PairedKey(await server.appToken);
     addTearDown(client.close);
     final event = await untilDone(
       client.machine.watch().firstWhere((event) => event.machine != null),

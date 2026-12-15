@@ -209,9 +209,11 @@ Future<Serverpod> run(List<String> args) async {
     Protocol(),
     _TimedEndpoints(callTimes),
     serverDirectory: Directory(thisMachine.dataFolder),
-    // A call in your voice carries a paired app's token (S269).
+    // Every call carries a token (S446; SPEC §15): a paired app's, its
+    // scope the owner's (S269), or an agent's own, its chat's.
     authenticationHandler: (session, token) async =>
-        RuddrServices.pairingIfSet?.authenticate(session, token),
+        await RuddrServices.pairingIfSet?.authenticate(session, token) ??
+        await RuddrServices.agentsIfSet?.authenticate(token),
     configOverride: (config) => switch (thisMachine.port) {
       final port? => config.copyWith(
         apiServer: config.apiServer.withResolvedPort(port),
@@ -1267,6 +1269,7 @@ Future<Serverpod> run(List<String> args) async {
   // app's token gets through, as for a call in your voice.
   if (thisMachine.proxyPort case final port?) {
     final proxy = LocalProxy(
+      apiPort: pod.server.port,
       isPaired: (token) async =>
           await withSession(
             (session) => pairing.authenticate(session, token),

@@ -7,10 +7,19 @@ import '../services.dart';
 /// project makes one with its name and its colour (S106; agents.md, A
 /// project of your own). Errors are [AgentException]s.
 class ProjectsEndpoint extends Endpoint {
+  /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
+  /// checks it: yours, a paired app's, which each of yours checks
+  /// ([OwnerVoice]), or an agent's own, which each of its checks too.
+  @override
+  bool get requireLogin => true;
+
   /// Every project, in the order they were made, each with its notes'
   /// count.
   Future<List<ProjectView>> list(Session session) =>
-      RuddrServices.projects.list();
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.projects.list(),
+      );
 
   /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its
   /// chats' records tell, as each chat's Pages lists them, each naming its
@@ -18,18 +27,28 @@ class ProjectsEndpoint extends Endpoint {
   /// the project's others under a chat's Pages, answered from what the
   /// server keeps (S171). None for a project with no chat.
   Future<List<ArtifactLink>> artifacts(Session session, int projectId) =>
-      RuddrServices.chatList.artifacts.of(projectId);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.chatList.artifacts.of(projectId),
+      );
 
   /// Project [projectId]'s artifacts, as [artifacts] answers them, at once,
   /// then each chat's as they change (S171): as its record tells a new one
   /// or another version, as it joins the project or leaves it, and as it's
   /// deleted. Nothing for a line that tells none.
   Stream<ArtifactsEvent> watchArtifacts(Session session, int projectId) =>
-      RuddrServices.chatList.artifacts.watch(projectId);
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.chatList.artifacts.watch(projectId),
+      );
 
   /// Every project, in the order they were made, then each one made and
   /// each colour picked, on every device at once (S106).
-  Stream<ProjectEvent> watch(Session session) => RuddrServices.projects.watch();
+  Stream<ProjectEvent> watch(Session session) =>
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.projects.watch(),
+      );
 
   /// New project: the project of [folder], absolute or under `~`, before
   /// any agent runs there, named [name], its folder's when blank, in
@@ -83,7 +102,10 @@ class ProjectsEndpoint extends Endpoint {
   /// New project's folders: the repositories on this machine with no
   /// project yet, as Bring in finds them, each by its name and its folder.
   Future<List<ProjectFolder>> folders(Session session) =>
-      RuddrServices.found.folders();
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.found.folders(),
+      );
 
   /// `ruddr project new <folder>`, your housekeeping on your ask (S358;
   /// SPEC §20): the project of [folder], named [name], its folder's when
@@ -131,5 +153,8 @@ class ProjectsEndpoint extends Endpoint {
   /// absolute or under `~`, at most a few dozen, hidden ones only once
   /// their dot is typed.
   Future<List<String>> complete(Session session, String typed) =>
-      RuddrServices.projects.complete(typed);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.projects.complete(typed),
+      );
 }

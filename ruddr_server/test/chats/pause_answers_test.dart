@@ -12,6 +12,7 @@ import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart' show claudeReply, claudeTurnEnd;
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
+import '../support/sessions.dart';
 
 /// The calls answer at once (SPEC §21): `agents.pause` answers once the
 /// pause is under way, and the chat's row carries the rest, pausing and
@@ -55,7 +56,7 @@ void main() {
 
           setUpAll(() async {
             outcome = await outcomeOf(
-              endpoints.agents.pause(builder, agent.chatId),
+              endpoints.agents.pause(asOwner(builder), agent.chatId),
             );
             await world.agents.gateway.get(agent.id);
             rowPausing = world.list.rowOf(agent.chatId)!.pausing;
@@ -94,7 +95,7 @@ void main() {
           serve(world);
           (agent, path) = await idleChat(world, 'pa-ends');
           await typedTurn(world, agent, path, 'Go on');
-          await endpoints.agents.pause(builder, agent.chatId);
+          await endpoints.agents.pause(asOwner(builder), agent.chatId);
         });
 
         group('when its turn ends,', () {
@@ -131,7 +132,7 @@ void main() {
           (agent, _) = await idleChat(world, 'pa-gone');
           await world.agents.send(agent.id, 'Go on');
           await world.status(agent.id, 'working');
-          await endpoints.agents.pause(builder, agent.chatId);
+          await endpoints.agents.pause(asOwner(builder), agent.chatId);
         });
 
         group('when its agent ends before its turn does,', () {
@@ -173,7 +174,7 @@ void main() {
         'then it is refused at once as not found.',
         () async {
           final failure = await failureOf(
-            () => endpoints.agents.pause(builder, 999),
+            () => endpoints.agents.pause(asOwner(builder), 999),
           );
 
           expect(failure, agentError(AgentErrorKind.notFound, 'no chat 999'));
@@ -198,7 +199,7 @@ void main() {
         'then it is refused at once: it has no agent running.',
         () async {
           final failure = await failureOf(
-            () => endpoints.agents.pause(builder, agent.chatId),
+            () => endpoints.agents.pause(asOwner(builder), agent.chatId),
           );
 
           expect(

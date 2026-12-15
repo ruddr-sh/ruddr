@@ -11,6 +11,12 @@ import '../services.dart';
 /// its call carrying its token. Errors are [AgentException]s; a token of no
 /// live chat is `unauthorized`.
 class ReviewsEndpoint extends Endpoint {
+  /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
+  /// checks it: yours, a paired app's, which each of yours checks
+  /// ([OwnerVoice]), or an agent's own, which each of its checks too.
+  @override
+  bool get requireLogin => true;
+
   /// Review its work, in chat [chatId]'s menu: opens the review of its
   /// work on it (S130), every folder holding changes of its own, or brings
   /// back the one open. Returns its page. An
@@ -65,7 +71,10 @@ class ReviewsEndpoint extends Endpoint {
   /// snapshot of its rows, a chat's work, a team's or a PR's review each,
   /// then each row as it changes or goes.
   Stream<WorkEvent> work(Session session, int projectId) =>
-      RuddrServices.reviews.work(projectId);
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.reviews.work(projectId),
+      );
 
   /// Review [pageId], its page's id: a snapshot of its files, changes and
   /// commits, with its state; then each new head, read again in place, and
@@ -74,7 +83,13 @@ class ReviewsEndpoint extends Endpoint {
   /// [opened]. An older app sends none, and its follow is your open, as
   /// before (S130).
   Stream<ReviewEvent> get(Session session, int pageId, bool? tellsOpened) =>
-      RuddrServices.reviews.get(pageId, tellsOpened: tellsOpened ?? false);
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.reviews.get(
+          pageId,
+          tellsOpened: tellsOpened ?? false,
+        ),
+      );
 
   /// You opened review [pageId] (A199), as its pane shows it outside a
   /// chat's preview, and again as its agent asks while it shows: its
@@ -127,12 +142,18 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     String commit, {
     String? path,
-  }) => RuddrServices.reviews.commitDiff(pageId, commit, path: path);
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.commitDiff(pageId, commit, path: path),
+  );
 
   /// Seen: review [pageId]'s head is the one you last looked at, so the
   /// commits since your review start after it.
   Future<void> seen(Session session, int pageId) =>
-      RuddrServices.reviews.seen(pageId);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.reviews.seen(pageId),
+      );
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined in review [pageId], at its [side], as its language's
@@ -147,13 +168,16 @@ class ReviewsEndpoint extends Endpoint {
     int line,
     int start, {
     bool? ahead,
-  }) => RuddrServices.reviews.definition(
-    pageId,
-    path,
-    side,
-    line,
-    start,
-    ahead: ahead ?? false,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.definition(
+      pageId,
+      path,
+      side,
+      line,
+      start,
+      ahead: ahead ?? false,
+    ),
   );
 
   /// Where what's declared at [start] of line [line], from 1, of the file
@@ -166,7 +190,10 @@ class ReviewsEndpoint extends Endpoint {
     ReviewSide side,
     int line,
     int start,
-  ) => RuddrServices.reviews.usages(pageId, path, side, line, start);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.usages(pageId, path, side, line, start),
+  );
 
   /// Where the class or the method at [start] of line [line], from 1, of
   /// the file at [path] is implemented in review [pageId], at its [side]
@@ -178,7 +205,11 @@ class ReviewsEndpoint extends Endpoint {
     ReviewSide side,
     int line,
     int start,
-  ) => RuddrServices.reviews.implementations(pageId, path, side, line, start);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () =>
+        RuddrServices.reviews.implementations(pageId, path, side, line, start),
+  );
 
   /// The places of the symbol at [start] of line [line], from 1, of the
   /// file at [path] in review [pageId], at its [side] (S198): in that
@@ -196,13 +227,16 @@ class ReviewsEndpoint extends Endpoint {
     int line,
     int start, {
     String? ahead,
-  }) => RuddrServices.reviews.places(
-    pageId,
-    path,
-    side,
-    line,
-    start,
-    ahead: ahead,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.places(
+      pageId,
+      path,
+      side,
+      line,
+      start,
+      ahead: ahead,
+    ),
   );
 
   /// The symbols of review [pageId]'s repositories whose names match
@@ -215,7 +249,10 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     String words, {
     String? ahead,
-  }) => RuddrServices.reviews.symbolsNamed(pageId, words, ahead: ahead);
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.symbolsNamed(pageId, words, ahead: ahead),
+  );
 
   /// What the language server of the file at [path] says of what's at
   /// [start] of its line [line], from 1, at review [pageId]'s [side], as
@@ -232,14 +269,17 @@ class ReviewsEndpoint extends Endpoint {
     int start, {
     bool? ahead,
     String? commit,
-  }) => RuddrServices.reviews.hover(
-    pageId,
-    path,
-    side,
-    line,
-    start,
-    ahead: ahead ?? false,
-    commit: commit,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.hover(
+      pageId,
+      path,
+      side,
+      line,
+      start,
+      ahead: ahead ?? false,
+      commit: commit,
+    ),
   );
 
   /// The changes of the file at [path] in review [pageId], with their
@@ -251,7 +291,10 @@ class ReviewsEndpoint extends Endpoint {
     Session session,
     int pageId,
     String path,
-  ) => RuddrServices.reviews.changes(pageId, path);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.changes(pageId, path),
+  );
 
   /// The lenses of [commits] of review [pageId], by their keys or shas, as
   /// a commit's row shows or its card opens (S224): the ids of the
@@ -263,7 +306,10 @@ class ReviewsEndpoint extends Endpoint {
     Session session,
     int pageId,
     List<String> commits,
-  ) => RuddrServices.reviews.commitChanges(pageId, commits);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.commitChanges(pageId, commits),
+  );
 
   /// The lines [from] to [to], from 1, of the file at [path], from review
   /// [pageId]'s repository's top, at its [side], as git holds it there
@@ -277,7 +323,10 @@ class ReviewsEndpoint extends Endpoint {
     ReviewSide side,
     int from,
     int to,
-  ) => RuddrServices.reviews.lines(pageId, path, side, from, to);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.lines(pageId, path, side, from, to),
+  );
 
   /// The texts of [blobs] in review [pageId] (S172), as its files name them
   /// at their ends ([ReviewFile.oldBlob], [ReviewFile.newBlob]), so a
@@ -292,7 +341,10 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     List<String> blobs, {
     String? commit,
-  }) => RuddrServices.reviews.texts(pageId, blobs, commit: commit);
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.texts(pageId, blobs, commit: commit),
+  );
 
   /// The code of the file at [path] in review [pageId] (S161): every line's
   /// tokens at each end, from one read of each (S410), each change's
@@ -308,7 +360,10 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     String path, {
     String? commit,
-  }) => RuddrServices.reviews.code(pageId, path, commit: commit);
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.code(pageId, path, commit: commit),
+  );
 
   /// The blame of the file at [path] in review [pageId], at its folder's
   /// head (S199): each line's commit, who wrote it, when, and its
@@ -323,7 +378,10 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     String path, {
     String? commit,
-  }) => RuddrServices.reviews.blame(pageId, path, commit: commit);
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.blame(pageId, path, commit: commit),
+  );
 
   /// Your [text] in GitHub's thread [thread] of PR review [pageId], by its
   /// first comment's id, with its [images] and [chips] as `pages.note`

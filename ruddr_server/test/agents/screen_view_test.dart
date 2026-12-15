@@ -6,6 +6,7 @@ import '../chats/support/chat_world.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/sessions.dart';
 
 void main() {
   withServerpod('The screen view', (sessionBuilder, endpoints) {
@@ -262,7 +263,7 @@ void main() {
           'then it gets the screen\'s text.',
           () async {
             final view = await endpoints.agents.screen(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               agent.id,
             );
 
@@ -274,7 +275,11 @@ void main() {
           'when the app presses Enter through agents.keys, '
           'then hc pressed enter in its terminal.',
           () async {
-            await endpoints.agents.keys(sessionBuilder, agent.id, 'enter');
+            await endpoints.agents.keys(
+              asOwner(sessionBuilder),
+              agent.id,
+              'enter',
+            );
 
             expect(world.terminals.pressed, ['${agent.id} enter']);
           },

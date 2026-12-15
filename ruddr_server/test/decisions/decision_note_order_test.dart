@@ -9,6 +9,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Your note's reply comes first, and what can't refuse it comes after
 /// (S155), but its thread's entry is told as it's stored, so a view opened
@@ -66,7 +67,7 @@ void main() {
 
             setUpAll(() async {
               await endpoints.decisions.note(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 id,
                 1,
                 'q',

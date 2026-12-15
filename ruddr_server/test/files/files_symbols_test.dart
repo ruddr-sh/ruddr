@@ -10,6 +10,7 @@ import '../languages/support/dart_here.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// A worktree's file's symbols, the places of the symbol at the cursor,
 /// and the worktree's symbols by name in Files (S198; review.md, Round 4,
@@ -117,13 +118,13 @@ void main() {
           'then its symbols come as a tree, each with its span and its name\'s: Sled holding its constructor, speed and brake, then SledRunner holding sled.',
           () async {
             final file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.dart',
             );
             final code = await endpoints.files.code(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.dart',
@@ -147,7 +148,7 @@ void main() {
           'then they are its four places in lib/sled.dart, in order, none told read or written, as Dart\'s server tells neither.',
           () async {
             final places = await endpoints.files.places(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.dart',
@@ -176,20 +177,20 @@ void main() {
           'then it finds the class SledRunner alone, declared in lib/sled.dart from its doc comment\'s line, none of the SDK\'s.',
           () async {
             final file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.dart',
             );
             await endpoints.files.code(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.dart',
               file.hash!,
             );
             final found = await endpoints.files.symbolsNamed(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'Runner',

@@ -14,6 +14,12 @@ import '../services.dart';
 /// `setBlock` of any other block, `item`, `next`, `done` and `drop` are
 /// `invalid`, saying so.
 class StateEndpoint extends Endpoint {
+  /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
+  /// checks it: yours, a paired app's, which each of yours checks
+  /// ([OwnerVoice]), or an agent's own, which each of its checks too.
+  @override
+  bool get requireLogin => true;
+
   /// `ruddr state set`: a new version of the caller's block [block] from
   /// [markdown], its first line the block's new line; a first write names
   /// its [title], and [who] replaces the members on it. Returns the CLI's
@@ -157,7 +163,10 @@ class StateEndpoint extends Endpoint {
   /// mark. Each item as a chat's model holds it, [block] reading one
   /// whole (S193).
   Stream<StateEvent> watch(Session session, int chatId) =>
-      RuddrServices.state.watch(chatId);
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.state.watch(chatId),
+      );
 
   /// Chat [chatId]'s block [block] whole (S154): every line and its
   /// thread, read as the State panel opens it; a chat's model holds its
@@ -166,12 +175,15 @@ class StateEndpoint extends Endpoint {
     Session session,
     int chatId,
     String block,
-  ) async =>
-      await RuddrServices.state.blockOf(chatId, block) ??
-      (throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'chat $chatId has no block $block',
-      ));
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () async =>
+        await RuddrServices.state.blockOf(chatId, block) ??
+        (throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'chat $chatId has no block $block',
+        )),
+  );
 
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every
@@ -185,23 +197,20 @@ class StateEndpoint extends Endpoint {
     int chatId,
     DateTime at, {
     bool? opened,
-  }) => RuddrServices.state.seen(chatId, at, opened: opened ?? false);
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.state.seen(chatId, at, opened: opened ?? false),
+  );
 
   /// Chat [chatId]'s state opened, as its panel opens (S102; state.md,
   /// Reading what's new): a time you opened it (S87; `ruddr savings`),
   /// which reads nothing; the items you read after it, by ✓, a rest, a
   /// click or Mark all read, count as read in it until the next.
   Future<void> opened(Session session, int chatId) =>
-      RuddrServices.state.opened(chatId);
-
-  /// `ruddr savings`: how often you opened where things stand over the
-  /// last [days] days, today's included, per day and per chat, the items
-  /// each open read, and the context a question to the agent would have
-  /// had it read again (S87). Read-only, for you and an agent alike: it
-  /// carries no token. Errors are [AgentException]s: `invalid` for [days]
-  /// outside 1 to 366, the year the log keeps.
-  Future<String> savings(Session session, int days) =>
-      RuddrServices.state.savings(days: days);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.state.opened(chatId),
+      );
 
   /// Reads chat [chatId]'s item [block] up to [version], the version the
   /// app showed you, by ✓ on its row, a rest on it or a click on it, on
@@ -210,12 +219,18 @@ class StateEndpoint extends Endpoint {
   /// nothing more. Errors are [AgentException]s: `notFound` for no such
   /// item, or a [version] it doesn't have.
   Future<void> read(Session session, int chatId, String block, int version) =>
-      RuddrServices.state.read(chatId, block, version);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.state.read(chatId, block, version),
+      );
 
   /// You closed chat [chatId]'s State panel at [at], on this device (S367;
   /// state.md, Today and Next: a dashed line marks it, on either device):
   /// kept for every device, never moved back, and told to [watch]'s
   /// watchers as it moves.
   Future<void> closed(Session session, int chatId, DateTime at) =>
-      RuddrServices.state.closed(chatId, at);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.state.closed(chatId, at),
+      );
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import 'reach.dart';
+import 'server_api.dart' show isTokenRefusal;
 
 /// How long the app waits before it opens a dropped stream again, after
 /// [attempt] tries in a row that brought nothing: half a second, doubling to
@@ -29,6 +30,12 @@ Duration backoff(int attempt) {
 ///
 /// It tells [reach] each wait, and each event, as the server heard
 /// (loading.md, *Out of reach*); [Reach.tryNow] ends its wait at once.
+///
+/// With [repaired], the server's refusal of the app's token
+/// ([isTokenRefusal]) is no drop (S446): the server is there, and the app
+/// isn't paired with it, or no more. It opens again once [repaired], asked
+/// as it opened, says the app was paired since, as after its claim; it
+/// tells nothing meanwhile, and waits no time.
 Stream<T> reconnecting<T>(
   Stream<T> Function() open, {
   Duration Function(int attempt) wait = backoff,
@@ -36,6 +43,7 @@ Stream<T> reconnecting<T>(
   bool Function(T event)? last,
   bool Function(wire.AgentException error)? transient,
   Reach? reach,
+  Future<void> Function()? repaired,
 }) => Stream.multi((listener) {
   StreamSubscription<T>? current;
   Timer? waiting;
@@ -77,6 +85,10 @@ Stream<T> reconnecting<T>(
   connect = () {
     if (over) return;
     reach?.connects(listener);
+    // Asked before it opens: a pairing after a refused opening opens it
+    // again, however soon after it came.
+    final pairedSince = repaired?.call();
+    var refused = false;
     final Stream<T> stream;
     try {
       stream = open();
@@ -91,10 +103,19 @@ Stream<T> reconnecting<T>(
         if (last?.call(event) ?? false) end();
       },
       onError: (Object error, StackTrace stack) {
-        if (ends(error)) end(error, stack);
+        if (pairedSince != null && isTokenRefusal(error)) {
+          refused = true;
+        } else if (ends(error)) {
+          end(error, stack);
+        }
       },
       onDone: () {
-        if (!over) again();
+        if (over) return;
+        if (refused) {
+          pairedSince!.then((_) => connect()).ignore();
+        } else {
+          again();
+        }
       },
     );
   };

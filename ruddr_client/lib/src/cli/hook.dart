@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart';
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 import 'arguments.dart';
@@ -115,7 +116,7 @@ Future<void> _send(Map<String, String> environment, String line) async {
   final client = Client(
     localServerAddress(environment),
     connectionTimeout: lineWithin,
-  );
+  )..authKeyProvider = PairedKey(token);
   try {
     await client.hooks.statusLine(token, terminal, line).timeout(lineWithin);
   } on Object {

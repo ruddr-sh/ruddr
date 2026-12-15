@@ -44,7 +44,8 @@ Future<StartedServer> serverFor(
 /// What the app reads of [server]'s `coreAnswers` once it reads [wanted],
 /// or the first it reads when [wanted] is null: through its
 /// `machine.watch`, from a process of its own with no variable of this
-/// test's, as the app, on the client this package resolves.
+/// test's but the app's token, as the app, on the client this package
+/// resolves.
 Future<bool?> appReadsCoreAnswers(StartedServer server, {bool? wanted}) async {
   final script = File('${server.folder}/core_answers.dart');
   if (!await script.exists()) await script.writeAsString(_coreAnswers);
@@ -57,7 +58,7 @@ Future<bool?> appReadsCoreAnswers(StartedServer server, {bool? wanted}) async {
       'http://127.0.0.1:${server.port}/',
       '${wanted ?? 'any'}',
     ],
-    environment: const {},
+    environment: {'APP_TOKEN': await server.appToken},
     includeParentEnvironment: false,
   );
   final read = '${run.stdout}'.trim();
@@ -77,10 +78,12 @@ const _coreAnswers = r'''
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 Future<void> main(List<String> args) async {
-  final client = Client(args[0]);
+  final client = Client(args[0])
+    ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   final wanted = args[1];
   try {
     final read = await client.machine

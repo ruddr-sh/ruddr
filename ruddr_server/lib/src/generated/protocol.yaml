@@ -8,12 +8,10 @@ account:
 agents:
   - watchFleet:
   - launch:
-  - bringIn:
   - descriptors:
   - found:
   - watchFound:
   - bringInFound:
-  - sessions:
   - send:
   - watchShortcuts:
   - watchShortcutsFor:
@@ -146,6 +144,7 @@ machine:
   - resetCodex:
 ruddr:
   - identify:
+  - savings:
 pages:
   - open:
   - create:
@@ -265,7 +264,6 @@ state:
   - block:
   - seen:
   - opened:
-  - savings:
   - read:
   - closed:
 team:

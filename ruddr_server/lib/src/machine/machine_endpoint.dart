@@ -4,11 +4,17 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import '../pairing/pairing.dart' show Pairing;
 import 'core_start.dart';
 
 /// The machine and each vendor's remaining (SPEC §23), for the status bar
 /// and the Machine and Providers panels.
 class MachineEndpoint extends Endpoint {
+  /// Yours alone (S446; SPEC §15): every call and stream takes a paired
+  /// app's token, as Serverpod's dispatch checks it.
+  @override
+  Set<Scope> get requiredScopes => {Pairing.owner};
+
   /// The whole machine now, then at each change: Windows' CPU, RAM and C:,
   /// WSL's use, who holds the memory and the CPU (S143), the machine's
   /// head, and each vendor's windows.

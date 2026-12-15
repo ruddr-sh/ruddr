@@ -10,6 +10,7 @@ import '../languages/support/dart_here.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// A definition's usages and implementations in Files (S162;
 /// review-speed/p1, 6), the files as they stand, each place marked
@@ -117,7 +118,7 @@ void main() {
             'then they are its calls in lib/brake.g.dart, generated, in lib/disc.dart and in lib/drum.dart, by their paths, none changed, its declaration left out.',
             () async {
               final places = await endpoints.files.usages(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/brake.dart',
@@ -160,7 +161,7 @@ void main() {
             'then they are its calls there too, Files asking about a generated file, as you edit there.',
             () async {
               final places = await endpoints.files.usages(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/brake.g.dart',
@@ -185,7 +186,7 @@ void main() {
             'then they are DiscBrake\'s bite in lib/disc.dart and DrumBrake\'s in lib/drum.dart.',
             () async {
               final places = await endpoints.files.implementations(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/brake.dart',

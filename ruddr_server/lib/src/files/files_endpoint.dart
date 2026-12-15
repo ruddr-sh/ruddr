@@ -4,6 +4,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import '../pairing/pairing.dart' show Pairing;
 
 /// Files (S132; review.md, Round 3, Files): a project's repository read as
 /// it stands, any worktree of it, for Code's Files. Each call names its
@@ -11,6 +12,11 @@ import '../services.dart';
 /// lists; a file by its path from the worktree's top. Errors are
 /// [AgentException]s.
 class FilesEndpoint extends Endpoint {
+  /// Yours alone (S446; SPEC §15): every call and stream takes a paired
+  /// app's token, as Serverpod's dispatch checks it.
+  @override
+  Set<Scope> get requiredScopes => {Pairing.owner};
+
   /// Project [projectId]'s repository's worktrees, its main one first: each
   /// with its branch, who works there, and whether the picker folds it, as
   /// Ruddr's own and a member's check.

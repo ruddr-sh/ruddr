@@ -7,6 +7,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
+import '../support/sessions.dart';
 
 /// A chat holds one draft, the last one written (SPEC §6, chat.md: Your
 /// draft follows you): each write replaces it in the order writes reach
@@ -86,7 +87,7 @@ void main() {
 
               setUpAll(() async {
                 answer = await endpoints.chat.setDraft(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   agent.chatId,
                   'Fix the parser',
                 );

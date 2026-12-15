@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -180,7 +181,7 @@ void main() {
             'then it finds the site\'s shell/p1, then the app\'s, the newest opened first.',
             () async {
               final found = await endpoints.decisions.search(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 'window',
               );
 

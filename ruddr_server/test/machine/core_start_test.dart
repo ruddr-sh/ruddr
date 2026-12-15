@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/core_starts.dart';
 import 'support/scratch_session.dart';
+import '../support/sessions.dart';
 
 /// The foot's "start it" (S232; startup.md): `machine.startCore` starts
 /// hc's core when none answers, for the owner alone, and leaves one that
@@ -50,7 +51,7 @@ void main() {
           late int? pid;
 
           setUpAll(() async {
-            await endpoints.machine.startCore(sessionBuilder);
+            await endpoints.machine.startCore(asOwner(sessionBuilder));
             pid = await session.corePid();
           });
 
@@ -83,7 +84,7 @@ void main() {
           late int? now;
 
           setUpAll(() async {
-            await endpoints.machine.startCore(sessionBuilder);
+            await endpoints.machine.startCore(asOwner(sessionBuilder));
             now = await session.corePid();
           });
 

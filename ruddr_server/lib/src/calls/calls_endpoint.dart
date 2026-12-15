@@ -2,10 +2,16 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import '../pairing/pairing.dart' show Pairing;
 
 /// The calls (SPEC §12.3, §24; S51): each call made while an app watches,
 /// shown as where it is says.
 class CallsEndpoint extends Endpoint {
+  /// Yours alone (S446; SPEC §15): every call and stream takes a paired
+  /// app's token, as Serverpod's dispatch checks it.
+  @override
+  Set<Scope> get requiredScopes => {Pairing.owner};
+
   /// Each call while the app watches, from [place], where it is: it sends
   /// one at once, at each change and every 60 s. No snapshot.
   Stream<CallEvent> watch(Session session, Stream<AppPlace> place) =>

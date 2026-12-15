@@ -11,6 +11,7 @@ import '../reviews/support/review_repos.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// Any language whose server is installed (S149; review/p2 A): this machine
 /// finds the usual servers as it finds a tool, and Files reads a file of
@@ -94,7 +95,7 @@ void main() {
 
           setUpAll(() async {
             hover = await endpoints.files.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'web/sled.tsx',
@@ -177,13 +178,13 @@ void main() {
           'then it comes with no tokens and no symbols, lacking symbols and places.',
           () async {
             final file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/brake.sled',
             );
             final code = await endpoints.files.code(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/brake.sled',

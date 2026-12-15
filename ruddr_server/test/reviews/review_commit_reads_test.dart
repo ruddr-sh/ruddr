@@ -11,6 +11,7 @@ import '../languages/support/fake_languages.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
 import 'support/sled_reviews.dart';
+import '../support/sessions.dart';
 
 /// A commit's file as History opens it, its blame and its hovers read at
 /// that commit, as its code is (S440; review.md, Commits, rule 3; S410):
@@ -112,7 +113,7 @@ void main() {
 
             setUpAll(() async {
               blame = await endpoints.reviews.blame(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 commit: stopped,
@@ -155,7 +156,7 @@ void main() {
               blames = [
                 for (var ask = 1; ask <= 2; ask++)
                   await endpoints.reviews.blame(
-                    sessionBuilder,
+                    asOwner(sessionBuilder),
                     pageId,
                     'lib/sleigh.sled',
                     commit: slowed,
@@ -196,7 +197,7 @@ void main() {
           'then it\'s blamed at the review\'s head, which holds no lib/sled.sled, and has no lines.',
           () async {
             final blame = await endpoints.reviews.blame(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sled.sled',
             );
@@ -210,7 +211,7 @@ void main() {
           'then it says brake\'s declaration, read at that commit.',
           () async {
             final tip = await endpoints.reviews.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sled.sled',
               ReviewSide.head,
@@ -228,7 +229,7 @@ void main() {
           'then it says brake\'s declaration, read at its parent, "feat: Stop the sled", where the file was lib/sled.sled.',
           () async {
             final tip = await endpoints.reviews.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sleigh.sled',
               ReviewSide.base,
@@ -246,7 +247,7 @@ void main() {
           'then it says slow\'s declaration, read at the review\'s head.',
           () async {
             final tip = await endpoints.reviews.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sleigh.sled',
               ReviewSide.head,
@@ -267,12 +268,12 @@ void main() {
 
             setUpAll(() async {
               await endpoints.reviews.commitDiff(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 slowed,
               );
               await endpoints.reviews.code(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sleigh.sled',
                 commit: slowed,
@@ -290,7 +291,7 @@ void main() {
               tips = [
                 for (var ask = 1; ask <= 2; ask++)
                   await endpoints.reviews.hover(
-                    sessionBuilder,
+                    asOwner(sessionBuilder),
                     pageId,
                     'lib/sleigh.sled',
                     ReviewSide.base,
@@ -383,7 +384,7 @@ void main() {
           'then it says brake\'s declaration, the file written by hand at that commit.',
           () async {
             final tip = await endpoints.reviews.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sled.sled',
               ReviewSide.head,
@@ -401,7 +402,7 @@ void main() {
           'then it says none, as for any generated file.',
           () async {
             final tip = await endpoints.reviews.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sled.sled',
               ReviewSide.head,
@@ -459,7 +460,7 @@ void main() {
           final chat = await world.coordinatorInRepository(repository);
           pageId = (await world.reviews.openForChat(chat.chatId)).id!;
           refused = await endpoints.reviews.blame(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             pageId,
             'lib/sled.sled',
             commit: stopped,
@@ -474,7 +475,7 @@ void main() {
             setUpAll(() async {
               await skipped.writeAsString('');
               blame = await endpoints.reviews.blame(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 commit: stopped,

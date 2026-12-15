@@ -271,8 +271,8 @@ final class TeamService {
       if (!await agents.inProjectOf(team, folder)) {
         throw _invalid(
           'session $session runs in $folder, another project\'s: a member '
-          'comes from your project only. Bring it in as a chat of its own '
-          '(ruddr_client/bin/bring_in.dart)',
+          'comes from your project only. The owner brings it in as a chat '
+          'of its own, with the app\'s Bring in',
         );
       }
       final brought = await agents.bringInMember(

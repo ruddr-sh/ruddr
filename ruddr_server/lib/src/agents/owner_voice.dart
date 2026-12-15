@@ -48,15 +48,34 @@ final class OwnerVoice {
     }
   }
 
+  /// What [call] gives, once [session]'s call passes [check] (S446): a
+  /// call of yours that isn't spoken in your voice, as a read, or a mark
+  /// of what you saw.
+  Future<T> checked<T>(Session session, FutureOr<T> Function() call) async {
+    await check(session);
+    return call();
+  }
+
+  /// What [open] opens, once [session]'s call passes [check] (S446): a
+  /// watch of yours.
+  Stream<T> checkedStream<T>(
+    Session session,
+    Stream<T> Function() open,
+  ) async* {
+    await check(session);
+    yield* open();
+  }
+
   /// Refuses [session]'s call unless it carries a paired app's token, as
-  /// Serverpod's authentication found it ([Pairing.authenticate]). A call
-  /// with no request, as a test's or the server's own, comes from no
-  /// process but the server's, and is taken.
+  /// Serverpod's authentication found it ([Pairing.authenticate]): an
+  /// agent's own, which its scope tells (S446), never passes. A call with
+  /// no request and no key, as the server's own, comes from no process
+  /// but the server's, and is taken.
   ///
   /// Throws [AgentException] `unauthorized`: with [olderApp] when the call
   /// carries no key, else with [refusal].
   Future<void> check(Session session) async {
-    if (session.request == null) return;
+    if (session.request == null && session.authenticated == null) return;
     if (await CallTiming.timed(
       CallPart.voice,
       () async => Pairing.appOf(session) != null,

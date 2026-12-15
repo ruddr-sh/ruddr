@@ -30,6 +30,7 @@ import 'support/compaction_world.dart'
 import 'support/link_lines.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart' show claudeIn;
+import '../support/sessions.dart';
 
 /// A chat's artifacts for its Pages door, pictured, and gathered by project
 /// (S113; pages/p2 A, page 15's round 2): a chat's row says whether its
@@ -98,7 +99,7 @@ void main() {
         final told = <ArtifactsEvent>[];
         final ended = Completer<void>();
         final watch = endpoints.projects
-            .watchArtifacts(builder, projectId)
+            .watchArtifacts(asOwner(builder), projectId)
             .listen(told.add, onDone: ended.complete);
         addTearDown(watch.cancel);
         await until(() => told.isNotEmpty);
@@ -871,7 +872,10 @@ void main() {
 
             setUpAll(() async {
               serving(world.list);
-              listed = await endpoints.projects.artifacts(builder, projectId);
+              listed = await endpoints.projects.artifacts(
+                asOwner(builder),
+                projectId,
+              );
             });
 
             test(

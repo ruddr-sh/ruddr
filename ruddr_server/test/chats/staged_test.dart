@@ -8,6 +8,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
+import '../support/sessions.dart';
 
 /// A chat's staged messages (S118; chat.md, Stage a message, send another,
 /// bring it back): what you stage waits on the chat's list, the newest
@@ -80,7 +81,7 @@ void main() {
 
               setUpAll(() async {
                 answer = await endpoints.chat.stage(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   agent.chatId,
                   'Fix the parser',
                 );
@@ -172,7 +173,7 @@ void main() {
 
               setUpAll(() async {
                 answer = await endpoints.chat.bringBack(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   agent.chatId,
                   1,
                 );
@@ -274,7 +275,7 @@ void main() {
 
               setUpAll(() async {
                 answer = await endpoints.chat.discardStaged(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   agent.chatId,
                   1,
                 );

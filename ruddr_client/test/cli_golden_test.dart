@@ -15,9 +15,6 @@ import 'support/help_goldens.dart';
 void main() {
   late CliHarness cli;
   final help = HelpGoldens();
-  final bringInUsage = File(
-    'test/goldens/bring_in_usage.txt',
-  ).readAsStringSync();
 
   setUpAll(() async {
     cli = await CliHarness.build();
@@ -5927,7 +5924,7 @@ void main() {
         "err": "",
         "requests": [
           {
-            "path": "/state/savings",
+            "path": "/ruddr/savings",
             "body": {"days": 7},
           },
         ],
@@ -5936,7 +5933,7 @@ void main() {
   );
 
   test(
-    "Given an agent token, when the agent runs savings --days 3, then it asks the server for the last 3 days, without its token, and prints what it read.",
+    "Given an agent token, when the agent runs savings --days 3, then it asks the server for the last 3 days and prints what it read.",
     () async {
       final result = await cli.run(
         ["savings", "--days", "3"],
@@ -5949,7 +5946,7 @@ void main() {
         "err": "",
         "requests": [
           {
-            "path": "/state/savings",
+            "path": "/ruddr/savings",
             "body": {"days": 3},
           },
         ],
@@ -5979,7 +5976,7 @@ void main() {
         "err": "",
         "requests": [
           {
-            "path": "/state/savings",
+            "path": "/ruddr/savings",
             "body": {"days": 0},
           },
         ],
@@ -6036,164 +6033,6 @@ void main() {
           {
             "path": "/state/show",
             "body": {"token": "test-token"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    "Given no bring-in operands, when the bring-in command line is invalid, then its original usage and exit code are printed.",
-    () async {
-      final result = await cli.run([], replies: [], entry: "bring_in");
-
-      expect(result, {
-        "code": 2,
-        "out": "",
-        "err": bringInUsage,
-        "requests": [],
-      });
-    },
-  );
-
-  test(
-    "Given a list with stop, when the bring-in command line is invalid, then its original usage and exit code are printed.",
-    () async {
-      final result = await cli.run(
-        ["--list", "/scratch", "--stop"],
-        replies: [],
-        entry: "bring_in",
-      );
-
-      expect(result, {
-        "code": 2,
-        "out": "",
-        "err": bringInUsage,
-        "requests": [],
-      });
-    },
-  );
-
-  test(
-    "Given a list with model, when the bring-in command line is invalid, then its original usage and exit code are printed.",
-    () async {
-      final result = await cli.run(
-        ["--list", "/scratch", "--model", "sample"],
-        replies: [],
-        entry: "bring_in",
-      );
-
-      expect(result, {
-        "code": 2,
-        "out": "",
-        "err": bringInUsage,
-        "requests": [],
-      });
-    },
-  );
-
-  test(
-    "Given a missing session, when the bring-in command line is invalid, then its original usage and exit code are printed.",
-    () async {
-      final result = await cli.run(
-        ["/scratch"],
-        replies: [],
-        entry: "bring_in",
-      );
-
-      expect(result, {
-        "code": 2,
-        "out": "",
-        "err": bringInUsage,
-        "requests": [],
-      });
-    },
-  );
-
-  test(
-    "Given an unknown bring-in flag, when the bring-in command line is invalid, then its original usage and exit code are printed.",
-    () async {
-      final result = await cli.run(
-        ["/scratch", "session", "--unknown"],
-        replies: [],
-        entry: "bring_in",
-      );
-
-      expect(result, {
-        "code": 2,
-        "out": "",
-        "err": bringInUsage,
-        "requests": [],
-      });
-    },
-  );
-
-  test(
-    "Given no outside sessions, when listing, then the original empty result is printed.",
-    () async {
-      final result = await cli.run(
-        ["--list", "/scratch"],
-        replies: [[]],
-        entry: "bring_in",
-      );
-
-      expect(result, {
-        "code": 0,
-        "out": "No sessions to bring in.\n",
-        "err": "",
-        "requests": [
-          {
-            "path": "/agents/sessions",
-            "body": {"kind": "claude", "folder": "/scratch"},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    "Given a refused outside session, when bringing it in, then the original refusal is printed on stderr.",
-    () async {
-      final result = await cli.run(
-        [
-          "/scratch",
-          "session",
-          "--codex",
-          "--model",
-          "sample",
-          "--effort",
-          "low",
-          "--stop",
-        ],
-        replies: [
-          {
-            "__className__": "AgentException",
-            "kind": "blocked",
-            "message": "Synthetic refusal.",
-          },
-        ],
-        status: 500,
-        entry: "bring_in",
-      );
-
-      expect(result, {
-        "code": 1,
-        "out": "",
-        "err": "refused (blocked): Synthetic refusal.\n",
-        "requests": [
-          {
-            "path": "/agents/bringIn",
-            "body": {
-              "request": {
-                "__className__": "LaunchRequest",
-                "kind": "codex",
-                "cwd": "/scratch",
-                "session": "session",
-                "model": "sample",
-                "effort": "low",
-                "stop": true,
-              },
-            },
           },
         ],
       });

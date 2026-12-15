@@ -1,6 +1,7 @@
-/// The key a paired app's calls carry (S269; platform.md, *Answering as
-/// you*): the token it was given at pairing, sent as a bearer header with
-/// each call and stream; none while it holds none.
+/// The key a call carries, sent as a bearer header with each call and
+/// stream: a paired app's, the token it was given at pairing (S269;
+/// platform.md, *Answering as you*), or an agent's own `RUDDR_TOKEN`, as
+/// its `ruddr` sends it (S446); none while it holds none.
 library;
 
 import 'ruddr_client.dart';

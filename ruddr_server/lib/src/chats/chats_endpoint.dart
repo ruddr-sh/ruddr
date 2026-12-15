@@ -6,9 +6,18 @@ import '../services.dart';
 /// The rail's rows (SPEC §12.3), the chats' names (§19), when you saw
 /// them (S82), and their compaction (§22). Errors are [AgentException]s.
 class ChatsEndpoint extends Endpoint {
+  /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
+  /// checks it: yours, a paired app's, which each of yours checks
+  /// ([OwnerVoice]), or an agent's own, which each of its checks too.
+  @override
+  bool get requireLogin => true;
+
   /// Every chat, the most recently active first, then each change.
   Stream<ChatListEvent> watchList(Session session) =>
-      RuddrServices.chatList.watchList();
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.chatList.watchList(),
+      );
 
   /// Every chat not archived as it stands, one stream per device (S154):
   /// `listed` first, then each chat's model whole, its current turn, the
@@ -18,13 +27,19 @@ class ChatsEndpoint extends Endpoint {
   /// device's largest view of a chat, is what each chat's history above
   /// its turn fills (A170), with the other devices'.
   Stream<ChatModelEvent> watchModels(Session session, ChatView? view) =>
-      RuddrServices.chatModels.watch(view: view);
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.chatModels.watch(view: view),
+      );
 
   /// Names chat [chatId] [name], yours: its row shows it over its agent's
   /// titles, on every device. Null or blank clears it, and the latest title
   /// shows again. The last call wins.
   Future<void> rename(Session session, int chatId, String? name) =>
-      RuddrServices.agents.rename(chatId, name);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.agents.rename(chatId, name),
+      );
 
   /// Gives chat [chatId] [role] after it's made (S133), null or blank for
   /// no role: a running agent takes it as it relaunches at its next idle
@@ -63,13 +78,19 @@ class ChatsEndpoint extends Endpoint {
   /// ended and nothing waits, at once when that is so already. Its line
   /// shows you as the cause.
   Future<void> compact(Session session, int chatId) =>
-      RuddrServices.compactor.compact(chatId);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.compactor.compact(chatId),
+      );
 
   /// Turns the idle rule on or off for chat [chatId]: whether the server
   /// compacts its agent after 50 idle minutes with a context over 150k
   /// tokens. The last call wins.
   Future<void> setAutoCompact(Session session, int chatId, bool on) =>
-      RuddrServices.agents.setAutoCompact(chatId, on);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.agents.setAutoCompact(chatId, on),
+      );
 
   /// `ruddr chat rename [<chat>]`, your housekeeping on your ask (S358;
   /// SPEC §20): names the chat [chat] reaches for the caller, its own for

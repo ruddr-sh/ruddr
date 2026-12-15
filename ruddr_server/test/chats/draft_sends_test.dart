@@ -9,6 +9,7 @@ import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
+import '../support/sessions.dart';
 
 /// A send of yours the server takes for a chat, typed or held, clears its
 /// draft for every watcher; one it refuses leaves it, and so does another
@@ -94,7 +95,7 @@ void main() {
             'then its watcher gets the draft cleared, numbered 2.',
             () async {
               await endpoints.agents.sendToChat(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 agent.chatId,
                 'Fix the parser',
               );
@@ -113,7 +114,7 @@ void main() {
 
               setUp(() async {
                 await endpoints.agents.sendToChat(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   agent.chatId,
                   'See the note',
                   keepsDraft: true,

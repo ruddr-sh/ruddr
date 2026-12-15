@@ -14,6 +14,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import 'support/chat_world.dart';
 import 'support/settings_io.dart';
+import '../support/sessions.dart';
 
 /// When Claude deletes a chat's history (SPEC §9.1): its transcripts' last
 /// writes plus `cleanupPeriodDays`, from a scratch HOME's
@@ -774,7 +775,7 @@ void main() {
             'then its resync says Dec 30.',
             () async {
               final first = await endpoints.chat
-                  .watch(sessionBuilder, chat.id!)
+                  .watch(asOwner(sessionBuilder), chat.id!)
                   .first
                   .timeout(hangAfter);
 

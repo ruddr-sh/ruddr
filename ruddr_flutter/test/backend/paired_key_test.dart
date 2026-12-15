@@ -18,7 +18,7 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
     addTearDown(() => server.close(force: true));
     api = ClientApi.at(Uri.parse('http://127.0.0.1:$port/'));
-    addTearDown(api.client.close);
+    addTearDown(api.close);
     carried = [];
     server.listen((request) async {
       if (request.uri.path == '/devices/register') {

@@ -763,7 +763,10 @@ void main() {
               ),
             );
             await claimReached.future;
-            await api.changes().then<void>((_) {}, onError: (Object _) {});
+            // Asked for during the claim, it waits till the app is paired
+            // (S446), which no watch says here: what reached the PC is read
+            // once the claim is answered.
+            unawaited(api.changes().then<void>((_) {}, onError: (Object _) {}));
             claimAnswers.complete();
             await pairing;
           });

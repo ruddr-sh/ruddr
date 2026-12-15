@@ -14,6 +14,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/scratch_files.dart';
 import '../support/server_process.dart'
     show appCarrying, serverEnvironment, untilListening;
+import '../support/sessions.dart';
 
 /// The restart a Mac app newer than its server asks for, once as it starts
 /// (S309; AppRestart): the server the app carries stops as a planned stop
@@ -104,7 +105,9 @@ void main() {
         'when the app calls machine.restart, '
         'then it answers true, and the server stops, then ends with 75.',
         () async {
-          final restarts = await endpoints.machine.restart(sessionBuilder);
+          final restarts = await endpoints.machine.restart(
+            asOwner(sessionBuilder),
+          );
           await until(() => done.length == 2, what: 'the stop and the end');
 
           expect(restarts, isTrue);
@@ -135,7 +138,7 @@ void main() {
           );
         });
 
-        await endpoints.machine.restart(sessionBuilder);
+        await endpoints.machine.restart(asOwner(sessionBuilder));
         await pumpEventQueue();
         final whileRunning = [...done];
         earlier.complete();
@@ -154,7 +157,7 @@ void main() {
     test('Given a server whose start set no restart up, '
         'when the app calls machine.restart, '
         'then it answers false.', () async {
-      expect(await endpoints.machine.restart(sessionBuilder), isFalse);
+      expect(await endpoints.machine.restart(asOwner(sessionBuilder)), isFalse);
     });
   });
 

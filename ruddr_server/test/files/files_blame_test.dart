@@ -8,6 +8,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// A worktree's file's blame in Files (S199; review.md, Round 4, Files,
 /// in Code), as its text stands, through Files' endpoint: each line names
@@ -74,13 +75,13 @@ void main() {
         /// The blame Files gives of [path], as it stands.
         Future<ReviewBlame?> blameOf(String path) async {
           final file = await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             path,
           );
           return endpoints.files.blame(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             path,
@@ -132,7 +133,7 @@ void main() {
           'then there is none for it, so the app asks again by its new one.',
           () async {
             final blame = await endpoints.files.blame(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.sled',
@@ -172,13 +173,13 @@ void main() {
           'then both its lines name that commit, none of them not committed yet.',
           () async {
             final file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'notes.txt',
             );
             final blame = await endpoints.files.blame(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'notes.txt',

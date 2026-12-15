@@ -58,7 +58,7 @@ void main() {
     server = await StartedServer.start(core: core);
     addTearDown(server.stop);
     api = CountingApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
-    addTearDown(api.client.close);
+    addTearDown(api.close);
     backend = ServerBackend(
       api,
       wait: (_) => const Duration(milliseconds: 200),

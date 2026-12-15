@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
+import '../support/sessions.dart';
 
 /// S24's first line, with its detail.
 const throughTheGate =
@@ -63,7 +64,7 @@ void main() {
 
             setUpAll(() async {
               snapshot = await endpoints.state
-                  .watch(sessionBuilder, coordinator.chatId)
+                  .watch(asOwner(sessionBuilder), coordinator.chatId)
                   .first;
             });
 
@@ -246,7 +247,7 @@ void main() {
 
             setUpAll(() async {
               await endpoints.state.seen(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 coordinator.chatId,
                 events.first.blocks!.single.lines.first.at,
               );

@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/sessions.dart';
 
 /// The roles a new chat can start in (SPEC §19): Markdown files in the
 /// server's roles/ folder, shaped like hc templates, read at each call.
@@ -220,7 +221,7 @@ Members write to you with `ruddr agent send coordinator`.
           'when the app lists the roles for New chat\'s chip, '
           'then it gets the coordinator, with what it runs.',
           () async {
-            final listed = await endpoints.roles.list(sessionBuilder);
+            final listed = await endpoints.roles.list(asOwner(sessionBuilder));
 
             expect(
               [
@@ -257,7 +258,7 @@ Members write to you with `ruddr agent send coordinator`.
           'when the app lists the roles, '
           'then the coordinator\'s model comes by its name, as a chat\'s card shows it.',
           () async {
-            final listed = await endpoints.roles.list(sessionBuilder);
+            final listed = await endpoints.roles.list(asOwner(sessionBuilder));
 
             expect([for (final role in listed) role.model], ['Opus']);
           },

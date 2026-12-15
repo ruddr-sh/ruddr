@@ -11,6 +11,7 @@ import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// Serverpod's model files in Serverpod's language server (L395; review.md,
 /// *Any language server*: the owner, 2026-12-11, ".spy.yaml must use the
@@ -83,7 +84,7 @@ void main() {
           'then it is Rider\'s class, on line 1 of rider.spy.yaml.',
           () async {
             final places = await endpoints.files.definition(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'packages/sled_server/lib/src/models/sled.spy.yaml',
@@ -103,7 +104,7 @@ void main() {
           'then they are its field in sled.spy.yaml, on line 3.',
           () async {
             final places = await endpoints.files.usages(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'packages/sled_server/lib/src/models/rider.spy.yaml',
@@ -359,13 +360,13 @@ Future<FilesCode?> _codeOf(
   String path,
 ) async {
   final file = await endpoints.files.file(
-    sessionBuilder,
+    asOwner(sessionBuilder),
     projectId,
     app,
     path,
   );
   return endpoints.files.code(
-    sessionBuilder,
+    asOwner(sessionBuilder),
     projectId,
     app,
     path,

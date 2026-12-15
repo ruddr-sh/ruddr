@@ -12,6 +12,7 @@ import '../languages/support/fake_languages.dart';
 import '../languages/support/noted_servers.dart';
 import 'support/review_repos.dart';
 import 'support/sled_reviews.dart';
+import '../support/sessions.dart';
 
 /// A review's asks (S172; review-speed/p1, 5): answered from the document
 /// its server holds, with no git once its text was read, in its server's
@@ -68,9 +69,13 @@ void main() {
             head: {'lib/sled.sled': sledReturning('"bled"')},
           );
           await followedThrough(endpoints, sessionBuilder, pageId);
-          await endpoints.reviews.code(sessionBuilder, pageId, 'lib/sled.sled');
+          await endpoints.reviews.code(
+            asOwner(sessionBuilder),
+            pageId,
+            'lib/sled.sled',
+          );
           await endpoints.reviews.hover(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             pageId,
             'lib/sled.sled',
             ReviewSide.head,
@@ -101,7 +106,7 @@ void main() {
             final tree = CountedReads('$repository/lib/sled.sled');
             tip = await tree.run(
               () => endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -203,7 +208,7 @@ void main() {
                   .where((given) => given == (call: 'reading', uri: sledUri))
                   .length;
               final holding = endpoints.reviews.code(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/held.sled',
               );
@@ -213,13 +218,13 @@ void main() {
                 ).any((line) => line.startsWith('held tokens ')),
               );
               final coding = endpoints.reviews.code(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
               );
               await until(() => readings() == 1);
               final tipping = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -337,7 +342,7 @@ void main() {
                   .length;
               var held = true;
               final holding = endpoints.reviews
-                  .code(sessionBuilder, pageId, 'lib/held.sled')
+                  .code(asOwner(sessionBuilder), pageId, 'lib/held.sled')
                   .whenComplete(() => held = false);
               await until(
                 () => serverLines(
@@ -345,7 +350,7 @@ void main() {
                 ).any((line) => line.startsWith('held tokens ')),
               );
               final reading = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -355,7 +360,7 @@ void main() {
               );
               await until(() => readings() == 1);
               final next = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -441,7 +446,7 @@ void main() {
 
             setUp(() async {
               final reading = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -455,7 +460,7 @@ void main() {
                 ).any((line) => line.startsWith('held hover ')),
               );
               second = await endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -499,7 +504,7 @@ void main() {
             setUp(() async {
               final sledUri = Uri.file('$repository/lib/sled.sled').toString();
               final reading = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -513,7 +518,7 @@ void main() {
                 ).any((line) => line.startsWith('held hover ')),
               );
               final resting = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -551,7 +556,7 @@ void main() {
           'then the tip answers none: the head it was asked at moved before its server answered (S185).',
           () async {
             final tipping = endpoints.reviews.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sled.sled',
               ReviewSide.head,
@@ -595,7 +600,7 @@ void main() {
           'then the tip answers none, its server told to cancel it before the gate opens (S185).',
           () async {
             final reading = endpoints.reviews.hover(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               'lib/sled.sled',
               ReviewSide.head,
@@ -699,7 +704,7 @@ void main() {
             setUpAll(() async {
               sledUri = Uri.file('$repository/lib/sled.sled').toString();
               final holding = endpoints.reviews.code(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/held.sled',
               );
@@ -709,7 +714,7 @@ void main() {
                 ).any((line) => line.startsWith('held tokens ')),
               );
               final tipping = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.head,
@@ -806,7 +811,7 @@ void main() {
               var answered = false;
               final base = endpoints.reviews
                   .hover(
-                    sessionBuilder,
+                    asOwner(sessionBuilder),
                     pageId,
                     'lib/sled.sled',
                     ReviewSide.base,
@@ -818,7 +823,7 @@ void main() {
               await until(() => git.held);
               try {
                 headTip = await endpoints.reviews.hover(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   'lib/sled.sled',
                   ReviewSide.head,
@@ -880,7 +885,7 @@ void main() {
           pageId = review.pageId;
           await followedThrough(endpoints, sessionBuilder, pageId);
           await endpoints.reviews.hover(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             pageId,
             'lib/brake.sled',
             ReviewSide.head,
@@ -901,7 +906,7 @@ void main() {
               var answered = false;
               final definition = endpoints.reviews
                   .definition(
-                    sessionBuilder,
+                    asOwner(sessionBuilder),
                     pageId,
                     'lib/brake.sled',
                     ReviewSide.head,
@@ -913,7 +918,7 @@ void main() {
               await until(() => git.held);
               try {
                 tip = await endpoints.reviews.hover(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   'lib/brake.sled',
                   ReviewSide.head,
@@ -988,7 +993,7 @@ void main() {
 
             setUpAll(() async {
               final holding = endpoints.reviews.code(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/held.sled',
               );
@@ -998,7 +1003,7 @@ void main() {
                 ).any((line) => line.startsWith('held tokens ')),
               );
               final tipping = endpoints.reviews.hover(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/sled.sled',
                 ReviewSide.base,
@@ -1017,7 +1022,7 @@ void main() {
               held = await holding;
               await tipping;
               again = await endpoints.reviews.code(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 'lib/held.sled',
               );

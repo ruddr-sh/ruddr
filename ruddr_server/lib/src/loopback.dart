@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:serverpod/serverpod.dart' show Session;
+
 /// Runs [body] with every server socket it binds to a wildcard address bound
 /// to 127.0.0.1 instead.
 ///
@@ -96,4 +98,30 @@ final class _Secure extends StreamView<Socket> implements ServerSocket {
     await _socket.close();
     return this;
   }
+}
+
+/// Whether [session]'s call comes from this machine itself (S446; SPEC
+/// §15): its connection from a loopback address, with none of the headers
+/// a proxy adds. `tailscale serve` proxies the tailnet's calls from
+/// 127.0.0.1 too, and sets `X-Forwarded-Host` on each, and
+/// `X-Forwarded-For` with its source (Tailscale 1.104.6,
+/// ipn/ipnlocal/serve.go, addProxyForwardedHeaders), so a call through it
+/// is never this machine's; nor is one with a standard `Forwarded`. Nor is
+/// one through a server of its pod but the API's own, as the Wi-Fi
+/// listener's (S448), whose calls Ruddr's Windows app forwards from
+/// 127.0.0.1 too, with no such header (SPEC §15). A call with no request,
+/// as the server's own or a test's, comes from no process but the
+/// server's, and is.
+bool fromThisMachine(Session session) {
+  if (!identical(session.server, session.server.serverpod.server)) {
+    return false;
+  }
+  final request = session.request;
+  if (request == null) return true;
+  final remote = request.connectionInfo.remote.address.bytes;
+  if (!InternetAddress.fromRawAddress(remote).isLoopback) return false;
+  final headers = request.headers;
+  return headers['x-forwarded-for'] == null &&
+      headers['x-forwarded-host'] == null &&
+      headers['forwarded'] == null;
 }

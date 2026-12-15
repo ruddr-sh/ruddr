@@ -7,6 +7,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/landed_units.dart';
 import 'support/pull_on_github.dart';
+import '../support/sessions.dart';
 
 /// A PR's own parts of its review (S258; review.md, Round 4: "A PR only
 /// adds its own parts: Conversation, GitHub's threads and Post review"):
@@ -744,7 +745,7 @@ void main() {
               await pull.world.pages.sendNotes(pull.pageId);
               given = await pull.world.nextWatch(pull.first);
               printed = await endpoints.pages.draft(
-                sessionBuilder,
+                asAgent(sessionBuilder),
                 pull.first.token,
                 '${PullOnGitHub.topic}/n1',
                 'It\'s for the hill: softer pads grip better.',

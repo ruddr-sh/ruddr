@@ -14,6 +14,7 @@ import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// Files at an editor's speed (S148; review/p1): a file's text comes at
 /// once, with its hash, its tokens after it, by that hash, none for a hash
@@ -88,8 +89,8 @@ void main() {
         late String aHash;
 
         /// [path]'s tokens by [hash], as the app asks them.
-        Future<void> tokensOf(String path, String hash) =>
-            endpoints.files.tokens(sessionBuilder, projectId, app, path, hash);
+        Future<void> tokensOf(String path, String hash) => endpoints.files
+            .tokens(asOwner(sessionBuilder), projectId, app, path, hash);
 
         setUpAll(() async {
           log = await scratchFile('server.log');
@@ -103,13 +104,13 @@ void main() {
           );
           final events = <FilesTreeEvent>[];
           final watching = endpoints.files
-              .watchFilesTree(sessionBuilder, projectId, app)
+              .watchFilesTree(asOwner(sessionBuilder), projectId, app)
               .listen(events.add);
           addTearDown(watching.cancel);
           await until(() => events.isNotEmpty);
           for (final path in ['lib/a.sled', 'lib/b.sled']) {
             final file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               path,
@@ -179,7 +180,7 @@ void main() {
 
           setUpAll(() async {
             file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/held.sled',
@@ -217,7 +218,7 @@ void main() {
             tokensHeld: (text: 'HOLD', gate: gate),
           );
           file = await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/held.sled',
@@ -231,7 +232,7 @@ void main() {
 
             setUpAll(() async {
               final asking = endpoints.files.tokens(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/held.sled',
@@ -281,7 +282,7 @@ void main() {
             files: {'lib/held.sled': held},
           );
           file = await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/held.sled',
@@ -298,7 +299,7 @@ void main() {
                 '$app/lib/held.sled',
               ).writeAsString(held.replaceAll('HOLD', 'GRIP'));
               tokens = await endpoints.files.tokens(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/held.sled',
@@ -339,7 +340,7 @@ void main() {
 
             setUpAll(() async {
               final watching = endpoints.files
-                  .watchFilesTree(sessionBuilder, projectId, app)
+                  .watchFilesTree(asOwner(sessionBuilder), projectId, app)
                   .listen(events.add);
               addTearDown(watching.cancel);
               await until(() => events.isNotEmpty);
@@ -425,13 +426,13 @@ void main() {
             tokensHeld: (text: 'HOLD', gate: gate),
           );
           final file = await endpoints.files.file(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/held.sled',
           );
           asking = endpoints.files.tokens(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             projectId,
             app,
             'lib/held.sled',
@@ -489,7 +490,7 @@ void main() {
 
             setUpAll(() async {
               final watching = endpoints.files
-                  .watchFilesTree(sessionBuilder, projectId, app)
+                  .watchFilesTree(asOwner(sessionBuilder), projectId, app)
                   .listen(events.add);
               addTearDown(watching.cancel);
               await until(() => events.isNotEmpty);
@@ -543,7 +544,7 @@ void main() {
 
             setUpAll(() async {
               final watching = endpoints.files
-                  .watchFilesTree(sessionBuilder, projectId, app)
+                  .watchFilesTree(asOwner(sessionBuilder), projectId, app)
                   .listen(events.add);
               addTearDown(watching.cancel);
               await until(() => events.isNotEmpty);
@@ -589,7 +590,7 @@ void main() {
             files: {'README.md': 'Sled\n'},
           );
           final watching = endpoints.files
-              .watchFilesTree(sessionBuilder, projectId, app)
+              .watchFilesTree(asOwner(sessionBuilder), projectId, app)
               .listen(events.add);
           addTearDown(watching.cancel);
           await until(() => events.isNotEmpty);
@@ -657,7 +658,7 @@ void main() {
             '$app/lib/model_generated.dart',
           ).writeAsString('// Made.\n');
           final watching = endpoints.files
-              .watchFilesTree(sessionBuilder, projectId, app)
+              .watchFilesTree(asOwner(sessionBuilder), projectId, app)
               .listen(events.add);
           addTearDown(watching.cancel);
           await until(() => events.isNotEmpty);

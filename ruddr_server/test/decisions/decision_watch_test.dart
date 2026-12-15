@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -452,7 +453,7 @@ void main() {
 
               setUpAll(() async {
                 replied = await endpoints.decisions.reply(
-                  sessionBuilder,
+                  asAgent(sessionBuilder),
                   coordinator.token,
                   'shell/p1',
                   'n1',
@@ -649,7 +650,10 @@ void main() {
             'when the app shows it to you, '
             'then its row is no longer marked for a reply you haven\'t seen.',
             () async {
-              await endpoints.decisions.seen(sessionBuilder, decisionId);
+              await endpoints.decisions.seen(
+                asOwner(sessionBuilder),
+                decisionId,
+              );
 
               expect(
                 (await world.rowsOf(coordinator)).single.replyUnseen,

@@ -174,7 +174,7 @@ final class _Gated extends EndpointDispatch {
       case ('pairing', 'claim') when arguments['code'] != null:
         return;
       // From loopback alone (SPEC §15), which a call here never is.
-      case ('pairing', 'claim') || ('pairing', 'reset') || ('state', 'savings'):
+      case ('pairing', 'claim') || ('pairing', 'reset') || ('ruddr', 'savings'):
         throw NotAuthorizedException(
           reason: AuthenticationFailureReason.insufficientAccess,
           message: 'never taken on your Wi-Fi: only on this PC itself',

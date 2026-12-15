@@ -9,6 +9,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart';
+import '../support/sessions.dart';
 
 void main() {
   withServerpod('Compacting an agent', (sessionBuilder, endpoints) {
@@ -746,7 +747,10 @@ void main() {
           'when the app compacts it through chats.compact, '
           'then /compact goes in.',
           () async {
-            await endpoints.chats.compact(sessionBuilder, agent.chatId);
+            await endpoints.chats.compact(
+              asOwner(sessionBuilder),
+              agent.chatId,
+            );
             await until(() => world.typedInto(agent.id).isNotEmpty);
 
             expect(world.typedInto(agent.id), ['/compact']);
@@ -758,7 +762,7 @@ void main() {
           'then its row tells it off.',
           () async {
             await endpoints.chats.setAutoCompact(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               agent.chatId,
               false,
             );

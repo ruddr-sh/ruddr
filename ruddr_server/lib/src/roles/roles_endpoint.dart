@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import '../pairing/pairing.dart' show Pairing;
 
 /// The roles a new chat can start in, for New chat's role chip (SPEC §19),
 /// and Roles and teams (S101; agents.md, Templates): roles and team
@@ -9,6 +10,11 @@ import '../services.dart';
 /// everywhere, in Ruddr's folder. A call given a project reads that
 /// project's own first, its own taking the place of yours of the same name.
 class RolesEndpoint extends Endpoint {
+  /// Yours alone (S446; SPEC §15): every call and stream takes a paired
+  /// app's token, as Serverpod's dispatch checks it.
+  @override
+  Set<Scope> get requiredScopes => {Pairing.owner};
+
   /// Every role, by name, read now, each model by its name as a chat's card
   /// shows it (S98; ModelLists.nameOf): yours, and with [projectId] that
   /// project's own too, the one of yours each replaces marked so.

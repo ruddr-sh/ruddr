@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 void main() {
   withServerpod('decisions by code', (sessionBuilder, endpoints) {
@@ -55,7 +56,7 @@ void main() {
           'then every topic in its project contributes that code, newest first.',
           () async {
             final found = await endpoints.decisions.find(
-              sessionBuilder,
+              asAgent(sessionBuilder),
               caller.token,
               'P1',
             );
@@ -69,7 +70,7 @@ void main() {
           'then it finds the check by its code.',
           () async {
             final found = await endpoints.decisions.find(
-              sessionBuilder,
+              asAgent(sessionBuilder),
               caller.token,
               'c1',
             );

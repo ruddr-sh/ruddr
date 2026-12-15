@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/ruddr_client.dart' show Client, DevicePlatform;
 import 'package:test/test.dart';
 
 import '../support/server_process.dart';
@@ -54,7 +55,7 @@ void main() {
 
 /// The compiled server ([compiledServer]) run from [directory], with the
 /// package's development configuration and migrations, a fresh database,
-/// a scratch HOME and no hc core, on a port it bound itself.
+/// a scratch HOME, no hc core and no Codex, on a port it bound itself.
 final class _Server {
   _Server._(this._process, this._port, this._output);
 
@@ -76,7 +77,13 @@ final class _Server {
       await compiledServer(),
       ['--mode', 'development', '--apply-migrations'],
       workingDirectory: directory,
-      environment: serverEnvironment(directory),
+      environment: {
+        ...serverEnvironment(directory),
+        // Nor any Codex: the role's model is named as its file names it,
+        // never by a list this machine's Codex gives, read while the app
+        // claims its token (S446).
+        'RUDDR_CODEX': '$directory/no-codex',
+      },
       includeParentEnvironment: false,
     );
     final output = StringBuffer();
@@ -121,8 +128,21 @@ final class _Server {
     }
   }
 
+  Future<String>? _appToken;
+
+  /// The token of the app paired with it as yours is (S269): the open
+  /// claim, taken at the first call, which every call carries (S446).
+  Future<String> get appToken => _appToken ??= () async {
+    final client = Client('http://127.0.0.1:$_port/');
+    try {
+      return await client.pairing.claim(DevicePlatform.windows, null);
+    } finally {
+      client.close();
+    }
+  }();
+
   /// Calls [endpoint]'s [method] with no arguments, as the app's client
-  /// does, and returns the decoded answer.
+  /// does, with its token, and returns the decoded answer.
   Future<Object?> call(String endpoint, String method) async {
     final client = HttpClient();
     try {
@@ -131,7 +151,9 @@ final class _Server {
         _port,
         '/$endpoint/$method',
       );
-      request.headers.contentType = ContentType.json;
+      request.headers
+        ..contentType = ContentType.json
+        ..set(HttpHeaders.authorizationHeader, 'Bearer ${await appToken}');
       request.write('{}');
       final response = await request.close();
       final body = await response.transform(utf8.decoder).join();

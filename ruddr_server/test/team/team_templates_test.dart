@@ -9,6 +9,7 @@ import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/team_support.dart';
+import '../support/sessions.dart';
 
 /// Teams from templates (S101; agents.md, Templates): a project's own role
 /// takes the place of yours of the same name in that project, for a chat
@@ -246,7 +247,7 @@ void main() {
 
               setUpAll(() async {
                 final started = await endpoints.agents.startTeam(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   repository,
                   TeamTemplate(
                     name: 'build',
@@ -317,7 +318,7 @@ void main() {
 
               setUpAll(() async {
                 final started = await endpoints.agents.startTeam(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   repository,
                   TeamTemplate(
                     name: 'build',

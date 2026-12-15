@@ -2,11 +2,17 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import '../pairing/pairing.dart' show Pairing;
 
 /// A chat's own terminals (S378; terminal.md, *A chat's own terminals*):
 /// login shells of yours in hc, each its team's, listed with what hc
 /// reports of them. Errors are [AgentException]s.
 class TerminalsEndpoint extends Endpoint {
+  /// Yours alone (S446; SPEC §15): every call and stream takes a paired
+  /// app's token, as Serverpod's dispatch checks it.
+  @override
+  Set<Scope> get requiredScopes => {Pairing.owner};
+
   /// Chat [chatId]'s terminals, its team's: a member's chat lists its
   /// coordinator's. All of them first, then all of them again each time
   /// that changes.

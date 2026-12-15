@@ -5,7 +5,7 @@ import 'command.dart';
 /// your own terminal, when another took this server's first pairing before
 /// your app did. It clears every pairing, and your apps pair again: the
 /// desktop's as it connects, your phone's by a push. It calls without
-/// RUDDR_TOKEN.
+/// RUDDR_TOKEN, which the server takes from this machine alone (S446).
 final class PairingCommand extends RuddrFamily {
   PairingCommand(super.context) {
     action(

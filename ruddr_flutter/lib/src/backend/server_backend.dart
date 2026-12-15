@@ -770,6 +770,7 @@ final class ServerBackend implements Backend {
       },
       wait: wait,
       reach: reach,
+      repaired: _repaired,
       dropped: () => const ThreadChange(dropped: true),
     ).transform(
       StreamTransformer.fromHandlers(
@@ -1068,6 +1069,7 @@ final class ServerBackend implements Backend {
           },
           wait: wait,
           reach: reach,
+          repaired: _repaired,
           dropped: TerminalDropped.new,
           last: (event) => event is TerminalEnded,
           transient: (error) => error.kind == wire.AgentErrorKind.unavailable,
@@ -3404,6 +3406,22 @@ final class ServerBackend implements Backend {
   /// first.
   StreamSubscription<String>? _newTargets;
 
+  /// Done the next time its watch says it's paired (S446), and made anew
+  /// then: a stream the server refused for its token opens again once the
+  /// one it asked for as it opened is done ([reconnecting]'s `repaired`).
+  var _pairedNext = Completer<void>();
+
+  Future<void> _repaired() => _pairedNext.future;
+
+  /// Its calls and streams go, as its watch says it's paired, or that the
+  /// server is from before pairing (S446).
+  void _goesPaired() {
+    _api.paired = true;
+    final done = _pairedNext;
+    _pairedNext = Completer<void>();
+    done.complete();
+  }
+
   /// The phone's ways to its PC, which a pairing on the Wi-Fi changes
   /// (A309); none for a desktop.
   PhoneWays? _ways;
@@ -3448,6 +3466,9 @@ final class ServerBackend implements Backend {
       onError: (Object _) => null,
     );
     _api.pairedTokenLoading = kept;
+    // And none goes till its watch says it's paired (S446): the server
+    // takes none without a paired app's token. The pairing's own go.
+    _api.paired = false;
     for (final before in listened) {
       await before?.cancel();
     }
@@ -3548,9 +3569,13 @@ final class ServerBackend implements Backend {
       case null || wire.PairingStand.unknown:
         // A server from before pairing takes what you send as it did.
         pairing.value = _pairsByQr ? AppPairing.unpaired : AppPairing.unknown;
+        _goesPaired();
       case wire.PairingStand.paired:
         pairing.value = AppPairing.paired;
+        _goesPaired();
       case final stand:
+        // Its calls and streams wait till it's paired again (S446).
+        _api.paired = false;
         // Its own claim, under way, opens the watch again once it's done.
         if (_claiming) return;
         // A token kept since this watch opened, as the phone's push handler
@@ -3740,6 +3765,7 @@ final class ServerBackend implements Backend {
         open,
         wait: wait,
         reach: reach,
+        repaired: _repaired,
         dropped: dropped,
         last: last,
       ).transform(

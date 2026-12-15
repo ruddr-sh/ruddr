@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -82,11 +83,11 @@ void main() {
                 final row = (await world.rowsOf(coordinator)).single;
                 version =
                     (await endpoints.decisions
-                            .get(sessionBuilder, row.id!, null)
+                            .get(asOwner(sessionBuilder), row.id!, null)
                             .first)
                         .version!;
                 bytes = (await endpoints.decisions.capture(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   row.id!,
                   'b.phone.412.light.png',
                 )).buffer.asUint8List();
@@ -268,7 +269,7 @@ void main() {
 
               final refusal = await failureOf(
                 () => endpoints.decisions.capture(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   row.id!,
                   '../v1.md',
                 ),

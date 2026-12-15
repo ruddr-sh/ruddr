@@ -10,6 +10,7 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart';
 import 'review_repos.dart';
+import '../../support/sessions.dart';
 
 /// lib/sled.sled as the reviews' tests of sled write it (S172): "brake",
 /// on line 1, calls "slow", on line 2, column 9, which line 4 declares and
@@ -63,7 +64,7 @@ Future<List<ReviewEvent>> followedThrough(
 ) async {
   final events = <ReviewEvent>[];
   final watch = endpoints.reviews
-      .get(sessionBuilder, pageId, true)
+      .get(asOwner(sessionBuilder), pageId, true)
       .listen(events.add);
   addTearDown(watch.cancel);
   await until(() => events.isNotEmpty);

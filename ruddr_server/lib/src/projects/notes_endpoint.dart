@@ -4,11 +4,17 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import '../pairing/pairing.dart' show Pairing;
 
 /// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
 /// and some text; and the flags its agents left, each a note naming its
 /// chat (S150; flags.md). Errors are [AgentException]s.
 class NotesEndpoint extends Endpoint {
+  /// Yours alone (S446; SPEC §15): every call and stream takes a paired
+  /// app's token, as Serverpod's dispatch checks it.
+  @override
+  Set<Scope> get requiredScopes => {Pairing.owner};
+
   /// Project [projectId]'s notes, the last updated first.
   Future<List<NoteView>> list(Session session, int projectId) =>
       RuddrServices.projects.notes(projectId);

@@ -16,17 +16,15 @@ final class CliHarness {
     final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
     final harness = CliHarness._(folder);
     try {
-      for (final entry in ['ruddr', 'bring_in']) {
-        final built = await Process.run(Platform.resolvedExecutable, [
-          'compile',
-          'exe',
-          'bin/$entry.dart',
-          '-o',
-          '${folder.path}/$entry',
-        ]);
-        if (built.exitCode != 0) {
-          throw StateError('Building $entry: ${built.stdout}${built.stderr}');
-        }
+      final built = await Process.run(Platform.resolvedExecutable, [
+        'compile',
+        'exe',
+        'bin/ruddr.dart',
+        '-o',
+        '${folder.path}/ruddr',
+      ]);
+      if (built.exitCode != 0) {
+        throw StateError('Building ruddr: ${built.stdout}${built.stderr}');
       }
       return harness;
     } catch (_) {
@@ -41,7 +39,9 @@ final class CliHarness {
   /// finds the fake by RUDDR_SERVER; with a [dataHome], by the port the
   /// fake writes in its `ruddr/port`, as the server writes its own (S137),
   /// with that folder as XDG_DATA_HOME and no RUDDR_SERVER. [environment]
-  /// adds to the CLI's, as an agent's launch gives it.
+  /// adds to the CLI's, as an agent's launch gives it. With [bearers], the
+  /// result holds each request's `Authorization` too, in order, null for
+  /// none (S446).
   Future<Map<String, Object?>> run(
     List<String> args, {
     required List<Object?> replies,
@@ -53,9 +53,11 @@ final class CliHarness {
     String? workingDirectory,
     String? dataHome,
     Map<String, String> environment = const {},
+    bool bearers = false,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requests = <Map<String, Object?>>[];
+    final authorizations = <String?>[];
     final handlers = <Future<void>>[];
     final errors = <Object>[];
     // The OS chooses the port; reserve the owner's and Serverpod's ports too.
@@ -72,6 +74,7 @@ final class CliHarness {
         workingDirectory: workingDirectory,
         dataHome: dataHome,
         environment: environment,
+        bearers: bearers,
       );
     }
     if (dataHome != null) {
@@ -84,6 +87,9 @@ final class CliHarness {
           final body = jsonDecode(await utf8.decoder.bind(request).join());
           final index = requests.length;
           requests.add({'path': request.uri.path, 'body': body});
+          authorizations.add(
+            request.headers.value(HttpHeaders.authorizationHeader),
+          );
           request.response.statusCode = status;
           request.response.headers.contentType = ContentType.json;
           if (index >= replies.length) {
@@ -141,6 +147,7 @@ final class CliHarness {
         'out': await output,
         'err': await error,
         'requests': requests,
+        if (bearers) 'bearers': authorizations,
       };
     } finally {
       // Only this invocation's process and socket belong to the harness.

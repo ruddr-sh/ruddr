@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart'
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
+import '../loopback.dart' show fromThisMachine;
 import '../serial.dart';
 import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 
@@ -17,7 +18,8 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 /// - **The open claim:** the first app to claim with no code while none
 ///   holds the open claim is paired, with nothing to type: the desktop app
 ///   you run, at its first connection after the update, or after a
-///   [reset].
+///   [reset]. Only an app on this machine takes it (S446): its endpoint
+///   refuses one from elsewhere, the tailnet's included.
 /// - **A phone** claims with a code pushed to its push target alone
 ///   ([pushCodes]): at each start, and at a reset, each phone target no
 ///   paired app registered is pushed a fresh code, in place of the one
@@ -572,6 +574,9 @@ final class Pairing {
   /// pair. One that names [pushTarget], its FCM token, is a phone, which
   /// waits for its code unless a paired app holds that target; one that
   /// names none is a desktop, which takes the open claim unless it's held.
+  /// The open claim is this machine's alone (S446; [fromThisMachine]): to
+  /// a desktop calling from elsewhere it reads as held, and it pairs with
+  /// a code a paired app made.
   Future<PairingState> stateOf(Session session, {String? pushTarget}) async {
     final app = appOf(session);
     if (app != null && (await _known()).containsValue(app)) {
@@ -579,7 +584,9 @@ final class Pairing {
     }
     if (pushTarget == null) {
       return PairingState(
-        stand: await _openHeldNow() ? PairingStand.held : PairingStand.open,
+        stand: !fromThisMachine(session) || await _openHeldNow()
+            ? PairingStand.held
+            : PairingStand.open,
       );
     }
     final target = await withSession(

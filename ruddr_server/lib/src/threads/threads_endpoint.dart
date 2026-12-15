@@ -10,17 +10,29 @@ import '../services.dart';
 /// RUDDR_TOKEN. Errors are [AgentException]s; a token of no live chat is
 /// `unauthorized`.
 class ThreadsEndpoint extends Endpoint {
+  /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
+  /// checks it: yours, a paired app's, which each of yours checks
+  /// ([OwnerVoice]), or an agent's own, which each of its checks too.
+  @override
+  bool get requireLogin => true;
+
   /// Chat [chatId]'s threads, in the order they were started, then each
   /// change to one, a new one included.
   Stream<ThreadEvent> watch(Session session, int chatId) =>
-      RuddrServices.threads.watch(chatId);
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.threads.watch(chatId),
+      );
 
   /// The page of thread [threadId]'s messages ending at the cursor
   /// [before], or its newest, as `chat.page` reads a chat's: the message it
   /// started from, yours, the turns they started and its agent's messages,
   /// each item marked with it.
   Future<ChatPage> page(Session session, int threadId, String? before) =>
-      RuddrServices.threads.page(threadId, before: before);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.threads.page(threadId, before: before),
+      );
 
   /// Starts a thread in chat [chatId] with your [text] and its [images],
   /// sent to its agent tagged with it, the chat's draft kept: from the

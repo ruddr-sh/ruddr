@@ -10,6 +10,7 @@ import '../reviews/support/review_repos.dart';
 import '../reviews/support/work_records.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// docs/notes.md: its heading, a paragraph and a list of two items.
 const notes =
@@ -64,7 +65,7 @@ void main() {
           'then the file holds your line 3, and the save no version.',
           () async {
             final saved = await endpoints.files.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               world.chats.agents.chat(chat.chatId)!.projectId!,
               app,
               'docs/notes.md',
@@ -87,7 +88,7 @@ void main() {
           'then its agent is told, in a <ruddr-watch> message, the file and line 3, old and new.',
           () async {
             await endpoints.files.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               world.chats.agents.chat(chat.chatId)!.projectId!,
               app,
               'docs/notes.md',
@@ -145,7 +146,7 @@ void main() {
               notes.replaceFirst('# Notes\n', '# Notes\nStatus: draft.\n'),
             );
             await endpoints.files.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               world.projectOf(writer),
               app,
               'docs/notes.md',
@@ -172,7 +173,7 @@ void main() {
           () async {
             final saves = await Future.wait([
               endpoints.files.save(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 world.projectOf(writer),
                 app,
                 'docs/notes.md',
@@ -180,7 +181,7 @@ void main() {
                 [onSnow],
               ),
               endpoints.files.save(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 world.projectOf(writer),
                 app,
                 'docs/notes.md',
@@ -214,7 +215,7 @@ void main() {
             const opened = '# Notes\r\n\r\nOn ice.';
             await File('$app/docs/notes.md').writeAsString(opened);
             await endpoints.files.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               world.projectOf(writer),
               app,
               'docs/notes.md',
@@ -262,7 +263,7 @@ void main() {
           () {
             setUpAll(() async {
               await endpoints.files.save(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 world.projectOf(chat),
                 quiet,
                 'docs/notes.md',

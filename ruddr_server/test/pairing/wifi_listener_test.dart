@@ -127,7 +127,7 @@ void main() {
       );
 
       test(
-        'when a client with no token calls changes.list on both ports, then the listener alone refuses it as unauthenticated.',
+        'when a client with no token calls changes.list on both ports, then both refuse it as unauthenticated, every call taking a token (go-to-market/p1 A).',
         () async {
           final onApiPort = await failureOf(
             () => onApi(server, null, (client) => client.changes.list()),
@@ -143,7 +143,10 @@ void main() {
 
           expect(
             [onApiPort, onListener],
-            [isNull, isA<ServerpodClientUnauthorized>()],
+            [
+              isA<ServerpodClientUnauthorized>(),
+              isA<ServerpodClientUnauthorized>(),
+            ],
           );
         },
       );
@@ -211,14 +214,14 @@ void main() {
       );
 
       test(
-        'when your app\'s token calls state.savings on the listener, then it is refused as never taken there, as from loopback alone (SPEC §15).',
+        'when your app\'s token calls ruddr.savings on the listener, then it is refused as never taken there, as from loopback alone (SPEC §15).',
         () async {
           final failure = await failureOf(
             () => onWifi(
               server,
               qr.key!,
               token,
-              (client) => client.state.savings(7),
+              (client) => client.ruddr.savings(7),
             ),
           );
 
@@ -443,6 +446,47 @@ void main() {
               );
             },
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the compiled server with its Wi-Fi listener on a free port, and no app paired with it, its open claim free,',
+    () {
+      late StartedServer server;
+      late String key;
+
+      setUpAll(() async {
+        server = await startWithWifi();
+        key = await keyServedOn(server.wifiPort!);
+        pinStreams(server.wifiPort!, key);
+      });
+
+      test(
+        'when a client with no token opens pairing.watch on the API\'s port as a desktop, then it is told the open claim is open.',
+        () async {
+          final state = await onApi(
+            server,
+            null,
+            (client) => client.pairing.watch(null).first,
+          );
+
+          expect(state.stand, PairingStand.open);
+        },
+      );
+
+      test(
+        'when a client with no token opens pairing.watch on the listener as a desktop, then it is told the open claim is held, as a call through the listener is never this machine\'s, though it comes from 127.0.0.1 (SPEC §15).',
+        () async {
+          final state = await onWifi(
+            server,
+            key,
+            null,
+            (client) => client.pairing.watch(null).first,
+          );
+
+          expect(state.stand, PairingStand.held);
         },
       );
     },

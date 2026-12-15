@@ -31,8 +31,15 @@ void main() {
         addTearDown(core.stop);
         final terminals = FakeTerminals(core);
         terminals.onRun = (address) => terminals.status(address, 'idle');
+        // No Codex: the server never runs this machine's for its models,
+        // which would write its journal in the scratch home.
+        final noCodex = await Directory.systemTemp.createTemp('no-codex.');
+        addTearDown(() => noCodex.delete(recursive: true));
         server = await StartedServer.start(
-          environment: {'HC_SOCKET': core.socketPath},
+          environment: {
+            'HC_SOCKET': core.socketPath,
+            'RUDDR_CODEX': '${noCodex.path}/codex',
+          },
         );
         addTearDown(server.stop);
         await until(() => core.connections > 0);

@@ -7,6 +7,7 @@ import '../chats/support/chat_world.dart';
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/sessions.dart';
 
 /// A box's lists on the wire (S230; SPEC §12.1): each in the stream's one
 /// envelope, its kind saying what it holds, so an app from before a new
@@ -39,7 +40,7 @@ void main() {
           'then they come as one lists event holding Antigravity\'s.',
           () async {
             final events = await endpoints.agents
-                .watchShortcuts(sessionBuilder, agent.chatId)
+                .watchShortcuts(asOwner(sessionBuilder), agent.chatId)
                 .toList();
 
             expect(

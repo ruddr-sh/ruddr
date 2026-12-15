@@ -212,6 +212,47 @@ const spoken = [
   'account.siteLink',
 ];
 
+/// The calls [ownerCalls] makes whose classes take a token at Serverpod's
+/// dispatch, before the method's own check runs (S446; SPEC §15): with no
+/// token, or one the server doesn't take, Serverpod refuses them with a
+/// bare 401, no words; and so the launch with no task and the read of the
+/// server's changes, the agents' class and the changes' being yours alone.
+const gated = {
+  'agents.send',
+  'agents.sendToChat',
+  'agents.keys',
+  'agents.interrupt',
+  'agents.launch with a task',
+  'decisions.note',
+  'decisions.answer',
+  'pages.note',
+  'pages.write',
+  'pages.setNotes',
+  'pages.sendNotes',
+  'pages.delete',
+  'pages.edit',
+  'pages.resolveNote',
+  'reviews.reopen',
+  'decisions.delete',
+  'decisions.edit',
+  'chats.seen',
+  'machine.resetCodex',
+  'machine.resetUsage',
+  'state.ask',
+  'projects.make',
+  'projects.setColor',
+  'agents.pick',
+  'agents.terminal',
+  'agents.resumeInterrupted',
+  'agents.resumeAllInterrupted',
+  'agents.updateAll',
+  'notes.postIssue',
+  'machine.restart',
+};
+
+/// What the script prints of Serverpod's bare 401.
+const refusedBare = 'failed: ServerpodClientUnauthorized';
+
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for
 /// you; S269): against the server on the port it bound, each call that
 /// speaks or answers for the owner goes on only with the token of the app
@@ -290,9 +331,11 @@ void main() {
     for (final name in spoken) name: answers[name],
   };
 
-  /// Each call that speaks for the owner refused with [words].
+  /// Each call that speaks for the owner refused: one of [gated] bare, by
+  /// Serverpod (S446), any other by its own check, with [words].
   Map<String, String> refusedAll(String words) => {
-    for (final name in spoken) name: 'unauthorized: $words',
+    for (final name in spoken)
+      name: gated.contains(name) ? refusedBare : 'unauthorized: $words',
   };
 
   group(
@@ -306,7 +349,7 @@ void main() {
       });
 
       test(
-        'then each call that speaks for the owner is refused, saying this app is older than its server.',
+        'then each call that speaks for the owner is refused, bare where its class takes a token (S446), else saying this app is older than its server.',
         () {
           expect(
             spokenIn(answers),
@@ -318,18 +361,18 @@ void main() {
       );
 
       test(
-        'then its launch with no task goes on, refused only for its folder.',
+        'then its launch with no task is refused bare, the agents\' class being yours alone (S446).',
         () {
-          expect(
-            answers['agents.launch with no task'],
-            'invalid: no folder at /s71-none',
-          );
+          expect(answers['agents.launch with no task'], refusedBare);
         },
       );
 
-      test('then its read of the server\'s changes goes on.', () {
-        expect(answers['changes.list'], 'ok');
-      });
+      test(
+        'then its read of the server\'s changes is refused bare, the changes\' class being yours alone (S446).',
+        () {
+          expect(answers['changes.list'], refusedBare);
+        },
+      );
     },
   );
 
@@ -344,7 +387,7 @@ void main() {
       });
 
       test(
-        'then each call that speaks for the owner is refused, saying this app is older than its server.',
+        'then each call that speaks for the owner is refused, bare where its class takes a token (S446), else saying this app is older than its server.',
         () {
           expect(
             spokenIn(answers),
@@ -371,7 +414,7 @@ void main() {
       });
 
       test(
-        'then each call that speaks for the owner is refused as the owner\'s voice, naming `ruddr agent send chat:<n>`.',
+        'then each call that speaks for the owner is refused, bare where its class takes a token (S446), else as the owner\'s voice, naming `ruddr agent send chat:<n>`.',
         () {
           expect(
             spokenIn(answers),

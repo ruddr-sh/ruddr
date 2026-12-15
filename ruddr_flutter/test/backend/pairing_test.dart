@@ -633,4 +633,70 @@ void main() {
       });
     });
   });
+
+  group(
+    'Given the desktop app running on Windows with "token-1" kept, its pairing started, and its chat list open (S446),',
+    () {
+      late List<Object> refusals;
+
+      setUp(() async {
+        await startOnWindows(MemoryTokens('token-1'));
+        refusals = [];
+        final listening = backend.watchChats().listen(
+          (_) {},
+          onError: refusals.add,
+        );
+        addTearDown(listening.cancel);
+        await pumpEventQueue();
+      });
+
+      test('when the server has yet to say where it stands, '
+          'then the app holds its calls and streams.', () {
+        expect(api.paired, isFalse);
+      });
+
+      test('when the server says it stands paired, '
+          'then the app lets its calls and streams go.', () async {
+        await serverSays(wire.PairingStand.paired);
+
+        expect(api.paired, isTrue);
+      });
+
+      test('when the server is from before pairing, '
+          'then the app lets its calls and streams go, as ever.', () async {
+        api.pairingWatches.last.states.add(null);
+        await pumpEventQueue();
+
+        expect(api.paired, isTrue);
+      });
+
+      test('when the server says it stands paired, then held after a reset, '
+          'then the app holds its calls and streams again.', () async {
+        await serverSays(wire.PairingStand.paired);
+        await serverSays(wire.PairingStand.held);
+
+        expect(api.paired, isFalse);
+      });
+
+      test(
+        'when the server refuses the chat list for its token, '
+        'then the list opens again once the server says it stands paired, telling no refusal.',
+        () async {
+          api.refuseList();
+          await pumpEventQueue();
+          final before = api.lists.length;
+          await serverSays(wire.PairingStand.paired);
+
+          expect(
+            {
+              'opened before': before,
+              'opened': api.lists.length,
+              'refusals': refusals,
+            },
+            {'opened before': 1, 'opened': 2, 'refusals': <Object>[]},
+          );
+        },
+      );
+    },
+  );
 }

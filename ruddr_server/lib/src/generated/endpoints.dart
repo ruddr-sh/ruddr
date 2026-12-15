@@ -372,25 +372,6 @@ class Endpoints extends _is.EndpointDispatch {
                     params['request'],
                   ),
         ),
-        'bringIn': _is.MethodConnector(
-          name: 'bringIn',
-          params: {
-            'request': _is.ParameterDescription(
-              name: 'request',
-              type: _is.getType<_iu2qilf2.LaunchRequest>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).bringIn(
-                    session,
-                    params['request'],
-                  ),
-        ),
         'descriptors': _is.MethodConnector(
           name: 'descriptors',
           params: {},
@@ -428,31 +409,6 @@ class Endpoints extends _is.EndpointDispatch {
                   .bringInFound(
                     session,
                     params['request'],
-                  ),
-        ),
-        'sessions': _is.MethodConnector(
-          name: 'sessions',
-          params: {
-            'kind': _is.ParameterDescription(
-              name: 'kind',
-              type: _is.getType<_iz9qp2ye.AgentKind>(),
-              nullable: false,
-            ),
-            'folder': _is.ParameterDescription(
-              name: 'folder',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).sessions(
-                    session,
-                    params['kind'],
-                    params['folder'],
                   ),
         ),
         'send': _is.MethodConnector(
@@ -3716,6 +3672,25 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['ruddr'] as _io2crpkn.RuddrEndpoint)
                   .identify(session),
         ),
+        'savings': _is.MethodConnector(
+          name: 'savings',
+          params: {
+            'days': _is.ParameterDescription(
+              name: 'days',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['ruddr'] as _io2crpkn.RuddrEndpoint).savings(
+                    session,
+                    params['days'],
+                  ),
+        ),
       },
     );
     connectors['pages'] = _is.EndpointConnector(
@@ -6956,25 +6931,6 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
               ),
-        ),
-        'savings': _is.MethodConnector(
-          name: 'savings',
-          params: {
-            'days': _is.ParameterDescription(
-              name: 'days',
-              type: _is.getType<int>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['state'] as _i13fkwog.StateEndpoint).savings(
-                    session,
-                    params['days'],
-                  ),
         ),
         'read': _is.MethodConnector(
           name: 'read',

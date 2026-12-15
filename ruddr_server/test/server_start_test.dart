@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart' show Tool;
 import 'package:test/test.dart';
@@ -276,7 +277,8 @@ webServer:
         'when Files reads README.md through the server, '
         'then its text is Sled, read with the git the server found.',
         () async {
-          final client = Client('http://127.0.0.1:${server.port}/');
+          final client = Client('http://127.0.0.1:${server.port}/')
+            ..authKeyProvider = PairedKey(await server.appToken);
           addTearDown(client.close);
 
           final file = await client.files.file(
@@ -303,7 +305,8 @@ webServer:
         addTearDown(() async {
           if (!stopped) await server.stop();
         });
-        final client = Client('http://127.0.0.1:${server.port}/');
+        final client = Client('http://127.0.0.1:${server.port}/')
+          ..authKeyProvider = PairedKey(await server.appToken);
         addTearDown(client.close);
         events = [];
         ended = Completer();

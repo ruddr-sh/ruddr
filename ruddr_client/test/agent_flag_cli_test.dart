@@ -1,8 +1,6 @@
 @Timeout(Duration(minutes: 3))
 library;
 
-import 'dart:io';
-
 import 'package:test/test.dart';
 
 import 'support/cli_harness.dart';
@@ -14,9 +12,6 @@ import 'support/help_goldens.dart';
 void main() {
   late CliHarness cli;
   final help = HelpGoldens();
-  final bringInUsage = File(
-    'test/goldens/bring_in_usage.txt',
-  ).readAsStringSync();
 
   setUpAll(() async {
     cli = await CliHarness.build();
@@ -179,72 +174,6 @@ void main() {
         'code': 2,
         'out': '',
         'err': help.command('agent', 'start'),
-        'requests': [],
-      });
-    },
-  );
-
-  test(
-    'Given a folder\'s sessions to list, '
-    'when bring_in names the agent with --agent codex, '
-    'then it asks for Codex\'s sessions there.',
-    () async {
-      final result = await cli.run(
-        ['--list', '/scratch', '--agent', 'codex'],
-        replies: [<Object?>[]],
-        entry: 'bring_in',
-      );
-
-      expect(result, {
-        'code': 0,
-        'out': 'No sessions to bring in.\n',
-        'err': '',
-        'requests': [
-          {
-            'path': '/agents/sessions',
-            'body': {'kind': 'codex', 'folder': '/scratch'},
-          },
-        ],
-      });
-    },
-  );
-
-  test(
-    'Given a session to bring in, '
-    'when bring_in names an agent no kind has with --agent, '
-    'then it is refused with the agents\' names and nothing is asked.',
-    () async {
-      final result = await cli.run(
-        ['/scratch', 'session', '--agent', 'gemini'],
-        replies: [],
-        entry: 'bring_in',
-      );
-
-      expect(result, {
-        'code': 1,
-        'out': '',
-        'err':
-            'refused (invalid): no agent is named gemini: claude or codex or antigravity or grok\n',
-        'requests': [],
-      });
-    },
-  );
-
-  test(
-    'Given a session to bring in, '
-    'when bring_in names the agent with both --agent and --codex, '
-    'then its usage is printed with exit code 2.',
-    () async {
-      final result = await cli.run(
-        ['/scratch', 'session', '--agent', 'codex', '--codex'],
-        replies: [],
-        entry: 'bring_in',
-      );
-
-      expect(result, {
-        'code': 2,
-        'out': '',
-        'err': bringInUsage,
         'requests': [],
       });
     },

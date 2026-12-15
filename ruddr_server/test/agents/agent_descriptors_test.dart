@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/sessions.dart';
 
 /// The server's descriptor of each agent (S180; other-agents.md, *The
 /// contract*): its kind, its name, its program's, its own mark, what it can
@@ -14,7 +15,9 @@ void main() {
       late List<AgentDescriptor> descriptors;
 
       setUpAll(() async {
-        descriptors = await endpoints.agents.descriptors(sessionBuilder);
+        descriptors = await endpoints.agents.descriptors(
+          asOwner(sessionBuilder),
+        );
       });
 
       test(

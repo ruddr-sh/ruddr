@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Your answers reply once they're stored (S155): what can't refuse them,
 /// telling the watchers their rows answered, comes after the reply, in the
@@ -57,7 +58,7 @@ void main() {
         group('when you answer shell/p1 A, and dock/p1 B after it,', () {
           setUpAll(() async {
             await endpoints.decisions.answer(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               ids['shell']!,
               1,
               ['A'],
@@ -65,7 +66,7 @@ void main() {
             );
             heard.add('shell replied');
             await endpoints.decisions.answer(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               ids['dock']!,
               1,
               ['B'],
@@ -123,7 +124,9 @@ void main() {
           final coordinator = await world.coordinatorOf('app');
           await openIn(world, coordinator, 'shell');
           id = (await world.rowsOf(coordinator)).single.id!;
-          await endpoints.decisions.answer(sessionBuilder, id, 1, ['A'], null);
+          await endpoints.decisions.answer(asOwner(sessionBuilder), id, 1, [
+            'A',
+          ], null);
           await until(
             () =>
                 world.decisions
@@ -142,7 +145,7 @@ void main() {
 
           setUpAll(() async {
             refusal = await endpoints.decisions
-                .answer(sessionBuilder, id, 1, ['B'], null)
+                .answer(asOwner(sessionBuilder), id, 1, ['B'], null)
                 .then<Object?>((_) => null, onError: (Object error) => error);
             await pumpEventQueue();
           });

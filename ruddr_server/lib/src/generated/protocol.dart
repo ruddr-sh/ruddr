@@ -16,8 +16,6 @@ import 'package:ruddr_server/src/generated/agents/agent_descriptor.dart'
     as _is60tpj7;
 import 'package:ruddr_server/src/generated/agents/agent_models.dart'
     as _ic7lec9i;
-import 'package:ruddr_server/src/generated/agents/agent_session.dart'
-    as _ik125d1d;
 import 'package:ruddr_server/src/generated/agents/found_repository.dart'
     as _iozmkkfm;
 import 'package:ruddr_server/src/generated/agents/message_chip.dart'
@@ -1571,7 +1569,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_igor8ojn.LandEntry>?>,
           _is.getType<List<_is60tpj7.AgentDescriptor>>,
           _is.getType<List<_iozmkkfm.FoundRepository>>,
-          _is.getType<List<_ik125d1d.AgentSession>>,
           _is.getType<List<_ihhibz0x.MessageChip>>,
           _is.getType<List<_ihhibz0x.MessageChip>?>,
           _is.getType<List<int>>,
@@ -10419,12 +10416,6 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<_iozmkkfm.FoundRepository>) {
       return (data as List)
               .map((e) => deserialize<_iozmkkfm.FoundRepository>(e))
-              .toList()
-          as T;
-    }
-    if (t == List<_ik125d1d.AgentSession>) {
-      return (data as List)
-              .map((e) => deserialize<_ik125d1d.AgentSession>(e))
               .toList()
           as T;
     }

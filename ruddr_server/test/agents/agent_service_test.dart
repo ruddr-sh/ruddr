@@ -16,6 +16,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
+import '../support/sessions.dart';
 
 const hooks = '/srv/ruddr/hooks';
 
@@ -402,7 +403,9 @@ void main() {
           RuddrServices.agents = agents;
           addTearDown(() => RuddrServices.agents = null);
 
-          final first = await endpoints.agents.watchFleet(sessionBuilder).first;
+          final first = await endpoints.agents
+              .watchFleet(asOwner(sessionBuilder))
+              .first;
 
           expect(first.kind, FleetEventKind.snapshot);
         },

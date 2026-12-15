@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
+import '../support/sessions.dart';
 
 /// The server knows its build and its own changes (S90; the changelog,
 /// design/changelog/index.html): `changes.list` reads what its install
@@ -69,7 +70,7 @@ void main() {
           late ServerChanges changes;
 
           setUpAll(() async {
-            changes = await endpoints.changes.list(sessionBuilder);
+            changes = await endpoints.changes.list(asOwner(sessionBuilder));
           });
 
           test('then it answers with the build, commit 68e26d5.', () {
@@ -130,7 +131,9 @@ void main() {
           'when the app asks for the server\'s changes, '
           'then S90\'s entry comes with no commit and no time.',
           () async {
-            final changes = await endpoints.changes.list(sessionBuilder);
+            final changes = await endpoints.changes.list(
+              asOwner(sessionBuilder),
+            );
 
             expect(read(changes.changes), [
               (
@@ -164,7 +167,9 @@ void main() {
           'when the app asks for the server\'s changes, '
           'then it answers with its build and no number.',
           () async {
-            final changes = await endpoints.changes.list(sessionBuilder);
+            final changes = await endpoints.changes.list(
+              asOwner(sessionBuilder),
+            );
 
             expect(
               (changes.build, changes.buildNumber),
@@ -192,7 +197,7 @@ void main() {
         late ServerChanges changes;
 
         setUpAll(() async {
-          changes = await endpoints.changes.list(sessionBuilder);
+          changes = await endpoints.changes.list(asOwner(sessionBuilder));
         });
 
         test('then it answers with its build empty and no changes.', () {
@@ -224,7 +229,7 @@ void main() {
         late ServerChanges changes;
 
         setUpAll(() async {
-          changes = await endpoints.changes.list(sessionBuilder);
+          changes = await endpoints.changes.list(asOwner(sessionBuilder));
         });
 
         test('then it answers with its build empty and no changes.', () {
@@ -257,7 +262,7 @@ void main() {
         late ServerChanges changes;
 
         setUpAll(() async {
-          changes = await endpoints.changes.list(sessionBuilder);
+          changes = await endpoints.changes.list(asOwner(sessionBuilder));
         });
 
         test('then it answers with its build empty and no changes.', () {

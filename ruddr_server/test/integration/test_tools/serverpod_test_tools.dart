@@ -28,11 +28,7 @@ import 'package:ruddr_server/src/generated/agents/agent_descriptor.dart'
 import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
 import 'package:ruddr_server/src/generated/agents/agent_models.dart'
     as _ic7lec9i;
-import 'package:ruddr_server/src/generated/agents/agent_session.dart'
-    as _ik125d1d;
 import 'package:ruddr_server/src/generated/agents/agent_view.dart' as _ilf6m0r6;
-import 'package:ruddr_server/src/generated/agents/bring_in_result.dart'
-    as _ids4dber;
 import 'package:ruddr_server/src/generated/agents/bring_in_start.dart'
     as _izing8zq;
 import 'package:ruddr_server/src/generated/agents/fleet_event.dart'
@@ -777,37 +773,6 @@ class _AgentsEndpoint {
     });
   }
 
-  _ida.Future<_ids4dber.BringInResult> bringIn(
-    _ist.TestSessionBuilder sessionBuilder,
-    _iu2qilf2.LaunchRequest request,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'agents',
-            method: 'bringIn',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'agents',
-          methodName: 'bringIn',
-          parameters: _ist.testObjectToJson({'request': request}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<_ids4dber.BringInResult>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
   _ida.Future<List<_is60tpj7.AgentDescriptor>> descriptors(
     _ist.TestSessionBuilder sessionBuilder,
   ) async {
@@ -924,41 +889,6 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_izing8zq.BringInStart>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<List<_ik125d1d.AgentSession>> sessions(
-    _ist.TestSessionBuilder sessionBuilder,
-    _iz9qp2ye.AgentKind kind,
-    String folder,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'agents',
-            method: 'sessions',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'agents',
-          methodName: 'sessions',
-          parameters: _ist.testObjectToJson({
-            'kind': kind,
-            'folder': folder,
-          }),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<List<_ik125d1d.AgentSession>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -5319,6 +5249,37 @@ class _RuddrEndpoint {
       }
     });
   }
+
+  _ida.Future<String> savings(
+    _ist.TestSessionBuilder sessionBuilder,
+    int days,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'ruddr',
+            method: 'savings',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'ruddr',
+          methodName: 'savings',
+          parameters: _ist.testObjectToJson({'days': days}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 }
 
 class _PagesEndpoint {
@@ -9410,37 +9371,6 @@ class _StateEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<String> savings(
-    _ist.TestSessionBuilder sessionBuilder,
-    int days,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'state',
-            method: 'savings',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'state',
-          methodName: 'savings',
-          parameters: _ist.testObjectToJson({'days': days}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<String>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

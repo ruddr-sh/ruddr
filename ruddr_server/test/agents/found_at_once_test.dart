@@ -10,6 +10,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
 import 'support/found_world.dart';
+import '../support/sessions.dart';
 
 /// Bring in's list comes at once (S174): a look, `agents.found` or
 /// `agents.watchFound`, answers with what the last read found, while it
@@ -50,7 +51,7 @@ void main() {
           () async {
             List<String>? answered;
             final look = endpoints.agents
-                .found(sessionBuilder)
+                .found(asOwner(sessionBuilder))
                 .then((found) => answered = _names(found));
             await world.git.asked;
             await pumpEventQueue();
@@ -74,7 +75,7 @@ void main() {
           () async {
             final told = <FoundEvent>[];
             final watch = endpoints.agents
-                .watchFound(sessionBuilder)
+                .watchFound(asOwner(sessionBuilder))
                 .listen(told.add);
             addTearDown(watch.cancel);
             await world.git.asked;
@@ -127,11 +128,11 @@ void main() {
             late List<FoundRepository> again;
 
             setUp(() async {
-              first = await endpoints.agents.found(sessionBuilder);
+              first = await endpoints.agents.found(asOwner(sessionBuilder));
               await world.git.asked.timeout(hangAfter);
               world.git.release();
               await world.found.readFound();
-              again = await endpoints.agents.found(sessionBuilder);
+              again = await endpoints.agents.found(asOwner(sessionBuilder));
             });
 
             test(
@@ -158,7 +159,7 @@ void main() {
             setUp(() async {
               told.clear();
               final watch = endpoints.agents
-                  .watchFound(sessionBuilder)
+                  .watchFound(asOwner(sessionBuilder))
                   .listen(told.add);
               addTearDown(watch.cancel);
               await until(() => told.isNotEmpty);
@@ -214,7 +215,7 @@ void main() {
           await world.found.list();
           world.git.hold();
           final watch = endpoints.agents
-              .watchFound(sessionBuilder)
+              .watchFound(asOwner(sessionBuilder))
               .listen(told.add);
           addTearDown(watch.cancel);
           await until(() => told.isNotEmpty);
@@ -235,7 +236,7 @@ void main() {
                   session: '5174a000-0000-4a1a-8a1a-000000000021',
                 ),
               );
-              looked = await endpoints.agents.found(sessionBuilder);
+              looked = await endpoints.agents.found(asOwner(sessionBuilder));
               world.git.release();
               await until(
                 () => told.any((event) => event.kind == FoundEventKind.read),

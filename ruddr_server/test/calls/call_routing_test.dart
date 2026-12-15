@@ -8,6 +8,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/call_world.dart';
+import '../support/sessions.dart';
 
 /// Where a call goes (S51's rule), decided once for all the apps: nowhere
 /// when one in front reads its chat; else, with any in front, a toast on
@@ -344,7 +345,7 @@ void main() {
           addTearDown(places.close);
           events = [];
           final watching = endpoints.calls
-              .watch(sessionBuilder, places.stream)
+              .watch(asOwner(sessionBuilder), places.stream)
               .listen(events.add);
           addTearDown(watching.cancel);
           places.add(desktopAt(front: false));
@@ -369,7 +370,7 @@ void main() {
               await world.made();
               await until(() => events.isNotEmpty);
               read = await endpoints.calls.read(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 caller.chatId,
                 CallType.decision,
                 (await world.decisions.rowsOf(caller)).single.id,

@@ -10,7 +10,8 @@ import 'support/team_support.dart';
 
 /// Each agent the app launches gets a token of its own for the agents'
 /// CLI, in RUDDR_TOKEN (SPEC §8, §20), and the chat row keeps only its
-/// hash.
+/// hash. Its token signs its calls in while its agent is live or paused
+/// (S446).
 void main() {
   withServerpod('The agents\' tokens', (sessionBuilder, _) {
     group('Given a server,', () {
@@ -66,6 +67,38 @@ void main() {
           );
         });
       });
+    });
+
+    group('Given a server whose launched chat\'s agent is paused,', () {
+      late ChatWorld world;
+      late int chatId;
+      late String token;
+
+      setUpAll(() async {
+        world = await ChatWorld.start(sessionBuilder);
+        chatId = (await world.launch()).chatId;
+        token = tokenOf(world.core, chatId);
+        await world.pause(chatId, session: 's446-paused');
+      });
+
+      test(
+        'when the server authenticates its token, '
+        'then it signs in as its chat with the agent scope (SPEC §20).',
+        () async {
+          final signedIn = await world.agents.authenticate(token);
+
+          expect(
+            [
+              signedIn?.userIdentifier,
+              signedIn?.scopes.map((scope) => scope.name).toSet(),
+            ],
+            [
+              'chat:$chatId',
+              {'agent'},
+            ],
+          );
+        },
+      );
     });
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

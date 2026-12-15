@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -254,7 +255,7 @@ void main() {
 
               final version =
                   (await endpoints.decisions
-                          .get(sessionBuilder, row.id!, null)
+                          .get(asOwner(sessionBuilder), row.id!, null)
                           .first)
                       .version!;
 
@@ -311,7 +312,9 @@ void main() {
               final row = (await world.rowsOf(app)).first;
 
               final refusal = await failureOf(
-                () => endpoints.decisions.get(sessionBuilder, row.id!, 2).first,
+                () => endpoints.decisions
+                    .get(asOwner(sessionBuilder), row.id!, 2)
+                    .first,
               );
 
               expect(

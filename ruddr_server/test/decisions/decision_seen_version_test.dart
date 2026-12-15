@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -87,7 +88,7 @@ void main() {
             'then its row keeps v2 as the version you saw, with no reply unseen.',
             () async {
               await endpoints.decisions.seen(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 decisionId,
                 version: 2,
               );
@@ -102,12 +103,12 @@ void main() {
             'then its row keeps v3.',
             () async {
               await endpoints.decisions.seen(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 decisionId,
                 version: 3,
               );
               await endpoints.decisions.seen(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 decisionId,
                 version: 2,
               );
@@ -120,7 +121,10 @@ void main() {
             'when the app marks it seen with no version, as an app built before does, '
             'then only its reply mark clears, its version seen staying 0.',
             () async {
-              await endpoints.decisions.seen(sessionBuilder, decisionId);
+              await endpoints.decisions.seen(
+                asOwner(sessionBuilder),
+                decisionId,
+              );
 
               final row = (await world.rowsOf(coordinator)).single;
               expect([row.seenVersion, row.replyUnseen], [0, false]);
@@ -133,7 +137,7 @@ void main() {
             () async {
               final refusal = await failureOf(
                 () => endpoints.decisions.seen(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   version: 4,
                 ),
@@ -157,7 +161,7 @@ void main() {
             () async {
               final refusal = await failureOf(
                 () => endpoints.decisions.seen(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   version: 0,
                 ),

@@ -11,6 +11,7 @@ import '../chats/support/compaction_world.dart'
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/thread_world.dart';
+import '../support/sessions.dart';
 
 DateTime at(int minute) => DateTime.utc(2026, 11, 14, 9, minute);
 
@@ -70,7 +71,7 @@ void main() {
                 RuddrServices.threads = world.threads;
                 addTearDown(() => RuddrServices.threads = null);
                 await endpoints.threads.start(
-                  builder,
+                  asOwner(builder),
                   chat.chatId,
                   'And the docs?',
                   topic: 'They do, under Fixed.',

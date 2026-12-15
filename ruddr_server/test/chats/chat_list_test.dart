@@ -10,6 +10,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
+import '../support/sessions.dart';
 
 void main() {
   withServerpod('The rail\'s rows', (sessionBuilder, endpoints) {
@@ -313,7 +314,7 @@ void main() {
         'then its snapshot lists the newer chat first.',
         () async {
           final snapshot = await endpoints.chats
-              .watchList(sessionBuilder)
+              .watchList(asOwner(sessionBuilder))
               .first
               .timeout(hangAfter);
           final ids = [for (final row in snapshot.rows!) row.chatId];

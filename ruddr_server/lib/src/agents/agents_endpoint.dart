@@ -3,9 +3,15 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'agent_programs.dart';
 import '../services.dart';
+import '../pairing/pairing.dart' show Pairing;
 
 /// The agents of the chats (SPEC §12.3). Errors are [AgentException]s.
 class AgentsEndpoint extends Endpoint {
+  /// Yours alone (S446; SPEC §15): every call and stream takes a paired
+  /// app's token, as Serverpod's dispatch checks it.
+  @override
+  Set<Scope> get requiredScopes => {Pairing.owner};
+
   /// The fleet: a snapshot, then changes, and a fresh snapshot after each
   /// hc resync.
   Stream<FleetEvent> watchFleet(Session session) =>
@@ -23,12 +29,6 @@ class AgentsEndpoint extends Endpoint {
           () => RuddrServices.agents.launch(request),
         )
       : RuddrServices.agents.launch(request);
-
-  /// Brings [request]'s session in (§8.5), again as often as it's asked:
-  /// into a new chat, or the chat that holds it, its agent there already
-  /// or its stuck launch gone again. Says which it did.
-  Future<BringInResult> bringIn(Session session, LaunchRequest request) =>
-      RuddrServices.agents.bringIn(request);
 
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may
@@ -63,14 +63,6 @@ class AgentsEndpoint extends Endpoint {
         ? RuddrServices.agents.beginBringIn(request)
         : RuddrServices.team.bringInDropped(request);
   });
-
-  /// The sessions of [kind] in [folder] that no chat holds, newest first,
-  /// at most 20, for `bring_in.dart --list` (§8.5).
-  Future<List<AgentSession>> sessions(
-    Session session,
-    AgentKind kind,
-    String folder,
-  ) => RuddrServices.agents.sessions(kind, folder);
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
   /// Your message: an agent's process is refused (§20, Only the app speaks

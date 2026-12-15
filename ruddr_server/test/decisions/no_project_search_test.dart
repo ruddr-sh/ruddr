@@ -6,6 +6,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// The app's Find and a chat in no project (S355; agents.md, Chats with no
 /// project): such a chat's decisions are its own, in its chat's doors and
@@ -59,7 +60,7 @@ void main() {
             'then it finds demo\'s "Which color?" alone.',
             () async {
               final found = await endpoints.decisions.search(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 'color',
               );
 
@@ -72,7 +73,7 @@ void main() {
             'then it finds Porto\'s "Which color for Porto?" alone.',
             () async {
               final found = await endpoints.decisions.search(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 'color',
                 chatId: porto.chatId,
               );
@@ -86,7 +87,7 @@ void main() {
             'then it finds demo\'s "Which color?" alone.',
             () async {
               final found = await endpoints.decisions.search(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 'color',
                 chatId: demo.chatId,
               );

@@ -5,6 +5,7 @@ import 'package:args/args.dart';
 import 'package:cli_tools/better_command_runner.dart';
 import 'package:config/config.dart';
 import 'package:ruddr_client/local_server.dart';
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 import 'arguments.dart';
@@ -37,9 +38,12 @@ final class CliContext {
   static String _lastLineEndless(String text) =>
       text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
 
-  /// Calls the server with [request], which carries the agent's token;
-  /// with [tokenless], a call that is the owner's too, as a read-only one
-  /// (S87) or the pairing's reset (S269), it goes without one.
+  /// Calls the server with [request], which carries the agent's token,
+  /// as each call's bearer too (S446): every call to the server takes one,
+  /// and a class that requires a login takes an agent's. With [tokenless],
+  /// a call that is the owner's too, as a read-only one (S87) or the
+  /// pairing's reset (S269), it goes without one where none is set, as in
+  /// the owner's own terminal: the server takes it from this machine.
   Future<int> invoke(
     Future<String> Function(Client client, String token) request, {
     Duration? timeout,
@@ -56,7 +60,7 @@ final class CliContext {
     final client = Client(
       localServerAddress(environment),
       connectionTimeout: timeout,
-    );
+    )..authKeyProvider = token.isEmpty ? null : PairedKey(token);
     try {
       stdout.writeln(await request(client, token));
       return 0;

@@ -12,6 +12,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import 'support/review_repos.dart';
 import 'support/sled_reviews.dart';
+import '../support/sessions.dart';
 
 /// A review's texts by blob, before their colours (S172; review-speed/p1,
 /// 5): each file names its blobs at its ends, and `reviews.texts` gives
@@ -75,7 +76,7 @@ void main() {
                   view.files.singleWhere((file) => file.path == path);
               var coded = false;
               final coding = endpoints.reviews
-                  .code(sessionBuilder, pageId, 'lib/sled.sled')
+                  .code(asOwner(sessionBuilder), pageId, 'lib/sled.sled')
                   .whenComplete(() => coded = true);
               await until(
                 () => serverLines(
@@ -84,7 +85,7 @@ void main() {
               );
               texts = [
                 for (final text in await endpoints.reviews.texts(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   [
                     file('lib/sled.sled').oldBlob!,
@@ -193,7 +194,7 @@ void main() {
               final blob = view.files.single.newBlob!;
               Future<List<String>> textsOf(List<String> blobs) async => [
                 for (final text in await endpoints.reviews.texts(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   blobs,
                 ))
@@ -232,7 +233,7 @@ void main() {
               sledBase = view.files.single.oldBlob!;
               texts = [
                 for (final text in await endpoints.reviews.texts(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   [licenseBlob, sledBase],
                 ))

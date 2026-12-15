@@ -11,6 +11,7 @@ import '../decisions/support/decision_world.dart' show pngBytes, pngImage;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
 import 'support/folders.dart';
+import '../support/sessions.dart';
 
 /// The images a note's text carries (L114): kept as a message's are (S72),
 /// in the note's own folder, `images/notes/<note>/`, a note having no chat;
@@ -72,7 +73,7 @@ void main() {
 
         setUpAll(() async {
           saved = await endpoints.notes.save(
-            builder,
+            asOwner(builder),
             note(id, projectId, 'It stays red [image 1]', images: ['']),
             images: [pngImage('pasted-1432.png')],
           );
@@ -94,9 +95,9 @@ void main() {
 
           setUpAll(() async {
             await serving(images);
-            listed = await endpoints.notes.list(builder, projectId);
+            listed = await endpoints.notes.list(asOwner(builder), projectId);
             bytes = await endpoints.notes.image(
-              builder,
+              asOwner(builder),
               id,
               listed.single.images!.single,
             );
@@ -202,9 +203,9 @@ void main() {
         late List<Note> stored;
 
         setUpAll(() async {
-          await endpoints.notes.delete(builder, id);
+          await endpoints.notes.delete(asOwner(builder), id);
           read = await failureOf(
-            () => endpoints.notes.image(builder, id, image),
+            () => endpoints.notes.image(asOwner(builder), id, image),
           );
           stored = await Note.db.find(
             builder.build(),
@@ -302,7 +303,7 @@ void main() {
 
           final failure = await failureOf(
             () => endpoints.notes.image(
-              builder,
+              asOwner(builder),
               '../17',
               '20261111T150000.000Z-pasted-1432.png',
             ),

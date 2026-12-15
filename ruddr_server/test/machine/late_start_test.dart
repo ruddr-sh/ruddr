@@ -9,6 +9,7 @@ import '../chats/support/fake_clock.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/machine_world.dart';
+import '../support/sessions.dart';
 
 /// The late start after a boot (S278; platform.md, *A late start*): an
 /// installed server outside WSL reaches for hc, its core, then the
@@ -295,7 +296,7 @@ void main() {
           setUpAll(() async {
             final events = <MachineEvent>[];
             final subscription = endpoints.machine
-                .watch(sessionBuilder)
+                .watch(asOwner(sessionBuilder))
                 .listen(events.add);
             addTearDown(subscription.cancel);
             await until(() => events.isNotEmpty);

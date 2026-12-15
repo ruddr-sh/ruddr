@@ -1,27 +1,44 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import '../loopback.dart' show fromThisMachine;
 import '../services.dart';
+import 'pairing.dart' show Pairing;
 
 /// Pairing the apps that answer as you (S269; platform.md, *Answering as
-/// you*): each gets its own token here, which every call in your voice
-/// carries. Errors are [AgentException]s.
+/// you*): each gets its own token here, which every call to the server
+/// carries (S446). Its watch and a claim with a code take none, and from
+/// this machine alone ([fromThisMachine]) the open claim and a reset take
+/// none either. Errors are [AgentException]s.
 class PairingEndpoint extends Endpoint {
   /// Pairs the app on [platform] that calls: with [code], one a paired app
-  /// made or the server pushed to it; with none, the first to claim while no
-  /// app holds the open claim. Returns its token, this once, for it to keep
-  /// in its own keychain and send with each call. One through the Wi-Fi
-  /// listener is limited (S448; Pairing.claim), and is never the open
-  /// claim, which the listener refuses.
+  /// made or the server pushed to it; with none, the first on this machine
+  /// to claim while no app holds the open claim. Returns its token, this
+  /// once, for it to keep in its own keychain and send with each call. One
+  /// through the Wi-Fi listener is limited (S448; Pairing.claim), and is
+  /// never the open claim, which the listener refuses.
+  ///
+  /// Throws [AgentException] `unauthorized` for a claim with no code from
+  /// elsewhere, the tailnet's included.
   Future<String> claim(
     Session session,
     DevicePlatform platform,
     String? code,
-  ) => RuddrServices.pairing.claim(
-    platform,
-    code: code,
-    source: RuddrServices.wifi?.sourceOf(session),
-  );
+  ) async {
+    if (code == null && !fromThisMachine(session)) {
+      throw AgentException(
+        kind: AgentErrorKind.unauthorized,
+        message:
+            'an app pairs with no code on this machine alone: pair with the '
+            'code a paired app shows',
+      );
+    }
+    return RuddrServices.pairing.claim(
+      platform,
+      code: code,
+      source: RuddrServices.wifi?.sourceOf(session),
+    );
+  }
 
   /// A code that pairs another device once within 5 minutes, as `8Q3-M7T`,
   /// for a paired app to show, with what its QR carries besides the
@@ -51,7 +68,17 @@ class PairingEndpoint extends Endpoint {
   /// pairs again; the open claim is free, so your app claims it at once,
   /// and your phone is pushed a fresh code. Prints the line the command
   /// prints.
+  ///
+  /// Throws [AgentException] `unauthorized` for one from elsewhere, the
+  /// tailnet's included, that carries no paired app's token.
   Future<String> reset(Session session) async {
+    if (!fromThisMachine(session) && Pairing.appOf(session) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.unauthorized,
+        message:
+            'a reset is yours, from this machine\'s terminal or a paired app',
+      );
+    }
     final unpaired = await RuddrServices.pairing.reset(
       revoke: (app) async {
         await session.messages.authenticationRevoked(

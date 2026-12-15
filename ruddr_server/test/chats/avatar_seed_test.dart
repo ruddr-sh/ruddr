@@ -10,6 +10,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
+import '../support/sessions.dart';
 
 /// A chat's avatar seed (SPEC §6, §12.2, §12.3): the app's, or one the
 /// server draws, kept on the chat row and given on the rail's row.
@@ -228,7 +229,7 @@ void main() {
         () async {
           final folder = await scratchFolder();
           final agent = await endpoints.agents.launch(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             LaunchRequest(
               kind: AgentKind.claude,
               cwd: folder.path,

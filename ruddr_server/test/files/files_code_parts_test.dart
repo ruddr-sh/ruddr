@@ -10,6 +10,7 @@ import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// The places of the symbol at the cursor in Files, read or written, the
 /// worktree's symbols by name, and the parts of a file's code its
@@ -64,13 +65,13 @@ void main() {
     /// stands.
     Future<FilesCode?> codeOf(int projectId, String app, String path) async {
       final file = await endpoints.files.file(
-        sessionBuilder,
+        asOwner(sessionBuilder),
         projectId,
         app,
         path,
       );
       return endpoints.files.code(
-        sessionBuilder,
+        asOwner(sessionBuilder),
         projectId,
         app,
         path,
@@ -97,7 +98,7 @@ void main() {
           'then they are its two lets, written, then its use halved and its return, read.',
           () async {
             final places = await endpoints.files.places(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.sled',
@@ -236,13 +237,13 @@ void main() {
           'then they come while its symbols are held, those of its first line fn, brake and speed among them.',
           () async {
             final file = await endpoints.files.file(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.sled',
             );
             final tokens = await endpoints.files.tokens(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'lib/sled.sled',
@@ -359,7 +360,7 @@ void main() {
           'then it finds none, as no server runs for it yet.',
           () async {
             final found = await endpoints.files.symbolsNamed(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'brake',
@@ -375,7 +376,7 @@ void main() {
           () async {
             await codeOf(projectId, app, 'lib/sled.sled');
             final found = await endpoints.files.symbolsNamed(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'brake',
@@ -421,7 +422,7 @@ void main() {
           'then it finds both, brake, of no kind, then brakes, a function.',
           () async {
             final found = await endpoints.files.symbolsNamed(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'brake',

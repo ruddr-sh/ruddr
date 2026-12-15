@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/chat_world.dart';
+import '../support/sessions.dart';
 
 /// A chat's row says when you last saw it (S82; A67b: the app calls
 /// `chats.seen` as a chat shows and as it stops showing, so news that comes
@@ -27,7 +28,7 @@ void main() {
     Future<List<ChatListEvent>> watching() async {
       final events = <ChatListEvent>[];
       final subscription = endpoints.chats
-          .watchList(builder)
+          .watchList(asOwner(builder))
           .listen(events.add);
       addTearDown(subscription.cancel);
       await until(() => events.isNotEmpty);
@@ -82,7 +83,7 @@ void main() {
           setUpAll(() async {
             desktop = await watching();
             phone = await watching();
-            await endpoints.chats.seen(builder, chatId);
+            await endpoints.chats.seen(asOwner(builder), chatId);
             await until(
               () => [desktop, phone].every(
                 (events) => rowIn(events, chatId).seenAt != null,
@@ -119,7 +120,7 @@ void main() {
           final world = await ChatWorld.start(builder, now: () => clock);
           serve(world);
           chatId = (await world.launch()).chatId;
-          await endpoints.chats.seen(builder, chatId);
+          await endpoints.chats.seen(asOwner(builder), chatId);
           desktop = await watching();
         });
 
@@ -128,7 +129,7 @@ void main() {
           () {
             setUpAll(() async {
               clock = DateTime.utc(2026, 11, 12, 9, 5);
-              await endpoints.chats.seen(builder, chatId);
+              await endpoints.chats.seen(asOwner(builder), chatId);
               await until(
                 () =>
                     rowIn(desktop, chatId).seenAt ==
@@ -186,7 +187,7 @@ void main() {
         () async {
           Object? failure;
           try {
-            await endpoints.chats.seen(builder, 987654321);
+            await endpoints.chats.seen(asOwner(builder), 987654321);
           } on Object catch (error) {
             failure = error;
           }

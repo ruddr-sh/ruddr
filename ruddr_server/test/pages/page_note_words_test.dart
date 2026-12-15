@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../support/sessions.dart';
 
 /// The element your notes pin to: the Decisions page's rule 7.
 const rule7 =
@@ -69,7 +70,7 @@ void main() {
                 RuddrServices.decisions = world.decisions;
                 addTearDown(() => RuddrServices.decisions = null);
                 await endpoints.pages.note(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   1,
                   '#rules > li:nth-of-type(7)',

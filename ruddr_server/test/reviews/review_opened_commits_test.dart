@@ -7,6 +7,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
+import '../support/sessions.dart';
 
 /// A review you open from the app (S155: a call in your voice) follows its
 /// branch as one opened any other way: each commit that lands comes into
@@ -51,7 +52,7 @@ void main() {
                   chatEvents.any((event) => event.kind == ChatEventKind.resync),
             );
             final page = await endpoints.reviews.open(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               coordinator.chatId,
             );
             reviewEvents = await world.reviewViewing(page.id!);

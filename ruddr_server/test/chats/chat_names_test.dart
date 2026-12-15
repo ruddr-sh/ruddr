@@ -21,6 +21,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
+import '../support/sessions.dart';
 
 /// A chat's name is yours to change (SPEC §19, shell.md, Names are yours to
 /// change): the rail shows it over the agent's titles, clearing it shows the
@@ -561,7 +562,9 @@ void main() {
           first = [];
           second = [];
           for (final events in [first, second]) {
-            final watch = endpoints.chats.watchList(builder).listen(events.add);
+            final watch = endpoints.chats
+                .watchList(asOwner(builder))
+                .listen(events.add);
             addTearDown(watch.cancel);
             await until(() => events.isNotEmpty);
           }
@@ -572,7 +575,7 @@ void main() {
           late Chat? stored;
 
           setUpAll(() async {
-            await endpoints.chats.rename(builder, chatId, null);
+            await endpoints.chats.rename(asOwner(builder), chatId, null);
             await until(
               () => [first, second].every(
                 (events) => events.any(
@@ -628,7 +631,11 @@ void main() {
 
         setUpAll(() async {
           try {
-            await endpoints.chats.rename(builder, foreign.id!, 'Taken');
+            await endpoints.chats.rename(
+              asOwner(builder),
+              foreign.id!,
+              'Taken',
+            );
           } on Object catch (error) {
             failure = error;
           }

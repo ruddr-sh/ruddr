@@ -8,6 +8,7 @@ import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart' show gitIn;
 import '../team/support/team_support.dart';
+import '../support/sessions.dart';
 
 /// `ruddr page new` (S208; pages.md, *Ruddr pages first, in the app's
 /// look*, The kit): a page from the kit's template in `.ruddr/pages/` of
@@ -383,7 +384,7 @@ void main() {
       'when the app asks for the kit, '
       'then it is the kit pages link live, its base and its pieces.',
       () async {
-        final kit = await endpoints.pages.kit(sessionBuilder);
+        final kit = await endpoints.pages.kit(asOwner(sessionBuilder));
 
         expect(kit, kitStyle);
       },

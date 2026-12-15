@@ -21,7 +21,8 @@ import 'support/fake_terminals.dart';
 /// - `read <chat> <id>`: the image's bytes, printing their length and
 ///   whether they are the PNG's.
 ///
-/// A refusal prints `<kind>: <message>`.
+/// A refusal prints `<kind>: <message>`, and Serverpod's own of a call with
+/// no token `unauthenticated`.
 const imageCalls = r'''
 import 'dart:convert';
 import 'dart:io';
@@ -73,6 +74,9 @@ Future<void> main(List<String> args) async {
     }
   } on AgentException catch (error) {
     print('${error.kind.name}: ${error.message}');
+  } on ServerpodClientUnauthorized {
+    // Serverpod's own refusal of a call with no token (S446).
+    print('unauthenticated');
   } finally {
     client.close();
   }
@@ -177,13 +181,9 @@ void main() {
           });
 
           test(
-            'then it is refused, as a call with no key, saying this app is older than its server.',
+            'then it is refused as unauthenticated, as a call with no token, the agents\' calls being yours alone (S446).',
             () {
-              expect(
-                answer,
-                'unauthorized: this app is older than its server: update it '
-                'to answer as you',
-              );
+              expect(answer, 'unauthenticated');
             },
           );
         },

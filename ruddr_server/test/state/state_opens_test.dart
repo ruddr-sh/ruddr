@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
+import '../support/sessions.dart';
 
 /// Each time you open a chat's state is counted (S87; the owner,
 /// 2026-11-12: "each time I would have to either poke the model and waste
@@ -299,7 +300,7 @@ void main() {
               setUpAll(() async {
                 world.clock = DateTime(2026, 11, 12, 15);
                 await endpoints.state.seen(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   sync.chatId,
                   DateTime(2026, 11, 12, 13, 30),
                 );
@@ -620,7 +621,7 @@ void main() {
             late String read;
 
             setUpAll(() async {
-              read = await endpoints.state.savings(sessionBuilder, 3);
+              read = await endpoints.ruddr.savings(sessionBuilder, 3);
             });
 
             test(
@@ -652,7 +653,7 @@ void main() {
             late Object? refused;
 
             setUpAll(() async {
-              refused = await endpoints.state
+              refused = await endpoints.ruddr
                   .savings(sessionBuilder, 0)
                   .then<Object?>((_) => null, onError: (Object e) => e);
             });
@@ -676,7 +677,7 @@ void main() {
             late Object? refused;
 
             setUpAll(() async {
-              refused = await endpoints.state
+              refused = await endpoints.ruddr
                   .savings(sessionBuilder, 367)
                   .then<Object?>((_) => null, onError: (Object e) => e);
             });

@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
@@ -325,6 +326,66 @@ void main() {
       );
 
       group(
+        'when your phone asks the proxy for localhost at the server\'s own port with your app\'s token,',
+        () {
+          late Answer answer;
+
+          setUpAll(() async {
+            answer = await throughProxy(
+              proxyPort,
+              'http://localhost:${server.port}/',
+              token: await server.appToken,
+            );
+          });
+
+          test(
+            'then it\'s refused with 403, as the server is reached through tailscale serve alone (S446).',
+            () {
+              expect(
+                (answer.status, answer.body),
+                (
+                  403,
+                  'Ruddr\'s proxy never reaches Ruddr\'s server, on '
+                      '${server.port}: the tailnet reaches it through '
+                      'tailscale serve',
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'when your phone asks the proxy for a tunnel to the server\'s own port with your app\'s token,',
+        () {
+          late Answer answer;
+
+          setUpAll(() async {
+            answer = await tunnelAnswer(
+              proxyPort,
+              '127.0.0.1:${server.port}',
+              key: proxyKey(await server.appToken),
+            );
+          });
+
+          test(
+            'then it\'s refused with 403, as the server is reached through tailscale serve alone (S446).',
+            () {
+              expect(
+                (answer.status, answer.body),
+                (
+                  403,
+                  'Ruddr\'s proxy never reaches Ruddr\'s server, on '
+                      '${server.port}: the tailnet reaches it through '
+                      'tailscale serve',
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'when your phone asks the proxy for an address off this machine with your app\'s token,',
         () {
           late Answer answer;
@@ -378,7 +439,8 @@ void main() {
         late int? named;
 
         setUpAll(() async {
-          final client = Client('http://127.0.0.1:${server.port}/');
+          final client = Client('http://127.0.0.1:${server.port}/')
+            ..authKeyProvider = PairedKey(await server.appToken);
           addTearDown(client.close);
           final readings = <Machine>[];
           final watching = client.machine.watch().listen((event) {

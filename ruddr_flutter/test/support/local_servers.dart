@@ -55,16 +55,22 @@ typedef MadeCall = ({String path, String? key});
 /// `changes.list` with [build] and no changes, and every other call with
 /// 404; and over its WebSocket, `machine.watch` with one reading,
 /// `pairing.watch` with [pairing] when given, as a server with pairing
-/// (S269), and every other stream as one it doesn't have. Each call the
-/// app makes is told to [made], and each stream it opens to [opened], when
-/// given. It listens at [address], 127.0.0.1 unless given, over https with
-/// [secure]'s certificate when given, as a PC the phone paired with on the
-/// Wi-Fi (A309). Its stop, which closes its WebSockets and itself, as a
+/// (S269), and every other stream as one it doesn't have; each stream of
+/// [refusing], by `endpoint.method`, it refuses for its token, as
+/// Serverpod's dispatch does a call that carries none (S446); each of
+/// [revoking] it closes with an error after its first event, as Serverpod
+/// closes a stream whose token a pairing reset revoked (S446). Each call
+/// the app makes is told to [made], and each stream it opens to [opened],
+/// when given. It listens at [address], 127.0.0.1 unless given, over https
+/// with [secure]'s certificate when given, as a PC the phone paired with on
+/// the Wi-Fi (A309). Its stop, which closes its WebSockets and itself, as a
 /// server that goes away does.
 Future<Future<void> Function()> fakeRuddr(
   int port, {
   String build = '',
   wire.PairingStand? pairing,
+  Set<String> refusing = const {},
+  Set<String> revoking = const {},
   Sink<OpenedStream>? opened,
   Sink<MadeCall>? made,
   Map<String, FutureOr<Object?> Function(Map<String, Object?> arguments)>
@@ -95,6 +101,8 @@ Future<Future<void> Function()> fakeRuddr(
           socket,
           data as String,
           pairing: pairing,
+          refusing: refusing,
+          revoking: revoking,
           opened: opened,
         ),
       );
@@ -126,12 +134,15 @@ Future<Future<void> Function()> fakeRuddr(
 
 /// What [fakeRuddr] answers on its WebSocket: a pong to each ping, and to
 /// each stream it's asked to open, `machine.watch`'s one reading,
-/// `pairing.watch`'s [pairing] when given, or that it has none such, each
-/// opening told to [opened].
+/// `pairing.watch`'s [pairing] when given, its refusal of those of
+/// [refusing], or that it has none such, each opening told to [opened];
+/// those of [revoking] closed with an error after their first event.
 void _answerStreams(
   WebSocket socket,
   String data, {
   wire.PairingStand? pairing,
+  Set<String> refusing = const {},
+  Set<String> revoking = const {},
   Sink<OpenedStream>? opened,
 }) {
   final message = wire.WebSocketMessage.fromJsonString(data, wire.Protocol());
@@ -144,6 +155,18 @@ void _answerStreams(
         method: method,
         key: message.authentication,
       ));
+      if (refusing.contains('$endpoint.$method')) {
+        socket.add(
+          wire.OpenMethodStreamResponse.buildMessage(
+            connectionId: message.connectionId,
+            responseType:
+                wire.OpenMethodStreamResponseType.authenticationFailed,
+            endpoint: endpoint,
+            method: method,
+          ),
+        );
+        return;
+      }
       final Object? first = switch ((endpoint, method)) {
         ('machine', 'watch') => wire.MachineEvent(
           kind: wire.MachineEventKind.reading,
@@ -171,6 +194,15 @@ void _answerStreams(
           method: method,
           object: first,
           serializationManager: wire.Protocol(),
+        ),
+      );
+      if (!revoking.contains('$endpoint.$method')) return;
+      socket.add(
+        wire.CloseMethodStreamCommand.buildMessage(
+          endpoint: endpoint,
+          method: method,
+          connectionId: message.connectionId,
+          reason: wire.CloseReason.error,
         ),
       );
     default:

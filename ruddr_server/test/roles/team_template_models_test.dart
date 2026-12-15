@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 import '../chats/support/chat_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show gitRepository;
+import '../support/sessions.dart';
 
 /// A team template's models by their names (S109): every team call gives
 /// the coordinator's and each member's model by its name, by the list of
@@ -111,7 +112,9 @@ void main() {
               'when the app lists the team templates, '
               'then build comes with each model by its name, by the list of the agent it runs on, its own or its role\'s: Sonnet, astra, Opus and none.',
               () async {
-                final listed = await endpoints.roles.teams(sessionBuilder);
+                final listed = await endpoints.roles.teams(
+                  asOwner(sessionBuilder),
+                );
 
                 expect(
                   [
@@ -129,7 +132,7 @@ void main() {
               'then each model comes by its name, by the list of the agent it runs on, its own or its role\'s: Sonnet, astra, Opus and none.',
               () async {
                 final build = await endpoints.roles.team(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   'build',
                 );
 
@@ -142,7 +145,7 @@ void main() {
               'then it comes back with each model by its name, by the list of the agent it runs on, its own or its role\'s: Sonnet, astra, Opus and none.',
               () async {
                 final moved = await endpoints.roles.moveTeam(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   'build',
                   TemplatePlace.yours,
                   TemplatePlace.project,
@@ -178,7 +181,7 @@ void main() {
 
               setUpAll(() async {
                 saved = await endpoints.roles.saveTeam(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   TeamTemplate(
                     name: 'build',
                     coordinator: TeamTemplateAgent(
@@ -273,7 +276,7 @@ void main() {
 
               setUpAll(() async {
                 saved = await endpoints.roles.saveTeamFrom(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   lead.chatId,
                   'build',
                   TemplatePlace.project,
@@ -338,7 +341,9 @@ void main() {
               'when the app lists the team templates, '
               'then odd still comes, its member\'s model as its file has it: no agent of its to name it by.',
               () async {
-                final listed = await endpoints.roles.teams(sessionBuilder);
+                final listed = await endpoints.roles.teams(
+                  asOwner(sessionBuilder),
+                );
 
                 expect(
                   [

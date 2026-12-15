@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -67,7 +68,7 @@ void main() {
 
               setUp(() async {
                 entry = await endpoints.decisions.note(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   1,
                   'A',
@@ -111,7 +112,7 @@ void main() {
 
               setUp(() async {
                 entry = await endpoints.decisions.note(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   1,
                   'B',
@@ -150,7 +151,7 @@ void main() {
 
               setUp(() async {
                 entry = await endpoints.decisions.answer(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   1,
                   ['A'],
@@ -195,7 +196,7 @@ void main() {
 
               setUp(() async {
                 entry = await endpoints.decisions.answer(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   1,
                   ['A'],
@@ -232,7 +233,7 @@ void main() {
             'then its agent is typed its line with no words, naming [image 1] the message\'s image 1, then red.png\'s path.',
             () async {
               await endpoints.decisions.note(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 decisionId,
                 1,
                 'A',
@@ -257,7 +258,7 @@ void main() {
                 refused = null;
                 try {
                   await endpoints.decisions.note(
-                    sessionBuilder,
+                    asOwner(sessionBuilder),
                     decisionId,
                     1,
                     'A',

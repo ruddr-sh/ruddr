@@ -580,15 +580,15 @@ void main() {
             });
 
             test(
-              'then it is refused, saying to bring it in as a chat of its own.',
+              'then it is refused, saying the owner brings it in as a chat of its own.',
               () {
                 expect(
                   refusal,
                   agentError(
                     AgentErrorKind.invalid,
                     'session $session runs in $folder, another project\'s: '
-                    'a member comes from your project only. Bring it in as a '
-                    'chat of its own (ruddr_client/bin/bring_in.dart)',
+                    'a member comes from your project only. The owner brings '
+                    'it in as a chat of its own, with the app\'s Bring in',
                   ),
                 );
               },

@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Where Try it opens: options A and B.
 const tryIt =
@@ -168,7 +169,7 @@ void main() {
                 RuddrServices.decisions = world.decisions;
                 addTearDown(() => RuddrServices.decisions = null);
                 await endpoints.decisions.note(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   decisionId,
                   1,
                   'q',

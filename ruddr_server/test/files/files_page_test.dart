@@ -12,6 +12,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
+import '../support/sessions.dart';
 
 /// README.md as app's commit holds it: its heading and a paragraph.
 const committed =
@@ -83,7 +84,7 @@ void main() {
 
           setUpAll(() async {
             page = await endpoints.files.page(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'README.md',
@@ -108,7 +109,7 @@ void main() {
           () async {
             await expectLater(
               endpoints.files.page(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'lib/sled.dart',
@@ -129,7 +130,7 @@ void main() {
           'then it gets its bytes, all of them, typed by its path as a PNG picture.',
           () async {
             final bytes = await endpoints.files.pageFile(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               projectId,
               app,
               'sled.png',
@@ -154,7 +155,7 @@ void main() {
           () async {
             await expectLater(
               endpoints.files.pageFile(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 '../secret.png',
@@ -176,7 +177,7 @@ void main() {
           () async {
             await expectLater(
               endpoints.files.pageFile(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 projectId,
                 app,
                 'out.png',

@@ -2836,6 +2836,12 @@ class FakeApi implements ServerApi {
     );
   }
 
+  /// Whether the backend last said the app is paired, as its watch says
+  /// (S446): whether its calls and streams go, as the client's holds them
+  /// till then. Paired till told otherwise.
+  @override
+  bool paired = true;
+
   /// Each opening of the pairing's watch, in order: the push target it
   /// named, the token it carried, and the stream the test drives.
   final pairingWatches =
@@ -2932,6 +2938,13 @@ class FakeApi implements ServerApi {
   Future<void> drop() async {
     await close();
     await pumpEventQueue();
+  }
+
+  /// Refuses the rail's rows opened last for the token they carry, as
+  /// Serverpod's dispatch does an unpaired app's (S446).
+  void refuseList() {
+    lists.last.addError(wire.ServerpodClientUnauthorized());
+    unawaited(lists.last.close());
   }
 
   /// Drops every stream open now, as a closed WebSocket does, for a test

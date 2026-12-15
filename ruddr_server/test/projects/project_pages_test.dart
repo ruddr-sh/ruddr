@@ -7,6 +7,7 @@ import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart' show until;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../support/sessions.dart';
 
 /// A project's kept list carries its pages (S173): every page of its
 /// chats that its agent hasn't dropped, an archived chat's too, each as a
@@ -64,7 +65,7 @@ void main() {
       addTearDown(() => RuddrServices.chatList = null);
       final told = <ArtifactsEvent>[];
       final watch = endpoints.projects
-          .watchArtifacts(sessionBuilder, projectId)
+          .watchArtifacts(asOwner(sessionBuilder), projectId)
           .listen(told.add);
       addTearDown(watch.cancel);
       await until(() => told.isNotEmpty, what: 'the kept list\'s snapshot');

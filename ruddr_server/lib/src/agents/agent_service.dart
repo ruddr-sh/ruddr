@@ -222,8 +222,8 @@ final class AgentService {
 
   /// How long a session coming in waits for its agent to load it (§8.5,
   /// In only once loaded): longer is a resume that failed. Within the
-  /// two minutes the bring-in's callers wait (`bring_in.dart`, `ruddr agent
-  /// start --session`).
+  /// two minutes the bring-in's caller waits (`ruddr agent start
+  /// --session`).
   final Duration loadWait;
 
   /// The roles a launch can start in (§19); none without them.
@@ -2399,6 +2399,35 @@ final class AgentService {
 
   /// Every chat row of this server, by id.
   Map<int, Chat> get chats => Map.unmodifiable(_chats);
+
+  /// The scope an agent's own calls carry, as [authenticate] finds them
+  /// (S446): what a class that requires a login takes besides a paired
+  /// app's, which no owner's call takes ([OwnerVoice.check]).
+  static const agentScope = Scope('agent');
+
+  /// The chat whose token [token] is, as its `ruddr` sends it with each
+  /// call (S446), its scope [agentScope], while its agent is live or
+  /// paused, as a token works then alone (§20): a paused chat's row says
+  /// so, as its agent runs nothing; none for a token of no chat of this
+  /// server's, nor of a chat whose agent ended, nor while the agents can't
+  /// be read. Serverpod's authentication handler, after a paired app's
+  /// (Pairing.authenticate).
+  Future<AuthenticationInfo?> authenticate(String token) async {
+    try {
+      await untilRead();
+    } on AgentException {
+      return null;
+    }
+    final chat = chatOfToken(token);
+    if (chat == null) return null;
+    final live = agentOf(chat.id!)?.live ?? false;
+    if (!live && _stateOf(chat.id).pausedAt == null) return null;
+    return AuthenticationInfo(
+      'chat:${chat.id}',
+      {agentScope},
+      authId: 'chat:${chat.id}',
+    );
+  }
 
   /// The chat [token] was made for, one of its launches' (§20), or null
   /// when it is no token of this server's chats.

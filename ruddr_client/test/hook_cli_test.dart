@@ -99,6 +99,7 @@ void main() {
             replies: [null],
             input: line,
             environment: agentIn(root),
+            bearers: true,
           );
         });
 
@@ -117,6 +118,10 @@ void main() {
             ]);
           },
         );
+
+        test('then its call carries its token as its bearer too (S446).', () {
+          expect(ran['bearers'], ['Bearer test-token']);
+        });
 
         test('then yours gets the same input.', () {
           expect(File('$root/yours').readAsStringSync(), line);

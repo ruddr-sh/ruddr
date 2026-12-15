@@ -24,6 +24,7 @@ import 'support/compaction_world.dart'
         codexPrompt,
         codexReply;
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
+import '../support/sessions.dart';
 
 /// A chat's map (S119; scroll.md, Build notes): its history in stretches
 /// of about a page, the oldest first, each with what the thread draws of
@@ -210,7 +211,10 @@ void main() {
             late List<List<String>> byCursor;
 
             setUpAll(() async {
-              map = await endpoints.chat.map(sessionBuilder, agent.chatId);
+              map = await endpoints.chat.map(
+                asOwner(sessionBuilder),
+                agent.chatId,
+              );
               final pages = [await world.streams.page(agent.chatId)];
               while (pages.last.before != null) {
                 pages.add(

@@ -14,6 +14,12 @@ import '../services.dart';
 /// writes your notes and answers. Errors are [AgentException]s; a token of
 /// no live chat is `unauthorized`.
 class DecisionsEndpoint extends Endpoint {
+  /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
+  /// checks it: yours, a paired app's, which each of yours checks
+  /// ([OwnerVoice]), or an agent's own, which each of its checks too.
+  @override
+  bool get requireLogin => true;
+
   /// `ruddr decision open`: opens a decision of [kind] in [topic], from its
   /// [markdown], waited for with [waits], else going on with [goesOnWith];
   /// a page's question, pinned to the topic's page with [pageAt] (`--at`),
@@ -144,7 +150,10 @@ class DecisionsEndpoint extends Endpoint {
   /// shows of it and whom it waits on, then each change, whom it waits on
   /// moving included.
   Stream<DecisionEvent> watch(Session session) =>
-      RuddrServices.decisions.watch();
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.decisions.watch(),
+      );
 
   /// Decision [decisionId], its row's id: a snapshot of version [version],
   /// else its latest, with its blocks, the decision's captures' names and
@@ -154,7 +163,10 @@ class DecisionsEndpoint extends Endpoint {
     Session session,
     int decisionId,
     int? version,
-  ) => RuddrServices.decisions.get(decisionId, version: version);
+  ) => RuddrServices.ownerVoice.checkedStream(
+    session,
+    () => RuddrServices.decisions.get(decisionId, version: version),
+  );
 
   /// The app's Find: the decisions [text] finds, its case aside, in project
   /// [projectId], or in every project without it, or, given chat [chatId],
@@ -168,16 +180,22 @@ class DecisionsEndpoint extends Endpoint {
     String text, {
     int? projectId,
     int? chatId,
-  }) => RuddrServices.decisions.search(
-    text,
-    projectId: projectId,
-    chatId: chatId,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.decisions.search(
+      text,
+      projectId: projectId,
+      chatId: chatId,
+    ),
   );
 
   /// The bytes of decision [decisionId]'s capture [name], one of the names
   /// [get] gives.
   Future<ByteData> capture(Session session, int decisionId, String name) =>
-      RuddrServices.decisions.capture(decisionId, name);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.decisions.capture(decisionId, name),
+      );
 
   /// Your note on decision [decisionId], pinned to [pin] (`q`, an option of
   /// [version], the version you saw, or a capture's name). From a page's
@@ -278,5 +296,8 @@ class DecisionsEndpoint extends Endpoint {
   /// seen on its row, never moved back. An app built before [version] calls
   /// without it.
   Future<void> seen(Session session, int decisionId, {int? version}) =>
-      RuddrServices.decisions.seen(decisionId, version: version);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.decisions.seen(decisionId, version: version),
+      );
 }

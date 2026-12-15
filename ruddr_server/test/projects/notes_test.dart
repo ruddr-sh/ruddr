@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
 import 'support/folders.dart';
+import '../support/sessions.dart';
 
 // The database is the file's, so each scenario's notes have ids of their own.
 void main() {
@@ -270,7 +271,7 @@ void main() {
           'when the app lists the projects, '
           'then that project counts one note.',
           () async {
-            final listed = await endpoints.projects.list(builder);
+            final listed = await endpoints.projects.list(asOwner(builder));
 
             expect(listed.singleWhere((p) => p.id == projectId).notes, 1);
           },
@@ -280,7 +281,10 @@ void main() {
           'when the app lists that project\'s notes, '
           'then it gets "Kept" alone.',
           () async {
-            final listed = await endpoints.notes.list(builder, projectId);
+            final listed = await endpoints.notes.list(
+              asOwner(builder),
+              projectId,
+            );
 
             expect([for (final n in listed) n.title], ['Kept']);
           },
@@ -330,7 +334,7 @@ void main() {
 
           setUpAll(() async {
             final requested = endpoints.notes
-                .list(builder, kept.id!)
+                .list(asOwner(builder), kept.id!)
                 .then<Object?>((notes) => notes, onError: (Object e) => e);
             release.complete();
             await starting;

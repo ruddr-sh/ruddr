@@ -13,6 +13,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/disk_folders.dart' show machineWith;
 import 'support/given_accounts.dart';
 import 'support/machine_world.dart';
+import '../support/sessions.dart';
 
 /// The app's `machine.watch` (S47; SPEC §23): the machine's stream, as the
 /// server's service gives it; `machine.watchDisk` and `measureDisk`
@@ -35,7 +36,7 @@ void main() {
         setUpAll(() async {
           events = <MachineEvent>[];
           final subscription = endpoints.machine
-              .watch(sessionBuilder)
+              .watch(asOwner(sessionBuilder))
               .listen(events.add);
           addTearDown(subscription.cancel);
           await until(() => events.isNotEmpty);
@@ -81,12 +82,12 @@ void main() {
             setUpAll(() async {
               events = <DiskEvent>[];
               final subscription = endpoints.machine
-                  .watchDisk(sessionBuilder)
+                  .watchDisk(asOwner(sessionBuilder))
                   .listen(events.add);
               addTearDown(subscription.cancel);
               await until(() => events.isNotEmpty);
               now = DateTime.utc(2026, 11, 20, 10, 5);
-              await endpoints.machine.measureDisk(sessionBuilder);
+              await endpoints.machine.measureDisk(asOwner(sessionBuilder));
               await until(() => events.length == 3);
             });
 
@@ -151,7 +152,7 @@ void main() {
           addTearDown(() => RuddrServices.machine = null);
           events = <MachineEvent>[];
           final subscription = endpoints.machine
-              .watch(sessionBuilder)
+              .watch(asOwner(sessionBuilder))
               .listen(events.add);
           addTearDown(subscription.cancel);
           await until(() => events.isNotEmpty);
@@ -161,7 +162,7 @@ void main() {
           'when Providers opens through its endpoint, '
           'then the watch tells Codex\'s week, 25% used, and its 2 resets left.',
           () async {
-            await endpoints.machine.readProviders(sessionBuilder);
+            await endpoints.machine.readProviders(asOwner(sessionBuilder));
             await until(
               () => events.last.machine!.providers!.isNotEmpty,
               what: 'Codex\'s reading to be told',
@@ -216,7 +217,7 @@ exit 1''',
           'when the machine bar\'s start asks for it through its endpoint,',
           () {
             setUpAll(() async {
-              await endpoints.machine.startLoop(sessionBuilder);
+              await endpoints.machine.startLoop(asOwner(sessionBuilder));
               await until(
                 () => events.lastOrNull?.machine?.cpu != null,
                 what: 'the loop\'s line',

@@ -242,7 +242,7 @@ Future<void> onPushBehind(RemoteMessage message) async {
     } catch (_) {
       // The next code, pushed at the server's next start, pairs it.
     } finally {
-      api?.client.close();
+      api?.close();
     }
     return;
   }
@@ -263,7 +263,7 @@ Future<void> onPushBehind(RemoteMessage message) async {
   } catch (_) {
     // A build with no server it may reach posts the kind alone.
   } finally {
-    api?.client.close();
+    api?.close();
   }
   final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
   await notifications.start();

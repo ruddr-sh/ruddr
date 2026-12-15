@@ -8,6 +8,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
 import 'support/work_events.dart';
+import '../support/sessions.dart';
 
 /// A review's ask waits on you until you open it (A199): the app since A199
 /// follows a review telling your open apart, as its chat's preview or its
@@ -22,7 +23,7 @@ void main() {
     Future<void> follow(int pageId, bool? tellsOpened) async {
       final events = <ReviewEvent>[];
       final watch = endpoints.reviews
-          .get(sessionBuilder, pageId, tellsOpened)
+          .get(asOwner(sessionBuilder), pageId, tellsOpened)
           .listen(events.add);
       addTearDown(watch.cancel);
       await until(() => events.isNotEmpty);
@@ -99,7 +100,7 @@ void main() {
             'then its row in Work moves to To review, waiting on you for nothing.',
             () async {
               await follow(pageId, true);
-              await endpoints.reviews.opened(sessionBuilder, pageId);
+              await endpoints.reviews.opened(asOwner(sessionBuilder), pageId);
               await until(
                 () => rowIn(work, coordinator).waits != WorkWaits.ask,
                 within: const Duration(seconds: 30),
@@ -137,7 +138,7 @@ void main() {
           () {
             setUp(() async {
               await follow(pageId, true);
-              await endpoints.reviews.opened(sessionBuilder, pageId);
+              await endpoints.reviews.opened(asOwner(sessionBuilder), pageId);
             });
 
             test(

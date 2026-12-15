@@ -15,8 +15,6 @@ import 'package:ruddr_client/src/protocol/agents/agent_descriptor.dart'
     as _is5jeps0;
 import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
     as _idc6wgbi;
-import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
-    as _ij3nmn02;
 import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
     as _iqhy79nf;
 import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
@@ -1395,7 +1393,6 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i5wtag5m.MapDay>>,
           _isc.getType<List<_is5jeps0.AgentDescriptor>>,
           _isc.getType<List<_iqhy79nf.FoundRepository>>,
-          _isc.getType<List<_ij3nmn02.AgentSession>>,
           _isc.getType<List<_ib9qcymk.MessageChip>>,
           _isc.getType<List<_ib9qcymk.MessageChip>?>,
           _isc.getType<List<int>>,
@@ -4573,12 +4570,6 @@ class Protocol extends _isc.SerializationManager
     if (t == List<_iqhy79nf.FoundRepository>) {
       return (data as List)
               .map((e) => deserialize<_iqhy79nf.FoundRepository>(e))
-              .toList()
-          as T;
-    }
-    if (t == List<_ij3nmn02.AgentSession>) {
-      return (data as List)
-              .map((e) => deserialize<_ij3nmn02.AgentSession>(e))
               .toList()
           as T;
     }

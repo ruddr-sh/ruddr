@@ -11,6 +11,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/sign_in_world.dart';
 import '../machine/support/subscriptions.dart';
+import '../support/sessions.dart';
 
 /// A Grok subscription added by signing in to Grok from Ruddr (S351;
 /// subscriptions.md, One machine for every agent): `grok login` runs in a
@@ -50,7 +51,7 @@ void main() {
               final opened = await world.opens(
                 'Second',
                 through: (view) => endpoints.machine.signIn(
-                  builder,
+                  asOwner(builder),
                   AgentKind.grok,
                   'Second',
                   view,

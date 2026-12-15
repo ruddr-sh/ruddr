@@ -9,6 +9,7 @@ import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
+import '../support/sessions.dart';
 
 /// What each of S97's probe's two long notes opens with, words that ask for
 /// nothing, three times (docs/probes/s97-probe.txt).
@@ -91,7 +92,7 @@ void main() {
 
               setUp(() async {
                 entry = await endpoints.pages.note(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   1,
                   '#rules',
@@ -137,7 +138,7 @@ void main() {
 
               setUp(() async {
                 entry = await endpoints.pages.note(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   1,
                   '#rules',
@@ -185,7 +186,7 @@ void main() {
                   text: 'Fewer?',
                 );
                 entry = await endpoints.pages.write(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   'n1',
                   'Like [image 1]',
@@ -236,7 +237,7 @@ void main() {
                   text: 'Fewer?',
                 );
                 entry = await endpoints.pages.write(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   pageId,
                   'n1',
                   '[image 1], not [image 2]',

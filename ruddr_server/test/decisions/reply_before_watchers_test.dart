@@ -8,6 +8,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
+import '../support/sessions.dart';
 
 /// Your answer's and your note's reply comes first (S155): a decision's or
 /// a page's view open on it is told your entry only after it, in the order
@@ -54,7 +55,7 @@ void main() {
         group('when you answer it A,', () {
           setUpAll(() async {
             await endpoints.decisions.answer(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               id,
               1,
               ['A'],
@@ -107,7 +108,7 @@ void main() {
         group('when you note "Fewer" on #rules,', () {
           setUpAll(() async {
             await endpoints.pages.note(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               1,
               '#rules',

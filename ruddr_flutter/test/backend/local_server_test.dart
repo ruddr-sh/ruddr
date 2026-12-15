@@ -152,7 +152,7 @@ void main() {
           ports: ports,
         );
         api = ClientApi.local(local!);
-        addTearDown(() => api.client.close());
+        addTearDown(api.close);
       });
 
       test(
@@ -189,7 +189,7 @@ void main() {
           ports: ports,
         );
         api = ClientApi.local(local!);
-        addTearDown(() => api.client.close());
+        addTearDown(api.close);
         final read = Completer<void>();
         lost = Completer<void>();
         final subscription = api.watchMachine().listen(
@@ -232,7 +232,7 @@ void main() {
           ports: ports,
         );
         final api = ClientApi.local(local!);
-        addTearDown(() => api.client.close());
+        addTearDown(api.close);
         happenings = StreamController<String>.broadcast(sync: true);
         final longest = Completer<void>();
         final subscription = reconnecting(
@@ -299,7 +299,7 @@ void main() {
           ports: ports,
         );
         final api = ClientApi.local(local!);
-        addTearDown(() => api.client.close());
+        addTearDown(api.close);
         happenings = StreamController<String>.broadcast(sync: true);
         final longest = Completer<void>();
         final subscription = reconnecting(
@@ -342,6 +342,100 @@ void main() {
           expect(what, 'a reading');
         },
       );
+    },
+  );
+
+  group(
+    'Given the app\'s client of this machine\'s server, found on the first of three scratch ports, which refuses the machine\'s stream for its token, as before the app pairs (S446),',
+    () {
+      late LocalServer local;
+      late ClientApi api;
+
+      setUp(() async {
+        final ports = await freePorts(3);
+        await fakeRuddr(ports[0], refusing: {'machine.watch'});
+        local = (await localServerFor(
+          defined: '',
+          platform: TargetPlatform.linux,
+          environment: const {},
+          ports: ports,
+        ))!;
+        api = ClientApi.local(local);
+        addTearDown(api.close);
+      });
+
+      group('when the app opens its machine stream and reads it to its end,', () {
+        late List<Object> errors;
+
+        setUp(() async {
+          errors = [];
+          final ended = Completer<void>();
+          api.watchMachine().listen(
+            (_) {},
+            onError: errors.add,
+            onDone: ended.complete,
+          );
+          await ended.future;
+        });
+
+        test('then it ends with the server\'s refusal.', () {
+          expect(errors, [isA<wire.ServerpodClientUnauthorized>()]);
+        });
+
+        test(
+          'then the server stays trusted where it was found, as one that answered, never looked for again.',
+          () {
+            expect(local.trusted, isTrue);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given the app\'s client of this machine\'s server, found on the first of three scratch ports, which closes the machine\'s stream with an error after its first reading, as a pairing reset revokes it (S446),',
+    () {
+      late LocalServer local;
+      late ClientApi api;
+
+      setUp(() async {
+        final ports = await freePorts(3);
+        await fakeRuddr(ports[0], revoking: {'machine.watch'});
+        local = (await localServerFor(
+          defined: '',
+          platform: TargetPlatform.linux,
+          environment: const {},
+          ports: ports,
+        ))!;
+        api = ClientApi.local(local);
+        addTearDown(api.close);
+      });
+
+      group('when the app opens its machine stream and reads it to its end,', () {
+        late List<Object> errors;
+
+        setUp(() async {
+          errors = [];
+          final ended = Completer<void>();
+          api.watchMachine().listen(
+            (_) {},
+            onError: errors.add,
+            onDone: ended.complete,
+          );
+          await ended.future;
+        });
+
+        test('then it ends with the closed connection\'s error.', () {
+          expect(errors, [isA<wire.ConnectionClosedException>()]);
+        });
+
+        test(
+          'then the server stays trusted where it was found, as one that answered, never looked for again.',
+          () {
+            expect(local.trusted, isTrue);
+          },
+        );
+      });
     },
   );
 }

@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
+import '../support/sessions.dart';
 
 /// Reading the state's items (design page 8, What changed is marked where
 /// it stands; S75): `state.read(chatId, block, version)` reads one item up
@@ -69,7 +70,7 @@ void main() {
 
             setUpAll(() async {
               await endpoints.state.read(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 coordinator.chatId,
                 'conflict',
                 3,
@@ -339,7 +340,7 @@ void main() {
 
               setUpAll(() async {
                 await endpoints.state.seen(
-                  sessionBuilder,
+                  asOwner(sessionBuilder),
                   coordinator.chatId,
                   DateTime(2026, 11, 11, 18, 12).toUtc(),
                 );

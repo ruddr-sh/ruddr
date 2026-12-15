@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../support/sessions.dart';
 
 /// docs/features/decisions.md: its heading, a paragraph, a list of two
 /// items and a last paragraph, eight lines.
@@ -90,7 +91,7 @@ void main() {
           'then it is saved as v2, the file holding your line 3 and every other line as it stood.',
           () async {
             final saved = await endpoints.pages.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               1,
               [
@@ -116,7 +117,7 @@ void main() {
           'then its coordinator is told, in a <ruddr-watch> message, the file, v2 and line 3, old and new.',
           () async {
             await endpoints.pages.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               1,
               [
@@ -139,7 +140,7 @@ void main() {
           'when you save v1\'s line 3 as "A decision opens from its card.", and its coordinator is told, '
           'then its line is kept as told, so it goes once.',
           () async {
-            await endpoints.pages.save(sessionBuilder, pageId, 1, [
+            await endpoints.pages.save(asOwner(sessionBuilder), pageId, 1, [
               change(3, 3, ['A decision opens from its card.']),
             ]);
             await world.nextWatch(coordinator);
@@ -162,7 +163,7 @@ void main() {
           'then the file holds both.',
           () async {
             await endpoints.pages.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               1,
               [
@@ -191,7 +192,7 @@ void main() {
           'then v2\'s entry is marked yours, with line 3, the line it took the place of, and where it stands.',
           () async {
             await endpoints.pages.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               1,
               [
@@ -258,7 +259,7 @@ void main() {
           'when you save v1\'s line 3 as "A decision opens from its card.", '
           'then its chat is owed no line while its agent works, the line kept for its rest.',
           () async {
-            await endpoints.pages.save(sessionBuilder, pageId, 1, [
+            await endpoints.pages.save(asOwner(sessionBuilder), pageId, 1, [
               change(3, 3, ['A decision opens from its card.']),
             ]);
 
@@ -279,7 +280,7 @@ void main() {
           'when you save v1\'s line 3 as "A decision opens from its card.", and its coordinator\'s turn then ends, '
           'then it is told, in a <ruddr-watch> message, the file, v2 and line 3, old and new.',
           () async {
-            await endpoints.pages.save(sessionBuilder, pageId, 1, [
+            await endpoints.pages.save(asOwner(sessionBuilder), pageId, 1, [
               change(3, 3, ['A decision opens from its card.']),
             ]);
             await world.turnEnds(coordinator, transcript);
@@ -328,7 +329,7 @@ void main() {
           'when you save v1\'s line 3 as "A decision opens from its card.", and its one line owed is kept as given, '
           'then its chat is owed nothing more.',
           () async {
-            await endpoints.pages.save(sessionBuilder, pageId, 1, [
+            await endpoints.pages.save(asOwner(sessionBuilder), pageId, 1, [
               change(3, 3, ['A decision opens from its card.']),
             ]);
             final owed = world.saves.owedTo(coordinator.chatId);
@@ -442,7 +443,7 @@ void main() {
           'then the file holds your line 3 and its agent\'s line 8.',
           () async {
             await endpoints.pages.save(
-              sessionBuilder,
+              asOwner(sessionBuilder),
               pageId,
               1,
               [
@@ -508,7 +509,7 @@ void main() {
 
             setUpAll(() async {
               saved = await endpoints.pages.save(
-                sessionBuilder,
+                asOwner(sessionBuilder),
                 pageId,
                 1,
                 [
@@ -600,7 +601,7 @@ void main() {
             pageOn: '#rules',
           );
           await endpoints.pages.save(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             (await world.pageRowsOf(coordinator)).single.id!,
             1,
             [
@@ -676,7 +677,7 @@ void main() {
                 .groups([1, 2])
                 .map((line) => int.parse(line!))
                 .toList();
-            await endpoints.pages.save(sessionBuilder, pageId, 1, [
+            await endpoints.pages.save(asOwner(sessionBuilder), pageId, 1, [
               change(from, to, [
                 '  - **The card opens the decision**: a decision opens from '
                     'its chat\'s card, or from its row in Needs you.',
@@ -702,7 +703,7 @@ void main() {
           'then the save is refused as invalid, and the file stands as its agent left it.',
           () async {
             final refusal = await endpoints.pages
-                .save(sessionBuilder, pageId, 1, [
+                .save(asOwner(sessionBuilder), pageId, 1, [
                   change(3, 5, ['- **The shell**:']),
                   change(4, 4, ['  - **The card opens it**.']),
                 ])

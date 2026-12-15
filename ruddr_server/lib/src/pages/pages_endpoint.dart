@@ -16,6 +16,12 @@ import 'markdown_page.dart';
 /// seen and read. Errors are [AgentException]s; a token of no live chat is
 /// `unauthorized`.
 class PagesEndpoint extends Endpoint {
+  /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
+  /// checks it: yours, a paired app's, which each of yours checks
+  /// ([OwnerVoice]), or an agent's own, which each of its checks too.
+  @override
+  bool get requireLogin => true;
+
   /// `ruddr page open`: puts the page at [file], an absolute path in the
   /// caller's folder, on its chat under [topic]. Returns the CLI's line, as
   /// `decisions · page · v1`.
@@ -61,7 +67,8 @@ class PagesEndpoint extends Endpoint {
 
   /// The kit a page links live at [kitAddress] (S208), which the app
   /// answers that address with wherever it shows a page.
-  Future<String> kit(Session session) async => kitStyle;
+  Future<String> kit(Session session) =>
+      RuddrServices.ownerVoice.checked(session, () => kitStyle);
 
   /// `ruddr page publish`: the next version of the caller's page on
   /// [topic], resolving the notes it [answers]. Returns the CLI's line, as
@@ -165,13 +172,20 @@ class PagesEndpoint extends Endpoint {
   });
 
   /// Every page's pointer row, then each change.
-  Stream<PageEvent> watch(Session session) => RuddrServices.pages.watch();
+  Stream<PageEvent> watch(Session session) =>
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.pages.watch(),
+      );
 
   /// Page [pageId], its row's id: a snapshot of version [version], else its
   /// latest, with its files and its thread; then each new entry of the
   /// thread and each version published.
   Stream<PageViewEvent> get(Session session, int pageId, int? version) =>
-      RuddrServices.pages.get(pageId, version: version);
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.pages.get(pageId, version: version),
+      );
 
   /// The bytes of [path], one of the files version [version] of page
   /// [pageId] keeps.
@@ -180,7 +194,10 @@ class PagesEndpoint extends Endpoint {
     int pageId,
     int version,
     String path,
-  ) => RuddrServices.pages.file(pageId, version, path);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.pages.file(pageId, version, path),
+  );
 
   /// Version [version] of page [pageId] pictured in the app's [dark] or
   /// light theme, its top at 1,280 by 800 as WebP (S93): taken as the
@@ -191,17 +208,26 @@ class PagesEndpoint extends Endpoint {
     int pageId,
     int version,
     bool dark,
-  ) => RuddrServices.pages.picture(pageId, version, dark: dark);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.pages.picture(pageId, version, dark: dark),
+  );
 
   /// The style your lists of pages take on the [phone] or the desktop
   /// (S93): the one you left them in, a list until you choose another.
   Future<PagesStyle> style(Session session, bool phone) =>
-      RuddrServices.pages.style(phone: phone);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.pages.style(phone: phone),
+      );
 
   /// Keeps [style] as the one your lists of pages take on the [phone] or
   /// the desktop (S93), through a restart.
   Future<void> setStyle(Session session, bool phone, PagesStyle style) =>
-      RuddrServices.pages.setStyle(phone: phone, style: style);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.pages.setStyle(phone: phone, style: style),
+      );
 
   /// A block of a Markdown page drawn again as the page draws it (S408;
   /// docs.md, Read, Edit, Markdown): [markdown], the page's whole file with
@@ -217,7 +243,10 @@ class PagesEndpoint extends Endpoint {
     int from,
     int to,
     bool item,
-  ) async => markdownBlock(markdown, from: from, to: to, item: item);
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => markdownBlock(markdown, from: from, to: to, item: item),
+  );
 
   /// Saves your [changes] to page [pageId]'s Markdown file, made on its
   /// version [version], as Save does where you read it (S408): its file
@@ -344,11 +373,17 @@ class PagesEndpoint extends Endpoint {
   /// [version], the version you looked at, keeps the newest you have, never
   /// moved back.
   Future<void> seen(Session session, int pageId, {int? version}) =>
-      RuddrServices.pages.seen(pageId, version: version);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.pages.seen(pageId, version: version),
+      );
 
   /// Reads the replies in [note]'s thread on page [pageId], as `n3`, once
   /// its card shows whole, for every device; the page's own mark stays for
   /// [seen].
   Future<void> read(Session session, int pageId, String note) =>
-      RuddrServices.pages.read(pageId, note);
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.pages.read(pageId, note),
+      );
 }

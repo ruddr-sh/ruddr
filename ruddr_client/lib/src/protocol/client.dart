@@ -20,11 +20,7 @@ import 'package:ruddr_client/src/protocol/agents/agent_descriptor.dart'
 import 'package:ruddr_client/src/protocol/agents/agent_kind.dart' as _ik4xnqtv;
 import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
     as _idc6wgbi;
-import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
-    as _ij3nmn02;
 import 'package:ruddr_client/src/protocol/agents/agent_view.dart' as _igaqg2b9;
-import 'package:ruddr_client/src/protocol/agents/bring_in_result.dart'
-    as _i3zxcj4u;
 import 'package:ruddr_client/src/protocol/agents/bring_in_start.dart'
     as _ifgnkg5f;
 import 'package:ruddr_client/src/protocol/agents/fleet_event.dart' as _iqv2yey6;
@@ -327,17 +323,6 @@ class EndpointAgents extends _isc.EndpointRef {
         {'request': request},
       );
 
-  /// Brings [request]'s session in (§8.5), again as often as it's asked:
-  /// into a new chat, or the chat that holds it, its agent there already
-  /// or its stuck launch gone again. Says which it did.
-  _ida.Future<_i3zxcj4u.BringInResult> bringIn(
-    _i0ppx3sh.LaunchRequest request,
-  ) => caller.callServerEndpoint<_i3zxcj4u.BringInResult>(
-    'agents',
-    'bringIn',
-    {'request': request},
-  );
-
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may
   /// lack, in the registry's order, which the app reads once as it starts
@@ -385,20 +370,6 @@ class EndpointAgents extends _isc.EndpointRef {
     'agents',
     'bringInFound',
     {'request': request},
-  );
-
-  /// The sessions of [kind] in [folder] that no chat holds, newest first,
-  /// at most 20, for `bring_in.dart --list` (§8.5).
-  _ida.Future<List<_ij3nmn02.AgentSession>> sessions(
-    _ik4xnqtv.AgentKind kind,
-    String folder,
-  ) => caller.callServerEndpoint<List<_ij3nmn02.AgentSession>>(
-    'agents',
-    'sessions',
-    {
-      'kind': kind,
-      'folder': folder,
-    },
   );
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
@@ -995,8 +966,8 @@ class EndpointDevices extends _isc.EndpointRef {
 
 /// What the server is and what changed in it (S90; the changelog,
 /// design/changelog/index.html): its build and its changes, as its install
-/// baked them. Read by the app and by an agent alike: it takes no token
-/// and speaks for no one, and nothing is fetched from outside.
+/// baked them. Read by the app, with its token (S446), and speaking for
+/// no one; nothing is fetched from outside.
 /// {@category Endpoint}
 class EndpointChanges extends _isc.EndpointRef {
   EndpointChanges(_isc.EndpointCaller caller) : super(caller);
@@ -2528,8 +2499,9 @@ class EndpointMachine extends _isc.EndpointRef {
 
 /// What the server is, by name, for an app that looks for it on this
 /// machine's ports (A121): the server that names itself `ruddr` is Ruddr's,
-/// and another one on a port of them is never taken for it. It takes no
-/// token and reads nothing, as `changes.list` takes none.
+/// and another one on a port of them is never taken for it. It requires no
+/// login (S446): [identify] takes no token and reads nothing, and
+/// [savings] takes none from this machine.
 /// {@category Endpoint}
 class EndpointRuddr extends _isc.EndpointRef {
   EndpointRuddr(_isc.EndpointCaller caller) : super(caller);
@@ -2542,6 +2514,22 @@ class EndpointRuddr extends _isc.EndpointRef {
     'ruddr',
     'identify',
     {},
+  );
+
+  /// `ruddr savings`: how often you opened where things stand over the
+  /// last [days] days, today's included, per day and per chat, the items
+  /// each open read, and the context a question to the agent would have
+  /// had it read again (S87). Read-only, for you and an agent alike: from
+  /// this machine ([fromThisMachine]) it takes no token, as from your own
+  /// terminal; from elsewhere, a paired app's or an agent's (S446).
+  ///
+  /// Errors are [AgentException]s: `unauthorized` for a call from
+  /// elsewhere with neither token, `invalid` for [days] outside 1 to 366,
+  /// the year the log keeps.
+  _ida.Future<String> savings(int days) => caller.callServerEndpoint<String>(
+    'ruddr',
+    'savings',
+    {'days': days},
   );
 }
 
@@ -3065,8 +3053,10 @@ class EndpointPages extends _isc.EndpointRef {
 }
 
 /// Pairing the apps that answer as you (S269; platform.md, *Answering as
-/// you*): each gets its own token here, which every call in your voice
-/// carries. Errors are [AgentException]s.
+/// you*): each gets its own token here, which every call to the server
+/// carries (S446). Its watch and a claim with a code take none, and from
+/// this machine alone ([fromThisMachine]) the open claim and a reset take
+/// none either. Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointPairing extends _isc.EndpointRef {
   EndpointPairing(_isc.EndpointCaller caller) : super(caller);
@@ -3075,11 +3065,14 @@ class EndpointPairing extends _isc.EndpointRef {
   String get name => 'pairing';
 
   /// Pairs the app on [platform] that calls: with [code], one a paired app
-  /// made or the server pushed to it; with none, the first to claim while no
-  /// app holds the open claim. Returns its token, this once, for it to keep
-  /// in its own keychain and send with each call. One through the Wi-Fi
-  /// listener is limited (S448; Pairing.claim), and is never the open
-  /// claim, which the listener refuses.
+  /// made or the server pushed to it; with none, the first on this machine
+  /// to claim while no app holds the open claim. Returns its token, this
+  /// once, for it to keep in its own keychain and send with each call. One
+  /// through the Wi-Fi listener is limited (S448; Pairing.claim), and is
+  /// never the open claim, which the listener refuses.
+  ///
+  /// Throws [AgentException] `unauthorized` for a claim with no code from
+  /// elsewhere, the tailnet's included.
   _ida.Future<String> claim(
     _iqu4gab7.DevicePlatform platform,
     String? code,
@@ -3128,6 +3121,9 @@ class EndpointPairing extends _isc.EndpointRef {
   /// pairs again; the open claim is free, so your app claims it at once,
   /// and your phone is pushed a fresh code. Prints the line the command
   /// prints.
+  ///
+  /// Throws [AgentException] `unauthorized` for one from elsewhere, the
+  /// tailnet's included, that carries no paired app's token.
   _ida.Future<String> reset() => caller.callServerEndpoint<String>(
     'pairing',
     'reset',
@@ -4539,18 +4535,6 @@ class EndpointState extends _isc.EndpointRef {
     'state',
     'opened',
     {'chatId': chatId},
-  );
-
-  /// `ruddr savings`: how often you opened where things stand over the
-  /// last [days] days, today's included, per day and per chat, the items
-  /// each open read, and the context a question to the agent would have
-  /// had it read again (S87). Read-only, for you and an agent alike: it
-  /// carries no token. Errors are [AgentException]s: `invalid` for [days]
-  /// outside 1 to 366, the year the log keeps.
-  _ida.Future<String> savings(int days) => caller.callServerEndpoint<String>(
-    'state',
-    'savings',
-    {'days': days},
   );
 
   /// Reads chat [chatId]'s item [block] up to [version], the version the

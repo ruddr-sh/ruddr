@@ -14,6 +14,7 @@ import '../reviews/support/staged_reads.dart';
 import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
+import '../support/sessions.dart';
 
 /// A team's work is one review, on its coordinator (S131; review.md, Round
 /// 3): a source for each unit not landed that has a patch, its latest round
@@ -2168,19 +2169,19 @@ void main() {
             }),
           );
           pageId = (await endpoints.reviews.open(
-            sessionBuilder,
+            asOwner(sessionBuilder),
             coordinator.chatId,
           )).id!;
           events = [];
           final watch = endpoints.reviews
-              .get(sessionBuilder, pageId, true)
+              .get(asOwner(sessionBuilder), pageId, true)
               .listen(events.add);
           addTearDown(watch.cancel);
           await until(
             () => events.isNotEmpty && viewOf(events).files.length == 3,
           );
           for (final path in ['S1/lib/a.sled', 'S2/lib/b.sled']) {
-            await endpoints.reviews.code(sessionBuilder, pageId, path);
+            await endpoints.reviews.code(asOwner(sessionBuilder), pageId, path);
           }
         });
 
@@ -2218,7 +2219,11 @@ void main() {
               );
               coded = [
                 for (final path in ['S1/lib/a.sled', 'S2/lib/b.sled'])
-                  await endpoints.reviews.code(sessionBuilder, pageId, path) !=
+                  await endpoints.reviews.code(
+                        asOwner(sessionBuilder),
+                        pageId,
+                        path,
+                      ) !=
                       null,
               ];
               after = (

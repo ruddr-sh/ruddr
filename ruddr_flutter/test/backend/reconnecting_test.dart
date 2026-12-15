@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -328,5 +329,98 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
 
     expect(openings.opened, hasLength(1));
+  });
+
+  group(
+    'Given a stream opened before the app is paired, which the server refuses for its token, as before its claim (S446),',
+    () {
+      late Openings openings;
+      late Completer<void> paired;
+      late List<int> events;
+      late Reach reach;
+      late StreamSubscription<int> listening;
+
+      Future<void> openRefused(WidgetTester tester) async {
+        openings = Openings();
+        paired = Completer<void>();
+        events = [];
+        reach = Reach();
+        addTearDown(reach.dispose);
+        listening = reconnecting(
+          openings.open,
+          wait: openings.wait,
+          reach: reach,
+          dropped: () => -1,
+          repaired: () => paired.future,
+        ).listen(events.add);
+        await tester.pump();
+        openings.opened.single.addError(wire.ServerpodClientUnauthorized());
+        unawaited(openings.opened.single.close());
+        await tester.pump();
+      }
+
+      testWidgets(
+        'when a minute passes with the app still unpaired, '
+        'then it opens no more, tells no drop, waits no time, and the server is never lost.',
+        (tester) async {
+          await openRefused(tester);
+
+          await tester.pump(const Duration(minutes: 1));
+          unawaited(listening.cancel());
+          await tester.pump();
+
+          expect(
+            {
+              'opened': openings.opened.length,
+              'told': events,
+              'waits': openings.waits,
+              'lost': reach.value.lost,
+            },
+            {'opened': 1, 'told': <int>[], 'waits': <int>[], 'lost': false},
+          );
+        },
+      );
+
+      testWidgets('when the app is paired, '
+          'then it opens again at once, telling no drop.', (tester) async {
+        await openRefused(tester);
+
+        paired.complete();
+        await tester.pump();
+        unawaited(listening.cancel());
+        await tester.pump();
+
+        expect(
+          {'opened': openings.opened.length, 'told': events},
+          {'opened': 2, 'told': <int>[]},
+        );
+      });
+    },
+  );
+
+  testWidgets('Given a stream opened before the app is paired (S446), '
+      'when the app is paired before the server\'s refusal of its token comes, '
+      'then the stream opens again at once.', (tester) async {
+    final openings = Openings();
+    final paired = Completer<void>();
+    final listening = reconnecting(
+      openings.open,
+      wait: openings.wait,
+      repaired: () => paired.future,
+    ).listen((_) {});
+    await tester.pump();
+
+    paired.complete();
+    await tester.pump();
+    openings.opened.single.addError(wire.ServerpodClientForbidden());
+    unawaited(openings.opened.single.close());
+    await tester.pump();
+    unawaited(listening.cancel());
+    await tester.pump();
+
+    expect(
+      {'opened': openings.opened.length, 'waits': openings.waits},
+      {'opened': 2, 'waits': <int>[]},
+    );
   });
 }
