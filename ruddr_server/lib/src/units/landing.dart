@@ -213,6 +213,51 @@ final class Landing {
     return '${(await _git(worktree, ['rev-parse', 'HEAD'])).stdout}'.trim();
   }
 
+  /// Commits [tree], [tip] with the lands a land is checked over applied,
+  /// on no branch, as [worktree]'s HEAD, its index and files as they are
+  /// (S456; SPEC §19, Checkers, a pool): its check then finds its own
+  /// patches alone staged against HEAD, as on the bare tip, and a checker
+  /// on another machine is shipped them over that commit ([startOn]).
+  /// Made by git's plumbing, as your git commits but unsigned, so no hook
+  /// of the project's runs, nor git's maintenance; it never lands, and
+  /// goes with the worktree. Returns the commit.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> committedOver(
+    String worktree,
+    String tree,
+    String tip,
+  ) async {
+    final made = await _git(worktree, [
+      'commit-tree',
+      '--no-gpg-sign',
+      '-p',
+      tip,
+      '-m',
+      'The lands this land is checked over',
+      tree,
+    ]);
+    if (made.exitCode != 0) {
+      throw LandException(
+        'the lands it\'s checked over couldn\'t be committed: ${_words(made)}',
+      );
+    }
+    final commit = '${made.stdout}'.trim();
+    final moved = await _git(worktree, [
+      'update-ref',
+      '--no-deref',
+      'HEAD',
+      commit,
+    ]);
+    if (moved.exitCode != 0) {
+      throw LandException(
+        'its worktree couldn\'t be moved over the lands it\'s checked over: '
+        '${_words(moved)}',
+      );
+    }
+    return commit;
+  }
+
   /// The commit [worktree]'s HEAD is at.
   ///
   /// Throws [LandException] with git's words.
@@ -1238,6 +1283,8 @@ final class Landing {
       'ruddr-land',
       ...args,
     ];
+    final pidFile = File(_pidOf(files));
+    if (await pidFile.exists()) await pidFile.delete();
     final Process process;
     try {
       process = await Process.start(
@@ -1251,6 +1298,8 @@ final class Landing {
     } on ProcessException catch (error) {
       throw LandException('its runner didn\'t start: ${error.message}');
     }
+    // Its runner's pid, for its stop (S456; [stop]).
+    await pidFile.writeAsString('${process.pid}\n');
     unawaited(process.stdin.close());
     final errors = StringBuffer();
     final ended = process.stderr
@@ -1266,6 +1315,56 @@ final class Landing {
     throw LandException(
       'its runner ended before it ran: ${errors.toString().trim()}',
     );
+  }
+
+  /// Where the pid of the runner [start] started with [files] is kept
+  /// (S456): beside its lock, named by it.
+  static String _pidOf(LandFiles files) => '${files.lock}.pid';
+
+  /// How long a stopped runner's process group may take to end before
+  /// it's killed (S456; [stop]): a guard's own stop of its run's, and its
+  /// cleanup, take seconds.
+  static const stopWait = Duration(seconds: 30);
+
+  /// Stops the command the runner [start] started with [files] runs, while
+  /// it runs (S456; SPEC §19, Checkers, a pool: a land checked over one
+  /// that left starts again), by the runner's pid as [start] kept it: its
+  /// process group, which [start] made its own, is sent TERM, so a guard
+  /// stops its run, then KILL once [stopWait] passed. Returns once the
+  /// group ended. A pid whose process is no runner of [files], as one
+  /// that ended and whose pid was given again, is left alone, as is one
+  /// in the server's own group.
+  Future<void> stop(LandFiles files) async {
+    final String runner;
+    try {
+      runner = (await File(_pidOf(files)).readAsString()).trim();
+    } on FileSystemException {
+      return;
+    }
+    if (runner.isEmpty) return;
+    final shown = await Process.run('ps', [
+      '-ww',
+      '-o',
+      'pgid=,command=',
+      '-p',
+      runner,
+    ]);
+    final said = '${shown.stdout}'.trim();
+    final space = said.indexOf(' ');
+    if (shown.exitCode != 0 || space < 0) return;
+    final group = said.substring(0, space).trim();
+    if (!said.substring(space).contains(files.lock)) return;
+    final own = await Process.run('ps', ['-o', 'pgid=', '-p', '$pid']);
+    if ('${own.stdout}'.trim() == group) return;
+    await Process.run('kill', ['-TERM', '--', '-$group']);
+    final ends = DateTime.now().add(stopWait);
+    while ((await Process.run('kill', ['-0', '--', '-$group'])).exitCode == 0) {
+      if (DateTime.now().isAfter(ends)) {
+        await Process.run('kill', ['-KILL', '--', '-$group']);
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
   }
 
   /// What the command its runner runs with [files] did (S164), once the

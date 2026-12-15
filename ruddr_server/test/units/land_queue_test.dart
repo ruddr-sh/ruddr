@@ -8,6 +8,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
 import 'support/land_gates.dart';
+import 'support/land_pool.dart';
 import 'support/unit_world.dart';
 
 /// Units land through one queue in Ruddr's server (S227; patches/c5, area 7
@@ -1295,6 +1296,149 @@ projects:
                   ]);
                 },
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with no checkers listed, its own check noting each run in checks.txt, a part server, of server/, whose check waits at a gate of its own, passing once it says pass, and an after-land script waiting at a gate of its own for S79, '
+        'and S79 and S80, writing server/s79.txt and server/s80.txt, and D90, writing docs/d90.md, passed,',
+        () {
+          late LandPool pool;
+
+          setUpAll(() async {
+            pool = await LandPool.start(
+              sessionBuilder,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    check: >-
+      printf '%s | %s\\n' "\$(git diff --cached --name-only)"
+      "\$(git ls-tree --name-only HEAD -- server/s80.txt)" >> $scripts/checks.txt
+    after: bash $scripts/after.sh
+    parts:
+      server: { paths: [server/], check: '${ownGateCheck(scripts, 'server')}' }
+''',
+              passed: {
+                'S79': {'server/s79.txt': 'S79\n'},
+                'S80': {'server/s80.txt': 'S80\n'},
+                'D90': {'docs/d90.md': 'D90\n'},
+              },
+            );
+            await pool.afterWaitsFor('S79');
+          });
+
+          group(
+            'when you land S79, its check passes, its after-land script waiting, you land S80, then D90 while S80\'s check waits, '
+            'and S80\'s check passes, D90\'s passes before S80 moves main, and S79\'s script ends,',
+            () {
+              late List<String> ran;
+              late List<String> landed;
+
+              setUpAll(() async {
+                await pool.land('S79');
+                await sayAt((await untilGated(pool.scripts, 1)).single, 'pass');
+                final after = (await untilGated(pool.afters, 1)).single;
+                await pool.land('S80');
+                final s80 = (await untilGated(pool.scripts, 2)).last;
+                await pool.land('D90');
+                await sayAt(s80, 'pass');
+                await pool.untilPhase('D90', LandPhase.committing);
+                await sayAt(after, 'pass');
+                await pool.untilLanded('D90');
+                await pool.world.units.lands;
+                ran = await File('${pool.scripts}/checks.txt').readAsLines();
+                landed = await pool.landed();
+              });
+
+              test(
+                'then D90, taken at S80\'s pass and checked over it, ran its project\'s check once: the project\'s check ran once for each land.',
+                () {
+                  expect(ran, [
+                    'server/s79.txt | ',
+                    'server/s80.txt | ',
+                    'docs/d90.md | server/s80.txt',
+                  ]);
+                },
+              );
+
+              test('then main holds S79, S80, then D90.', () {
+                expect(landed, [
+                  'feat: Add S79',
+                  'feat: Add S80',
+                  'feat: Add D90',
+                ]);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with no checkers listed, its own check noting each run in checks.txt, a part server, of server/, whose check waits at a gate of its own, passing once it says pass, and an after-land script waiting at a gate of its own for S80, '
+        'and S80, writing server/s80.txt, and D90, writing docs/d90.md, passed,',
+        () {
+          late LandPool pool;
+
+          setUpAll(() async {
+            pool = await LandPool.start(
+              sessionBuilder,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    check: >-
+      printf '%s | %s\\n' "\$(git diff --cached --name-only)"
+      "\$(git ls-tree --name-only HEAD -- server/s80.txt)" >> $scripts/checks.txt
+    after: bash $scripts/after.sh
+    parts:
+      server: { paths: [server/], check: '${ownGateCheck(scripts, 'server')}' }
+''',
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n'},
+                'D90': {'docs/d90.md': 'D90\n'},
+              },
+            );
+            await pool.afterWaitsFor('S80');
+          });
+
+          group(
+            'when you land S80, its check passes, S80 moving main, its after-land script waiting, you land D90, whose check passes, '
+            'and S80\'s script ends,',
+            () {
+              late List<String> ran;
+              late List<String> landed;
+
+              setUpAll(() async {
+                await pool.land('S80');
+                await sayAt((await untilGated(pool.scripts, 1)).single, 'pass');
+                final after = (await untilGated(pool.afters, 1)).single;
+                await pool.land('D90');
+                await pool.untilPhase('D90', LandPhase.committing);
+                await sayAt(after, 'pass');
+                await pool.untilLanded('D90');
+                await pool.world.units.lands;
+                ran = await File('${pool.scripts}/checks.txt').readAsLines();
+                landed = await pool.landed();
+              });
+
+              test(
+                'then D90, taken once S80 moved main, ran its project\'s check once, on main as S80 left it: the project\'s check ran once for each land.',
+                () {
+                  expect(ran, [
+                    'server/s80.txt | ',
+                    'docs/d90.md | server/s80.txt',
+                  ]);
+                },
+              );
+
+              test('then main holds S80, then D90.', () {
+                expect(landed, ['feat: Add S80', 'feat: Add D90']);
+              });
             },
           );
         },

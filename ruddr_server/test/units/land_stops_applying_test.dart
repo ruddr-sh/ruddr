@@ -76,8 +76,11 @@ projects:
 
             setUpAll(() async {
               await sayAt(s80, 'pass');
-              // S84's check takes the checker S80's commits held.
+              // S84's check takes the checker S80's pass freed (S456), as
+              // S80 commits, and S82 is tried on its tip.
               await untilGated(pool.scripts, 2);
+              await pool.untilBack('S82');
+              await pool.untilPhase('S80', LandPhase.landed);
               landed = await pool.world.git(pool.repository, [
                 'rev-parse',
                 'main',

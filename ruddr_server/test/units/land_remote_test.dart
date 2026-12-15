@@ -114,6 +114,197 @@ projects:
       );
 
       group(
+        'Given a team whose project app lands on main, with parts server, of server/, and app, of app/, in that order, each part\'s check waiting at a gate of its own, passing once it says pass, '
+        'and its checkers one, here, and mac, on host mac-host, idle under its load 2 and its guard words, checking in its folder checker there, '
+        'and S80, writing server/s80.txt and app/s80.txt, and S81, writing app/s81.txt, passed,',
+        () {
+          late String home;
+          late LandPool pool;
+
+          setUpAll(() async {
+            final hosts = await StandInHosts.make();
+            home = await hosts.host('mac-host', load: '0.40', free: 6000);
+            pool = await LandPool.start(
+              sessionBuilder,
+              landSsh: hosts.ssh,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    parts:
+      server: { paths: [server/], check: '${ownGateCheck(scripts, 'server')}' }
+      app: { paths: [app/], check: '${ownGateCheck(scripts, 'app')}' }
+    checkers:
+      one: {}
+      mac: { host: mac-host, folder: checker, load: 2, guard: 'GUARD_PROFILE=small GUARD_STATE=$home/guard MAX_MEMORY=1G MIN_AVAILABLE_MB=512 $scripts/guard.sh' }
+''',
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n', 'app/s80.txt': 'S80\n'},
+                'S81': {'app/s81.txt': 'S81\n'},
+              },
+            );
+            await writeStandInGuard(pool.scripts);
+          });
+
+          group(
+            'when you land S80, its server check waiting on one, then S81, and each check passes in turn,',
+            () {
+              late List<List<Object>> onMac;
+              late String tip;
+              late ({
+                String head,
+                String parent,
+                List<String> committed,
+                List<String> staged,
+              })
+              macTree;
+              late List<String> landed;
+
+              setUpAll(() async {
+                await pool.land('S80');
+                final s80 = (await untilGated(pool.scripts, 1)).single;
+                await pool.land('S81');
+                final s81 = (await untilGated(pool.scripts, 2)).last;
+                tip = await pool.world.git(pool.repository, [
+                  'rev-parse',
+                  'main',
+                ]);
+                macTree = await worktreeOf(s81);
+                await sayAt(s81, 'pass');
+                await sayAt(s80, 'pass');
+                await sayAt((await untilGated(pool.scripts, 3)).last, 'pass');
+                await pool.untilLanded('S81');
+                await pool.world.units.lands;
+                onMac = [
+                  for (final check in gatedChecks(pool.scripts))
+                    if (check.worktree == '$home/checker')
+                      [check.name, check.files],
+                ];
+                landed = await pool.landed();
+              });
+
+              test(
+                'then S81 checked on mac, in mac-host\'s folder checker, over S80: its app check alone, its own patch\'s part, its app folder holding S80\'s s80.txt beside its own.',
+                () {
+                  expect(onMac, [
+                    [
+                      'app',
+                      ['s80.txt', 's81.txt'],
+                    ],
+                  ]);
+                },
+              );
+
+              test(
+                'then mac-host\'s folder had S80\'s patch committed over main\'s tip as its HEAD, shipped from here, and S81\'s own app/s81.txt alone staged against it.',
+                () {
+                  expect(
+                    [macTree.parent, macTree.committed, macTree.staged],
+                    [
+                      tip,
+                      ['app/s80.txt', 'server/s80.txt'],
+                      ['app/s81.txt'],
+                    ],
+                  );
+                },
+              );
+
+              test('then main holds S80, then S81.', () {
+                expect(landed, ['feat: Add S80', 'feat: Add S81']);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with parts server, of server/, and app, of app/, in that order, each part\'s check waiting at a gate of its own, passing once it says pass, else failing with exit 3, '
+        'and its checkers one, here, and mac, on host mac-host, idle under its load 2 and its guard words, checking in its folder checker there, its lands\' runners here given a TMPDIR of their own, '
+        'and S80, writing server/s80.txt and app/s80.txt, and S81, writing app/s81.txt, passed,',
+        () {
+          late String home;
+          late String temp;
+          late LandPool pool;
+
+          setUpAll(() async {
+            final hosts = await StandInHosts.make();
+            home = await hosts.host('mac-host', load: '0.40', free: 6000);
+            final made = await Directory.systemTemp.createTemp('land-temp.');
+            addTearDown(() => made.delete(recursive: true));
+            temp = made.path;
+            pool = await LandPool.start(
+              sessionBuilder,
+              landSsh: hosts.ssh,
+              landTemp: temp,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    parts:
+      server: { paths: [server/], check: '${ownGateCheck(scripts, 'server')}' }
+      app: { paths: [app/], check: '${ownGateCheck(scripts, 'app')}' }
+    checkers:
+      one: {}
+      mac: { host: mac-host, folder: checker, load: 2, guard: 'GUARD_PROFILE=small GUARD_STATE=$home/guard MAX_MEMORY=1G MIN_AVAILABLE_MB=512 $scripts/guard.sh' }
+''',
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n', 'app/s80.txt': 'S80\n'},
+                'S81': {'app/s81.txt': 'S81\n'},
+              },
+            );
+            await writeStandInGuard(pool.scripts);
+          });
+
+          group(
+            'when you land S80, its server check waiting on one, then S81, checked on mac over S80, S80\'s check fails, '
+            'and S81\'s next check passes,',
+            () {
+              late List<Object> whileOnMac;
+              late List<String> leftAfter;
+              late List<String> landed;
+
+              setUpAll(() async {
+                await pool.land('S80');
+                final s80 = (await untilGated(pool.scripts, 1)).single;
+                await pool.land('S81');
+                final s81 = (await untilGated(pool.scripts, 2)).last;
+                whileOnMac = [s81.worktree, Directory(temp).listSync().length];
+                await sayAt(s80, 'fail');
+                await sayAt((await untilGated(pool.scripts, 3)).last, 'pass');
+                await pool.untilLanded('S81');
+                await pool.world.units.lands;
+                leftAfter = [
+                  for (final entry in Directory(temp).listSync())
+                    entry.path.substring(temp.length + 1),
+                ];
+                landed = await pool.landed();
+              });
+
+              test(
+                'then while S81 checked in mac-host\'s folder checker, its runner here held a folder of its own in that TMPDIR.',
+                () {
+                  expect(whileOnMac, ['$home/checker', 1]);
+                },
+              );
+
+              test(
+                'then once S81 landed, its runners here had left nothing in that TMPDIR, the one stopped as S80 failed too.',
+                () {
+                  expect(leftAfter, isEmpty);
+                },
+              );
+
+              test('then main holds S81 alone.', () {
+                expect(landed, ['feat: Add S81']);
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, with a part server, of server/, whose check waits at a gate of its own, passing once it says pass, else failing with exit 3, '
         'and its one checker mac, on host mac-host, idle under its load 2 and its guard words, checking in its folder checker there, and S80, writing server/s80.txt, passed,',
         () {

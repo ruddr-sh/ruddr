@@ -74,6 +74,20 @@ fields:
   ### its place among the lands that passed, and checks those parts alone;
   ### null for none.
   rechecks: int?
+  ### The lands its check applies before its own (S456; SPEC §19,
+  ### Checkers, a pool), by their keys, in the order their patches apply:
+  ### those under way as a checker took it that share one of its parts,
+  ### and those that share one with them, or that they were checked over.
+  ### It commits once each of them committed; one that ends without
+  ### landing sends it back to the queue's front without it. Null on a
+  ### land from before S456, or none checked yet.
+  checksOver: List<String>?
+  ### The tree its last check applied its own patches on (S456): its tip's,
+  ### with the patches of the lands it checked over ([checksOver]). Its
+  ### commit counts as a move only what its branch holds now that this
+  ### tree doesn't, so their commits never send it back. Null on a land
+  ### from before S456, read as its tip.
+  checkedOn: String?
   checkingAt: DateTime?
   ### When its check passed first, which the commits go in the order of
   ### (S280), kept through a check again.

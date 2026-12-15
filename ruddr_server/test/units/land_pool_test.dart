@@ -11,18 +11,17 @@ import 'support/land_pool.dart';
 
 /// The land queue checks with a pool of checkers (S280; SPEC §19,
 /// Checkers, a pool): each free checker takes the oldest land it can
-/// check, the first whose parts no check under way ahead of it and not on
-/// its branch yet shares, a land moved first whatever it shares (L299),
-/// and a land commits once its check passes, one commit at a
-/// time, the one whose commits began first. A land whose branch moved
-/// during its check, by a commit touching one of its parts, or one they
-/// read, checks those parts again before it commits, and its project's
-/// own check after any commit; the lands that passed after it and would
-/// send it back again wait for it; one that no longer applies goes back.
-/// A checker can take only some parts' lands, caps its checks' cores and
-/// gives their test jobs; a restart takes every check up; and the projects
-/// that list no checkers share one, which checks a land at a time, as
-/// before.
+/// check, a land that checks again first, and none gives way (S456): it's
+/// checked over the lands under way that share its parts, and commits
+/// right after them, one commit at a time, the one whose commits began
+/// first, its checker free once its check passed. A land whose branch
+/// moved during its check, by a commit it wasn't checked over touching one
+/// of its parts, or one they read, checks those parts again before it
+/// commits, and its project's own check after any such commit; one that
+/// no longer applies goes back. A checker can take only some parts'
+/// lands, caps its checks' cores and gives their test jobs; a restart
+/// takes every check up; and the projects that list no checkers share
+/// one, which checks a land at a time, as before.
 void main() {
   withServerpod(
     'The checkers',
@@ -141,7 +140,7 @@ projects:
           });
 
           group(
-            'when you land S80, then S81, both checking at once, and S80\'s check passes, then S81\'s, then S81\'s again,',
+            'when you land S80, then S81, both checking at once, and S81\'s check passes, then S80\'s,',
             () {
               late List<List<Object>> checked;
               late List<String> landed;
@@ -150,24 +149,22 @@ projects:
                 await pool.land('S80');
                 await pool.land('S81');
                 final first = await untilGated(pool.scripts, 2);
-                await sayAt(await pool.checkOf('S80', first), 'pass');
-                await pool.untilLanded('S80');
                 await sayAt(await pool.checkOf('S81', first), 'pass');
-                final again = await untilGated(pool.scripts, 3);
-                await sayAt(again.last, 'pass');
+                await pool.untilPhase('S81', LandPhase.committing);
+                await sayAt(await pool.checkOf('S80', first), 'pass');
                 await pool.world.units.lands;
                 checked = [
-                  for (final check in again)
+                  for (final check in gatedChecks(pool.scripts))
                     [await pool.unitOf(check), check.files],
                 ];
                 landed = await pool.landed();
               });
 
               test(
-                'then S81 checked server again on main as S80 left it, s80.txt beside its own: S80\'s check ran once, S81\'s twice.',
+                'then S81 checked server once, over S80, on main with s80.txt beside its own, and S80 with its own alone.',
                 () {
                   expect(
-                    checked.take(2),
+                    checked,
                     unorderedEquals([
                       [
                         'S80',
@@ -175,14 +172,10 @@ projects:
                       ],
                       [
                         'S81',
-                        ['s81.txt'],
+                        ['s80.txt', 's81.txt'],
                       ],
                     ]),
                   );
-                  expect(checked.last, [
-                    'S81',
-                    ['s80.txt', 's81.txt'],
-                  ]);
                 },
               );
 
@@ -223,9 +216,9 @@ projects:
           });
 
           group(
-            'when you land S80, then S81, both checking at once, and S80\'s check passes, then S81\'s, then S81\'s again,',
+            'when you land S80, then S81, both checking at once, and S80\'s check passes, then S81\'s,',
             () {
-              late List<Object> again;
+              late List<List<Object>> checked;
               late List<String> landed;
 
               setUpAll(() async {
@@ -235,20 +228,31 @@ projects:
                 await sayAt(await pool.checkOf('S80', first), 'pass');
                 await pool.untilLanded('S80');
                 await sayAt(await pool.checkOf('S81', first), 'pass');
-                final next = (await untilGated(pool.scripts, 3)).last;
-                again = [await pool.unitOf(next), next.files];
-                await sayAt(next, 'pass');
+                await pool.untilLanded('S81');
                 await pool.world.units.lands;
+                checked = [
+                  for (final check in gatedChecks(pool.scripts))
+                    [await pool.unitOf(check), check.files],
+                ];
                 landed = await pool.landed();
               });
 
               test(
-                'then S81 ran its project\'s check again, on main as S80 left it, s80.txt beside its own: that check reads the whole tree.',
+                'then S81 ran its project\'s check once, over S80, s80.txt beside its own: they share server, which no check of its own checks.',
                 () {
-                  expect(again, [
-                    'S81',
-                    ['s80.txt', 's81.txt'],
-                  ]);
+                  expect(
+                    checked,
+                    unorderedEquals([
+                      [
+                        'S80',
+                        ['s80.txt'],
+                      ],
+                      [
+                        'S81',
+                        ['s80.txt', 's81.txt'],
+                      ],
+                    ]),
+                  );
                 },
               );
 
@@ -289,8 +293,7 @@ projects:
           });
 
           group(
-            'when you land S80, then S81, both checking at once, S81\'s server check passes, S80\'s check passes, then S81\'s app check, '
-            'and each check after passes,',
+            'when you land S80, then S81, both checking at once, S81\'s server check passes, then its app check, then S80\'s check,',
             () {
               late List<List<Object>> checked;
               late List<String> landed;
@@ -300,20 +303,9 @@ projects:
                 final s80 = (await untilGated(pool.scripts, 1)).single;
                 await pool.land('S81');
                 await sayAt((await untilGated(pool.scripts, 2)).last, 'pass');
-                final s81App = (await untilGated(pool.scripts, 3)).last;
+                await sayAt((await untilGated(pool.scripts, 3)).last, 'pass');
+                await pool.untilPhase('S81', LandPhase.committing);
                 await sayAt(s80, 'pass');
-                await pool.untilLanded('S80');
-                await sayAt(s81App, 'pass');
-                await sayAt((await untilGated(pool.scripts, 4)).last, 'pass');
-                await until(
-                  () =>
-                      pool.hasLanded('S81') ||
-                      gatedChecks(pool.scripts).length > 4,
-                  what: 'S81 landed, or checking on',
-                );
-                for (final more in gatedChecks(pool.scripts).skip(4)) {
-                  await sayAt(more, 'pass');
-                }
                 await pool.world.units.lands;
                 checked = [
                   for (final check in gatedChecks(pool.scripts).skip(1))
@@ -323,98 +315,20 @@ projects:
               });
 
               test(
-                'then S81 checked server again alone, on main as S80 left it, its app check not run again: S80\'s commit touched server alone.',
+                'then S81 checked server once, over S80, s80.txt beside its own, and app with its own alone: its server check never ran again.',
                 () {
                   expect(checked, [
                     [
                       'S81',
                       'server',
-                      ['s81.txt'],
+                      ['s80.txt', 's81.txt'],
                     ],
                     [
                       'S81',
                       'app',
                       ['s81.txt'],
                     ],
-                    [
-                      'S81',
-                      'server',
-                      ['s80.txt', 's81.txt'],
-                    ],
                   ]);
-                },
-              );
-
-              test('then main holds S80, then S81.', () {
-                expect(landed, ['feat: Add S80', 'feat: Add S81']);
-              });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a team whose project app lands on main, with checkers one and two, and parts client, of client/, and app, of app/, which reads client, each part\'s check waiting at a gate of its own, passing once it says pass, '
-        'and S80, writing client/s80.txt, and S81, writing app/s81.txt, passed,',
-        () {
-          late LandPool pool;
-
-          setUpAll(() async {
-            pool = await LandPool.start(
-              sessionBuilder,
-              projects: (scripts) =>
-                  '''
-projects:
-  app:
-    branch: main
-    parts:
-      client: { paths: [client/], check: '${ownGateCheck(scripts, 'client')}' }
-      app: { paths: [app/], check: '${ownGateCheck(scripts, 'app')}', reads: [client] }
-    checkers:
-      one: {}
-      two: {}
-''',
-              passed: {
-                'S80': {'client/s80.txt': 'S80\n'},
-                'S81': {'app/s81.txt': 'S81\n'},
-              },
-            );
-          });
-
-          group(
-            'when you land S80, then S81, both checking at once, and S80\'s check passes, then S81\'s, then S81\'s again,',
-            () {
-              late List<(String, String)> checked;
-              late List<String> landed;
-
-              setUpAll(() async {
-                await pool.land('S80');
-                await pool.land('S81');
-                final first = await untilGated(pool.scripts, 2);
-                await sayAt(await pool.checkOf('S80', first), 'pass');
-                await pool.untilLanded('S80');
-                await sayAt(await pool.checkOf('S81', first), 'pass');
-                final again = await untilGated(pool.scripts, 3);
-                await sayAt(again.last, 'pass');
-                await pool.world.units.lands;
-                checked = [
-                  for (final check in again)
-                    (await pool.unitOf(check), check.name),
-                ];
-                landed = await pool.landed();
-              });
-
-              test(
-                'then S81 checked app again once S80 landed, though S80 touched client alone, which app reads: S81\'s check ran twice.',
-                () {
-                  expect(
-                    checked.take(2),
-                    unorderedEquals([
-                      ('S80', 'client'),
-                      ('S81', 'app'),
-                    ]),
-                  );
-                  expect(checked.last, ('S81', 'app'));
                 },
               );
 
@@ -538,10 +452,11 @@ projects:
 
           group(
             'when you land S80, S79, S81 and S82, in that order, S79\'s check passes while S80\'s waits, '
-            'then the checks pass in turn,',
+            'then S81\'s, then S82\'s, then S80\'s,',
             () {
-              late String third;
+              late List<Object> third;
               late List<String> landed;
+              late int checks;
 
               setUpAll(() async {
                 for (final name in ['S80', 'S79', 'S81', 'S82']) {
@@ -549,35 +464,43 @@ projects:
                 }
                 final first = await untilGated(pool.scripts, 2);
                 await sayAt(await pool.checkOf('S79', first), 'pass');
-                final next = (await untilGated(pool.scripts, 3)).last;
-                third = await pool.unitOf(next);
-                await sayAt(next, 'pass');
-                await pool.untilLanded('S82');
-                final s81 = (await untilGated(pool.scripts, 4)).last;
-                await sayAt(await pool.checkOf('S80', first), 'pass');
-                await pool.untilLanded('S80');
+                final s81 = (await untilGated(pool.scripts, 3)).last;
+                third = [await pool.unitOf(s81), s81.files];
+                await pool.untilLanded('S79');
                 await sayAt(s81, 'pass');
-                await sayAt((await untilGated(pool.scripts, 5)).last, 'pass');
+                await sayAt((await untilGated(pool.scripts, 4)).last, 'pass');
+                await pool.untilLanded('S82');
+                await sayAt(await pool.checkOf('S80', first), 'pass');
                 await pool.world.units.lands;
                 landed = await pool.landed();
+                checks = gatedChecks(pool.scripts).length;
               });
 
               test(
-                'then the checker S79 left took S82, whose part no check under way shares, before S81, called before it but sharing server with S80\'s check.',
+                'then the checker S79 left took S81, the first that waited, though it shares server with S80\'s check: it checked it over S80, s80.txt beside its own.',
                 () {
-                  expect(third, 'S82');
+                  expect(third, [
+                    'S81',
+                    ['s80.txt', 's81.txt'],
+                  ]);
                 },
               );
 
               test(
-                'then main holds S79, S82, S80, then S81, checked again once S80 landed.',
+                'then main holds S79, S82, S80, then S81, each checked once: S81 waited for S80, the land it was checked over.',
                 () {
-                  expect(landed, [
-                    'feat: Add S79',
-                    'feat: Add S82',
-                    'feat: Add S80',
-                    'feat: Add S81',
-                  ]);
+                  expect(
+                    [landed, checks],
+                    [
+                      [
+                        'feat: Add S79',
+                        'feat: Add S82',
+                        'feat: Add S80',
+                        'feat: Add S81',
+                      ],
+                      4,
+                    ],
+                  );
                 },
               );
             },
@@ -620,7 +543,8 @@ projects:
             'then S81\'s, and each check after passes,',
             () {
               late String third;
-              late List<Object> recheck;
+              late List<Object> checked;
+              late int checks;
 
               setUpAll(() async {
                 for (final name in ['S80', 'S79', 'S81', 'S82']) {
@@ -635,13 +559,12 @@ projects:
                 await sayAt(await pool.checkOf('S79', first), 'pass');
                 final s81 = (await untilGated(pool.scripts, 3)).last;
                 third = await pool.unitOf(s81);
+                checked = [s81.name, s81.files];
                 await sayAt(await pool.checkOf('S80', first), 'pass');
-                await pool.untilLanded('S80');
-                await untilGated(pool.scripts, 4);
                 await sayAt(s81, 'pass');
-                final again = (await untilGated(pool.scripts, 5)).last;
-                recheck = [await pool.unitOf(again), again.name, again.files];
-                await pool.passUntilLanded(['S81', 'S82'], said: 3);
+                await pool.passUntilLanded(['S80', 'S81', 'S82'], said: 3);
+                await pool.world.units.lands;
+                checks = gatedChecks(pool.scripts).length;
               });
 
               test(
@@ -652,13 +575,18 @@ projects:
               );
 
               test(
-                'then S81 checked server again on main as S80 left it, as a land checked beside another of its part does.',
+                'then S81 checked server once, over S80, s80.txt beside its own, as a land moved first is checked over those under way.',
                 () {
-                  expect(recheck, [
-                    'S81',
-                    'server',
-                    ['s80.txt', 's81.txt'],
-                  ]);
+                  expect(
+                    [checked, checks],
+                    [
+                      [
+                        'server',
+                        ['s80.txt', 's81.txt'],
+                      ],
+                      4,
+                    ],
+                  );
                 },
               );
             },
@@ -719,9 +647,9 @@ projects:
               });
 
               test(
-                'then the checkers took S83, whose part no check ahead of S81 shares, then S81, before S82 queued after it, though S81 shares app with S83\'s check.',
+                'then the checkers took S81, then S82, in their turns, though each shares server with a check under way: none gives way.',
                 () {
-                  expect(picked, ['S83', 'S81']);
+                  expect(picked, ['S81', 'S82']);
                 },
               );
             },
@@ -881,7 +809,7 @@ projects:
 
       group(
         'Given a team whose project app lands on main, with checkers one and two, and a part server, of server/, whose check waits at a gate of its own, passing once it says pass, '
-        'and S80 and S81, writing server/s80.txt and server/s81.txt, passed, '
+        'and S80, writing server/s80.txt, passed, '
         'and the server stopping right after it writes that a land checks again,',
         () {
           late LandPool pool;
@@ -902,7 +830,6 @@ projects:
 ''',
               passed: {
                 'S80': {'server/s80.txt': 'S80\n'},
-                'S81': {'server/s81.txt': 'S81\n'},
               },
             );
             await pool.world.restartStoppingWhen(
@@ -915,54 +842,67 @@ projects:
           });
 
           group(
-            'when you land S80, then S81, both checking at once, S80\'s check passes, then S81\'s, sending S81 to check server again, '
+            'when you land S80, you commit a server/yours.txt of your own on main while it checks, S80\'s check passes, sending it to check server again, '
             'and the server starts again,',
             () {
-              late UnitLand s81;
+              late UnitLand s80;
               late List<String> wake;
               late List<String> landed;
               late int checks;
 
               setUpAll(() async {
                 await pool.land('S80');
-                await pool.land('S81');
-                final first = await untilGated(pool.scripts, 2);
-                await sayAt(await pool.checkOf('S80', first), 'pass');
-                await pool.untilLanded('S80');
-                await sayAt(await pool.checkOf('S81', first), 'pass');
+                final first = (await untilGated(pool.scripts, 1)).single;
+                await File('${pool.repository}/server/yours.txt').create(
+                  recursive: true,
+                );
+                await File(
+                  '${pool.repository}/server/yours.txt',
+                ).writeAsString('Yours\n');
+                await pool.world.git(pool.repository, [
+                  'add',
+                  'server/yours.txt',
+                ]);
+                await pool.world.git(pool.repository, [
+                  'commit',
+                  '-q',
+                  '-m',
+                  'Yours',
+                ]);
+                await sayAt(first, 'pass');
                 await pool.world.units.lands;
-                s81 = await pool.landOf('S81');
+                s80 = await pool.landOf('S80');
                 await pool.world.restart();
                 await pool.world.units.lands;
                 wake = await pool.world.lineIn(
                   pool.coordinator,
-                  'unit S81 not landed',
+                  'unit S80 not landed',
                 );
                 landed = await pool.landed();
                 checks = gatedChecks(pool.scripts).length;
               });
 
               test(
-                'then you are woken: S81\'s check was lost in the restart, nothing committed, its first check\'s pass never taken for this one.',
+                'then you are woken: S80\'s check was lost in the restart, nothing committed, its first check\'s pass never taken for this one.',
                 () {
                   expect(wake, [
-                    'unit S81 not landed: its check was lost in a restart, so '
+                    'unit S80 not landed: its check was lost in a restart, so '
                         'nothing was committed · its log '
-                        '${pool.repository}/.ruddr/land-${s81.key}.log · its '
-                        'worktree ${pool.repository}/.ruddr/land-${s81.key} · '
-                        'ruddr unit findings S81 gives it back',
+                        '${pool.repository}/.ruddr/land-${s80.key}.log · its '
+                        'worktree ${pool.repository}/.ruddr/land-${s80.key} · '
+                        'ruddr unit findings S80 gives it back',
                   ]);
                 },
               );
 
               test(
-                'then main holds S80 alone, S81\'s check of server again never run.',
+                'then main holds your commit alone, S80\'s check of server again never run.',
                 () {
                   expect(
                     [landed, checks],
                     [
-                      ['feat: Add S80'],
-                      2,
+                      ['Yours'],
+                      1,
                     ],
                   );
                 },
@@ -1091,13 +1031,13 @@ projects:
               });
 
               test(
-                'then S81\'s check started once S80\'s land ended: the projects that list no checkers share the one here, one land at a time, as before.',
+                'then S81\'s check started once S80\'s passed: the projects that list no checkers share the one here, one check at a time, its checker free at a check\'s pass.',
                 () {
                   expect(
                     [
                       s80.phase,
                       s81.phase,
-                      s81.checkingAt!.isAfter(s80.endedAt!),
+                      s81.checkingAt!.isAfter(s80.committingAt!),
                     ],
                     [LandPhase.landed, LandPhase.landed, isTrue],
                   );
@@ -1154,9 +1094,10 @@ projects:
           });
 
           group(
-            'when you land S80, then S81, both checking at once, S80\'s check passes, then S81\'s, which checks again, the other coordinator lands S82, whose check passes, '
-            'and the checks after pass,',
+            'when you land S80, then S81, both checking at once, S80\'s check passes, the other coordinator lands S82, whose check passes, '
+            'then S81\'s,',
             () {
+              late List<String> s82Files;
               late bool waited;
               late List<String> landed;
 
@@ -1166,12 +1107,12 @@ projects:
                 final first = await untilGated(pool.scripts, 2);
                 await sayAt(await pool.checkOf('S80', first), 'pass');
                 await pool.untilLanded('S80');
-                await sayAt(await pool.checkOf('S81', first), 'pass');
-                final again = (await untilGated(pool.scripts, 3)).last;
                 await pool.world.units.land(nested.token, [
                   'S82',
                 ], message: 'feat: Add S82');
-                await sayAt((await untilGated(pool.scripts, 4)).last, 'pass');
+                final s82 = (await untilGated(pool.scripts, 3)).last;
+                s82Files = s82.files;
+                await sayAt(s82, 'pass');
                 await until(
                   () =>
                       pool.hasLanded('S82', of: nested) ||
@@ -1182,16 +1123,21 @@ projects:
                   what: 'S82 held back, or landed',
                 );
                 waited = !pool.hasLanded('S82', of: nested);
-                await sayAt(again, 'pass');
-                await sayAt((await untilGated(pool.scripts, 5)).last, 'pass');
+                await sayAt(await pool.checkOf('S81', first), 'pass');
                 await pool.world.units.lands;
                 landed = await pool.landed();
               });
 
               test(
-                'then S82 waited to commit for S81\'s check again: they land on one branch of one project, wherever their coordinators started.',
+                'then S82 was checked over S81, s81.txt beside its own, and waited to commit for it: they land on one branch of one project, wherever their coordinators started.',
                 () {
-                  expect(waited, isTrue);
+                  expect(
+                    [s82Files, waited],
+                    [
+                      ['s80.txt', 's81.txt', 's82.txt'],
+                      isTrue,
+                    ],
+                  );
                 },
               );
 
@@ -1433,10 +1379,10 @@ projects:
           });
 
           group(
-            'when you land S80, then S81, both checking at once, S80\'s check passes, S81\'s passes and it checks again, you land S82, '
-            'and S82\'s check passes before S81\'s again, then S81\'s again passes, then S82\'s again,',
+            'when you land S80, then S81, both checking at once, S80\'s check passes, you land S82, '
+            'and S82\'s check passes before S81\'s, then S81\'s,',
             () {
-              late List<(String, List<String>)> checked;
+              late List<List<Object>> checked;
               late List<String> landed;
 
               setUpAll(() async {
@@ -1445,10 +1391,8 @@ projects:
                 final first = await untilGated(pool.scripts, 2);
                 await sayAt(await pool.checkOf('S80', first), 'pass');
                 await pool.untilLanded('S80');
-                await sayAt(await pool.checkOf('S81', first), 'pass');
-                final s81Again = (await untilGated(pool.scripts, 3)).last;
                 await pool.land('S82');
-                final s82 = (await untilGated(pool.scripts, 4)).last;
+                final s82 = (await untilGated(pool.scripts, 3)).last;
                 await sayAt(s82, 'pass');
                 await until(
                   () => pool.world.logLines.any(
@@ -1457,18 +1401,17 @@ projects:
                   ),
                   what: 'S82 held back',
                 );
-                await sayAt(s81Again, 'pass');
-                await sayAt((await untilGated(pool.scripts, 5)).last, 'pass');
+                await sayAt(await pool.checkOf('S81', first), 'pass');
                 await pool.world.units.lands;
                 checked = [
                   for (final check in gatedChecks(pool.scripts))
-                    (await pool.unitOf(check), check.files),
+                    [await pool.unitOf(check), check.files],
                 ];
                 landed = await pool.landed();
               });
 
               test(
-                'then main holds S80, S81, then S82: S82, whose check passed first, waited to commit for S81\'s check again.',
+                'then main holds S80, S81, then S82: S82, whose check passed first, waited to commit for S81, which it was checked over.',
                 () {
                   expect(landed, [
                     'feat: Add S80',
@@ -1479,13 +1422,14 @@ projects:
               );
 
               test(
-                'then S81 checked twice and S82 twice, S82 again on main as S81 left it.',
+                'then S81 and S82 each checked once, S82 on main with S81\'s s81.txt beside its own.',
                 () {
-                  expect(
-                    [for (final (unit, _) in checked.skip(2)) unit],
-                    ['S81', 'S82', 'S82'],
-                  );
-                  expect(checked.last.$2, ['s80.txt', 's81.txt', 's82.txt']);
+                  expect(checked.skip(2), [
+                    [
+                      'S82',
+                      ['s80.txt', 's81.txt', 's82.txt'],
+                    ],
+                  ]);
                 },
               );
             },
@@ -1495,7 +1439,7 @@ projects:
 
       group(
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
-        'and S80, S81 and S82, writing server/s80.txt, server/s81.txt and server/s82.txt, and S83, writing app/s83.txt, passed,',
+        'and S80, writing server/s80.txt, S81 and S82, writing app/s81.txt and app/s82.txt, and S83, writing server/s83.txt, passed,',
         () {
           late LandPool pool;
 
@@ -1516,62 +1460,71 @@ projects:
 ''',
               passed: {
                 'S80': {'server/s80.txt': 'S80\n'},
-                'S81': {'server/s81.txt': 'S81\n'},
-                'S82': {'server/s82.txt': 'S82\n'},
-                'S83': {'app/s83.txt': 'S83\n'},
+                'S81': {'app/s81.txt': 'S81\n'},
+                'S82': {'app/s82.txt': 'S82\n'},
+                'S83': {'server/s83.txt': 'S83\n'},
               },
             );
           });
 
           group(
-            'when you land S80, then S81, both checking at once, S80\'s check passes, you land S82, then S83, which waits, S81\'s check passes and it checks again, '
-            'then the checks pass in turn,',
+            'when you land S80, then S81, both checking at once, you commit a server/yours.txt of your own on main, you land S82, then S83, which wait, '
+            'and S80\'s check passes, sending it to check server again, then S81\'s, and each check after passes,',
             () {
               late List<Object> fourth;
-              late List<String> landed;
 
               setUpAll(() async {
                 await pool.land('S80');
                 await pool.land('S81');
                 final first = await untilGated(pool.scripts, 2);
-                await sayAt(await pool.checkOf('S80', first), 'pass');
-                await pool.untilLanded('S80');
+                await File('${pool.repository}/server/yours.txt').create(
+                  recursive: true,
+                );
+                await File(
+                  '${pool.repository}/server/yours.txt',
+                ).writeAsString('Yours\n');
+                await pool.world.git(pool.repository, [
+                  'add',
+                  'server/yours.txt',
+                ]);
+                await pool.world.git(pool.repository, [
+                  'commit',
+                  '-q',
+                  '-m',
+                  'Yours',
+                ]);
                 await pool.land('S82');
-                final s82 = (await untilGated(pool.scripts, 3)).last;
                 await pool.land('S83');
+                await sayAt(await pool.checkOf('S80', first), 'pass');
+                await untilGated(pool.scripts, 3);
+                await until(
+                  () => pool.world.logLines.any(
+                    (line) => line.startsWith(
+                      'the land of S80 checks server again',
+                    ),
+                  ),
+                  what: 'S80 sent to check server again',
+                );
                 await sayAt(await pool.checkOf('S81', first), 'pass');
                 final next = (await untilGated(pool.scripts, 4)).last;
-                fourth = [await pool.unitOf(next), next.files];
-                await sayAt(next, 'pass');
-                await pool.untilLanded('S81');
-                final s83 = (await untilGated(pool.scripts, 5)).last;
-                await sayAt(s82, 'pass');
-                final s82Again = (await untilGated(pool.scripts, 6)).last;
-                await sayAt(s83, 'pass');
-                await pool.untilLanded('S83');
-                await sayAt(s82Again, 'pass');
+                fourth = [await pool.unitOf(next), next.name, next.files];
+                await pool.passUntilLanded(
+                  ['S80', 'S81', 'S82', 'S83'],
+                  said: 2,
+                );
                 await pool.world.units.lands;
-                landed = await pool.landed();
               });
 
               test(
-                'then S81 checked server again, on main as S80 left it, before S83 checked app, though S82\'s check of server was under way and S83\'s shares nothing with it: a land that checks again keeps its place.',
+                'then the checker S81\'s pass freed checked S80\'s server again, on main with your yours.txt, before S83, which waited: a land that checks again goes first.',
                 () {
                   expect(fourth, [
-                    'S81',
-                    ['s80.txt', 's81.txt'],
+                    'S80',
+                    'server',
+                    ['s80.txt', 'yours.txt'],
                   ]);
                 },
               );
-
-              test('then main holds S80, S81, S83, then S82.', () {
-                expect(landed, [
-                  'feat: Add S80',
-                  'feat: Add S81',
-                  'feat: Add S83',
-                  'feat: Add S82',
-                ]);
-              });
             },
           );
         },
@@ -1611,9 +1564,9 @@ projects:
 
           group(
             'when you land S80, then S81, both checking at once, then S82 and S83, which wait, S80\'s check passes, S81\'s fails while S80\'s after-land script waits, '
-            'and the checks after pass, the script too,',
+            'and S82\'s check passes before S83\'s, then the script ends,',
             () {
-              late String third;
+              late List<Object> third;
               late List<String> landed;
 
               setUpAll(() async {
@@ -1624,21 +1577,27 @@ projects:
                 await pool.land('S82');
                 await pool.land('S83');
                 await sayAt(s80, 'pass');
+                final s82 = (await untilGated(pool.scripts, 3)).last;
+                third = [await pool.unitOf(s82), s82.files];
                 final after = (await untilGated(pool.afters, 1)).single;
                 await sayAt(s81, 'fail');
-                final next = (await untilGated(pool.scripts, 3)).last;
-                third = await pool.unitOf(next);
-                await sayAt(next, 'pass');
+                final s83 = (await untilGated(pool.scripts, 4)).last;
+                await sayAt(s82, 'pass');
+                await pool.untilPhase('S82', LandPhase.committing);
+                await sayAt(s83, 'pass');
+                await pool.untilPhase('S83', LandPhase.committing);
                 await sayAt(after, 'pass');
-                await sayAt((await untilGated(pool.scripts, 4)).last, 'pass');
                 await pool.world.units.lands;
                 landed = await pool.landed();
               });
 
               test(
-                'then the checker S81 left took S82, older than S83, though S82 touches server as S80 does: S80 was on main already, in its after-land script.',
+                'then the checker S80\'s pass freed took S82, older than S83, and checked it over S80, s80.txt beside its own.',
                 () {
-                  expect(third, 'S82');
+                  expect(third, [
+                    'S82',
+                    ['s80.txt', 's82.txt'],
+                  ]);
                 },
               );
 
@@ -1686,8 +1645,8 @@ projects:
           });
 
           group(
-            'when you land S80, then S81, both checking at once, S80\'s check passes, then S81\'s, which checks again, you land S82, whose check passes, '
-            'and S81\'s again passes while S82\'s after-land script waits, the server restarts, then the script ends,',
+            'when you land S80, then S81, both checking at once, S80\'s check passes, you land S82, whose check passes, '
+            'and S81\'s passes while S82\'s after-land script waits, the server restarts, then the script ends,',
             () {
               late bool landedMeanwhile;
               late List<String> landed;
@@ -1698,12 +1657,10 @@ projects:
                 final first = await untilGated(pool.scripts, 2);
                 await sayAt(await pool.checkOf('S80', first), 'pass');
                 await pool.untilLanded('S80');
-                await sayAt(await pool.checkOf('S81', first), 'pass');
-                final again = (await untilGated(pool.scripts, 3)).last;
                 await pool.land('S82');
-                await sayAt((await untilGated(pool.scripts, 4)).last, 'pass');
+                await sayAt((await untilGated(pool.scripts, 3)).last, 'pass');
                 final after = (await untilGated(pool.afters, 1)).single;
-                await sayAt(again, 'pass');
+                await sayAt(await pool.checkOf('S81', first), 'pass');
                 await pool.untilPhase('S81', LandPhase.committing);
                 await pool.world.restart();
                 await sayAt(after, 'pass');

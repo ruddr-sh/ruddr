@@ -281,7 +281,9 @@ exit "$status"
 /// or gone mid-check, its prepare failing there, or its guard there
 /// stopping it (S438), for memory or the disk, writes why to its away
 /// file, its run stopped there if the host answers, its log brought back
-/// if it ran, and exits 75, `EX_TEMPFAIL`, which reads as no pass. What it has the host
+/// if it ran, and exits 75, `EX_TEMPFAIL`, which reads as no pass. A
+/// stop's TERM ends it at once, what it made here gone with it (S456;
+/// `Landing.stop`). What it has the host
 /// run goes through `/bin/sh` there, as any login shell, `fish` too, runs
 /// a `sh -c` whose words are in single quotes, the folder's too, which
 /// holds none ([LandHost]).
@@ -292,6 +294,11 @@ ssh_program=$1 address=$2 folder=$3 ship=$4 worktree=$5 log=$6 away=$7
 options=(-o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 on_host() { "$ssh_program" "${options[@]}" "$address" "$@"; }
 there="'$folder'"
+# What it makes here goes as it ends, by a stop's TERM too (S456;
+# Landing.stop), as bash runs its exit trap then, 3.2 too; no subshell
+# takes it.
+beats= said=
+trap '[[ -z $beats ]] || rm -rf "$beats"; [[ -z $said ]] || rm -f "$said"' EXIT
 gone() {
   printf '%s\n' "$*" > "$away"
   echo "ruddr: $address: $*" >&2

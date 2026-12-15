@@ -51,6 +51,8 @@ abstract class UnitLand
     this.checksHere,
     this.parts,
     this.rechecks,
+    this.checksOver,
+    this.checkedOn,
     this.checkingAt,
     this.committingAt,
     this.endedAt,
@@ -99,6 +101,8 @@ abstract class UnitLand
     bool? checksHere,
     List<String>? parts,
     int? rechecks,
+    List<String>? checksOver,
+    String? checkedOn,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -174,6 +178,12 @@ abstract class UnitLand
               jsonSerialization['parts'],
             ),
       rechecks: jsonSerialization['rechecks'] as int?,
+      checksOver: jsonSerialization['checksOver'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['checksOver'],
+            ),
+      checkedOn: jsonSerialization['checkedOn'] as String?,
       checkingAt: jsonSerialization['checkingAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['checkingAt']),
@@ -351,6 +361,22 @@ abstract class UnitLand
   /// null for none.
   int? rechecks;
 
+  /// The lands its check applies before its own (S456; SPEC §19,
+  /// Checkers, a pool), by their keys, in the order their patches apply:
+  /// those under way as a checker took it that share one of its parts,
+  /// and those that share one with them, or that they were checked over.
+  /// It commits once each of them committed; one that ends without
+  /// landing sends it back to the queue's front without it. Null on a
+  /// land from before S456, or none checked yet.
+  List<String>? checksOver;
+
+  /// The tree its last check applied its own patches on (S456): its tip's,
+  /// with the patches of the lands it checked over ([checksOver]). Its
+  /// commit counts as a move only what its branch holds now that this
+  /// tree doesn't, so their commits never send it back. Null on a land
+  /// from before S456, read as its tip.
+  String? checkedOn;
+
   DateTime? checkingAt;
 
   /// When its check passed first, which the commits go in the order of
@@ -454,6 +480,8 @@ abstract class UnitLand
     bool? checksHere,
     List<String>? parts = const _is.$UndefinedList<String>(),
     int? rechecks,
+    List<String>? checksOver = const _is.$UndefinedList<String>(),
+    String? checkedOn,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -507,6 +535,8 @@ abstract class UnitLand
       if (checksHere != null) 'checksHere': checksHere,
       if (parts != null) 'parts': parts?.toJson(),
       if (rechecks != null) 'rechecks': rechecks,
+      if (checksOver != null) 'checksOver': checksOver?.toJson(),
+      if (checkedOn != null) 'checkedOn': checkedOn,
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
       if (committingAt != null) 'committingAt': committingAt?.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
@@ -597,6 +627,8 @@ class _UnitLandImpl extends UnitLand {
     bool? checksHere,
     List<String>? parts,
     int? rechecks,
+    List<String>? checksOver,
+    String? checkedOn,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -643,6 +675,8 @@ class _UnitLandImpl extends UnitLand {
          checksHere: checksHere,
          parts: parts,
          rechecks: rechecks,
+         checksOver: checksOver,
+         checkedOn: checkedOn,
          checkingAt: checkingAt,
          committingAt: committingAt,
          endedAt: endedAt,
@@ -696,6 +730,8 @@ class _UnitLandImpl extends UnitLand {
     Object? checksHere = _Undefined,
     List<String>? parts = const _is.$UndefinedList<String>(),
     Object? rechecks = _Undefined,
+    List<String>? checksOver = const _is.$UndefinedList<String>(),
+    Object? checkedOn = _Undefined,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -749,6 +785,10 @@ class _UnitLandImpl extends UnitLand {
           ? this.parts?.map((e0) => e0).toList()
           : parts,
       rechecks: rechecks is int? ? rechecks : this.rechecks,
+      checksOver: checksOver is _is.UndefinedSentinel
+          ? this.checksOver?.map((e0) => e0).toList()
+          : checksOver,
+      checkedOn: checkedOn is String? ? checkedOn : this.checkedOn,
       checkingAt: checkingAt is _is.UndefinedSentinel
           ? this.checkingAt
           : checkingAt,
@@ -913,6 +953,17 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
 
   _is.ColumnValue<int, int> rechecks(int? value) => _is.ColumnValue(
     table.rechecks,
+    value,
+  );
+
+  _is.ColumnValue<List<String>, List<String>> checksOver(List<String>? value) =>
+      _is.ColumnValue(
+        table.checksOver,
+        value,
+      );
+
+  _is.ColumnValue<String, String> checkedOn(String? value) => _is.ColumnValue(
+    table.checkedOn,
     value,
   );
 
@@ -1141,6 +1192,14 @@ class UnitLandTable extends _is.Table<int?> {
       'rechecks',
       this,
     );
+    checksOver = _is.ColumnSerializable<List<String>>(
+      'checksOver',
+      this,
+    );
+    checkedOn = _is.ColumnString(
+      'checkedOn',
+      this,
+    );
     checkingAt = _is.ColumnDateTime(
       'checkingAt',
       this,
@@ -1327,6 +1386,22 @@ class UnitLandTable extends _is.Table<int?> {
   /// null for none.
   late final _is.ColumnInt rechecks;
 
+  /// The lands its check applies before its own (S456; SPEC §19,
+  /// Checkers, a pool), by their keys, in the order their patches apply:
+  /// those under way as a checker took it that share one of its parts,
+  /// and those that share one with them, or that they were checked over.
+  /// It commits once each of them committed; one that ends without
+  /// landing sends it back to the queue's front without it. Null on a
+  /// land from before S456, or none checked yet.
+  late final _is.ColumnSerializable<List<String>> checksOver;
+
+  /// The tree its last check applied its own patches on (S456): its tip's,
+  /// with the patches of the lands it checked over ([checksOver]). Its
+  /// commit counts as a move only what its branch holds now that this
+  /// tree doesn't, so their commits never send it back. Null on a land
+  /// from before S456, read as its tip.
+  late final _is.ColumnString checkedOn;
+
   late final _is.ColumnDateTime checkingAt;
 
   /// When its check passed first, which the commits go in the order of
@@ -1424,6 +1499,8 @@ class UnitLandTable extends _is.Table<int?> {
     checksHere,
     parts,
     rechecks,
+    checksOver,
+    checkedOn,
     checkingAt,
     committingAt,
     endedAt,

@@ -98,7 +98,9 @@ final class UnitWorld {
   /// GitHub's pull requests with [landGh], as a stand-in's, none unless
   /// given, each of its calls killed once [landGhWait] passed (S425); a
   /// land's git and its worktrees' run with [tools] too, as `run` gives
-  /// them the machine's (S303; ThisMachine .toolEnvironment); its runner
+  /// them the machine's (S303; ThisMachine .toolEnvironment), and its
+  /// runner with [landTemp] as its TMPDIR, when given, the test's own
+  /// unless (S456); its runner
   /// is the compiled one, as the service's is (S306). A unit's review
   /// worktree is made by [reviewGit], with [reviewGitEnvironment] too, as
   /// a HeldGit's script and its folder (L335). The roles in [codex]
@@ -124,6 +126,7 @@ final class UnitWorld {
     Map<String, String> reviewGitEnvironment = const {},
     Languages languages = Languages.none,
     Map<String, String> tools = const {},
+    String? landTemp,
     Duration heartbeatTimeout = const Duration(seconds: 45),
   }) async {
     // First, so the rows go once all else stopped writing them.
@@ -179,6 +182,7 @@ final class UnitWorld {
       'GIT_AUTHOR_EMAIL': 'test@example.com',
       'GIT_COMMITTER_NAME': 'Test',
       'GIT_COMMITTER_EMAIL': 'test@example.com',
+      'TMPDIR': ?landTemp,
     };
     final compactor = Compactor(
       agents: chats.agents,

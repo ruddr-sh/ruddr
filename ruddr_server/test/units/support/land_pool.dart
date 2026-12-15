@@ -20,7 +20,10 @@ import 'unit_world.dart';
 /// `landGh`, each call killed once its `landGhWait` passed (S425), and its
 /// units' timers are [start]'s `timers`, held
 /// till the test fires them, when given (S281), those deadlines too
-/// (S451), and their clock its `now`, the wall clock's unless given.
+/// (S451), and their clock its `now`, the wall clock's unless given. Its
+/// worktrees are made by its `reviewGit`, git unless given, as a script
+/// that holds one of its steps (S456), and its lands' runners take its
+/// `landTemp` as their TMPDIR, when given (S456).
 final class LandPool {
   LandPool._(
     this.world,
@@ -54,6 +57,8 @@ final class LandPool {
     Duration landGhWait = const Duration(minutes: 2),
     HeldTimers? timers,
     DateTime Function()? now,
+    String reviewGit = 'git',
+    String? landTemp,
   }) async {
     final world = await UnitWorld.start(
       sessionBuilder,
@@ -63,6 +68,8 @@ final class LandPool {
       landGhWait: landGhWait,
       timers: timers,
       now: now,
+      reviewGit: reviewGit,
+      landTemp: landTemp,
     );
     final coordinator = await world.coordinator();
     final scripts = await scratchFolder('gates');
@@ -264,6 +271,15 @@ final class LandPool {
   /// land.
   Future<void> untilLanded(String name, {Teammate? of}) =>
       until(() => hasLanded(name, of: of), what: '$name landed');
+
+  /// Whether unit [name] went back to its member, its status fixing.
+  bool wentBack(String name) => world.units
+      .unitsOf(coordinator.chatId)
+      .any((unit) => unit.name == name && unit.status == UnitStatus.fixing);
+
+  /// Waits for unit [name] to go back to its member.
+  Future<void> untilBack(String name) =>
+      until(() => wentBack(name), what: '$name back to its member');
 
   /// Waits for unit [name]'s land to be [phase], as its row says.
   Future<void> untilPhase(String name, LandPhase phase) => untilDone(() async {

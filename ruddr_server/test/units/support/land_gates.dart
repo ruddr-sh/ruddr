@@ -233,6 +233,44 @@ Future<List<GatedCheck>> untilGated(String scripts, int count) async {
   return checks;
 }
 
+/// The files of [check]'s worktree's folder [folder], by their names, in
+/// their order, as it waits at its gate: none for a folder it hasn't
+/// (mechanics only).
+List<String> filesIn(GatedCheck check, String folder) {
+  final listed = Directory('${check.worktree}/$folder');
+  if (!listed.existsSync()) return const [];
+  return [
+    for (final entry in listed.listSync())
+      entry.path.substring(entry.path.lastIndexOf('/') + 1),
+  ]..sort();
+}
+
+/// [check]'s worktree as it waits at its gate (S456; mechanics only): the
+/// commit its HEAD is at, that commit's parent, the files that commit
+/// changes from its parent, and the files its index stages against it,
+/// each in git's order.
+Future<
+  ({String head, String parent, List<String> committed, List<String> staged})
+>
+worktreeOf(GatedCheck check) async {
+  Future<String> git(List<String> args) async {
+    final ran = await Process.run('git', ['-C', check.worktree, ...args]);
+    if (ran.exitCode != 0) throw StateError('${ran.stderr}');
+    return '${ran.stdout}'.trim();
+  }
+
+  List<String> lines(String text) => [
+    for (final line in text.split('\n'))
+      if (line.isNotEmpty) line,
+  ];
+  return (
+    head: await git(['rev-parse', 'HEAD']),
+    parent: await git(['rev-parse', 'HEAD^']),
+    committed: lines(await git(['diff', '--name-only', 'HEAD^', 'HEAD'])),
+    staged: lines(await git(['diff', '--cached', '--name-only', 'HEAD'])),
+  );
+}
+
 /// Says [word] at [check]'s gate, as it waits there (mechanics only).
 Future<void> sayAt(GatedCheck check, String word) =>
     File(check.gate).writeAsString('$word\n', mode: FileMode.writeOnly);
