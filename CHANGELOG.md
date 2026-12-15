@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.281.1
+<!-- at 47353f1c -->
+
+- fix: A note on a page's words quotes only the words you can see, finds them again where they show, and leading to it brings them into sight, the page's own scroll first; with Edit on, selected words show no Note chip <!-- 20261212232634-A305.md -->
+
 ## 0.281.0
 <!-- at d387a1fd -->
 
