@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.285.0
+<!-- at d8c7e571 -->
+
+- feat: Opens a review's thread in the code's place, never in its list: one whose file left the review, or one on the review itself, stands alone there, its lines as written, and the code comes back as it stood once the thread closes. <!-- 20261212224409-A306.md -->
+- fix: Leaves Resolved folded in a review's Threads as a resolved thread opens from the code or a chat, and lists Resolved newest first. <!-- 20261212224409-A306.md -->
+- perf: Opens a thread in a review with thousands resolved without placing or sorting them again, and reads a page's notes once for each change of its thread. <!-- 20261212224409-A306.md -->
+
 ## 0.284.4
 <!-- at 947ac667 -->
 
