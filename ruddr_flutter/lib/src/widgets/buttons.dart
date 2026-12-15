@@ -213,55 +213,53 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                 opacity: enabled ? 1 : .45,
                 // Turning on or off takes its ground and its ink over the
                 // change of state's time, as a hover does (motion.md).
-                child: StateFade(
+                child: StateFade.two(
                   on: widget.on,
-                  builder: (context, on, _) => StateFade(
-                    on: _hovered && enabled,
-                    builder: (context, t, _) => Container(
-                      width: IconButtonGhost.sideOf(
-                        small: widget.small,
-                        least: widget.least,
-                      ),
-                      height: IconButtonGhost.sideOf(
-                        small: widget.small,
-                        least: widget.least,
-                      ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Color.lerp(
-                          palette.hoverRaised.withValues(
-                            alpha: palette.hoverRaised.a * t,
-                          ),
-                          palette.accentSoft,
-                          on,
+                  also: _hovered && enabled,
+                  builder: (context, on, t, _) => Container(
+                    width: IconButtonGhost.sideOf(
+                      small: widget.small,
+                      least: widget.least,
+                    ),
+                    height: IconButtonGhost.sideOf(
+                      small: widget.small,
+                      least: widget.least,
+                    ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(
+                        palette.hoverRaised.withValues(
+                          alpha: palette.hoverRaised.a * t,
                         ),
-                        // A control, by its side (look.md, *Buttons*).
-                        borderRadius: BorderRadius.circular(
-                          Radii.control(
-                            IconButtonGhost.sideOf(small: widget.small),
-                          ),
+                        palette.accentSoft,
+                        on,
+                      ),
+                      // A control, by its side (look.md, *Buttons*).
+                      borderRadius: BorderRadius.circular(
+                        Radii.control(
+                          IconButtonGhost.sideOf(small: widget.small),
                         ),
                       ),
-                      child: Turning(
-                        turning: widget.turning,
-                        child: AnimatedSwitcher(
-                          duration: Motion.of(context).short,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          child: Glyph(
-                            widget.glyph,
-                            key: ValueKey(widget.glyph),
-                            size: widget.least
-                                ? 10
-                                : widget.small
-                                ? 14
-                                : 16,
-                            color: Color.lerp(
-                              widget.color ??
-                                  (widget.least ? palette.ink4 : palette.ink2),
-                              palette.ink,
-                              on,
-                            ),
+                    ),
+                    child: Turning(
+                      turning: widget.turning,
+                      child: AnimatedSwitcher(
+                        duration: Motion.of(context).short,
+                        switchInCurve: Motion.curve,
+                        switchOutCurve: Motion.reverseCurve,
+                        child: Glyph(
+                          widget.glyph,
+                          key: ValueKey(widget.glyph),
+                          size: widget.least
+                              ? 10
+                              : widget.small
+                              ? 14
+                              : 16,
+                          color: Color.lerp(
+                            widget.color ??
+                                (widget.least ? palette.ink4 : palette.ink2),
+                            palette.ink,
+                            on,
                           ),
                         ),
                       ),

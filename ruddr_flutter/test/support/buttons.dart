@@ -100,6 +100,13 @@ Color? groundUnder(WidgetTester tester, Finder finder) => tester
 /// own widget or one within it as its label's [Semantics], has come in,
 /// from none to the raised hover's whole.
 double ghostGroundOf(WidgetTester tester, Finder button) {
+  final raised = Palette.of(tester.element(button)).hoverRaised;
+  return ghostGroundColourOf(tester, button).a / raised.a;
+}
+
+/// The colour the ground of the [IconButtonGhost] at [button], or within
+/// it, is drawn in.
+Color ghostGroundColourOf(WidgetTester tester, Finder button) {
   final ground = tester
       .widgetList<Container>(
         find.descendant(
@@ -109,8 +116,7 @@ double ghostGroundOf(WidgetTester tester, Finder button) {
         ),
       )
       .firstWhere((each) => each.decoration is BoxDecoration);
-  final raised = Palette.of(tester.element(button)).hoverRaised;
-  return (ground.decoration! as BoxDecoration).color!.a / raised.a;
+  return (ground.decoration! as BoxDecoration).color!;
 }
 
 /// The palette [finder]'s one widget is drawn in.

@@ -1943,26 +1943,23 @@ class CardGround extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return StateFade(
+    return StateFade.two(
       on: focused,
-      builder: (context, t, child) => StateFade(
-        on: raised,
-        builder: (context, up, child) => Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: palette.page,
-            borderRadius: BorderRadius.circular(Radii.card),
-            border: PixelBorder.allOf(
-              context,
-              color: Color.lerp(palette.line, palette.line2, t)!,
-            ),
-            boxShadow: BoxShadow.lerpList(
-              const [],
-              palette.shadow2,
-              math.max(t, up),
-            ),
+      also: raised,
+      builder: (context, t, up, child) => Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: palette.page,
+          borderRadius: BorderRadius.circular(Radii.card),
+          border: PixelBorder.allOf(
+            context,
+            color: Color.lerp(palette.line, palette.line2, t)!,
           ),
-          child: child,
+          boxShadow: BoxShadow.lerpList(
+            const [],
+            palette.shadow2,
+            math.max(t, up),
+          ),
         ),
         child: child,
       ),
