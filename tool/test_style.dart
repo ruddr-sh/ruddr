@@ -32,6 +32,28 @@ import 'package:analyzer/source/line_info.dart';
 /// 6. **A row's turn's end in a wait:** `lastTurnEndedAt`, which its
 ///    record takes after the row: `rowRead`, which waits for both.
 ///
+/// And every wait, whose hang held a checker to the test's own timeout
+/// with a digest that named `_RawReceivePort` (S463, S465):
+///
+/// 7. **A wait with no bound:** an awaited `.future`, as a `Completer`'s,
+///    a `Stream`'s wait for its events or its end (`first`, `last`,
+///    `single`, `length`, `isEmpty`, `firstWhere`, `lastWhere`,
+///    `singleWhere`, `elementAt`, `toList`, `toSet`, `drain`, `join`,
+///    `forEach`, `fold`, `reduce`, `any`, `every`, `contains` and a
+///    subscription's `asFuture`), a process's `exitCode`, an `expectLater`
+///    with a stream's matcher (`emits`, `emitsInOrder`, `emitsThrough`,
+///    `emitsAnyOf`, `emitsInAnyOrder`, `mayEmit`, `neverEmits`), or an
+///    `await for`, with no `timeout(` along its chain, a variable's read
+///    as what it was last given in the source's order, declared with or
+///    assigned, as a wait a Given starts and its when awaits; the lines of
+///    those declarations and assignments are the miss's too. A helper's wait, as `untilDone`'s, has
+///    the bound of its `within`; `Future.wait` and `Future.any` the bounds
+///    of the futures in them.
+/// 8. **A wait that names nothing:** an `until(` or `untilDone(` with no
+///    `what:`, the second argument of `untilDone` in
+///    `ruddr_server/test/hc/support/waits.dart`, which its timeout says,
+///    nor `timeout:`, as the server's own `until`s take instead.
+///
 /// Run from the repository's root, with the Dart SDK alone:
 /// `dart run tool/test_style.dart check [--base <rev>]`, once
 /// `dart pub get --directory tool` has fetched `package:analyzer`, as a
@@ -143,6 +165,57 @@ class _Visitor extends RecursiveAstVisitor<void> {
   void _miss(AstNode at, Set<int> lines, String rule, String todo) =>
       misses.add(Miss(path, _lineOf(at.offset), lines, rule, todo));
 
+  /// The variables declared so far in the file and in each block around
+  /// what's visited, by their names, each with what it was last given in
+  /// the source's order, declared with or assigned, null for nothing yet
+  /// (rule 7): a wait kept in one, as a Given's `setUp` keeps it for its
+  /// when's, and awaited later is the wait it holds then.
+  final _scopes = <Map<String, Expression?>>[{}];
+
+  /// What the variable [name] was last given so far, in the nearest scope
+  /// that declares it; null for nothing, or none declared.
+  Expression? _declared(String name) {
+    for (final scope in _scopes.reversed) {
+      if (scope.containsKey(name)) return scope[name];
+    }
+    return null;
+  }
+
+  @override
+  void visitBlock(Block node) {
+    _scopes.add({});
+    super.visitBlock(node);
+    _scopes.removeLast();
+  }
+
+  @override
+  void visitVariableDeclarationList(VariableDeclarationList node) {
+    super.visitVariableDeclarationList(node);
+    if (node.parent is! VariableDeclarationStatement &&
+        node.parent is! TopLevelVariableDeclaration) {
+      return;
+    }
+    for (final variable in node.variables) {
+      _scopes.last[variable.name.lexeme] = variable.initializer;
+    }
+  }
+
+  @override
+  void visitAssignmentExpression(AssignmentExpression node) {
+    super.visitAssignmentExpression(node);
+    if (node case AssignmentExpression(
+      leftHandSide: SimpleIdentifier(:final name),
+      :final operator,
+    ) when operator.lexeme == '=') {
+      for (final scope in _scopes.reversed) {
+        if (scope.containsKey(name)) {
+          scope[name] = node.rightHandSide;
+          return;
+        }
+      }
+    }
+  }
+
   @override
   void visitMethodInvocation(MethodInvocation node) {
     final name = node.methodName.name;
@@ -155,6 +228,9 @@ class _Visitor extends RecursiveAstVisitor<void> {
     }
     if (node.target == null && name == 'until') {
       _checkWait(node);
+    }
+    if (name == 'until' || name == 'untilDone') {
+      _checkNamed(node);
     }
     if (node.target case SimpleIdentifier(
       name: 'Future',
@@ -171,6 +247,97 @@ class _Visitor extends RecursiveAstVisitor<void> {
       _checkDelay(node, node.argumentList);
     }
     super.visitInstanceCreationExpression(node);
+  }
+
+  @override
+  void visitAwaitExpression(AwaitExpression node) {
+    final chain = _Chain.of(node.expression, _declared);
+    if (chain.unbounded) {
+      _miss(
+        node,
+        {
+          ..._linesOf(node),
+          for (final declared in chain.declarations) ..._linesOf(declared),
+        },
+        _unboundedRule,
+        _unboundedTodo,
+      );
+    }
+    super.visitAwaitExpression(node);
+  }
+
+  @override
+  void visitForStatement(ForStatement node) {
+    _checkLoop(node);
+    super.visitForStatement(node);
+  }
+
+  @override
+  void visitForElement(ForElement node) {
+    _checkLoop(node);
+    super.visitForElement(node);
+  }
+
+  /// Rule 7: an `await for` over a stream with no `timeout(` along its
+  /// chain, reported on the lines from `await` to the stream, and those of
+  /// the variables' declarations along it.
+  void _checkLoop(ForLoop<AstNode> loop) {
+    if (loop case ForLoop(
+      awaitKeyword: final keyword?,
+      forLoopParts: ForEachParts(:final iterable),
+    )) {
+      final chain = _Chain.of(iterable, _declared);
+      if (chain.bounded) return;
+      final (first, last) = (_lineOf(keyword.offset), _lineOf(iterable.end));
+      misses.add(
+        Miss(
+          path,
+          first,
+          {
+            for (var line = first; line <= last; line++) line,
+            for (final declared in chain.declarations) ..._linesOf(declared),
+          },
+          _unboundedRule,
+          _unboundedTodo,
+        ),
+      );
+    }
+  }
+
+  static const _unboundedRule = 'a wait with no bound';
+  static const _unboundedTodo =
+      'bound it with .timeout(), or wait through untilDone '
+      '(test/hc/support/waits.dart), which names what it waited on';
+
+  /// Rule 8: an `until(` or `untilDone(` with no `what:`, nor, for
+  /// `untilDone`, a second argument, `null` none either; one that passes
+  /// `timeout:` is the server's own, as `AgentService.until`, which takes
+  /// no `what:` and has its bound there.
+  void _checkNamed(MethodInvocation node) {
+    final arguments = node.argumentList.arguments;
+    bool given(String name) => arguments.whereType<NamedArgument>().any(
+      (argument) =>
+          argument.name.lexeme == name &&
+          argument.argumentExpression is! NullLiteral,
+    );
+    final positional = [
+      for (final argument in arguments)
+        if (argument is! NamedArgument) argument,
+    ];
+    if (given('what') ||
+        given('timeout') ||
+        (node.methodName.name == 'untilDone' &&
+            positional.length > 1 &&
+            positional[1] is! NullLiteral)) {
+      return;
+    }
+    _miss(
+      node,
+      _linesOf(node),
+      'a wait that names nothing',
+      'say what it waits on with what:, which its timeout names, or, on an '
+          'API that takes no what:, bound it with timeout:',
+    );
   }
 
   /// Rule 1: each literal of a description of adjacent strings ends a
@@ -390,6 +557,173 @@ class _WaitReads extends RecursiveAstVisitor<void> {
   static bool _mirror(Expression expression) =>
       _nameOf(expression) == 'terminals' &&
       _nameOf(_targetOf(expression)) == 'gateway';
+}
+
+/// An awaited expression's chain of calls and reads, by their names alone,
+/// as the check reads no types (rule 7), through each local variable at
+/// its start, as what it was declared with, which [declared] finds.
+final class _Chain {
+  _Chain.of(Expression expression, this._declared) {
+    Expression? at = expression;
+    final read = <String>{};
+    while (at != null) {
+      at = switch (at) {
+        ParenthesizedExpression(:final expression) => expression,
+        AsExpression(:final expression) => expression,
+        PostfixExpression(:final operand) => operand,
+        IndexExpression(:final target) => target,
+        MethodInvocation(
+          :final methodName,
+          :final target,
+          :final argumentList,
+        ) =>
+          _link(
+            methodName.name,
+            call: true,
+            target: target,
+            arguments: argumentList,
+          ),
+        PropertyAccess(:final propertyName, :final target) => _link(
+          propertyName.name,
+          call: false,
+          target: target,
+        ),
+        PrefixedIdentifier(:final identifier, :final prefix) => _link(
+          identifier.name,
+          call: false,
+          target: prefix,
+        ),
+        SimpleIdentifier(:final name) when read.add(name) => _through(
+          _declared(name),
+        ),
+        _ => null,
+      };
+    }
+  }
+
+  final Expression? Function(String name) _declared;
+
+  /// What the local variables along it were declared with, in its order.
+  final declarations = <Expression>[];
+
+  Expression? _through(Expression? declaration) {
+    if (declaration != null) declarations.add(declaration);
+    return declaration;
+  }
+
+  /// A `Completer`'s, a `Stream`'s and a `Process`'s getters that wait.
+  static const _waitReads = {
+    'future',
+    'exitCode',
+    'first',
+    'last',
+    'single',
+    'length',
+    'isEmpty',
+  };
+
+  /// A `Stream`'s and a subscription's calls that wait.
+  static const _waitCalls = {
+    'firstWhere',
+    'lastWhere',
+    'singleWhere',
+    'elementAt',
+    'toList',
+    'toSet',
+    'drain',
+    'join',
+    'forEach',
+    'fold',
+    'reduce',
+    'any',
+    'every',
+    'contains',
+    'asFuture',
+  };
+
+  /// The matchers that make an `expectLater` a stream's wait, whatever
+  /// its subject (the coordinator's answer to S465's question).
+  static const _streamMatchers = {
+    'emits',
+    'emitsInOrder',
+    'emitsThrough',
+    'emitsAnyOf',
+    'emitsInAnyOrder',
+    'mayEmit',
+    'neverEmits',
+  };
+
+  /// The calls on a future that wait on it still.
+  static const _thens = {'then', 'catchError', 'whenComplete', 'onError'};
+
+  /// Its links, the last first: each call's or read's name, whether it's a
+  /// call, what it's on, and a call's arguments.
+  final _links =
+      <({String name, bool call, Expression? on, ArgumentList? arguments})>[];
+
+  Expression? _link(
+    String name, {
+    required bool call,
+    Expression? target,
+    ArgumentList? arguments,
+  }) {
+    _links.add((name: name, call: call, on: target, arguments: arguments));
+    return target;
+  }
+
+  /// Whether a `timeout(` is along it.
+  bool get bounded => _links.any((link) => link.call && link.name == 'timeout');
+
+  /// Whether it waits, past the calls that wait on what it waits on, with
+  /// no `timeout(` along it, its subject's declarations among its own for
+  /// an `expectLater`'s ([unbounded]).
+  late final bool unbounded = _unbounded();
+
+  /// Whether it waits, past the calls that wait on what it waits on, with
+  /// no `timeout(` along it: `Future.any(` and the like are no stream's,
+  /// and an `expectLater` waits on a stream with a stream's matcher, its
+  /// subject unbounded.
+  bool _unbounded() {
+    if (bounded) return false;
+    final wait = _links
+        .skipWhile((link) => link.call && _thens.contains(link.name))
+        .firstOrNull;
+    return switch (wait) {
+      null => false,
+      (name: final name, call: false, on: _, arguments: _) =>
+        _waitReads.contains(name),
+      (name: 'expectLater', call: true, on: _, :final arguments?) =>
+        _streamMatched(arguments),
+      (name: final name, call: true, :final on, arguments: _) =>
+        _waitCalls.contains(name) && !_isFuture(on),
+    };
+  }
+
+  /// Whether [arguments], an `expectLater`'s, match a stream with one of
+  /// [_streamMatchers] whose subject has no `timeout(` along it.
+  bool _streamMatched(ArgumentList arguments) {
+    final positional = [
+      for (final argument in arguments.arguments)
+        if (argument is Expression) argument,
+    ];
+    if (positional.length < 2) return false;
+    if (positional[1] case MethodInvocation(
+      :final methodName,
+    ) when _streamMatchers.contains(methodName.name)) {
+      final subject = _Chain.of(positional[0], _declared);
+      declarations.addAll(subject.declarations);
+      return !subject.bounded;
+    }
+    return false;
+  }
+
+  /// Whether [on] is `Future`, as `Future.any(` is on, or an import's
+  /// `Future`, as `async.Future.any(`.
+  static bool _isFuture(Expression? on) => switch (on) {
+    SimpleIdentifier(name: 'Future') => true,
+    PrefixedIdentifier(identifier: SimpleIdentifier(name: 'Future')) => true,
+    _ => false,
+  };
 }
 
 /// The lines of each `*_test.dart` file changed since [fork], committed or

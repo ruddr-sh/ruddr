@@ -297,7 +297,10 @@ void main() {
   test('Given a chat at rest, '
       'when its agent ends, '
       'then its row shows it ended.', () async {
-    await until(() => world.agents.gateway.terminals[id]?.live == false);
+    await until(
+      () => world.agents.gateway.terminals[id]?.live == false,
+      what: 'its terminal ended',
+    );
   });
 }
 ''');
@@ -327,7 +330,10 @@ void main() {
   test('Given a chat at rest, '
       'when its agent ends, '
       'then its row shows it ended.', () async {
-    await until(() => !(world.agents.agents[id]?.live ?? true));
+    await until(
+      () => !(world.agents.agents[id]?.live ?? true),
+      what: 'its agent ended',
+    );
   });
 }
 ''');
@@ -357,7 +363,10 @@ void main() {
   test('Given a chat at rest, '
       'when hc runs its agent, '
       'then its row shows it.', () async {
-    await until(() => world.agents.gateway.terminals.containsKey(id));
+    await until(
+      () => world.agents.gateway.terminals.containsKey(id),
+      what: 'hc to hold its terminal',
+    );
   });
 }
 ''');
@@ -386,7 +395,10 @@ void main() {
   test('Given a chat at rest, '
       'when hc removes its agent, '
       'then its row shows none.', () async {
-    await until(() => !world.agents.gateway.terminals.containsKey(id));
+    await until(
+      () => !world.agents.gateway.terminals.containsKey(id),
+      what: 'hc to drop its terminal',
+    );
   });
 }
 ''');
@@ -410,7 +422,10 @@ void main() {
   test('Given a chat at rest, '
       'when its turn ends, '
       'then its row shows it.', () async {
-    await until(() => world.list.rowOf(chatId)?.lastTurnEndedAt == at);
+    await until(
+      () => world.list.rowOf(chatId)?.lastTurnEndedAt == at,
+      what: 'its row to end its turn',
+    );
   });
 }
 ''');
@@ -444,6 +459,658 @@ void main() {
     await rowRead(world.list, chatId, (row) => row.lastTurnEndedAt == at);
   });
 }
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits a stream\'s first event with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final event = await world.events.first;
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits a stream\'s first event with a timeout, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final event = await world.events.first.timeout(hangAfter);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits a stream\'s first event through then, with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final id = await world.events.first.then((event) => event.id);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits a completer\'s future with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await opened.future;
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that loops over a stream with await for and no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound at its await, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when its agent ends, '
+      'then its row shows it ended.', () async {
+    await for (final event in world.events) {
+      if (event.ended) break;
+    }
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that waits for a stream\'s first event through untilDone, naming what it waits on, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await untilDone(world.events.first, 'its first event');
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test('Given a test file changed since projects that awaits Future.any, '
+      'when the changes are checked, '
+      'then the check reports nothing, exiting 0.', () async {
+    write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await Future.any([opening, closing]);
+  });
+}
+''');
+
+    final result = await style(['check']);
+
+    expect(
+      (result.exitCode, result.stdout),
+      (0, 'test_style: 1 changed test file, no misses.\n'),
+    );
+  });
+
+  test(
+    'Given a test file changed since projects that keeps a stream\'s wait for its switch before the action and awaits it after, with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final switched = world.events.firstWhere((event) => event.switched);
+    await world.open();
+    await switched;
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:7: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that keeps a stream\'s wait for its switch before the action and awaits it after with a timeout, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final switched = world.events.firstWhere((event) => event.switched);
+    await world.open();
+    await switched.timeout(hangAfter);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits an expectLater of a stream\'s events in order with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await expectLater(world.events, emitsInOrder([opened, shown]));
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits an expectLater of a future\'s completion, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await expectLater(world.opened, completion(isTrue));
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits a process\'s exit code with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final exit = await process.exitCode;
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits Future.any through a prefixed import of dart:async, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+import 'dart:async' as async;
+
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await async.Future.any([opening, closing]);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that waits for a chat\'s record with the server\'s until, bounded by its timeout, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await world.agents.until(chatId, (record) => record.paused, timeout: hangAfter);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects whose Given keeps a stream\'s first event with no bound in its setUp and whose when awaits it, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound at the when\'s await, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  group('Given a token kept behind it,', () {
+    late Future<void> told;
+
+    setUp(() {
+      told = world.heard().first;
+    });
+
+    test('when the phone pairs, '
+        'then its token is kept.', () async {
+      await told;
+    });
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:11: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects that awaits a first event kept with a timeout, then keeps the next with none and awaits it, '
+    'when the changes are checked, '
+    'then the check reports the second wait alone, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens twice, '
+      'then each opening is heard.', () async {
+    var heard = world.events.first.timeout(hangAfter);
+    await heard;
+    heard = world.events.first;
+    await heard;
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:8: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given projects holding in a_test.dart an await for over a stream kept with a timeout, and a change since to that stream\'s declaration alone that drops its timeout, '
+    'when the changes are checked, '
+    'then the check reports the await for as a wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when its agent ends, '
+      'then its row shows it ended.', () async {
+    final input = world.events.timeout(hangAfter);
+    await for (final event in input) {
+      if (event.ended) break;
+    }
+  });
+}
+''');
+      await git(['commit', '--quiet', '--all', '--message', 'Bounded loop']);
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when its agent ends, '
+      'then its row shows it ended.', () async {
+    final input = world.events;
+    await for (final event in input) {
+      if (event.ended) break;
+    }
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:6: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given projects holding in a_test.dart an expectLater of a stream kept with a timeout, and a change since to that stream\'s declaration alone that drops its timeout, '
+    'when the changes are checked, '
+    'then the check reports the expectLater as a wait with no bound, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final input = world.events.timeout(hangAfter);
+    await expectLater(input, emitsInOrder([opened, shown]));
+  });
+}
+''');
+      await git(['commit', '--quiet', '--all', '--message', 'Bounded events']);
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final input = world.events;
+    await expectLater(input, emitsInOrder([opened, shown]));
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:6: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects with an until that names nothing it waits on, '
+    'when the changes are checked, '
+    'then the check reports the wait that names nothing, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await until(() => world.thread.isNotEmpty);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait that names nothing — say what it waits '
+              'on with what:, which its timeout names, or, on an API that '
+              'takes no what:, bound it with timeout:\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects with an until whose what: is null, '
+    'when the changes are checked, '
+    'then the check reports the wait that names nothing, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await until(() => world.thread.isNotEmpty, what: null);
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait that names nothing — say what it waits '
+              'on with what:, which its timeout names, or, on an API that '
+              'takes no what:, bound it with timeout:\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since projects with an until naming what it waits on with what:, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    await until(() => world.thread.isNotEmpty, what: 'its thread');
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
+    'Given projects holding in a_test.dart a first event awaited with no bound and an until that names nothing, and a change since to that file\'s other lines alone, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final event = await world.events.first;
+    await until(() => world.thread.isNotEmpty);
+  });
+}
+
+void helper() {}
+''');
+      await git(['commit', '--quiet', '--all', '--message', 'Old waits']);
+      write('test/a_test.dart', '''
+void main() {
+  test('Given a chat at rest, '
+      'when it opens, '
+      'then its thread shows.', () async {
+    final event = await world.events.first;
+    await until(() => world.thread.isNotEmpty);
+  });
+}
+
+void helper() => print('changed');
 ''');
 
       final result = await style(['check']);
