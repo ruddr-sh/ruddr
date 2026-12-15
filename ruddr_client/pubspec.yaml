@@ -9,6 +9,9 @@ dependencies:
   args: ^2.7.0
   cli_tools: 0.13.2
   config: ^0.9.0
+  # The sealed note a push carries through the relay (L402): libsodium's
+  # sealed box, in pure Dart, under the MIT license.
+  pinenacl: 0.6.0
   # The cloud's models the server's account carries (S419).
   ruddr_cloud_client:
     path: ../ruddr_cloud/ruddr_cloud_client
