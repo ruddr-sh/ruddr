@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.284.0
+<!-- at 0e08e177 -->
+
+- feat: Forwards a phone's connection on your Wi-Fi from Ruddr's Windows app to the server, after one Allow, and says how to undo it when Windows said no. <!-- 20261213042009-A310.md -->
+
 ## 0.283.0
 <!-- at 1fecf45b -->
 
