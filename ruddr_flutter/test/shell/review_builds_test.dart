@@ -5,21 +5,26 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitsFor;
 import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/builds.dart';
 import '../support/code_cursor.dart' show scrollNotches;
+import '../support/motion.dart' show settle;
 import '../support/system.dart' show setReducedMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'rail_glide_test.dart' show writeLines;
+import 'review_card_test.dart' show commitWaits, pushedTo44;
 import 'review_code_test.dart' show pickBox;
 import 'review_fold_test.dart' show allOfTheFold;
 import 'review_language_test.dart' show line42, openPicker;
 import 'review_notes_test.dart' show line43, n1Card, noteBackend;
+import 'review_outdated_test.dart' show clickRowInThreads, short;
 
 // The review's code builds for a change, never for a frame of its motion
 // (A133; the review's speed page, causes 3, 7 and 8): a fold growing open,
@@ -182,6 +187,114 @@ void main() {
           (scrolled: true, under: true),
         );
       });
+
+      testWidgets(
+        'when the code scrolls twenty notches down and Commits is clicked in its list, '
+        'then the list shows the commits, and the code stands on the lines it was scrolled to, where it was.',
+        (tester) async {
+          await openItsFold(tester);
+          await scrollNotches(tester, tester.getCenter(reviewCode), 20);
+          await letPageSettle(tester);
+          final stood = (
+            at: codeScrollOf(tester).pixels,
+            lines: codeShown(tester).join(' / '),
+          );
+
+          await tester.tap(inReviewList(find.text('Commits')));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              commits: inReviewList(find.text('History')).evaluate().length,
+              scrolled: stood.at > 0,
+              at: codeScrollOf(tester).pixels,
+              lines: codeShown(tester).join(' / '),
+            ),
+            (commits: 1, scrolled: true, at: stood.at, lines: stood.lines),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Commits is clicked in its list, '
+        'then the list builds, and neither the review, its bar nor its code builds (A321).',
+        (tester) async {
+          await openItsFold(tester);
+
+          final built = await builtOf<Widget>(() async {
+            await tester.tap(inReviewList(find.text('Commits')));
+            await letPageSettle(tester);
+          });
+
+          expect(
+            (
+              list: built.whereType<ReviewList>().isNotEmpty,
+              review: built.whereType<ReviewPane>().length,
+              bar: built.whereType<PageBar>().length,
+              code: built.whereType<ReviewCode>().length,
+            ),
+            (list: true, review: 0, bar: 0, code: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review given a window 480 tall, your note on the picker's line 40 as its first commit left it, which the second pushed down to 41, and its thread open from its row in Threads, "
+    "when an agent's third commit pushes its lines down to 44, "
+    "then the review's bar says a commit waits, and it alone builds: neither the review, its list nor its code does (A321).",
+    (tester) async {
+      final backend = ReviewPage.placedBackend(
+        ReviewPage.movedNote,
+        path: '${ReviewPage.picker}:41',
+        files: [ReviewPage.helpersFile, ...ReviewPage.reviewOf().files],
+      );
+      await startWithReview(tester, backend, size: short);
+      await openReviewExpanded(tester);
+      await clickRowInThreads(tester, 'Line 41  picker.dart');
+
+      final built = await builtOf<Widget>(() async {
+        backend.tellReview(pushedTo44());
+        await settle(tester);
+      });
+
+      expect(
+        (
+          waits: commitWaits.evaluate().length,
+          bar: built.whereType<PageBar>().isNotEmpty,
+          review: built.whereType<ReviewPane>().length,
+          list: built.whereType<ReviewList>().length,
+          code: built.whereType<ReviewCode>().length,
+        ),
+        (waits: 1, bar: true, review: 0, list: 0, code: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review docked beside Design pages, its list shown on Files, '
+    'when Commits is clicked in its list, '
+    'then the list builds, showing the commits, and neither the review nor its bar builds (A321).',
+    (tester) async {
+      await startWithReview(tester, ReviewPage.backend());
+      await openReviewDocked(tester);
+      await showReviewList(tester);
+
+      final built = await builtOf<Widget>(() async {
+        await tester.tap(inReviewList(find.text('Commits')));
+        await letPageSettle(tester);
+      });
+
+      expect(
+        (
+          commits: inReviewList(find.text('History')).evaluate().length,
+          list: built.whereType<ReviewList>().isNotEmpty,
+          review: built.whereType<ReviewPane>().length,
+          bar: built.whereType<PageBar>().length,
+        ),
+        (commits: 1, list: true, review: 0, bar: 0),
+      );
     },
   );
 

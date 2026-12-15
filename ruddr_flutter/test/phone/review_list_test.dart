@@ -1,8 +1,13 @@
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart' show Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
+import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 
+import '../support/builds.dart' show builtOf;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
@@ -131,6 +136,29 @@ void main() {
           (picker: 1, test: 1),
         );
       });
+
+      testWidgets(
+        'when Open review and Commits are tapped, '
+        'then the list builds, showing the commits, and neither the review nor its bar builds (A321).',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          final built = await builtOf<Widget>(() async {
+            await tester.tap(inReviewList(find.text('Commits')));
+            await letPageSettle(tester);
+          });
+
+          expect(
+            (
+              commits: inReviewList(find.text('History')).evaluate().length,
+              list: built.whereType<ReviewList>().isNotEmpty,
+              review: built.whereType<ReviewPane>().length,
+              bar: built.whereType<PagePhoneBar>().length,
+            ),
+            (commits: 1, list: true, review: 0, bar: 0),
+          );
+        },
+      );
     },
   );
 

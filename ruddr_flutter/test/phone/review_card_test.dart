@@ -1,9 +1,13 @@
-import 'package:flutter/widgets.dart' show EditableText;
+import 'package:flutter/widgets.dart' show EditableText, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPhoneCode;
+import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
 
+import '../support/builds.dart' show builtOf;
 import '../support/motion.dart' show settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -55,6 +59,35 @@ void main() {
           await settle(tester);
 
           expect(find.textContaining('a commit waits'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        "when an agent's third commit pushes its lines down to 44, "
+        "then the review's bar says a commit waits, and it alone builds: neither the review nor its code does (A321).",
+        (tester) async {
+          await openRowOnPhone(tester, backend, 'Line 41  picker.dart');
+
+          final built = await builtOf<Widget>(() async {
+            backend.tellReview(
+              ReviewPage.atThird(
+                places: {
+                  'n1': (path: '${ReviewPage.picker}:44', side: CodeSide.head),
+                },
+              ),
+            );
+            await settle(tester);
+          });
+
+          expect(
+            (
+              waits: find.textContaining('a commit waits').evaluate().length,
+              bar: built.whereType<PagePhoneBar>().isNotEmpty,
+              review: built.whereType<ReviewPane>().length,
+              code: built.whereType<ReviewPhoneCode>().length,
+            ),
+            (waits: 1, bar: true, review: 0, code: 0),
+          );
         },
       );
     },

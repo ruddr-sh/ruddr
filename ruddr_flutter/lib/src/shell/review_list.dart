@@ -103,11 +103,14 @@ const _phoneFile = 13.5;
 /// its coordinator's branch first, then each unit's. The row [shows] is
 /// selected, and a click on one shows it, as [onFile], [onCommit] and
 /// [onUnit] say.
+///
+/// It stands on the key where you stand in the review ([ReviewPlace]),
+/// which it hears itself, so that a pick of another builds it alone, the
+/// code where it was (A321).
 class ReviewList extends HookConsumerWidget {
   const ReviewList({
     super.key,
     required this.review,
-    required this.keyed,
     required this.shows,
     required this.onKey,
     required this.onFile,
@@ -164,7 +167,6 @@ class ReviewList extends HookConsumerWidget {
   /// of its progress after one of them is yours, and glides (A135's
   /// ruling).
   final int yourMarks;
-  final ReviewKey keyed;
   final ReviewShows? shows;
   final ValueChanged<ReviewKey> onKey;
   final ValueChanged<String> onFile;
@@ -183,6 +185,9 @@ class ReviewList extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final keyed = ref.watch(
+      reviewPlaceProvider(review.page).select((place) => place.keyedIn(review)),
+    );
     // A commit's date takes its year on New Year's Day.
     final now = useTime(
       ref.watch(clockProvider),

@@ -1838,6 +1838,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   bool get _phone =>
       !widget.expanded && FormFactor.of(context) == FormFactor.phone;
 
+  /// Whether a commit waits, held while a card is open (review/p5 D;
+  /// A213), in any of [review]'s folders: one held that isn't the version
+  /// shown, as [ref], the bar's own, hears it alone (A321).
+  bool _commitWaitsIn(WidgetRef ref, Review? review) => ref.watch(
+    reviewHoldProvider(widget.page).select(
+      (held) => review != null && held != null && held != review.version,
+    ),
+  );
+
   /// Whether the sheet holds the threads, or the one picked: once Threads
   /// brings it, a thread is picked, or a tap on its lines opens it.
   bool _listOpen = false;
@@ -3676,7 +3685,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ref.watch(pageViewProvider(widget.page));
     final threads = _threadsIn(review);
     _listLeast = _listLeastOf(review, threads);
-    final place = ref.watch(reviewPlaceProvider(widget.page));
+    // On the desktop, the code shows whole, docked too, its list folded
+    // into its button (A156); the phone's list comes first.
+    final whole = !_phone;
+    // Of where you stand, what it draws alone: what the code shows, the
+    // change in front of you, each going there, and whether you asked for
+    // what waits on you. The list hears its key itself, and the view's
+    // count is read where it's used, so that a pick of the list's key
+    // builds the list alone (A321).
+    final place = ref.watch(
+      reviewPlaceProvider(widget.page).select(
+        (place) => (
+          shows: review == null ? null : shownOf(review, place, whole: whole),
+          at: place.at,
+          goes: place.goes,
+          waiting: place.waiting,
+        ),
+      ),
+    );
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     final expanded = widget.expanded;
     // Whether the room holds the list beside the code reads the list's
@@ -3733,11 +3759,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       lost: ref.watch(serverReachProvider.select((reach) => reach.lost)),
     );
     _tellShown();
-    // On the desktop, the code shows whole, docked too, its list folded
-    // into its button (A156); the phone's list comes first.
-    final shows = review == null
-        ? null
-        : shownOf(review, place, whole: !_phone);
+    final shows = place.shows;
     _shown = shows;
     _scrollFor(shows);
     if (review != null) _askLenses(review, shows);
@@ -3910,95 +3932,98 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // A team's what landed on its coordinator's branch (S131).
     final landed = review?.landed ?? const <ReviewCommit>[];
     final toSend = ref.watch(pageNotesToSendProvider(widget.page));
-    // A commit held while a card is open (review/p5 D; A213), in any of
-    // its folders: the head says it waits, docked before its lenses.
-    final held = ref.watch(reviewHoldProvider(widget.page));
-    final commitWaits =
-        review != null && held != null && held != review.version;
     // How it closed, docked, where its head isn't said (S291).
     final closedDocked = expanded ? null : review?.closed;
-    // The bar as the room has the list, which it's built in.
-    PageBar barOf() => PageBar(
-      page: page,
-      chatName: chatName,
-      shown: null,
-      expanded: expanded,
-      changes: 0,
-      canSee: review?.state.since.isNotEmpty ?? false,
-      noting: _composing && _newOnItself,
-      threads: standingOfPage.threads,
-      listOpen: false,
-      onSeen: () => unawaited(
-        _quietly(
-          ref.read(backendProvider).seeReview(widget.page),
-          'while saying a review was seen',
-        ),
-      ),
-      onNoting: page?.dropped ?? false ? null : _noteOnItself,
-      onList: null,
-      onBack: widget.onBack,
-      backTip: widget.backTip,
-      listShown: _listShown,
-      onShownList: review == null ? null : _toggleShownList,
-      onTitle: null,
-      toSend: toSend,
-      title: review == null ? null : reviewTitleOf(review),
-      // A commit held while a card is open says it waits (review/p5 D;
-      // A213), its head the one you read until none is. A closed one says
-      // how it closed, merged or closed, its code kept no more (S291).
-      detail: switch (review) {
-        null => '',
-        Review(closed: final closed?) => closed.name,
-        final review => [
-          reviewHeadOf(review),
-          if (commitWaits) 'a commit waits',
-        ].join(' · '),
-      },
-      // A PR's Post review, last (S258; review.md, *Its head*); a closed
-      // review's Reopen in its place (S334).
-      post: review != null && (review.ofPull || review.closed != null)
-          ? ReviewPostPlace(page: widget.page)
-          : null,
-      lens:
-          since == null &&
-              landed.isEmpty &&
-              !(commitWaits && !expanded) &&
-              closedDocked == null
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: [
-                // Docked, where the head isn't said, how it closed (S291)
-                // or that a commit waits.
-                if (closedDocked case final how?) Text(how.name),
-                if (commitWaits && !expanded)
-                  const Flexible(child: BarNews('A commit waits')),
-                if (landed.isNotEmpty)
-                  Flexible(
-                    child: _BarLens(
-                      label: 'Landed since ${review?.baseBranch ?? 'main'}',
-                      count: landed.length,
-                      on: shows is ReviewLandedShows,
-                      onTap: places.landed,
-                    ),
-                  ),
-                if (since != null)
-                  Flexible(
-                    // Its count's lenses read as it shows (S224).
-                    child: AsksLenses(
-                      page: widget.page,
-                      commits: sinceCommitsOf(review!),
-                      child: _BarLens(
-                        label: 'Since your review',
-                        count: since.count,
-                        on: shows is ReviewSinceShows,
-                        onTap: places.since,
-                      ),
-                    ),
-                  ),
-              ],
+    // The bar as the room has the list, which it's built in. A commit held
+    // while a card is open (review/p5 D; A213), in any of its folders, the
+    // head says it waits, docked before its lenses: the bar hears it
+    // alone, so that it comes and goes building the bar alone (A321).
+    Widget barOf() => Consumer(
+      builder: (context, ref, _) {
+        final commitWaits = _commitWaitsIn(ref, review);
+        return PageBar(
+          page: page,
+          chatName: chatName,
+          shown: null,
+          expanded: expanded,
+          changes: 0,
+          canSee: review?.state.since.isNotEmpty ?? false,
+          noting: _composing && _newOnItself,
+          threads: standingOfPage.threads,
+          listOpen: false,
+          onSeen: () => unawaited(
+            _quietly(
+              ref.read(backendProvider).seeReview(widget.page),
+              'while saying a review was seen',
             ),
+          ),
+          onNoting: page?.dropped ?? false ? null : _noteOnItself,
+          onList: null,
+          onBack: widget.onBack,
+          backTip: widget.backTip,
+          listShown: _listShown,
+          onShownList: review == null ? null : _toggleShownList,
+          onTitle: null,
+          toSend: toSend,
+          title: review == null ? null : reviewTitleOf(review),
+          // A commit held while a card is open says it waits (review/p5 D;
+          // A213), its head the one you read until none is. A closed one says
+          // how it closed, merged or closed, its code kept no more (S291).
+          detail: switch (review) {
+            null => '',
+            Review(closed: final closed?) => closed.name,
+            final review => [
+              reviewHeadOf(review),
+              if (commitWaits) 'a commit waits',
+            ].join(' · '),
+          },
+          // A PR's Post review, last (S258; review.md, *Its head*); a closed
+          // review's Reopen in its place (S334).
+          post: review != null && (review.ofPull || review.closed != null)
+              ? ReviewPostPlace(page: widget.page)
+              : null,
+          lens:
+              since == null &&
+                  landed.isEmpty &&
+                  !(commitWaits && !expanded) &&
+                  closedDocked == null
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    // Docked, where the head isn't said, how it closed (S291)
+                    // or that a commit waits.
+                    if (closedDocked case final how?) Text(how.name),
+                    if (commitWaits && !expanded)
+                      const Flexible(child: BarNews('A commit waits')),
+                    if (landed.isNotEmpty)
+                      Flexible(
+                        child: _BarLens(
+                          label: 'Landed since ${review?.baseBranch ?? 'main'}',
+                          count: landed.length,
+                          on: shows is ReviewLandedShows,
+                          onTap: places.landed,
+                        ),
+                      ),
+                    if (since != null)
+                      Flexible(
+                        // Its count's lenses read as it shows (S224).
+                        child: AsksLenses(
+                          page: widget.page,
+                          commits: sinceCommitsOf(review!),
+                          child: _BarLens(
+                            label: 'Since your review',
+                            count: since.count,
+                            on: shows is ReviewSinceShows,
+                            onTap: places.since,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        );
+      },
     );
     Widget codeOf(double width) {
       // This pick's own scroll, rows and list, which its view keeps as it
@@ -4299,7 +4324,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ? const SizedBox.shrink()
         : ReviewList(
             review: review,
-            keyed: place.keyedIn(review),
             shows: shows,
             onKey: places.pick,
             // What a row opens shows, its list folding beside a chat.
@@ -4605,27 +4629,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   ?.name,
             ),
           );
-    final bar = PagePhoneBar(
-      page: page,
-      shown: null,
-      threads: threads,
-      listOpen: _listOpen,
-      onList: _toggleList,
-      noting: _composing && _newOnItself,
-      onNoting: page?.dropped ?? false ? null : _noteOnItself,
-      onTitle: null,
-      title: review == null ? null : reviewTitleOf(review),
-      // How it closed, merged or closed, whole after its project (S291).
-      kept: review?.closed?.name,
-      // A commit held while the sheet shows a thread or a new note's box
-      // says it waits (review/p5 D; A213).
-      // No chat: a page's bar names it once (pages.md; page-bar/p1 A).
-      detail: [
-        ?projectName,
-        if (ref.watch(reviewHoldProvider(widget.page)) case final held?
-            when review != null && held != review.version)
-          'a commit waits',
-      ].join(' · '),
+    // A commit held while the sheet shows a thread or a new note's box
+    // says it waits (review/p5 D; A213): the bar hears it alone, as the
+    // desktop's does (A321).
+    final bar = Consumer(
+      builder: (context, ref, _) => PagePhoneBar(
+        page: page,
+        shown: null,
+        threads: threads,
+        listOpen: _listOpen,
+        onList: _toggleList,
+        noting: _composing && _newOnItself,
+        onNoting: page?.dropped ?? false ? null : _noteOnItself,
+        onTitle: null,
+        title: review == null ? null : reviewTitleOf(review),
+        // How it closed, merged or closed, whole after its project (S291).
+        kept: review?.closed?.name,
+        // No chat: a page's bar names it once (pages.md; page-bar/p1 A).
+        detail: [
+          ?projectName,
+          if (_commitWaitsIn(ref, review)) 'a commit waits',
+        ].join(' · '),
+      ),
     );
     // Your open threads' lines, ringed, a tap opening their thread.
     final noted = _standingLines(reviewThreads, review);
