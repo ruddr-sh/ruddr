@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/thread.dart'
+    show AgentMessage, ThreadItem;
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
@@ -8,9 +10,12 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
+import 'package:ruddr_flutter/src/shell/thread_view.dart'
+    show BubbleView, ThreadView;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
+import '../support/builds.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart'
@@ -31,21 +36,27 @@ final drawnPanelWidth = (SideWidths.drawnPanel * Shell.zoom).roundToDouble();
 Finder inPanel(Finder finder) =>
     find.descendant(of: find.byType(SidePanelView), matching: finder);
 
+/// Where the chat's thread is drawn, across the chat.
+Finder get threadOf => find.byType(ThreadView);
+
 /// Where the window's body is drawn.
 Rect bodyOf(WidgetTester tester) => tester.getRect(find.byType(WindowBody));
 
 /// Starts the app in a desktop window [width] wide, as tall as a drawing,
 /// on [frame] when given, with the card state's chats and decisions, and
-/// Design pages open.
+/// Design pages open, [thread] in it.
 Future<void> openDesignPages(
   WidgetTester tester, {
   double width = 1280,
   FakeFrame? frame,
+  List<ThreadItem>? thread,
 }) async {
   setWindowSize(tester, Size(width, desktopDrawing.height));
   await pumpApp(
     tester,
-    backend: DecisionsPage.backend(),
+    backend: DecisionsPage.backend(
+      threads: {DecisionsPage.designPages.id: ?thread},
+    ),
     frame: frame ?? FakeFrame(),
   );
   await readDecisions(tester);
@@ -133,6 +144,60 @@ void main() {
         tester.widget<EditableText>(composerField).focusNode.hasFocus,
         isFalse,
       );
+    },
+  );
+
+  // A319: the chat's column is centred as its thread lays out, so that a
+  // panel's glide, which narrows the chat a step a frame, builds none of
+  // its messages, and the column starts on a whole pixel at every width.
+  testWidgets(
+    "Given Design pages open in a full-HD window with its agent's message alone, the chat wider than its column beside a panel, "
+    'when P8 opens in the side panel, and each frame of its glide passes, '
+    'then none of its messages builds.',
+    (tester) async {
+      await openDesignPages(
+        tester,
+        width: 1920,
+        thread: [
+          ...DecisionsPage.designPagesCardThread.whereType<AgentMessage>(),
+        ],
+      );
+
+      // A screen's frame apart, so that each step of the chat's width
+      // lays it out, none skipped.
+      final built = await buildsOf<BubbleView>(() async {
+        openDecision(tester, DecisionsPage.p8.id);
+        await eachFrame(tester, motionLimit, () {});
+      });
+
+      expect(built, 0);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in a window as wide as a drawing with its agent's message alone, "
+    'when P8 opens in the side panel, narrowing the chat to less than its column and its sides, '
+    "then at each frame of its glide the chat's column starts on a whole pixel, centred in the chat.",
+    (tester) async {
+      await openDesignPages(
+        tester,
+        thread: [
+          ...DecisionsPage.designPagesCardThread.whereType<AgentMessage>(),
+        ],
+      );
+
+      openDecision(tester, DecisionsPage.p8.id);
+      final frames = await eachFrame(tester, motionLimit, () {
+        final chat = tester.getRect(threadOf);
+        final column = tester.getRect(find.byType(BubbleView));
+        final room = (column.left - chat.left, chat.right - column.right);
+        return (
+          whole: column.left == column.left.roundToDouble(),
+          centred: (room.$1 - room.$2).abs() <= 1,
+        );
+      });
+
+      expect(frames, everyElement((whole: true, centred: true)));
     },
   );
 
