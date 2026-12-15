@@ -148,12 +148,12 @@ class PageBar extends StatelessWidget {
           softWrap: false,
           overflow: TextOverflow.ellipsis,
           child: CustomMultiChildLayout(
-            delegate: _BarLayout(gap: expanded ? 10 : 8),
+            delegate: BarLayout(gap: expanded ? 10 : 8),
             children: [
               // What the page is takes the room the rest leaves, its file
               // cut short first, then its title; its version whole.
               LayoutId(
-                id: _BarPart.title,
+                id: BarPart.title,
                 child: CutRow(
                   spacing: expanded ? 10 : 8,
                   children: [
@@ -186,14 +186,14 @@ class PageBar extends StatelessWidget {
                 ),
               ),
               if (lens case final lens?)
-                LayoutId(id: _BarPart.changes, child: lens)
+                LayoutId(id: BarPart.changes, child: lens)
               else if (canSee && changes > 0)
                 LayoutId(
-                  id: _BarPart.changes,
+                  id: BarPart.changes,
                   child: BarNews(_sinceYouLooked(changes)),
                 ),
               LayoutId(
-                id: _BarPart.buttons,
+                id: BarPart.buttons,
                 child: _PageButtons(
                   page: page,
                   expanded: expanded,
@@ -473,16 +473,12 @@ class _PageButtons extends ConsumerWidget {
         if (onList case final onList?)
           Folds(
             at: _threadsFolds,
-            child: _BarButton(
-              glyph: Glyphs.thread,
-              label: 'Threads',
+            child: ThreadsToggle(
               // Docked, its icon and its count alone.
               shows: expanded,
-              count: threads == 0 ? null : threads,
+              count: threads,
               you: true,
               on: listOpen,
-              ghost: true,
-              folds: true,
               onPressed: onList,
             ),
           ),
@@ -546,7 +542,7 @@ class _PageButtons extends ConsumerWidget {
                       label: 'Threads',
                       trailing: threads == 0
                           ? null
-                          : _BarCount(threads, you: true, on: false),
+                          : BarCount(threads, you: true, on: false),
                       onTap: then(onList),
                     ),
                   if (onNoting != null && folded.contains(_noteFolds))
@@ -1024,6 +1020,21 @@ class PageEditsBar extends StatelessWidget {
   /// What it says of [edits], some of which the last save left out.
   final String Function(MarkdownEdits edits) refusedOf;
 
+  /// What it says of [edits] waiting in [editing]: how many, or, once the
+  /// last save left some out, what [refusedOf] says of them, or that the
+  /// last save didn't save them; as a head's ⋯ says it too, holding them.
+  static String saysOf(
+    PageEditing editing,
+    MarkdownEdits edits,
+    String Function(MarkdownEdits edits) refusedOf,
+  ) => switch (edits.count) {
+    _ when edits.refused > 0 => refusedOf(edits),
+    1 when editing.failed => "1 change didn't save",
+    final count when editing.failed => "$count changes didn't save",
+    1 => '1 change',
+    final count => '$count changes',
+  };
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: editing,
@@ -1032,7 +1043,6 @@ class PageEditsBar extends StatelessWidget {
       if (edits == null || edits.count == 0) {
         return const SizedBox.shrink();
       }
-      final count = edits.count;
       final palette = Palette.of(context);
       return DefaultTextStyle.merge(
         style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
@@ -1046,13 +1056,7 @@ class PageEditsBar extends StatelessWidget {
             Flexible(
               child: Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: BarNews(switch (count) {
-                  _ when edits.refused > 0 => refusedOf(edits),
-                  1 when editing.failed => "1 change didn't save",
-                  _ when editing.failed => "$count changes didn't save",
-                  1 => '1 change',
-                  _ => '$count changes',
-                }),
+                child: BarNews(saysOf(editing, edits, refusedOf)),
               ),
             ),
             Button(
@@ -1540,7 +1544,7 @@ class _BarButtonState extends State<_BarButton> {
                     // `.sendgold b`).
                     child: widget.gold
                         ? Text('$count', style: wordsStyle)
-                        : _BarCount(count, you: widget.you, on: widget.on),
+                        : BarCount(count, you: widget.you, on: widget.on),
                   ),
               ],
             ),
@@ -1571,8 +1575,8 @@ class _BarButtonState extends State<_BarButton> {
 /// A bar button's count (design page 14's `.n`): in the accent while they
 /// wait on you ([you]), else on the page's ground while its button is [on];
 /// and in ⋯'s item of the tool that folded there.
-class _BarCount extends StatelessWidget {
-  const _BarCount(this.count, {required this.you, required this.on});
+class BarCount extends StatelessWidget {
+  const BarCount(this.count, {super.key, required this.you, required this.on});
 
   final int count;
   final bool you;
@@ -1603,16 +1607,61 @@ class _BarCount extends StatelessWidget {
   }
 }
 
-/// The bar's parts, as [_BarLayout] places them.
-enum _BarPart { title, changes, buttons }
+/// Threads in a page's bar (design page 73's `.tb`), and in Files' head
+/// over a Markdown file and its margin (A301): its icon, its words while
+/// [shows] and they fit, folding past its room to leave its icon, with its
+/// tip (page-bar/p1 A), and its [count], in the accent where [you] is
+/// what waits on you; raised while the margin it opens and puts away
+/// stands ([on]).
+class ThreadsToggle extends StatelessWidget {
+  const ThreadsToggle({
+    super.key,
+    required this.count,
+    required this.on,
+    required this.onPressed,
+    this.shows = true,
+    this.you = false,
+  });
+
+  final int count;
+  final bool on;
+  final VoidCallback? onPressed;
+  final bool shows;
+  final bool you;
+
+  @override
+  Widget build(BuildContext context) => _BarButton(
+    glyph: Glyphs.thread,
+    label: 'Threads',
+    shows: shows,
+    count: count == 0 ? null : count,
+    you: you,
+    on: on,
+    ghost: true,
+    folds: true,
+    onPressed: onPressed,
+  );
+}
+
+/// The bar's parts, as [BarLayout] places them.
+enum BarPart { title, changes, buttons }
 
 /// Lays the bar out as a row [gap] apart: the buttons at its end, whole;
 /// what changed before them, whole while it fits, cut short once the panel
 /// is too narrow for it; and what the page is in the room left, cut first.
-class _BarLayout extends MultiChildLayoutDelegate {
-  _BarLayout({required this.gap});
+/// A page's bar, and Files' head over a Markdown file and its margin, as
+/// its page's bar (A301).
+///
+/// Given its title's least, [titleLeast], as what names a file, the
+/// buttons have the room that leaves them, folding into it, as the side
+/// panel's head keeps its title's version (L361); never less than
+/// [buttonsLeast], as its ⋯ alone, past which the title is cut at its end.
+class BarLayout extends MultiChildLayoutDelegate {
+  BarLayout({required this.gap, this.titleLeast = 0, this.buttonsLeast = 0});
 
   final double gap;
+  final double titleLeast;
+  final double buttonsLeast;
 
   @override
   void performLayout(Size size) {
@@ -1620,30 +1669,40 @@ class _BarLayout extends MultiChildLayoutDelegate {
         Offset(left, (size.height - child.height) / 2);
     final loose = BoxConstraints(maxHeight: size.height);
     final buttons = layoutChild(
-      _BarPart.buttons,
-      loose.copyWith(maxWidth: size.width),
+      BarPart.buttons,
+      loose.copyWith(
+        maxWidth: titleLeast > 0
+            ? math.min(
+                size.width,
+                math.max(buttonsLeast, size.width - titleLeast - gap),
+              )
+            : size.width,
+      ),
     );
     var end = math.max(0.0, size.width - buttons.width);
-    positionChild(_BarPart.buttons, centred(buttons, end));
-    if (hasChild(_BarPart.changes)) {
+    positionChild(BarPart.buttons, centred(buttons, end));
+    if (hasChild(BarPart.changes)) {
       final changes = layoutChild(
-        _BarPart.changes,
+        BarPart.changes,
         loose.copyWith(maxWidth: math.max(0.0, end - gap)),
       );
       end = math.max(0.0, end - gap - changes.width);
-      positionChild(_BarPart.changes, centred(changes, end));
+      positionChild(BarPart.changes, centred(changes, end));
     }
     final title = layoutChild(
-      _BarPart.title,
+      BarPart.title,
       BoxConstraints.tightFor(
         width: math.max(0.0, end - gap),
       ).copyWith(maxHeight: size.height),
     );
-    positionChild(_BarPart.title, centred(title, 0));
+    positionChild(BarPart.title, centred(title, 0));
   }
 
   @override
-  bool shouldRelayout(_BarLayout oldDelegate) => oldDelegate.gap != gap;
+  bool shouldRelayout(BarLayout oldDelegate) =>
+      oldDelegate.gap != gap ||
+      oldDelegate.titleLeast != titleLeast ||
+      oldDelegate.buttonsLeast != buttonsLeast;
 }
 
 /// What came for you, in a bar's changes' place: an accent dot, then

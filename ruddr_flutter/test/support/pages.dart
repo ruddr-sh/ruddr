@@ -106,6 +106,11 @@ class FakePageSurface implements PageSurface {
   /// The notes whose elements the page hasn't, by their numbers.
   final goneNotes = <String>{};
 
+  /// Where the block that holds each note on a file's lines is in the
+  /// page's window, by those lines, as the page finds it (A301); a note on
+  /// lines it hasn't, none.
+  final linePlaces = <BlockLines, Rect>{};
+
   /// How far down the page is.
   double y = 0;
 
@@ -123,11 +128,18 @@ class FakePageSurface implements PageSurface {
 
   final loads = <Uri>[];
   final notings = <bool>[];
+
+  /// Whether its notes were on lines, each time the window said (A301).
+  final onLinesSaid = <bool>[];
   final ctrls = <bool>[];
   final themes = <Map<String, String>>[];
   final layers = <PageLayer>[];
   final wentTo =
       <({String? address, String? path, String? text, double covered})>[];
+
+  /// The lines of a file each go of [wentTo] was to, in turn: null for one
+  /// to an element (A301).
+  final wentToLines = <BlockLines?>[];
 
   /// The words in its element each go of [wentTo] was to, in turn: null
   /// for the whole element (docs.md, *A note on words*).
@@ -236,6 +248,9 @@ class FakePageSurface implements PageSurface {
   Future<void> noting(bool on) async => notings.add(on);
 
   @override
+  Future<void> onLines(bool on) async => onLinesSaid.add(on);
+
+  @override
   Future<void> ctrl(bool held) async => ctrls.add(held);
 
   @override
@@ -274,7 +289,13 @@ class FakePageSurface implements PageSurface {
     final layer = layers.last;
     tell(
       PagePlaces(
-        notes: {for (final note in layer.notes) note.id: notePlaces[note.id]},
+        notes: {
+          for (final note in layer.notes)
+            note.id: switch (note.lines) {
+              final lines? => linePlaces[lines],
+              null => notePlaces[note.id],
+            },
+        },
         questions: {
           for (final question in layer.questions)
             question.id: questionPlaces[question.id],
@@ -294,6 +315,7 @@ class FakePageSurface implements PageSurface {
     for (final places in [notePlaces, questionPlaces]) {
       places.updateAll((_, rect) => rect.translate(0, -dy));
     }
+    linePlaces.updateAll((_, rect) => rect.translate(0, -dy));
     tellPlaces();
   }
 
@@ -303,10 +325,12 @@ class FakePageSurface implements PageSurface {
     String? path,
     String? text,
     QuotedWords? words,
+    BlockLines? lines,
     double covered = 0,
   }) async {
     wentTo.add((address: address, path: path, text: text, covered: covered));
     wentToWords.add(words);
+    wentToLines.add(lines);
     if (address != null) tell(PageAt(address: address));
     return true;
   }
@@ -436,6 +460,22 @@ class FakePageSurface implements PageSurface {
     if (closeAnswers case final answers?) await answers;
     return closed;
   }
+
+  /// Has you Ctrl-click to note the block at lines [first] to [last], or
+  /// press the Note chip on words that run across those lines, as the
+  /// page's script tells it with notes on lines (A301): the note on them,
+  /// [at] in the page's window.
+  void noteOnLines(int first, int last, {required Rect at}) => tell(
+    PageNoteClick(
+      path: 'main > p',
+      tag: 'p',
+      text: '',
+      rect: at,
+      viewport: sizes.isEmpty ? Size.zero : sizes.last,
+      address: '',
+      lines: (first: first, last: last),
+    ),
+  );
 
   /// Has you click the block at lines [first] to [last], a list's [item]
   /// or not, as the page's script tells it with Edit on.
@@ -799,6 +839,10 @@ class FakePageWeb implements PageWeb {
   final questionPlaces = <String, Rect>{};
   final questionsOn = <String, String>{};
 
+  /// Where the block that holds each note on a file's lines is in each new
+  /// surface's page window, by those lines (A301).
+  final linePlaces = <BlockLines, Rect>{};
+
   final surfaces = <FakePageSurface>[];
   final renders = <Uri>[];
 
@@ -917,6 +961,7 @@ class FakePageWeb implements PageWeb {
           ..stateNames.addAll(stateNames)
           ..goneNotes.addAll(goneNotes)
           ..notePlaces.addAll(notePlaces)
+          ..linePlaces.addAll(linePlaces)
           ..questionPlaces.addAll(questionPlaces)
           ..questionsOn.addAll(questionsOn)
           ..blocks.addAll(blocks);

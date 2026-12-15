@@ -384,21 +384,23 @@ class _Left {
 }
 
 /// The page's margin, [child], with the page's one scrollbar at its end
-/// (L95): the app's own, as the chat's thread draws it, as long as the
-/// page is tall and as far down as [scroll] tells, which a drag on its
-/// thumb scrolls the page to ([onScrollTo]), in the page's pixels, the
-/// page laid out [pageWidth] wide in the window's points. The wheel over
-/// the margin turns the page's own ([onWheel]; L371), and a touchpad's
-/// fingers scroll the page itself ([onScrollDown]), once what is under the
-/// pointer can't scroll that way, as a card's thread or a question's.
+/// (L95), a page's and a Markdown file's in Files (A301): the app's own,
+/// as the chat's thread draws it, as long as the page is tall and as far
+/// down as [scroll] tells, which a drag on its thumb scrolls the page to
+/// ([onScrollTo]), in the page's pixels, the page laid out [pageWidth]
+/// wide in the window's points. The wheel over the margin turns the page's
+/// own ([onWheel]; L371), and a touchpad's fingers scroll the page itself
+/// ([onScrollDown]), once what is under the pointer can't scroll that way,
+/// as a card's thread or a question's.
 ///
 /// With [atPage], as a question whole in the margin has its own scrollbar
 /// at the margin's end, the page's stands at the page's own edge instead,
 /// by the line between them and clear of the line's reach, so that each
 /// stands beside what it scrolls (L109): laid out [besidePage] wider, to
 /// the margin's left.
-class _PageScroll extends StatefulWidget {
-  const _PageScroll({
+class PageMarginScroll extends StatefulWidget {
+  const PageMarginScroll({
+    super.key,
     required this.scroll,
     required this.pageWidth,
     required this.atPage,
@@ -411,7 +413,7 @@ class _PageScroll extends StatefulWidget {
   /// How much wider than the margin it is laid out, to its left, to stand
   /// the page's scrollbar at the page's edge.
   static double besidePage(bool atPage) =>
-      atPage ? SideLine.reach + _PageScrollState._reach : 0;
+      atPage ? SideLine.reach + _PageMarginScrollState._reach : 0;
 
   final ValueListenable<PageScroll> scroll;
   final double pageWidth;
@@ -426,10 +428,10 @@ class _PageScroll extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_PageScroll> createState() => _PageScrollState();
+  State<PageMarginScroll> createState() => _PageMarginScrollState();
 }
 
-class _PageScrollState extends State<_PageScroll> {
+class _PageMarginScrollState extends State<PageMarginScroll> {
   late final _bar = _BarScroll(onWheel: _wheel);
 
   /// Whether the bar is being brought to where the page told it is, which
@@ -452,7 +454,7 @@ class _PageScrollState extends State<_PageScroll> {
   }
 
   @override
-  void didUpdateWidget(_PageScroll oldWidget) {
+  void didUpdateWidget(PageMarginScroll oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.scroll != widget.scroll) {
       oldWidget.scroll.removeListener(_told);
@@ -548,7 +550,7 @@ class _PageScrollState extends State<_PageScroll> {
           fit: StackFit.expand,
           children: [
             Positioned(
-              left: _PageScroll.besidePage(atPage),
+              left: PageMarginScroll.besidePage(atPage),
               top: 0,
               right: 0,
               bottom: 0,

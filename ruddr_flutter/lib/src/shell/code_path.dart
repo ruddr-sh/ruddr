@@ -6,6 +6,7 @@ import '../model/seti.dart' show SetiIcon, languageMarkOf, setiIconOf;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
 import '../widgets/side_roll.dart';
 import '../widgets/state_fade.dart';
@@ -52,8 +53,12 @@ class CodePathBar extends StatelessWidget {
     final parts = path.split('/');
     final folders = parts.sublist(0, parts.length - 1);
     Widget chevron() => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: Glyph(Glyphs.chevronRight, size: 11, color: palette.ink4),
+      padding: const EdgeInsets.symmetric(horizontal: _chevronSide),
+      child: Glyph(
+        Glyphs.chevronRight,
+        size: _chevronSize,
+        color: palette.ink4,
+      ),
     );
     String folderAt(int at) => parts.take(at).join('/');
     // Each segment at its own width; where they're wider than the room, the
@@ -85,21 +90,7 @@ class CodePathBar extends StatelessWidget {
               ),
             ],
             if (folders.isNotEmpty) chevron(),
-            _Segment(
-              label: parts.last,
-              look: _SegmentLook.file,
-              // Its mark, Seti's (review.md, *File icons*).
-              mark: FileMark(path: path),
-              menu: (close) => _EntriesMenu(
-                folder: folderAt(folders.length),
-                file: path,
-                tree: tree,
-                onFile: (path) {
-                  close();
-                  onFile(path);
-                },
-              ),
-            ),
+            _fileSegment(path: path, tree: tree, onFile: onFile),
             for (final (at, symbol) in symbols.indexed) ...[
               chevron(),
               _Segment(
@@ -131,58 +122,170 @@ class CodePathBar extends StatelessWidget {
   }
 }
 
+/// A chevron's glyph between the bar's segments, and the room at its sides.
+const _chevronSize = 11.0;
+const _chevronSide = 1.0;
+
+/// How wide [path] stands whole in a [CodePathBar] in [context]'s type,
+/// its folders and its file, with no symbols after them: as wide as a room
+/// must be for none of it to be cut.
+double codePathWidthIn(BuildContext context, String path) {
+  final parts = path.split('/');
+  var width = codePathFileWidthIn(context, path);
+  for (final folder in parts.take(parts.length - 1)) {
+    width +=
+        _chevronSize +
+        2 * _chevronSide +
+        _Segment.widthIn(context, folder, look: _SegmentLook.folder);
+  }
+  return width;
+}
+
+/// How wide [path]'s file stands whole, its mark and its name, in the bar
+/// or alone ([CodePathFile]), in [context]'s type.
+double codePathFileWidthIn(BuildContext context, String path) =>
+    _Segment.widthIn(context, path.split('/').last, look: _SegmentLook.file);
+
+/// The bar's file segment, [path]'s name after its mark, Seti's
+/// (review.md, *File icons*), opening what its folder holds in [tree]; cut
+/// at its end where its room is narrower than it, as [CodePathFile] gives
+/// it.
+Widget _fileSegment({
+  required String path,
+  required FilesTree tree,
+  required ValueChanged<String> onFile,
+  bool cut = false,
+}) {
+  final parts = path.split('/');
+  return _Segment(
+    label: parts.last,
+    look: _SegmentLook.file,
+    cut: cut,
+    mark: FileMark(path: path),
+    menu: (close) => _EntriesMenu(
+      folder: parts.take(parts.length - 1).join('/'),
+      file: path,
+      tree: tree,
+      onFile: (path) {
+        close();
+        onFile(path);
+      },
+    ),
+  );
+}
+
+/// The bar's file alone, as a head shows it once its folders have given
+/// way: its mark and name, as the bar's own file segment, the name cut at
+/// its end where its room is narrower still, as `threads.m…`, and never at
+/// its start, as a narrow page bar cuts a page's title (pages.md, *A page's
+/// bar names it once*; page-bar/p1 A). A click opens what its folder
+/// holds, as the bar's file does.
+class CodePathFile extends StatelessWidget {
+  const CodePathFile({
+    super.key,
+    required this.path,
+    required this.tree,
+    required this.onFile,
+  });
+
+  final String path;
+  final FilesTree tree;
+  final ValueChanged<String> onFile;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'The path',
+    container: true,
+    child: _fileSegment(path: path, tree: tree, onFile: onFile, cut: true),
+  );
+}
+
 enum _SegmentLook { folder, file, symbol, symbolOn }
 
 /// A segment of the bar (`.seg`): its words, a symbol's after its [mark],
 /// on the hover's ground while the pointer rests on it, opening [menu]
-/// under it on a click.
+/// under it on a click; its words cut at their end where it's [cut] and its
+/// room is narrower than they are.
 class _Segment extends StatelessWidget {
   const _Segment({
     required this.label,
     required this.menu,
     this.look = _SegmentLook.folder,
     this.mark,
+    this.cut = false,
   });
 
   final String label;
   final Widget Function(VoidCallback close) menu;
   final _SegmentLook look;
   final Widget? mark;
+  final bool cut;
+
+  /// The room at its sides, on the hover's ground.
+  static const _sides = 5.0;
+
+  /// The room between its mark and its words.
+  static const _markGap = 6.0;
+
+  /// How wide a [look] segment of [label] stands whole in [context]'s
+  /// type, a file's with its mark.
+  static double widthIn(
+    BuildContext context,
+    String label, {
+    required _SegmentLook look,
+  }) =>
+      2 * _sides +
+      (look == _SegmentLook.file ? FileMark.side + _markGap : 0) +
+      lineWidthOf(context, label, style: _styleOf(look, Palette.of(context)));
+
+  /// Its words' style, as its [look] has them.
+  static TextStyle _styleOf(_SegmentLook look, Palette palette) =>
+      switch (look) {
+        _SegmentLook.folder => TextStyle(
+          fontSize: FontSizes.s,
+          color: palette.ink3,
+        ),
+        _SegmentLook.file => TextStyle(
+          fontSize: FontSizes.s,
+          fontWeight: FontWeight.w500,
+          color: palette.ink,
+        ),
+        _SegmentLook.symbol => TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: 12,
+          color: palette.ink2,
+        ),
+        _SegmentLook.symbolOn => TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: 12,
+          color: palette.ink,
+        ),
+      };
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final style = switch (look) {
-      _SegmentLook.folder => TextStyle(
-        fontSize: FontSizes.s,
-        color: palette.ink3,
-      ),
-      _SegmentLook.file => TextStyle(
-        fontSize: FontSizes.s,
-        fontWeight: FontWeight.w500,
-        color: palette.ink,
-      ),
-      _SegmentLook.symbol => TextStyle(
-        fontFamily: Fonts.code,
-        fontSize: 12,
-        color: palette.ink2,
-      ),
-      _SegmentLook.symbolOn => TextStyle(
-        fontFamily: Fonts.code,
-        fontSize: 12,
-        color: palette.ink,
-      ),
-    };
+    final style = _styleOf(look, Palette.of(context));
     return Popover(
       anchor: (context, toggle) => _Hovered(
         label: label,
         onTap: toggle,
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: 6,
+          spacing: _markGap,
           children: [
             ?mark,
-            Text(label, maxLines: 1, softWrap: false, style: style),
+            if (cut)
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              )
+            else
+              Text(label, maxLines: 1, softWrap: false, style: style),
           ],
         ),
       ),
@@ -224,7 +327,9 @@ class _Hovered extends HookWidget {
                 on: hovered.value,
                 builder: (context, t, child) => Container(
                   height: 24,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _Segment._sides,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.hover.withValues(alpha: palette.hover.a * t),
                     borderRadius: BorderRadius.circular(Radii.control(24)),
@@ -358,10 +463,13 @@ class _SymbolMarkPainter extends CustomPainter {
 /// picture filling it, as VS Code fills its icon's square, so that names
 /// line up.
 class FileMark extends StatelessWidget {
-  const FileMark({super.key, required this.path, this.size = 15});
+  const FileMark({super.key, required this.path, this.size = side});
 
   final String path;
   final double size;
+
+  /// The square it takes before a name in the bar, unless given its [size].
+  static const side = 15.0;
 
   /// How large the glyph's square is drawn, of [size]: round 5's 21 in 15.
   static const reach = 21 / 15;

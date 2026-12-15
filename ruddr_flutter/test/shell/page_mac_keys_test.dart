@@ -4,14 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/page_script.dart' show hoverRest;
 
 import '../support/chromium.dart';
+import '../support/page_outline.dart' show restPointer;
 import 'page_hover_test.dart'
-    show
-        clicksCounted,
-        countClicks,
-        hearAsApp,
-        notesHeard,
-        restPointer,
-        threeRules;
+    show clicksCounted, countClicks, hearAsApp, notesHeard, threeRules;
 import 'page_keys_test.dart' show countingKeys, hearKeysAsApp, heard;
 
 // A page's view on a Mac (A123): the app's script takes ⌘ where it takes

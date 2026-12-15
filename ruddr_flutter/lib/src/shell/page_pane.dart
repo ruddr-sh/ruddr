@@ -324,8 +324,6 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// What changed since the version you saw, once compared.
   PageChanges? _changes;
 
-  bool _ctrl = false;
-
   /// The version it told the server you saw, and whether it told you saw
   /// a reply.
   int? _sawVersion;
@@ -666,8 +664,6 @@ class _PagePaneState extends ConsumerState<PagePane>
       _lastShown = shown;
       versionMoved();
       if (shown == null) {
-        // A new view, its renderer gone: Ctrl isn't held in it.
-        _ctrl = false;
         _handed = _life.handed;
       } else if (first) {
         if (WarmScope.here(context) case final warm?) {
@@ -876,21 +872,8 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// nothing.
   bool _key(KeyEvent event) {
     if (!_here) return false;
-    final bool held;
-    if (isPrimary(event.logicalKey)) {
-      if (event is KeyRepeatEvent) return false;
-      held = OnShow.now(context) && primaryHeld();
-    } else if (event is KeyDownEvent) {
-      // A shortcut's.
-      held = false;
-    } else {
-      return false;
-    }
-    if (held != _ctrl) {
-      _ctrl = held;
-      unawaited(
-        _quietly(_life.surface.ctrl(held), 'while telling the page Ctrl'),
-      );
+    if (_life.heardKey(event, shows: OnShow.now(context)) case final told?) {
+      unawaited(_quietly(told, 'while telling the page Ctrl'));
     }
     return false;
   }
@@ -1797,13 +1780,13 @@ class _PagePaneState extends ConsumerState<PagePane>
                           // edge, by the line between them (L109).
                           left:
                               marginLeft -
-                              _PageScroll.besidePage(questionWhole),
+                              PageMarginScroll.besidePage(questionWhole),
                           top: 0,
                           bottom: 0,
                           width:
                               marginWidth +
-                              _PageScroll.besidePage(questionWhole),
-                          child: _PageScroll(
+                              PageMarginScroll.besidePage(questionWhole),
+                          child: PageMarginScroll(
                             scroll: _scroll,
                             pageWidth: pageWidth,
                             atPage: questionWhole,
@@ -1967,9 +1950,9 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// hides stays let go, and what it shows is seen as it shows.
   void _onShowChanged(bool active) {
     if (active) return _scheduleSync();
-    if (!_ctrl) return;
-    _ctrl = false;
-    unawaited(_quietly(_life.surface.ctrl(false), 'while letting Ctrl go'));
+    if (_life.holdCtrl(false) case final told?) {
+      unawaited(_quietly(told, 'while letting Ctrl go'));
+    }
   }
 
   void _composerGone() {

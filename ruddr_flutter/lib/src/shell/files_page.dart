@@ -39,6 +39,8 @@ class FilesPage extends ChangeNotifier {
     life = AgentPageLife.at(
       web,
       (version, file, address) => _root.urlOf(version, file, address: address),
+      // Files' notes are on lines (A301).
+      onLines: true,
     );
   }
 

@@ -102,73 +102,95 @@ void main() {
     });
   });
 
-  group(
-    'Given v1 with its paragraph, line 3, made two lines, the second new,',
-    () {
-      late MarkdownEdits edits;
+  group('Given v1 with its paragraph, line 3, made two lines, the second new,', () {
+    late MarkdownEdits edits;
 
-      setUp(() {
-        edits = MarkdownEdits.of(1, v1).replaced(3, 3, [
-          "A decision opens from its chat's card,",
-          'or from its row.',
+    setUp(() {
+      edits = MarkdownEdits.of(1, v1).replaced(3, 3, [
+        "A decision opens from its chat's card,",
+        'or from its row.',
+      ]);
+    });
+
+    test('when its list\'s first item, line 6 now, is changed, '
+        'then it has two changes, the second of line 5 of v1.', () {
+      final changed = edits.replaced(6, 6, ['- The card opens it.']);
+
+      expect(changed.changes.map((change) => (change.from, change.to)), [
+        (3, 3),
+        (5, 5),
+      ]);
+    });
+
+    test(
+      'when its second line, line 4, is changed again, '
+      'then it stays one change of line 3, its two lines as they are now.',
+      () {
+        final changed = edits.replaced(4, 4, ['or from its row in Needs you.']);
+
+        expect(changed.changes, [
+          const MarkdownEdit(
+            from: 3,
+            to: 3,
+            lines: [
+              "A decision opens from its chat's card,",
+              'or from its row in Needs you.',
+            ],
+          ),
         ]);
-      });
+      },
+    );
 
-      test('when its list\'s first item, line 6 now, is changed, '
-          'then it has two changes, the second of line 5 of v1.', () {
-        final changed = edits.replaced(6, 6, ['- The card opens it.']);
+    test('when the lines changed are read, '
+        'then they are lines 3 and 4, those it made.', () {
+      final lines = edits.changedLines;
+
+      expect(lines, {3, 4});
+    });
+
+    test(
+      "when its list's first item, line 6 now, is read in the file as written, "
+      'then it is line 5, where it stands there (A301).',
+      () {
+        final written = edits.writtenOf(6, 6);
+
+        expect(written, (first: 5, last: 5));
+      },
+    );
+
+    test('when its new second line, line 4, is read in the file as written, '
+        'then it is line 3, the paragraph it was made of (A301).', () {
+      final written = edits.writtenOf(4, 4);
+
+      expect(written, (first: 3, last: 3));
+    });
+
+    test(
+      "when line 5 of the file as written, its list's first item, is read where you edit it, "
+      'then it is line 6 (A301).',
+      () {
+        final edited = edits.editedOf(5, 5);
+
+        expect(edited, (first: 6, last: 6));
+      },
+    );
+
+    test(
+      'when lines 3 to 6, the paragraph and the item after it, are changed as one, '
+      'then it is one change of lines 3 to 5 of v1.',
+      () {
+        final changed = edits.replaced(3, 6, [
+          'A paragraph.',
+          '',
+          '- An item.',
+        ]);
 
         expect(changed.changes.map((change) => (change.from, change.to)), [
-          (3, 3),
-          (5, 5),
+          (3, 5),
         ]);
-      });
-
-      test(
-        'when its second line, line 4, is changed again, '
-        'then it stays one change of line 3, its two lines as they are now.',
-        () {
-          final changed = edits.replaced(4, 4, [
-            'or from its row in Needs you.',
-          ]);
-
-          expect(changed.changes, [
-            const MarkdownEdit(
-              from: 3,
-              to: 3,
-              lines: [
-                "A decision opens from its chat's card,",
-                'or from its row in Needs you.',
-              ],
-            ),
-          ]);
-        },
-      );
-
-      test('when the lines changed are read, '
-          'then they are lines 3 and 4, those it made.', () {
-        final lines = edits.changedLines;
-
-        expect(lines, {3, 4});
-      });
-
-      test(
-        'when lines 3 to 6, the paragraph and the item after it, are changed as one, '
-        'then it is one change of lines 3 to 5 of v1.',
-        () {
-          final changed = edits.replaced(3, 6, [
-            'A paragraph.',
-            '',
-            '- An item.',
-          ]);
-
-          expect(changed.changes.map((change) => (change.from, change.to)), [
-            (3, 5),
-          ]);
-        },
-      );
-    },
-  );
+      },
+    );
+  });
 
   group(
     "Given v1 with its paragraph and its list's first item changed and saved but for the item, which its agent changed since v1,",

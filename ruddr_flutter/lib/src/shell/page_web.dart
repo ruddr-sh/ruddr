@@ -61,7 +61,10 @@ final class PageReady extends PageEvent {
 /// is the page's, on a question's element too (decisions.md, A note on any
 /// element starts its own thread). A note on [words] you selected in it, by
 /// its chip or a click to note inside them (docs.md, *A note on words*),
-/// has them, and [rect] is theirs.
+/// has them, and [rect] is theirs. With notes on a file's lines, as Files
+/// reads a Markdown file ([PageSurface.onLines]; A301), the element is the
+/// block it's on, and [lines] are that block's, or those of each block the
+/// words you selected touch, with no words.
 final class PageNoteClick extends PageEvent {
   const PageNoteClick({
     required this.path,
@@ -72,6 +75,7 @@ final class PageNoteClick extends PageEvent {
     required this.address,
     this.name,
     this.words,
+    this.lines,
   });
 
   /// The note as the page's script tells it (`ruddrNote`): the element's
@@ -85,6 +89,7 @@ final class PageNoteClick extends PageEvent {
     address: json['address'] as String? ?? '',
     name: json['name'] as String?,
     words: QuotedWords.fromJson(json['words']),
+    lines: blockLinesOf(json['lines']),
   );
 
   final String path;
@@ -95,6 +100,7 @@ final class PageNoteClick extends PageEvent {
   final String address;
   final String? name;
   final QuotedWords? words;
+  final BlockLines? lines;
 }
 
 /// One of the window's keys was pressed in the page, which hands it on, as
@@ -174,6 +180,16 @@ final class PageBlockClosed extends PageEvent {
     );
   }
 }
+
+/// A block's lines in its file, from 1 (S408's `data-lines`): its first
+/// and its last.
+typedef BlockLines = ({int first, int last});
+
+/// Lines as the page's script names them, `3-4`; null for none.
+BlockLines? blockLinesOf(Object? named) => switch (_linesOf(named)) {
+  [final first, final last] => (first: first, last: last),
+  _ => null,
+};
 
 /// Lines as the page's script names them, `3-4`: first and last; null for
 /// none.
@@ -354,7 +370,9 @@ final _reasons = [
 
 /// A note as the layer follows it: its element, found again by its text
 /// first, then its path; a note on [words] in it, by the words first, its
-/// place theirs (docs.md, *A note on words*).
+/// place theirs (docs.md, *A note on words*). A note on a file's [lines],
+/// as Files' are (A301), is on the block that holds them, found by them
+/// alone ([LayerNote.onLines]).
 @immutable
 class LayerNote {
   const LayerNote({
@@ -362,18 +380,27 @@ class LayerNote {
     required this.path,
     required this.text,
     this.words,
+    this.lines,
   });
+
+  /// [id]'s on a file's [lines].
+  const LayerNote.onLines(this.id, BlockLines this.lines)
+    : path = '',
+      text = '',
+      words = null;
 
   final String id;
   final String path;
   final String text;
   final QuotedWords? words;
+  final BlockLines? lines;
 
   Map<String, Object?> toJson() => {
     'id': id,
     'path': path,
     'text': text,
     if (words case final words?) 'words': words.toJson(),
+    if (lines case (:final first, :final last)) 'lines': [first, last],
   };
 
   @override
@@ -382,10 +409,11 @@ class LayerNote {
       other.id == id &&
       other.path == path &&
       other.text == text &&
-      other.words == words;
+      other.words == words &&
+      other.lines == lines;
 
   @override
-  int get hashCode => Object.hash(id, path, text, words);
+  int get hashCode => Object.hash(id, path, text, words, lines);
 }
 
 /// A question as the layer follows it: the element it decides.
@@ -414,7 +442,8 @@ class LayerQuestion {
 /// you last looked, by their paths as rendered, and the ring on the element
 /// of what you have open, by its path and text: one that comes and goes at
 /// once, or, in its [ringMoment], a moment's, which fades in and out
-/// (asks/p1 n3); on [ringWords], the words in it marked in its place.
+/// (asks/p1 n3); on [ringWords], the words in it marked in its place; on
+/// [ringLines], the block that holds them, found by them alone (A301).
 @immutable
 class PageLayer {
   const PageLayer({
@@ -424,6 +453,7 @@ class PageLayer {
     this.ring,
     this.ringMoment,
     this.ringWords,
+    this.ringLines,
   });
 
   final List<LayerNote> notes;
@@ -442,6 +472,11 @@ class PageLayer {
   /// open, found again by the words first; null for a whole element.
   final QuotedWords? ringWords;
 
+  /// The lines of a file what you have open is on, as a note of Files' is
+  /// (A301): its ring is on the block that holds them, [ring] naming no
+  /// element.
+  final BlockLines? ringLines;
+
   Map<String, Object?> toJson() => {
     'notes': [for (final note in notes) note.toJson()],
     'questions': [for (final question in questions) question.toJson()],
@@ -452,6 +487,7 @@ class PageLayer {
         'text': text,
         'moment': ringMoment,
         if (ringWords case final words?) 'words': words.toJson(),
+        if (ringLines case (:final first, :final last)) 'lines': [first, last],
       },
       null => null,
     },
@@ -465,7 +501,8 @@ class PageLayer {
       listEquals(other.changes, changes) &&
       other.ring == ring &&
       other.ringMoment == ringMoment &&
-      other.ringWords == ringWords;
+      other.ringWords == ringWords &&
+      other.ringLines == ringLines;
 
   @override
   int get hashCode => Object.hash(
@@ -475,6 +512,7 @@ class PageLayer {
     ring,
     ringMoment,
     ringWords,
+    ringLines,
   );
 }
 
@@ -588,6 +626,11 @@ abstract class PageSurface implements WebSurface {
   /// Turns note mode on or off: on, a click pins a note.
   Future<void> noting(bool on);
 
+  /// Has a note be on the lines of the block it's on, as Files' notes on a
+  /// Markdown file are (A301; [PageNoteClick.lines]), or on its element, as
+  /// a page's are.
+  Future<void> onLines(bool on);
+
   /// Tells the page Ctrl is held alone in the window, or not, let go or
   /// gone with another key as a shortcut: held, a click pins a note, as it
   /// does with note mode on.
@@ -600,14 +643,16 @@ abstract class PageSurface implements WebSurface {
   Future<LayerFound> layer(PageLayer layer);
 
   /// Takes the page to [address], as its own links do, then the element at
-  /// [path] with [text], or its [words] in it, to the window's middle, or,
-  /// with the share [covered] of the window under a sheet at its foot, to
-  /// the middle of the room above it. Whether it found it.
+  /// [path] with [text], or its [words] in it, or the block that holds a
+  /// file's [lines] (A301), to the window's middle, or, with the share
+  /// [covered] of the window under a sheet at its foot, to the middle of
+  /// the room above it. Whether it found it.
   Future<bool> go(
     String? address, {
     String? path,
     String? text,
     QuotedWords? words,
+    BlockLines? lines,
     double covered = 0,
   });
 
@@ -1846,6 +1891,9 @@ class _WebSurface implements PageSurface {
   Future<void> noting(bool on) => _call('noting(on)', {'on': on});
 
   @override
+  Future<void> onLines(bool on) => _call('onLines(on)', {'on': on});
+
+  @override
   Future<void> edit({required bool on, required bool saves}) =>
       _call('edit(on, saves)', {'on': on, 'saves': saves});
 
@@ -1919,14 +1967,19 @@ class _WebSurface implements PageSurface {
     String? path,
     String? text,
     QuotedWords? words,
+    BlockLines? lines,
     double covered = 0,
   }) async {
-    final went = await _call('go(address, path, text, covered, words)', {
+    final went = await _call('go(address, path, text, covered, words, lines)', {
       'address': address,
       'path': path,
       'text': text,
       'covered': covered,
       'words': words?.toJson(),
+      'lines': switch (lines) {
+        (:final first, :final last) => [first, last],
+        null => null,
+      },
     });
     return went is Map && went['found'] == true;
   }

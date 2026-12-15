@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/work.dart' show WorkRow;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
@@ -18,6 +19,7 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 
 import 'app.dart' show drawingClock, showProject;
 import 'calls.dart' show containerOf;
@@ -230,7 +232,7 @@ abstract final class CodeFiles {
   /// note's messages, [said], what Dart's server says of names, [hovers],
   /// where they're defined, [definitions], the files' [symbols] and the
   /// places of their symbols, [places]; the [projects], as the server
-  /// tells them.
+  /// tells them; and herdr's [work], which its chats' Code doors show.
   static FakeBackend backend({
     required List<Chat> chats,
     List<Project> projects = Projects.all,
@@ -249,6 +251,7 @@ abstract final class CodeFiles {
     Map<PageId, AgentPageView> pageViews = const {},
     Map<PageId, Review> reviews = const {},
     Map<ChatId, AgentPage> reviewOpens = const {},
+    List<WorkRow> work = const [],
   }) {
     return FakeBackend(
       chats: chats,
@@ -257,6 +260,7 @@ abstract final class CodeFiles {
       pageViews: pageViews,
       reviews: reviews,
       reviewOpens: reviewOpens,
+      work: {Projects.herdr.id: work},
       worktrees: {Projects.herdr.id: worktrees},
       files: files,
       filesTokens: tokens,
@@ -290,13 +294,15 @@ Future<void> showFiles(WidgetTester tester) async {
 }
 
 /// Starts the app on herdr's Files on the desktop, on [backend], its pages
-/// on [web], as Code's switch shows them.
+/// on [web], as Code's switch shows them; in a window with its [frame],
+/// the app at its zoom, when given one.
 Future<void> showFilesOn(
   WidgetTester tester,
   FakeBackend backend,
-  FakePageWeb web,
-) async {
-  await startOnHerdr(tester, backend, web: web);
+  FakePageWeb web, {
+  WindowFrame? frame,
+}) async {
+  await startOnHerdr(tester, backend, web: web, frame: frame);
   await showProject(tester, Projects.herdr.id, page: ProjectPage.code);
   await showFiles(tester);
 }

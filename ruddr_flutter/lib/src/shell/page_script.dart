@@ -22,6 +22,16 @@ import '../widgets/primary_key.dart';
 ///   outline goes at once, and clicks are the page's until Ctrl is let go
 ///   (decisions.md, *Ctrl to note*). On the phone, a long press notes what
 ///   it's on, unless the page took its context menu for itself (L56).
+/// - **Notes on a file's lines** (A301; docs.md, *A Markdown file in
+///   Files*): with `lines(on)`, as Files reads a Markdown file, a note is
+///   on the lines of the block it's on, the innermost element naming its
+///   lines (S408): what's under the pointer is that block, and a click to
+///   note tells `ruddrNote` its lines with it, none where no block holds
+///   it. The Note chip notes the lines of each block the selected words
+///   touch, keeping no words, and a click to note inside them notes its
+///   own block, as anywhere else. The layer finds a note or the ring by
+///   its lines, the innermost block that holds the first of them, and
+///   `go` brings it to the window's middle the same way.
 /// - **Words you select** (docs.md, *A note on words*): a Note chip comes
 ///   beside them, in the layer, once the pointer lets go, and a click on
 ///   it notes them, as a Ctrl-click inside them does: `ruddrNote` as for
@@ -272,6 +282,11 @@ const _script = r'''
   // Finds what a layer's [item] is on again: its element, and its words'
   // range in it when it is on words.
   function refound(item) {
+    if (item.lines) {
+      item.el = byLines(item.lines);
+      item.range = null;
+      return;
+    }
     const at = item.words ? findWords(item.path, item.text, item.words)
       : { el: find(item.path, item.text), range: null };
     item.el = at.el;
@@ -690,6 +705,69 @@ const _script = r'''
     box.style.height = at[3] + 'px';
   }
 
+  // ---- Notes on a file's lines (A301; docs.md, A Markdown file in
+  // Files): as Files reads a Markdown file, whose notes are on its lines,
+  // a note is on the block it's on, and tells its lines.
+
+  const lined = { on: false };
+  // The block that holds [el]: the innermost element naming its lines in
+  // its file (S408's `data-lines`), [el] or one around it; null for none.
+  function blockOf(el) {
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      if (!inLayer(e) && blockLines(e)) return e;
+    }
+    return null;
+  }
+  // What a note on [el] is on: its block, with notes on lines; else [el].
+  const noteTarget = (el) => (lined.on ? blockOf(el) : el);
+  // The node a range's boundary in [container] at [offset] stands at: the
+  // child there of an element, the last before it for an [end]; a text
+  // node itself.
+  function boundaryNode(container, offset, end) {
+    if (container.nodeType !== 1 || !container.childNodes.length) return container;
+    const i = Math.max(0, Math.min(end ? offset - 1 : offset, container.childNodes.length - 1));
+    return container.childNodes[i];
+  }
+  // Tells the app of a note on the lines of each block [words] touch,
+  // keeping no words: from the first line of the block where they start
+  // to the last of the block where they end, their place for its rect;
+  // nothing where no block holds them. The selection goes, as a note on
+  // words lets it go.
+  function noteWordsLines(words) {
+    const range = words.range;
+    const at = (node) => blockOf(elementOf(node));
+    const first = at(boundaryNode(range.startContainer, range.startOffset, false)) || blockOf(words.el);
+    const last = at(boundaryNode(range.endContainer, range.endOffset, true)) || first;
+    if (!first) return;
+    const a = blockLines(first);
+    const b = blockLines(last);
+    send('ruddrNote', {
+      path: cssPath(first), tag: first.localName, text: textOf(first),
+      rect: rangeRect(range) || rectOf(first),
+      address: location.hash, name: nameOf(location.hash) || nearestName(first),
+      viewport: [innerWidth, innerHeight],
+      lines: Math.min(a[0], b[0]) + '-' + Math.max(a[1], b[1]),
+    });
+    getSelection().removeAllRanges();
+    chipped();
+  }
+  // The block a note or the ring on [lines], first and last, is found on:
+  // the innermost holding the first of them; else, for a first line no
+  // block holds, as a blank one, the first block that starts among them;
+  // null for none.
+  function byLines(lines) {
+    const all = Array.from(document.querySelectorAll('[data-lines]')).filter((e) => !inLayer(e));
+    let found = null;
+    for (const e of all) {
+      const l = blockLines(e);
+      if (l && l[0] <= lines[0] && lines[0] <= l[1] && (!found || found.contains(e))) found = e;
+    }
+    return found || all.find((e) => {
+      const l = blockLines(e);
+      return l && lines[0] <= l[0] && l[0] <= lines[1];
+    }) || null;
+  }
+
   // ---- Clicks to note: with note mode on or Ctrl held alone, the page
   // never sees them. A pointer's own Ctrl counts too, for a Ctrl+click
   // that comes before the page is told of the key.
@@ -701,7 +779,7 @@ const _script = r'''
   function ctrlHeld(held, spent) {
     state.ctrl = held;
     state.spent = spent;
-    if (held) hoverOn(state.under);
+    if (held) hoverOn(noteTarget(state.under));
     else if (!state.noting) hoverOn(null);
   }
   const swallow = (e) => {
@@ -717,12 +795,13 @@ const _script = r'''
   // thread).
   function noteOn(e) {
     const first = e.composedPath()[0];
-    const el = first instanceof Element ? first : e.target;
+    const el = noteTarget(first instanceof Element ? first : e.target);
     if (!(el instanceof Element)) return;
     send('ruddrNote', {
       path: cssPath(el), tag: el.localName, text: textOf(el), rect: rectOf(el),
       address: location.hash, name: nameOf(location.hash) || nearestName(el),
       viewport: [innerWidth, innerHeight],
+      ...(lined.on ? { lines: el.getAttribute('data-lines') } : {}),
     });
   }
   // A click to note inside the words you selected notes them; anywhere
@@ -733,7 +812,7 @@ const _script = r'''
     e.stopImmediatePropagation();
     if (e.button !== 0) return;
     const words = selectedWords();
-    if (words && inside(words.range, e.clientX, e.clientY)) noteWords(words);
+    if (words && !lined.on && inside(words.range, e.clientX, e.clientY)) noteWords(words);
     else noteOn(e);
   }, true);
 
@@ -771,6 +850,7 @@ const _script = r'''
   // words and where they start in it, and their place for its rect; the
   // selection goes, the words marked once the app opens their note.
   function noteWords(words) {
+    if (lined.on) return noteWordsLines(words);
     const el = words.el;
     send('ruddrNote', {
       path: cssPath(el), tag: el.localName, text: textOf(el),
@@ -870,7 +950,7 @@ const _script = r'''
     if (!e[primary.held]) state.spent = false;
     pointerAt = e.pointerType === 'touch' ? null : [e.clientX, e.clientY];
     state.under = e.target instanceof Element && !inLayer(e.target) ? e.target : null;
-    hoverOn(noting(e) ? state.under : null);
+    hoverOn(noting(e) ? noteTarget(state.under) : null);
   }, true);
   // The pointer gone off the page leaves nothing under it for Ctrl.
   addEventListener('pointerout', (e) => {
@@ -886,7 +966,7 @@ const _script = r'''
     if (!pointerAt) return;
     const el = document.elementFromPoint(pointerAt[0], pointerAt[1]);
     state.under = el && !inLayer(el) ? el : null;
-    hoverOn(noting(null) ? state.under : null);
+    hoverOn(noting(null) ? noteTarget(state.under) : null);
   }, { capture: true, passive: true });
   addEventListener('keydown', (e) => {
     if (e.key === primary.key) {
@@ -1362,6 +1442,12 @@ const _script = r'''
       if (!on && !state.ctrl) hoverOn(null);
       return state.noting;
     },
+    // Notes on a file's lines, as Files reads a Markdown file (A301), or
+    // on elements, as on a page.
+    onLines(on) {
+      lined.on = !!on;
+      return lined.on;
+    },
     // The layer's colours: the app's, in its theme.
     theme(colors) { Object.assign(theme, colors); paint(); markSheet(); return true; },
     // Ctrl as the app's window holds it, where the page has no keys: held
@@ -1380,7 +1466,8 @@ const _script = r'''
       layerRoot();
       clear(layer.notes); clear(layer.marks); clear(layer.changes);
       for (const n of spec.notes || []) {
-        layer.notes.push({ id: n.id, path: n.path, text: n.text, words: n.words || null, el: null, range: null });
+        layer.notes.push({ id: n.id, path: n.path, text: n.text, words: n.words || null,
+          lines: n.lines || null, el: null, range: null });
       }
       for (const q of spec.questions || []) {
         layer.marks.push({ id: q.id, on: q.on, el: null });
@@ -1390,7 +1477,7 @@ const _script = r'''
       }
       layer.ring = spec.ring
         ? { path: spec.ring.path, text: spec.ring.text, words: spec.ring.words || null,
-          moment: spec.ring.moment ?? null, el: null, range: null }
+          lines: spec.ring.lines || null, moment: spec.ring.moment ?? null, el: null, range: null }
         : null;
       const out = refind();
       foundSaid = JSON.stringify(out);
@@ -1398,7 +1485,8 @@ const _script = r'''
       return out;
     },
     // Goes to [address], as the page's own links do, then brings the
-    // element at [path] with [text], or its [words] in it, to the window's
+    // element at [path] with [text], or its [words] in it, or the block on
+    // [lines] (A301), to the window's
     // middle, or, with the share [covered] of the window under the app's
     // sheet at its foot, to the middle of the room above it (L55), its top
     // there once it is taller than that room. [words] come into sight on
@@ -1406,14 +1494,14 @@ const _script = r'''
     // element (A289's round 4), then to the middle of each region that
     // scrolls around them, the innermost first, and across the window,
     // whose whole width the sheet leaves them.
-    async go(address, path, text, covered, words) {
+    async go(address, path, text, covered, words, lines) {
       if (address && address !== location.hash) {
         location.hash = address;
         await new Promise((r) => setTimeout(r, 0));
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       }
-      const at = { path, text, words: words || null, el: null, range: null };
-      if (path) refound(at);
+      const at = { path, text, words: words || null, lines: lines || null, el: null, range: null };
+      if (path || at.lines) refound(at);
       const el = at.el;
       if (el && shows(el)) {
         if (covered > 0 || at.range) {

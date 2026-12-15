@@ -227,7 +227,9 @@ class FilesPlaces extends Notifier<FilesPlace> {
   }
 
   /// Opens the file at [path], its folders open in the tree so that its
-  /// row shows; at [line], the code going there, as a found line does.
+  /// row shows; at [line], the code going there, as a found line does, no
+  /// thread's card focused, as a go to a line is no thread's (A269's
+  /// answer 4; A301's).
   void openFile(String path, {int? line}) {
     final folders = path.split('/')..removeLast();
     state = state._with(
@@ -239,7 +241,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       line: line,
       noLine: line == null && path != state.file,
       goes: line == null ? null : state.goes + 1,
-      noFocus: path != state.file,
+      noFocus: line != null || path != state.file,
     );
   }
 

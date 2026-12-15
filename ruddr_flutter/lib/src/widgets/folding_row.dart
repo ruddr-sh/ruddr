@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/foundation.dart'
+    show precisionErrorTolerance, setEquals;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// What a [FoldingRow] folded into its more, as it last laid out, for the
@@ -10,6 +12,10 @@ import 'package:flutter/widgets.dart';
 class RowFolds {
   /// The places of what folded ([Folds.at]).
   Set<int> folded = const {};
+
+  /// Whether each stood whole, its words with it, as it last laid out,
+  /// for what stands beside the row to give way before it does.
+  bool whole = true;
 }
 
 /// A row of tools [spacing] apart, as the room it's given has them
@@ -20,18 +26,21 @@ class RowFolds {
 /// fold first, until the rest fit beside the more, which stands only then,
 /// or while [moreStands], as when the more holds what its head folded into
 /// it too. Past that, it's cut at its end. What folded isn't drawn,
-/// touched or read, and [folds] says which.
+/// touched or read, and [folds] says which; as that changes, it tells
+/// [onFolds], after the frame, as for its more to mark what it holds.
 class FoldingRow extends MultiChildRenderObjectWidget {
   const FoldingRow({
     super.key,
     required this.folds,
     this.spacing = 8,
     this.moreStands = false,
+    this.onFolds,
     required super.children,
   });
 
   final RowFolds folds;
   final double spacing;
+  final ValueChanged<Set<int>>? onFolds;
 
   /// Whether its more stands whatever folds into it from the row.
   final bool moreStands;
@@ -41,14 +50,15 @@ class FoldingRow extends MultiChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFoldingRow(folds, spacing, moreStands);
+      _RenderFoldingRow(folds, spacing, moreStands)..onFolds = onFolds;
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderFoldingRow)
         ..folds = folds
         ..spacing = spacing
-        ..moreStands = moreStands;
+        ..moreStands = moreStands
+        ..onFolds = onFolds;
 }
 
 /// A [FoldingRow]'s element: what folded, and its more while nothing
@@ -117,6 +127,11 @@ class _RenderFoldingRow extends RenderBox
         ContainerRenderObjectMixin<RenderBox, _RowPlace>,
         RenderBoxContainerDefaultsMixin<RenderBox, _RowPlace> {
   _RenderFoldingRow(this._folds, this._spacing, this._moreStands);
+
+  ValueChanged<Set<int>>? onFolds;
+
+  /// What folded as it last told [onFolds].
+  Set<int> _told = const {};
 
   RowFolds _folds;
   set folds(RowFolds folds) {
@@ -284,7 +299,17 @@ class _RenderFoldingRow extends RenderBox
   @override
   void performLayout() {
     final (:folded, :whole) = _foldsIn(constraints);
-    _folds.folded = folded;
+    _folds
+      ..folded = folded
+      ..whole = whole;
+    if (!setEquals(folded, _told)) {
+      _told = folded;
+      if (onFolds case final told?) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (attached && identical(_told, folded)) told(folded);
+        });
+      }
+    }
     final row = _rowSize(constraints, (child, given) {
       child.layout(given, parentUsesSize: true);
       return child.size;

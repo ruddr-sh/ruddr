@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -15,6 +16,7 @@ import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
 import '../model/files.dart';
 import '../model/highlight.dart';
+import '../model/markdown_edits.dart' show MarkdownEdits;
 import '../model/project.dart';
 import '../model/review.dart';
 import '../theme/form_factor.dart';
@@ -25,9 +27,12 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
+import '../widgets/folding_row.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
+import '../widgets/side_roll.dart' show EdgeFades;
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -58,22 +63,33 @@ import 'page_edit.dart';
 import 'page_life.dart' show AgentPageLife;
 import 'page_pane.dart'
     show
+        BarCount,
+        BarLayout,
+        BarPart,
         MarkdownEditor,
         MarkdownSend,
         PageEditsBar,
+        PageMarginScroll,
         PageModeTabs,
         PageOrMarkdown,
+        PageScroll,
         SavedToast,
+        ThreadsToggle,
         marginHead,
         pageLayerColors;
 import 'page_web.dart'
     show
+        BlockLines,
+        LayerNote,
         LoadFailed,
         PageBlockClick,
         PageBlockClosed,
         PageBlockTyped,
         PageEvent,
         PageKey,
+        PageLayer,
+        PageNoteClick,
+        PagePlaces,
         PageSaveKey;
 import 'window_keys.dart' show windowKey, windowKeysWork;
 import 'path_tree.dart';
@@ -1052,7 +1068,10 @@ String? fileHeadOf(FilesFile file) => switch (file.text) {
 /// note starts as a review's does: Ctrl+click on a line, or a drag down
 /// the gutter, its card opening level with them, the box focused. The
 /// margin stands while the file has a thread or a note is written, until
-/// you put it away; Threads on the head brings it back.
+/// you put it away; Threads on the head brings it back. A Markdown file's
+/// stands beside its page too, in Read and Edit, each card level with the
+/// block that holds its lines, and a Ctrl+click on a block notes its lines
+/// (A301).
 class FilesCode extends ConsumerStatefulWidget {
   const FilesCode({
     super.key,
@@ -1129,6 +1148,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   String? _head;
   Object? _laidFor;
 
+  /// How a Markdown file's tools in its head last laid out, which its
+  /// title reads to give its lines up before they fold.
+  final _headFolds = RowFolds();
+
   /// Lays the rows out for [read], the file as it's shown, with [peek],
   /// growing as it moves: what changed alone, its rows again only for
   /// another text.
@@ -1185,6 +1208,26 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// Where its page comes from, kept or new, and goes.
   late final FilesPages _pages = ref.read(filesPagesProvider);
 
+  /// Where its page tells the block of each note on its lines stands, in
+  /// Read and Edit (A301), as it scrolls; and where the block a new note
+  /// is on last showed, first where you clicked it.
+  final _pagePlaces = ValueNotifier<PagePlaces?>(null);
+  Rect? _clickedAt;
+
+  /// How far down its page is, and how tall, as it last told, for the
+  /// page's one scrollbar at its margin's end (L95), as a page's pane has
+  /// it.
+  final _pageScroll = ValueNotifier<PageScroll>(const PageScroll());
+
+  /// Whether its margin stood beside its page as it last built, its page's
+  /// own scrollbar hidden while it does.
+  var _marginBeside = false;
+
+  /// The layer its page has put on, on its way, and the block of the
+  /// lines a thread's go takes it to once it's put ([_putLayer]).
+  var _layering = false;
+  BlockLines? _goingTo;
+
   @override
   void initState() {
     super.initState();
@@ -1197,13 +1240,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       final page = _pages.take(_at);
       _page = page;
       final editing = page.life.editing;
-      // It opens as it reads (#files-b), but in its lines, its threads
-      // beside them, when Files goes to a line of it, as a found line's or
-      // a thread's (A269's answer 4); and as you left it, your changes
-      // waiting.
-      if (!editing.holds && place.line != null) {
+      // It opens as it reads (#files-b), but in its lines when Files goes
+      // to a line of it with no thread's card focused, as a found line's
+      // (A269's answer 4); a thread's go stays in Read, at its block
+      // (A301's answer); and as you left it, your changes waiting.
+      if (!editing.holds && place.line != null && place.focused == null) {
         editing.mode = PageMode.markdown;
       }
+      _rested.addListener(_putLayerSoon);
+      HardwareKeyboard.instance.addHandler(_key);
       editing
         ..actions = this
         ..addListener(_editingMoved);
@@ -1233,8 +1278,150 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         editHeard(event);
       case PageKey(:final key):
         if (windowKeysWork(context, ref)) windowKey(ref, key);
+      // A Ctrl+click on a block, or the Note chip on words, notes the lines
+      // of the blocks it's on, its card opening level with them (A301).
+      // Its lines are the file's as Save last wrote it, your changes waiting
+      // moving the page's.
+      case PageNoteClick(:final lines?, :final rect):
+        final (:first, :last) = _ofFile(lines);
+        _clickedAt = rect;
+        _startNote((
+          file: widget.path,
+          first: first,
+          last: last,
+          side: CodeSide.head,
+        ));
+      case PagePlaces(:final notes):
+        // A new note's card follows its block as the page scrolls, and stays
+        // where the block last showed as it scrolls out of sight, as a
+        // page's does.
+        if (notes[_newNoteKey] case final rect? when rect != _clickedAt) {
+          setState(() => _clickedAt = rect);
+        }
+        _pagePlaces.value = event;
+        _pageScroll.value = PageScroll(
+          y: event.y,
+          height: event.height,
+          viewport: event.viewport,
+        );
       default:
     }
+  }
+
+  /// Tells its page Ctrl is held alone, or not, while it shows in Read or
+  /// Edit, as a page's pane tells its own ([AgentPageLife.heardKey]).
+  bool _key(KeyEvent event) {
+    final page = _page;
+    if (!mounted || page == null) return false;
+    final told = page.life.heardKey(event, shows: !_inCode && _shows());
+    if (told != null) unawaited(quietly(told, 'while telling the page Ctrl'));
+    return false;
+  }
+
+  /// The file's threads on its lines, as Files reads them now.
+  List<ChatThread> get _notesNow => notesOnFile(
+    ref
+            .read(
+              filesNotesProvider((
+                project: widget.project,
+                worktree: widget.worktree.path,
+              )),
+            )
+            .value ??
+        const [],
+    widget.path,
+  );
+
+  /// The layer its page wants (A301): each of the file's threads on its
+  /// lines, and a new note's while its card stands, the page telling where
+  /// the block of each is; the ring on the block of the note being
+  /// written, else of the card rested on, else of the one focused, as the
+  /// code rings their lines.
+  PageLayer _layerWanted() {
+    final notes = _notesNow;
+    BlockLines? linesOf(String? key) => switch (notes
+        .where((each) => 'thread:${each.id.value}' == key)
+        .firstOrNull
+        ?.lines) {
+      final lines? => (first: lines.first, last: lines.last),
+      null => null,
+    };
+    final focused = switch (ref
+        .read(filesPlaceProvider(widget.files))
+        .focused) {
+      final id? => 'thread:${id.value}',
+      null => null,
+    };
+    final writing = _new;
+    final ringed = _composing && writing != null
+        ? (first: writing.first, last: writing.last)
+        : linesOf(_rested.value) ?? linesOf(focused);
+    return PageLayer(
+      notes: [
+        for (final thread in notes)
+          if (thread.lines case final lines?)
+            LayerNote.onLines(
+              'thread:${thread.id.value}',
+              _onPage((first: lines.first, last: lines.last)),
+            ),
+        if (writing != null)
+          LayerNote.onLines(
+            _newNoteKey,
+            _onPage((first: writing.first, last: writing.last)),
+          ),
+      ],
+      ring: ringed == null ? null : (path: '', text: ''),
+      ringLines: ringed == null ? null : _onPage(ringed),
+    );
+  }
+
+  /// Where the file's [lines], as Save last wrote it, which its notes are
+  /// on, stand on the page you edit, your changes waiting for Save moving
+  /// them (A301).
+  BlockLines _onPage(BlockLines lines) => switch (_page?.life.editing.edits) {
+    final edits? => edits.editedOf(lines.first, lines.last),
+    null => lines,
+  };
+
+  /// The file's lines, as Save last wrote it, that the page's [lines]
+  /// stand for, as [_onPage] reads them back.
+  BlockLines _ofFile(BlockLines lines) => switch (_page?.life.editing.edits) {
+    final edits? => edits.writtenOf(lines.first, lines.last),
+    null => lines,
+  };
+
+  /// Puts the layer its page wants on it once it shows, its own scrollbar
+  /// hidden while its margin stands, and what came meanwhile after it;
+  /// then takes it to the block of a thread's go.
+  void _putLayerSoon() {
+    if (_page != null) unawaited(_putLayer());
+  }
+
+  Future<void> _putLayer() async {
+    final life = _page?.life;
+    if (!mounted || life == null || life.shown == null || _layering) return;
+    final wanted = _layerWanted();
+    final going = _goingTo;
+    // One scrollbar beside the margin, the app's at its end (L95).
+    final ownBar = !_marginBeside;
+    if (wanted == life.put && going == null && ownBar == life.ownBar) return;
+    _layering = true;
+    _goingTo = null;
+    var put = false;
+    try {
+      await quietly(() async {
+        if (ownBar != life.ownBar) await life.showOwnBar(ownBar);
+        if (wanted != life.put) await life.layer(wanted);
+        if (going != null) {
+          await life.surface.go(null, lines: _onPage(going));
+        }
+        put = true;
+      }(), "while putting Files' layer on its page");
+    } finally {
+      _layering = false;
+    }
+    // What came meanwhile goes on now.
+    if (put) _putLayerSoon();
   }
 
   /// As its view's life moves: a version shown, which the text you edit
@@ -1243,6 +1430,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     if (!mounted) return;
     versionMoved();
     setState(() {});
+    _putLayerSoon();
   }
 
   /// As your edit moves: how it reads, which the margin follows; and as
@@ -1525,6 +1713,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   @override
   void dispose() {
     if (_page case final page?) {
+      HardwareKeyboard.instance.removeHandler(_key);
       unawaited(_heard?.cancel());
       page.life.removeListener(_lifeMoved);
       page
@@ -1540,7 +1729,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     _list.dispose();
     _layout.dispose();
     _cards.dispose();
-    _rested.dispose();
+    _rested
+      ..removeListener(_putLayerSoon)
+      ..dispose();
+    _pagePlaces.dispose();
+    _pageScroll.dispose();
     _marginInCurved.dispose();
     _marginIn.dispose();
     disposePeek();
@@ -1552,10 +1745,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     super.dispose();
   }
 
-  /// Whether the margin stands beside the code: in the code view alone, as
-  /// a Markdown file's threads are on its lines (A269's answer 4).
+  /// Whether the margin stands beside the code, or a Markdown file's page
+  /// in Read and Edit (A301).
   bool _marginShowsWith(List<ChatThread> notes) =>
-      _inCode && (_composing || (!_putAway && notes.isNotEmpty));
+      _composing || (!_putAway && notes.isNotEmpty);
 
   void _moveMargin(bool shows) {
     if (!_marginInSet) {
@@ -1836,6 +2029,41 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     ref.read(filesPlaceProvider(widget.files).notifier).focus(thread.id);
   }
 
+  /// Where lines [first] to [last] stand beside the code, from the code's
+  /// top: their first's row, by its id, as Files' rows name it
+  /// ([fileRowsOf]), as far as the code scrolled.
+  Rect? _codePlaceOf(String key, int first, int last) {
+    final at = _layout.indexOf(('line', widget.path, null, first, first));
+    if (at == null) return null;
+    final scrolled = _scroll.hasClients ? _scroll.offset : 0.0;
+    return Rect.fromLTWH(
+      0,
+      _layout.offsetOf(at) - scrolled,
+      0,
+      (last - first + 1) * codeLineHeight,
+    );
+  }
+
+  /// Where the block of the note [key] stands beside a Markdown file's
+  /// page (A301), [width] wide, from the page's top, in the app's points,
+  /// as the page tells it in its own; a new note's where it last showed,
+  /// first where you clicked it.
+  Rect? _pagePlaceOf(String key, {required double width}) {
+    final placed = _pagePlaces.value;
+    final rect = key == _newNoteKey ? _clickedAt : placed?.notes[key];
+    if (rect == null) return null;
+    final scale = _pageScale(width);
+    return Rect.fromLTWH(0, rect.top * scale, 0, rect.height * scale);
+  }
+
+  /// How many of the app's points a pixel of a Markdown file's page takes,
+  /// the page [width] wide in them: the page draws at 100%, outside the
+  /// app's zoom (pages.md, *A page at 100%*), as its viewport tells it.
+  double _pageScale(double width) {
+    final viewport = _pagePlaces.value?.viewport.width ?? 0;
+    return viewport > 0 ? width / viewport : 1.0;
+  }
+
   /// Takes the code to [line], a third down, through the one path to a
   /// row ([goToCodeRow]; A164), by its row's id.
   void _goToLine(int line) {
@@ -1951,18 +2179,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final file = ref.watch(filesShownProvider(_at));
-    final notes = notesOnFile(
-      ref
-              .watch(
-                filesNotesProvider((
-                  project: widget.project,
-                  worktree: widget.worktree.path,
-                )),
-              )
-              .value ??
-          const [],
-      widget.path,
+    final notesRead = ref.watch(
+      filesNotesProvider((
+        project: widget.project,
+        worktree: widget.worktree.path,
+      )),
     );
+    final notes = notesOnFile(notesRead.value ?? const [], widget.path);
     // What of Files' place the code takes: the card focused and the goes
     // to a line, not a folder of the tree or the line in front of you.
     final (focused: placeFocused, goes: goes) = ref.watch(
@@ -1971,26 +2194,32 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ).select((place) => (focused: place.focused, goes: place.goes)),
     );
     final places = ref.read(filesPlaceProvider(widget.files).notifier);
-    final shows = _marginShowsWith(notes);
-    _moveMargin(shows);
     final read = file.value;
-    final peek = switch (peekHeld) {
-      final peek? when peek.at == widget.path => peek,
-      _ => null,
-    };
-    _layOut(read, peek);
-    // A long file's text stands before its colours: those in view are
-    // read once it's drawn.
-    if (read != null && !read.coloured) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _colourInView());
-    }
-    final language = _language;
-    // A found line's go takes the code there, once its lines are here: a
-    // Markdown file's first into its lines, the code view (A269's answer
-    // 4).
-    if (read != null && goes != _wentFor) {
+    // Files' go: a thread's, its card focused, takes a Markdown file's page
+    // to the block that holds its lines, in Read, its margin standing, once
+    // its threads are read (A301's answer); a found line's takes the code
+    // there, once its lines are here, a Markdown file's first into its
+    // lines, the code view (A269's answer 4). Before the margin is placed,
+    // which a thread's go brings back.
+    if (read != null &&
+        goes != _wentFor &&
+        (_page == null || placeFocused == null || notesRead.hasValue)) {
       _wentFor = goes;
-      if (ref.read(filesPlaceProvider(widget.files)).line case final line?) {
+      final thread = notes.where((each) => each.id == placeFocused).firstOrNull;
+      if (thread?.lines case final lines? when _page != null) {
+        _goingTo = (first: lines.first, last: lines.last);
+        // Its card stands, the margin put away or not, and it reads, from
+        // Edit too, your changes waiting as they were (A301's answer 2;
+        // round 3).
+        _putAway = false;
+        if (_page?.life.editing.mode != PageMode.read) {
+          unawaited(
+            quietly(chooseNow(PageMode.read), 'while going to a thread'),
+          );
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) => _putLayerSoon());
+      } else if (ref.read(filesPlaceProvider(widget.files)).line
+          case final line?) {
         void go() => WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _goToLine(line);
         });
@@ -2008,6 +2237,25 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         }
       }
     }
+    final shows = _marginShowsWith(notes);
+    _moveMargin(shows);
+    _marginBeside = shows && !_inCode;
+    // Its page's layer follows the threads, the card focused and a new
+    // note's (A301).
+    if (_page != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _putLayerSoon());
+    }
+    final peek = switch (peekHeld) {
+      final peek? when peek.at == widget.path => peek,
+      _ => null,
+    };
+    _layOut(read, peek);
+    // A long file's text stands before its colours: those in view are
+    // read once it's drawn.
+    if (read != null && !read.coloured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _colourInView());
+    }
+    final language = _language;
     CodeLines? linesOf(String? key) => switch (key) {
       final key? when key.startsWith('thread:') => switch (notes
           .where((each) => 'thread:${each.id.value}' == key)
@@ -2019,6 +2267,45 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     };
     final focusedKey = switch (placeFocused) {
       final id? => 'thread:${id.value}',
+      null => null,
+    };
+    final tree =
+        ref
+            .watch(
+              filesTreeProvider((
+                project: widget.project,
+                worktree: widget.worktree.path,
+              )),
+            )
+            .value ??
+        FilesTree.ofPaths([widget.path]);
+    final pathBar = ValueListenableBuilder(
+      valueListenable: _cursor.where,
+      builder: (context, where, _) => CodePathBar(
+        path: widget.path,
+        tree: tree,
+        symbols: where == null
+            ? const []
+            : symbolsAround(
+                read?.symbols ?? const [],
+                where.line,
+                column: where.offset,
+              ),
+        declared: read?.symbols ?? const [],
+        onFile: places.openFile,
+        onSymbol: (symbol) => _goToWhere((
+          file: ReviewFile(path: widget.path, changes: const []),
+          side: CodeSide.head,
+          line: symbol.nameLine,
+          offset: symbol.nameStart,
+        )),
+      ),
+    );
+    final lines = switch (_head) {
+      final head? => Text(
+        head,
+        style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+      ),
       null => null,
     };
     // The path bar on the page's ground, the code on its own under it
@@ -2033,88 +2320,88 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           bottom: BorderSide(color: palette.line),
         ),
       ),
-      child: Row(
-        spacing: 10,
-        children: [
-          // Its path keeps what room there is, its lines after it.
-          Expanded(
-            child: Row(
-              spacing: 10,
-              children: [
-                Flexible(
-                  child: ValueListenableBuilder(
-                    valueListenable: _cursor.where,
-                    builder: (context, where, _) => CodePathBar(
-                      path: widget.path,
-                      tree:
-                          ref
-                              .watch(
-                                filesTreeProvider((
-                                  project: widget.project,
-                                  worktree: widget.worktree.path,
-                                )),
-                              )
-                              .value ??
-                          FilesTree.ofPaths([widget.path]),
-                      symbols: where == null
-                          ? const []
-                          : symbolsAround(
-                              read?.symbols ?? const [],
-                              where.line,
-                              column: where.offset,
-                            ),
-                      declared: read?.symbols ?? const [],
-                      onFile: places.openFile,
-                      onSymbol: (symbol) => _goToWhere((
-                        file: ReviewFile(path: widget.path, changes: const []),
-                        side: CodeSide.head,
-                        line: symbol.nameLine,
-                        offset: symbol.nameStart,
-                      )),
-                    ),
-                  ),
-                ),
-                if (_head case final head?)
-                  Text(
-                    head,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
-                    ),
-                  ),
-              ],
-            ),
+      child: switch (_page) {
+        // A Markdown file's, over its page and its margin, as its page's bar
+        // (#files-b, #files-d; A301's answer 3): its path, and why no lines
+        // show where none can (A298), then Threads, and its changes and its
+        // switch once its text is read, laid out as a page's bar is
+        // (page-bar/p1 A). Short of room,
+        // its path gives way first, then Threads' words, then Threads and
+        // its switch, into its ⋯; its file's name, what names it, goes
+        // last, cut at its end once only ⋯ stands beside it (A301's round
+        // 2 answer).
+        final page? => CustomMultiChildLayout(
+          delegate: BarLayout(
+            gap: 10,
+            titleLeast: codePathFileWidthIn(context, widget.path),
+            buttonsLeast: IconButtonGhost.sideOf(small: true),
           ),
-          if (!shows && notes.isNotEmpty)
-            Button(
-              label: 'Threads',
-              glyph: Glyphs.thread,
-              detail: '${notes.length}',
-              look: ButtonLook.ghost,
-              small: true,
-              // In Read and Edit, into its lines, its threads beside them
-              // (A269's answer 4).
-              onPressed: () {
-                setState(() => _putAway = false);
-                if (!_inCode) choose(PageMode.markdown);
-              },
-            ),
-          // A Markdown file's changes, and its switch (#files-b, #files-d),
-          // once its text is read.
-          // The changes take their own width, the path giving way first,
-          // so the switch stands at the head's end.
-          if (_page case final page? when read?.file.text != null) ...[
-            IntrinsicWidth(
-              child: PageEditsBar(
-                editing: page.life.editing,
-                save: 'Save',
-                refusedOf: (_) => 'Changed since you opened it',
+          children: [
+            LayoutId(
+              id: BarPart.title,
+              child: _MarkdownTitle(
+                path: widget.path,
+                tools: _headFolds,
+                bar: pathBar,
+                file: CodePathFile(
+                  path: widget.path,
+                  tree: tree,
+                  onFile: places.openFile,
+                ),
+                facts: [
+                  if (lines case final lines?)
+                    (
+                      fact: lines,
+                      width: lineWidthOf(
+                        context,
+                        lines.data!,
+                        style: lines.style,
+                      ),
+                    ),
+                ],
               ),
             ),
-            PageModeTabs(editing: page.life.editing),
+            LayoutId(
+              id: BarPart.buttons,
+              child: _MarkdownTools(
+                page: page,
+                folds: _headFolds,
+                threads: notes.isNotEmpty || _composing ? notes.length : null,
+                marginShows: shows,
+                read: read?.file.text != null,
+                onThreads: () => setState(() {
+                  _putAway = shows;
+                  if (shows) _composing = false;
+                }),
+              ),
+            ),
           ],
-        ],
-      ),
+        ),
+        null => Row(
+          spacing: 10,
+          children: [
+            // Its path keeps what room there is, its lines after it.
+            Expanded(
+              child: Row(
+                spacing: 10,
+                children: [
+                  Flexible(child: pathBar),
+                  ?lines,
+                ],
+              ),
+            ),
+            if (!shows && notes.isNotEmpty)
+              Button(
+                label: 'Threads',
+                glyph: Glyphs.thread,
+                detail: '${notes.length}',
+                look: ButtonLook.ghost,
+                small: true,
+                onPressed: () => setState(() => _putAway = false),
+              ),
+          ],
+        ),
+      },
     );
     // Until it's in, Ruddr's face once it has been on its way a while, and
     // it fades in as the face goes (loading.md).
@@ -2230,6 +2517,50 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final marginWidth = ref.watch(
       sideWidthsProvider.select((widths) => widths.margin),
     );
+    // A Markdown file's head stands over its page and its margin, as a
+    // page's bar does (#doc-a; A301's answer 3), the margin's own head
+    // gone; a code file's over its code alone, the margin beside it with
+    // its own.
+    final spans = _page != null;
+    // Beside a Markdown file's page, the page's one scrollbar at the
+    // margin's end, and the wheel and a touchpad over the margin scroll the
+    // page, as beside a page (threads.md, *The margin has no scroll of its
+    // own*; L95, L371).
+    Widget margin(
+      Widget margin, {
+      required double pageWidth,
+      required double marginLeft,
+    }) => switch (_page) {
+      final page? when !_inCode => PageMarginScroll(
+        scroll: _pageScroll,
+        pageWidth: pageWidth,
+        atPage: false,
+        onScrollTo: (y) => unawaited(
+          quietly(
+            page.life.surface.scrollTo(y),
+            'while scrolling a page from its scrollbar',
+          ),
+        ),
+        onScrollDown: (by, {required glides}) => unawaited(
+          quietly(
+            page.life.surface.scrollDown(by, glides: glides),
+            'while scrolling a page from its margin',
+          ),
+        ),
+        onWheel: (by, {required y}) => unawaited(
+          quietly(
+            page.life.surface.wheel(
+              Offset(0, by),
+              at: Offset(math.max(0, math.min(marginLeft, pageWidth) - 1), y),
+              ratio: View.of(context).devicePixelRatio,
+            ),
+            "while turning a page's wheel from its margin",
+          ),
+        ),
+        child: margin,
+      ),
+      _ => margin,
+    };
     return LayoutBuilder(
       builder: (context, room) => ListenableBuilder(
         listenable: _marginIn,
@@ -2244,29 +2575,30 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           final codeWidth = beside
               ? math.max(0.0, width - marginAtRest)
               : width;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
+          final besideCode = [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: codeWidth,
+              child: spans
+                  ? body
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        head,
+                        Expanded(child: body),
+                      ],
+                    ),
+            ),
+            if (beside)
               Positioned(
-                left: 0,
+                left: width - marginAtRest * grown,
                 top: 0,
                 bottom: 0,
-                width: codeWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    head,
-                    Expanded(child: body),
-                  ],
-                ),
-              ),
-              if (beside)
-                Positioned(
-                  left: width - marginAtRest * grown,
-                  top: 0,
-                  bottom: 0,
-                  width: marginAtRest,
-                  child: _FilesMargin(
+                width: marginAtRest,
+                child: margin(
+                  _FilesMargin(
                     files: widget.files,
                     worktree: widget.worktree,
                     path: widget.path,
@@ -2274,20 +2606,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                     focused: placeFocused,
                     rects: _cards,
                     rested: _rested,
-                    scroll: _scroll,
-                    moved: _layout.moved,
-                    // A line's row, by its id, as Files' rows name it
-                    // ([fileRowsOf]).
-                    offsetOf: (line) => switch (_layout.indexOf((
-                      'line',
-                      widget.path,
-                      null,
-                      line,
-                      line,
-                    ))) {
-                      final at? => _layout.offsetOf(at),
-                      null => null,
-                    },
+                    headed: !spans,
+                    // Beside its lines in the code, or beside a Markdown
+                    // file's page, its blocks (A301).
+                    inCode: _inCode,
+                    relayout: _inCode
+                        ? Listenable.merge([_scroll, _layout.moved])
+                        : _pagePlaces,
+                    placeOf: _inCode
+                        ? _codePlaceOf
+                        : (key, _, _) => _pagePlaceOf(key, width: codeWidth),
                     composer: switch (_new) {
                       final lines? => (
                         lines: lines,
@@ -2303,8 +2631,37 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                       _putAway = true;
                       _composing = false;
                     }),
+                    // In the page's pixels, as a page's pane levels its page
+                    // (page_margin.dart), gliding as the card does, at once
+                    // under reduced motion (motion.md).
+                    onLevel: switch (_page) {
+                      final page? when !_inCode => (by) => unawaited(
+                        quietly(
+                          page.life.surface.scrollDown(
+                            by / _pageScale(codeWidth),
+                            glides: Motion.of(context).medium != Duration.zero,
+                          ),
+                          'while levelling a page with its thread',
+                        ),
+                      ),
+                      _ => null,
+                    },
                   ),
+                  pageWidth: codeWidth,
+                  marginLeft: width - marginAtRest * grown,
                 ),
+              ),
+          ];
+          if (!spans) {
+            return Stack(fit: StackFit.expand, children: besideCode);
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              head,
+              Expanded(
+                child: Stack(fit: StackFit.expand, children: besideCode),
+              ),
             ],
           );
         },
@@ -2312,6 +2669,290 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     );
   }
 }
+
+/// A Markdown file's title in Files' head, in the room its tools leave
+/// it: its [path] as its [bar] draws it, then its [facts], as its count of
+/// lines, [_spacing] apart, each as wide as it says. Short of room, its
+/// folders give way first, its roll cutting them at their start while that
+/// room holds its file whole and a fade's reach before it, then its [file]
+/// alone ([CodePathFile]); then its facts, each whole or none, the last
+/// first. What gave way stays away while its [tools] no longer stand
+/// whole, as Threads' words fold, and its folders while a fact is gone:
+/// the room that frees is left empty. Then its file's name, cut at its
+/// end, never at its start (the coordinator, 2026-12-12; A301's round 2
+/// answer). Its tools lay out before it, in the head's [BarLayout].
+class _MarkdownTitle extends StatelessWidget {
+  const _MarkdownTitle({
+    required this.path,
+    required this.tools,
+    required this.bar,
+    required this.file,
+    required this.facts,
+  });
+
+  final String path;
+  final RowFolds tools;
+  final Widget bar;
+  final Widget file;
+  final List<({Widget fact, double width})> facts;
+
+  static const _spacing = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final fileWidth = codePathFileWidthIn(context, path);
+    // The least that the roll takes: all of the path, or its file whole
+    // with a fade's reach of its folders before it.
+    final rolls = math.min(
+      codePathWidthIn(context, path),
+      fileWidth + EdgeFades.reach,
+    );
+    double factsWidth(int count) => facts
+        .take(count)
+        .fold(0.0, (width, each) => width + _spacing + each.width);
+    return LayoutBuilder(
+      builder: (context, box) {
+        bool fits(double width) =>
+            width <= box.maxWidth + precisionErrorTolerance;
+        var kept = tools.whole ? facts.length : 0;
+        while (kept > 0 && !fits(fileWidth + factsWidth(kept))) {
+          kept--;
+        }
+        final room = box.maxWidth - factsWidth(kept);
+        final rolled =
+            tools.whole &&
+            kept == facts.length &&
+            room + precisionErrorTolerance >= rolls;
+        return Row(
+          spacing: _spacing,
+          children: [
+            Flexible(child: rolled ? bar : file),
+            for (final each in facts.take(kept)) each.fact,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A Markdown file's tools in Files' head (A301's answer 3), as a page's
+/// bar's are ([FoldingRow]): Threads, which counts the file's [threads]
+/// and puts its margin away or brings it back, while it has any or a note
+/// is being written; then, once its text is [read], its changes and its
+/// switch, whole. Past their room, Threads' words fold to leave its icon;
+/// then Threads folds into ⋯, its item there with its count; then the
+/// switch, as Read, Edit and Markdown there, the one raised checked, as a
+/// page's bar folds its notes' switch; then its changes, last, so that ⋯
+/// alone stands beside the file's name: first in ⋯, over a divider, what
+/// they are, Discard, and Save on the gold, *Saving…* while it writes, ⋯
+/// carrying their accent dot while they wait in it (A301's round 2
+/// answers).
+class _MarkdownTools extends StatefulWidget {
+  const _MarkdownTools({
+    required this.page,
+    required this.folds,
+    required this.threads,
+    required this.marginShows,
+    required this.read,
+    required this.onThreads,
+  });
+
+  final FilesPage page;
+  final RowFolds folds;
+  final int? threads;
+  final bool marginShows;
+  final bool read;
+  final VoidCallback onThreads;
+
+  @override
+  State<_MarkdownTools> createState() => _MarkdownToolsState();
+}
+
+class _MarkdownToolsState extends State<_MarkdownTools> {
+  /// Where Threads, the switch and the changes fold into ⋯, in that order.
+  static const _threadsFolds = 1;
+  static const _modesFolds = 2;
+  static const _changesFolds = 3;
+
+  /// What the changes' words say of those the last save left out.
+  static String _refusedOf(MarkdownEdits _) => 'Changed since you opened it';
+
+  /// What folded into ⋯, as the row last told it after its frame.
+  Set<int> _folded = const {};
+
+  @override
+  Widget build(BuildContext context) {
+    final threads = widget.threads;
+    final editing = widget.page.life.editing;
+    final folds = widget.folds;
+    return FoldingRow(
+      folds: folds,
+      spacing: 10,
+      onFolds: (folded) => setState(() => _folded = folded),
+      children: [
+        if (threads != null)
+          Folds(
+            at: _threadsFolds,
+            child: ThreadsToggle(
+              count: threads,
+              on: widget.marginShows,
+              onPressed: widget.onThreads,
+            ),
+          ),
+        if (widget.read) ...[
+          Folds(
+            at: _changesFolds,
+            child: IntrinsicWidth(
+              child: PageEditsBar(
+                editing: editing,
+                save: 'Save',
+                refusedOf: _refusedOf,
+              ),
+            ),
+          ),
+          Folds(
+            at: _modesFolds,
+            child: PageModeTabs(editing: editing),
+          ),
+        ],
+        Folds.more(
+          child: Popover(
+            toEnd: true,
+            anchor: (context, toggle) => ListenableBuilder(
+              listenable: editing,
+              builder: (context, _) => _MoreHolding(
+                changes:
+                    widget.read &&
+                    _folded.contains(_changesFolds) &&
+                    (editing.edits?.count ?? 0) > 0,
+                onPressed: toggle,
+              ),
+            ),
+            panel: (context, close) => ListenableBuilder(
+              listenable: editing,
+              builder: (context, _) {
+                final folded = folds.folded;
+                final edits = editing.edits;
+                final threadsIn =
+                    threads != null && folded.contains(_threadsFolds);
+                final modesIn = widget.read && folded.contains(_modesFolds);
+                return MenuPanel(
+                  children: [
+                    if (widget.read && folded.contains(_changesFolds))
+                      if (edits case final edits? when edits.count > 0) ...[
+                        MenuItem.line(
+                          label: PageEditsBar.saysOf(
+                            editing,
+                            edits,
+                            _refusedOf,
+                          ),
+                          lead: (size) => const _ChangesDot(),
+                        ),
+                        MenuItem(
+                          label: 'Discard',
+                          onTap: editing.saving
+                              ? null
+                              : () {
+                                  close();
+                                  editing.actions?.discard();
+                                },
+                        ),
+                        MenuItem(
+                          label: editing.saving ? 'Saving…' : 'Save',
+                          gold: true,
+                          onTap: editing.saving
+                              ? null
+                              : () {
+                                  close();
+                                  editing.actions?.save();
+                                },
+                        ),
+                        if (threadsIn || modesIn) const MenuDivider(),
+                      ],
+                    if (threadsIn)
+                      MenuItem(
+                        glyph: Glyphs.thread,
+                        label: 'Threads',
+                        chosen: widget.marginShows,
+                        trailing: threads == 0
+                            ? null
+                            : BarCount(threads, you: false, on: false),
+                        onTap: () {
+                          close();
+                          widget.onThreads();
+                        },
+                      ),
+                    if (modesIn) ...[
+                      if (threadsIn) const MenuDivider(),
+                      for (final mode in PageMode.values)
+                        MenuItem(
+                          label: mode.label,
+                          chosen: editing.mode == mode,
+                          onTap: () {
+                            close();
+                            editing.actions?.choose(mode);
+                          },
+                        ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A head's ⋯, carrying the accent dot of your [changes] while they wait
+/// in it (A301's round 2 answer), at its corner, as what it holds.
+class _MoreHolding extends StatelessWidget {
+  const _MoreHolding({required this.changes, required this.onPressed});
+
+  final bool changes;
+  final VoidCallback onPressed;
+
+  /// What a screen reader hears of the dot.
+  static const waiting = 'Your changes wait in More';
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      IconButtonGhost(glyph: Glyphs.more, label: 'More', onPressed: onPressed),
+      if (changes)
+        Positioned(
+          top: 1,
+          right: 1,
+          child: Semantics(
+            container: true,
+            label: waiting,
+            child: const IgnorePointer(child: _ChangesDot()),
+          ),
+        ),
+    ],
+  );
+}
+
+/// The accent dot your changes carry while they wait, as the head's words
+/// for them do ([BarNews]).
+class _ChangesDot extends StatelessWidget {
+  const _ChangesDot();
+
+  @override
+  Widget build(BuildContext context) => WholePixelBox(
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: Palette.of(context).accent,
+    ),
+    child: const SizedBox.square(dimension: 7),
+  );
+}
+
+/// The key of a new note's card where Files' margin places it, and of its
+/// block in a Markdown file's page's layer (A301).
+const _newNoteKey = 'new';
 
 /// A new note's card as Files' margin holds it: its lines, whether it's
 /// still being written, its box's focus, and what it does as it closes,
@@ -2325,10 +2966,14 @@ typedef FilesComposer = ({
   ValueChanged<ChatThread> onSent,
 });
 
-/// Files' margin (`.mg`): Threads and how many on its head, with ×, which
-/// puts it away; then the file's threads' cards ([ThreadCard]), each level
-/// with its lines as the code scrolls, the one focused whole, and a new
-/// note's card level with its lines while it's written ([FileNoteCard]).
+/// Files' margin (`.mg`): where it's [headed], Threads and how many on its
+/// head, with ×, which puts it away, as beside a code file; beside a
+/// Markdown file, none, Files' head standing over it with Threads in it
+/// (A301's answer 3). Then the file's threads' cards ([ThreadCard]), each
+/// level with its lines as the code scrolls, or with the block that holds
+/// them as a Markdown file's page scrolls (A301), the one focused whole,
+/// and a new note's card level with its lines while it's written
+/// ([FileNoteCard]).
 class _FilesMargin extends ConsumerWidget {
   const _FilesMargin({
     required this.files,
@@ -2338,11 +2983,13 @@ class _FilesMargin extends ConsumerWidget {
     required this.focused,
     required this.rects,
     required this.rested,
-    required this.scroll,
-    required this.moved,
-    required this.offsetOf,
+    required this.headed,
+    required this.inCode,
+    required this.relayout,
+    required this.placeOf,
     required this.composer,
     required this.onClose,
+    this.onLevel,
   });
 
   final FilesOf files;
@@ -2354,33 +3001,43 @@ class _FilesMargin extends ConsumerWidget {
   final ChatThreadId? focused;
   final ValueNotifier<Map<String, Rect>> rects;
   final ValueNotifier<String?> rested;
-  final ScrollController scroll;
 
-  /// Ticks as the code's rows move, as a definition grows open.
-  final Listenable moved;
-  final double? Function(int line) offsetOf;
+  /// Whether it has its own head, as beside a code file.
+  final bool headed;
+
+  /// Whether it stands beside the code, or beside a Markdown file's page.
+  final bool inCode;
+
+  /// Ticks as what its cards stand level with moves: as the code scrolls
+  /// and its rows move, as a definition grows open, or as the page tells
+  /// where its blocks are.
+  final Listenable relayout;
+
+  /// Where the card [key]'s lines, first to last, stand, from the top of
+  /// the code or the page beside it; null for lines that don't show.
+  final Rect? Function(String key, int first, int last) placeOf;
   final FilesComposer? composer;
   final VoidCallback onClose;
+
+  /// Scrolls the page beside it [by] the margin's points, to bring the
+  /// block of a card opening whole level with it, as a page's margin does
+  /// (threads.md, *Opening a thread scrolls the page to its element*;
+  /// patches/c6, rule 6); none beside the code.
+  final ValueChanged<double>? onLevel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final places = ref.read(filesPlaceProvider(files).notifier);
-    double scrolled() => scroll.hasClients ? scroll.offset : 0;
+    // Its head over the code's, beside a code file; else none.
+    final lead = headed ? marginHead : 0.0;
     Rect? elementOf(String key) {
       final thread = notes
           .where((each) => 'thread:${each.id.value}' == key)
           .firstOrNull;
       final lines = thread?.lines;
       if (lines == null) return null;
-      final top = offsetOf(lines.first);
-      if (top == null) return null;
-      return Rect.fromLTWH(
-        0,
-        marginHead + top - scrolled(),
-        0,
-        (lines.last - lines.first + 1) * codeLineHeight,
-      );
+      return placeOf(key, lines.first, lines.last)?.translate(0, lead);
     }
 
     final cards = [
@@ -2416,9 +3073,12 @@ class _FilesMargin extends ConsumerWidget {
         ),
     ];
     final composer = this.composer;
-    final composerTop = composer == null
+    final composerTop = switch (composer == null
         ? null
-        : offsetOf(composer.lines.first);
+        : placeOf(_newNoteKey, composer.lines.first, composer.lines.last)) {
+      final place? => lead + place.top,
+      null => null,
+    };
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -2438,10 +3098,10 @@ class _FilesMargin extends ConsumerWidget {
               fit: StackFit.expand,
               children: [
                 MarginCards(
-                  top: marginHead + marginGap,
+                  top: lead + marginGap,
                   elementOf: elementOf,
-                  levels: (path, notes),
-                  relayout: Listenable.merge([scroll, moved]),
+                  levels: (path, notes, inCode),
+                  relayout: relayout,
                   rects: rects,
                   resting: rested,
                   cards: cards,
@@ -2452,10 +3112,11 @@ class _FilesMargin extends ConsumerWidget {
                   onTapAround: focused == null
                       ? null
                       : () => places.focus(null),
+                  onLevel: onLevel,
                   composer: composer == null || composerTop == null
                       ? null
                       : (
-                          top: marginHead + composerTop - scrolled(),
+                          top: composerTop,
                           child: Grow(
                             open: composer.open,
                             onGone: composer.onGone,
@@ -2471,49 +3132,50 @@ class _FilesMargin extends ConsumerWidget {
                           ),
                         ),
                 ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  right: 0,
-                  height: marginHead,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      border: PixelBorder.of(
-                        context,
-                        bottom: BorderSide(color: palette.line),
+                if (headed)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    height: marginHead,
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        border: PixelBorder.of(
+                          context,
+                          bottom: BorderSide(color: palette.line),
+                        ),
+                      ),
+                      child: Row(
+                        spacing: 6,
+                        children: [
+                          Text(
+                            'Threads',
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              fontWeight: FontWeight.w600,
+                              color: palette.ink,
+                            ),
+                          ),
+                          Text(
+                            '${notes.length}',
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: palette.ink3,
+                            ),
+                          ),
+                          const Spacer(),
+                          IconButtonGhost(
+                            glyph: Glyphs.x,
+                            label: 'Put the threads away',
+                            color: palette.ink3,
+                            onPressed: onClose,
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      spacing: 6,
-                      children: [
-                        Text(
-                          'Threads',
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          ),
-                        ),
-                        Text(
-                          '${notes.length}',
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            color: palette.ink3,
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButtonGhost(
-                          glyph: Glyphs.x,
-                          label: 'Put the threads away',
-                          color: palette.ink3,
-                          onPressed: onClose,
-                        ),
-                      ],
-                    ),
                   ),
-                ),
               ],
             ),
           ),

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../model/page.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/primary_key.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'decisions_state.dart' show PageSpot;
@@ -213,8 +215,10 @@ class AgentPageLife extends PageLife<PageSurface> {
       );
 
   /// One whose versions load from where [_urlOf] says, as a Markdown file
-  /// of Files' does, drawn by the server (A269).
-  AgentPageLife.at(this._web, this._urlOf) : super(_web.surface) {
+  /// of Files' does, drawn by the server (A269), its notes on the lines of
+  /// the block each is on where [onLines], as Files' are (A301).
+  AgentPageLife.at(this._web, this._urlOf, {this.onLines = false})
+    : super(_web.surface) {
     _hear();
     editing.addListener(_edited);
   }
@@ -254,6 +258,10 @@ class AgentPageLife extends PageLife<PageSurface> {
 
   /// Where its view loads a version, its file, at an address in it.
   final PageUrlOf _urlOf;
+
+  /// Whether a note on its page is on the lines of the block it's on, as
+  /// Files' notes on a Markdown file are (A301), each view dressed so.
+  final bool onLines;
 
   /// What its view tells, whichever view it is: the one shown.
   Stream<PageEvent> get events => _events.stream;
@@ -336,6 +344,38 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Whether its view takes Ctrl+Enter from the page, for Send notes, while
   /// your notes wait on it (L355).
   var _sendKey = false;
+
+  /// Whether its view was last told the primary key, Ctrl or ⌘ on a Mac,
+  /// is held alone: a new view, its renderer gone, isn't held in.
+  var _ctrl = false;
+
+  /// Hears [event] for its view, which may not hear it itself, under the
+  /// window's keys (decisions.md, *Ctrl to note*): the primary key held
+  /// alone while the pane showing it [shows], or let go; another key with
+  /// it makes it a shortcut's, which notes nothing. What it tells its view,
+  /// as its page's pane and Files' each hear the window's keys for theirs
+  /// (A301); null for nothing.
+  Future<void>? heardKey(KeyEvent event, {required bool shows}) {
+    final bool held;
+    if (isPrimary(event.logicalKey)) {
+      if (event is KeyRepeatEvent) return null;
+      held = shows && primaryHeld();
+    } else if (event is KeyDownEvent) {
+      held = false;
+    } else {
+      return null;
+    }
+    return holdCtrl(held);
+  }
+
+  /// Tells its view Ctrl is [held] alone, or let go, once that's news, as
+  /// its pane hides; null for nothing.
+  Future<void>? holdCtrl(bool held) {
+    if (held == _ctrl) return null;
+    _ctrl = held;
+    return surface.ctrl(held);
+  }
+
   PageLayer? get put => _put;
   PageLayer? _put;
 
@@ -517,6 +557,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     };
     if (_shown case final shown?) _failed = shown;
     _shown = null;
+    _ctrl = false;
     _failure = why;
     _told();
   }
@@ -621,11 +662,12 @@ class AgentPageLife extends PageLife<PageSurface> {
     }
   }
 
-  /// Puts what it's dressed in on [surface]: the app's colours, Note, its
-  /// scrollbar and Ctrl+Enter; and its layer, once [layer].
+  /// Puts what it's dressed in on [surface]: the app's colours, Note, notes
+  /// on lines, its scrollbar and Ctrl+Enter; and its layer, once [layer].
   Future<void> _dressView(PageSurface surface, {required bool layer}) async {
     if (_colors case final colors?) await surface.theme(colors);
     await surface.noting(_noting);
+    if (onLines) await surface.onLines(true);
     if (!_ownBar) await surface.ownBar(false);
     if (_sendKey) await surface.sendKey(true);
     if (_editDressNow case final dress when dress.on || dress.saves) {
@@ -707,6 +749,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       listOpen: _handed?.listOpen ?? false,
     );
     _shown = null;
+    _ctrl = false;
     _put = null;
     _failed = null;
     _failure = null;

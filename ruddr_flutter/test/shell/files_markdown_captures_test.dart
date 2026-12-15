@@ -1,4 +1,4 @@
-import 'dart:ui' show Brightness;
+import 'dart:ui' show Brightness, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -8,6 +8,9 @@ import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
+import '../support/phone.dart' show setWindowSize;
+import 'files_markdown_test.dart'
+    show docNote, itemBlock, itemNote, paragraphBlock;
 
 // Captures of a Markdown file in Files (A269), for the coordinator to hold
 // beside design page 73's #files-b, #files-c and #files-d, as A129's
@@ -29,6 +32,32 @@ FakeBackend docBackend() => CodeFiles.backend(
     CodeFiles.markdown(CodeFiles.threadsDoc, CodeFiles.threadsDocText),
   ],
 );
+
+/// herdr's Files holding threads.md with your notes on its paragraph, line
+/// 3, and its list's second item, line 6 (A301).
+FakeBackend notedDocBackend() => CodeFiles.backend(
+  chats: CodeWork.chats,
+  worktrees: CodeFiles.worktrees,
+  files: [
+    ...CodeFiles.files,
+    CodeFiles.markdown(CodeFiles.threadsDoc, CodeFiles.threadsDocText),
+  ],
+  notes: [docNote, itemNote],
+);
+
+/// A page that tells where threads.md's paragraph and its list's second
+/// item stand.
+FakePageWeb notedDocWeb() => FakePageWeb()
+  ..linePlaces[(first: 3, last: 3)] = paragraphBlock
+  ..linePlaces[(first: 6, last: 6)] = itemBlock;
+
+/// The owner's window, in the app's points: 1280 × 800 at its zoom.
+const ownersWindow = Size(1163.6, 727.3);
+
+/// Whether [size], a capture's, in pixels, is [ownersWindow]'s, to a pixel.
+bool ownersWindowSized(Size size) =>
+    (size.width - ownersWindow.width).abs() < 1 &&
+    (size.height - ownersWindow.height).abs() < 1;
 
 /// threads.md's paragraph, line 3, changed in Edit on [web]'s page, and
 /// clicked open again.
@@ -144,6 +173,72 @@ void main() {
         (size, inFilesCode(find.text('1 change')).evaluate().length),
         (desktopDrawing, 1),
       );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files on the desktop, threads.md open as it reads with your notes on its paragraph and its list's second item, in the light theme, "
+    'when the window is captured, '
+    "then the capture, a desktop drawing's size, shows both cards in the margin beside its page (A301; #doc-a's margin).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showFilesOn(tester, notedDocBackend(), notedDocWeb());
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+      final size = await captureWindow(tester, 'a301/files-read-notes.light');
+
+      expect((size, noteCard.evaluate().length), (desktopDrawing, 2));
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files on the desktop, threads.md open as it reads with your notes on its paragraph and its list's second item, in the dark theme, "
+    'when the window is captured, '
+    "then the capture, a desktop drawing's size, shows both cards in the margin beside its page (A301; #doc-a's margin).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showFilesOn(tester, notedDocBackend(), notedDocWeb());
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+      final size = await captureWindow(tester, 'a301/files-read-notes.dark');
+
+      expect((size, noteCard.evaluate().length), (desktopDrawing, 2));
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files in the owner's window, threads.md with your notes, its paragraph changed in Edit, in the light theme, "
+    'when the window is captured, '
+    "then the capture is the owner's window's size, the head over its page and its margin (A301's answer 3).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final web = notedDocWeb();
+      await showFilesOn(tester, notedDocBackend(), web);
+      setWindowSize(tester, ownersWindow);
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+      await changedAndOpen(tester, web);
+
+      final size = await captureWindow(tester, 'a301/files-edit-head.light');
+
+      expect(ownersWindowSized(size), true);
+    },
+  );
+
+  testWidgets(
+    "Given herdr's Files in the owner's window, threads.md with your notes, its paragraph changed in Edit, in the dark theme, "
+    'when the window is captured, '
+    "then the capture is the owner's window's size, the head over its page and its margin (A301's answer 3).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final web = notedDocWeb();
+      await showFilesOn(tester, notedDocBackend(), web);
+      setWindowSize(tester, ownersWindow);
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+      await changedAndOpen(tester, web);
+
+      final size = await captureWindow(tester, 'a301/files-edit-head.dark');
+
+      expect(ownersWindowSized(size), true);
     },
   );
 }

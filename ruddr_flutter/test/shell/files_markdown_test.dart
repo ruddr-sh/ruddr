@@ -1,16 +1,37 @@
+import 'dart:ui' show Offset, Rect, Size;
+
+import 'package:flutter/rendering.dart' show RenderBox, RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
+import 'package:ruddr_flutter/src/shell/files_state.dart'
+    show FilesPlaces, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/page_edit.dart';
-import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show ThreadsToggle, marginHead;
+import 'package:ruddr_flutter/src/shell/rail_state.dart'
+    show ProjectPage, openPageProvider;
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
 
+import '../support/app.dart' show FakeFrame, mouseIn, showChat;
+import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/pages.dart';
+import '../support/phone.dart' show setWindowSize;
+import '../support/thread_on_file.dart' show onFileOf;
+import '../support/threads.dart' show iconNamed;
 import '../support/work_fixtures.dart';
+import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
+import 'margin_rules_test.dart' show clickAt;
+import 'page_one_margin_test.dart' show turnWheelOver;
 
 // A Markdown file in Files (docs.md, *A Markdown file in Files*; design
 // page 73's #files-b to #files-d; A269): it opens as its page draws it, its
@@ -86,8 +107,129 @@ final docNote = ChatThread(
   ),
 );
 
+/// Your note on threads.md's line 6, its list's second item, a thread of
+/// Design pages', as one made in Markdown is.
+final itemNote = ChatThread(
+  id: const ChatThreadId(62),
+  chat: CodeWork.designPages.id,
+  number: 5,
+  topic: 'Say where the answer lands',
+  openedAt: DateTime(2026, 11, 19, 15, 52),
+  lastAt: DateTime(2026, 11, 19, 15, 52),
+  yoursIn: true,
+  lines: (
+    folder: CodeFiles.herdr,
+    path: CodeFiles.threadsDoc,
+    first: 6,
+    last: 6,
+  ),
+);
+
+/// Where threads.md's paragraph and its list's second item stand in its
+/// page's window, as the page tells it.
+const paragraphBlock = Rect.fromLTWH(28, 96, 704, 23);
+const itemBlock = Rect.fromLTWH(48, 214, 684, 23);
+
+/// Where Files' page stands in the window, under its file's head: its top,
+/// in the window's points, whatever the app's zoom, as the page draws at
+/// 100% outside it.
+double pageTopIn(WidgetTester tester) => tester
+    .renderObject<RenderBox>(inFilesCode(find.bySemanticsLabel('The page')))
+    .localToGlobal(Offset.zero)
+    .dy;
+
+/// Threads in Files' head, over a Markdown file and its margin.
+Finder get threadsToggle => inFilesCode(find.byType(ThreadsToggle));
+
+/// herdr's Code's Files' place.
+FilesPlaces herdrFilesPlace(WidgetTester tester) => containerOf(
+  tester,
+).read(filesPlaceProvider((project: Projects.herdr.id, chat: null)).notifier);
+
+/// The card of the thread [note] in Files' margin.
+Finder cardOf(ChatThread note) => find.byWidgetPredicate(
+  (widget) => widget is ThreadCard && widget.thread.id == note.id,
+);
+
+/// Brief's Code door's Files' place, in herdr, where Brief works.
+final doorsFilesPlace = filesPlaceProvider((
+  project: Projects.herdr.id,
+  chat: CodeWork.brief.id,
+));
+
+/// Opens threads.md in Brief's Code door's Files, docked, [panel] wide, in
+/// a window [window] wide, on [backend], its pages drawn on [web].
+Future<void> openInDocked(
+  WidgetTester tester,
+  FakeBackend backend,
+  FakePageWeb web, {
+  required Size window,
+  required double panel,
+}) async {
+  await startOnHerdr(
+    tester,
+    backend,
+    web: web,
+    frame: FakeFrame(sideWidths: SideWidths(panel: panel)),
+  );
+  setWindowSize(tester, window);
+  await openCodeDoor(tester, CodeWork.brief.id);
+  await showDoorsFiles(tester);
+  containerOf(
+    tester,
+  ).read(doorsFilesPlace.notifier).openFile(CodeFiles.threadsDoc);
+  await letPageSettle(tester);
+}
+
+/// ⋯ in Files' file's head.
+Finder get headMore => inFilesCode(iconNamed('More'));
+
+/// What a screen reader hears of the dot ⋯ carries while your changes
+/// wait in it.
+const changesWaitInMore = 'Your changes wait in More';
+
+/// Chooses Edit from the file's head's ⋯, where its switch folded, clicks
+/// the block of lines [first] to [last], types [words] in it and presses
+/// Esc, and waits out what each moves.
+Future<void> changeBlockFromMore(
+  WidgetTester tester,
+  FakePageWeb web,
+  int first,
+  int last,
+  String words,
+) async {
+  await tester.tap(headMore);
+  await letPageSettle(tester);
+  await tester.tap(find.text('Edit'));
+  await letPageSettle(tester);
+  web.shown.clickBlock(first, last);
+  await letPageSettle(tester);
+  web.shown
+    ..typeInBlock(words)
+    ..escapeBlock();
+  await letPageSettle(tester);
+}
+
+/// Writes [words] in the new note's box and sends them, and lets it
+/// settle.
+Future<void> sendNote(WidgetTester tester, String words) async {
+  await tester.enterText(newNoteBox, words);
+  await tester.pump();
+  await tester.tap(
+    find.descendant(of: newNoteCard, matching: find.bySemanticsLabel('Send')),
+  );
+  await letPageSettle(tester);
+}
+
 /// [text] in Files' file's head, as its switch and its changes say it.
 Finder inHead(String text) => inFilesCode(find.text(text));
+
+/// Where Files' file's head stands, over its code, or a Markdown file's
+/// page and its margin.
+Rect fileHeadIn(WidgetTester tester) {
+  final code = tester.getRect(filesCode);
+  return Rect.fromLTWH(code.left, code.top, code.width, marginHead);
+}
 
 /// The tab the file's switch has raised.
 PageMode raisedMode(WidgetTester tester) => tester
@@ -109,6 +251,24 @@ Future<void> changeBlock(
   web.shown
     ..typeInBlock(words)
     ..escapeBlock();
+  await letPageSettle(tester);
+}
+
+/// Shows [chat]'s Threads and clicks the file link [link] on [note]'s card
+/// there, as you follow it from the chat.
+Future<void> followFromThreads(
+  WidgetTester tester, {
+  required ChatId chat,
+  required ChatThread note,
+  required String link,
+}) async {
+  await showChat(tester, chat);
+  await tester.tap(doorTo(PanelKind.threads));
+  await letPageSettle(tester);
+  await tester.tap(
+    find.descendant(of: onFileOf(note), matching: find.text(link)),
+  );
+  await letPageSettle(tester);
   await letPageSettle(tester);
 }
 
@@ -455,7 +615,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then no margin stands beside its page, and its head offers its 1 thread (A269's answer 4).",
+        "then it reads, the margin standing beside its page with the thread's card (A301).",
         (tester) async {
           await showFilesOn(tester, backend, web);
 
@@ -463,36 +623,189 @@ void main() {
 
           expect(
             (
+              raisedMode(tester),
               filesMargin.evaluate().length,
-              tester
-                  .widget<Button>(
-                    inFilesCode(find.widgetWithText(Button, 'Threads')),
-                  )
-                  .detail,
+              noteCard.evaluate().length,
             ),
-            (0, '1'),
+            (PageMode.read, 1, 1),
           );
         },
       );
 
-      testWidgets('when Threads is pressed in its head, '
-          "then its lines show, the margin beside them (A269's answer 4).", (
-        tester,
-      ) async {
-        await showFilesOn(tester, backend, web);
-        await openFileInFiles(tester, CodeFiles.threadsDoc);
+      testWidgets(
+        'when it opens and Threads in its head is pressed, '
+        'then the margin is put away, Threads standing in the head, its 1 thread counted (A301\'s answer 3).',
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-        await tester.tap(inFilesCode(find.widgetWithText(Button, 'Threads')));
-        await letPageSettle(tester);
+          await tester.tap(threadsToggle);
+          await letPageSettle(tester);
 
-        expect(
-          (
-            filesLineText(paragraph).evaluate().length,
-            filesMargin.evaluate().length,
-          ),
-          (1, 1),
-        );
-      });
+          final toggle = tester.widget<ThreadsToggle>(threadsToggle);
+          expect(
+            (filesMargin.evaluate().length, toggle.on, toggle.count),
+            (0, false, 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its paragraph is changed in Edit, then the note's link in Design pages' Threads is clicked, "
+        "then it reads, its page taken to the block of lines 3 to 3, the margin standing, its head counting 1 change (A301's answer 2; round 4's ruling).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          await changeBlock(tester, web, 3, 3, yourParagraph);
+
+          await followFromThreads(
+            tester,
+            chat: CodeWork.designPages.id,
+            note: docNote,
+            link: 'docs/features/threads.md:3',
+          );
+
+          expect(
+            (
+              mode: raisedMode(tester),
+              went: web.shown.wentToLines.lastOrNull,
+              margin: filesMargin.evaluate().length,
+              changes: inHead('1 change').evaluate().length,
+            ),
+            (
+              mode: PageMode.read,
+              went: (first: 3, last: 3),
+              margin: 1,
+              changes: 1,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its paragraph is changed in Edit, the note's link in Design pages' Threads clicked, then Edit chosen again and its paragraph clicked, "
+        "then the paragraph opens with your words, still waiting (A301's answer 2; round 4's ruling).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await followFromThreads(
+            tester,
+            chat: CodeWork.designPages.id,
+            note: docNote,
+            link: 'docs/features/threads.md:3',
+          );
+
+          await chooseMode(tester, 'Edit');
+          web.shown.clickBlock(3, 3);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              opens: web.shown.open?.text,
+              changes: inHead('1 change').evaluate().length,
+            ),
+            (opens: yourParagraph, changes: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens and Threads in its head is pressed twice, '
+        "then it still reads, the margin standing beside its page again (A301's answer 3).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          await tester.tap(threadsToggle);
+          await letPageSettle(tester);
+          await tester.tap(threadsToggle);
+          await letPageSettle(tester);
+
+          expect(
+            (raisedMode(tester), filesMargin.evaluate().length),
+            (PageMode.read, 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when it opens in the owner's window, 1163.6 × 727.3, and its paragraph is changed in Edit, "
+        "then its head holds Threads, 1 change, Save and its switch whole, in that order, over its page and its margin (A301's answer 3).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          setWindowSize(tester, const Size(1163.6, 727.3));
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          await changeBlock(tester, web, 3, 3, yourParagraph);
+
+          final tools = [
+            threadsToggle,
+            inHead('1 change'),
+            inHead('Save'),
+            inFilesCode(find.byType(Tabs<PageMode>)),
+          ].map(tester.getRect).toList();
+          expect(
+            (
+              inOrder: [
+                for (var at = 1; at < tools.length; at++)
+                  tools[at].left >= tools[at - 1].right,
+              ].every((each) => each),
+              inHead: tools.last.right <= tester.getRect(filesCode).right,
+              overMargin: tools.last.right > tester.getRect(filesMargin).left,
+            ),
+            (inOrder: true, inHead: true, overMargin: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when it opens in the owner's window, 1163.6 × 727.3, and its paragraph is changed in Edit, "
+        "then its file's name reads from its start, Save and its switch whole in its head (the coordinator, 2026-12-12; page-bar/p1 A).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          setWindowSize(tester, const Size(1163.6, 727.3));
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          await changeBlock(tester, web, 3, 3, yourParagraph);
+
+          final head = fileHeadIn(tester);
+          bool wholeIn(Finder finder) {
+            final rect = tester.getRect(finder);
+            return rect.left >= head.left && rect.right <= head.right;
+          }
+
+          expect(
+            (
+              nameFromStart:
+                  tester.getRect(inHead('threads.md')).left >= head.left,
+              save: wholeIn(inHead('Save')),
+              modes: wholeIn(inFilesCode(find.byType(Tabs<PageMode>))),
+            ),
+            (nameFromStart: true, save: true, modes: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when it opens in the owner's window, 1163.6 × 727.3, and its paragraph is changed in Edit, "
+        "then Threads' words have folded, its folders having given way before them (the coordinator, 2026-12-12; A301's round 2).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          setWindowSize(tester, const Size(1163.6, 727.3));
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          await changeBlock(tester, web, 3, 3, yourParagraph);
+
+          expect(
+            (
+              threadsWords: inHead('Threads').hitTestable().evaluate().length,
+              folders: inHead('features').evaluate().length,
+            ),
+            (threadsWords: 0, folders: 0),
+          );
+        },
+      );
 
       testWidgets('when Files is taken to its line 3, as to a found line, '
           "then its lines show, the margin beside them (A269's answer 4).", (
@@ -512,6 +825,640 @@ void main() {
           (1, 1),
         );
       });
+    },
+  );
+
+  group(
+    "Given threads.md, with your note on its line 3, in Brief's Code door's Files, docked in a window of 1440 × 840,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        // herdr's work, Brief's among it, for its Code door.
+        backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [...CodeFiles.files, threadsDoc],
+          notes: [docNote],
+          work: CodeWork.rows,
+        );
+        web = FakePageWeb();
+      });
+
+      testWidgets(
+        'when it opens, the door at its drawn width, '
+        "then its head holds its file's name whole and ⋯ alone, Threads and its switch folded into ⋯, nothing past its end (A301's round 2 answer).",
+        (tester) async {
+          await openInDocked(
+            tester,
+            backend,
+            web,
+            window: const Size(1440, 840),
+            panel: SideWidths.drawnPanel,
+          );
+
+          final head = fileHeadIn(tester);
+          bool inside(Rect rect) =>
+              rect.left >= head.left && rect.right <= head.right;
+          final name = inHead('threads.md');
+          expect(
+            (
+              name: inside(tester.getRect(name)),
+              nameCut: tester
+                  .renderObject<RenderParagraph>(name)
+                  .didExceedMaxLines,
+              more: inside(tester.getRect(headMore)),
+              threads: threadsToggle.evaluate().length,
+              modes: inFilesCode(find.byType(Tabs<PageMode>)).evaluate().length,
+            ),
+            (name: true, nameCut: false, more: true, threads: 0, modes: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when it opens, the door at its drawn width, and its head's ⋯ is clicked, "
+        "then ⋯ holds Threads, then Read, Edit and Markdown, Read checked (A301's round 2 answer).",
+        (tester) async {
+          await openInDocked(
+            tester,
+            backend,
+            web,
+            window: const Size(1440, 840),
+            panel: SideWidths.drawnPanel,
+          );
+
+          await tester.tap(headMore);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final item in tester.widgetList<MenuItem>(
+                find.byType(MenuItem),
+              ))
+                (item.label, item.chosen),
+            ],
+            [
+              ('Threads', true),
+              ('Read', true),
+              ('Edit', false),
+              ('Markdown', false),
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens, the door dragged to its least, '
+        "then its file's name is cut at its end, reading from its start, ⋯ beside it in its head (A301's round 2 answer).",
+        (tester) async {
+          await openInDocked(
+            tester,
+            backend,
+            web,
+            window: const Size(1440, 840),
+            panel: SideWidths.panelLeast,
+          );
+
+          final head = fileHeadIn(tester);
+          final name = inHead('threads.md');
+          final more = tester.getRect(headMore);
+          expect(
+            (
+              nameCut: tester
+                  .renderObject<RenderParagraph>(name)
+                  .didExceedMaxLines,
+              fromStart: tester.getRect(name).left >= head.left,
+              more:
+                  more.left >= tester.getRect(name).right &&
+                  more.right <= head.right,
+            ),
+            (nameCut: true, fromStart: true, more: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens, the door dragged to its least, and its paragraph is changed in Edit, chosen from ⋯, '
+        "then its changes fold into ⋯ last, its name and ⋯ alone in its head, ⋯ carrying their dot (A301's round 2 answer).",
+        (tester) async {
+          await openInDocked(
+            tester,
+            backend,
+            web,
+            window: const Size(1440, 840),
+            panel: SideWidths.panelLeast,
+          );
+
+          await changeBlockFromMore(tester, web, 3, 3, yourParagraph);
+
+          final head = fileHeadIn(tester);
+          final more = tester.getRect(headMore);
+          expect(
+            (
+              changes: inHead('1 change').evaluate().length,
+              more: more.left >= head.left && more.right <= head.right,
+              dot: find.bySemanticsLabel(changesWaitInMore).evaluate().length,
+            ),
+            (changes: 0, more: true, dot: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when it opens, the door dragged to its least, its paragraph is changed in Edit, chosen from ⋯, and ⋯ is clicked again, "
+        "then ⋯ holds 1 change, Discard and Save on the gold first, then Threads, checked as the margin stands, then Read, Edit and Markdown, Edit checked (A301's round 2 answer).",
+        (tester) async {
+          await openInDocked(
+            tester,
+            backend,
+            web,
+            window: const Size(1440, 840),
+            panel: SideWidths.panelLeast,
+          );
+          await changeBlockFromMore(tester, web, 3, 3, yourParagraph);
+
+          await tester.tap(headMore);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final item in tester.widgetList<MenuItem>(
+                find.byType(MenuItem),
+              ))
+                (item.label, chosen: item.chosen, gold: item.gold),
+            ],
+            [
+              ('1 change', chosen: false, gold: false),
+              ('Discard', chosen: false, gold: false),
+              ('Save', chosen: false, gold: true),
+              ('Threads', chosen: true, gold: false),
+              ('Read', chosen: false, gold: false),
+              ('Edit', chosen: true, gold: false),
+              ('Markdown', chosen: false, gold: false),
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when it opens, the door dragged to its least, its paragraph is changed in Edit, chosen from ⋯, and Save is clicked in ⋯, "
+        "then Files reads it again, its view loading the text written as its next version, and ⋯ carries no dot (A301's round 2 answer).",
+        (tester) async {
+          await openInDocked(
+            tester,
+            backend,
+            web,
+            window: const Size(1440, 840),
+            panel: SideWidths.panelLeast,
+          );
+          await changeBlockFromMore(tester, web, 3, 3, yourParagraph);
+
+          await tester.tap(headMore);
+          await letPageSettle(tester);
+          await tester.tap(find.text('Save'));
+          await letPageSettle(tester);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              web.shown.loads,
+              find.bySemanticsLabel(changesWaitInMore).evaluate().length,
+            ],
+            [
+              [secondDrawn],
+              0,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in Brief's Code door's Files, as it reads, your note on its line 3 focused in its margin,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        // herdr's work, Brief's among it, for its Code door.
+        backend = CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [...CodeFiles.files, threadsDoc],
+          notes: [docNote],
+          work: CodeWork.rows,
+        );
+        web = FakePageWeb();
+      });
+
+      testWidgets(
+        "when the panel's Expand is clicked, "
+        "then herdr's Code's Files reads it, its page taken to the block of lines 3 to 3, the thread's card focused (A301's answer 2).",
+        (tester) async {
+          await startOnHerdr(tester, backend, web: web);
+          await openCodeDoor(tester, CodeWork.brief.id);
+          await showDoorsFiles(tester);
+          containerOf(tester).read(doorsFilesPlace.notifier)
+            ..openFile(CodeFiles.threadsDoc)
+            ..focus(docNote.id);
+          await letPageSettle(tester);
+
+          await tester.tap(find.bySemanticsLabel('Expand'));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              view: containerOf(tester).read(openPageProvider)?.$2,
+              mode: raisedMode(tester),
+              went: web.shown.wentToLines.lastOrNull,
+              focused: tester.widget<ThreadCard>(noteCard).focused,
+            ),
+            (
+              view: ProjectPage.code,
+              mode: PageMode.read,
+              went: (first: 3, last: 3),
+              focused: true,
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files, as it reads, its paragraph's block on line 3 at the page's top,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc]);
+        web = FakePageWeb()..linePlaces[(first: 3, last: 3)] = paragraphBlock;
+      });
+
+      testWidgets(
+        'when its paragraph is Ctrl-clicked, '
+        "then a new note's card opens in the margin beside its page, level with the paragraph (A301).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          web.shown.noteOnLines(3, 3, at: paragraphBlock);
+          await letPageSettle(tester);
+
+          expect(
+            (tester.getTopLeft(newNoteCard).dy -
+                    pageTopIn(tester) -
+                    paragraphBlock.top)
+                .abs()
+                .round(),
+            0,
+          );
+        },
+      );
+
+      testWidgets(
+        'when its paragraph is Ctrl-clicked, a note written and sent, and then Markdown chosen, '
+        "then the note is on threads.md's line 3, its card level with that line in the code (A301).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          web.shown.noteOnLines(3, 3, at: paragraphBlock);
+          await letPageSettle(tester);
+          await sendNote(tester, 'Say the title is optional.');
+          await chooseMode(tester, 'Markdown');
+
+          expect(
+            (
+              sent: backend.filesNotes
+                  .map((note) => '${note.path} ${note.first}–${note.last}')
+                  .join(),
+              level:
+                  (tester.getTopLeft(noteCard).dy -
+                          tester.getTopLeft(filesLineText(paragraph)).dy)
+                      .abs()
+                      .round(),
+            ),
+            (sent: '${CodeFiles.threadsDoc} 3–3', level: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the Note chip is pressed on words from its paragraph into its list's first item, a note written and sent, and then Markdown chosen, "
+        "then the note is on threads.md's lines 3 to 5, its card level with line 3 in the code (A301's answer 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          web.shown.noteOnLines(3, 5, at: paragraphBlock);
+          await letPageSettle(tester);
+          await sendNote(tester, 'Both say where a thread starts.');
+          await chooseMode(tester, 'Markdown');
+
+          expect(
+            (
+              sent: backend.filesNotes
+                  .map((note) => '${note.path} ${note.first}–${note.last}')
+                  .join(),
+              level:
+                  (tester.getTopLeft(noteCard).dy -
+                          tester.getTopLeft(filesLineText(paragraph)).dy)
+                      .abs()
+                      .round(),
+            ),
+            (sent: '${CodeFiles.threadsDoc} 3–5', level: 0),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files, as it reads, its paragraph, line 3, at the page's top, Ctrl-clicked for a new note,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc]);
+        web = FakePageWeb()..linePlaces[(first: 3, last: 3)] = paragraphBlock;
+      });
+
+      testWidgets(
+        'when the page scrolls 36 points down, the paragraph still in sight, '
+        "then the new note's card stays level with the paragraph (A301's round 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          web.shown.noteOnLines(3, 3, at: paragraphBlock);
+          await letPageSettle(tester);
+
+          web.shown.scrollBy(36);
+          await letPageSettle(tester);
+
+          expect(
+            (tester.getTopLeft(newNoteCard).dy -
+                    pageTopIn(tester) -
+                    web.shown.linePlaces[(first: 3, last: 3)]!.top)
+                .abs()
+                .round(),
+            0,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files, its paragraph, line 3, made two lines in Edit and not saved, its list's first item, line 5 of the file, standing at line 6 of its page,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc]);
+        web = FakePageWeb()..linePlaces[(first: 6, last: 6)] = itemBlock;
+      });
+
+      testWidgets(
+        'when the item is Ctrl-clicked, a note written and sent, '
+        "then the note is on threads.md's line 5, where the item stands in the file (A301's round 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          await changeBlock(
+            tester,
+            web,
+            3,
+            3,
+            '$paragraph\nIts title optional.',
+          );
+
+          web.shown.noteOnLines(6, 6, at: itemBlock);
+          await letPageSettle(tester);
+          await sendNote(tester, 'Say what the chat shows.');
+
+          expect(
+            backend.filesNotes
+                .map((note) => '${note.path} ${note.first}–${note.last}')
+                .join(),
+            '${CodeFiles.threadsDoc} 5–5',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files with your note on its line 6, its list's second item, which its page names line 7 once its paragraph, line 3, is two lines,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc], notes: [itemNote]);
+        web = FakePageWeb()..linePlaces[(first: 7, last: 7)] = itemBlock;
+      });
+
+      testWidgets(
+        'when its paragraph is made two lines in Edit and not saved, '
+        "then the thread's card stands level with that item (A301's round 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          await changeBlock(
+            tester,
+            web,
+            3,
+            3,
+            '$paragraph\nIts title optional.',
+          );
+
+          expect(
+            (tester.getTopLeft(noteCard).dy - pageTopIn(tester) - itemBlock.top)
+                .abs()
+                .round(),
+            0,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files, as it reads, your note on its line 3 focused,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc], notes: [docNote]);
+        web = FakePageWeb();
+      });
+
+      testWidgets(
+        "when Find's line 6 of it is clicked, "
+        "then Files shows its lines, Markdown raised, as for a found line (A269's answer 4; A301's round 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          herdrFilesPlace(tester).focus(docNote.id);
+          await letPageSettle(tester);
+          await findInFiles(tester, 'lands in the thread');
+
+          await tester.tap(
+            find.textContaining("The agent's answer", findRichText: true),
+          );
+          await letPageSettle(tester);
+
+          expect(raisedMode(tester), PageMode.markdown);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files, as it reads, with your note on its line 3, Threads pressed to put its margin away,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc], notes: [docNote]);
+        web = FakePageWeb();
+      });
+
+      testWidgets(
+        "when Files goes to its line 3, your note's card focused, "
+        "then the margin stands again, the note's card focused in it (A301's answer 2; round 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          await tester.tap(threadsToggle);
+          await letPageSettle(tester);
+
+          herdrFilesPlace(tester)
+            ..openFile(CodeFiles.threadsDoc, line: 3)
+            ..focus(docNote.id);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              margin: filesMargin.evaluate().length,
+              focused: tester.widget<ThreadCard>(noteCard).focused,
+            ),
+            (margin: 1, focused: true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files, in the desktop's window at its zoom, as it reads, with your notes on its paragraph, line 3, and its list's second item, line 6, the item's card pushed down under the paragraph's,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc], notes: [docNote, itemNote]);
+        web = FakePageWeb()
+          ..linePlaces[(first: 3, last: 3)] = paragraphBlock
+          ..linePlaces[(first: 6, last: 6)] = itemBlock;
+      });
+
+      testWidgets(
+        "when the item's card is clicked and the page scrolls as it's asked, "
+        "then the item's block stands level with its card, which stayed where it opened (threads.md; A301's rounds 1 and 2).",
+        (tester) async {
+          await showFilesOn(tester, backend, web, frame: FakeFrame());
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          final mouse = await mouseIn(tester);
+          await clickAt(tester, mouse, tester.getCenter(cardOf(itemNote)));
+          final opened = tester.getTopLeft(cardOf(itemNote)).dy;
+
+          web.shown.scrollBy(web.shown.scrolledDown.single.by);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              card: tester.getTopLeft(cardOf(itemNote)).dy,
+              block:
+                  pageTopIn(tester) +
+                  web.shown.linePlaces[(first: 6, last: 6)]!.top,
+            ),
+            (card: opened, block: opened),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the wheel turns a notch up over the item's card, "
+        "then the page is asked to turn its own wheel up, as beside a page (threads.md; A301's round 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web, frame: FakeFrame());
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          await turnWheelOver(tester, cardOf(itemNote), -40);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              asked: web.shown.wheels.length,
+              up: web.shown.wheels.lastOrNull?.scrollDelta.dy.isNegative,
+            ),
+            (asked: 1, up: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens, '
+        "then its page's own scrollbar is hidden, the app's standing at the margin's end, as beside a page (L95; A301's round 1).",
+        (tester) async {
+          await showFilesOn(tester, backend, web, frame: FakeFrame());
+
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          expect(web.shown.ownBars.lastOrNull, false);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given threads.md in herdr's Files with your note on its line 6, its list's second item, as made in Markdown, that item's block down its page,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc], notes: [itemNote]);
+        web = FakePageWeb()..linePlaces[(first: 6, last: 6)] = itemBlock;
+      });
+
+      testWidgets(
+        'when it opens, as it reads, '
+        "then the thread's card stands in the margin level with that item (A301).",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          expect(
+            (tester.getTopLeft(noteCard).dy - pageTopIn(tester) - itemBlock.top)
+                .abs()
+                .round(),
+            0,
+          );
+        },
+      );
     },
   );
 

@@ -178,6 +178,61 @@ final class MarkdownEdits {
     return found;
   }
 
+  /// The lines of the file as Save last wrote it, from 1, that lines
+  /// [first] to [last] of [lines] stand for, as a note on them is on the
+  /// file's lines while the page you edit names its blocks by [lines]
+  /// (A301): a line no change waiting for Save made stands for its own
+  /// there; one such a change made, for the lines it takes the place of,
+  /// or, for one that only adds lines, the line before them.
+  ({int first, int last}) writtenOf(int first, int last) => (
+    first: _across(first, toWritten: true).first,
+    last: _across(last, toWritten: true).last,
+  );
+
+  /// Where lines [first] to [last] of the file as Save last wrote it, from
+  /// 1, stand in [lines], as [writtenOf] reads them back: a line no change
+  /// waiting for Save takes the place of, at its own; one such a change
+  /// does, at the lines it made, or, for one that only took lines out, the
+  /// line before them.
+  ({int first, int last}) editedOf(int first, int last) => (
+    first: _across(first, toWritten: false).first,
+    last: _across(last, toWritten: false).last,
+  );
+
+  /// Where [line], from 1, of [lines], or of the file as written once
+  /// [toWritten] says not, stands in the other: the lines it stands for.
+  /// A change a save wrote holds the same lines in both.
+  ({int first, int last}) _across(int line, {required bool toWritten}) {
+    // How many lines stand before the next change, in each, and in the
+    // version.
+    var edited = 0, written = 0, version = 0;
+    for (final change in changes) {
+      final before = change.from - 1 - version;
+      final e0 = edited + before, w0 = written + before;
+      final eLength = change.lines.length;
+      final wLength = change.saved ? eLength : change.span;
+      final (from, length, to, toLength) = toWritten
+          ? (e0, eLength, w0, wLength)
+          : (w0, wLength, e0, eLength);
+      if (line <= from || (line <= from + length && change.saved)) {
+        final at = line - from + to;
+        return (first: at, last: at);
+      }
+      if (line <= from + length) {
+        if (toLength == 0) {
+          final at = math.max(1, to);
+          return (first: at, last: at);
+        }
+        return (first: to + 1, last: to + toLength);
+      }
+      edited = e0 + eLength;
+      written = w0 + wLength;
+      version = change.to;
+    }
+    final at = toWritten ? line - edited + written : line - written + edited;
+    return (first: at, last: at);
+  }
+
   /// It with none of your changes: the version as it was, as Discard
   /// leaves it.
   MarkdownEdits dropped() => MarkdownEdits._(version, original, const []);

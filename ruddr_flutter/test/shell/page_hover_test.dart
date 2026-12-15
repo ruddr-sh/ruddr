@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/chromium.dart';
 import '../support/motion.dart';
+import '../support/page_outline.dart';
 
 // The outline the app's script draws on an agent's page around what's
 // under the pointer, with Note on (A49) or Ctrl held (L54), once the
@@ -58,57 +59,6 @@ li { position: absolute; left: 24.3px; width: 300.2px; height: 60.85px; overflow
 /// The least time the page's timers tell apart.
 const moment = Duration(milliseconds: 1);
 
-/// The outline around what's under the pointer, as the page has it now:
-/// how many the layer holds, whether it is the one [markOutline] marked,
-/// where it is in CSS pixels, its line's style on each side, when each of
-/// its moves under way ends, in milliseconds from its start, and the
-/// page's device pixels a CSS pixel.
-typedef Outline = ({
-  int count,
-  bool marked,
-  Rect rect,
-  List<String> sides,
-  List<double> ends,
-  double pixelRatio,
-});
-
-Future<Outline> outlineOf(ChromiumPage page) async {
-  final read =
-      await page.evaluate('''(() => {
-        const boxes = Array.from(document.querySelector('ruddr-layer').shadowRoot.querySelectorAll('.hover'));
-        const box = boxes[boxes.length - 1];
-        const r = box.getBoundingClientRect();
-        const s = getComputedStyle(box);
-        return {
-          count: boxes.length,
-          marked: box === window.markedOutline,
-          rect: [r.left, r.top, r.right, r.bottom],
-          sides: [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle],
-          ends: box.getAnimations().filter((a) => a.playState === 'running')
-            .map((a) => a.effect.getComputedTiming().endTime),
-          pixelRatio: devicePixelRatio,
-        };
-      })()''')
-          as Map<String, Object?>;
-  final [left, top, right, bottom] = [
-    for (final edge in read['rect']! as List<Object?>)
-      (edge! as num).toDouble(),
-  ];
-  return (
-    count: read['count']! as int,
-    marked: read['marked']! as bool,
-    rect: Rect.fromLTRB(left, top, right, bottom),
-    sides: [
-      for (final side in read['sides']! as List<Object?>) side! as String,
-    ],
-    ends: [
-      for (final end in read['ends']! as List<Object?>)
-        (end! as num).toDouble(),
-    ],
-    pixelRatio: (read['pixelRatio']! as num).toDouble(),
-  );
-}
-
 /// Whether the page shows an outline around what's under the pointer.
 Future<bool> outlineShows(ChromiumPage page) async =>
     await page.evaluate('''(() => {
@@ -122,14 +72,6 @@ Future<bool> outlineShows(ChromiumPage page) async =>
 Future<void> markOutline(ChromiumPage page) => page.evaluate(
   "window.markedOutline = document.querySelector('ruddr-layer').shadowRoot.querySelector('.hover'); true",
 );
-
-/// Moves the pointer to [at], and keeps it there for [time] of the page's
-/// held timers.
-Future<void> restPointer(ChromiumPage page, Offset at, Duration time) async {
-  await page.movePointer(at);
-  await page.nextFrame();
-  await page.elapse(time);
-}
 
 /// Holds each of the outline's moves at [fraction] of its time.
 Future<void> holdOutlineAt(ChromiumPage page, double fraction) =>
