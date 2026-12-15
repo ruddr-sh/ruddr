@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.282.0
+<!-- at f4db684a -->
+
+- feat: Requires a token on every call to Ruddr's server, your paired app's for your calls and an agent's own `RUDDR_TOKEN` for its calls, while the open claim, `ruddr pairing reset` and `ruddr savings` take none from this machine alone. <!-- 20261213003835-S446.md -->
+
 ## 0.281.1
 <!-- at 47353f1c -->
 
