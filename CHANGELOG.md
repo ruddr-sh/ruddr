@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.284.3
+<!-- at 8c25782f -->
+
+- fix: A new thread on words you chose shows those words alone, in quotes, not their whole message <!-- 20261214024031-L405.md -->
+
 ## 0.284.2
 <!-- at 6f32d06c -->
 
