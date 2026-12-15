@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/shell/review_go_to.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/section_label.dart';
 
+import 'descendant.dart';
 import 'keys.dart';
 import 'pages.dart' show letPageSettle;
 
@@ -13,7 +14,7 @@ import 'pages.dart' show letPageSettle;
 
 /// Go to's sheet, and what [finder] finds in it.
 Finder get goTo => find.byType(ReviewGoTo);
-Finder inGoTo(Finder finder) => find.descendant(of: goTo, matching: finder);
+Finder inGoTo(Finder finder) => descendant(of: goTo, matching: finder);
 
 /// Go to's box.
 Finder get goToBox => inGoTo(find.byType(TextField));

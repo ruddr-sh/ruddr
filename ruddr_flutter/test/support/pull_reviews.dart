@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/shell/review_post.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'pages.dart' show letPageSettle;
+import 'descendant.dart';
 import 'reviews.dart';
 
 // A PR's review's own parts (S258; A190): Conversation in its list and in
@@ -17,7 +18,7 @@ Finder get conversationRow => inReviewList(find.text('Conversation'));
 /// it.
 Finder get conversation => inReview(find.byType(ReviewConversation));
 Finder inConversation(Finder finder) =>
-    find.descendant(of: conversation, matching: finder);
+    descendant(of: conversation, matching: finder);
 
 /// Clicks Conversation in the review's list, and waits out what that moves.
 Future<void> openConversation(WidgetTester tester) async {
@@ -38,7 +39,7 @@ Finder get postInConversation =>
 /// Post's sheet, and what [finder] finds in it.
 Finder get postSheet => find.byType(PostReviewSheet);
 Finder inPostSheet(Finder finder) =>
-    find.descendant(of: postSheet, matching: finder);
+    descendant(of: postSheet, matching: finder);
 
 /// Post review on Post's sheet, which sends it.
 Finder get postOnSheet =>

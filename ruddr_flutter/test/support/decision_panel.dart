@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
 import 'app.dart';
 import 'captures.dart';
 import 'decision_fixtures.dart';
+import 'descendant.dart';
 import 'motion.dart';
 
 // The side panel's decision, as its tests open it, find its parts and give
@@ -50,7 +51,7 @@ Future<void> showDecision(
 
 /// What [finder] finds in the side panel's decision.
 Finder inPanel(Finder finder) =>
-    find.descendant(of: find.byType(DecisionPane), matching: finder);
+    descendant(of: find.byType(DecisionPane), matching: finder);
 
 /// The option of the panel's decision whose letter or number and title
 /// read [label], as `A. Docked, with Pop out`.
@@ -158,8 +159,7 @@ void agentWithdraws(
 Finder get decisionFoot => inPanel(find.byType(DecisionFoot));
 
 /// What [finder] finds in the field at the panel decision's foot.
-Finder inFoot(Finder finder) =>
-    find.descendant(of: decisionFoot, matching: finder);
+Finder inFoot(Finder finder) => descendant(of: decisionFoot, matching: finder);
 
 /// Where you write in the field at the panel decision's foot.
 Finder get decisionWords => inFoot(find.byType(EditableText));
@@ -185,11 +185,11 @@ Future<void> clickFoot(WidgetTester tester, String label) async {
 
 /// What [finder] finds in the panel decision's thread.
 Finder inThread(Finder finder) =>
-    find.descendant(of: inPanel(find.byType(DecisionThread)), matching: finder);
+    descendant(of: inPanel(find.byType(DecisionThread)), matching: finder);
 
 /// What [finder] finds in the panel's history of its decision.
 Finder inHistory(Finder finder) =>
-    find.descendant(of: find.byType(DecisionHistory), matching: finder);
+    descendant(of: find.byType(DecisionHistory), matching: finder);
 
 /// Clicks the History of the panel's decision, in its header, and waits out
 /// what it moves.

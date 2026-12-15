@@ -19,6 +19,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import 'app.dart';
 import 'captures.dart';
+import 'descendant.dart';
 import 'motion.dart';
 import 'phone.dart';
 import 'quiet_fixtures.dart';
@@ -150,11 +151,11 @@ Finder onStrip(Finder finder) =>
 
 /// Finds what [finder] finds in the state open over the thread.
 Finder inState(Finder finder) =>
-    find.descendant(of: find.byType(StatePanel), matching: finder);
+    descendant(of: find.byType(StatePanel), matching: finder);
 
 /// Finds what [finder] finds in the chat's thread, under the state.
 Finder inThread(Finder finder) =>
-    find.descendant(of: find.byType(ThreadView), matching: finder);
+    descendant(of: find.byType(ThreadView), matching: finder);
 
 /// Taps [finder] and lets what it starts end.
 Future<void> tapAndLetEnd(WidgetTester tester, Finder finder) async {
@@ -209,7 +210,7 @@ Finder ackOf(String title) => find.descendant(
 
 /// Finds what [finder] finds in the history open in the state.
 Finder inStateHistory(Finder finder) =>
-    find.descendant(of: find.byType(StateHistory), matching: finder);
+    descendant(of: find.byType(StateHistory), matching: finder);
 
 /// The state's place over the thread, under the strip, as tall as it shows
 /// as it opens and closes.
@@ -242,7 +243,7 @@ double openedOf(WidgetTester tester, Finder finder) {
 
 /// Finds what [finder] finds in Today and Next.
 Finder inToday(Finder finder) =>
-    find.descendant(of: find.byType(TodayAndNext), matching: finder);
+    descendant(of: find.byType(TodayAndNext), matching: finder);
 
 /// The bars of the unit titled [title] for [work], the earliest first.
 Finder barOf(String title, TodayWork work) => find.byWidgetPredicate(

@@ -31,6 +31,7 @@ import 'package:ruddr_flutter/src/widgets/tip.dart';
 import 'app.dart';
 import 'captures.dart';
 import 'motion.dart';
+import 'descendant.dart';
 import 'page_fixtures.dart';
 import 'phone.dart';
 
@@ -1184,13 +1185,12 @@ Finder get theMargin => inPage(find.bySemanticsLabel("The page's margin"));
 
 /// What [finder] finds in the page's margin, as its ‹ Threads and its ×, the
 /// page bar's ‹ saying where it goes as they do (A79).
-Finder inMargin(Finder finder) =>
-    find.descendant(of: theMargin, matching: finder);
+Finder inMargin(Finder finder) => descendant(of: theMargin, matching: finder);
 
 /// What [finder] finds in the page's bar: the panel's head on the desktop,
 /// whose row it is (live.md, *Round 2: the head beside the page*), and the
 /// phone's app bar in the page's pane.
-Finder inPageBar(Finder finder) => find.descendant(
+Finder inPageBar(Finder finder) => descendant(
   of: find.byWidgetPredicate(
     (widget) => widget is LiveHead || widget is PagePane,
   ),
@@ -1260,7 +1260,7 @@ List<String> pagesListed(WidgetTester tester) => [
 
 /// What [finder] finds in the page's pane.
 Finder inPage(Finder finder) =>
-    find.descendant(of: find.byType(PagePane), matching: finder);
+    descendant(of: find.byType(PagePane), matching: finder);
 
 /// Design pages, the page's card in it, then the artifact's line (L52).
 FakeBackend artifactBackend() =>
@@ -1274,16 +1274,16 @@ Finder get artifactLine => find.text(ClaudeArtifact.title);
 
 /// What [finder] finds in the web page's pane (L52).
 Finder inWebPage(Finder finder) =>
-    find.descendant(of: find.byType(WebPagePane), matching: finder);
+    descendant(of: find.byType(WebPagePane), matching: finder);
 
 /// What [finder] finds in a new page's options, over the page or the site
 /// in the side panel, and on the phone's screen of a new page.
 Finder inNewPageOptions(Finder finder) =>
-    find.descendant(of: find.byType(NewPageOptions), matching: finder);
+    descendant(of: find.byType(NewPageOptions), matching: finder);
 
 /// What [finder] finds in a live page's head, the panel's (L105).
 Finder inLiveHead(Finder finder) =>
-    find.descendant(of: find.byType(LiveHead), matching: finder);
+    descendant(of: find.byType(LiveHead), matching: finder);
 
 /// Opens [url] from Design pages, as a click on a link in its chat does on
 /// the desktop ([openWebPage]), and waits out what that moves.

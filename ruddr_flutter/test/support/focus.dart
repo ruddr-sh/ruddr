@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import 'app.dart';
 import 'decision_fixtures.dart';
+import 'descendant.dart';
 import 'fixtures.dart';
 import 'motion.dart';
 
@@ -136,7 +137,7 @@ Future<void> restOnRow(WidgetTester tester, String name) async {
 
 /// [finder] in the card beside a row.
 Finder inRowsCard(Finder finder) =>
-    find.descendant(of: find.byType(NeedCard), matching: finder);
+    descendant(of: find.byType(NeedCard), matching: finder);
 
 /// What the card beside a row reads, from its top, its times among it.
 List<String> cardLines(WidgetTester tester) => [

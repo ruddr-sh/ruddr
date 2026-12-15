@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/pc_network.dart';
 
 import 'app.dart';
 import 'captures.dart' show paintWindow;
+import 'descendant.dart';
 import 'motion.dart';
 import 'sign_in.dart';
 
@@ -57,7 +58,7 @@ final pairPanel = find.byType(PairPhonePanel);
 
 /// What [finder] finds in Pair a phone's panel.
 Finder inPairPanel(Finder finder) =>
-    find.descendant(of: pairPanel, matching: finder);
+    descendant(of: pairPanel, matching: finder);
 
 /// The machine's name, in the panel.
 final pairNameField = inPairPanel(find.byType(TextField));

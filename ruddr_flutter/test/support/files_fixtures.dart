@@ -23,6 +23,7 @@ import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 
 import 'app.dart' show drawingClock, showProject;
 import 'calls.dart' show containerOf;
+import 'descendant.dart';
 import 'fixtures.dart';
 import 'pages.dart';
 import 'path_trees.dart' show linesDrawnIn;
@@ -313,7 +314,7 @@ Finder get filesTree => find.byType(FilesTreeList);
 /// Files' code, and what [finder] finds in it.
 Finder get filesCode => find.byType(FilesCode);
 Finder inFilesCode(Finder finder) =>
-    find.descendant(of: filesCode, matching: finder);
+    descendant(of: filesCode, matching: finder);
 
 /// Files' margin beside its code.
 Finder get filesMargin => find.bySemanticsLabel("The file's margin");

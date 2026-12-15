@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/widgets/toast.dart';
 import 'agents_page_fixtures.dart';
 import 'app.dart';
 import 'captures.dart';
+import 'descendant.dart';
 import 'motion.dart';
 import 'phone.dart';
 
@@ -152,7 +153,7 @@ Finder get deleteSheet => find.byType(DeleteSheet);
 
 /// Finds what [finder] finds in Delete's sheet.
 Finder inDeleteSheet(Finder finder) =>
-    find.descendant(of: deleteSheet, matching: finder);
+    descendant(of: deleteSheet, matching: finder);
 
 /// The archived chats' foot at the list's end.
 Finder get archivedFoot => find.descendant(
@@ -201,7 +202,7 @@ Finder get freshToast => find.descendant(
 
 /// Finds what [finder] finds in the toast of a chat started fresh.
 Finder inFreshToast(Finder finder) =>
-    find.descendant(of: freshToast, matching: finder);
+    descendant(of: freshToast, matching: finder);
 
 /// The toast of words a chat's menu leaves, as a refusal's, while it
 /// shows.
@@ -212,7 +213,7 @@ Finder get menuToast => find.descendant(
 
 /// Finds what [finder] finds in the toast of words a chat's menu leaves.
 Finder inMenuToast(Finder finder) =>
-    find.descendant(of: menuToast, matching: finder);
+    descendant(of: menuToast, matching: finder);
 
 /// The Overview's row of the chat named [name].
 Finder overviewRowOf(String name) => find.byWidgetPredicate(

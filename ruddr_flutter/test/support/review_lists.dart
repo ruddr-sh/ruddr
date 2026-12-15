@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import 'pages.dart' show letPageSettle;
+import 'descendant.dart';
 import 'path_trees.dart';
 import 'reviews.dart';
 
@@ -138,7 +139,7 @@ String markShown(WidgetTester tester, String name) => checkShownIn(
 /// History in the code's place, and what [finder] finds in it.
 Finder get reviewHistory => inReview(find.byType(ReviewHistory));
 Finder inHistory(Finder finder) =>
-    find.descendant(of: reviewHistory, matching: finder);
+    descendant(of: reviewHistory, matching: finder);
 
 /// Each row of History's line in [within], in its order, that stands on
 /// it with a mark (A154), or holds the commits a force push replaced under

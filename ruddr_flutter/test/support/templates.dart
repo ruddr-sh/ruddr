@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import 'app.dart';
+import 'descendant.dart';
 import 'motion.dart';
 
 // Starting from templates (A90): New team's sheet and its rows, and Roles
@@ -44,7 +45,7 @@ Finder get teamSheet => find.byType(NewTeamSheet);
 
 /// Finds what [finder] finds in New team's sheet.
 Finder inTeamSheet(Finder finder) =>
-    find.descendant(of: teamSheet, matching: finder);
+    descendant(of: teamSheet, matching: finder);
 
 /// The row of the team's agent named [name].
 Finder teamRowOf(String name) => find.byWidgetPredicate(
@@ -166,7 +167,7 @@ Finder get rolesView => find.byType(RolesTeamsView);
 
 /// Finds what [finder] finds in Roles and teams.
 Finder inRolesView(Finder finder) =>
-    find.descendant(of: rolesView, matching: finder);
+    descendant(of: rolesView, matching: finder);
 
 /// Opens Roles and teams by Roles and teams… at a new chat's Role's foot,
 /// its one way in (navigation.md, *One + per page*), and lets it come.
@@ -209,7 +210,7 @@ Finder get saveTemplateSheet => find.byType(SaveTemplateSheet);
 
 /// Finds what [finder] finds in Save as a template's sheet.
 Finder inSaveTemplateSheet(Finder finder) =>
-    find.descendant(of: saveTemplateSheet, matching: finder);
+    descendant(of: saveTemplateSheet, matching: finder);
 
 /// Save as a template's name field.
 Finder get templateNameField => inSaveTemplateSheet(find.byType(EditableText));

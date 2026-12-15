@@ -9,6 +9,7 @@ import '../shell/page_notes_test.dart'
 import '../shell/page_pane_test.dart' show threadOn;
 import '../support/app.dart';
 import '../support/buttons.dart' show barButtonFaceOf, goldFace, paletteOf;
+import '../support/descendant.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 
@@ -22,8 +23,7 @@ const n4OnPhone = Rect.fromLTWH(24, 30, 300, 22);
 const n1OnPhone = Rect.fromLTWH(24, 82, 340, 22);
 
 /// [finder]'s widgets in the page's sheet.
-Finder inSheet(Finder finder) =>
-    find.descendant(of: theSheet, matching: finder);
+Finder inSheet(Finder finder) => descendant(of: theSheet, matching: finder);
 
 void main() {
   group(

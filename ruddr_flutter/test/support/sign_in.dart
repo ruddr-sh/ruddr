@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
 
 import 'app.dart' show findGlyph;
+import 'descendant.dart';
 import 'motion.dart';
 
 // The R at the bar's right end, signed in or out (go-to-market/p1 A;
@@ -29,7 +30,7 @@ final accountMenu = find.byType(AccountMenu);
 
 /// What [finder] finds in the R's menu.
 Finder inAccountMenu(Finder finder) =>
-    find.descendant(of: accountMenu, matching: finder);
+    descendant(of: accountMenu, matching: finder);
 
 /// The words the R's menu shows, in order: its head, the plan's lines, and
 /// each item's words.
@@ -51,7 +52,7 @@ final planToasts = find.byType(PlanToastStay);
 
 /// What [finder] finds in your plan's toasts.
 Finder inPlanToasts(Finder finder) =>
-    find.descendant(of: planToasts, matching: finder);
+    descendant(of: planToasts, matching: finder);
 
 /// What Paddle charges next, [amount] in cents, in dollars, [at].
 PlanCharge dollars(String amount, {required DateTime at}) =>

@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 import 'app.dart';
 import 'decision_fixtures.dart';
 import 'motion.dart';
+import 'descendant.dart';
 import 'phone.dart';
 import 'phone_decision_fixtures.dart';
 
@@ -27,7 +28,7 @@ Finder screenOf(DecisionId id) => find.byWidgetPredicate(
 
 /// Finds what [finder] finds in the answer sheet.
 Finder inSheet(Finder finder) =>
-    find.descendant(of: find.byType(AnswerSheet), matching: finder);
+    descendant(of: find.byType(AnswerSheet), matching: finder);
 
 /// Finds the words of a decision's block, drawn as rich text, on the
 /// decision's screen.

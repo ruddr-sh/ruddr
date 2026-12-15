@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'app.dart';
 import 'captures.dart';
 import 'decisions_view_fixtures.dart';
+import 'descendant.dart';
 import 'motion.dart';
 
 // A project's Decisions view, as its tests open it, find its rows and look
@@ -35,7 +36,7 @@ Future<void> showDecisionsView(
 
 /// What [finder] finds in the Decisions view's list, under its header.
 Finder inView(Finder finder) =>
-    find.descendant(of: find.byType(ProjectDecisions), matching: finder);
+    descendant(of: find.byType(ProjectDecisions), matching: finder);
 
 /// Where you type what Find looks for, in the view's header.
 Finder get findField => find.descendant(
@@ -45,7 +46,7 @@ Finder get findField => find.descendant(
 
 /// What [finder] finds in Find, in the view's header.
 Finder inFind(Finder finder) =>
-    find.descendant(of: find.byType(DecisionsFind), matching: finder);
+    descendant(of: find.byType(DecisionsFind), matching: finder);
 
 /// Types [text] in Find, as you would, lets what it finds come back, and
 /// waits out what it moves.

@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/flash.dart';
 
+import 'descendant.dart';
 import 'pages.dart';
 import 'review_fixtures.dart';
 import 'reviews.dart';
@@ -114,8 +115,7 @@ bool flashesOnce(List<double?> flashes) {
 }
 
 /// What [finder] finds in the definition's peek.
-Finder inPeek(Finder finder) =>
-    find.descendant(of: theDefinition, matching: finder);
+Finder inPeek(Finder finder) => descendant(of: theDefinition, matching: finder);
 
 /// The peek's action reading [label].
 Finder peekAction(String label) =>

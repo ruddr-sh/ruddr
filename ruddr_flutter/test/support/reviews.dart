@@ -30,6 +30,7 @@ import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 import 'app.dart' show showChat;
 import 'captures.dart';
 import 'motion.dart' show motionLimit;
+import 'descendant.dart';
 import 'pages.dart';
 import 'review_fixtures.dart';
 
@@ -106,13 +107,12 @@ Finder get listButton => inReview(
 );
 
 /// What [finder] finds in the review's pane.
-Finder inReview(Finder finder) =>
-    find.descendant(of: theReview, matching: finder);
+Finder inReview(Finder finder) => descendant(of: theReview, matching: finder);
 
 /// The review's list, and what [finder] finds in it.
 Finder get reviewList => inReview(find.byType(ReviewList));
 Finder inReviewList(Finder finder) =>
-    find.descendant(of: reviewList, matching: finder);
+    descendant(of: reviewList, matching: finder);
 
 /// The text reading [words], as [find.text] finds it, a mark drawn among
 /// them aside: a thread's row's file's mark (A276; review.md, *File
@@ -138,7 +138,7 @@ Finder inThreadAlone(Finder finder) =>
 /// The Threads key in the review's list, whatever it counts (A151).
 Finder get threadsKey => inReviewList(find.textContaining(RegExp('^Threads')));
 Finder inReviewCode(Finder finder) =>
-    find.descendant(of: reviewCode, matching: finder);
+    descendant(of: reviewCode, matching: finder);
 
 /// The card of the thread your note [note] starts, open in the review's
 /// code, wherever it stands; and whether you're in its thread, as its ring
@@ -249,23 +249,18 @@ double codeBlankIn(WidgetTester tester) {
     final box = row.renderObject! as RenderBox;
     final shown = (box.localToGlobal(Offset.zero) & box.size).intersect(view);
     if (shown.height <= 0 || shown.width <= 0) continue;
-    Finder inRow(Finder finder) => find.descendant(
-      of: find.byElementPredicate((element) => element == row),
-      matching: finder,
-      skipOffstage: false,
+    // The row's own elements, out of sight too, walked from the row rather
+    // than found again in the whole tree (A325's map, change 2; L410).
+    final inRow = collectAllElementsFrom(row, skipOffstage: false).toList();
+    final drawsRow = inRow.any(
+      (element) => switch (element.widget) {
+        ReviewRemovedRow() || ReviewFoldRow() || ReviewHeadRow() => true,
+        ReviewFileEndRow(:final end) => end.known,
+        _ => false,
+      },
     );
-    final drawsRow = inRow(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is ReviewRemovedRow ||
-            widget is ReviewFoldRow ||
-            (widget is ReviewFileEndRow && widget.end.known) ||
-            widget is ReviewHeadRow,
-        skipOffstage: false,
-      ),
-    ).evaluate().isNotEmpty;
-    final drawsLine = inRow(find.byType(LinePaint, skipOffstage: false))
-        .evaluate()
+    final drawsLine = inRow
+        .where((element) => element.widget is LinePaint)
         .any(
           (paint) =>
               (paint.widget as LinePaint).texts > 0 ||
@@ -852,7 +847,7 @@ Finder get foldsStanding => inReview(
 /// The review's code on the phone, and what [finder] finds in it.
 Finder get phoneCode => inReview(find.byType(ReviewPhoneCode));
 Finder inPhoneCode(Finder finder) =>
-    find.descendant(of: phoneCode, matching: finder);
+    descendant(of: phoneCode, matching: finder);
 
 /// The phone's line of the code reading [text], past its spaces, and its
 /// text, its first row's as it wraps ([lineTextReading]).
@@ -868,4 +863,4 @@ Finder phoneText(String text) => inPhoneCode(lineTextReading(text));
 /// and what [finder] finds in it.
 Finder get reviewSheet => inReview(find.bySemanticsLabel("The page's sheet"));
 Finder inReviewSheet(Finder finder) =>
-    find.descendant(of: reviewSheet, matching: finder);
+    descendant(of: reviewSheet, matching: finder);

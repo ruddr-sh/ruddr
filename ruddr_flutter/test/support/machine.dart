@@ -21,6 +21,7 @@ import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 import 'app.dart';
 import 'captures.dart';
 import 'decision_panel.dart' show wordsIn;
+import 'descendant.dart';
 import 'machine_fixtures.dart';
 import 'motion.dart';
 import 'phone.dart';
@@ -98,14 +99,14 @@ final machinePanel = find.byType(MachinePanel);
 
 /// What [finder] finds in the Machine panel.
 Finder inMachinePanel(Finder finder) =>
-    find.descendant(of: machinePanel, matching: finder);
+    descendant(of: machinePanel, matching: finder);
 
 /// The Providers panel, over the status bar or in the phone's sheet.
 final providersPanel = find.byType(ProvidersPanel);
 
 /// What [finder] finds in the Providers panel.
 Finder inProvidersPanel(Finder finder) =>
-    find.descendant(of: providersPanel, matching: finder);
+    descendant(of: providersPanel, matching: finder);
 
 /// The words the Providers panel reads, in reading order, from its head.
 List<String> providersWords(WidgetTester tester) =>
@@ -186,11 +187,11 @@ final addSubscriptionButton = iconInProviders('Add a subscription');
 
 /// What [finder] finds in Add a subscription.
 Finder inAdding(Finder finder) =>
-    find.descendant(of: find.byType(AddSubscription), matching: finder);
+    descendant(of: find.byType(AddSubscription), matching: finder);
 
 /// What [finder] finds in a plan's menu, over the window.
 Finder inPlanMenu(Finder finder) =>
-    find.descendant(of: find.byType(MenuPanel), matching: finder);
+    descendant(of: find.byType(MenuPanel), matching: finder);
 
 /// A token's plan chip in Providers opened per subscription, whatever it
 /// reads: Main's plan is its login's, and only Second's row has one.
