@@ -1300,6 +1300,8 @@ class ProjectNotes extends HookConsumerWidget {
                   if (notes.read || notes.notes.isNotEmpty)
                     GlideList(
                       gap: 2,
+                      // The note open stays built as it scrolls away.
+                      keepsAlive: true,
                       selected: switch (notes.open) {
                         final open? => ValueKey(open),
                         null => null,

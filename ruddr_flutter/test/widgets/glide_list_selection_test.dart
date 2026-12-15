@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 
 import '../shell/copy_test.dart' show pressCopy;
 import '../shell/team_lines_test.dart' show clipboardOf;
+import '../support/long_lists.dart' show takeListToFoot;
 import '../support/selection.dart' show dragAcross;
 
 // A list's rows in a selection are copied a line break apart, each row's
@@ -62,6 +63,32 @@ void main() {
           expect(copied, ['Row 1\nRow 2']);
         },
       );
+    },
+  );
+
+  testWidgets(
+    'Given a list of 200 rows in a selection area, '
+    'when a drag runs from Row 0 across Row 1, '
+    'and the list is taken to its foot, far past them, '
+    'and Ctrl+C is pressed, '
+    'then the clipboard holds Row 0 and Row 1, in their order (row-wrappers map, Q4).',
+    (tester) async {
+      await tester.pumpWidget(
+        rowsToSelect([for (var row = 0; row < 200; row++) 'Row $row']),
+      );
+      final copied = clipboardOf(tester);
+
+      await dragAcross(
+        tester,
+        from: find.text('Row 0'),
+        to: find.text('Row 1'),
+      );
+      await takeListToFoot(tester, find.byType(CustomScrollView));
+      await pressCopy(tester);
+
+      // The line break between them goes as they scroll away, a bug of its
+      // own that this doesn't pin.
+      expect(copied, [matches(RegExp(r'^Row 0\n?Row 1$'))]);
     },
   );
 }

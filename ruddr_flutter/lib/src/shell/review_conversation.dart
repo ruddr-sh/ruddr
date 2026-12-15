@@ -89,6 +89,9 @@ class ReviewConversation extends StatelessWidget {
           slivers: [
             GlideList(
               gap: gap,
+              // Note's box, a thread's and your review's stay built as they
+              // scroll away while they hold the focus.
+              keepsAlive: true,
               children: [
                 for (final each in top) part(each.key ?? ValueKey(each), each),
                 for (final (at, item) in talk.indexed)

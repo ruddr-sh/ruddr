@@ -3578,6 +3578,22 @@ class _ReviewCodeState extends State<ReviewCode>
     return built;
   }
 
+  /// [built], the code's row [row] at [index], as its list holds it:
+  /// painted apart and placed for screen readers, as a list's own children
+  /// are. A thread's box stays built while it asks, as its composer does
+  /// while it holds the focus, so that its words, its focus and its caret
+  /// stay as the code scrolls it away (A317); any other row holds nothing
+  /// of its own, and is built again as it comes back.
+  Widget _listed(int index, CodeRow row, Widget built) {
+    final thread = row is CodeThread;
+    final listed = IndexedSemantics(
+      key: thread ? null : built.key,
+      index: index,
+      child: RepaintBoundary(child: built),
+    );
+    return thread ? AutomaticKeepAlive(key: built.key, child: listed) : listed;
+  }
+
   /// How tall the code's pane stands, as it was last laid out: a thread's
   /// card stands no taller, its room above and under it left, its thread
   /// scrolling in it past that.
@@ -3649,7 +3665,11 @@ class _ReviewCodeState extends State<ReviewCode>
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
                                 widget.onShown?.call(rows[index].file.path);
-                                return _builtRow(rows[index], taken, palette);
+                                return _listed(
+                                  index,
+                                  rows[index],
+                                  _builtRow(rows[index], taken, palette),
+                                );
                               },
                               childCount: rows.length,
                               // Each row's element follows it as rows above
@@ -3658,6 +3678,11 @@ class _ReviewCodeState extends State<ReviewCode>
                                   key is ValueKey<Object>
                                   ? layout.indexOf(key.value)
                                   : null,
+                              // Each row as [_listed] holds it: a thread's
+                              // box alone stays built as it asks.
+                              addAutomaticKeepAlives: false,
+                              addRepaintBoundaries: false,
+                              addSemanticIndexes: false,
                             ),
                           ),
                         ),

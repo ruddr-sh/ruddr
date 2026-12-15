@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/keys.dart' show pressKey;
+import '../support/long_lists.dart' show positionIn, takeListToFoot;
 import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
@@ -350,6 +351,65 @@ void main() {
           ),
         ),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, forty comments in its Conversation, "
+    "and your summary drafted, The pick reads well. written in your review's box, its caret moved back before well., "
+    'when Conversation is taken to its top and back to its foot, '
+    "then your review's box still holds the focus, its caret before well.",
+    (tester) async {
+      await startWithReview(
+        tester,
+        PullReview.backend(
+          thread: [
+            ReviewPage.note,
+            PullReview.summaryAsked,
+            PullReview.summaryDrafted,
+          ],
+          github: ReviewGitHub(
+            talk: [
+              PullReview.description,
+              for (var n = 1; n <= 40; n++)
+                ReviewTalk(
+                  kind: ReviewTalkKind.comment,
+                  who: 'tvaldez',
+                  at: DateTime.utc(2026, 11, 22, 16, n),
+                  body: 'Comment $n on the picker.',
+                ),
+            ],
+            threads: [PullReview.thread],
+          ),
+        ),
+      );
+      await openReviewExpanded(tester);
+      await openConversation(tester);
+      await takeListToFoot(tester, conversation);
+      await tester.tap(yourReviewCard(find.bySemanticsLabel('Edit')));
+      await letPageSettle(tester);
+      await tester.enterText(yourReviewBox, 'The pick reads well.');
+      for (final _ in 'well.'.split('')) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      }
+      await tester.pump();
+
+      positionIn(tester, conversation).jumpTo(0);
+      await settle(tester);
+      await takeListToFoot(tester, conversation);
+
+      final field =
+          yourReviewBox.evaluate().singleOrNull?.widget as EditableText?;
+      expect(
+        (
+          focused: field?.focusNode.hasFocus,
+          caret: field?.controller.selection,
+        ),
+        (
+          focused: true,
+          caret: TextSelection.collapsed(offset: 'The pick reads '.length),
+        ),
       );
     },
   );

@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 
+import 'motion.dart' show settle;
+
 // A long list, as its tests read what it builds (A161, L236): only the rows
 // on its screen and a little past it.
 
@@ -74,4 +76,19 @@ Future<List<T>> eachScreenDown<T>(
     reads.add(read());
   }
   return reads;
+}
+
+/// Takes the first scroll in [list] to its foot, its list learning its
+/// height as it builds what it comes to, and waits out what that moves.
+Future<void> takeListToFoot(WidgetTester tester, Finder list) async {
+  final position = positionIn(tester, list);
+  for (
+    var jumps = 0;
+    jumps < 20 && position.pixels < position.maxScrollExtent;
+    jumps++
+  ) {
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+  }
+  await settle(tester);
 }

@@ -646,4 +646,34 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    'Given the review of the long list given the window, the long list shown, '
+    'and a new note\'s box open on its line 3, Split the list? written in it, '
+    'when the code is taken to its foot and back to its top, '
+    'then the box still holds Split the list?, and the focus.',
+    (tester) async {
+      await startWithReview(tester, LongReview.backend());
+      await openReviewExpanded(tester);
+      await tester.tap(inReviewList(find.text('long_list.dart')));
+      await letPageSettle(tester);
+      await ctrlClick(tester, LongReview.listLine(3));
+      final box = find.descendant(
+        of: newNote,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(box, 'Split the list?');
+      await tester.pump();
+
+      await takeCodeToFoot(tester);
+      codeScrollOf(tester).jumpTo(0);
+      await letPageSettle(tester);
+
+      final field = box.evaluate().singleOrNull?.widget as EditableText?;
+      expect(
+        (words: field?.controller.text, focused: field?.focusNode.hasFocus),
+        (words: 'Split the list?', focused: true),
+      );
+    },
+  );
 }

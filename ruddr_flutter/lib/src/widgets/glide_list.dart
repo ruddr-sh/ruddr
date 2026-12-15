@@ -43,6 +43,7 @@ class GlideList extends StatefulWidget {
     this.gap = 0,
     this.selected,
     this.selection,
+    this.keepsAlive = false,
   });
 
   final List<Widget> children;
@@ -55,6 +56,13 @@ class GlideList extends StatefulWidget {
 
   /// What marks the selected child, drawn under it at its size.
   final Decoration? selection;
+
+  /// Whether a child that asks stays built as the list scrolls it away:
+  /// an open note, or a text field while it holds the focus, its words, its
+  /// focus and its caret kept (A317). Under a selection, a child holding
+  /// part of it stays built whatever this says, so that what it selected
+  /// still copies.
+  final bool keepsAlive;
 
   @override
   State<GlideList> createState() => _GlideListState();
@@ -160,6 +168,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
                 ),
               ),
           ],
+          addAutomaticKeepAlives: selecting || widget.keepsAlive,
           addRepaintBoundaries: false,
           addSemanticIndexes: false,
         ),

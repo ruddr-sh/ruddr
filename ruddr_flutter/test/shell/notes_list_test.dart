@@ -12,7 +12,7 @@ import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 import '../support/app.dart' show notesPlus;
 import '../support/captures.dart' show paintWindow;
 import '../support/fixtures.dart';
-import '../support/long_lists.dart' show builtNear, positionIn;
+import '../support/long_lists.dart' show builtNear, positionIn, takeListToFoot;
 import '../support/motion.dart';
 import '../support/notes_fixtures.dart';
 import '../support/system.dart';
@@ -68,18 +68,8 @@ ScrollPosition notesPosition(WidgetTester tester) =>
 
 /// Takes Notes to its foot, its list learning its height as it builds what
 /// it comes to, and waits out what that moves.
-Future<void> scrollToFoot(WidgetTester tester) async {
-  final position = notesPosition(tester);
-  for (
-    var jumps = 0;
-    jumps < 20 && position.pixels < position.maxScrollExtent;
-    jumps++
-  ) {
-    position.jumpTo(position.maxScrollExtent);
-    await tester.pump();
-  }
-  await settle(tester);
-}
+Future<void> scrollToFoot(WidgetTester tester) =>
+    takeListToFoot(tester, notesScroll);
 
 /// Whether Notes stands at its top, its first card shown an empty note,
 /// and its title has the focus.
@@ -259,6 +249,39 @@ void main() {
         await settle(tester);
 
         expect(midway, inExclusiveRange(notesPosition(tester).pixels, jumped));
+      },
+    );
+
+    testWidgets(
+      'when you write A new update at the top. in Note 1, '
+      'and Notes is taken to its foot and back to its top, '
+      "then Note 1's text still holds the focus, its caret after what you wrote.",
+      (tester) async {
+        const words = 'A new update at the top.';
+        await openManyNotes(tester, backend);
+        final text = textField(noteCard('Note 1'));
+        await tester.tap(text);
+        await settle(tester);
+        await tester.enterText(text, words);
+        await tester.pump();
+
+        await scrollToFoot(tester);
+        notesPosition(tester).jumpTo(0);
+        await settle(tester);
+
+        final field = tester.widget<EditableText>(text);
+        expect(
+          (
+            words: field.controller.text,
+            focused: field.focusNode.hasFocus,
+            caret: field.controller.selection,
+          ),
+          (
+            words: words,
+            focused: true,
+            caret: const TextSelection.collapsed(offset: words.length),
+          ),
+        );
       },
     );
   });

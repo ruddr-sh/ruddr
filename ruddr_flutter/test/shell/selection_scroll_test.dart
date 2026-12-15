@@ -76,6 +76,14 @@ Offset startOfWords(String words, {Finder? within}) =>
 Offset endOfWords(String words, {Finder? within}) =>
     linesOf(words, within: within).last.centerRight - const Offset(1, 0);
 
+/// The answer of the open chat's thread whose words hold [words].
+Finder answerHolding(String words) => find
+    .ancestor(
+      of: find.textContaining(words, findRichText: true),
+      matching: find.byType(BubbleView),
+    )
+    .first;
+
 /// Drags a mouse from [from] to [to] over four moves a frame apart, as a
 /// hand does, lets go, and waits out what that moves.
 Future<void> dragOver(WidgetTester tester, Offset from, Offset to) async {
@@ -175,6 +183,31 @@ void main() {
             (thread: scroll.pixels, copied: copied.singleOrNull),
             (thread: before, copied: 'the field keeps its '),
           );
+        },
+        variant: desktop,
+      );
+
+      testWidgets(
+        "when you drag from the start of step 8's first line to the start of step 7's last line, "
+        'and take the thread back to its foot and copy, '
+        "then the clipboard holds step 7's last line and step 8's time (row-wrappers map, Q4).",
+        (tester) async {
+          final scroll = await openScrolledUp(tester, afternoon, up: 3485);
+          final copied = clipboardOf(tester);
+
+          await dragOver(
+            tester,
+            startOfWords('Filters step 8 is in'),
+            startOfWords(
+              'That keeps the field above the keyboard.',
+              within: answerHolding('Filters step 7 is in'),
+            ),
+          );
+          scroll.jumpTo(0);
+          await settle(tester);
+          await pressCopy(tester);
+
+          expect(copied, ['That keeps the field above the keyboard.\n14:08']);
         },
         variant: desktop,
       );
