@@ -74,6 +74,41 @@ Machine withGrok({
   ],
 );
 
+/// The PC as [withGrok] draws it, Grok's Main with its month [mainUsed]%
+/// used, taking new chats, and Second, read under its own login, its month
+/// [secondUsed]% used, both read at [readAt] and resetting 12 days after
+/// the machine page's reading.
+Machine grokMainAndSecond({
+  required double mainUsed,
+  required double secondUsed,
+  required DateTime readAt,
+}) {
+  final resetsAt = MachinePage.readAt.add(const Duration(days: 12));
+  final mainMonth = grokMonth(mainUsed, resetsAt: resetsAt, readAt: readAt);
+  return withGrok(
+    grokReadAt: readAt,
+    grokWindows: [mainMonth],
+    grokSubscriptions: [
+      Subscription(
+        vendor: grok,
+        name: 'Main',
+        login: true,
+        windows: [mainMonth],
+        readAt: readAt,
+        startsNew: true,
+      ),
+      Subscription(
+        vendor: grok,
+        name: 'Second',
+        id: 4,
+        readApart: true,
+        windows: [grokMonth(secondUsed, resetsAt: resetsAt, readAt: readAt)],
+        readAt: readAt,
+      ),
+    ],
+  );
+}
+
 /// A Grok chat in Design pages' place, running on [subscription].
 Chat grokChatOn(String subscription) => Chat(
   id: PickerPage.designPages.id,
@@ -130,32 +165,12 @@ void main() {
       late FakeBackend backend;
 
       setUp(() {
-        final readAt = MachinePage.readAt.subtract(const Duration(minutes: 1));
-        final resetsAt = MachinePage.readAt.add(const Duration(days: 12));
-        final mainMonth = grokMonth(40, resetsAt: resetsAt, readAt: readAt);
         backend = FakeBackend(
           described: FakeAgents.withGrok,
-          machine: withGrok(
-            grokReadAt: readAt,
-            grokWindows: [mainMonth],
-            grokSubscriptions: [
-              Subscription(
-                vendor: grok,
-                name: 'Main',
-                login: true,
-                windows: [mainMonth],
-                readAt: readAt,
-                startsNew: true,
-              ),
-              Subscription(
-                vendor: grok,
-                name: 'Second',
-                id: 4,
-                readApart: true,
-                windows: [grokMonth(20, resetsAt: resetsAt, readAt: readAt)],
-                readAt: readAt,
-              ),
-            ],
+          machine: grokMainAndSecond(
+            mainUsed: 40,
+            secondUsed: 20,
+            readAt: MachinePage.readAt.subtract(const Duration(minutes: 1)),
           ),
         );
       });
@@ -275,30 +290,10 @@ void main() {
     "when you open Providers from Grok's figure, "
     "then Second still shows its own month's 80% left, and Main's month no figure.",
     (tester) async {
-      final readAt = MachinePage.readAt.subtract(const Duration(minutes: 11));
-      final resetsAt = MachinePage.readAt.add(const Duration(days: 12));
-      final mainMonth = grokMonth(40, resetsAt: resetsAt, readAt: readAt);
-      final machine = withGrok(
-        grokReadAt: readAt,
-        grokWindows: [mainMonth],
-        grokSubscriptions: [
-          Subscription(
-            vendor: grok,
-            name: 'Main',
-            login: true,
-            windows: [mainMonth],
-            readAt: readAt,
-            startsNew: true,
-          ),
-          Subscription(
-            vendor: grok,
-            name: 'Second',
-            id: 4,
-            readApart: true,
-            windows: [grokMonth(20, resetsAt: resetsAt, readAt: readAt)],
-            readAt: readAt,
-          ),
-        ],
+      final machine = grokMainAndSecond(
+        mainUsed: 40,
+        secondUsed: 20,
+        readAt: MachinePage.readAt.subtract(const Duration(minutes: 11)),
       );
       final backend = FakeBackend(
         described: FakeAgents.withGrok,
