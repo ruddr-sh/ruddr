@@ -1761,7 +1761,7 @@ void main() {
     );
 
     group(
-      'Given a working Claude chat whose agent ran a session of your message "Plan the parser." and its reply "Planned.", then another of its reply "They pass." alone, so its turn begins in the first, its pages two items at least, its turn kept as its newest page was asked, no warming to read it again, and the next read of its first transcript held,',
+      'Given a working Claude chat whose agent ran a session of your message "Plan the parser." and its reply "Planned.", then another of its reply "They pass." alone, its rail\'s tail switching to it from the first, so its turn begins in the first, its pages two items at least, its turn kept as its newest page was asked, no warming to read it again, and the next read of its first transcript held,',
       () {
         final reads = Reads();
         late ChatWorld world;
@@ -1795,9 +1795,14 @@ void main() {
             last: 'Planned.',
             state: 'working',
           );
-          // Its rail's tail switching to the second, by its session: its
-          // switch to the first may come after the row read "Planned.",
-          // which the chat's transcripts tell it apart from its tail.
+          // Its rail's tail follows the first before the second begins, so
+          // the second is a switch it tells: the row reads "Planned." from
+          // the transcript, before its tail may follow it, and a tail that
+          // opens once the second is labelled opens on it, telling none.
+          await until(
+            () => world.list.follows(agent.chatId),
+            what: 'its rail\'s tail following its first transcript',
+          );
           final switched = world.list.tailEvents.firstWhere(
             (told) =>
                 told.chatId == agent.chatId &&
@@ -1814,11 +1819,18 @@ void main() {
               tokens: 1100,
             ),
           ], session: 'cleared');
-          // Its rail's tail follows the second first.
-          await switched;
+          // Its newest page is asked once its rail's tail tells it switched
+          // to the second, as it tells it when the switch comes after the
+          // row: the tail follows the second by then (S427), and a page
+          // asked before would be let go as it switches.
+          await untilDone(
+            switched,
+            'its rail\'s tail switching to its second transcript',
+          );
           await world.streams.page(agent.chatId);
           await until(
             () => world.transcripts.keptTurns.containsKey(agent.chatId),
+            what: 'its turn kept as its newest page was asked',
           );
           held.holdNext();
         });
