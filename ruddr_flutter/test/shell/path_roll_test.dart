@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/files.dart' show FilesFile;
 import 'package:ruddr_flutter/src/widgets/side_roll.dart' show EdgeFades;
 
 import '../support/app.dart' show turnWheel;
@@ -23,6 +24,11 @@ import 'files_test.dart' show showHerdrFiles;
 const longPath =
     'ruddr_flutter/lib/src/widgets/transitions/views/swaps/rising/fading/'
     'sliding/kept/view_swap.dart';
+
+/// A binary image's path wider than the code's path bar, given the window.
+const longImagePath =
+    'ruddr_flutter/assets/transitions/views/swaps/rising/fading/sliding/'
+    'kept/view_swap.png';
 
 /// The review given the window, its one file at [path], one line added.
 Future<void> showReviewOfOne(WidgetTester tester, String path) async {
@@ -209,25 +215,46 @@ void main() {
 
         expect(pathRolled(tester), inExclusiveRange(0, end));
       });
+    },
+  );
 
-      testWidgets('when the wheel turns up over the path, '
-          'then 1 line and its language stand where they stood.', (
+  testWidgets(
+    "Given herdr's Files with a binary image open at a path wider than its path bar, "
+    'when the wheel turns up over the path, '
+    'then Binary stands where it stood.',
+    (tester) async {
+      await showHerdrFiles(
         tester,
-      ) async {
-        await showFileAt(tester, longPath);
-        Rect at(String text) => tester.getRect(find.text(text));
-        final before = (
-          lines: at('1 line'),
-          language: at('Dart · its language server'),
-        );
+        CodeFiles.backend(
+          chats: CodeWork.chats,
+          worktrees: CodeFiles.worktrees,
+          files: [
+            ...CodeFiles.files,
+            const FilesFile(
+              worktree: CodeFiles.herdr,
+              path: longImagePath,
+              full: '${CodeFiles.herdr}/$longImagePath',
+              size: 2048,
+            ),
+          ],
+        ),
+      );
+      await openFileInFiles(tester, longImagePath);
+      final before = (
+        rolled: pathRolled(tester),
+        binary: tester.getRect(find.text('Binary')),
+      );
 
-        await rollPathToStart(tester);
+      await rollPathToStart(tester);
 
-        expect((
-          lines: at('1 line'),
-          language: at('Dart · its language server'),
-        ), before);
-      });
+      // The path stood rolled to its end, and now stands at its start.
+      expect(
+        (
+          rolled: before.rolled > 0 && pathRolled(tester) == 0,
+          binary: tester.getRect(find.text('Binary')),
+        ),
+        (rolled: true, binary: before.binary),
+      );
     },
   );
 }

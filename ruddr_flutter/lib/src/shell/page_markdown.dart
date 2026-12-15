@@ -303,6 +303,8 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
               ),
               ReviewCode(
                 layout: _layout,
+                // The page's own ground, as its Markdown stands on.
+                ground: palette.page,
                 wraps: ref.watch(codeWrapsProvider),
                 popups: _popups,
                 language: CodeLanguage(grammar: grammar),

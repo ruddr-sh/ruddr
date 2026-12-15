@@ -2121,6 +2121,7 @@ class ReviewCode extends StatefulWidget {
     required this.layout,
     required this.popups,
     required this.scroll,
+    required this.ground,
     this.list,
     required this.marked,
     required this.onMark,
@@ -2259,6 +2260,11 @@ class ReviewCode extends StatefulWidget {
   /// What the code's language reads of it: its tokens and its symbols.
   final CodeLanguage language;
   final ScrollController scroll;
+
+  /// The code's ground, under its lines, its gutter and the scopes kept
+  /// over it: the surface's in Files and in a review alike (code-ground/p1
+  /// A).
+  final Color ground;
 
   /// What takes the code to a row, built or not ([goToCodeRow]), its
   /// pane's, as the phone's code takes its pane's.
@@ -2672,6 +2678,7 @@ class _ReviewCodeState extends State<ReviewCode>
     _sideways.dispose();
     _own?.dispose();
     _clock.dispose();
+    _stops.dispose();
     super.dispose();
   }
 
@@ -2896,6 +2903,15 @@ class _ReviewCodeState extends State<ReviewCode>
   /// How tall the scopes kept over the code stand, as last drawn; none
   /// while none is kept.
   double _keptHeight = 0;
+
+  /// Told as each scroll of the code ends, as its position ends it, so that
+  /// where the code reads from is told once it stops (A298).
+  final _stops = ValueNotifier(0);
+
+  /// Where the cursor stood as the code last told where it reads from at
+  /// rest: a scroll under way holds what it told until it stops, unless the
+  /// cursor moves from here, as a key, a click or a Go to moves it.
+  CodeCaret? _toldAt;
 
   /// [text], a row of a line, laid out as it's drawn, to tell where a point
   /// of it is.
@@ -3617,144 +3633,156 @@ class _ReviewCodeState extends State<ReviewCode>
     return Semantics(
       container: true,
       label: "The review's code",
-      child: Listener(
-        onPointerDown: _down,
-        onPointerMove: _move,
-        onPointerUp: _up,
-        onPointerCancel: _cancel,
-        child: MouseRegion(
-          onHover: _hovered,
-          onExit: _left,
-          // A name shown as a link takes a link's hand, as an editor's
-          // does (A129).
-          cursor: popups.link == null
-              ? MouseCursor.defer
-              : SystemMouseCursors.click,
-          child: Stack(
-            children: [
-              Unselected(
-                // Its lines wrap at its width, worked out as it's laid out
-                // at one, before its rows are.
-                child: LayoutBuilder(
-                  builder: (context, room) {
-                    _wrapAt(room.maxWidth);
-                    _endCursor();
-                    _paneHeight = room.maxHeight;
-                    listBuilt(room.maxHeight);
-                    final list = CustomScrollView(
-                      controller: widget.scroll,
-                      semanticChildCount: rows.length,
-                      slivers: [
-                        SliverPadding(
-                          padding: const EdgeInsets.only(
-                            top: codeTop,
-                            bottom: codeFoot,
+      child: ColoredBox(
+        color: widget.ground,
+        child: Listener(
+          onPointerDown: _down,
+          onPointerMove: _move,
+          onPointerUp: _up,
+          onPointerCancel: _cancel,
+          child: MouseRegion(
+            onHover: _hovered,
+            onExit: _left,
+            // A name shown as a link takes a link's hand, as an editor's
+            // does (A129).
+            cursor: popups.link == null
+                ? MouseCursor.defer
+                : SystemMouseCursors.click,
+            child: Stack(
+              children: [
+                Unselected(
+                  // Its lines wrap at its width, worked out as it's laid out
+                  // at one, before its rows are.
+                  child: LayoutBuilder(
+                    builder: (context, room) {
+                      _wrapAt(room.maxWidth);
+                      _endCursor();
+                      _paneHeight = room.maxHeight;
+                      listBuilt(room.maxHeight);
+                      final list = CustomScrollView(
+                        controller: widget.scroll,
+                        semanticChildCount: rows.length,
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.only(
+                              top: codeTop,
+                              bottom: codeFoot,
+                            ),
+                            // positioned_sliver_list's list, as the phone's
+                            // and the thread's, each row's estimate as tall as
+                            // the layout has it, wrapped or not, so that none
+                            // is corrected as it's laid out (review-speed/p4
+                            // B).
+                            sliver: SuperSliverList(
+                              listController: _list,
+                              extentEstimation: (index, _) =>
+                                  index == null || index >= layout.rows.length
+                                  ? 0
+                                  : layout.heightAt(index),
+                              estimationKey: layout.version,
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  widget.onShown?.call(rows[index].file.path);
+                                  return _listed(
+                                    index,
+                                    rows[index],
+                                    _builtRow(rows[index], taken, palette),
+                                  );
+                                },
+                                childCount: rows.length,
+                                // Each row's element follows it as rows above
+                                // it come and go.
+                                findChildIndexCallback: (key) =>
+                                    key is ValueKey<Object>
+                                    ? layout.indexOf(key.value)
+                                    : null,
+                                // Each row as [_listed] holds it: a thread's
+                                // box alone stays built as it asks.
+                                addAutomaticKeepAlives: false,
+                                addRepaintBoundaries: false,
+                                addSemanticIndexes: false,
+                              ),
+                            ),
                           ),
-                          // positioned_sliver_list's list, as the phone's
-                          // and the thread's, each row's estimate as tall as
-                          // the layout has it, wrapped or not, so that none
-                          // is corrected as it's laid out (review-speed/p4
-                          // B).
-                          sliver: SuperSliverList(
-                            listController: _list,
-                            extentEstimation: (index, _) =>
-                                index == null || index >= layout.rows.length
-                                ? 0
-                                : layout.heightAt(index),
-                            estimationKey: layout.version,
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) {
-                                widget.onShown?.call(rows[index].file.path);
-                                return _listed(
-                                  index,
-                                  rows[index],
-                                  _builtRow(rows[index], taken, palette),
-                                );
-                              },
-                              childCount: rows.length,
-                              // Each row's element follows it as rows above
-                              // it come and go.
-                              findChildIndexCallback: (key) =>
-                                  key is ValueKey<Object>
-                                  ? layout.indexOf(key.value)
-                                  : null,
-                              // Each row as [_listed] holds it: a thread's
-                              // box alone stays built as it asks.
-                              addAutomaticKeepAlives: false,
-                              addRepaintBoundaries: false,
-                              addSemanticIndexes: false,
+                        ],
+                      );
+                      // Its lines unwrapped, it scrolls sideways as far as its
+                      // widest, the cursor's line with its blame among them;
+                      // wrapped, not at all. The list stands in the same
+                      // place either way, so that its scroll stays as its
+                      // wrap changes.
+                      return CodeSideways(
+                        controller: _sideways,
+                        width: widget.wraps
+                            ? 0
+                            : (layout.widest +
+                                      RenderCodeLine.textStart +
+                                      RenderCodeLine.textEnd) *
+                                  codeScale,
+                        // Its own scroll's end, not one of what its rows
+                        // hold.
+                        child: NotificationListener<ScrollEndNotification>(
+                          onNotification: (end) {
+                            if (end.depth == 0) _stops.value++;
+                            return false;
+                          },
+                          child: list,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                // The scopes around the top line, kept over it as the code
+                // scrolls, and where the code reads from, as it moves.
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    widget.scroll,
+                    layout.moved,
+                    layout,
+                    _stops,
+                  ]),
+                  builder: (context, _) => _kept(palette),
+                ),
+                // The name the tip is on, which it floats under (A102),
+                // following it as the rows above it move.
+                ListenableBuilder(
+                  listenable: layout.moved,
+                  builder: (context, _) {
+                    final at = tip == null ? null : layout.indexOf(tip.row);
+                    if (tip != null && at != null) {
+                      _tipAt = _rectOf(at, tip.name);
+                    }
+                    return Positioned.fromRect(
+                      rect: tip == null ? Rect.zero : _tipAt,
+                      child: Floating(
+                        controller: _tipPortal,
+                        place: (_) => const FloatBelow(gap: 4),
+                        growth: popups.tipGrowing,
+                        floating: (context) => MouseRegion(
+                          onEnter: (_) => popups.keepTip(),
+                          onExit: (_) => popups.leftTip(),
+                          // A click outside it puts it away, as a popover's
+                          // does (popover.dart).
+                          child: TapRegion(
+                            groupId: popups,
+                            onTapOutside: (_) => popups.putTipAway(),
+                            child: ReviewHover(
+                              popups.tip?.text,
+                              name: popups.tip?.spelled ?? '',
+                              failed: popups.tip?.failed,
+                              grammar: at == null
+                                  ? null
+                                  : grammarOf(layout.rows[at].file.path),
                             ),
                           ),
                         ),
-                      ],
-                    );
-                    // Its lines unwrapped, it scrolls sideways as far as its
-                    // widest, the cursor's line with its blame among them;
-                    // wrapped, not at all. The list stands in the same
-                    // place either way, so that its scroll stays as its
-                    // wrap changes.
-                    return CodeSideways(
-                      controller: _sideways,
-                      width: widget.wraps
-                          ? 0
-                          : (layout.widest +
-                                    RenderCodeLine.textStart +
-                                    RenderCodeLine.textEnd) *
-                                codeScale,
-                      child: list,
+                        child: const SizedBox.expand(),
+                      ),
                     );
                   },
                 ),
-              ),
-              // The scopes around the top line, kept over it as the code
-              // scrolls, and where the code reads from, as it moves.
-              ListenableBuilder(
-                listenable: Listenable.merge([
-                  widget.scroll,
-                  layout.moved,
-                  layout,
-                ]),
-                builder: (context, _) => _kept(palette),
-              ),
-              // The name the tip is on, which it floats under (A102),
-              // following it as the rows above it move.
-              ListenableBuilder(
-                listenable: layout.moved,
-                builder: (context, _) {
-                  final at = tip == null ? null : layout.indexOf(tip.row);
-                  if (tip != null && at != null) {
-                    _tipAt = _rectOf(at, tip.name);
-                  }
-                  return Positioned.fromRect(
-                    rect: tip == null ? Rect.zero : _tipAt,
-                    child: Floating(
-                      controller: _tipPortal,
-                      place: (_) => const FloatBelow(gap: 4),
-                      growth: popups.tipGrowing,
-                      floating: (context) => MouseRegion(
-                        onEnter: (_) => popups.keepTip(),
-                        onExit: (_) => popups.leftTip(),
-                        // A click outside it puts it away, as a popover's
-                        // does (popover.dart).
-                        child: TapRegion(
-                          groupId: popups,
-                          onTapOutside: (_) => popups.putTipAway(),
-                          child: ReviewHover(
-                            popups.tip?.text,
-                            name: popups.tip?.spelled ?? '',
-                            failed: popups.tip?.failed,
-                            grammar: at == null
-                                ? null
-                                : grammarOf(layout.rows[at].file.path),
-                          ),
-                        ),
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
-                  );
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -3810,7 +3838,9 @@ class _ReviewCodeState extends State<ReviewCode>
   }
 
   /// The scopes kept over the code, each its line as the code draws it,
-  /// with its number, on the page's ground over a shadow; a click on one
+  /// with its number, on the code's own ground over a hairline where the
+  /// code goes under them (A298; scroll.md, *A line where something goes
+  /// under*); a click on one
   /// goes to it ([ReviewCode.onScope]). And where the code reads from, told
   /// to the cursor ([CodeCursor.where]): the cursor's line, else the top's.
   Widget _kept(Palette palette) {
@@ -3836,7 +3866,16 @@ class _ReviewCodeState extends State<ReviewCode>
       },
       _ => null,
     };
-    if (cursor != null && cursor.where.value != where) {
+    // As the code scrolls, what it reads from is told once it stops, so
+    // that the path bar's symbols don't change on the scroll's frames; a
+    // cursor that moves tells its own at once (A298; review.md, *The path,
+    // then the symbols*).
+    final scrolling =
+        widget.scroll.hasClients &&
+        widget.scroll.position.isScrollingNotifier.value;
+    if (!scrolling) _toldAt = cursor?.at;
+    final held = scrolling && cursor?.at == _toldAt;
+    if (cursor != null && !held && cursor.where.value != where) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) cursor.where.value = where;
       });
@@ -3860,15 +3899,11 @@ class _ReviewCodeState extends State<ReviewCode>
         container: true,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: palette.page,
-            boxShadow: [
-              BoxShadow(
-                color: palette.codeInks.keptShadow,
-                offset: const Offset(0, 6),
-                blurRadius: 8,
-                spreadRadius: -6,
-              ),
-            ],
+            color: widget.ground,
+            border: PixelBorder.of(
+              context,
+              bottom: BorderSide(color: palette.line),
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.only(top: codeTop),

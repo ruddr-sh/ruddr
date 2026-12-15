@@ -265,7 +265,7 @@ void main() {
 
       testWidgets(
         'when socket_path.dart is opened from the tree, '
-        "then the code's head reads its path, its 17 lines and Dart's server, over its lines.",
+        "then the code's head reads its path alone, with no count of its lines and no language, over its lines (A298).",
         (tester) async {
           await showHerdrFiles(tester, backend);
 
@@ -282,7 +282,7 @@ void main() {
                 'String hcSocketPath(Map<String, String> environment) {',
               ).evaluate().length,
             ),
-            (head: '${CodeFiles.socketPath} 1 1', line: 1),
+            (head: '${CodeFiles.socketPath} 0 0', line: 1),
           );
         },
       );

@@ -424,7 +424,6 @@ class CodeInks {
     required this.placeEdge,
     required this.selection,
     required this.cursorEdge,
-    required this.keptShadow,
     required this.typeMark,
     required this.functionMark,
     required this.seti,
@@ -456,7 +455,6 @@ class CodeInks {
     placeEdge: Color(0x47575757),
     selection: Color(0xFFADD6FF),
     cursorEdge: Color(0x0B191A1E),
-    keptShadow: Color(0x38191A1E),
     typeMark: Color(0xFFD67E00),
     functionMark: Color(0xFF8F55C8),
     seti: setiLight,
@@ -488,7 +486,6 @@ class CodeInks {
     placeEdge: Color(0x42ADD6FF),
     selection: Color(0xFF264F78),
     cursorEdge: Color(0x0BF4F4F6),
-    keptShadow: Color(0x99000000),
     typeMark: Color(0xFFEE9D28),
     functionMark: Color(0xFFB180D7),
     seti: setiDark,
@@ -561,9 +558,6 @@ class CodeInks {
   /// border.
   final Color cursorEdge;
 
-  /// The shadow under the scopes kept over the code (`--cv-stk-sh`).
-  final Color keptShadow;
-
   /// The marks of a type's symbol and a function's in the path bar
   /// (round 4's `--cls` and `--fnc`), as VS Code's symbol icons colour them.
   final Color typeMark;
@@ -614,7 +608,6 @@ class CodeInks {
       placeEdge: mix(placeEdge, other.placeEdge),
       selection: mix(selection, other.selection),
       cursorEdge: mix(cursorEdge, other.cursorEdge),
-      keptShadow: mix(keptShadow, other.keptShadow),
       typeMark: mix(typeMark, other.typeMark),
       functionMark: mix(functionMark, other.functionMark),
       seti: [

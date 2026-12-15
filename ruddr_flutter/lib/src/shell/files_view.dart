@@ -1035,37 +1035,16 @@ CodeLines? fileLinesOf(ChatThread thread) => switch (thread.lines) {
   null => null,
 };
 
-/// What the code's head says of [file] (`.cd-h`): how many lines it has,
-/// and which language's server read it.
-String fileHeadOf(FilesFile file) {
-  final text = file.text;
-  if (text == null) return file.size > 4 << 20 ? 'Over 4 MB' : 'Binary';
-  final count = file.lines.length;
-  return '$count ${count == 1 ? 'line' : 'lines'}';
-}
-
-/// [language], an LSP id, as the code's head names it: `dart` as Dart.
-String languageLabel(String language) => switch (language) {
-  'dart' => 'Dart',
-  'typescript' => 'TypeScript',
-  'javascript' => 'JavaScript',
-  'yaml' => 'YAML',
-  'json' => 'JSON',
-  'html' => 'HTML',
-  'css' => 'CSS',
-  'markdown' => 'Markdown',
-  'python' => 'Python',
-  'rust' => 'Rust',
-  'go' => 'Go',
-  'shellscript' => 'Shell',
-  _ =>
-    language.isEmpty
-        ? language
-        : '${language[0].toUpperCase()}${language.substring(1)}',
+/// What the code's head says of [file] (`.cd-h`): why it shows no lines,
+/// Binary or Over 4 MB; nothing for a file whose lines show, the bar naming
+/// its folders, the file and its symbols alone (A298; code-ground/p1 A).
+String? fileHeadOf(FilesFile file) => switch (file.text) {
+  null => file.size > 4 << 20 ? 'Over 4 MB' : 'Binary',
+  _ => null,
 };
 
 /// The file open, given the window (`.rv3 .cd`, `.mg`): its head, its
-/// path, how many lines and its language's server; its lines in the
+/// path and its symbols; its lines in the
 /// review's code view, highlighted, a hover on a name showing its type and
 /// doc, and Ctrl+click or F12 opening its definition in a peek under its
 /// line ([CodePeeks]); its threads in a margin beside it, each card level
@@ -2042,10 +2021,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       final id? => 'thread:${id.value}',
       null => null,
     };
+    // The path bar on the page's ground, the code on its own under it
+    // (code-ground/p1 A).
     final head = Container(
       height: marginHead,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
+        color: palette.page,
         border: PixelBorder.of(
           context,
           bottom: BorderSide(color: palette.line),
@@ -2103,11 +2085,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               ],
             ),
           ),
-          if (read?.file.language case final language? when language.isNotEmpty)
-            Text(
-              '${languageLabel(language)} · its language server',
-              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-            ),
           if (!shows && notes.isNotEmpty)
             Button(
               label: 'Threads',
@@ -2171,6 +2148,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
             layout: _layout,
+            // One ground for the code, Files' and a review's
+            // (code-ground/p1 A).
+            ground: palette.surface,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
             language: language,

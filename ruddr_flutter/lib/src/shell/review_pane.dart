@@ -4100,6 +4100,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           valueListenable: _rested,
           builder: (context, rested, _) => ReviewCode(
             layout: layout,
+            // One ground for the code, Files' and a review's
+            // (code-ground/p1 A).
+            ground: palette.surface,
             pulse: _pulseOfCode,
             wraps: ref.watch(codeWrapsProvider),
             popups: popups,
