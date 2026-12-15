@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.284.2
+<!-- at 6f32d06c -->
+
+- perf: Checks each land over the lands ahead of it that share its parts, so none checks twice, and frees its checker as soon as its check passes. <!-- 20261214103515-S456.md -->
+
 ## 0.284.1
 <!-- at 2c9c9a9c -->
 
