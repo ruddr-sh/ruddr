@@ -726,6 +726,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                         PhonePage(
                           key: _threads,
                           duration: Motion.of(context).long,
+                          // Its chat carries on under it, as under its
+                          // agent's screen: what a thread opening or closing
+                          // there marks in its messages comes and goes as it
+                          // does, and what arrives meanwhile is there in
+                          // full as Back takes the screen off.
+                          opaque: false,
                           child: BetweenBars(
                             // Nothing reaches it once it leaves, with Back.
                             child: InputWhileShown(

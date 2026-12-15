@@ -4,14 +4,15 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart'
     show RenderBox, RenderParagraph, TextSelection;
 import 'package:flutter/material.dart'
-    show AdaptiveTextSelectionToolbar, RichText;
+    show AdaptiveTextSelectionToolbar, RichText, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/read_selection.dart' show SelectionMenu;
 
 import 'motion.dart' show settle;
 
 // Selecting what you read outside the chat's thread (L144): a mouse's drag
-// and right click on the desktop.
+// and right click on the desktop, a touch's long press and drag on the
+// phone.
 
 /// Drags a mouse from just inside the start of [from] to just inside the
 /// end of [to], in one move, and lets go.
@@ -32,13 +33,15 @@ Future<void> dragAcross(
 }
 
 /// The paragraph that draws the words [text] finds, a text's own or, in a
-/// selection, the one under its text cursor's region.
+/// selection, the one under its text cursor's region; out of sight too, as
+/// under a screen over it, when [text] finds it there.
 RenderParagraph paragraphOf(WidgetTester tester, Finder text) =>
     tester.renderObject<RenderParagraph>(
       find.descendant(
         of: text,
-        matching: find.byType(RichText),
+        matching: find.byType(RichText, skipOffstage: false),
         matchRoot: true,
+        skipOffstage: false,
       ),
     );
 
@@ -138,4 +141,44 @@ Future<TestGesture> longPressAt(WidgetTester tester, Offset at) async {
   await tester.pump(kPressTimeout);
   await tester.pump(kLongPressTimeout);
   return touch;
+}
+
+/// Selects by touch from the word at [from] to the word at [to], as the
+/// phone selects: a touch held on the first until it selects it, dragged on
+/// to the last in one move and lifted, and waits for the platform's
+/// toolbar to show.
+Future<void> longPressAcross(
+  WidgetTester tester, {
+  required Offset from,
+  required Offset to,
+}) async {
+  final touch = await longPressAt(tester, from);
+  await touch.moveTo(to);
+  await tester.pump();
+  await touch.up();
+  await settle(tester);
+}
+
+/// The labels the platform's toolbar of a selection shows, in its order:
+/// its row, or its rest once opened.
+List<String> toolbarLabels(WidgetTester tester) => [
+  for (final label in tester.widgetList<Text>(
+    find.descendant(
+      of: find.byType(AdaptiveTextSelectionToolbar),
+      matching: find.byType(Text),
+    ),
+  ))
+    ?label.data,
+];
+
+/// Opens the rest of the platform's toolbar of a selection on the phone,
+/// what its row has no room for, as its ⋮ does, and waits for it.
+Future<void> openToolbarRest(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AdaptiveTextSelectionToolbar),
+      matching: find.byTooltip('More'),
+    ),
+  );
+  await settle(tester);
 }

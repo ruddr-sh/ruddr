@@ -29,7 +29,9 @@ import 'search_engine.dart';
 /// messages (`QuotableWords`), a line, then Start a thread, which opens a
 /// new thread's card on them in its Threads (docs.md, *A note on words*).
 /// It grows from its corner at the pointer, as a menu does (motion.md). The
-/// phone keeps the platform's toolbar, Search beside Copy.
+/// phone keeps the platform's toolbar, Search beside Copy, and Start a
+/// thread after its own items for the same words, which opens the same new
+/// thread's card in the phone's Threads.
 ///
 /// A row, a chip or a button in it keeps its press and its words out of a
 /// selection (`Unselected`).
@@ -120,20 +122,38 @@ class ReadSelection extends HookConsumerWidget {
           onSelectionChanged: (content) =>
               selected.value = content?.plainText ?? '',
           contextMenuBuilder: (context, area) {
+            final words = quotedIn(messages, selected.value);
+            void startThread(
+              ({ChatId chat, String item, QuotedWords words}) on,
+            ) {
+              area
+                ..hideToolbar()
+                ..clearSelection();
+              ref
+                  .read(sidePanelProvider.notifier)
+                  .replyInThread(on.chat, on.item, words: on.words);
+            }
+
             if (phone) {
               return AdaptiveTextSelectionToolbar.buttonItems(
                 anchors: area.contextMenuAnchors,
-                buttonItems: withSearch(
-                  area.contextMenuButtonItems,
-                  selected: selected.value,
-                  onSearch: () => search(area),
-                ),
+                buttonItems: [
+                  ...withSearch(
+                    area.contextMenuButtonItems,
+                    selected: selected.value,
+                    onSearch: () => search(area),
+                  ),
+                  if (words != null)
+                    ContextMenuButtonItem(
+                      label: 'Start a thread',
+                      onPressed: () => startThread(words),
+                    ),
+                ],
               );
             }
             final copy = area.contextMenuButtonItems
                 .where((item) => item.type == ContextMenuButtonType.copy)
                 .firstOrNull;
-            final words = quotedIn(messages, selected.value);
             return _MenuAsked(
               host: host,
               at: area.contextMenuAnchors.primaryAnchor,
@@ -155,18 +175,7 @@ class ReadSelection extends HookConsumerWidget {
                   MenuItem(
                     label: 'Start a thread',
                     glyph: Glyphs.thread,
-                    onTap: () {
-                      area
-                        ..hideToolbar()
-                        ..clearSelection();
-                      ref
-                          .read(sidePanelProvider.notifier)
-                          .replyInThread(
-                            words.chat,
-                            words.item,
-                            words: words.words,
-                          );
-                    },
+                    onTap: () => startThread(words),
                   ),
                 ],
               ],

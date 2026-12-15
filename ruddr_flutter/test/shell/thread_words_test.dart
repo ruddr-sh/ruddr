@@ -14,6 +14,7 @@ import '../support/app.dart';
 import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/selection.dart';
+import '../support/system.dart' show setReducedMotion;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'chat_threads_test.dart' show fieldIn, headingOf;
@@ -36,6 +37,13 @@ const levelsAt = QuotedWords(text: levels, start: 'On it: page 11, '.length);
 /// The coordinator's message in the chat.
 Finder get onItMessage => messageOf(Threaded.onIt.text);
 
+/// The coordinator's message's words in the chat, which a selection in
+/// them starts a thread on: there under the phone's Threads screen too.
+Finder get onItWords => find.byWidgetPredicate(
+  (widget) => widget is QuotableWords && widget.item == Threaded.onIt.id,
+  skipOffstage: false,
+);
+
 /// The labels of the selection's menu's items, in order.
 List<String> menuLabels(WidgetTester tester) => [
   for (final item in tester.widgetList<MenuItem>(
@@ -51,7 +59,11 @@ List<String> menuLabels(WidgetTester tester) => [
 /// window, and how strong it is.
 ({List<Rect> marked, double shown}) markOf(WidgetTester tester) {
   final mark = tester.renderObject<RenderMarkedWords>(
-    find.descendant(of: onItMessage, matching: find.byType(MarkedWords)),
+    find.descendant(
+      of: onItWords,
+      matching: find.byType(MarkedWords, skipOffstage: false),
+      skipOffstage: false,
+    ),
   );
   return (
     marked: [
@@ -242,6 +254,25 @@ void main() {
       },
     );
 
+    testWidgets(
+      'when "$levels" in the coordinator\'s "On it" is selected, Start a thread clicked and Escape pressed, '
+      "then the mark goes out as its card closes, on its way midway and gone by motion.md's limit (A304).",
+      (tester) async {
+        await startThreaded(tester, backend);
+        await selectThenRightClick(tester, onItMessage, levels);
+        await tester.tap(inMenu('Start a thread'));
+        await settle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = markOf(tester).shown;
+        await tester.pump(motionLimit - midMotion);
+
+        expect((midway > 0 && midway < 1, markOf(tester).shown), (true, 0));
+      },
+    );
+
     group(
       'when "$levels" in the coordinator\'s "On it" is selected, Start a thread clicked, '
       'and "Which levels first?" sent from its card,',
@@ -403,4 +434,45 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given Design pages with its threads, on the desktop, under reduced motion,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = Threaded.backend());
+
+      testWidgets(
+        'when "$levels" in the coordinator\'s "On it" is selected and Start a thread clicked, '
+        'then one frame marks the words whole (A304).',
+        (tester) async {
+          setReducedMotion(tester);
+          await startThreaded(tester, backend);
+          await selectThenRightClick(tester, onItMessage, levels);
+
+          await tester.tap(inMenu('Start a thread'));
+          await tester.pump();
+
+          expect(markOf(tester).shown, 1);
+        },
+      );
+
+      testWidgets(
+        'when "$levels" in the coordinator\'s "On it" is selected, Start a thread clicked and Escape pressed, '
+        'then one frame takes the mark away (A304).',
+        (tester) async {
+          setReducedMotion(tester);
+          await startThreaded(tester, backend);
+          await selectThenRightClick(tester, onItMessage, levels);
+          await tester.tap(inMenu('Start a thread'));
+          await settle(tester);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+
+          expect(markOf(tester).shown, 0);
+        },
+      );
+    },
+  );
 }
