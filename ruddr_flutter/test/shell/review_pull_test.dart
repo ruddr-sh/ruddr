@@ -1104,7 +1104,7 @@ void main() {
   testWidgets(
     'Given the review given the window, with your note on it, '
     "when Threads and the review's row are clicked in its list, "
-    'then its card stands open at the top of Conversation, and none in the list.',
+    "then its card stands alone in the code's place, and none in the list (review-r5's Threads).",
     (tester) async {
       final backend = PullReview.backend(thread: [ReviewPage.itselfNote]);
       await startWithReview(tester, backend);
@@ -1114,10 +1114,10 @@ void main() {
 
       expect(
         (
-          conversation: inConversation(find.byType(NoteCard)).evaluate().length,
+          alone: inThreadAlone(find.byType(NoteCard)).evaluate().length,
           list: cardInList.evaluate().length,
         ),
-        (conversation: 1, list: 0),
+        (alone: 1, list: 0),
       );
     },
   );

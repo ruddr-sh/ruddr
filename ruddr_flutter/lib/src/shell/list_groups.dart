@@ -251,7 +251,8 @@ class ListButton extends StatelessWidget {
 /// A group's heading that folds its rows away (design page 4's round 2,
 /// `.ct-h` with its chevron), as a review's Reviewed and a project's
 /// Work's: its name and how many it holds, which a click opens or folds,
-/// its chevron turning, [padding] around its name as [ListSection]'s.
+/// its chevron turning, [padding] around its name as [ListSection]'s, and
+/// its [note] at its end, as how it lists them.
 class FoldingSection extends HookWidget {
   const FoldingSection({
     super.key,
@@ -260,6 +261,7 @@ class FoldingSection extends HookWidget {
     required this.open,
     required this.onTap,
     this.padding = const EdgeInsets.fromLTRB(6, 12, 8, 4),
+    this.note,
   });
 
   final String name;
@@ -267,6 +269,7 @@ class FoldingSection extends HookWidget {
   final bool open;
   final VoidCallback onTap;
   final EdgeInsets padding;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -291,7 +294,9 @@ class FoldingSection extends HookWidget {
               child: Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
             ),
           ),
-          Expanded(child: ListSection(name, count, padding: padding)),
+          Expanded(
+            child: ListSection(name, count, padding: padding, note: note),
+          ),
         ],
       ),
     );

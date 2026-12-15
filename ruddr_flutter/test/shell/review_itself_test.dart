@@ -6,26 +6,27 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
 
 import '../support/app.dart' show inChatArea;
-import '../support/motion.dart' show midMotion, motionLimit;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
-import 'review_notes_test.dart' show line42, noteBackend;
+import 'review_notes_test.dart' show noteBackend;
 
 // Note writes a note on the review itself, for what belongs to no line
 // (review.md, round 4's *Note*; S206, A159): its box opens first in the
 // list's Threads, the list showing on Threads; its thread stands in its
-// group there, The review on its row, and opens under it, the code staying
-// where it is; its reply, Waits and Send notes go as a thread on lines'
-// do.
+// group there, The review on its row, and opens alone in the code's place
+// (review.md, *Round 5*'s *Threads*); its reply, Waits and Send notes go as
+// a thread on lines' do.
 
 /// Note, on the review's bar.
 Finder get noteButton => inReview(find.text('Note'));
 
-/// The new note's box in the review's list, and a thread's card there.
+/// The new note's box in the review's list, a thread's card there, and
+/// one alone in the code's place.
 Finder get boxInList =>
     inReviewList(find.bySemanticsLabel(RegExp('^A new note')));
 Finder get cardInList => inReviewList(find.byType(NoteCard));
+Finder get cardAlone => inThreadAlone(find.byType(NoteCard));
 
 /// The row of a thread on the review itself in the list's Threads.
 Finder get itselfRow => inReviewList(find.text('The review'));
@@ -179,15 +180,20 @@ void main() {
       );
 
       testWidgets('when a note on the review is written with Note and sent, '
-          'then its card opens under its row.', (tester) async {
+          "then its card stands alone in the code's place, none in the list.", (
+        tester,
+      ) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
         await noteOnTheReview(tester, 'Split it in two?');
 
         expect(
-          tester.getTopLeft(cardInList).dy,
-          greaterThanOrEqualTo(tester.getBottomLeft(itselfRow).dy),
+          (
+            alone: cardAlone.evaluate().length,
+            inList: cardInList.evaluate().length,
+          ),
+          (alone: 1, inList: 0),
         );
       });
 
@@ -200,7 +206,7 @@ void main() {
 
         expect(
           find.descendant(
-            of: cardInList,
+            of: cardAlone,
             matching: find.text('Waits for Send notes'),
           ),
           findsOneWidget,
@@ -220,10 +226,10 @@ void main() {
 
           expect(
             (
-              card: cardInList.evaluate().length,
+              card: cardAlone.evaluate().length,
               waits: find
                   .descendant(
-                    of: cardInList,
+                    of: cardAlone,
                     matching: find.text('Waits for Send notes'),
                   )
                   .evaluate()
@@ -276,54 +282,21 @@ void main() {
       });
 
       testWidgets("when Threads and the review's row are clicked, "
-          'then its card opens under its row.', (tester) async {
+          "then its card stands alone in the code's place, none in the list.", (
+        tester,
+      ) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
         await openItsThread(tester);
 
         expect(
-          tester.getTopLeft(cardInList).dy,
-          greaterThanOrEqualTo(tester.getBottomLeft(itselfRow).dy),
+          (
+            alone: cardAlone.evaluate().length,
+            inList: cardInList.evaluate().length,
+          ),
+          (alone: 1, inList: 0),
         );
-      });
-
-      testWidgets(
-        "when Threads and the review's row are clicked, "
-        "then line 12's row glides down as its card opens, within the motion limit.",
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-          await tester.tap(threadsKey);
-          await letPageSettle(tester);
-          final line12 = inReviewList(findWords('Line 12  picker.dart'));
-          final before = tester.getTopLeft(line12).dy;
-
-          await tester.tap(itselfRow);
-          await tester.pump();
-          await tester.pump(midMotion);
-          final midway = tester.getTopLeft(line12).dy;
-          await tester.pump(motionLimit - midMotion);
-          final atLimit = tester.getTopLeft(line12).dy;
-          await letPageSettle(tester);
-          final settled = tester.getTopLeft(line12).dy;
-
-          expect(
-            (midway: before < midway && midway < settled, atLimit: atLimit),
-            (midway: true, atLimit: settled),
-          );
-        },
-      );
-
-      testWidgets("when Threads and the review's row are clicked, "
-          'then the code stays where it was.', (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-        final before = tester.getTopLeft(codeLine(line42));
-
-        await openItsThread(tester);
-
-        expect(tester.getTopLeft(codeLine(line42)), before);
       });
 
       testWidgets(
@@ -337,7 +310,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await letPageSettle(tester);
 
-          expect(cardInList, findsNothing);
+          expect(cardAlone, findsNothing);
         },
       );
 
@@ -350,16 +323,13 @@ void main() {
           await openItsThread(tester);
 
           await tester.enterText(
-            find.descendant(
-              of: cardInList,
-              matching: find.byType(EditableText),
-            ),
+            find.descendant(of: cardAlone, matching: find.byType(EditableText)),
             'Then split it.',
           );
           await tester.pump();
           await tester.tap(
             find.descendant(
-              of: cardInList,
+              of: cardAlone,
               matching: find.bySemanticsLabel('Send'),
             ),
           );
@@ -387,7 +357,7 @@ void main() {
   testWidgets(
     "Given Design pages' chat with the line of your note on the review itself, the note resolved, "
     'when its line is clicked, '
-    'then the review opens with its card under its row, under Resolved.',
+    "then the review opens with its card alone in the code's place, its row in no list.",
     (tester) async {
       final backend = ReviewPage.backend(
         row: ReviewPage.row.copyWith(sentUpTo: 9),
@@ -408,17 +378,17 @@ void main() {
       await letPageSettle(tester);
 
       expect(
-        tester.getTopLeft(cardInList).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(itselfRow).dy),
+        (alone: cardAlone.evaluate().length, rows: itselfRow.evaluate().length),
+        (alone: 1, rows: 0),
       );
     },
   );
 
   testWidgets(
     "Given Design pages' chat with the line of your note on the review itself, the note resolved, "
-    'and the review opened from its line, Resolved folded by its row, '
+    'and the review opened from its line, its card closed with Escape, '
     'when its line is clicked again, '
-    'then its card opens under its row again.',
+    "then its card stands alone in the code's place again.",
     (tester) async {
       final backend = ReviewPage.backend(
         row: ReviewPage.row.copyWith(sentUpTo: 9),
@@ -436,23 +406,20 @@ void main() {
       await startWithReview(tester, backend);
       await tester.tap(itselfLine);
       await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('RESOLVED')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await letPageSettle(tester);
 
       await tester.tap(itselfLine);
       await letPageSettle(tester);
 
-      expect(
-        tester.getTopLeft(cardInList).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(itselfRow).dy),
-      );
+      expect(cardAlone, findsOneWidget);
     },
   );
 
   testWidgets(
     "Given Design pages' chat with the line of your note on the review itself, its notes all sent, "
     'when its line is clicked, the list is folded by its button, and its line is clicked again, '
-    'then its card shows in the list again.',
+    "then its card stands alone in the code's place again.",
     (tester) async {
       final backend = ReviewPage.backend(
         row: ReviewPage.row.copyWith(sentUpTo: 9),
@@ -468,7 +435,7 @@ void main() {
       await tester.tap(itselfLine);
       await letPageSettle(tester);
 
-      expect(cardInList, findsOneWidget);
+      expect(cardAlone, findsOneWidget);
     },
   );
 

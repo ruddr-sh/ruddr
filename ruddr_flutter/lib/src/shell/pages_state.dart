@@ -7,13 +7,12 @@ import '../model/chat_model.dart' show ChatModel, ChatPageState;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
-import '../model/review.dart' show Review;
 import 'chat_models.dart' show liveChatModelsProvider;
 import 'decisions_state.dart';
 import 'list_groups.dart';
 import 'page_web.dart';
 import 'review_state.dart' show reviewShownProvider;
-import 'review_threads.dart' show reviewThreadsHeld, reviewThreadsOf;
+import 'review_threads.dart' show ThreadsPlaced, reviewThreadsProvider;
 
 // What the window keeps of the pages agents draw (decisions.md, *A page in
 // the app*): each one's row and view, its questions, what it read of each
@@ -296,8 +295,8 @@ class PageStanding {
   /// each waits on, and its open threads where [noteStandingOf] stands
   /// them, by their last word, as its list of threads does, words of yours
   /// waiting to be sent counted in [toSend] alone (A205's ruling). A
-  /// review's, [review], as its list's Threads holds them
-  /// ([reviewThreadsHeld]), GitHub's by their last word of their comments
+  /// review's, [review], its threads as its list's Threads holds them
+  /// ([ThreadsPlaced]), GitHub's by their last word of their comments
   /// and your note together, so that its bar's Threads, the phone's and
   /// its list's tab count alike. A page's list reads them from its chat's
   /// model (A138), its open pane from what it reads.
@@ -305,15 +304,12 @@ class PageStanding {
     AgentPageView? view,
     Iterable<Decision> questions, {
     required int toSend,
-    Review? review,
+    ThreadsPlaced? review,
   }) {
     final notes = view?.notes ?? const <PageNote>[];
     final Map<Standing, int> stands = switch (review) {
       final review? => {
-        for (final MapEntry(:key, :value) in reviewThreadsHeld(
-          review,
-          reviewThreadsOf(review, notes),
-        ).entries)
+        for (final MapEntry(:key, :value) in review.standing.entries)
           key: value.length,
       },
       null => {
@@ -399,7 +395,11 @@ final pageStandingProvider = Provider.autoDispose.family<PageStanding, PageId>((
     ref.watch(pageViewProvider(id)).value,
     ref.watch(pageQuestionsProvider(id)),
     toSend: ref.watch(pageNotesToSendProvider(id)),
-    review: page.review ? ref.watch(reviewShownProvider(id)).value : null,
+    // Its threads placed once, as its list's Threads holds them, once the
+    // review is read.
+    review: page.review && ref.watch(reviewShownProvider(id)).hasValue
+        ? ref.watch(reviewThreadsProvider(id))
+        : null,
   );
 });
 

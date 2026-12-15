@@ -23,6 +23,7 @@ import '../model/page.dart';
 import '../model/markdown_edits.dart';
 import '../model/page_changes.dart';
 import '../model/quoted_words.dart';
+import '../model/code_grammar.dart' show CodeGrammar, grammarOf;
 import '../model/review.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart' show UnitStatus;

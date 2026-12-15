@@ -8,7 +8,7 @@ import '../support/keys.dart' show pressKey;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
-import 'review_itself_test.dart' show cardInList, openItsThread;
+import 'review_itself_test.dart' show cardAlone, cardInList, openItsThread;
 import 'review_notes_test.dart' show standsBetween;
 import 'review_outdated_test.dart'
     show card, clickRowInThreads, inIt, line41, line42, short;
@@ -209,7 +209,7 @@ void main() {
   );
 
   group(
-    "Given the review given the window, and your note on the review itself, its thread open under its row in Threads,",
+    "Given the review given the window, and your note on the review itself, its thread open alone in the code's place,",
     () {
       late FakeBackend backend;
 
@@ -225,7 +225,7 @@ void main() {
 
       testWidgets(
         "when Files and picker_test.dart's row are clicked in its list, "
-        "then the list stays on Files, picker_test.dart's row in it and no card.",
+        "then the list stays on Files, picker_test.dart's row in it, and no card stands, in it or alone.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -241,7 +241,7 @@ void main() {
               row: inReviewList(
                 find.text('picker_test.dart'),
               ).evaluate().length,
-              cards: cardInList.evaluate().length,
+              cards: cardInList.evaluate().length + cardAlone.evaluate().length,
             ),
             (row: 1, cards: 0),
           );

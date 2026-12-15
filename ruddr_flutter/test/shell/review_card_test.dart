@@ -26,7 +26,7 @@ import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/threads.dart' show iconNamed;
-import 'review_itself_test.dart' show cardInList, itselfLine, itselfRow;
+import 'review_itself_test.dart' show cardAlone, itselfLine, itselfRow;
 import 'review_notes_test.dart' show ctrlClick, standsBetween;
 import 'review_outdated_test.dart'
     show
@@ -78,6 +78,13 @@ Future<void> foldCard(WidgetTester tester) async {
   await tester.tap(find.descendant(of: card, matching: find.byType(CardOn)));
   await settle(tester);
 }
+
+/// A point in the code's place under the card standing alone there, clear
+/// of it: a click outside the card.
+Offset underCardAlone(WidgetTester tester) => Offset(
+  tester.getCenter(cardAlone).dx,
+  (tester.getRect(cardAlone).bottom + tester.getRect(threadAlone).bottom) / 2,
+);
 
 void main() {
   group(
@@ -655,7 +662,7 @@ void main() {
 
       testWidgets(
         "when the review's row is clicked in Threads, "
-        "then its card opens under its row, you out of the first's thread, a commit still waiting.",
+        "then its card stands alone in the code's place, a commit still waiting.",
         (tester) async {
           await openAndPush(tester);
 
@@ -664,18 +671,17 @@ void main() {
 
           expect(
             (
-              list: cardInList.evaluate().length,
-              inFirst: inIt(tester),
+              alone: cardAlone.evaluate().length,
               waits: commitWaits.evaluate().length,
             ),
-            (list: 1, inFirst: false, waits: 1),
+            (alone: 1, waits: 1),
           );
         },
       );
 
       testWidgets(
         "when the first's card's head is clicked, folding it, and the review's row in Threads before the frame after, "
-        "then the first's card stands between line 41 and line 42, you out of its thread, a commit still waiting.",
+        "then the review's card stands alone in the code's place, a commit still waiting.",
         (tester) async {
           await openAndPush(tester);
 
@@ -687,17 +693,10 @@ void main() {
 
           expect(
             (
-              between: standsBetween(
-                tester,
-                card,
-                above: line41,
-                below: line42,
-              ),
-              inFirst: inIt(tester),
-              list: cardInList.evaluate().length,
+              alone: cardAlone.evaluate().length,
               waits: commitWaits.evaluate().length,
             ),
-            (between: true, inFirst: false, list: 1, waits: 1),
+            (alone: 1, waits: 1),
           );
         },
       );
@@ -1020,7 +1019,7 @@ void main() {
   );
 
   group(
-    'Given the review given the window, your note on the review itself, and its card open under its row in Threads,',
+    "Given the review given the window, your note on the review itself, and its card open alone in the code's place,",
     () {
       late FakeBackend backend;
 
@@ -1032,7 +1031,7 @@ void main() {
 
       /// Opens the review given the window, and the note's card from its
       /// row in Threads.
-      Future<void> openUnderItsRow(WidgetTester tester) async {
+      Future<void> openAlone(WidgetTester tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
         await showThreads(tester);
@@ -1041,34 +1040,34 @@ void main() {
       }
 
       testWidgets("when an agent's third commit comes, "
-          'then its card stands open under its row, a commit waiting.', (
+          "then its card stands alone in the code's place, a commit waiting.", (
         tester,
       ) async {
-        await openUnderItsRow(tester);
+        await openAlone(tester);
 
         backend.tellReview(ReviewPage.atThird());
         await settle(tester);
 
         expect(
           (
-            list: cardInList.evaluate().length,
+            alone: cardAlone.evaluate().length,
             waits: commitWaits.evaluate().length,
           ),
-          (list: 1, waits: 1),
+          (alone: 1, waits: 1),
         );
       });
 
       testWidgets(
-        "when an agent's third commit comes, its card's words are clicked, and line 42 is then clicked in the code, "
-        'then no card stands under its row, and no commit waits.',
+        "when an agent's third commit comes, its card's words are clicked, and the code's place is then clicked under its card, "
+        'then no card stands alone, and no commit waits.',
         (tester) async {
-          await openUnderItsRow(tester);
+          await openAlone(tester);
           backend.tellReview(ReviewPage.atThird());
           await settle(tester);
 
           await tester.tap(
             find.descendant(
-              of: cardInList,
+              of: cardAlone,
               matching: find.text(
                 ReviewPage.itselfNote.words!,
                 findRichText: true,
@@ -1076,36 +1075,36 @@ void main() {
             ),
           );
           await settle(tester);
-          await tester.tap(codeLine(line42));
+          await tester.tapAt(underCardAlone(tester));
           await settle(tester);
 
           expect(
             (
-              list: cardInList.evaluate().length,
+              alone: cardAlone.evaluate().length,
               waits: commitWaits.evaluate().length,
             ),
-            (list: 0, waits: 0),
+            (alone: 0, waits: 0),
           );
         },
       );
 
       testWidgets(
-        "when an agent's third commit comes, and line 42 is then clicked in the code, "
-        'then no card stands under its row, and no commit waits.',
+        "when an agent's third commit comes, and the code's place is then clicked under its card, "
+        'then no card stands alone, and no commit waits.',
         (tester) async {
-          await openUnderItsRow(tester);
+          await openAlone(tester);
           backend.tellReview(ReviewPage.atThird());
           await settle(tester);
 
-          await tester.tap(codeLine(line42));
+          await tester.tapAt(underCardAlone(tester));
           await settle(tester);
 
           expect(
             (
-              list: cardInList.evaluate().length,
+              alone: cardAlone.evaluate().length,
               waits: commitWaits.evaluate().length,
             ),
-            (list: 0, waits: 0),
+            (alone: 0, waits: 0),
           );
         },
       );
@@ -1115,7 +1114,7 @@ void main() {
   testWidgets(
     "Given the review with your note on the review itself, its line in the chat, "
     "when its note's line is clicked in the chat, and an agent's third commit then comes, "
-    'then its card stands open under its row, a commit waiting.',
+    "then its card stands alone in the code's place, a commit waiting.",
     (tester) async {
       final backend = ReviewPage.backend(
         row: ReviewPage.row.copyWith(sentUpTo: 9),
@@ -1131,10 +1130,10 @@ void main() {
 
       expect(
         (
-          list: cardInList.evaluate().length,
+          alone: cardAlone.evaluate().length,
           waits: commitWaits.evaluate().length,
         ),
-        (list: 1, waits: 1),
+        (alone: 1, waits: 1),
       );
     },
   );
@@ -1243,8 +1242,60 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given the PR's review given the window, with your note on it, its card open alone in the code's place from its row in Threads, "
+    'when an agent pushes a third commit to the PR, '
+    "then its card stands alone in the code's place, a commit waiting (review-r5's Threads).",
+    (tester) async {
+      final backend = PullReview.backend(thread: [ReviewPage.itselfNote]);
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await showThreads(tester);
+      await tester.tap(itselfRow);
+      await settle(tester);
+
+      backend.tellReview(PullReview.atThird());
+      await settle(tester);
+
+      expect(
+        (
+          alone: cardAlone.evaluate().length,
+          waits: commitWaits.evaluate().length,
+        ),
+        (alone: 1, waits: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the PR's review given the window, with your note on it, its card open alone in the code's place from its row in Threads, "
+    'when an agent pushes a third commit to the PR, and Conversation is then clicked in its list, '
+    "then its card stands open at Conversation's top, none alone, a commit still waiting (review/p5 D).",
+    (tester) async {
+      final backend = PullReview.backend(thread: [ReviewPage.itselfNote]);
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await showThreads(tester);
+      await tester.tap(itselfRow);
+      await settle(tester);
+
+      backend.tellReview(PullReview.atThird());
+      await settle(tester);
+      await openConversation(tester);
+
+      expect(
+        (
+          conversation: inConversation(find.byType(NoteCard)).evaluate().length,
+          alone: cardAlone.evaluate().length,
+          waits: commitWaits.evaluate().length,
+        ),
+        (conversation: 1, alone: 0, waits: 1),
+      );
+    },
+  );
+
   group(
-    "Given the PR's review given the window, with your note on it, its card open at Conversation's top from its row in Threads,",
+    "Given the PR's review given the window, with your note on it, its card open at Conversation's top from a click into it there,",
     () {
       late FakeBackend backend;
 
@@ -1252,13 +1303,20 @@ void main() {
         () => backend = PullReview.backend(thread: [ReviewPage.itselfNote]),
       );
 
-      /// Opens the review given the window, and the note's card from its
-      /// row in Threads.
+      /// Opens the review given the window, its Conversation, and the
+      /// note's card by a click into its words at Conversation's top.
       Future<void> openAtConversation(WidgetTester tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await showThreads(tester);
-        await tester.tap(itselfRow);
+        await openConversation(tester);
+        await tester.tap(
+          inConversation(
+            find.text(
+              'Should the list split from the picker?',
+              findRichText: true,
+            ),
+          ),
+        );
         await settle(tester);
       }
 

@@ -13,7 +13,7 @@ import 'review_outdated_test.dart' show clickRowInThreads, quotedIn;
 // A PR's GitHub threads quote their lines as they were, as your outdated
 // notes do (A223; review.md, *A GitHub thread*: an outdated thread shows
 // its lines as they were): one outdated in its file's pile, and one whose
-// file left the review under its row in Threads, each as the server read
+// file left the review alone in the code's place, each as the server read
 // its lines at the commit its first comment was written on (S323); one
 // whose lines still stand in the code quotes none.
 
@@ -72,7 +72,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, and tvaldez's thread on GitHub on the model list's lines 5 to 6, a file the first commit added and the second took out of the review, "
     'when Threads and its row are clicked in its list, '
-    'then its card opens under its row, quoting lines 5 and 6 as the first commit wrote them.',
+    "then its card stands alone in the code's place, quoting lines 5 and 6 as the first commit wrote them.",
     (tester) async {
       final backend = PullReview.backend(
         github: ReviewGitHub(
@@ -96,20 +96,11 @@ void main() {
 
       await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
 
-      final card = inReviewList(find.byType(GitHubThreadCard));
+      final card = inThreadAlone(find.byType(GitHubThreadCard));
       expect(
+        (alone: card.evaluate().length, quoted: quotedIn(tester, card)),
         (
-          under:
-              tester.getTopLeft(card).dy >=
-              tester
-                  .getRect(
-                    inReviewList(findWords('Lines 5–6  model_list.dart')),
-                  )
-                  .bottom,
-          quoted: quotedIn(tester, card),
-        ),
-        (
-          under: true,
+          alone: 1,
           quoted:
               '5   final List<Model> models;\n'
               '6   final Model? picked;',

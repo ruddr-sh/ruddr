@@ -1941,7 +1941,7 @@ CodeLines? codeLinesOf(PageNote note, Review? review) {
 /// margin's foot"): the one its lines were in as it was written, by what
 /// the file is called at either end, while the head holds its text; none
 /// for a note that isn't outdated, or whose file left the head, removed or
-/// binary there, or left the review, which opens under its row in Threads.
+/// binary there, or left the review, which opens alone in the code's place.
 ReviewFile? outdatedFileOf(PageNote note, Review? review) {
   if (review == null || !review.state.outdated(note.id)) return null;
   final file = reviewLinesOf(note.path)?.file;
@@ -1956,12 +1956,13 @@ ReviewFile? outdatedFileOf(PageNote note, Review? review) {
       .firstOrNull;
 }
 
-/// Whether [note]'s thread opens under its row in Threads (A196): one on
-/// the review itself (S206), but a PR's, which opens at Conversation's top
-/// (S258; review.md, *Note*); one outdated with no file to pile at
-/// ([outdatedFileOf]); or one whose lines are in no file of the review, as
-/// once a later commit took its file's changes back out of it.
-bool opensUnderItsRow(PageNote note, Review? review) {
+/// Whether [note]'s thread opens alone in the code's place, its lines as
+/// written (review.md, *Round 5*'s *Threads*): one on the review itself
+/// (S206), but a PR's, which opens at Conversation's top (S258; review.md,
+/// *Note*); one outdated with no file to pile at ([outdatedFileOf]); or one
+/// whose lines are in no file of the review, as once a later commit took
+/// its file's changes back out of it.
+bool opensAlone(PageNote note, Review? review) {
   if (onReviewItself(note.path)) return !(review?.ofPull ?? false);
   if (review == null) return false;
   if (review.state.outdated(note.id)) {
@@ -1977,12 +1978,12 @@ bool opensUnderItsRow(PageNote note, Review? review) {
 
 /// Whether [note]'s card quotes its lines as they were written (A196): one
 /// outdated, or one whose lines no file of the review holds, which opens
-/// under its row, as no line of the code is them; never one on the review
-/// itself, on no lines.
+/// alone, as no line of the code is them; never one on the review itself,
+/// on no lines.
 bool quotesItsLines(PageNote note, Review? review) =>
     review != null &&
     !onReviewItself(note.path) &&
-    (review.state.outdated(note.id) || opensUnderItsRow(note, review));
+    (review.state.outdated(note.id) || opensAlone(note, review));
 
 /// Whether a lens that keeps [bright] bright fades [row]'s line: one
 /// another commit wrote, by its key in its file's folder

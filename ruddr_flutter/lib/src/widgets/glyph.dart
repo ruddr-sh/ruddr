@@ -1000,6 +1000,17 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#g-gone`: a file crossed out, one no longer in the review, over a
+  /// thread whose lines stand as written (round 5's `.tplace .gone`).
+  static const gone = GlyphData([
+    PathMark(
+      'M4 2.5h5L12.5 6v7.5H4zM9 2.5V6h3.5M6.2 9.2l3.6 3.6M9.8 9.2l-3.6 3.6',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-expand`: gives a panel the whole window.
   static const expand = GlyphData([
     PathMark(

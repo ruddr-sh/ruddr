@@ -135,19 +135,24 @@ sealed class ReviewCard {
 }
 
 /// The card of note [note]'s thread, wherever it stands: under its lines,
-/// in its file's pile, under its row in Threads, at Conversation's top, or
-/// in the phone's sheet.
+/// in its file's pile, alone in the code's place, at Conversation's top, or
+/// in the phone's sheet. One on a PR's review itself stands at
+/// Conversation's top, or, [alone], in the code's place, as its row in
+/// Threads opens it, as every thread Threads opens on the review itself
+/// (review.md, *Round 5*'s *Threads*): where it stands is the pick's, so
+/// every pane of the review draws it there.
 final class ReviewThreadCard extends ReviewCard {
-  const ReviewThreadCard(this.note);
+  const ReviewThreadCard(this.note, {this.alone = false});
 
   final String note;
+  final bool alone;
 
   @override
   bool operator ==(Object other) =>
-      other is ReviewThreadCard && other.note == note;
+      other is ReviewThreadCard && other.note == note && other.alone == alone;
 
   @override
-  int get hashCode => note.hashCode;
+  int get hashCode => Object.hash(note, alone);
 }
 
 /// The box of a new note while it's written: on [lines], begun at the head
@@ -965,6 +970,94 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
     if (state.at == change) return;
     _set(state._with(shows: state.shows, before: state.before, at: change));
   }
+}
+
+/// What a review's list holds open and folded: Reviewed, Generated and
+/// Resolved, each folded until a click opens it, and the tree's folders a
+/// click folded, by their folder's key and their path in it.
+@immutable
+class ReviewListFolds {
+  const ReviewListFolds({
+    this.reviewed = false,
+    this.generated = false,
+    this.resolved = false,
+    this.folders = const {},
+  });
+
+  final bool reviewed;
+  final bool generated;
+  final bool resolved;
+  final Set<(String?, String)> folders;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewListFolds &&
+      other.reviewed == reviewed &&
+      other.generated == generated &&
+      other.resolved == resolved &&
+      setEquals(other.folders, folders);
+
+  @override
+  int get hashCode => Object.hash(
+    reviewed,
+    generated,
+    resolved,
+    Object.hashAllUnordered(folders),
+  );
+}
+
+/// What review [page]'s list holds open and folded, kept while the window
+/// runs, as where you stand is ([reviewPlaceProvider]): the list, as it
+/// gives the code its place docked, or folds beside it, comes back as it
+/// stood, a thread opened from it changing what's picked and nothing else
+/// (review.md, *Round 5*'s *Threads*).
+final reviewListFoldsProvider =
+    NotifierProvider.family<ReviewListFoldsNotifier, ReviewListFolds, PageId>(
+      ReviewListFoldsNotifier.new,
+    );
+
+class ReviewListFoldsNotifier extends Notifier<ReviewListFolds> {
+  ReviewListFoldsNotifier(this.page);
+
+  final PageId page;
+
+  @override
+  ReviewListFolds build() => const ReviewListFolds();
+
+  /// Opens Reviewed, or folds it.
+  void turnReviewed() => state = ReviewListFolds(
+    reviewed: !state.reviewed,
+    generated: state.generated,
+    resolved: state.resolved,
+    folders: state.folders,
+  );
+
+  /// Opens Generated, or folds it.
+  void turnGenerated() => state = ReviewListFolds(
+    reviewed: state.reviewed,
+    generated: !state.generated,
+    resolved: state.resolved,
+    folders: state.folders,
+  );
+
+  /// Opens Resolved, or folds it.
+  void turnResolved() => state = ReviewListFolds(
+    reviewed: state.reviewed,
+    generated: state.generated,
+    resolved: !state.resolved,
+    folders: state.folders,
+  );
+
+  /// Folds the tree's folder at [path] in the folder keyed [folder], or
+  /// opens it again.
+  void turnFolder(String? folder, String path) => state = ReviewListFolds(
+    reviewed: state.reviewed,
+    generated: state.generated,
+    resolved: state.resolved,
+    folders: state.folders.contains((folder, path))
+        ? ({...state.folders}..remove((folder, path)))
+        : {...state.folders, (folder, path)},
+  );
 }
 
 /// What review [review]'s code shows from [place]: what you picked, else,

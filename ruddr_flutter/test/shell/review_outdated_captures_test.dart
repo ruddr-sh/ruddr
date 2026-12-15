@@ -15,7 +15,7 @@ import '../support/system.dart';
 // (A196), for the coordinator to hold to review.md's *A GitHub thread*
 // and round 2's pin 5: given the window, the picker's outdated thread open
 // in its pile at its foot, quoting its line as it was; the thread on a
-// file gone from the review open under its row in Threads; the review's
+// file gone from the review open alone in the code's place; the review's
 // head saying a commit waits while you're in a thread (review/p5 D); and
 // the phone's sheet on the outdated one.
 

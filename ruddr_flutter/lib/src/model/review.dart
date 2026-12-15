@@ -1196,6 +1196,18 @@ class Review implements ReviewHead {
   ReviewUnit? unitOf(String key) =>
       units.where((unit) => unit.key == key).firstOrNull;
 
+  /// Unit [name]'s land, as a commit it landed records it (S199): a unit
+  /// that landed leaves its team's Units ([units]), and its commits keep
+  /// its name and round; none for a unit no commit of it landed.
+  CodeLanded? landOf(String name) {
+    for (final commit in commits) {
+      for (final landed in commit.landed) {
+        if (landed.unit == name) return landed;
+      }
+    }
+    return null;
+  }
+
   /// A team's commits that landed on its coordinator's branch beyond its
   /// default branch, Landed since main's (S131): its folder's keyed empty;
   /// none for another review.
@@ -1644,11 +1656,15 @@ class Review implements ReviewHead {
   );
 }
 
+/// A review's note's path, `<file>:<first>` or `<file>:<first>-<last>`
+/// ([reviewLinesOf]), read once.
+final _linesPath = RegExp(r'^(.+):(\d+)(?:-(\d+))?$');
+
 /// The file and the lines a review's note is on, by its [path], as
 /// `lib/src/sync_streams.dart:58-60` or `lib/picker.dart:12` for one line;
 /// null for a path that names none.
 ({String file, int first, int last})? reviewLinesOf(String path) {
-  final match = RegExp(r'^(.+):(\d+)(?:-(\d+))?$').firstMatch(path);
+  final match = _linesPath.firstMatch(path);
   if (match == null) return null;
   final first = int.parse(match[2]!);
   final last = int.tryParse(match[3] ?? '') ?? first;

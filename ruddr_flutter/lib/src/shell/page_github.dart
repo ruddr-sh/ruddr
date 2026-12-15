@@ -270,12 +270,12 @@ class GitHubThreadFold extends ConsumerWidget {
 }
 
 /// GitHub's thread [thread] whole (round 4's `.th-card` with `.th-h`;
-/// A197), inline under its lines, in its file's pile or under its row in
-/// Threads, the one card a note's is ([MarginThreadCard],
+/// A197), inline under its lines, in its file's pile or alone in the
+/// code's place, the one card a note's is ([MarginThreadCard],
 /// [ThreadCardBody]): its head, GitHub's mark, its lines and GitHub's tag,
 /// with Resolve while it's open, which resolves it here alone, a click on
 /// it taking [onHead] when given ([_GitHubHead]); its lines as they were,
-/// once outdated or under its row ([_quoteOf]); its comments on GitHub
+/// once outdated or alone ([_quoteOf]); its comments on GitHub
 /// ([_gitHubCommentsOf]); what you and the agent said in it, here only,
 /// under them ([_hereOnlyOf]); the draft for GitHub standing in it
 /// ([ThreadDraft]); and its box, Draft comment under it ([_NoteField]).

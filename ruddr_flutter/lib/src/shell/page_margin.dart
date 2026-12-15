@@ -1572,6 +1572,14 @@ _LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
       key: const ValueKey('as they were'),
       first: first,
       text: text,
+      // Coloured by its file's grammar, as the code's lines are, its
+      // file's colours at the commit it was written on being nowhere to
+      // read (A306's answer 4).
+      grammar: switch (reviewThreadWrittenOf(thread)?.file ??
+          thread.github?.path) {
+        final path? => grammarOf(path),
+        null => null,
+      },
     ),
     null => null,
   };
@@ -2320,11 +2328,19 @@ Widget? _questionMore(
 /// its top once it's outdated, its lines changed since or its file gone:
 /// your note's, or GitHub's thread's as the server read them at its commit
 /// (S323). Every one of [text]'s lines, each with its number as it was
-/// written, from [first], in the code's type and colours, as a
-/// definition's peek draws its lines ([ReviewPeekLine]), on the code's
-/// ground.
-class _LinesAsTheyWere extends StatelessWidget {
-  const _LinesAsTheyWere({super.key, required this.first, required this.text});
+/// written, from [first], in the code's type and colours, its file's
+/// [grammar]'s (review.md, *Round 5*: every line takes its colours from one
+/// place), as a definition's peek draws its lines ([ReviewPeekLine]), on
+/// the code's ground: read now when that can't stall the window, else
+/// plain until read on a thread of its own, once ([CodeGrammar.readSoon]),
+/// as a chat's code block reads its own.
+class _LinesAsTheyWere extends StatefulWidget {
+  const _LinesAsTheyWere({
+    super.key,
+    required this.first,
+    required this.text,
+    required this.grammar,
+  });
 
   /// The number its first line had as it was written.
   final int first;
@@ -2332,9 +2348,51 @@ class _LinesAsTheyWere extends StatelessWidget {
   /// Its lines' text, one a line.
   final String text;
 
+  /// Its file's grammar, by its id ([grammarOf]); none for plain text.
+  final String? grammar;
+
+  @override
+  State<_LinesAsTheyWere> createState() => _LinesAsTheyWereState();
+}
+
+class _LinesAsTheyWereState extends State<_LinesAsTheyWere> {
+  /// Its text's tokens as read on the grammars' own thread, by the text and
+  /// its grammar they were read for; none until they come.
+  ({String text, String? grammar, CodeTokens tokens})? _readApart;
+
+  /// The text and grammar a read on the grammars' own thread was asked for.
+  (String, String?)? _asked;
+
+  /// Its tokens: now when its text is short enough, or read already; else
+  /// those read apart once they come, the read asked for once.
+  CodeTokens _tokensOf(String text, String? grammar) {
+    if (CodeGrammar.shared.readNow(text, grammar) case final now?) return now;
+    if (_readApart case (
+      :final text,
+      :final grammar,
+      :final tokens,
+    ) when text == widget.text && grammar == widget.grammar) {
+      return tokens;
+    }
+    if (_asked != (text, grammar)) {
+      _asked = (text, grammar);
+      unawaited(
+        CodeGrammar.shared.readSoon(text, grammar).then((read) {
+          if (!mounted) return;
+          setState(
+            () => _readApart = (text: text, grammar: grammar, tokens: read),
+          );
+        }),
+      );
+    }
+    return const {};
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final text = widget.text;
+    final tokens = _tokensOf(text, widget.grammar);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
@@ -2347,9 +2405,9 @@ class _LinesAsTheyWere extends StatelessWidget {
         children: [
           for (final (at, line) in text.split('\n').indexed)
             ReviewPeekLine(
-              number: first + at,
+              number: widget.first + at,
               text: line,
-              tokens: const [],
+              tokens: tokens[at + 1] ?? const [],
               defined: false,
             ),
         ],

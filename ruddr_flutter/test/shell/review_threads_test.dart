@@ -642,7 +642,7 @@ void main() {
 
       testWidgets('when Threads is clicked in its list, '
           'then it lists line 42 to 43 waiting on you, line 12 answered, '
-          'and Resolved folded.', (tester) async {
+          'and Resolved folded, newest first.', (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
@@ -661,6 +661,7 @@ void main() {
           ReviewPage.removedNote.words,
           'RESOLVED',
           '1',
+          'newest first',
         ]);
       });
 

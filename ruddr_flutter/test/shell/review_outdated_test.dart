@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart'
-    show Offset, Scrollable, ScrollableState, Size;
+import 'package:flutter/widgets.dart' show Offset, ScrollableState, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
     show CodeSide, Review, ReviewFolder, ReviewSource;
 import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
@@ -32,8 +30,8 @@ import 'review_notes_test.dart' show standsBetween;
 // foot"; round 2's pin 5): one whose lines moved stands under them where
 // they are now, as the server carries it (S284); one whose lines changed
 // piles at its file's foot, quoting them as they were; one whose file
-// left the head, or whose lines left the review, opens under its row in
-// Threads, quoting them too.
+// left the head, or whose lines left the review, opens alone in the code's
+// place, quoting them too (review.md, *Round 5*'s *Threads*).
 
 /// The picker's lines 41, 42 and 44 at the review's head, and its last,
 /// 45.
@@ -111,17 +109,13 @@ Future<void> takeListToItsFoot(WidgetTester tester, Finder list) async {
   await settle(tester);
 }
 
-/// Whether the card open in the review's list stands under the row whose
-/// lines and file read [named], and the lines it quotes ([quotedIn]).
-({bool under, String quoted}) cardUnderRow(WidgetTester tester, String named) {
-  final inList = inReviewList(find.byType(NoteCard));
-  return (
-    under:
-        tester.getTopLeft(inList).dy >=
-        tester.getRect(inReviewList(findWords(named))).bottom,
-    quoted: quotedIn(tester, inList),
-  );
-}
+/// How many cards the review's list holds, how many stand alone in the
+/// code's place, and the lines the one alone quotes ([quotedIn]).
+({int inList, int alone, String quoted}) cardAlone(WidgetTester tester) => (
+  inList: inReviewList(find.byType(NoteCard)).evaluate().length,
+  alone: inThreadAlone(find.byType(NoteCard)).evaluate().length,
+  quoted: quotedIn(tester, inThreadAlone(find.byType(NoteCard))),
+);
 
 void main() {
   group(
@@ -680,7 +674,7 @@ void main() {
 
       testWidgets(
         "when its card's head is clicked, folding it, an agent's third commit then removes the picker, and its row is clicked again in Threads, "
-        'then its card stands open under its row in Threads, quoting its line 12 as the first commit wrote it.',
+        "then its card stands alone in the code's place, quoting its line 12 as the first commit wrote it.",
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -702,88 +696,12 @@ void main() {
 
           await clickRowInThreads(tester, 'Line 12  picker.dart');
 
-          expect(cardUnderRow(tester, 'Line 12  picker.dart'), (
-            under: true,
+          expect(cardAlone(tester), (
+            inList: 0,
+            alone: 1,
             quoted: '12     final chosen = ref.watch(chosenProvider);',
           ));
         },
-      );
-    },
-  );
-
-  testWidgets(
-    "Given the review given a window 480 tall, twelve threads on the picker's test before your note on the picker's line 12 as its first commit wrote it, which the second changed since, and its thread open from its row in Threads, "
-    "when its card's head is clicked, folding it, an agent's third commit then removes the picker, its row is clicked again in Threads, and the list taken to its foot, then to show half its card under its row, and its row clicked, "
-    'then its card stands whole in the list, under its row.',
-    (tester) async {
-      final note = ReviewPage.changedNote;
-      final backend = ReviewPage.backend(
-        view: ReviewPage.viewOf([
-          for (var number = 1; number <= 12; number++)
-            PageEntry(
-              kind: PageEntryKind.note,
-              at: note.at.add(Duration(minutes: number - 13)),
-              id: 'n${number + 1}',
-              note: 'n${number + 1}',
-              words: 'Check test case $number',
-              path: '${ReviewPage.pickerTest}:8',
-              text: '    final picker = createPicker();',
-              address: ReviewPage.second,
-            ),
-          note,
-        ]),
-        review: ReviewPage.reviewOf(
-          state: ReviewPage.stateOf(
-            places: {'n1': (path: null, side: CodeSide.head)},
-          ),
-        ),
-      );
-      final row = inReviewList(findWords('Line 12  picker.dart'));
-      final listScroll = inReviewList(find.byType(Scrollable)).first;
-      await startWithReview(tester, backend, size: short);
-      await openReviewExpanded(tester);
-      await showThreads(tester);
-      await takeListToItsFoot(tester, listScroll);
-      await tester.tap(row);
-      await letPageSettle(tester);
-      await tester.tap(
-        find.descendant(of: card, matching: find.byType(CardOn)),
-      );
-      await letPageSettle(tester);
-      backend.tellReview(
-        ReviewPage.atThird(
-          files: [
-            ReviewPage.pickerRemoved,
-            ...ReviewPage.reviewOf().files.skip(1),
-          ],
-          places: {'n1': (path: null, side: CodeSide.head)},
-        ),
-      );
-      await settle(tester);
-
-      await takeListToItsFoot(tester, listScroll);
-      await tester.tap(row);
-      await letPageSettle(tester);
-      await takeListToItsFoot(tester, listScroll);
-      final position = tester.state<ScrollableState>(listScroll).position;
-      position.jumpTo(
-        position.pixels -
-            tester.getSize(inReviewList(find.byType(NoteCard))).height / 2,
-      );
-      await tester.pump();
-      await tester.tap(row);
-      await letPageSettle(tester);
-
-      final inList = inReviewList(find.byType(NoteCard));
-      expect(
-        (
-          whole:
-              tester.getRect(reviewList).top <= tester.getTopLeft(inList).dy &&
-              tester.getBottomLeft(inList).dy <=
-                  tester.getRect(reviewList).bottom,
-          under: tester.getTopLeft(inList).dy >= tester.getRect(row).bottom,
-        ),
-        (whole: true, under: true),
       );
     },
   );
@@ -1037,15 +955,16 @@ void main() {
 
       testWidgets(
         'when Threads and its row are clicked in its list, '
-        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        "then its card stands alone in the code's place, quoting its lines 5 and 6 as the first commit wrote them.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
           await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
 
-          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
-            under: true,
+          expect(cardAlone(tester), (
+            inList: 0,
+            alone: 1,
             quoted:
                 '5   final List<Model> models;\n'
                 '6   final Model? picked;',
@@ -1077,15 +996,16 @@ void main() {
 
       testWidgets(
         'when Threads and its row are clicked in its list, '
-        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        "then its card stands alone in the code's place, quoting its lines 5 and 6 as the first commit wrote them.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
           await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
 
-          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
-            under: true,
+          expect(cardAlone(tester), (
+            inList: 0,
+            alone: 1,
             quoted:
                 '5   final List<Model> models;\n'
                 '6   final Model? picked;',
@@ -1109,15 +1029,16 @@ void main() {
 
       testWidgets(
         'when Threads and its row are clicked in its list, '
-        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        "then its card stands alone in the code's place, quoting its lines 5 and 6 as the first commit wrote them.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
           await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
 
-          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
-            under: true,
+          expect(cardAlone(tester), (
+            inList: 0,
+            alone: 1,
             quoted:
                 '5   final List<Model> models;\n'
                 '6   final Model? picked;',
@@ -1141,15 +1062,16 @@ void main() {
 
       testWidgets(
         'when Threads and its row are clicked in its list, '
-        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        "then its card stands alone in the code's place, quoting its lines 5 and 6 as the first commit wrote them.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
           await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
 
-          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
-            under: true,
+          expect(cardAlone(tester), (
+            inList: 0,
+            alone: 1,
             quoted:
                 '5   final List<Model> models;\n'
                 '6   final Model? picked;',
@@ -1173,15 +1095,16 @@ void main() {
 
       testWidgets(
         'when Threads and its row are clicked in its list, '
-        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        "then its card stands alone in the code's place, quoting its lines 5 and 6 as the first commit wrote them.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
           await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
 
-          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
-            under: true,
+          expect(cardAlone(tester), (
+            inList: 0,
+            alone: 1,
             quoted:
                 '5   final List<Model> models;\n'
                 '6   final Model? picked;',

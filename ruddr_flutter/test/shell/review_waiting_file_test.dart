@@ -36,11 +36,11 @@ String cardsOpen(WidgetTester tester) => [
     if (each.focused) each.note.id,
 ].join(' ');
 
-/// The notes whose cards stand open under their rows in the review's list,
-/// by their numbers, as `n1`.
-String cardsOpenInList(WidgetTester tester) => [
+/// The notes whose cards stand alone in the review's code's place, by
+/// their numbers, as `n1`.
+String cardsOpenAlone(WidgetTester tester) => [
   for (final each in tester.widgetList<NoteCard>(
-    inReviewList(find.byType(NoteCard)),
+    inThreadAlone(find.byType(NoteCard)),
   ))
     each.note.id,
 ].join(' ');
@@ -453,7 +453,7 @@ void main() {
   testWidgets(
     "Given the review given the window, the picker removed by the second commit, under Waiting on you for its agent's answer to your note on its line 12 as the first commit wrote it, which you haven't read, "
     'when its row under Waiting on you is clicked, '
-    "then the note's card opens under its row in Threads.",
+    "then the note's card stands alone in the code's place.",
     (tester) async {
       await startWithReview(
         tester,
@@ -480,8 +480,8 @@ void main() {
       await letPageSettle(tester);
 
       expect(
-        (inCode: cardsOpen(tester), inList: cardsOpenInList(tester)),
-        (inCode: '', inList: 'n1'),
+        (inCode: cardsOpen(tester), alone: cardsOpenAlone(tester)),
+        (inCode: '', alone: 'n1'),
       );
     },
   );

@@ -1,21 +1,24 @@
 import 'package:flutter/animation.dart' show kAlwaysDismissedAnimation;
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/page.dart';
 import '../model/review.dart';
+import '../model/state.dart' show UnitStatus;
 import 'list_groups.dart' show Standing;
-import 'pages_state.dart' show noteStandingOf;
+import 'pages_state.dart' show noteStandingOf, pageViewProvider;
 import 'review_code.dart'
     show
         CodeLines,
         CodeRow,
         CodeThread,
         codeLinesOf,
-        opensUnderItsRow,
+        opensAlone,
         outdatedFileOf,
         pathAt,
         quotesItsLines,
         withThreads;
+import 'review_state.dart' show reviewShownProvider;
 
 // A review's threads as the review shows them (A197; review.md, *A GitHub
 // thread*): your notes, each by its number, and a PR's threads of GitHub's,
@@ -206,8 +209,8 @@ Map<String, List<ReviewThread>> waitingOnYouIn(
 /// of those on its lines, the first the code places among [rows], the
 /// code's rows of the file as it shows it whole, as [withThreads] places
 /// its threads; else the first of its pile; else the first of the rest, as
-/// one whose file a later commit removed, which opens under its row in
-/// Threads. Null while two or more stand on its lines and the code doesn't
+/// one whose file a later commit removed, which opens alone in the code's
+/// place. Null while two or more stand on its lines and the code doesn't
 /// show it, [rows] null: which of them is first is the code's to say.
 ReviewThread? firstWaitingOf(
   ReviewFile file,
@@ -253,14 +256,15 @@ ReviewThread? firstWaitingOf(
       rest.firstOrNull;
 }
 
-/// Whether [thread] opens under its row in Threads (A196): your note's as
-/// [opensUnderItsRow] has it; GitHub's with no file to pile at, or whose
-/// lines are in no file of the review.
-bool reviewThreadOpensUnderItsRow(ReviewThread thread, Review? review) {
+/// Whether [thread] opens alone in the code's place, its lines as written
+/// (review.md, *Round 5*'s *Threads*): your note's as [opensAlone] has it;
+/// GitHub's with no file to pile at, or whose lines are in no file of the
+/// review.
+bool reviewThreadOpensAlone(ReviewThread thread, Review? review) {
   final github = thread.github;
   if (github == null) {
     final note = thread.note;
-    return note != null && opensUnderItsRow(note, review);
+    return note != null && opensAlone(note, review);
   }
   if (review == null) return false;
   return switch (_gitHubLinesOf(github)) {
@@ -274,8 +278,8 @@ bool reviewThreadOpensUnderItsRow(ReviewThread thread, Review? review) {
 /// What [thread]'s card quotes of its lines as they were written (A196;
 /// A223; review.md: an outdated thread shows its lines as they were), from
 /// the number its first had then: your note's while [quotesItsLines] has
-/// it; GitHub's, outdated or opening under its row in Threads
-/// ([reviewThreadOpensUnderItsRow]), as the server read them at the commit
+/// it; GitHub's, outdated or opening alone in the code's place
+/// ([reviewThreadOpensAlone]), as the server read them at the commit
 /// its first comment was written on (S323). None for one whose lines the
 /// review's code still shows, one on the whole file, or GitHub's from a
 /// server before S323, which sends no text.
@@ -292,7 +296,7 @@ bool reviewThreadOpensUnderItsRow(ReviewThread thread, Review? review) {
   final text = github.text;
   if (text == null ||
       review == null ||
-      !(github.outdated || reviewThreadOpensUnderItsRow(thread, review))) {
+      !(github.outdated || reviewThreadOpensAlone(thread, review))) {
     return null;
   }
   return (first: reviewThreadWrittenOf(thread)?.first ?? 1, text: text);
@@ -402,48 +406,256 @@ Standing reviewThreadStandingOf(ReviewThread thread, ReviewGitHub? of) {
   return last == null || !last.yours ? Standing.waiting : Standing.answered;
 }
 
+/// Where a thread opens, in the code's place, never in the list (review.md,
+/// *Round 5*'s *Threads*).
+enum ReviewThreadPlace {
+  /// On its lines, while the review holds them.
+  lines,
+
+  /// Under its file's end, in its pile there, once its lines changed
+  /// (A196).
+  pile,
+
+  /// Alone, its lines as written: its file left the review, or it's on the
+  /// review itself; a closed review's every thread, as it keeps no code
+  /// (S291).
+  alone,
+
+  /// At Conversation's top: a PR's on the review itself (S258; review.md,
+  /// *Note*).
+  conversation,
+}
+
+/// Where [thread] opens in [review] ([ReviewThreadPlace]), the file it
+/// piles at ([reviewThreadPileOf]) being [pile].
+ReviewThreadPlace reviewThreadPlaceOf(
+  ReviewThread thread,
+  Review? review, {
+  required ReviewFile? pile,
+}) {
+  if (review?.closed != null || reviewThreadOpensAlone(thread, review)) {
+    return ReviewThreadPlace.alone;
+  }
+  if (thread case ReviewThread(
+    github: null,
+    :final note?,
+  ) when onReviewItself(note.path)) {
+    return ReviewThreadPlace.conversation;
+  }
+  return pile == null ? ReviewThreadPlace.lines : ReviewThreadPlace.pile;
+}
+
 /// A thread as Threads holds it: its [thread], its [lines] at an end of the
 /// review, none for one on the review itself, one [outdated], or GitHub's
-/// on the whole file, and whether it opens [under] its row
-/// ([reviewThreadOpensUnderItsRow]).
+/// on the whole file, and where it opens, its [place].
 typedef ReviewThreadHeld = ({
   ReviewThread thread,
   CodeLines? lines,
   bool outdated,
-  bool under,
+  ReviewThreadPlace place,
 });
 
-/// [review]'s [threads] as its list's Threads holds them (round 4's
-/// *Threads*): each on its lines, outdated, on the review itself, or
-/// GitHub's, with the lines it's on, whether it's outdated and whether it
-/// opens under its row, by where it stands, by its last word for GitHub's
-/// (A197), in their order; a closed one's every thread,
-/// your review's summary's too, as its threads are all it keeps, its
-/// drafts in them (S291; review/p7 A).
-Map<Standing, List<ReviewThreadHeld>> reviewThreadsHeld(
-  Review review,
-  List<ReviewThread> threads,
-) {
-  final standing = <Standing, List<ReviewThreadHeld>>{};
-  for (final thread in threads) {
-    final lines = reviewThreadLinesOf(thread, review);
-    final outdated = reviewThreadOutdated(thread, review);
-    final itself = switch (thread) {
-      ReviewThread(github: null, :final note?) => onReviewItself(note.path),
-      _ => false,
-    };
-    if (review.closed != null ||
-        lines != null ||
-        outdated ||
-        itself ||
-        thread.github != null) {
-      (standing[reviewThreadStandingOf(thread, review.github)] ??= []).add((
+/// A review's threads as its list holds them and its code opens them,
+/// worked out once for each review and each of its page's views they're
+/// of, never for a build or a pick (review.md, *Round 5*'s *Threads*:
+/// "Opening a thread changes what's picked and nothing else, at 10 threads
+/// or 3,000: nothing is placed again or sorted again"): each in its order
+/// ([reviewThreadsOf]), each by its key and by your note's number in it,
+/// and each the list's Threads holds by where it stands ([standing]),
+/// Resolved's newest first; and those the code holds, on its lines
+/// ([onLines]) and in its files' piles ([piled]).
+@immutable
+final class ThreadsPlaced {
+  const ThreadsPlaced._(
+    this.all,
+    this.standing,
+    this.onLines,
+    this.piled,
+    this._named,
+    this._held,
+  );
+
+  /// [review]'s threads, of [notes], its page's ([reviewThreadsOf]); its
+  /// list's Threads holds each on its lines, outdated, on the review
+  /// itself, or GitHub's, with the lines it's on, whether it's outdated and
+  /// where it opens, by where it stands, by its last word for GitHub's
+  /// (A197), in their order; a closed one's every thread, your review's
+  /// summary's too, as its threads are all it keeps, its drafts in them
+  /// (S291; review/p7 A).
+  factory ThreadsPlaced.of(Review? review, List<PageNote> notes) {
+    final all = reviewThreadsOf(review, notes);
+    final named = <String, ReviewThread>{};
+    final held = <String, ReviewThreadHeld>{};
+    final standing = <Standing, List<ReviewThreadHeld>>{};
+    final onLines = <ReviewThreadHeld>[];
+    final piled = <String, List<ReviewThreadHeld>>{};
+    for (final thread in all) {
+      if (thread.note case final note?) named[note.id] = thread;
+      named[thread.key] = thread;
+      final lines = reviewThreadLinesOf(thread, review);
+      final outdated = reviewThreadOutdated(thread, review);
+      final pile = reviewThreadPileOf(thread, review);
+      final one = (
         thread: thread,
         lines: lines,
         outdated: outdated,
-        under: reviewThreadOpensUnderItsRow(thread, review),
-      ));
+        place: reviewThreadPlaceOf(thread, review, pile: pile),
+      );
+      held[thread.key] = one;
+      switch (one.place) {
+        case ReviewThreadPlace.lines when lines != null:
+          onLines.add(one);
+        case ReviewThreadPlace.pile:
+          (piled[pile!.path] ??= []).add(one);
+        default:
+          break;
+      }
+      if (review == null) continue;
+      final itself = switch (thread) {
+        ReviewThread(github: null, :final note?) => onReviewItself(note.path),
+        _ => false,
+      };
+      if (review.closed != null ||
+          lines != null ||
+          outdated ||
+          itself ||
+          thread.github != null) {
+        (standing[reviewThreadStandingOf(thread, review.github)] ??= []).add(
+          one,
+        );
+      }
     }
+    // Resolved, newest first: the latest word in each, its resolve most
+    // often, the latest first (A306's answer 5: "with 2,835 resolved, the
+    // latest is what you look for"), sorted here once.
+    // Two as late keep the later one in the order first.
+    if (standing[Standing.settled] case final settled?) {
+      final latest =
+          [
+            for (final (at, one) in settled.indexed)
+              (one: one, at: at, latest: _latestIn(one.thread)),
+          ]..sort(
+            (a, b) => switch (b.latest.compareTo(a.latest)) {
+              0 => b.at.compareTo(a.at),
+              final order => order,
+            },
+          );
+      standing[Standing.settled] = [for (final each in latest) each.one];
+    }
+    return ThreadsPlaced._(all, standing, onLines, piled, named, held);
   }
-  return standing;
+
+  /// When the latest word in [thread] came: its note's latest entry, or
+  /// GitHub's latest comment, whichever is later.
+  static DateTime _latestIn(ReviewThread thread) {
+    var latest = DateTime.fromMillisecondsSinceEpoch(0);
+    for (final entry in thread.note?.thread ?? const <PageEntry>[]) {
+      if (entry.at.isAfter(latest)) latest = entry.at;
+    }
+    for (final comment in thread.github?.comments ?? const []) {
+      if (comment.at.isAfter(latest)) latest = comment.at;
+    }
+    return latest;
+  }
+
+  /// Every thread, in its order ([reviewThreadsOf]).
+  final List<ReviewThread> all;
+
+  /// Those the list's Threads holds, by where each stands, in their order,
+  /// Resolved's newest first, by the latest word in each.
+  final Map<Standing, List<ReviewThreadHeld>> standing;
+
+  /// Those on lines the review holds, which the code shows under them, in
+  /// their order ([ReviewThreadPlace.lines]).
+  final List<ReviewThreadHeld> onLines;
+
+  /// Those piled at a file's foot, by the file's path, in their order
+  /// ([ReviewThreadPlace.pile]).
+  final Map<String, List<ReviewThreadHeld>> piled;
+
+  final Map<String, ReviewThread> _named;
+  final Map<String, ReviewThreadHeld> _held;
+
+  /// The thread [key] names: by its key, or by the number of your note in
+  /// it, as a chat's line names GitHub's thread by it.
+  ReviewThread? named(String? key) => key == null ? null : _named[key];
+
+  /// The thread [key] names as the review holds it ([named]): its lines,
+  /// whether it's outdated, and where it opens.
+  ReviewThreadHeld? heldOf(String? key) => switch (named(key)) {
+    final thread? => _held[thread.key],
+    null => null,
+  };
+
+  /// How many wait on you, as the list's Threads counts them.
+  int? get waiting => standing[Standing.waiting]?.length;
+
+  /// The key of the first thread as the list's Threads holds them, Waiting
+  /// on you's first, then Answered's, then Resolved's; none for a review
+  /// with none.
+  String? get first => [
+    for (final group in Standing.values) ...?standing[group],
+  ].firstOrNull?.thread.key;
+}
+
+/// Review [page]'s threads as its list holds them and its code opens them
+/// ([ThreadsPlaced]): worked out again only once the review or its page's
+/// view changes, never as one opens.
+final reviewThreadsProvider = Provider.autoDispose
+    .family<ThreadsPlaced, PageId>(
+      (ref, page) => ThreadsPlaced.of(
+        ref.watch(reviewShownProvider(page)).value,
+        ref.watch(pageViewProvider(page)).value?.notes ?? const [],
+      ),
+    );
+
+/// What stands over [thread]'s card while it stands alone in the code's
+/// place, its file no longer in [review] (round 5's `.tplace .gone`): who
+/// wrote it and when, [who]: a finding's unit and round, GitHub's author,
+/// its agent's own note's writer by its chat's name, [writer] (S333;
+/// [threadLabelOf]), else your note; then why its lines stand as written,
+/// [why]: its file left the review, when its unit landed for a finding of
+/// one that has, or is removed in it, or binary now. A unit that landed
+/// leaves its team's Units, its land kept by the commit that landed it
+/// ([Review.landOf]). None for one on the review itself, on no file, or one
+/// the review still holds lines of.
+({String who, String why})? reviewThreadLeftOf(
+  ReviewThread thread,
+  Review review, {
+  required String Function(DateTime at) dayOf,
+  String? writer,
+}) {
+  final written = reviewThreadWrittenOf(thread)?.file ?? thread.github?.path;
+  if (written == null) return null;
+  final note = thread.note;
+  final first = note?.first;
+  final unitKey = first?.kind == PageEntryKind.finding
+      ? note!.path.split('/').first
+      : null;
+  final unit = unitKey == null ? null : review.unitOf(unitKey);
+  final land = unitKey == null ? null : review.landOf(unitKey);
+  final unitName = unit?.name ?? land?.unit;
+  final landed = unit?.status == UnitStatus.landed || land != null;
+  final who = switch ((thread.github?.comments.firstOrNull, first)) {
+    (final comment?, _) => '${comment.who} · ${dayOf(comment.at)}',
+    (null, PageEntry(kind: PageEntryKind.finding, :final at, :final round)) =>
+      '${[?unitName, if (round != null) 'round $round'].join(', ')}'
+          ' · ${dayOf(at)}',
+    (null, PageEntry(kind: PageEntryKind.agentNote, :final at)) =>
+      "${writer ?? 'Its agent'}'s note · ${dayOf(at)}",
+    (null, final first?) => 'Your note · ${dayOf(first.at)}',
+    (null, null) => '',
+  };
+  final file = review.files
+      .where((each) => each.path == written || each.from == written)
+      .firstOrNull;
+  final why = switch (file) {
+    ReviewFile(status: ReviewFileStatus.removed) =>
+      'Its file is removed in the review',
+    ReviewFile(binary: true) => 'Its file is binary now',
+    _ when landed && unitName != null =>
+      'Its file left the review when $unitName landed',
+    _ => 'Its file left the review',
+  };
+  return (who: '$who.', why: '$why; its lines stand as written.');
 }

@@ -9,12 +9,12 @@ import '../support/system.dart';
 import 'review_itself_test.dart' show itselfRow;
 
 // Captures of a note on the review itself (A159), for the coordinator to
-// hold to review.md's round 4: given the window, its thread open under its
-// row in the list's Threads, The review waiting on you over line 12
-// answered. The phone's are in test/phone/review_itself_captures_test.dart.
+// hold to review.md's round 4 and round 5's *Threads*: given the window,
+// its thread open alone in the code's place, The review waiting on you over
+// line 12 answered in the list's Threads. The phone's are in test/phone/review_itself_captures_test.dart.
 
 /// The review given the window, its list on Threads, the thread on the
-/// review itself open under its row.
+/// review itself open alone in the code's place.
 Future<void> showItsThread(WidgetTester tester) async {
   await startWithReview(
     tester,
@@ -36,7 +36,7 @@ Future<void> showItsThread(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    "Given the review given the window, its thread on the review itself open under its row in the list's Threads, in the light theme, "
+    "Given the review given the window, its thread on the review itself open alone in the code's place, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -50,7 +50,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, its thread on the review itself open under its row in the list's Threads, in the dark theme, "
+    "Given the review given the window, its thread on the review itself open alone in the code's place, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

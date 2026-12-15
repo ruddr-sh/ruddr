@@ -1255,8 +1255,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// panel, its ‹ goes back to the chat's work; in a project's Code's, to
   /// Code's Work under it; in another view's, to its own chat's work.
   /// A note it names is your pick of its thread, whose card opens
-  /// ([reviewCardProvider]; A213).
-  void openReview(PageId review, {PageShows shows = const PageList()}) {
+  /// ([reviewCardProvider]; A213), [alone] in the code's place for one on
+  /// a PR's review itself that its row in Threads picked
+  /// ([ReviewThreadCard.alone]).
+  void openReview(
+    PageId review, {
+    PageShows shows = const PageList(),
+    bool alone = false,
+  }) {
     _panel = state._showing(
       kind: PanelKind.code,
       code: state.code._reviewing(
@@ -1268,7 +1274,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (shows case PageNoteShows(:final note)) {
       ref
           .read(reviewCardProvider(review).notifier)
-          .open(ReviewThreadCard(note));
+          .open(ReviewThreadCard(note, alone: alone));
     }
   }
 
@@ -1597,15 +1603,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Shows what [shows] names beside the page: the page's list, or a note
   /// or a question, which takes the page to its element, docked or with the
   /// window as the panel is, docked in the margin it stands the threads in.
-  /// Beside a review Code shows, the same.
-  void showOnPage(PageShows shows) {
+  /// Beside a review Code shows, the same, a note's card [alone] in the
+  /// code's place as [openReview] opens it.
+  void showOnPage(PageShows shows, {bool alone = false}) {
     if (state.reviewPageShown case final review?) {
       if (shows is PageList) {
         _panel = state._showing(code: state.code._with(reviewShows: shows));
         ref.read(reviewCardProvider(review).notifier).close();
         return;
       }
-      return openReview(review, shows: shows);
+      return openReview(review, shows: shows, alone: alone);
     }
     final page = state.agentPage;
     if (page == null) return;

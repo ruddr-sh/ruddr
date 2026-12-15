@@ -128,6 +128,13 @@ Finder findWords(String words) => find.byWidgetPredicate(
 /// The review's code, and what [finder] finds in it.
 Finder get reviewCode => inReview(find.byType(ReviewCode));
 
+/// A thread alone in the review's code's place, its file no longer in the
+/// review or on the review itself (review.md, *Round 5*'s *Threads*), and
+/// what [finder] finds in it.
+Finder get threadAlone => inReview(find.bySemanticsLabel('The thread'));
+Finder inThreadAlone(Finder finder) =>
+    find.descendant(of: threadAlone, matching: finder);
+
 /// The Threads key in the review's list, whatever it counts (A151).
 Finder get threadsKey => inReviewList(find.textContaining(RegExp('^Threads')));
 Finder inReviewCode(Finder finder) =>

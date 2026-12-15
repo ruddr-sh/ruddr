@@ -625,8 +625,12 @@ class AgentPageView {
   final Set<String> unread;
 
   /// The page's notes, as [pageNotesOf] reads them from its thread, each
-  /// marked while it has a reply you haven't read.
-  List<PageNote> get notes => pageNotesOf(thread, unread: unread);
+  /// marked while it has a reply you haven't read: read once for each view,
+  /// whoever asks, as a review's thousands of threads are read on every
+  /// pick otherwise (A306).
+  List<PageNote> get notes =>
+      _notes[this] ??= pageNotesOf(thread, unread: unread);
+  static final _notes = Expando<List<PageNote>>('notes');
 
   /// It with [entry], the next of its thread, as the server streams it: a
   /// reply marks its note as one with a reply you haven't read, as its
