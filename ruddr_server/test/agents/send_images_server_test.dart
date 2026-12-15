@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
+import '../support/kernel_programs.dart';
 import '../team/support/team_support.dart' show sends;
 import '../transcripts/support/fixtures.dart';
 import 'support/fake_terminals.dart';
@@ -94,7 +95,8 @@ void main() {
     () {
       late FakeHcCore core;
       late StartedServer server;
-      late String script;
+      late String client;
+      late String program;
       late String folder;
       late int chat;
       late String agent;
@@ -105,12 +107,11 @@ void main() {
         List<String> args, {
         Map<String, String>? environment,
       }) async {
-        final client = '${Directory.current.parent.path}/ruddr_client';
         final result = await Process.run(
           Platform.resolvedExecutable,
           [
             '--packages=$client/.dart_tool/package_config.json',
-            script,
+            program,
             'http://127.0.0.1:${server.port}/',
             ...args,
           ],
@@ -134,9 +135,16 @@ void main() {
         );
         addTearDown(server.stop);
         await until(() => core.connections > 0);
+        client = '${Directory.current.parent.path}/ruddr_client';
         folder = (await scratchFolder()).path;
-        script = '$folder/image_calls.dart';
+        final script = '$folder/image_calls.dart';
         await File(script).writeAsString(imageCalls);
+        // Compiled once, not again at each call, as owner_calls is (S447).
+        program = await kernelProgram(
+          script,
+          packages: '$client/.dart_tool/package_config.json',
+          folder: folder,
+        );
         final launched = jsonDecode(await call(['launch', folder])) as Map;
         chat = launched['chat'] as int;
         agent = launched['agent'] as String;

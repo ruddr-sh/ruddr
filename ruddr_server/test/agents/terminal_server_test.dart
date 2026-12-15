@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
+import '../support/kernel_programs.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/fake_terminals.dart';
 
@@ -111,8 +112,8 @@ void main() {
     () {
       late FakeHcCore core;
       late StartedServer server;
-      late String script;
       late String client;
+      late String program;
       late int chat;
 
       /// The script's run for [args], as the app, with its token.
@@ -120,7 +121,7 @@ void main() {
         Platform.resolvedExecutable,
         [
           '--packages=$client/.dart_tool/package_config.json',
-          script,
+          program,
           'http://127.0.0.1:${server.port}/',
           ...args,
         ],
@@ -161,8 +162,14 @@ void main() {
         await until(() => core.connections > 0);
         client = '${Directory.current.parent.path}/ruddr_client';
         final folder = (await scratchFolder()).path;
-        script = '$folder/terminal_calls.dart';
+        final script = '$folder/terminal_calls.dart';
         await File(script).writeAsString(terminalCalls);
+        // Compiled once, not again at each call, as owner_calls is (S447).
+        program = await kernelProgram(
+          script,
+          packages: '$client/.dart_tool/package_config.json',
+          folder: folder,
+        );
         chat = int.parse((await call(['launch', folder])).single);
       });
 
