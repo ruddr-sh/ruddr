@@ -3720,16 +3720,53 @@ final class ServerBackend implements Backend {
   @override
   Future<void> pairedTold() async => _keep?.tell();
 
-  /// Refused until the server's Wi-Fi listener gives its codes, its port
-  /// and its key (S448): never a QR without the key, which a phone pins
-  /// (the coordinator on A308, 1).
+  /// The server's `pairing.pairPhone` (S448), as [phonePairingOf] reads
+  /// it, opened again as it drops, for a fresh code, until a phone paired.
+  /// A server from before it, or one whose code comes without its Wi-Fi
+  /// listener's port and key, refuses: never a QR without the key, which a
+  /// phone pins (the coordinator on A308, 1).
   @override
-  Stream<PhonePairing> pairPhone() => Stream.error(const Refused(_noWiFi));
+  Stream<PhonePairing> pairPhone() => Stream.multi((listener) {
+    late final StreamSubscription<wire.PhonePairingEvent?> events;
+    events =
+        _watched(
+          _api.pairPhone,
+          last: (event) =>
+              event == null || event.kind == wire.PhonePairingEventKind.paired,
+        ).listen(
+          (event) {
+            switch (event) {
+              case null ||
+                  wire.PhonePairingEvent(
+                    kind: wire.PhonePairingEventKind.code,
+                    code: wire.PairingQr(port: null) ||
+                        wire.PairingQr(key: null),
+                  ):
+                unawaited(events.cancel());
+                listener
+                  ..addError(const Refused(_noWiFi))
+                  ..close();
+              case final event:
+                if (phonePairingOf(event) case final pairing?) {
+                  listener.add(pairing);
+                }
+            }
+          },
+          onError: listener.addError,
+          onDone: listener.close,
+        );
+    listener.onCancel = events.cancel;
+  });
 
+  /// The server's `machine.rename` (S448): the machine's stream tells the
+  /// name it gave.
   @override
-  Future<void> renameMachine(String name) async => throw const Refused(_noWiFi);
+  Future<void> renameMachine(String name) async {
+    await _refusedIn(() => _api.renameMachine(name));
+  }
 
-  /// Why a server from before its Wi-Fi listener pairs no phone there.
+  /// Why a server with no Wi-Fi listener, or from before it, pairs no phone
+  /// there.
   static const _noWiFi = "This server can't pair a phone on your Wi-Fi yet";
 
   @override

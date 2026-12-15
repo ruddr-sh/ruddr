@@ -22,6 +22,7 @@ import '../model/highlight.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
+import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
@@ -1810,7 +1811,8 @@ HeldPlan? heldPlanOf(wire.MachinePlan plan) {
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
 /// its windows as [usageWindowOf] reads it, what the server heard of each
 /// agent (S145), the subscriptions of each that takes them (S383), why
-/// Windows' figures stopped (S270), and its proxy's port (S375).
+/// Windows' figures stopped (S270), its proxy's port (S375), and the name
+/// a phone calls it (S448).
 Machine machineOf(wire.Machine machine) => Machine(
   cpu: machine.cpu,
   ramTotal: machine.ramTotal,
@@ -1844,6 +1846,7 @@ Machine machineOf(wire.Machine machine) => Machine(
       ],
   ]),
   host: machine.host,
+  name: machine.name,
   os: machine.os,
   vm: machine.vm,
   holders: switch (machine.holders) {
@@ -1857,6 +1860,39 @@ Machine machineOf(wire.Machine machine) => Machine(
   windowsStopped: machine.windowsStopped,
   proxyPort: machine.proxyPort,
 );
+
+/// [event] as Pair a phone shows it (S448; phone.md, *On your own Wi-Fi*):
+/// a code, its letters alone as you type them, with when it ends and its
+/// QR's port and key; or the phone that paired, on the system its claim
+/// named. Null for a kind the app doesn't know (SPEC §12.1), and for a code
+/// that comes without the listener's port or key, which no QR shows
+/// (the coordinator on A308, 1).
+PhonePairing? phonePairingOf(wire.PhonePairingEvent event) => switch (event) {
+  wire.PhonePairingEvent(
+    kind: wire.PhonePairingEventKind.code,
+    code: wire.PairingQr(
+      :final code,
+      :final endsAt,
+      :final port?,
+      :final key?,
+    )?,
+  ) =>
+    PairingOffer(
+      code: code.replaceAll('-', ''),
+      endsAt: endsAt,
+      port: port,
+      key: key,
+    ),
+  wire.PhonePairingEvent(kind: wire.PhonePairingEventKind.paired) =>
+    PhonePaired(
+      system: switch (event.platform) {
+        wire.DevicePlatform.android => 'Android',
+        wire.DevicePlatform.iOS => 'iOS',
+        _ => null,
+      },
+    ),
+  _ => null,
+};
 
 /// [holder] as the Machine panel shows it, or null for one of a group or a
 /// kind the app doesn't know, or an agent with no chat (SPEC §12.1).

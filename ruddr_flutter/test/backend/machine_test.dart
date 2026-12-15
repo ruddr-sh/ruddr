@@ -652,6 +652,22 @@ void main() {
       },
     );
 
+    test('when a reading comes with the name a phone calls it, Studio-PC, '
+        'then the machine has that name.', () async {
+      await api.tellMachine(
+        reading(wire.Machine(host: 'desk', name: 'Studio-PC')),
+      );
+
+      expect(machines.said.single.name, 'Studio-PC');
+    });
+
+    test('when a reading comes from a server before S448, with its host alone, '
+        'then the machine has no name a phone calls it.', () async {
+      await api.tellMachine(reading(wire.Machine(host: 'desk')));
+
+      expect(machines.said.single.name, isNull);
+    });
+
     test("when a reading comes saying hc's core doesn't answer the server, "
         "then the machine says hc's core doesn't answer.", () async {
       await api.tellMachine(reading(wire.Machine(coreAnswers: false)));

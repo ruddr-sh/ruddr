@@ -858,6 +858,10 @@ abstract interface class ServerApi {
   /// `machine.startCore()` (S232).
   Future<void> startCore();
 
+  /// `machine.rename(name)` (S448): the name a phone calls this machine
+  /// now.
+  Future<String?> renameMachine(String name);
+
   /// `machine.restart()` (S309).
   Future<bool> restart();
 
@@ -914,6 +918,12 @@ abstract interface class ServerApi {
   /// A server from before pairing has none: its stream says null, and
   /// ends.
   Stream<wire.PairingState?> watchPairing(String? pushTarget);
+
+  /// `pairing.pairPhone()` (S448): a code for Pair a phone's QR, one in
+  /// place of each that ends, then the phone that paired, and it ends;
+  /// cancelling it ends the code. A server from before it has none: its
+  /// stream says null, and ends.
+  Stream<wire.PhonePairingEvent?> pairPhone();
 
   /// The token each call and stream carries from now on (S269), the one
   /// this app was given at pairing; none to carry none.
@@ -2180,6 +2190,9 @@ class ClientApi implements ServerApi {
   Future<void> startCore() => client.machine.startCore();
 
   @override
+  Future<String?> renameMachine(String name) => client.machine.rename(name);
+
+  @override
   Future<bool> restart() => client.machine.restart();
 
   @override
@@ -2249,6 +2262,26 @@ class ClientApi implements ServerApi {
           handleData: (state, sink) => sink.add(state),
           handleError: (error, stack, sink) {
             // A server from before pairing, which has no such call.
+            if (error is wire.ServerpodClientNotFound) {
+              sink
+                ..add(null)
+                ..close();
+            } else {
+              sink.addError(error, stack);
+            }
+          },
+        ),
+      );
+
+  @override
+  Stream<wire.PhonePairingEvent?> pairPhone() =>
+      _watched<wire.PhonePairingEvent>(client.pairing.pairPhone).transform(
+        StreamTransformer<
+          wire.PhonePairingEvent,
+          wire.PhonePairingEvent?
+        >.fromHandlers(
+          handleError: (error, stack, sink) {
+            // A server from before S448, which has no such call.
             if (error is wire.ServerpodClientNotFound) {
               sink
                 ..add(null)

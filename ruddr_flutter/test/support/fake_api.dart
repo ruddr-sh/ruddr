@@ -2705,6 +2705,14 @@ class FakeApi implements ServerApi {
     if (coreStartFailure case final failure?) throw failure;
   }
 
+  /// `machine.rename(name)`: the name it gives back, its host's for an
+  /// empty one.
+  @override
+  Future<String?> renameMachine(String name) async {
+    calls.add(['renameMachine', name]);
+    return name.isEmpty ? 'desk' : name;
+  }
+
   /// `machine.restart()`, with the token it carried: it restarts.
   @override
   Future<bool> restart() async {
@@ -2869,6 +2877,22 @@ class FakeApi implements ServerApi {
     // One the test answers later, as a server slow to.
     if (answer is Future<String>) return answer;
     return answer as String;
+  }
+
+  /// Each opening of `pairing.pairPhone()`, in order.
+  final phonePairings = <StreamController<wire.PhonePairingEvent?>>[];
+
+  @override
+  Stream<wire.PhonePairingEvent?> pairPhone() {
+    final stream = StreamController<wire.PhonePairingEvent?>();
+    phonePairings.add(stream);
+    return stream.stream;
+  }
+
+  /// Sends [event] on the pairing opened last, and lets it arrive.
+  Future<void> tellPhonePairing(wire.PhonePairingEvent? event) async {
+    phonePairings.last.add(event);
+    await pumpEventQueue();
   }
 
   @override
