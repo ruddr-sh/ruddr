@@ -553,13 +553,19 @@ final class ChatWorld {
   /// Waits for the agent that came back for paused chat [chatId], reports
   /// it ready, idle, as hc does, and returns it.
   Future<AgentView> readyBack(int chatId) async {
+    final agent = await cameBack(chatId);
+    await statusShown(agents, terminals, agent.id, 'idle');
+    return agent;
+  }
+
+  /// Waits for the agent that came back for paused chat [chatId], live in
+  /// the fleet, whatever it reported, and returns it.
+  Future<AgentView> cameBack(int chatId) async {
     AgentView? back() => agents.agents.values
         .where((agent) => agent.chatId == chatId && agent.live)
         .firstOrNull;
     await until(() => back() != null);
-    final agent = back()!;
-    await statusShown(agents, terminals, agent.id, 'idle');
-    return agent;
+    return back()!;
   }
 
   /// Labels [agentId]'s terminal as its SessionStart hook does: [sessionId]

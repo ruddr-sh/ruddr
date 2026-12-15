@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/page_kit.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -562,6 +563,38 @@ final class DecisionWorld {
   /// Waits for the agent that came back for paused chat [chatId], reports
   /// it ready, idle, as hc does, and returns it.
   Future<AgentView> readyBack(int chatId) => chats.readyBack(chatId);
+
+  /// Pauses [caller]'s agent up to its pause's mark, as Pause does once it
+  /// is ready (SPEC §21): its terminal labelled with its [session] and
+  /// idle, its pause marked, and hc's end of its terminal held until the
+  /// returned completer completes, as the test's end completes it too.
+  Future<Completer<void>> markPause(
+    Teammate caller, {
+    required String session,
+  }) async {
+    final core = chats.core;
+    final handler = core.onCall;
+    final asked = Completer<void>();
+    final ended = Completer<void>();
+    core.onCall = (method, params) async {
+      if (method == 'terminal.kill' && !asked.isCompleted) {
+        asked.complete();
+        await ended.future;
+      }
+      return handler(method, params);
+    };
+    addTearDown(() {
+      if (!ended.isCompleted) ended.complete();
+    });
+    chats.terminals.label(caller.agent.id, {'ruddr.session': session});
+    chats.terminals.status(caller.agent.id, 'idle');
+    await until(
+      () => chats.agents.recordOf(caller.chatId)?.hasSession ?? false,
+    );
+    await chats.agents.ask(caller.chatId, const m.Pause());
+    await asked.future.timeout(hangAfter);
+    return ended;
+  }
 
   /// [caller]'s project's decision rows, in the order they were opened.
   Future<List<Decision>> rowsOf(Teammate caller) => Decision.db.find(

@@ -2005,7 +2005,7 @@ final class PageService {
       final row = await _pageById(pageId);
       if (row.notes == notes) return;
       final letGo = await _letGo(row, notes: notes);
-      if (letGo) _decisions._noteCame(row.chatId);
+      if (letGo) _decisions._yoursCame(row.chatId);
     });
   }
 
@@ -2018,7 +2018,7 @@ final class PageService {
   Future<void> sendNotes(int pageId) => _decisions._write(() async {
     final row = await _pageById(pageId);
     if (row.notes != PageNotes.together) return;
-    if (await _letGo(row)) _decisions._noteCame(row.chatId);
+    if (await _letGo(row)) _decisions._yoursCame(row.chatId);
   });
 
   /// Deletes [note], a note or a write of yours on page [pageId], as `n3`,
@@ -3022,7 +3022,7 @@ final class PageService {
       if (yours) {
         _decisions._took('page:${row.id}:${added.id}');
         _lastYours[row.id!] = _numberOf(added.id);
-        if (!waits) _decisions._noteCame(row.chatId);
+        if (!waits) _decisions._yoursCame(row.chatId);
       }
     }
     // Whether its agent answered you in a note's thread, read again as it

@@ -31,6 +31,7 @@ abstract final class _Commands {
     final Rerun _ => _rerun(s),
     final Reopen _ => _reopen(s),
     final YourMessage move => _yourMessage(s, move),
+    final YourNote move => _yourNote(s, move),
     final TheirMessage _ => _theirMessage(s),
     final Held _ => _held(s),
     final CompactNow move when move.by != Asker.you => _compact(
@@ -804,35 +805,95 @@ abstract final class _Commands {
           // It waits for that turn again.
           s.pause(pause.copyWith(step: PauseStep.turnEnd, compacts: null));
         }
+      case Pausing() || Paused() || Ended():
+        return _wakeAsleep(s, move, sessionKept: move.sessionKept);
+    }
+    return null;
+  }
+
+  /// Your note or answer on its decision, page or review, owed to it as it
+  /// goes (S462; §21): it wakes what your message wakes, as your message
+  /// does ([_wakeAsleep]), holding nothing. One awake takes it once it's
+  /// ready, as it comes to be, or its resume brings it: the note shares
+  /// that, changing nothing.
+  static Refused? _yourNote(_Step s, YourNote move) => switch (s.stand) {
+    Pausing() when s.record.openPause!.marked => _wakeAsleep(
+      s,
+      move,
+      sessionKept: move.sessionKept,
+    ),
+    Paused() || Ended() => _wakeAsleep(
+      s,
+      move,
+      sessionKept: move.sessionKept,
+    ),
+    _ => const Refused(
+      'awake: it takes your note once it\'s ready',
+      kind: Refusal.shares,
+    ),
+  };
+
+  /// Wakes one asleep for yours, [move], your message or your note (§21):
+  /// one pausing past its mark resumes after its pause, unless a rename or
+  /// an archive pauses it; a paused one resumes now, unless a rename holds
+  /// its project, whose resume brings it back; an ended one, on the
+  /// session it ran last or one [sessionKept] found, pauses at its end and
+  /// resumes once that's stored (S111). An archived one is refused, and so
+  /// is an ended one with no session, or under a rename. Your message is
+  /// held first, whatever it wakes; your note holds nothing, as it waits on
+  /// its decision, page or review (S462), and is refused where it would
+  /// change nothing.
+  static Refused? _wakeAsleep(
+    _Step s,
+    AgentMove move, {
+    required bool sessionKept,
+  }) {
+    final record = s.record;
+    final holds = move is YourMessage;
+    switch (s.stand) {
       case Pausing():
         final pause = record.openPause!;
-        hold(s);
-        if (pause.cause != PauseCause.rename &&
-            pause.goal != PauseGoal.archived) {
-          s.pause(pause.copyWith(goal: PauseGoal.resume));
+        final wakes =
+            pause.cause != PauseCause.rename &&
+            pause.goal != PauseGoal.archived;
+        if (!holds) {
+          if (!wakes) return const Refused('its pause holds: it stays paused');
+          if (pause.goal == PauseGoal.resume) {
+            return const Refused(
+              'it resumes after its pause already',
+              kind: Refusal.shares,
+            );
+          }
         }
+        if (holds) hold(s);
+        if (wakes) s.pause(pause.copyWith(goal: PauseGoal.resume));
       case final Paused paused:
         if (record.archived) {
           return const Refused('archived: Reopen brings it back');
         }
-        hold(s);
+        if (!holds && s.world.projectHeld) {
+          return const Refused(AgentMachine.heldByRename);
+        }
+        if (holds) hold(s);
         if (!s.world.projectHeld) resumeFrom(s, paused);
       case Ended():
         if (record.archived) {
-          return const Refused('archived: your message wakes nothing');
+          return Refused('archived: ${move.cause.why} wakes nothing');
         }
-        if (!record.hasSession && !move.sessionKept) {
+        if (!record.hasSession && !sessionKept) {
           return const Refused('ended with no session to resume');
         }
         if (s.world.projectHeld) {
           return const Refused(AgentMachine.heldByRename);
         }
-        hold(s);
+        if (holds) hold(s);
         // Paused at its end on the session it ran last, it resumes as a
         // paused chat does (S111), once that pause is stored: its row reads
         // paused, then resuming, as before.
         _pausedAtEnd(s, at: s.record.endedAt ?? s.now);
-        s.effect(const Wake());
+        s.effect(Wake(holds ? ResumeCause.message : ResumeCause.note));
+      default:
+        return const Refused('awake: nothing to wake');
     }
     return null;
   }

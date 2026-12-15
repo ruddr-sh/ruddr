@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
@@ -369,7 +370,7 @@ void main() {
       );
 
       group(
-        'Given a deleted chat with an owed decision note, its agent paused when you wrote it,',
+        'Given a deleted chat with an owed decision note, its chat paused, then archived, when you wrote it, so the note woke nothing (S462),',
         () {
           late DecisionWorld world;
           late Teammate old;
@@ -389,11 +390,19 @@ void main() {
               old,
               session: '5d0c7a21-0000-4000-8000-000000000101',
             );
+            await world.chats.agents.ask(old.chatId, const m.Archive());
             await world.decisions.note(
               row.id!,
               version: 1,
               pin: 'A',
               text: 'A note for the old agent',
+            );
+            await until(
+              () => world.logLines.contains(
+                'your note waits for chat ${old.chatId}, waking nothing: '
+                'archived: Reopen brings it back',
+              ),
+              what: 'the note to stay owed',
             );
             await deletesWithDecisions(world).delete(old.chatId);
           });
@@ -431,11 +440,14 @@ void main() {
               );
 
               test(
-                'then the notes typed into it are its own alone, none of the deleted chat\'s.',
+                'then the notes typed into it are its own alone, none of the deleted chat\'s, which went into no agent.',
                 () {
                   expect(
-                    notes,
-                    'layout/p1 note n1 on A · “A note for the new agent”',
+                    [world.typedInto(old.agent.id), notes],
+                    [
+                      isEmpty,
+                      'layout/p1 note n1 on A · “A note for the new agent”',
+                    ],
                   );
                 },
               );

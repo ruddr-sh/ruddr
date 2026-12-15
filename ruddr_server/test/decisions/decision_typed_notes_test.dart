@@ -36,7 +36,8 @@ const docked =
 /// SPEC §21): typed in, as a message is, one `<ruddr-watch>` block of
 /// their lines (S157: no agent holds a call to wait for them). A note
 /// typed in counts as given once hc took it; a paused or pausing agent
-/// gets it once it's back and ready, after what was held for it.
+/// wakes for it, as for your message (S462), and gets it once it's back
+/// and ready, after what was held for it.
 void main() {
   withServerpod('Your notes reach their agent', (sessionBuilder, _) {
     /// Opens shell/p1 [window] for [caller], waited for, and returns its
@@ -477,19 +478,19 @@ void main() {
         );
 
         test(
-          'when you note "Too small" on A, '
+          'when you note "Too small" on A, which resumes it (S462), '
           'and its agent comes back ready before hc answers its resume, '
           'then the note is typed into it.',
           () async {
+            world.chats.terminals.onRun = (terminal) =>
+                world.chats.terminals.status(terminal, 'idle');
             await world.decisions.note(
               decisionId,
               version: 1,
               pin: 'A',
               text: 'Too small',
             );
-            world.chats.terminals.onRun = (terminal) =>
-                world.chats.terminals.status(terminal, 'idle');
-            final back = await world.chats.agents.resume(agent.chatId);
+            final back = await world.chats.cameBack(agent.chatId);
             await until(() => world.typedInto(back.id).isNotEmpty);
 
             expect(world.typedInto(back.id), [tooSmall]);
@@ -497,19 +498,19 @@ void main() {
         );
 
         test(
-          'when you note "Too small" on A, '
+          'when you note "Too small" on A, which resumes it (S462), '
           'and its agent comes back with its turn done before hc answers its resume, '
           'then the note is typed into it.',
           () async {
+            world.chats.terminals.onRun = (terminal) =>
+                world.chats.terminals.status(terminal, 'done');
             await world.decisions.note(
               decisionId,
               version: 1,
               pin: 'A',
               text: 'Too small',
             );
-            world.chats.terminals.onRun = (terminal) =>
-                world.chats.terminals.status(terminal, 'done');
-            final back = await world.chats.agents.resume(agent.chatId);
+            final back = await world.chats.cameBack(agent.chatId);
             await until(() => world.typedInto(back.id).isNotEmpty);
 
             expect(world.typedInto(back.id), [tooSmall]);
@@ -574,34 +575,14 @@ void main() {
           agent = await world.coordinatorOf('app');
           decisionId = await openWindow(world, agent);
           // Its record marks its pause; hc's end of its terminal waits.
-          final core = world.chats.core;
-          final handler = core.onCall;
-          final asked = Completer<void>();
-          ended = Completer<void>();
-          core.onCall = (method, params) async {
-            if (method == 'terminal.kill' && !asked.isCompleted) {
-              asked.complete();
-              await ended.future;
-            }
-            return handler(method, params);
-          };
-          addTearDown(() {
-            if (!ended.isCompleted) ended.complete();
-          });
-          world.chats.terminals.label(agent.agent.id, {
-            'ruddr.session': '5d0c7a21-0000-4000-8000-000000000002',
-          });
-          world.chats.terminals.status(agent.agent.id, 'idle');
-          await until(
-            () =>
-                world.chats.agents.recordOf(agent.chatId)?.hasSession ?? false,
+          ended = await world.markPause(
+            agent,
+            session: '5d0c7a21-0000-4000-8000-000000000002',
           );
-          await world.chats.agents.ask(agent.chatId, const m.Pause());
-          await asked.future.timeout(hangAfter);
         });
 
         test(
-          'when you note "Too small" on A, its agent pauses, and is back and ready, '
+          'when you note "Too small" on A, its agent pauses, and comes back for the note, ready (S462), '
           'then the note is typed into the agent that came back alone.',
           () async {
             await world.decisions.note(
@@ -613,9 +594,8 @@ void main() {
             ended.complete();
             await world.chats.agents.until(
               agent.chatId,
-              (record) => record.stand is m.Paused,
+              (record) => record.stand is! m.Pausing,
             );
-            await world.chats.agents.resume(agent.chatId);
             final back = await world.readyBack(agent.chatId);
             await until(() => world.typedInto(back.id).isNotEmpty);
 

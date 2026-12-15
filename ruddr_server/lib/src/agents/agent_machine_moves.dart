@@ -75,6 +75,10 @@ enum ResumeCause {
   /// stored first, its resume after ([Wake]).
   message,
 
+  /// Your note or answer on its decision, page or review, which woke it
+  /// from its end as your message does (S462; [YourNote]).
+  note,
+
   /// A unit that waits for it, a member (S344): a write to it, which wakes
   /// it as another agent's message does ([TheirMessage]), and nothing
   /// else.
@@ -1254,6 +1258,7 @@ final class Resume extends AgentMove {
     ResumeCause.restart => const Cause(Asker.server, 'a message waits'),
     ResumeCause.rename => const Cause(Asker.server, 'the rename'),
     ResumeCause.message => const Cause(Asker.you, 'your message'),
+    ResumeCause.note => const Cause(Asker.you, 'your note'),
     ResumeCause.unit => const Cause(Asker.server, 'a unit waits'),
   };
 
@@ -1310,6 +1315,22 @@ final class YourMessage extends AgentMove {
 
   @override
   String get name => 'yourMessage';
+}
+
+/// Your note or answer on its decision, page or review, owed to it as it
+/// goes (S462; §21): it wakes what your message wakes, and holds nothing,
+/// as the note waits there, typed once its agent is ready.
+final class YourNote extends AgentMove {
+  const YourNote({this.sessionKept = false});
+
+  /// As [YourMessage.sessionKept].
+  final bool sessionKept;
+
+  @override
+  Cause get cause => const Cause(Asker.you, 'your note');
+
+  @override
+  String get name => 'yourNote';
 }
 
 /// Another agent's message to it, or the server's line: a mail, a watch
@@ -1750,20 +1771,24 @@ final class After extends AgentEffect {
   String toString() => 'After($after, ${move.name} ${move.attempt})';
 }
 
-/// Asks its resume for the message that woke it from its end (S111), once
-/// its pause at its end is stored: it reads paused, then resuming, as
-/// before.
+/// Asks its resume for the message that woke it from its end (S111), or
+/// your note (S462), once its pause at its end is stored: it reads paused,
+/// then resuming, as before.
 final class Wake extends AgentEffect {
-  const Wake();
+  const Wake([this.why = ResumeCause.message]);
+
+  /// What woke it: your message or your note.
+  final ResumeCause why;
 
   @override
-  bool operator ==(Object other) => other is Wake;
+  bool operator ==(Object other) => other is Wake && other.why == why;
 
   @override
-  int get hashCode => 2;
+  int get hashCode => Object.hash(2, why);
 
   @override
-  String toString() => 'Wake';
+  String toString() =>
+      why == ResumeCause.message ? 'Wake' : 'Wake(${why.name})';
 }
 
 /// The message the app sent as [send] is typed (S307): its turn ask's own

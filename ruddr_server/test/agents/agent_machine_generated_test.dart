@@ -339,6 +339,7 @@ final class _Generator {
       const Reopen(),
       const YourMessage(),
       const YourMessage(),
+      const YourNote(),
       const TheirMessage(),
       const Held(),
       const CompactNow(),
@@ -447,9 +448,9 @@ final class _Generator {
               AttemptEnded(attempt),
             ]),
           );
-        case Wake():
+        case Wake(:final why):
           // The service asks its resume once its pause at its end is in.
-          owed.add(const Resume(why: ResumeCause.message));
+          owed.add(Resume(why: why));
         case Replay(:final attempt):
           final found = terminals.values
               .where((it) => it.attempt == attempt)
@@ -1279,9 +1280,9 @@ abstract final class _Rules {
         // 2026-11-24), as a restart finding none does.
         move is! TerminalLost &&
         move is! Recovered &&
-        // Your message pauses an ended one at its end, its resume asked
-        // once that's stored (S111, S168: as before).
-        !(move is YourMessage && before.stand is Ended) &&
+        // Your message, or your note, pauses an ended one at its end, its
+        // resume asked once that's stored (S111, S168: as before; S462).
+        !((move is YourMessage || move is YourNote) && before.stand is Ended) &&
         before.stand is! Moving) {
       return 'paused by ${move.name} from ${before.phase.name}';
     }

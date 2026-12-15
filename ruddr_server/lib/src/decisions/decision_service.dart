@@ -1600,10 +1600,10 @@ final class DecisionService {
   /// none goes twice. What hc
   /// doesn't take stays owed, and goes in once the agent is ready again
   /// ([AgentService.readyChats]), as does what a paused or pausing agent,
-  /// or one with no terminal, is owed once it's back and ready: it never
-  /// resumes for them. What found its agent taking no typing waits for
-  /// that ready, and a later note goes with it then, never before it
-  /// (S236).
+  /// or one with no terminal, is owed once it's back and ready: yours wake
+  /// it as they go ([_yoursCame]; S462), the rest wait for it. What found
+  /// its agent taking no typing waits for that ready, and a later note
+  /// goes with it then, never before it (S236).
   Future<void> _typeOwed(int chatId) async {
     final agents = this.agents;
     if (agents == null ||
@@ -1678,11 +1678,35 @@ final class DecisionService {
       pages._owes(chatId) ||
       _lineSources.any((source) => source.owes(chatId));
 
-  /// One of your notes on chat [chatId]'s decisions or pages came: it's
-  /// typed in.
+  /// What chat [chatId]'s agent is owed came, a member's ask or a unit's
+  /// line, or yours ([_yoursCame]): it's typed in.
   void _noteCame(int chatId) => _inOrder.tell(() {
     unawaited(_typeOwed(chatId));
   });
+
+  /// One of yours went to chat [chatId]'s agent, a note or an answer on its
+  /// decision, a note or a write on its page or review: it's typed in, and
+  /// an agent asleep, paused or ended, wakes for it as your message wakes
+  /// it ([AgentService.wakeForNote]; S462, SPEC §21), taking it once it's
+  /// ready. Only yours wake it: an agent's lines and the server's never do.
+  void _yoursCame(int chatId) {
+    _noteCame(chatId);
+    _inOrder.tell(() {
+      unawaited(_wakeFor(chatId));
+    });
+  }
+
+  /// Wakes chat [chatId]'s agent for yours ([_yoursCame]): why it wakes
+  /// nothing, as for an archived chat, is logged, and so is its failure.
+  Future<void> _wakeFor(int chatId) async {
+    try {
+      if (await agents?.wakeForNote(chatId) case final why?) {
+        _log('your note waits for chat $chatId, waking nothing: $why');
+      }
+    } on Object catch (error) {
+      _log('could not wake chat $chatId for your note: $error');
+    }
+  }
 
   /// The chat whose agent your notes and answers on [row] are typed into:
   /// its own, for a decision its agent opened; for the server's own (S146,
@@ -2385,7 +2409,7 @@ final class DecisionService {
       // Given at once, it goes now, with what waited before it.
       if (!withNotes && together) {
         await _sendNotesOf(_rows[row.id]!, number);
-        _noteCame(_heardIn(row));
+        _yoursCame(_heardIn(row));
       }
     }
     // The server's own check or decision (S146, S222): your answer settles
@@ -3350,7 +3374,12 @@ final class DecisionService {
       _took('decision:${row.id}:${added.id}');
       _lastNoted[row.id!] = _numberOf(added.id);
       if (waits) return added;
-      _noteCame(_heardIn(row));
+      // Your Done on the server's own check goes into no agent (S236).
+      if (_isServersDone(row, entry)) {
+        _noteCame(_heardIn(row));
+      } else {
+        _yoursCame(_heardIn(row));
+      }
     }
     return added;
   }

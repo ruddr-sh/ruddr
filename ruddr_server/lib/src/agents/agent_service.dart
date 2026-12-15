@@ -2065,9 +2065,9 @@ final class AgentService {
       case m.SendTyped(:final send, :final line):
         // Its store wrote it with the record (S307; [_storeMove]).
         sendOnce.typed(chatId, send, line);
-      case m.Wake():
+      case m.Wake(:final why):
         // Its pause at its end is stored: its resume comes after it.
-        _report(chatId, const m.Resume(why: m.ResumeCause.message));
+        _report(chatId, m.Resume(why: why));
     }
   }
 
@@ -6351,6 +6351,40 @@ final class AgentService {
       keepsDraft: keepsDraft,
       chips: chips,
     );
+  }
+
+  /// Wakes chat [chatId]'s agent for your note or answer on its decision,
+  /// page or review, owed to it as it goes (S462; §21), as your message
+  /// wakes it ([send]): one paused or pausing past its mark resumes, and
+  /// an ended one on the session it ran last, as its record's rules say
+  /// ([m.YourNote]). Nothing is held for it: the note waits where it is,
+  /// typed once its agent is ready ([readyChats]). Returns why it wakes
+  /// nothing, for one archived, or ended with no session to resume, which
+  /// stays as it is, its note owed; none when it wakes, or when it's awake
+  /// and takes the note once it's ready, as it comes to be.
+  Future<String?> wakeForNote(int chatId) async {
+    await _readBoth();
+    if (takesTyping(chatId)) return null;
+    final record = _moves.recordOf(chatId);
+    if (record == null) return null;
+    // An ended one wakes on the session it ran last, as your message wakes
+    // it (S111): with none, or archived, it stays ended.
+    var sessionKept = false;
+    if (record.stand is m.Ended) {
+      if (record.archived) return 'archived: your note wakes nothing';
+      if (!await _keepLastSession(chatId)) {
+        return 'ended with no session to resume';
+      }
+      sessionKept = true;
+    }
+    final asked = await _moves.ask(
+      chatId,
+      m.YourNote(sessionKept: sessionKept),
+    );
+    return switch (asked) {
+      m.Refused(:final reason, kind: m.Refusal.refused) => reason,
+      _ => null,
+    };
   }
 
   /// [text] for chat [chatId]'s agent with [chips], the skills, commands
