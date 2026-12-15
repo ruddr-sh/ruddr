@@ -18,12 +18,13 @@ import 'sign_in.dart';
 // 84, #desk-menu to #desk-paired): its panel, its QR and what it carries.
 
 /// This PC's network as Windows reads it: its [addresses], each on its
-/// interface, and the interface it routes through, [routed].
+/// interface, and the interface it routes through, [routed], none while
+/// it routes through none; each as a test changes it.
 class TableNetwork implements PcNetwork {
   TableNetwork(this.addresses, {required this.routed});
 
   final List<PcAddress> addresses;
-  final int? routed;
+  int? routed;
 
   @override
   PcAddresses read() => (routed: routed, addresses: addresses);

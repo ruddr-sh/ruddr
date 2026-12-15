@@ -43,6 +43,9 @@ import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show serverFoundAtStartProvider;
 import 'src/shell/system_notifications.dart';
 import 'src/shell/window_frame.dart';
+import 'src/shell/wifi_firewall.dart';
+import 'src/shell/wifi_forward.dart';
+import 'src/shell/wifi_relay.dart';
 import 'src/shell/window_place.dart';
 import 'src/shell/wsl.dart';
 
@@ -198,6 +201,18 @@ Future<void> main(List<String> args) async {
       keptBehind: phone ? KeptBehind.heard() : null,
     ),
   );
+  // This PC's addresses, and your Wi-Fi forwarded to the server in WSL from
+  // Pair a phone's first Allow on, listening as the app starts (A310).
+  final network = windows ? WindowsNetwork() : null;
+  final forward = network == null
+      ? null
+      : WifiForward(
+          network: network,
+          firewall: WindowsFirewall(),
+          relay: WifiRelay(),
+          kept: WifiKeptFile.here(),
+        );
+  if (forward != null) unawaited(forward.start());
   runApp(
     ProviderScope(
       overrides: [
@@ -221,7 +236,8 @@ Future<void> main(List<String> args) async {
         ),
         // This PC's addresses, which Pair a phone's QR carries: Windows'
         // alone, where the app forwards the phone's Wi-Fi (A308, A310).
-        pcNetworkProvider.overrideWithValue(windows ? WindowsNetwork() : null),
+        pcNetworkProvider.overrideWithValue(network),
+        wifiForwardProvider.overrideWithValue(forward),
         systemNotificationsProvider.overrideWithValue(notifications),
         // WSL, which the foot asks whether it runs, and starts (A179).
         wslProvider.overrideWithValue(wsl ? const WslExe() : null),

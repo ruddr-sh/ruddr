@@ -820,6 +820,22 @@ abstract final class Glyphs {
     PathMark('M7 12h2', stroke: 1.35, cap: StrokeCap.round),
   ]);
 
+  /// Design page 84's `#i-shield`: a shield ticked, as what asks Windows to
+  /// let your phone reach Ruddr (A310).
+  static const shield = GlyphData([
+    PathMark(
+      'M8 1.8l5 1.9v3.9c0 3.2-2.2 5.6-5 6.6-2.8-1-5-3.4-5-6.6V3.7z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+    PathMark(
+      'M5.8 8l1.6 1.6 2.9-3',
+      stroke: 1.35,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// Design page 8's `#i-ci`: how CI stands, in the routine's pills.
   static const ci = GlyphData([
     CircleMark(8, 8, 6, stroke: 1.5),

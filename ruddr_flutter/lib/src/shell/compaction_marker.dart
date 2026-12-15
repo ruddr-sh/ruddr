@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/dashed_line.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'context_donut.dart';
@@ -53,7 +54,7 @@ class AcrossMarker extends StatelessWidget {
     final line = CustomPaint(
       painter: solid
           ? _SolidLine(color: palette.line2, ratio: ratio)
-          : _DashedLine(color: palette.line2, ratio: ratio),
+          : DashedLine(color: palette.line2, ratio: ratio),
     );
     final glyph = this.glyph;
     return SizedBox(
@@ -136,7 +137,7 @@ class _MarkerLayout extends MultiChildLayoutDelegate {
 }
 
 /// A line across the middle of its box, a pixel of the screen thick at the
-/// least, as a browser draws a 1 px rule, not smoothed, as [_DashedLine]
+/// least, as a browser draws a 1 px rule, not smoothed, as [DashedLine]
 /// isn't.
 class _SolidLine extends CustomPainter {
   _SolidLine({required this.color, required this.ratio});
@@ -160,53 +161,5 @@ class _SolidLine extends CustomPainter {
 
   @override
   bool shouldRepaint(_SolidLine oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.ratio != ratio;
-}
-
-/// A dashed line across the middle of its box, as a browser draws a 1.5 px
-/// dashed border (`border-top: 1.5px dashed`): as thick as the whole pixels
-/// of the screen it covers, one at least, with dashes at both ends and the
-/// gaps between them evened out.
-class _DashedLine extends CustomPainter {
-  _DashedLine({required this.color, required this.ratio});
-
-  final Color color;
-
-  /// The screen's pixels a point.
-  final double ratio;
-
-  static const _width = 1.5;
-  static const _dash = 3.0;
-  static const _gap = 2.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0) return;
-    final thick = math.max(1, (_width * ratio).floorToDouble()) / ratio;
-    final top = (size.height - thick) / 2;
-    final dashes = math.max(1, ((size.width + _gap) / (_dash + _gap)).round());
-    final gap = dashes == 1
-        ? 0.0
-        : math.max(0.0, (size.width - dashes * _dash) / (dashes - 1));
-    // Not smoothed, so the rasterizer fills whole pixels of the screen in the
-    // line's full colour wherever the marker sits, as a browser snaps a
-    // border. The marker's place moves with the scroll and the heights above
-    // it, so snapping within the marker can't reach it: a smoothed line
-    // between two rows of pixels draws across both, paler.
-    final paint = Paint()
-      ..color = color
-      ..isAntiAlias = false;
-    for (var i = 0; i < dashes; i++) {
-      final left = i * (_dash + gap);
-      if (left >= size.width) break;
-      canvas.drawRect(
-        Rect.fromLTWH(left, top, math.min(_dash, size.width - left), thick),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedLine oldDelegate) =>
       oldDelegate.color != color || oldDelegate.ratio != ratio;
 }

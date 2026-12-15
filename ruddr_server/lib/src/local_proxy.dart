@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/local_server.dart' show serverPorts;
+import 'package:ruddr_client/socket_pass.dart';
 
 /// A localhost link opens on the phone through Ruddr (S375; SPEC §14): a
 /// forward proxy on 127.0.0.1 alone, which Tailscale forwards on the
@@ -483,18 +484,7 @@ final class LocalProxy {
     }
     _held.add(socket);
     client.add(ascii.encode('HTTP/1.1 200 Connection Established\r\n\r\n'));
-    Future<void> pipe(Stream<List<int>> from, Socket to) async {
-      try {
-        await to.addStream(from);
-        await to.close();
-      } on Object {
-        to.destroy();
-      }
-    }
-
-    await Future.wait([pipe(sent, socket), pipe(socket, client)]);
-    client.destroy();
-    socket.destroy();
+    await passBothWays(client, socket, aSends: sent);
     _held
       ..remove(client)
       ..remove(socket);

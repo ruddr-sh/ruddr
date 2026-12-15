@@ -21,6 +21,7 @@ import 'menu_toast.dart';
 import 'on_its_way.dart' show secondsLeft, secondsLeftChange;
 import 'pc_network.dart';
 import 'time.dart';
+import 'wifi_relay_gate.dart';
 
 /// What Pair a phone shows while it's open (phone.md, *On your own Wi-Fi*;
 /// design page 84, #desk-qr-side): the QR of the code the server gave last,
@@ -189,7 +190,10 @@ class PairPhonePanel extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) => PairPhoneCode(onClose: onClose);
+  Widget build(BuildContext context) => WifiRelayGate(
+    onClose: onClose,
+    ready: (context) => PairPhoneCode(onClose: onClose),
+  );
 }
 
 /// The frame of Pair a phone's panel (the page's `.nw-pair`): the surface,
