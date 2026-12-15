@@ -2039,9 +2039,11 @@ class ThreadBox extends ConsumerWidget {
 ///
 /// On [quoted] words you selected in the message, Start a thread's (docs.md,
 /// *A note on words*; design page 73's #chat-c), its head quotes them in
-/// the title's place, `On “…”`, the message stands quoted under it, and its
-/// box asks for your thread on them: the thread is titled by your first
-/// words, as one with no title is.
+/// the title's place, `On “…”`, cut to a line, those words alone stand
+/// quoted under it, whole and in quotation marks ([quotedWordsOf];
+/// thread-words/p1 B, design page 86's #card-d), and its box asks for your
+/// thread on them: the thread is titled by your first words, as one with
+/// no title is.
 class ReplyCard extends HookConsumerWidget {
   const ReplyCard({
     super.key,
@@ -2092,11 +2094,11 @@ class ReplyCard extends HookConsumerWidget {
     final panel = ref.read(sidePanelProvider.notifier);
     final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final now = ref.watch(clockProvider).now();
-    // The chat's message, as the thread's own are drawn, or quoted under the
-    // words it's on.
+    // The chat's message, as the thread's own are drawn, or, on words in it,
+    // those words alone, quoted under the head (thread-words/p1 B).
     final message = switch (item) {
       final ThreadItem _ when quoted != null && words.isNotEmpty =>
-        QuotedMessage(key: ValueKey(from), text: words),
+        QuotedMessage(key: ValueKey(from), text: quotedWordsOf(quoted!)),
       final ThreadItem shown
           when shown is YourMessage || shown is AgentMessage =>
         ThreadNote(
@@ -2176,6 +2178,10 @@ String _replyKey(String from, QuotedWords? quoted) => switch (quoted) {
 /// the words quoted, `On “…”`.
 String onWordsLabel(QuotedWords words) => 'On “${words.text}”';
 
+/// The words you selected, as a new thread on them quotes them whole under
+/// its head (thread-words/p1 B, design page 86's #card-d): `“…”`.
+String quotedWordsOf(QuotedWords words) => '“${words.text}”';
+
 /// A new thread's head on words you selected in a chat's message (design
 /// page 73's #chat-c `.tc-h`): the thread's icon, then the words quoted
 /// ([onWordsLabel]) on one line, cut at its end, as a card's title is.
@@ -2209,9 +2215,9 @@ class ThreadOnWords extends StatelessWidget {
   }
 }
 
-/// A chat's message a new thread on words in it is from, quoted under its
-/// head (design page 73's `.qt`): its words as a message's are drawn, a
-/// size smaller and in the second ink, the accent's bar along their start.
+/// The words a new thread is on, quoted under its head (design page 73's
+/// `.qt`, page 86's `.tc-q`): drawn as a message's are, a size smaller and
+/// in the second ink, the accent's bar along their start.
 class QuotedMessage extends StatelessWidget {
   const QuotedMessage({super.key, required this.text});
 
