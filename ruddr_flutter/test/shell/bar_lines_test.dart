@@ -59,28 +59,29 @@ void main() {
   group(
     "Given Design pages open, every chat the rail lists more than @'s list holds,",
     () {
-      testWidgets('when @ is written in its composer, '
-          "then the list's foot draws its line, its rows going on under it.", (
-        tester,
-      ) async {
-        await showDesignPages(tester, MentionsPage.backend());
+      testWidgets(
+        'when @ is written in its composer, '
+        "then the list draws no line at its foot, its rows going on under its own edge, as no bar stands there (A326).",
+        (tester) async {
+          await showDesignPages(tester, MentionsPage.backend());
 
-        await writeAndSettle(tester, '@');
+          await writeAndSettle(tester, '@');
 
-        expect(lineShown(tester, barLinesIn(mentionList).last), 1);
-      });
+          expect(barLinesIn(mentionList), findsNothing);
+        },
+      );
 
       testWidgets(
-        'when @ is written in its composer and the list scrolled to its end, '
-        "then the list's foot draws no line.",
+        'when @ is written in its composer and the list scrolled partway, '
+        "then the list draws no line at its head, its rows going on under its own edge, as no bar stands there (A326).",
         (tester) async {
           await showDesignPages(tester, MentionsPage.backend());
           await writeAndSettle(tester, '@');
 
-          await tester.drag(mentionList, const Offset(0, -2000));
+          await tester.drag(mentionList, const Offset(0, -60));
           await settle(tester);
 
-          expect(lineShown(tester, barLinesIn(mentionList).last), 0);
+          expect(barLinesIn(mentionList), findsNothing);
         },
       );
     },

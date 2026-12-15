@@ -87,9 +87,13 @@ class _RenderWholePixelAlign extends RenderPositionedBox {
     markNeedsPaint();
   }
 
-  /// Where its alignment puts what it holds, before [paint] moves it to the
-  /// screen's pixels.
-  Offset _aligned = Offset.zero;
+  /// How far [paint] moves what it holds from where its layout aligned it
+  /// ([BoxParentData.offset]), to land on the screen's whole pixels: kept
+  /// apart from the layout's offset, so that what reads where it stands
+  /// while the window lays out, as the list a box opens at its mark, reads
+  /// the same place whether this box was laid out again in that frame or
+  /// not (A326).
+  Offset _toScreen = Offset.zero;
 
   @override
   void alignChild() {
@@ -99,22 +103,40 @@ class _RenderWholePixelAlign extends RenderPositionedBox {
       onWholePixels(placed.offset.dx, _ratio),
       onWholePixels(placed.offset.dy, _ratio),
     );
-    _aligned = placed.offset;
   }
 
   /// Moves what it holds to the nearest whole pixel of the screen, where it
   /// lands on them, from where it stands in the window as it paints. Its
-  /// taps follow it there.
+  /// taps and its place in the window follow it there.
   @override
   void paint(PaintingContext context, Offset offset) {
-    if ((child, _screenRatio) case (final child?, final screenRatio?)) {
-      (child.parentData! as BoxParentData).offset = onScreenPixels(
-        this,
-        _aligned,
-        screenRatio,
-      );
-    }
-    super.paint(context, offset);
+    final child = this.child;
+    if (child == null) return;
+    final aligned = (child.parentData! as BoxParentData).offset;
+    _toScreen = switch (_screenRatio) {
+      final screenRatio? =>
+        onScreenPixels(this, aligned, screenRatio) - aligned,
+      null => Offset.zero,
+    };
+    context.paintChild(child, offset + aligned + _toScreen);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintOffset(
+      offset: (child.parentData! as BoxParentData).offset + _toScreen,
+      position: position,
+      hitTest: (result, transformed) =>
+          child.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final at = (child.parentData! as BoxParentData).offset + _toScreen;
+    transform.translateByDouble(at.dx, at.dy, 0, 1);
   }
 }
 

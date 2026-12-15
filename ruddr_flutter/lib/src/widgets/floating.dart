@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'whole_pixels.dart';
+
 /// What floats from the anchor that holds it, in the window's overlay, while
 /// [controller] shows it: the one placer for what floats from an anchor
 /// (A67b's re-check), as the card beside a row of Needs you. Laid out from
@@ -83,6 +85,11 @@ class Floating extends StatelessWidget {
           margin: margin,
           growth: growth,
           holds: part != null && growth.status == AnimationStatus.reverse,
+          // What stands at a part of its anchor, as the list a box opens at
+          // its mark, stands on the screen's whole pixels: a mark's place
+          // falls between them, where what floats would draw softer and
+          // shift as its anchor lands on them (A326).
+          screenRatio: part == null ? null : screenRatioOf(floated),
           child: floating(floated),
         );
       }
@@ -116,6 +123,7 @@ class FloatingAt extends StatelessWidget {
     required this.child,
     this.margin = 8,
     this.holds = false,
+    this.screenRatio,
   });
 
   final Rect anchor;
@@ -123,6 +131,10 @@ class FloatingAt extends StatelessWidget {
   final Animation<double> growth;
   final Widget child;
   final double margin;
+
+  /// The screen's pixels a point of the window, where it stands on the
+  /// screen's whole pixels; none where it stands where its place falls.
+  final double? screenRatio;
 
   /// Whether it keeps where it last stood and where it last grew from,
   /// [anchor] read no more: as what floats from a part of its anchor
@@ -137,6 +149,7 @@ class FloatingAt extends StatelessWidget {
     growth: growth,
     rises: false,
     holds: holds,
+    screenRatio: screenRatio,
     child: FadeTransition(opacity: growth, child: child),
   );
 }
@@ -434,6 +447,7 @@ class _Float extends SingleChildRenderObjectWidget {
     required this.growth,
     required this.rises,
     this.holds = false,
+    this.screenRatio,
     super.child,
   });
 
@@ -443,6 +457,7 @@ class _Float extends SingleChildRenderObjectWidget {
   final Animation<double> growth;
   final bool rises;
   final bool holds;
+  final double? screenRatio;
 
   @override
   _RenderFloat createRenderObject(BuildContext context) => _RenderFloat(
@@ -452,6 +467,7 @@ class _Float extends SingleChildRenderObjectWidget {
     growth: growth,
     rises: rises,
     holds: holds,
+    screenRatio: screenRatio,
   );
 
   @override
@@ -462,7 +478,8 @@ class _Float extends SingleChildRenderObjectWidget {
         ..margin = margin
         ..growth = growth
         ..rises = rises
-        ..holds = holds;
+        ..holds = holds
+        ..screenRatio = screenRatio;
 }
 
 /// Spans the overlay; lays what floats out and stands it as [_Float] says,
@@ -477,6 +494,7 @@ class _RenderFloat extends RenderShiftedBox {
     required this._growth,
     required this._rises,
     required this._holds,
+    required this._screenRatio,
   }) : super(null);
 
   Rect _anchor;
@@ -522,6 +540,16 @@ class _RenderFloat extends RenderShiftedBox {
   set holds(bool value) {
     if (value == _holds) return;
     _holds = value;
+    markNeedsLayout();
+  }
+
+  double? _screenRatio;
+
+  /// The screen's pixels a point of the window, where what floats stands on
+  /// the screen's whole pixels; none where it stands where its place falls.
+  set screenRatio(double? value) {
+    if (value == _screenRatio) return;
+    _screenRatio = value;
     markNeedsLayout();
   }
 
@@ -571,10 +599,14 @@ class _RenderFloat extends RenderShiftedBox {
     child.layout(laidIn, parentUsesSize: true);
     final grown = child.size;
     final at = _place.at(_anchor, grown, size, _margin);
-    final stands = Offset(
+    final inside = Offset(
       _inside(at.dx, grown.width, size.width),
       _inside(at.dy, grown.height, size.height),
     );
+    final stands = switch (_screenRatio) {
+      final ratio? => onScreenPixels(this, inside, ratio),
+      null => inside,
+    };
     (child.parentData! as BoxParentData).offset = stands;
     final home = _place.home(_anchor);
     _from = Offset(

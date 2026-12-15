@@ -808,7 +808,8 @@ final class PickListed extends Listed {
 /// name over what it is, what you typed in either in bold, and how it
 /// stands at its end ([MentionRow]); `$`, `/` and `#` list the agent's
 /// skills, its commands and the files, each its glyph's row ([PickRow]).
-/// The row Enter picks is on the hover's ground. What doesn't fit scrolls.
+/// The row Enter picks is on the hover's ground. What doesn't fit scrolls,
+/// under its own edge, with no line at either end.
 class MentionList extends StatelessWidget {
   const MentionList({
     super.key,
@@ -860,8 +861,9 @@ class MentionList extends StatelessWidget {
         borderRadius: BorderRadius.circular(Radii.float),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
+      // No bar stands at either end of it, so it draws no line there: its
+      // rows go on under its own edge (polish.md, *13*; A326).
       child: GlideScrollView(
-        bars: BarsAt.both,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
