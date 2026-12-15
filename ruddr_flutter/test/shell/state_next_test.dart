@@ -3,7 +3,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
+import 'package:ruddr_flutter/src/shell.dart' show Shell;
 import 'package:ruddr_flutter/src/shell/state_today.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -82,6 +84,59 @@ FontWeight _weightOf(WidgetTester tester, String words) {
   });
   return weight ?? FontWeight.normal;
 }
+
+/// How far, in points, the line at now stands from the right of Today and
+/// Next in design page 47's `#next-a` (round3.html's `.tn`, 120 + 326 + the
+/// rest, 190, inside its panel's 12 each side): the app's Today and Next
+/// keeps the same 12 at the panel's right.
+const drawnNowFromRight = 190.0;
+
+/// The line Next › over the Next column stands in at rest: the colour of
+/// the outline drawn over it.
+Color? nextOutline(WidgetTester tester) {
+  final outline = tester.widget<DecoratedBox>(
+    find
+        .ancestor(
+          of: nextOverColumn,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.position == DecorationPosition.foreground,
+          ),
+        )
+        .first,
+  );
+  return (outline.decoration as BoxDecoration).border?.top.color;
+}
+
+/// The words shown under the bars on the lane headed [lane], asked fixes
+/// and re-review, each by its words and its place among them, with where
+/// it stands.
+Map<(String, int), Rect> barWordsOn(WidgetTester tester, String lane) {
+  final head = tester.getCenter(inToday(find.text(lane))).dy;
+  final shown = inToday(
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          (widget.data == 'asked fixes' || widget.data == 're-review'),
+    ),
+  );
+  return {
+    for (var each = 0; each < shown.evaluate().length; each++)
+      if ((tester.getCenter(shown.at(each)).dy - head).abs() <
+          TodayAndNext.lane / 2)
+        (tester.widget<Text>(shown.at(each)).data!, each): tester.getRect(
+          shown.at(each),
+        ),
+  };
+}
+
+/// How many pairs of [rects] stand over each other.
+int overlapping(List<Rect> rects) => [
+  for (var one = 0; one < rects.length; one++)
+    for (var other = one + 1; other < rects.length; other++)
+      if (rects[one].overlaps(rects[other])) (one, other),
+].length;
 
 /// The words of the row of the unit titled [title] in Next alone that say
 /// [words].
@@ -1210,6 +1265,135 @@ void main() {
             },
         },
         {'block Crash on an empty table, ringed'},
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2 with its land queue, Crash on an empty table's land checked and six more waiting, its state open where Today and Next is as wide as page 47's #next-a, 660 points,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.landing));
+
+      testWidgets(
+        'when it shows, '
+        'then the line at now stands within 2 px of where #next-a draws it, 190 points from the right of Today and Next (state-r3/p2 A).',
+        (tester) async {
+          await openToday(tester, backend, window: next660);
+
+          final today = tester.getRect(find.byType(TodayAndNext));
+
+          expect(
+            nowLineX(tester),
+            closeTo(today.right - drawnNowFromRight * Shell.zoom, 2),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows, '
+        "then Crash on an empty table's block is #next-a's land, 116 points wide, and Batch retries' a member's, 108 (state-r3/p2 A).",
+        (tester) async {
+          await openToday(tester, backend, window: next660);
+
+          double pointsOf(String title) =>
+              tester.getSize(nextBlockOf(title)).width;
+
+          expect(
+            (
+              land: pointsOf('Crash on an empty table'),
+              member: pointsOf('Batch retries'),
+            ),
+            (land: 116.0, member: 108.0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows, '
+        "then Crash on an empty table's block reads its code, A3, then its title (state-r3/p2 A).",
+        (tester) async {
+          await openToday(tester, backend, window: next660);
+
+          expect(
+            tester
+                .widget<Text>(
+                  find.descendant(
+                    of: nextBlockOf('Crash on an empty table'),
+                    matching: find.byType(Text),
+                  ),
+                )
+                .data,
+            'A3 Crash on an empty table',
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows in the light theme, '
+        "then Next › stands at rest in the theme's second line (state-r3/p2 A).",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await openToday(tester, backend, window: next660);
+
+          expect(
+            nextOutline(tester),
+            Palette.of(tester.element(nextOverColumn)).line2,
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows in the dark theme, '
+        "then Next › stands at rest in the theme's second line (state-r3/p2 A).",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.dark);
+          await openToday(tester, backend, window: next660);
+
+          expect(
+            nextOutline(tester),
+            Palette.of(tester.element(nextOverColumn)).line2,
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows in the light theme, '
+        "then the words under the reviewer's bars stand apart, re-review whole, none over another (state-r3/p2 A).",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.light);
+          await openToday(tester, backend, window: next660);
+
+          final words = barWordsOn(tester, 'reviewer');
+
+          expect(
+            (
+              reReview: words.keys.where((at) => at.$1 == 're-review').length,
+              over: overlapping(words.values.toList()),
+            ),
+            (reReview: 1, over: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows in the dark theme, '
+        "then the words under the reviewer's bars stand apart, re-review whole, none over another (state-r3/p2 A).",
+        (tester) async {
+          setSystemBrightness(tester, Brightness.dark);
+          await openToday(tester, backend, window: next660);
+
+          final words = barWordsOn(tester, 'reviewer');
+
+          expect(
+            (
+              reReview: words.keys.where((at) => at.$1 == 're-review').length,
+              over: overlapping(words.values.toList()),
+            ),
+            (reReview: 1, over: 0),
+          );
+        },
       );
     },
   );

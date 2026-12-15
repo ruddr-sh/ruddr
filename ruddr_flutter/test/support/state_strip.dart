@@ -24,6 +24,10 @@ import 'phone.dart';
 import 'quiet_fixtures.dart';
 import 'state_page_fixtures.dart';
 
+/// A desktop window where Today and Next is as wide as design page 47's
+/// `#next-a` draws it, 660 points.
+const next660 = Size(1052, 800);
+
 /// Starts the app on [backend] in a desktop window the size of the quiet
 /// page's, or [window] when given, at one pixel a point, at [at], the time
 /// its states at rest were drawn unless given, and opens Round 2, letting
@@ -332,19 +336,64 @@ Finder get zoomTabs =>
 Finder zoomTab(String label) =>
     find.descendant(of: zoomTabs, matching: find.text(label));
 
+/// The words its axis names [hour] by, as `17:00`.
+String _named(DateTime hour) =>
+    '${hour.hour.toString().padLeft(2, '0')}:'
+    '${hour.minute.toString().padLeft(2, '0')}';
+
 /// Where [at] stands across the day, as its axis reads, from the hours
 /// [early] and [late] it names, as `17:00` and `18:00`.
-double xAt(WidgetTester tester, DateTime at, DateTime early, DateTime late) {
-  String named(DateTime hour) =>
-      '${hour.hour.toString().padLeft(2, '0')}:'
-      '${hour.minute.toString().padLeft(2, '0')}';
-  final from = tester.getCenter(inToday(find.text(named(early)))).dx;
-  final to = tester.getCenter(inToday(find.text(named(late)))).dx;
-  return from +
-      (to - from) *
-          at.difference(early).inSeconds /
-          late.difference(early).inSeconds;
-}
+double xAt(WidgetTester tester, DateTime at, DateTime early, DateTime late) =>
+    _across(
+      at,
+      (x: tester.getCenter(inToday(find.text(_named(early)))).dx, at: early),
+      (x: tester.getCenter(inToday(find.text(_named(late)))).dx, at: late),
+    );
+
+/// Where [at] stands across the day, read against the hour [hour] its axis
+/// names and the line at now, which stands at [now]: on the desktop's day
+/// at 4 h, the axis names its hours two apart, and the one before 18:00
+/// gives way to the dashed line's words (state-r3/p2 A).
+double xAgainstNow(
+  WidgetTester tester,
+  DateTime at,
+  DateTime hour,
+  DateTime now,
+) => _across(
+  at,
+  (x: tester.getCenter(inToday(find.text(_named(hour)))).dx, at: hour),
+  (x: nowLineX(tester), at: now),
+);
+
+/// Where [at] stands across the window, between two places on the day and
+/// the times they stand at.
+double _across(
+  DateTime at,
+  ({double x, DateTime at}) from,
+  ({double x, DateTime at}) to,
+) =>
+    from.x +
+    (to.x - from.x) *
+        at.difference(from.at).inSeconds /
+        to.at.difference(from.at).inSeconds;
+
+/// Where the line at now stands across the window: the left of Next's
+/// head, whose line it is.
+double nowLineX(WidgetTester tester) => tester
+    .getRect(
+      find
+          .ancestor(
+            of: inToday(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Text && (widget.data ?? '').startsWith('now '),
+              ),
+            ),
+            matching: find.byType(Container),
+          )
+          .first,
+    )
+    .left;
 
 /// When each bar [finder] finds starts and ends on the day, to the minute,
 /// the earliest first, as `17:30 to 17:45, 18:00 to 18:51`: its edges read
@@ -355,19 +404,47 @@ String timesOf(
   Finder finder,
   DateTime early,
   DateTime late,
+) => _timesBetween(
+  tester,
+  finder,
+  (x: xAt(tester, early, early, late), at: early),
+  (x: xAt(tester, late, early, late), at: late),
+);
+
+/// When each bar [finder] finds starts and ends on the day, as [timesOf]
+/// says, its edges read against the hour [hour] its axis names and the
+/// line at now, which stands at [now], as [xAgainstNow] places them.
+String timesAgainstNow(
+  WidgetTester tester,
+  Finder finder,
+  DateTime hour,
+  DateTime now,
+) => _timesBetween(
+  tester,
+  finder,
+  (x: tester.getCenter(inToday(find.text(_named(hour)))).dx, at: hour),
+  (x: nowLineX(tester), at: now),
+);
+
+/// When each bar [finder] finds starts and ends, its edges read between
+/// two places on the day and the times they stand at.
+String _timesBetween(
+  WidgetTester tester,
+  Finder finder,
+  ({double x, DateTime at}) from,
+  ({double x, DateTime at}) to,
 ) {
-  final from = xAt(tester, early, early, late);
-  final to = xAt(tester, late, early, late);
-  String at(double x) {
-    final time = early.add(
+  String at(double x) => _named(
+    from.at.add(
       Duration(
-        minutes: ((x - from) / (to - from) * late.difference(early).inMinutes)
-            .round(),
+        minutes:
+            ((x - from.x) /
+                    (to.x - from.x) *
+                    to.at.difference(from.at).inMinutes)
+                .round(),
       ),
-    );
-    return '${time.hour.toString().padLeft(2, '0')}:'
-        '${time.minute.toString().padLeft(2, '0')}';
-  }
+    ),
+  );
 
   final rects = [
     for (var each = 0; each < finder.evaluate().length; each++)

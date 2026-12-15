@@ -12,10 +12,6 @@ import '../support/system.dart';
 // coordinator's holds the land queue, and Next › opens the queues alone; on
 // the phone upright, the lands first, Next on the selector opening them.
 
-/// A desktop window where Today and Next is as wide as the page draws it,
-/// 660.
-const next660 = Size(1052, 800);
-
 /// Opens Sync v2's state with its land queue on the desktop, in [next660].
 Future<void> openLandingOnDesktop(WidgetTester tester) async {
   await showStatePage(

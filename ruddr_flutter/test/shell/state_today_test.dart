@@ -118,8 +118,8 @@ Finder markOf(String words) => find.byWidgetPredicate(
   (widget) => widget is TodayMarkView && widget.mark.label == words,
 );
 
-/// The hours its axis names at 4 h, which [xAt] reads.
-final five = StatePage.at(17, 0);
+/// The hour its axis names at 4 h, which [xAgainstNow] reads with the line
+/// at now.
 final six = StatePage.at(18, 0);
 
 /// How much of the day shows as it cross-fades with Next alone: the fade
@@ -206,7 +206,7 @@ void main() {
             implementer: onLane(tester, wait, 'implementer'),
             toNow: near(
               tester.getRect(wait).right,
-              xAt(tester, StatePage.drawnAt, five, six),
+              xAgainstNow(tester, StatePage.drawnAt, six, StatePage.drawnAt),
             ),
             under: inToday(find.text('waits on you')).evaluate().length,
           ),
@@ -228,7 +228,7 @@ void main() {
             reviewer: onLane(tester, review, 'reviewer'),
             toNow: near(
               tester.getRect(review).right,
-              xAt(tester, StatePage.drawnAt, five, six),
+              xAgainstNow(tester, StatePage.drawnAt, six, StatePage.drawnAt),
             ),
             live: tester.widget<TodayBar>(review).live,
             under: inToday(find.text('re-review')).evaluate().length,
@@ -253,7 +253,7 @@ void main() {
           (
             stops: near(
               batch.right,
-              xAt(tester, StatePage.at(18, 12), five, six),
+              xAgainstNow(tester, StatePage.at(18, 12), six, StatePage.drawnAt),
             ),
             fixes: near(fixes.left, batch.right),
           ),
@@ -324,8 +324,8 @@ void main() {
         expect(
           midway,
           inExclusiveRange(
-            xAt(tester, StatePage.readAt, five, six) + 1,
-            xAt(tester, StatePage.drawnAt, five, six) - 1,
+            xAgainstNow(tester, StatePage.readAt, six, StatePage.drawnAt) + 1,
+            xAgainstNow(tester, StatePage.drawnAt, six, StatePage.drawnAt) - 1,
           ),
         );
       },
@@ -341,7 +341,7 @@ void main() {
           (
             line: near(
               readLineX(tester),
-              xAt(tester, StatePage.readAt, five, six),
+              xAgainstNow(tester, StatePage.readAt, six, StatePage.drawnAt),
             ),
             words: near(
               tester.getCenter(inToday(find.text('16:30'))).dx,
@@ -770,22 +770,23 @@ void main() {
       );
     });
 
-    testWidgets('when you choose 1 h, '
-        'then the day shows the last hour, its quarters on its axis.', (
-      tester,
-    ) async {
-      await openToday(tester, backend);
+    testWidgets(
+      'when you choose 1 h, '
+      'then the day shows the last hour, its half hours on its axis (state-r3/p2 A).',
+      (tester) async {
+        await openToday(tester, backend);
 
-      await tapAndLetEnd(tester, inToday(find.text('1 h')));
+        await tapAndLetEnd(tester, inToday(find.text('1 h')));
 
-      expect(
-        (
-          quarter: inToday(find.text('18:15')).evaluate().length,
-          before: inToday(find.text('17:00')).evaluate().length,
-        ),
-        (quarter: 1, before: 0),
-      );
-    });
+        expect(
+          (
+            half: inToday(find.text('18:30')).evaluate().length,
+            before: inToday(find.text('17:00')).evaluate().length,
+          ),
+          (half: 1, before: 0),
+        );
+      },
+    );
 
     testWidgets('when you choose Today, '
         'then the day reaches back to the morning, 06:00 on its axis.', (
@@ -852,9 +853,9 @@ void main() {
     testWidgets('when the wheel turns up over the dashed line with Ctrl held, '
         'then the hours stand further apart.', (tester) async {
       await openToday(tester, backend);
+      // From the dashed line, at 16:30, to 18:00 on the axis.
       double hour() =>
-          tester.getCenter(inToday(find.text('17:00'))).dx -
-          tester.getCenter(inToday(find.text('16:00'))).dx;
+          tester.getCenter(inToday(find.text('18:00'))).dx - readLineX(tester);
       final before = hour();
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -900,7 +901,7 @@ void main() {
         expect(
           readLineX(tester),
           moreOrLessEquals(
-            xAt(tester, StatePage.drawnAt, five, six),
+            xAgainstNow(tester, StatePage.drawnAt, six, StatePage.drawnAt),
             epsilon: 1,
           ),
         );
@@ -925,7 +926,13 @@ void main() {
         expect(
           readLineX(tester),
           moreOrLessEquals(
-            xAt(tester, StatePage.at(17, 30), five, six),
+            // 18:00 gives way to the dashed line's words, at 17:30.
+            xAgainstNow(
+              tester,
+              StatePage.at(17, 30),
+              StatePage.at(16, 0),
+              StatePage.drawnAt,
+            ),
             epsilon: 1,
           ),
         );
@@ -993,7 +1000,7 @@ void main() {
 
     testWidgets(
       'when Batch retries starts, '
-      "then of the bars, blocks and marks only Batch retries' new bar builds, and Schema export's block, which takes its place in Next.",
+      "then of the bars, blocks and marks only Batch retries' new bar builds, and Export to CSV's block, which comes into Next as Batch retries leaves it (state-r3/p2 A).",
       (tester) async {
         await openToday(tester, backend);
 
@@ -1024,7 +1031,7 @@ void main() {
                 _ => null,
               },
           },
-          {'bar Batch retries', 'block Schema export'},
+          {'bar Batch retries', 'block Export to CSV'},
         );
       },
     );
@@ -1401,7 +1408,7 @@ void main() {
         expect(
           readLineX(tester),
           moreOrLessEquals(
-            xAt(tester, StatePage.readAt, five, six),
+            xAgainstNow(tester, StatePage.readAt, six, StatePage.drawnAt),
             epsilon: 1,
           ),
         );
@@ -2145,7 +2152,7 @@ void main() {
       final wait = barOf('The repeat', TodayWork.wait);
       expect(
         (
-          times: timesOf(tester, wait, five, six),
+          times: timesAgainstNow(tester, wait, six, StatePage.drawnAt),
           implementer: onLane(tester, wait.first, 'implementer'),
         ),
         (times: '17:30 to 18:00', implementer: true),
@@ -2185,8 +2192,18 @@ void main() {
 
       expect(
         (
-          wait: timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
-          fix: timesOf(tester, barOf('The repeat', TodayWork.fix), five, six),
+          wait: timesAgainstNow(
+            tester,
+            barOf('The repeat', TodayWork.wait),
+            six,
+            StatePage.drawnAt,
+          ),
+          fix: timesAgainstNow(
+            tester,
+            barOf('The repeat', TodayWork.fix),
+            six,
+            StatePage.drawnAt,
+          ),
         ),
         (wait: '17:30 to 18:00', fix: '18:00 to 18:51'),
       );
@@ -2224,7 +2241,12 @@ void main() {
       await openToday(tester, backend);
 
       expect(
-        timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+        timesAgainstNow(
+          tester,
+          barOf('The repeat', TodayWork.wait),
+          six,
+          StatePage.drawnAt,
+        ),
         '17:30 to 18:00',
       );
     },
@@ -2259,11 +2281,11 @@ void main() {
 
           expect(
             (
-              times: timesOf(
+              times: timesAgainstNow(
                 tester,
                 barOf('The repeat', TodayWork.wait),
-                five,
                 six,
+                StatePage.drawnAt,
               ),
               under: inToday(find.text('waits on you')).evaluate().length,
             ),
@@ -2319,13 +2341,18 @@ void main() {
 
       expect(
         (
-          next: timesOf(
+          next: timesAgainstNow(
             tester,
             barOf('The next one', TodayWork.build),
-            five,
             six,
+            StatePage.drawnAt,
           ),
-          wait: timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+          wait: timesAgainstNow(
+            tester,
+            barOf('The repeat', TodayWork.wait),
+            six,
+            StatePage.drawnAt,
+          ),
         ),
         (next: '17:45 to 18:15', wait: '17:30 to 17:45, 18:15 to 18:51'),
       );
@@ -2365,13 +2392,18 @@ void main() {
 
       expect(
         (
-          next: timesOf(
+          next: timesAgainstNow(
             tester,
             barOf('The next one', TodayWork.build),
-            five,
             six,
+            StatePage.drawnAt,
           ),
-          wait: timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+          wait: timesAgainstNow(
+            tester,
+            barOf('The repeat', TodayWork.wait),
+            six,
+            StatePage.drawnAt,
+          ),
         ),
         (next: '17:10 to 18:15', wait: '18:15 to 18:51'),
       );
@@ -2416,7 +2448,12 @@ void main() {
       await openToday(tester, backend);
 
       expect(
-        timesOf(tester, barOf('The repeat', TodayWork.wait), five, six),
+        timesAgainstNow(
+          tester,
+          barOf('The repeat', TodayWork.wait),
+          six,
+          StatePage.drawnAt,
+        ),
         '17:30 to 17:45, 18:00 to 18:51',
       );
     },
@@ -3143,7 +3180,7 @@ void main() {
       );
 
       testWidgets(
-        'when the wheel turns up over the day at 11:00, '
+        'when the wheel turns up over the day at 12:00, '
         'then the day stays at its oldest end, the panel staying where it is.',
         (tester) async {
           await openToday(tester, backend, window: short);
@@ -3155,14 +3192,14 @@ void main() {
           );
           await letMotionEnd(tester);
           final before = (
-            eleven: tester.getCenter(inToday(find.text('11:00'))).dx,
+            noon: tester.getCenter(inToday(find.text('12:00'))).dx,
             panel: panelScroll(tester).pixels,
           );
 
           await turnWheel(
             tester,
             Offset(
-              before.eleven,
+              before.noon,
               tester.getCenter(inToday(find.text('reviewer'))).dy,
             ),
             -100,
@@ -3172,8 +3209,8 @@ void main() {
           expect(
             (
               atOldest: near(
-                tester.getCenter(inToday(find.text('11:00'))).dx,
-                before.eleven,
+                tester.getCenter(inToday(find.text('12:00'))).dx,
+                before.noon,
               ),
               panel: panelScroll(tester).pixels,
             ),

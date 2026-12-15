@@ -29,6 +29,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/whole_pixels.dart';
 import 'bar_panel.dart' show PanelBack;
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
@@ -212,10 +213,6 @@ class TodayAndNext extends HookConsumerWidget {
   /// Opens a unit as the state's item, or on the phone reads it as its
   /// sheet opens.
   final ValueChanged<StateUnit> onOpen;
-
-  /// The day's width at most beside Next, on the desktop and a phone turned
-  /// sideways.
-  static const _dayMost = 480.0;
 
   /// A lane's band, from its top line: where its face, its day's bars and
   /// marks and its Next's blocks stand, and the whole lane on the phone. On
@@ -457,7 +454,8 @@ class TodayAndNext extends HookConsumerWidget {
     );
     // The selector takes a row of its own over the axis: with Next among
     // them, its choices no longer fit the lanes' heads' column, the
-    // desktop's 112 px as the phone's 30 (design page 8's round 2, side).
+    // desktop's 120 px (design page 47's `.tn`) as the phone's 30 (design
+    // page 8's round 2, side).
     // It's the rail's tabs, as tall as they stand (look.md, *Tabs*), built
     // again only as its choice changes: the wheel's pan leaves it as it is.
     final selector = _Keeps(
@@ -549,7 +547,7 @@ class TodayAndNext extends HookConsumerWidget {
         final dayWidth = switch (look.next) {
           final next? => math.max(0.0, rest - next),
           null => math.min(
-            (rest - look.nextLeast).clamp(look.dayLeast, _dayMost),
+            (rest - look.nextLeast).clamp(look.dayLeast, look.dayMost),
             math.max(0.0, rest - _NextLane.leastOf(look.beside)),
           ),
         };
@@ -1002,6 +1000,7 @@ class _Look {
     this.next,
     this.nextLeast = 0,
     this.dayLeast = 0,
+    this.dayMost = 480,
     required this.nextInset,
     required this.nextGap,
     required this.allWords,
@@ -1028,6 +1027,11 @@ class _Look {
   final double? next;
   final double nextLeast;
   final double dayLeast;
+
+  /// The day's width at most beside Next: on the desktop, design page 47's
+  /// 326 (#next-a), so that at the page's width now stands where it draws
+  /// it (state-r3/p2 A); on a phone turned sideways, round 2's 480.
+  final double dayMost;
   final double nextInset;
   final double nextGap;
 
@@ -1052,13 +1056,15 @@ class _Look {
 
   static const desktop = _Look(
     padding: EdgeInsets.fromLTRB(26, 2, 10, 0),
-    heads: 112,
+    // Design page 47's `.tn`, 120 + 326 + the rest (state-r3/p2 A).
+    heads: 120,
     named: true,
     axis: 26,
     type: _type,
     axisTop: 7,
     nextLeast: 12 + NextBlock.desktopWidth + 6 + 24,
     dayLeast: 200,
+    dayMost: 326,
     nextInset: 8,
     nextGap: 10,
     allWords: true,
@@ -1108,11 +1114,16 @@ class _NextLook {
     required this.blockHeight,
     required this.blockType,
     required this.inset,
+    double? land,
     this.one = false,
-  });
+  }) : land = land ?? block;
 
   /// Its blocks' width, height and type.
   final double block;
+
+  /// The width of the land being checked's block, on the coordinator's
+  /// lane.
+  final double land;
   final double blockHeight;
   final double blockType;
 
@@ -1124,6 +1135,7 @@ class _NextLook {
 
   static const beside = _NextLook(
     block: NextBlock.desktopWidth,
+    land: NextBlock.landWidth,
     blockHeight: NextBlock.desktopHeight,
     blockType: _type,
     inset: 12,
@@ -3029,13 +3041,21 @@ class _NextHead extends StatelessWidget {
     // opens with in its sheet does, at every width: whole where the head
     // holds it, now's time cut short before it, and gone where no room is
     // left for it; narrower, its word cut short; narrower than its room
-    // and its ›, cut at the head's edge.
-    final button = Button(
-      label: 'Next',
-      after: Glyphs.chevronRight,
-      look: ButtonLook.ghost,
-      small: true,
-      onPressed: onAlone,
+    // and its ›, cut at the head's edge. It stands in the kit's line at
+    // rest, as the page draws it (state-r3/p2 A).
+    final button = DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.control(Button.smallHeight)),
+        border: PixelBorder.allOf(context, color: palette.line2),
+      ),
+      child: Button(
+        label: 'Next',
+        after: Glyphs.chevronRight,
+        look: ButtonLook.ghost,
+        small: true,
+        onPressed: onAlone,
+      ),
     );
     final wide = Button.widthOf(
       context,
@@ -3140,7 +3160,15 @@ class _NextLane extends HookWidget {
     final count = queue.length;
     // After the line at now.
     final room = width - 1.5 - look.inset;
-    final whole = look.block + _gap;
+    // The land being checked's block, alone on the coordinator's lane, is
+    // the page's `.qb.land`, wider than a member's (state-r3/p2 A).
+    final widest = switch (queue) {
+      [[final first, ...], ...]
+          when firstAlone && ringed.contains(first.name) =>
+        look.land,
+      _ => look.block,
+    };
+    final whole = widest + _gap;
     final most = firstAlone ? math.min(1, count) : count;
     // As many whole blocks as fit, beside how many more where more wait.
     var fit = switch (look) {
@@ -3154,13 +3182,13 @@ class _NextLane extends HookWidget {
     // for that ([leastOf]). Where no whole block fits, the lane's one
     // place is that narrowed one, so that its last block folds away where
     // it stood.
-    var block = look.block;
+    var block = widest;
     if (!look.one && fit == 0) {
       final narrowed = count > 1 ? room - _gap - _more : room;
       if (count > 0 && narrowed >= _narrowest) {
         fit = 1;
         block = narrowed;
-      } else if (room < look.block) {
+      } else if (room < widest) {
         block = room;
       }
     }
@@ -3334,7 +3362,8 @@ class _MoreUnits extends StatelessWidget {
 /// phone (design page 8's round 2), or narrowed beside how many more
 /// (design page 47's `.qb.nar`). [ringed], it is the land being checked on
 /// the coordinator's lane (the page's `.qb.land`): a ring for its marker,
-/// and itself ringed in ink.
+/// itself ringed in ink, and its unit's code before its title, as Next's
+/// rows name a unit (state-r3/p2 A).
 class NextBlock extends HookWidget {
   const NextBlock({
     super.key,
@@ -3351,9 +3380,14 @@ class NextBlock extends HookWidget {
   final double fontSize;
   final bool ringed;
 
-  /// Its size on the desktop.
-  static const desktopWidth = 96.0;
+  /// Its size on the desktop: design page 47's `.qb`, 96 wide and 6 of
+  /// room each side, as the page draws it (state-r3/p2 A).
+  static const desktopWidth = 108.0;
   static const desktopHeight = 20.0;
+
+  /// The land being checked's width on the desktop: the page's
+  /// `.qb.land`, 104 wide and its room.
+  static const landWidth = 116.0;
 
   @override
   Widget build(BuildContext context) {
@@ -3398,7 +3432,7 @@ class NextBlock extends HookWidget {
               ),
               Flexible(
                 child: Text(
-                  unit.title,
+                  ringed ? '${unit.name} ${unit.title}' : unit.title,
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
@@ -4327,8 +4361,10 @@ class _RenderOnDay extends RenderBox
                   : shownLeft,
               data.top,
             );
+            // Placed with the marks' words, clear of a later one's.
+            if (shows) words.add((child, data));
           }
-          data.shows = shows;
+          if (data.role == _Role.bar) data.shows = shows;
         case _Role.mark:
           child.layout(free);
           data
@@ -4366,24 +4402,39 @@ class _RenderOnDay extends RenderBox
             ..shows = read != null;
       }
     }
-    // Each mark's words, the latest first, where they fit whole in the day
-    // clear of a later one's, else none, its card telling them (A186):
-    // under it in the middle, or at its right end near the day's where
-    // they'd run past it.
+    // Each mark's and each bar's words, the latest first, where they fit
+    // whole in the day clear of a later one's, else none, its card telling
+    // them (A186): a mark's under it in the middle, or at its right end
+    // near the day's where they'd run past it; a bar's at its start, or at
+    // its end while it goes on. Without room for every mark's, only the
+    // latest mark's.
+    DateTime momentOf(_OnDayData data) =>
+        data.atEnd ? data.to ?? frame.now : data.from!;
     words.sort(
-      (a, b) => switch (b.$2.from!.compareTo(a.$2.from!)) {
+      (a, b) => switch (momentOf(b.$2).compareTo(momentOf(a.$2))) {
         0 => b.$2.order.compareTo(a.$2.order),
         final by => by,
       },
     );
+    final latestMark = words
+        .where((word) => word.$2.role == _Role.markWords)
+        .firstOrNull;
     final worded = <({double left, double right})>[];
-    for (final (child, data) in _allWords ? words : words.take(1)) {
-      final x = xOf(data.from!);
+    for (final word in words) {
+      final (child, data) = word;
+      final isMark = data.role == _Role.markWords;
+      if (isMark && !_allWords && word != latestMark) continue;
       final wide = child.size.width;
-      final centred = x - wide / 2;
-      final left = centred + wide > width
-          ? math.min(width, x + 19) - wide
-          : math.max(0.0, centred);
+      final double left;
+      if (isMark) {
+        final x = xOf(data.from!);
+        final centred = x - wide / 2;
+        left = centred + wide > width
+            ? math.min(width, x + 19) - wide
+            : math.max(0.0, centred);
+      } else {
+        left = data.offset.dx;
+      }
       final right = left + wide;
       final fits =
           left >= 0 &&

@@ -30,10 +30,14 @@ List<String> moreListed(WidgetTester tester) {
   return tops.keys.toList()..sort((a, b) => tops[a]!.compareTo(tops[b]!));
 }
 
-/// Opens Sync v2's state on [backend], at the drawing's size, where the
-/// implementer's Next fits Batch retries and says +3.
+/// A window where the implementer's Next fits Batch retries and says +3,
+/// with room for a second block.
+const fitsOne = Size(1130, 800);
+
+/// Opens Sync v2's state on [backend] in [fitsOne], where the implementer's
+/// Next fits Batch retries and says +3.
 Future<void> openToday(WidgetTester tester, FakeBackend backend) async {
-  await showStatePage(tester, backend, StatePage.syncV2.id);
+  await showStatePage(tester, backend, StatePage.syncV2.id, window: fitsOne);
   await openState(tester);
 }
 
@@ -168,7 +172,7 @@ void main() {
   testWidgets(
     "Given Sync v2 coming back with its team's units, its state open, the mouse on the implementer's +3, in the light theme, "
     'when the window is captured, '
-    'then the capture is the size of a desktop drawing.',
+    'then the capture is the size of the window, 1130 wide.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await openToday(tester, StatePage.backend(state: StatePage.today));
@@ -176,14 +180,14 @@ void main() {
 
       final size = await captureWindow(tester, 'l136/next-more.light');
 
-      expect(size, desktopDrawing);
+      expect(size, fitsOne);
     },
   );
 
   testWidgets(
     "Given Sync v2 coming back with its team's units, its state open, the mouse on the implementer's +3, in the dark theme, "
     'when the window is captured, '
-    'then the capture is the size of a desktop drawing.',
+    'then the capture is the size of the window, 1130 wide.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await openToday(tester, StatePage.backend(state: StatePage.today));
@@ -191,7 +195,7 @@ void main() {
 
       final size = await captureWindow(tester, 'l136/next-more.dark');
 
-      expect(size, desktopDrawing);
+      expect(size, fitsOne);
     },
   );
 }
