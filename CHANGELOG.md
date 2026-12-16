@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.286.0
+<!-- at 653d1de7 -->
+
+- feat: Notes a Markdown file in Files where it reads, as a page: a Ctrl-click on a block, or Note on words you select, notes their lines, and each thread's card stands beside its block under the file's head, which spans the page and its threads. <!-- 20261212195626-A301.md -->
+- fix: Draws the state's Today and Next as its design draws it: Next › in its outline, the day no wider than drawn so the line at now stands where drawn, Next's blocks at their drawn widths, and the land being checked named by its unit's code before its title. <!-- 20261214231915-L409.md -->
+- fix: Lists the units a "+N" beside a block in Next stands for when the pointer rests on it, however narrow Next is. <!-- 20261215011527-L412.md -->
+
 ## 0.285.0
 <!-- at d8c7e571 -->
 
