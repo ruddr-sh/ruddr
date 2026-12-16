@@ -71,33 +71,35 @@ class StateFade extends StatefulWidget {
 }
 
 class _StateFadeState extends State<StateFade> with TickerProviderStateMixin {
-  late final _Fade _on;
-  _Fade? _also;
+  late final EasedState _on;
+  EasedState? _also;
 
   double get _onEnd => widget.at ?? (widget.on ? 1 : 0);
 
   @override
   void initState() {
     super.initState();
-    _on = _Fade(_onEnd);
-    if (widget.also case final also?) _also = _Fade(also ? 1 : 0);
+    _on = _eased(_onEnd);
+    if (widget.also case final also?) _also = _eased(also ? 1 : 0);
   }
+
+  EasedState _eased(double t) => EasedState(t, vsync: this, moved: _moved);
 
   @override
   void didUpdateWidget(StateFade oldWidget) {
     super.didUpdateWidget(oldWidget);
     _ease(_on, _onEnd, held: widget.at != null);
     if (widget.also case final also?) {
-      _ease(_also ??= _Fade(also ? 1 : 0), also ? 1 : 0, held: false);
+      _ease(_also ??= _eased(also ? 1 : 0), also ? 1 : 0, held: false);
     }
   }
 
   /// Eases [fade] to [end] from where it stands, unless it heads there
   /// already: over a small change of state's time, or at once while a
   /// finger [held] it.
-  void _ease(_Fade fade, double end, {required bool held}) {
+  void _ease(EasedState fade, double end, {required bool held}) {
     if (end == fade.end) return;
-    fade.ease(end, held ? Duration.zero : Motion.of(context).short, this);
+    fade.ease(end, held ? Duration.zero : Motion.of(context).short);
   }
 
   void _moved() => setState(() {});
@@ -116,11 +118,18 @@ class _StateFadeState extends State<StateFade> with TickerProviderStateMixin {
   };
 }
 
-/// How far one state of a [StateFade] is on: eased on the one curve from
-/// where it stood when its state last changed, its clock made with its
-/// first change.
-class _Fade {
-  _Fade(double t) : _tween = Tween(begin: t, end: t);
+/// How far one state is on, from 0 to 1, as a [StateFade] or a control
+/// eases it: on the one curve from where it stood when its state last
+/// changed, its clock on [vsync] made with its first change, [moved] told
+/// at each step. One that a transition alone follows, through its
+/// [animation], takes no [moved], so that nothing builds again as it steps.
+/// Its owner disposes it.
+class EasedState {
+  EasedState(double t, {required this.vsync, this.moved})
+    : _tween = Tween(begin: t, end: t);
+
+  final TickerProvider vsync;
+  final VoidCallback? moved;
 
   final Tween<double> _tween;
   AnimationController? _clock;
@@ -135,22 +144,36 @@ class _Fade {
     null => end,
   };
 
-  /// Eases from where it stands to [end] over [time], [state] building
-  /// again at each step.
-  void ease(double end, Duration time, _StateFadeState state) {
-    final clock = _clock ??= AnimationController(vsync: state)
-      ..addListener(state._moved);
+  /// Where it stands, as what a transition follows from frame to frame.
+  Animation<double> get animation => switch (_eased) {
+    final eased? => _animation ??= _tween.animate(eased),
+    null => AlwaysStoppedAnimation(end),
+  };
+  Animation<double>? _animation;
+
+  /// Eases to [end] over [time], from where it stands, or from [from] when
+  /// given.
+  void ease(double end, Duration time, {double? from}) {
+    final clock = _clock ??= _clockMade();
     final eased = _eased ??= CurvedAnimation(
       parent: clock,
       curve: Motion.curve,
     );
     _tween
-      ..begin = _tween.evaluate(eased)
+      ..begin = from ?? _tween.evaluate(eased)
       ..end = end;
     clock
       ..duration = time
       ..value = 0
       ..forward();
+  }
+
+  /// Its clock, made with its first change, which tells [moved] at each
+  /// step.
+  AnimationController _clockMade() {
+    final clock = AnimationController(vsync: vsync);
+    if (moved case final moved?) clock.addListener(moved);
+    return clock;
   }
 
   void dispose() {

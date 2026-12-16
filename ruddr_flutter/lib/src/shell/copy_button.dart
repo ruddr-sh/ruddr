@@ -3,15 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/control.dart';
 import '../widgets/glyph.dart';
-import '../widgets/shown_fade.dart';
-import '../widgets/state_fade.dart';
-import '../widgets/tip.dart';
-import '../widgets/touch_target.dart';
-import '../widgets/unselected.dart';
 
 /// How long Copy shows its check once it has copied: a moment (chat.md,
 /// *Hover and copy*). Reduced motion keeps it whole: it is how long the check
@@ -116,43 +111,25 @@ class CopyButton extends StatefulWidget {
   State<CopyButton> createState() => _CopyButtonState();
 }
 
-class _CopyButtonState extends State<CopyButton>
-    with SingleTickerProviderStateMixin {
-  late final _check = AnimationController(vsync: this);
-  late final _checked = Motion.curved(_check);
-  late final _unchecked = ReverseAnimation(_checked);
+class _CopyButtonState extends State<CopyButton> {
+  /// Whether it shows its check, for a moment once it has copied.
+  var _copied = false;
 
   /// What brings the copy glyph back once the moment is over.
   Timer? _back;
 
-  var _hovered = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Reduced motion reaches a swap that starts after it.
-    _check.duration = Motion.of(context).short;
-  }
-
   @override
   void dispose() {
     _back?.cancel();
-    _checked.dispose();
-    _check.dispose();
     super.dispose();
   }
 
   void _copy() {
     if (widget.onPressed case final press?) return press();
     unawaited(Clipboard.setData(ClipboardData(text: widget.text)));
-    unawaited(_check.forward());
+    setState(() => _copied = true);
     _back?.cancel();
-    _back = Timer(copiedFor, () => unawaited(_check.reverse()));
-  }
-
-  void _hover(bool over) {
-    setState(() => _hovered = over);
-    widget.onHover?.call(over);
+    _back = Timer(copiedFor, () => setState(() => _copied = false));
   }
 
   @override
@@ -160,53 +137,75 @@ class _CopyButtonState extends State<CopyButton>
     final palette = Palette.of(context);
     final glyphSize = widget.large ? 16.0 : 14.0;
     final side = widget.large ? 28.0 : 24.0;
-    Widget glyphs(Color? color) => switch (widget.glyph) {
-      // An action's own glyph, still.
-      final glyph? => Glyph(glyph, size: glyphSize, color: color),
-      // Copy's, its check cross-fading in once it copied.
-      null => Stack(
-        alignment: Alignment.center,
-        children: [
-          FadeTransition(
-            opacity: _unchecked,
-            child: Glyph(Glyphs.copy, size: glyphSize, color: color),
-          ),
-          FadeTransition(
-            opacity: _checked,
-            child: Glyph(Glyphs.check, size: glyphSize, color: color),
-          ),
-        ],
-      ),
-    };
+    // An action's own glyph, still; Copy's, its check crossing in once it
+    // copied, and back once the moment is over.
+    Widget glyphs(ControlLook look, Color? color) => look.crossed<GlyphData>(
+      (glyph) => Glyph(glyph, size: glyphSize, color: color),
+    );
     // A control's, by its height: the chip's 24, else its side.
     final corners = BorderRadius.circular(
       Radii.control(widget.chip ? 24 : side),
     );
-    Widget button = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => _hover(true),
-      onExit: (_) => _hover(false),
-      child: GestureDetector(
-        onTap: _copy,
-        child: StateFade(
-          on: _hovered,
-          builder: (context, t, _) => widget.chip
-              // `.btn.sm`, which takes the accent's tint when hovered.
-              ? Container(
-                  height: 24,
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
+    final ground = widget.chip ? null : widget.ground;
+    final group = widget.group;
+    return Control(
+      onTap: _copy,
+      onHover: widget.onHover,
+      shown: widget.shown,
+      // Built while it shows and fades (A318): hidden, it is its node alone,
+      // where it stands.
+      rest: SizedBox.square(dimension: side),
+      face: widget.glyph ?? (_copied ? Glyphs.check : Glyphs.copy),
+      label: widget.label,
+      tip: widget.label,
+      tipOnPhone: !widget.chip,
+      // Its words are no part of what you select around it.
+      words: widget.chip,
+      around: ground == null && group == null
+          ? null
+          : (face) {
+              // Its ground, under its hover's tint, reaching past it to the
+              // edge, which is part of it: a click or a mouse's drag that
+              // starts there is Copy's.
+              if (ground != null) {
+                final past = widget.groundPast;
+                face = DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Color.lerp(
-                      palette.hoverRaised,
-                      palette.accentSoft,
-                      t,
-                    ),
-                    borderRadius: corners,
+                    color: ground,
+                    borderRadius: past > 0
+                        ? BorderRadius.horizontal(left: corners.topLeft)
+                        : corners,
                   ),
+                  child: Padding(
+                    padding: EdgeInsets.only(right: past),
+                    child: face,
+                  ),
+                );
+              }
+              if (group != null) {
+                face = TapRegion(groupId: group, child: face);
+              }
+              return face;
+            },
+      builder: (context, look, _) => widget.chip
+          // `.btn.sm`, which takes the accent's tint when hovered.
+          ? ConstrainedBox(
+              constraints: const BoxConstraints.tightFor(height: 24),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color.lerp(
+                    palette.hoverRaised,
+                    palette.accentSoft,
+                    look.hover,
+                  ),
+                  borderRadius: corners,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      glyphs(palette.ink),
+                      glyphs(look, palette.ink),
                       const SizedBox(width: 6),
                       Text(
                         widget.word,
@@ -219,71 +218,28 @@ class _CopyButtonState extends State<CopyButton>
                       ),
                     ],
                   ),
-                )
-              : Container(
-                  width: side,
-                  height: side,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
-                    ),
-                    borderRadius: corners,
+                ),
+              ),
+            )
+          : SizedBox.square(
+              dimension: side,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * look.hover,
                   ),
+                  borderRadius: corners,
+                ),
+                child: Center(
                   child: glyphs(
+                    look,
                     widget.ghost
                         ? palette.ink2
-                        : Color.lerp(palette.ink3, palette.ink, t),
+                        : Color.lerp(palette.ink3, palette.ink, look.hover),
                   ),
                 ),
-        ),
-      ),
-    );
-    // Its ground, under its hover's tint, reaching past it to the edge.
-    if (widget.ground case final ground? when !widget.chip) {
-      final past = widget.groundPast;
-      button = DecoratedBox(
-        decoration: BoxDecoration(
-          color: ground,
-          borderRadius: past > 0
-              ? BorderRadius.horizontal(left: corners.topLeft)
-              : corners,
-        ),
-        child: Padding(
-          padding: EdgeInsets.only(right: past),
-          child: button,
-        ),
-      );
-    }
-    if (widget.group case final group?) {
-      button = TapRegion(groupId: group, child: button);
-    }
-    return TouchTarget(
-      active: widget.shown,
-      // What screen readers find of it, shown or not, the one node as it
-      // comes to show and goes, which their focus stays on.
-      child: Semantics(
-        container: true,
-        button: true,
-        label: widget.label,
-        onTap: _copy,
-        // Built while it shows and fades (A318): hidden, it is that node
-        // alone, where it stands.
-        child: ShownFade(
-          shown: widget.shown,
-          rest: SizedBox.square(dimension: side),
-          // Its tip inside its touch room, which a touch beside it reaches,
-          // as its press is.
-          around: (faded) => Tip(
-            tip: widget.label,
-            onPhone: !widget.chip,
-            excludeFromSemantics: true,
-            // Its words are no part of what you select around it.
-            child: ExcludeSemantics(child: Unselected(child: faded)),
-          ),
-          child: button,
-        ),
-      ),
+              ),
+            ),
     );
   }
 }

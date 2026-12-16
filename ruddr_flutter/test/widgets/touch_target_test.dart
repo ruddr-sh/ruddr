@@ -1291,11 +1291,11 @@ Future<void> restPointer(WidgetTester tester, Offset where) async {
 
 /// The colour Send's circle is drawn in now.
 Color? sendGround(WidgetTester tester) =>
-    ((tester.widget<Container>(
+    ((tester.widget<DecoratedBox>(
               find.descendant(
                 of: find.byType(SendButton),
-                matching: find.byType(Container),
+                matching: find.byType(DecoratedBox),
               ),
-            )).decoration!
+            )).decoration
             as BoxDecoration)
         .color;

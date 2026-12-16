@@ -108,6 +108,21 @@ SemanticsNode readOf(WidgetTester tester, Finder copy, String label) =>
   read: readOf(tester, copy, label).getSemanticsData(),
 );
 
+/// Each glyph [copy] builds, in order, and how opaque it draws it through
+/// its fade and its swap: the one it shows alone at rest, both only while
+/// they cross.
+List<(GlyphData, double)> glyphsShown(WidgetTester tester, Finder copy) => [
+  for (final glyph
+      in find.descendant(of: copy, matching: find.byType(Glyph)).evaluate())
+    (
+      (glyph.widget as Glyph).data,
+      opacityOf(
+        tester,
+        find.byElementPredicate((each) => identical(each, glyph)),
+      ),
+    ),
+];
+
 /// The time over the message that holds [text], which reads [time].
 Finder timeOf(String text, String time) =>
     find.descendant(of: messageHolding(text), matching: find.text(time));
@@ -484,13 +499,7 @@ void main() {
       await click(tester, mouse, copyOf(answerOpens));
       await settle(tester);
 
-      expect(
-        [
-          checkShown(tester, copyOf(answerOpens)),
-          copyShown(tester, copyOf(answerOpens)),
-        ],
-        [1, 0],
-      );
+      expect(glyphsShown(tester, copyOf(answerOpens)), [(Glyphs.check, 1.0)]);
     });
 
     testWidgets('when you click the agent\'s Copy and its moment passes, '
@@ -506,13 +515,7 @@ void main() {
       await tester.pump(copiedFor);
       await settle(tester);
 
-      expect(
-        [
-          copyShown(tester, copyOf(answerOpens)),
-          checkShown(tester, copyOf(answerOpens)),
-        ],
-        [1, 0],
-      );
+      expect(glyphsShown(tester, copyOf(answerOpens)), [(Glyphs.copy, 1.0)]);
     });
 
     testWidgets('when you select the agent\'s words from its first line to '

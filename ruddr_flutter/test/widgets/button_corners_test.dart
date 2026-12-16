@@ -126,14 +126,14 @@ void main() {
       ]),
     );
 
-    final ground = tester.widget<Container>(
+    final ground = tester.widget<DecoratedBox>(
       find
           .descendant(
             of: find.byType(InkIconButton),
-            matching: find.byType(Container),
+            matching: find.byType(DecoratedBox),
           )
           .first,
     );
-    expect((ground.decoration! as BoxDecoration).shape, BoxShape.circle);
+    expect((ground.decoration as BoxDecoration).shape, BoxShape.circle);
   });
 }

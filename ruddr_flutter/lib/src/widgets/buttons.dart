@@ -1,16 +1,13 @@
-import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'control.dart';
 import 'count_pill.dart';
 import 'glyph.dart';
-import 'state_fade.dart';
 import 'tip.dart';
-import 'touch_target.dart';
+import 'touch_target.dart' show minTouch;
 import 'turning.dart';
-import 'unselected.dart';
 
 /// An icon alone in ink with round ends, a circle, its [glyph] in the
 /// page's colour (the chat page's `.btn.primary.send`): what you do on your
@@ -21,7 +18,7 @@ import 'unselected.dart';
 /// a smaller icon. Its touch on the phone takes [least] across and down at
 /// the least, reaching [reach] past it; a click on the desktop takes it
 /// [near] past its circle.
-class InkIconButton extends StatefulWidget {
+class InkIconButton extends StatelessWidget {
   const InkIconButton({
     super.key,
     required this.glyph,
@@ -51,62 +48,39 @@ class InkIconButton extends StatefulWidget {
   final double? near;
 
   @override
-  State<InkIconButton> createState() => _InkIconButtonState();
-}
-
-class _InkIconButtonState extends State<InkIconButton> {
-  var _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final size = widget.size;
-    final enabled = widget.onPressed != null;
-    return TouchTarget(
-      least: widget.least,
-      reach: widget.reach,
-      near: widget.near,
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: widget.label,
-        child: MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            onTap: widget.onPressed,
-            onSecondaryTap: widget.onSecondaryTap,
-            onLongPress: widget.onLongPress,
-            child: StateFade(
-              on: !enabled,
-              builder: (context, off, button) =>
-                  Opacity(opacity: 1 - .55 * off, child: button),
-              child: StateFade(
-                on: _hovered && enabled,
-                builder: (context, t, glyph) => Container(
-                  width: size,
-                  height: size,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Color.lerp(palette.ink, palette.page, .14 * t),
-                    shape: BoxShape.circle,
-                  ),
-                  child: glyph,
-                ),
-                child: Glyph(
-                  widget.glyph,
-                  size: size > 28
-                      ? 16
-                      : size < 28
-                      ? 12
-                      : 14,
-                  color: palette.page,
-                ),
-              ),
+    return Control(
+      onTap: onPressed,
+      onSecondaryTap: onSecondaryTap,
+      onLongPress: onLongPress,
+      label: label,
+      least: least,
+      reach: reach,
+      near: near,
+      // Turning off fades it over the change of state's time.
+      on: onPressed == null,
+      builder: (context, look, icon) => Opacity(
+        opacity: 1 - .55 * look.on,
+        child: SizedBox.square(
+          dimension: size,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color.lerp(palette.ink, palette.page, .14 * look.hover),
+              shape: BoxShape.circle,
             ),
+            child: Center(child: icon),
           ),
         ),
+      ),
+      child: Glyph(
+        glyph,
+        size: size > 28
+            ? 16
+            : size < 28
+            ? 12
+            : 14,
+        color: palette.page,
       ),
     );
   }
@@ -150,7 +124,7 @@ class IconButtonAtRest extends StatelessWidget {
 /// (navigation.md, rule 1; L270), through the app's one [Tip]: its [label],
 /// or the [tip] given, with the [keys] that do what it does, on hover on the
 /// desktop and on a long press on the phone.
-class IconButtonGhost extends StatefulWidget {
+class IconButtonGhost extends StatelessWidget {
   const IconButtonGhost({
     super.key,
     required this.glyph,
@@ -206,92 +180,55 @@ class IconButtonGhost extends StatefulWidget {
   final VoidCallback? onPressed;
 
   @override
-  State<IconButtonGhost> createState() => _IconButtonGhostState();
-}
-
-class _IconButtonGhostState extends State<IconButtonGhost> {
-  var _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final enabled = widget.onPressed != null;
-    final tip = widget.tip ?? widget.label;
-    // Its tip inside its touch room, which a touch beside it reaches, as
-    // its press is.
-    return TouchTarget(
-      child: Tip(
-        tip: tip,
-        keys: widget.keys,
-        onPhone: true,
-        // Its label says it to screen readers already.
-        excludeFromSemantics: tip == widget.label,
-        child: Semantics(
-          button: true,
-          enabled: enabled,
-          label: widget.label,
-          child: MouseRegion(
-            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() => _hovered = false),
-            child: GestureDetector(
-              onTap: widget.onPressed,
-              // Whether it has anything to do is known with the first list, and
-              // shows at once, as that list does.
-              child: Opacity(
-                opacity: enabled ? 1 : .45,
-                // Turning on or off takes its ground and its ink over the
-                // change of state's time, as a hover does (motion.md).
-                child: StateFade.two(
-                  on: widget.on,
-                  also: _hovered && enabled,
-                  builder: (context, on, t, _) => Container(
-                    width: IconButtonGhost.sideOf(
-                      small: widget.small,
-                      least: widget.least,
-                    ),
-                    height: IconButtonGhost.sideOf(
-                      small: widget.small,
-                      least: widget.least,
-                    ),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: Color.lerp(
-                        palette.hoverRaised.withValues(
-                          alpha: palette.hoverRaised.a * t,
-                        ),
-                        palette.accentSoft,
-                        on,
-                      ),
-                      // A control, by its side (look.md, *Buttons*).
-                      borderRadius: BorderRadius.circular(
-                        Radii.control(
-                          IconButtonGhost.sideOf(small: widget.small),
-                        ),
-                      ),
-                    ),
-                    child: Turning(
-                      turning: widget.turning,
-                      child: AnimatedSwitcher(
-                        duration: Motion.of(context).short,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        child: Glyph(
-                          widget.glyph,
-                          key: ValueKey(widget.glyph),
-                          size: widget.least
-                              ? 10
-                              : widget.small
-                              ? 14
-                              : 16,
-                          color: Color.lerp(
-                            widget.color ??
-                                (widget.least ? palette.ink4 : palette.ink2),
-                            palette.ink,
-                            on,
-                          ),
-                        ),
-                      ),
+    final enabled = onPressed != null;
+    final side = sideOf(small: small, least: least);
+    return Control(
+      onTap: onPressed,
+      label: label,
+      tip: tip ?? label,
+      keys: keys,
+      tipOnPhone: true,
+      // Turning on or off takes its ground and its ink over the change of
+      // state's time, as a hover does (motion.md).
+      on: on,
+      face: glyph,
+      builder: (context, look, _) => Opacity(
+        // Whether it has anything to do is known with the first list, and
+        // shows at once, as that list does.
+        opacity: enabled ? 1 : .45,
+        child: SizedBox.square(
+          dimension: side,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color.lerp(
+                palette.hoverRaised.withValues(
+                  alpha: palette.hoverRaised.a * look.hover,
+                ),
+                palette.accentSoft,
+                look.on,
+              ),
+              // A control, by its side (look.md, *Buttons*).
+              borderRadius: BorderRadius.circular(
+                Radii.control(sideOf(small: small)),
+              ),
+            ),
+            child: Center(
+              child: Turning(
+                turning: turning,
+                child: look.crossed<GlyphData>(
+                  (glyph) => Glyph(
+                    glyph,
+                    size: least
+                        ? 10
+                        : small
+                        ? 14
+                        : 16,
+                    color: Color.lerp(
+                      color ?? (least ? palette.ink4 : palette.ink2),
+                      palette.ink,
+                      look.on,
                     ),
                   ),
                 ),
@@ -339,7 +276,7 @@ enum ButtonLook {
 /// after them as [after] (app.css's `.btn`, small as `.btn.sm`, and as
 /// wide as its place as `.btn.wide`). With nothing to do it is drawn faded
 /// (`.btn.off`).
-class Button extends StatefulWidget {
+class Button extends StatelessWidget {
   const Button({
     super.key,
     required this.label,
@@ -469,17 +406,10 @@ class Button extends StatefulWidget {
   );
 
   @override
-  State<Button> createState() => _ButtonState();
-}
-
-class _ButtonState extends State<Button> {
-  var _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final enabled = widget.onPressed != null;
-    final (ground, hover, ink) = switch (widget.look) {
+    final enabled = onPressed != null;
+    final (ground, hover, ink) = switch (look) {
       ButtonLook.plain => (
         palette.hoverRaised,
         palette.accentSoft,
@@ -516,11 +446,11 @@ class _ButtonState extends State<Button> {
     // What stands on a ground of its own, the accent's, the ink's or the
     // negative's, takes the tint of its words for its hold, its detail and
     // its keys.
-    final grounded = switch (widget.look) {
+    final grounded = switch (look) {
       ButtonLook.primary || ButtonLook.ink || ButtonLook.negative => true,
       _ => false,
     };
-    final fill = widget.fill.clamp(0.0, 1.0);
+    final fill = this.fill.clamp(0.0, 1.0);
     // Its ground, [t] of the way to its hover's, with the hold's fill over
     // its first [fill] of it.
     LinearGradient filled(double t) {
@@ -537,150 +467,125 @@ class _ButtonState extends State<Button> {
       );
     }
 
-    final wide = widget.wide;
-    final large = widget.large;
     final height = large
         ? Button.largeHeight
         : wide
         ? 42.0
-        : widget.tall
+        : tall
         ? 40.0
-        : widget.small
+        : small
         ? Button.smallHeight
         : Button.height;
-    final onPress = widget.onPress;
-    final after = widget.after;
+    final after = this.after;
     // A large one, as wide as its place, and one with an icon after its
     // words, end them in … where they don't fit.
     final cuts = large || after != null;
     final words = Text(
-      widget.label,
+      label,
       maxLines: cuts ? 1 : null,
       overflow: cuts ? TextOverflow.ellipsis : null,
-      style: Button._labelStyle(widget.small).copyWith(
+      style: Button._labelStyle(small).copyWith(
         color: ink,
         fontSize: wide || large
             ? FontSizes.l
-            : widget.tall
+            : tall
             ? 14
             : null,
       ),
     );
-    final count = widget.count;
-    final face = Semantics(
-      button: true,
-      enabled: enabled,
+    final count = this.count;
+    return Control(
+      onTap: onPressed,
+      onPress: onPress,
       value: count?.toString(),
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: widget.onPressed,
-          child: Opacity(
-            opacity: enabled ? 1 : .45,
-            child: StateFade(
-              on: _hovered && enabled,
-              builder: (context, t, row) => Container(
-                width: wide || large ? double.infinity : null,
-                height: height,
-                padding: EdgeInsets.symmetric(
-                  horizontal: widget.tall || large
-                      ? 18
-                      : Button._padding(widget.small, look: widget.look),
-                ),
-                alignment: wide || large ? Alignment.center : null,
-                decoration: BoxDecoration(
-                  color: fill > 0 ? null : Color.lerp(ground, hover, t),
-                  gradient: fill > 0 ? filled(t) : null,
-                  // Every look's corners its height's (look.md, *Corners*).
-                  borderRadius: BorderRadius.circular(Radii.control(height)),
-                ),
-                child: row,
+      // Its words are no part of a selection around it, such as the
+      // thread's.
+      words: true,
+      builder: (context, fade, row) => Opacity(
+        opacity: enabled ? 1 : .45,
+        child: ConstrainedBox(
+          constraints: BoxConstraints.tightFor(
+            width: wide || large ? double.infinity : null,
+            height: height,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fill > 0 ? null : Color.lerp(ground, hover, fade.hover),
+              gradient: fill > 0 ? filled(fade.hover) : null,
+              // Every look's corners its height's (look.md, *Corners*).
+              borderRadius: BorderRadius.circular(Radii.control(height)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tall || large
+                    ? 18
+                    : Button._padding(small, look: look),
               ),
-              // Its words are no part of a selection around it, such as
-              // the thread's.
-              child: Unselected(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.glyph case final glyph?) ...[
-                      Glyph(glyph, size: large ? 18 : 14, color: ink),
-                      SizedBox(width: large ? Button._largeGap : 6),
-                    ],
-                    if (cuts) Flexible(child: words) else words,
-                    if (after != null) ...[
-                      const SizedBox(width: Button._afterGap),
-                      Glyph(after, size: Button._afterSize, color: ink),
-                    ],
-                    if (widget.detail case final detail?) ...[
-                      SizedBox(width: large ? Button._largeGap : 6),
-                      Text(
-                        detail,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: large ? 13 : FontSizes.s,
-                          fontWeight: FontWeight.w400,
-                          height: 1,
-                          color: grounded
-                              ? ink.withValues(alpha: ink.a * .62)
-                              : palette.ink3,
-                        ),
-                      ),
-                    ],
-                    if (count != null) ...[
-                      const SizedBox(width: 6),
-                      ExcludeSemantics(
-                        child: CountPill(
-                          count,
-                          across: 18,
-                          side: 5,
-                          decoration: BoxDecoration(
-                            color: widget.look == ButtonLook.ink
-                                ? Color.lerp(palette.ink, palette.page, .26)
-                                : palette.hoverRaised,
-                            borderRadius: BorderRadius.circular(Radii.round),
-                          ),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            height: 1,
-                            color: widget.look == ButtonLook.ink
-                                ? palette.page
-                                : palette.ink2,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (widget.keys case final keys?) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        keyName(keys),
-                        style: Button._labelStyle(
-                          widget.small,
-                        ).copyWith(color: ink.withValues(alpha: ink.a * .62)),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+              child: wide || large ? Center(child: row) : row,
             ),
           ),
         ),
       ),
-    );
-    return TouchTarget(
-      // Inside its touch room, which a touch near it reaches on the phone.
-      child: onPress == null
-          ? face
-          : Listener(
-              onPointerDown: (event) {
-                if (event.buttons == kPrimaryButton) onPress(true);
-              },
-              onPointerUp: (_) => onPress(false),
-              onPointerCancel: (_) => onPress(false),
-              child: face,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (glyph case final glyph?) ...[
+            Glyph(glyph, size: large ? 18 : 14, color: ink),
+            SizedBox(width: large ? Button._largeGap : 6),
+          ],
+          if (cuts) Flexible(child: words) else words,
+          if (after != null) ...[
+            const SizedBox(width: Button._afterGap),
+            Glyph(after, size: Button._afterSize, color: ink),
+          ],
+          if (detail case final detail?) ...[
+            SizedBox(width: large ? Button._largeGap : 6),
+            Text(
+              detail,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: large ? 13 : FontSizes.s,
+                fontWeight: FontWeight.w400,
+                height: 1,
+                color: grounded
+                    ? ink.withValues(alpha: ink.a * .62)
+                    : palette.ink3,
+              ),
             ),
+          ],
+          if (count != null) ...[
+            const SizedBox(width: 6),
+            ExcludeSemantics(
+              child: CountPill(
+                count,
+                across: 18,
+                side: 5,
+                decoration: BoxDecoration(
+                  color: look == ButtonLook.ink
+                      ? Color.lerp(palette.ink, palette.page, .26)
+                      : palette.hoverRaised,
+                  borderRadius: BorderRadius.circular(Radii.round),
+                ),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1,
+                  color: look == ButtonLook.ink ? palette.page : palette.ink2,
+                ),
+              ),
+            ),
+          ],
+          if (keys case final keys?) ...[
+            const SizedBox(width: 8),
+            Text(
+              keyName(keys),
+              style: Button._labelStyle(
+                small,
+              ).copyWith(color: ink.withValues(alpha: ink.a * .62)),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

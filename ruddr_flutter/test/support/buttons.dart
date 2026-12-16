@@ -108,15 +108,15 @@ double ghostGroundOf(WidgetTester tester, Finder button) {
 /// it, is drawn in.
 Color ghostGroundColourOf(WidgetTester tester, Finder button) {
   final ground = tester
-      .widgetList<Container>(
+      .widgetList<DecoratedBox>(
         find.descendant(
           of: button,
-          matching: find.byType(Container),
+          matching: find.byType(DecoratedBox),
           matchRoot: true,
         ),
       )
       .firstWhere((each) => each.decoration is BoxDecoration);
-  return (ground.decoration! as BoxDecoration).color!;
+  return (ground.decoration as BoxDecoration).color!;
 }
 
 /// The palette [finder]'s one widget is drawn in.

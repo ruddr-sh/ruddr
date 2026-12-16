@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_column.dart';
+import 'package:ruddr_flutter/src/widgets/control.dart';
 import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
 
 import 'app.dart';
@@ -73,8 +74,9 @@ double foldShownAcross(WidgetTester tester, Finder finder) =>
 
 /// The words drawn in what [finder] finds, in reading order, one for each
 /// run of text: each label, each paragraph of Markdown, each button's; none
-/// of an action hidden until a hover or a tap shows it ([ShownFade]), as a
-/// message's Copy on the phone until a tap marks it.
+/// of an action hidden until a hover or a tap shows it ([ShownFade], or a
+/// [Control] that hides), as a message's Copy on the phone until a tap
+/// marks it.
 List<String> wordsIn(WidgetTester tester, Finder finder) => [
   for (final element
       in find
@@ -90,7 +92,9 @@ List<String> wordsIn(WidgetTester tester, Finder finder) => [
 bool _drawn(Element element) {
   var drawn = true;
   element.visitAncestorElements((ancestor) {
-    if (ancestor.widget case ShownFade(shown: false)) drawn = false;
+    if (ancestor.widget case ShownFade(shown: false) || Control(shown: false)) {
+      drawn = false;
+    }
     return drawn;
   });
   return drawn;

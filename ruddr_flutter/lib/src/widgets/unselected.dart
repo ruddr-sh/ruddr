@@ -24,17 +24,22 @@ class Unselected extends StatelessWidget {
   Widget build(BuildContext context) {
     // The same widgets either way, so that what it holds keeps its state.
     return RawGestureDetector(
-      gestures: {
-        if (SelectionContainer.maybeOf(context) != null)
-          _MouseDrag: GestureRecognizerFactoryWithHandlers<_MouseDrag>(
-            _MouseDrag.new,
-            (drag) => drag.onStart = (_) {},
-          ),
-      },
+      gestures: unselectedDrag(context),
       child: joins ? child : SelectionContainer.disabled(child: child),
     );
   }
 }
+
+/// What takes a mouse's drag that starts on a control, which then selects
+/// nothing, for its [RawGestureDetector.gestures]: [Unselected]'s, and a
+/// control piece's own. Nothing where no selection is around [context].
+Map<Type, GestureRecognizerFactory> unselectedDrag(BuildContext context) => {
+  if (SelectionContainer.maybeOf(context) != null)
+    _MouseDrag: GestureRecognizerFactoryWithHandlers<_MouseDrag>(
+      _MouseDrag.new,
+      (drag) => drag.onStart = (_) {},
+    ),
+};
 
 /// A mouse's drag, which a selection around would take otherwise.
 class _MouseDrag extends PanGestureRecognizer {
