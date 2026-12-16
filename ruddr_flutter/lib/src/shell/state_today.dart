@@ -3307,9 +3307,9 @@ class _NextLane extends HookWidget {
 }
 
 /// How many more than fit, [count], as `+3` (the page's `.qm`), on a line
-/// [height] tall, which a rest on lists, each unit by its marker and
-/// title, in their order (L136), as a block's card shows: a click on one
-/// opens it ([onOpen]). A lane's are its units; the coordinator's, its
+/// [height] tall, which a rest on, a click or a tap lists (L422), each unit
+/// by its marker and title, in their order (L136), as a block's card
+/// shows: a click on one opens it ([onOpen]). A lane's are its units; the coordinator's, its
 /// lands, each with its units.
 class _MoreUnits extends StatelessWidget {
   const _MoreUnits({
@@ -3331,15 +3331,29 @@ class _MoreUnits extends StatelessWidget {
     final palette = Palette.of(context);
     return Popover(
       hover: true,
-      anchor: (context, _) => Text(
-        '+$count',
-        maxLines: 1,
-        softWrap: false,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w500,
-          height: height / fontSize,
-          color: palette.ink3,
+      // The count is its control: a click or a tap opens the list as a
+      // rest does, on what it draws alone, its own though it falls in the
+      // touch of the block above it on the phone (L422).
+      anchor: (context, toggle) => TouchTarget.only(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: toggle,
+              child: Text(
+                '+$count',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w500,
+                  height: height / fontSize,
+                  color: palette.ink3,
+                ),
+              ),
+            ),
+          ),
         ),
       ),
       panel: (context, close) => MenuPanel(

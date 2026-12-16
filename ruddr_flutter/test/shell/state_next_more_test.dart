@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -59,6 +60,25 @@ void main() {
           await openToday(tester, backend, window: fitsOne);
 
           await restMouseOn(tester, implementerMore);
+
+          expect(moreListed(tester), [
+            'Schema export',
+            'Offline banner wraps',
+            'Export to CSV',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when the mouse rests on the implementer's +3 and you click it, "
+        'then it still lists Schema export, Offline banner wraps and Export to CSV (L422).',
+        (tester) async {
+          await openToday(tester, backend, window: fitsOne);
+
+          await restMouseOn(tester, implementerMore);
+          await tester.tap(implementerMore, kind: PointerDeviceKind.mouse);
+          await tester.pump();
+          await letMotionEnd(tester);
 
           expect(moreListed(tester), [
             'Schema export',
@@ -196,6 +216,26 @@ void main() {
       );
 
       testWidgets(
+        "when you click the implementer's +3, with no rest on it before, "
+        'then it lists Schema export, Offline banner wraps and Export to CSV, in their order (L422).',
+        (tester) async {
+          await openToday(tester, backend, window: next660);
+
+          final listed = await clickMouseReading(
+            tester,
+            implementerMore,
+            () => moreListed(tester),
+          );
+
+          expect(listed, [
+            'Schema export',
+            'Offline banner wraps',
+            'Export to CSV',
+          ]);
+        },
+      );
+
+      testWidgets(
         "when the mouse rests on the implementer's +3 and you click Export to CSV there, "
         "then its item's row opens under Today and Next.",
         (tester) async {
@@ -212,6 +252,27 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units, its state open, in a window 1280 points wide, the implementer's Next fitting all but Export to CSV, "
+    "when you click the implementer's +1, with no rest on it before, "
+    'then it lists Export to CSV (L422).',
+    (tester) async {
+      await openToday(
+        tester,
+        StatePage.backend(state: StatePage.today),
+        window: const Size(1280, 800),
+      );
+
+      final listed = await clickMouseReading(
+        tester,
+        inToday(find.text('+1')),
+        () => moreListed(tester),
+      );
+
+      expect(listed, ['Export to CSV']);
     },
   );
 

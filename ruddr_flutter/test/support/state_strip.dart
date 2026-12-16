@@ -497,6 +497,32 @@ Future<({T halfway, T rested})> restMouseReading<T>(
   return (halfway: halfway, rested: read());
 }
 
+/// Moves the mouse onto what [finder] finds and clicks there at once,
+/// reading [read] halfway through a hover's wait, before a rest would open
+/// anything; then lets that wait pass. The mouse stays there until the
+/// test ends.
+Future<T> clickMouseReading<T>(
+  WidgetTester tester,
+  Finder finder,
+  T Function() read,
+) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(finder));
+  await mouse.down(tester.getCenter(finder));
+  await mouse.up();
+  // Halfway, in two frames, so that what the click opens has moved.
+  final quarter = Motion.hoverDelay ~/ 4;
+  await tester.pump(quarter);
+  await tester.pump(quarter);
+  final clicked = read();
+  await tester.pump(Motion.hoverDelay - quarter * 2);
+  await tester.pump();
+  await letMotionEnd(tester);
+  return clicked;
+}
+
 /// The dot of the unit titled [title] in its member's row of the team's
 /// strip.
 Finder unitDotOf(String title) => find.byWidgetPredicate(

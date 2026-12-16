@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
+import '../shell/state_next_more_test.dart' show moreListed;
 import '../shell/state_next_test.dart' show landingTogether, rowSays;
 import '../shell/state_today_test.dart'
     show markOf, near, releasedThenExportPath, wordsShown;
@@ -214,6 +215,22 @@ void main() {
             ),
             (shown: 'Batch retries', under: true),
           );
+        },
+      );
+
+      testWidgets(
+        "when you tap the implementer's +3, "
+        'then it lists Schema export, Offline banner wraps and Export to CSV, in their order (L422).',
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+
+          await tapAndLetEnd(tester, inToday(find.text('+3')));
+
+          expect(moreListed(tester), [
+            'Schema export',
+            'Offline banner wraps',
+            'Export to CSV',
+          ]);
         },
       );
 

@@ -107,7 +107,8 @@ class Popover extends StatefulWidget {
   /// Whether it opens as the pointer rests on the control, and closes once
   /// it has left both the control and what floats, by the one rule of what
   /// a hover opens ([HoverRest]; design page 13: resting on a golden Reopen
-  /// lists what it brings).
+  /// lists what it brings). A control that takes its toggle opens it on a
+  /// click or a tap too; a click after a rest keeps what the rest opened.
   final bool hover;
 
   /// Whether it floats under the control on the phone too, rather than
@@ -278,10 +279,17 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// what floats.
   late final _rests = HoverRest<Object>(
     onRest: (_) {
-      if (!_open) _show();
+      if (_open) return;
+      _show();
+      _rested = true;
     },
     onLeave: _close,
   );
+
+  /// Whether a rest opened it ([Popover.hover]), and no click on its
+  /// control has since: that click keeps it open, rather than closing
+  /// what the rest showed, and the next closes it (L422).
+  var _rested = false;
 
   @override
   void didChangeDependencies() {
@@ -516,6 +524,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       _floats && _growth.status != AnimationStatus.reverse;
 
   void _toggle() {
+    if (_open && _rested) {
+      _rested = false;
+      return;
+    }
     if (_open) return _close();
     _show();
   }
@@ -558,6 +570,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   void _close() {
     if (!_open) return;
+    _rested = false;
     _rests.cancel();
     // From its close's first frame, what floats takes nothing.
     _take(false);
