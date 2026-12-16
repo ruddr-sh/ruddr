@@ -14,6 +14,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { composeLocalAgentStore } from '@cursor/sdk';
 
+// How long, in milliseconds, a read waits on a store another connection
+// holds, as Grok's own connection waits on one (rusqlite's default): a
+// connection that shares Grok's store waits as Grok's does (L430).
+export const storeWait = 5000;
+
 // The key of blob [id] in the store's cursorDiskKV.
 const blobKey = (id) => `agentKv:blob:${id}`;
 
@@ -35,9 +40,14 @@ export class NoManifest extends Error {}
 // closed by [close]. The store's file is opened afresh for each read, so
 // one Grok wrote anew reads as it is now. The blobs whose ids are
 // [withheld] read as none, as the kit's sanitizer asks which the
-// conversation's turns need (kit_store.mjs).
+// conversation's turns need (kit_store.mjs). A store busy as Grok writes
+// it, rebuilds its log's index or ends, is waited on (storeWait), so its
+// read answers after it, never "database is locked" (L430).
 export function openSession(folder, { withheld = new Set() } = {}) {
-  const db = new DatabaseSync(join(folder, 'session.sqlite'), { readOnly: true });
+  const db = new DatabaseSync(join(folder, 'session.sqlite'), {
+    readOnly: true,
+    timeout: storeWait,
+  });
   try {
     const item = (key) =>
       db.prepare('SELECT value FROM ItemTable WHERE key = ?').get(key)?.value;

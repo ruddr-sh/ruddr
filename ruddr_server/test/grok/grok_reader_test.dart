@@ -396,6 +396,61 @@ void main() {
   );
 
   group(
+    'Given a reader following the session as its first turn left it, while Grok runs, its five lines given, its Node watched,',
+    () {
+      late RunningGrok grok;
+      late PausableNode node;
+      late Following following;
+
+      setUp(() async {
+        final sessions = await sessionsAt('turn', id);
+        grok = RunningGrok(sessions, id);
+        addTearDown(grok.end);
+        node = PausableNode();
+        following = Following(
+          GrokReader(node: grokNode(), sessions: sessions, start: node.start),
+          id,
+        );
+        await following.until(
+          () => following.lines.length == 5,
+          what: 'its five lines',
+        );
+      });
+
+      group(
+        'when Grok, holding its store for itself, writes its second turn, the reader is asked to catch up, and Grok lets go of its store once the reader waits on it,',
+        () {
+          late List<Map<String, Object?>> given;
+
+          setUp(() async {
+            grok.holds();
+            await grok.writes('image');
+            final answered = following.caughtUp();
+            await node.waitsOnStore(unless: answered);
+            grok.letsGo();
+            given = await answered;
+          });
+
+          test(
+            'then what it gave by its answer holds that turn, to the agent\'s words, the store read after Grok let go of it, never "database is locked" (L430).',
+            () {
+              expect(
+                said(given.skip(5).where((line) => line['type'] != 'title')),
+                [
+                  'turnEnded',
+                  'userText: $second',
+                  'toolCall: $image',
+                  'assistantText: Blue',
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a reader starting to follow the session as its first turn left it, while Grok runs, held in its first read once it has read the store\'s manifest,',
     () {
       late RunningGrok grok;

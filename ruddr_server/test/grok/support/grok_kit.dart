@@ -87,10 +87,13 @@ Future<String> sessionsAt(String phase, String id) async {
 
 /// Session [id]'s store in [sessions] as Grok holds it while its session
 /// runs: open, its journal a write-ahead log, as Grok's is, so its writes go
-/// to its log until it ends.
+/// to its log until it ends; a store another connection holds, as Ruddr's
+/// reader rebuilding the log's index, waited on as Grok's own connection
+/// waits, rusqlite's default 5 s (L430).
 final class RunningGrok {
   RunningGrok(this.sessions, this.id)
     : _store = sqlite3.open('$sessions/$id/session.sqlite') {
+    _store.execute('PRAGMA busy_timeout = 5000');
     _store.execute('PRAGMA journal_mode = WAL');
   }
 
@@ -146,6 +149,25 @@ final class RunningGrok {
       Kit.named('grok').bytes('history/$phase/$id/meta.json'),
     );
     await meta.rename('$sessions/$id/meta.json');
+  }
+
+  /// Holds its store for itself until [letsGo], as Grok's connection
+  /// does as it ends its session, its log checkpointed into the store: no
+  /// other connection reads it meanwhile; its own writes go on. The store
+  /// is read first, so its log's index is in shared memory, as a store
+  /// Grok reads keeps it: a store first read once held keeps that index
+  /// in its connection's own memory, and its hold till it closes.
+  void holds() {
+    _store.select('SELECT count(*) FROM ItemTable');
+    _store.execute('PRAGMA locking_mode = EXCLUSIVE');
+    _store.execute('BEGIN IMMEDIATE');
+    _store.execute('COMMIT');
+  }
+
+  /// Lets go of its store, held since [holds], at its next read.
+  void letsGo() {
+    _store.execute('PRAGMA locking_mode = NORMAL');
+    _store.select('SELECT count(*) FROM ItemTable');
   }
 
   /// Ends, as Grok's session does: its log checkpointed into the store,
@@ -227,7 +249,8 @@ final class HeldMeta {
 /// A reader's Node, started as [GrokReader]'s own start does ([start]),
 /// which a test pauses and resumes, as a signal stops and continues it,
 /// and whose next ask ([GrokFollow.caughtUp]) it waits to be in its input
-/// ([nextAsk]) (mechanics only).
+/// ([nextAsk]), or it to wait on a busy store ([waitsOnStore]) (mechanics
+/// only).
 final class PausableNode {
   final _started = Completer<Process>();
   final _asks = StreamController<void>.broadcast();
@@ -251,6 +274,24 @@ final class PausableNode {
   /// Lets it go on.
   Future<void> resume() async {
     Process.killPid((await _started.future).pid, ProcessSignal.sigcont);
+  }
+
+  /// Resolves once it waits on a store another connection holds, as
+  /// SQLite's busy wait sleeps between its tries, its main thread asleep
+  /// in the kernel's timer (`/proc/<pid>/wchan`), or once [unless] does,
+  /// as a read that doesn't wait ends.
+  Future<void> waitsOnStore({required Future<Object?> unless}) async {
+    var ended = false;
+    unless.whenComplete(() => ended = true).ignore();
+    final wchan = File('/proc/${(await _started.future).pid}/wchan');
+    await waits.until(() {
+      if (ended) return true;
+      try {
+        return wchan.readAsStringSync() == 'hrtimer_nanosleep';
+      } on FileSystemException {
+        return false;
+      }
+    }, what: 'the reader waiting on its store');
   }
 }
 

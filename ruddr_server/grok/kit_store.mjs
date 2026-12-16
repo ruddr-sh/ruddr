@@ -18,7 +18,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readLines } from './conversation.mjs';
-import { blobIdsOf } from './session_store.mjs';
+import { blobIdsOf, storeWait } from './session_store.mjs';
 
 // The rows of its ItemTable the reader reads: its manifest, and the model
 // its turns take.
@@ -40,7 +40,10 @@ const hides = Object.entries(JSON.parse(hidesJson)).map(([text, standIn]) => {
   return [from, to];
 });
 
-const source = new DatabaseSync(join(folder, 'session.sqlite'), { readOnly: true });
+const source = new DatabaseSync(join(folder, 'session.sqlite'), {
+  readOnly: true,
+  timeout: storeWait,
+});
 const ids = blobIdsOf(source);
 
 // Each blob left out in turn, beside those left out already: kept out
