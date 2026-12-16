@@ -66,6 +66,12 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
   late final _field = TextEditingController(text: widget.edits.text);
   final _focus = FocusNode(debugLabel: 'The whole Markdown');
 
+  /// The field's tap region and the code's, one: a press or a drag in the
+  /// code is in the field, which keeps the keys, so Ctrl+C copies what the
+  /// drag selected; a press anywhere else lets it go, as a field's does
+  /// (L424).
+  final _region = Object();
+
   final _layout = CodeLayout();
   final _scroll = WheelGlideController();
   final _list = ListController();
@@ -247,52 +253,56 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
             },
           ),
         },
-        child: ColoredBox(
-          color: palette.page,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // The field under the code, which takes the keys and draws
-              // nothing of its own.
-              Positioned(
-                left: 0,
-                top: 0,
-                width: 1,
-                height: 1,
-                child: ExcludeSemantics(
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.topLeft,
-                      maxWidth: double.infinity,
-                      maxHeight: double.infinity,
-                      child: SizedBox(
-                        width: 100000,
-                        child: Opacity(
-                          opacity: 0,
-                          // ↑ and ↓ move by the rows the code draws, a
-                          // wrapped line's each a row, as the code's cursor
-                          // moves (L390); Shift with them selects.
-                          child: Actions(
-                            actions: {
-                              // Under the type the field looks its override
-                              // up by, its one action for ↑, ↓ and the page
-                              // keys.
-                              DirectionalCaretMovementIntent: _byRow,
-                            },
-                            child: EditableText(
-                              controller: _field,
-                              focusNode: _focus,
-                              // Unseen, its selection drawn by the code view's
-                              // cursor, but tight as every field's (L367).
-                              selectionWidthStyle: BoxWidthStyle.tight,
-                              style: codeLineStyle(palette),
-                              cursorColor: palette.ink,
-                              backgroundCursorColor: palette.ink3,
-                              maxLines: null,
-                              readOnly: widget.saving,
-                              autofocus: true,
-                              keyboardType: TextInputType.multiline,
-                              textInputAction: TextInputAction.newline,
+        child: TextFieldTapRegion(
+          groupId: _region,
+          child: ColoredBox(
+            color: palette.page,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // The field under the code, which takes the keys and draws
+                // nothing of its own.
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: 1,
+                  height: 1,
+                  child: ExcludeSemantics(
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        maxWidth: double.infinity,
+                        maxHeight: double.infinity,
+                        child: SizedBox(
+                          width: 100000,
+                          child: Opacity(
+                            opacity: 0,
+                            // ↑ and ↓ move by the rows the code draws, a
+                            // wrapped line's each a row, as the code's cursor
+                            // moves (L390); Shift with them selects.
+                            child: Actions(
+                              actions: {
+                                // Under the type the field looks its override
+                                // up by, its one action for ↑, ↓ and the page
+                                // keys.
+                                DirectionalCaretMovementIntent: _byRow,
+                              },
+                              child: EditableText(
+                                controller: _field,
+                                focusNode: _focus,
+                                groupId: _region,
+                                // Unseen, its selection drawn by the code view's
+                                // cursor, but tight as every field's (L367).
+                                selectionWidthStyle: BoxWidthStyle.tight,
+                                style: codeLineStyle(palette),
+                                cursorColor: palette.ink,
+                                backgroundCursorColor: palette.ink3,
+                                maxLines: null,
+                                readOnly: widget.saving,
+                                autofocus: true,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                              ),
                             ),
                           ),
                         ),
@@ -300,27 +310,27 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
                     ),
                   ),
                 ),
-              ),
-              ReviewCode(
-                layout: _layout,
-                // The page's own ground, as its Markdown stands on.
-                ground: palette.page,
-                wraps: ref.watch(codeWrapsProvider),
-                popups: _popups,
-                language: CodeLanguage(grammar: grammar),
-                scroll: _scroll,
-                list: _list,
-                marked: const {},
-                cursor: _cursor,
-                focus: _focus,
-                onCursor: _focus.requestFocus,
-                onMark: (_, _) {},
-                onNote: (_) {},
-                onStand: (_) {},
-                onOpen: (_) {},
-                onLine: (_) => _focus.requestFocus(),
-              ),
-            ],
+                ReviewCode(
+                  layout: _layout,
+                  // The page's own ground, as its Markdown stands on.
+                  ground: palette.page,
+                  wraps: ref.watch(codeWrapsProvider),
+                  popups: _popups,
+                  language: CodeLanguage(grammar: grammar),
+                  scroll: _scroll,
+                  list: _list,
+                  marked: const {},
+                  cursor: _cursor,
+                  focus: _focus,
+                  onCursor: _focus.requestFocus,
+                  onMark: (_, _) {},
+                  onNote: (_) {},
+                  onStand: (_) {},
+                  onOpen: (_) {},
+                  onLine: (_) => _focus.requestFocus(),
+                ),
+              ],
+            ),
           ),
         ),
       ),
