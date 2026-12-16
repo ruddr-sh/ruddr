@@ -13,19 +13,7 @@ import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
 import '../support/page_fixtures.dart';
-
-/// What the app's server answers for [url]: its status, content type and
-/// body.
-Future<(int, String?, String)> fetch(Uri url) async {
-  final client = HttpClient();
-  try {
-    final response = await (await client.getUrl(url)).close();
-    final body = await utf8.decodeStream(response);
-    return (response.statusCode, response.headers.contentType?.mimeType, body);
-  } finally {
-    client.close(force: true);
-  }
-}
+import '../support/pages.dart' show fetch;
 
 /// A server whose read of each page's file fails with [error].
 class _FailingBackend extends FakeBackend {

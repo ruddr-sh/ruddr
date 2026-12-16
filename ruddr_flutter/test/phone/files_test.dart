@@ -40,10 +40,14 @@ Finder inFileSheet(Finder finder) => find.descendant(
   matching: finder,
 );
 
-/// Opens kestrel's Code on the phone, on [backend], and taps Files in its
-/// switch.
-Future<void> showFilesOnPhone(WidgetTester tester, FakeBackend backend) async {
-  await startOnKestrelPhone(tester, backend);
+/// Opens kestrel's Code on the phone, on [backend], its pages on [web], and
+/// taps Files in its switch.
+Future<void> showFilesOnPhone(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakePageWeb? web,
+}) async {
+  await startOnKestrelPhone(tester, backend, web: web);
   await tester.tap(projectView('Code'));
   await letPageSettle(tester);
   await tester.tap(find.text('Files'));

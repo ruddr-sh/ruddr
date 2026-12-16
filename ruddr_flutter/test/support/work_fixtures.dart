@@ -49,17 +49,19 @@ Future<void> startOnKestrel(
 }
 
 /// Starts the app on the phone, at its drawing's size, on [backend],
-/// telling the time by Code's drawing, with Home in Projects on kestrel.
+/// telling the time by Code's drawing, with Home in Projects on kestrel, its
+/// pages on [web], else on one of its own.
 Future<void> startOnKestrelPhone(
   WidgetTester tester,
-  FakeBackend backend,
-) async {
+  FakeBackend backend, {
+  FakePageWeb? web,
+}) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     clock: drawingClock(CodeWork.now),
-    overrides: [pageWebProvider.overrideWithValue(FakePageWeb())],
+    overrides: [pageWebProvider.overrideWithValue(web ?? FakePageWeb())],
   );
   await showProject(tester, Projects.kestrel.id, page: null);
 }

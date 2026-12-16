@@ -1059,6 +1059,63 @@ String? fileHeadOf(FilesFile file) => switch (file.text) {
   _ => null,
 };
 
+/// A Markdown file's page as Files shows it, on the desktop and on the
+/// phone (A269, A302; docs.md, *A Markdown file in Files*): its view as its
+/// life has it, at 100% as a browser draws it, in the page view a page's
+/// pane shows; until its page shows, Ruddr's face saying it reads [name],
+/// or why it couldn't, with Try again where trying again can help.
+class FilesPageView extends StatelessWidget {
+  const FilesPageView({super.key, required this.page, required this.name});
+
+  final FilesPage page;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([page, page.life]),
+    builder: (context, _) {
+      final palette = Palette.of(context);
+      final life = page.life;
+      // Its text not drawn, or its drawing not shown.
+      final failure = page.failure ?? life.failure;
+      final wait = switch (failure) {
+        final failure? => ViewFailed(
+          "Couldn't read $name",
+          why:
+              whyOf(failure) ?? (failure is LoadFailed ? failure.reason : null),
+          again: failure is Refused && !failure.passes
+              ? null
+              : page.failure != null
+              ? page.again
+              : life.again,
+        ),
+        null =>
+          life.opening || page.version == null
+              ? ViewReading('Reading $name')
+              : null,
+      };
+      return ColoredBox(
+        color: palette.well,
+        child: life.view(
+          key: ObjectKey(life),
+          over: [
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: wait == null,
+                child: WaitsFor(
+                  wait: wait,
+                  frame: (face) => ColoredBox(color: palette.well, child: face),
+                  builder: (_) => const SizedBox(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 /// The file open, given the window (`.rv3 .cd`, `.mg`): its head, its
 /// path and its symbols; its lines in the
 /// review's code view, highlighted, a hover on a name showing its type and
@@ -1385,10 +1442,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// The file's lines, as Save last wrote it, that the page's [lines]
   /// stand for, as [_onPage] reads them back.
-  BlockLines _ofFile(BlockLines lines) => switch (_page?.life.editing.edits) {
-    final edits? => edits.writtenOf(lines.first, lines.last),
-    null => lines,
-  };
+  BlockLines _ofFile(BlockLines lines) => _page?.linesInFile(lines) ?? lines;
 
   /// Puts the layer its page wants on it once it shows, its own scrollbar
   /// hidden while its margin stands, and what came meanwhile after it;
@@ -2083,32 +2137,14 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// A Markdown file as it reads (#files-b): its page as the server draws
-  /// it, at 100% as a browser draws it, in the page view a page's pane
-  /// shows, Edit opening a block where you click it (#files-d); in
-  /// Markdown, its lines in [code] over it (#files-c); a save's toast at its
-  /// foot, naming the chat told, the one working there; and what an open
-  /// block's styling is read under. Until its page shows, Ruddr's face
-  /// says it reads [name], or why it couldn't.
+  /// it, in the page view a page's pane shows ([FilesPageView]), Edit
+  /// opening a block where you click it (#files-d); in Markdown, its lines
+  /// in [code] over it (#files-c); a save's toast at its foot, naming the
+  /// chat told, the one working there; and what an open block's styling is
+  /// read under.
   Widget _asPage(FilesPage page, Widget code, String name) {
     final palette = Palette.of(context);
     final life = page.life;
-    // Its text not drawn, or its drawing not shown.
-    final failure = page.failure ?? life.failure;
-    final wait = switch (failure) {
-      final failure? => ViewFailed(
-        "Couldn't read $name",
-        why: whyOf(failure) ?? (failure is LoadFailed ? failure.reason : null),
-        again: failure is Refused && !failure.passes
-            ? null
-            : page.failure != null
-            ? page.again
-            : life.again,
-      ),
-      null =>
-        life.opening || page.version == null
-            ? ViewReading('Reading $name')
-            : null,
-    };
     final told = widget.worktree.answers ?? widget.worktree.chats.firstOrNull;
     final toldName = told == null
         ? null
@@ -2120,24 +2156,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                   ?.name,
             ),
           );
-    final view = ColoredBox(
-      color: palette.well,
-      child: life.view(
-        key: ObjectKey(life),
-        over: [
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: wait == null,
-              child: WaitsFor(
-                wait: wait,
-                frame: (face) => ColoredBox(color: palette.well, child: face),
-                builder: (_) => const SizedBox(),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    final view = FilesPageView(page: page, name: name);
     return Stack(
       fit: StackFit.expand,
       children: [

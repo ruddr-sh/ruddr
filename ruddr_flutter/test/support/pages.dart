@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:io' show File;
+import 'dart:convert' show utf8;
+import 'dart:io' show File, HttpOverrides;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show Tooltip;
@@ -923,6 +924,11 @@ class FakePageWeb implements PageWeb {
       >[];
   final filesLetGo = <int>{};
 
+  /// The app's own server for Files' Markdown files, which serves each
+  /// root [fileRoot] makes, over 127.0.0.1, as the app serves them; null
+  /// for the stand-in's own addresses ([servingFiles]).
+  PageWeb? servesFiles;
+
   @override
   FilePageRoot fileRoot(
     ProjectId project,
@@ -936,6 +942,9 @@ class FakePageWeb implements PageWeb {
       path: path,
       drawn: drawn,
     ));
+    if (servesFiles case final served?) {
+      return served.fileRoot(project, worktree, path, drawn: drawn);
+    }
     return _FakeFileRoot(this, fileRoots.length - 1);
   }
 
@@ -946,6 +955,30 @@ class FakePageWeb implements PageWeb {
     final number = int.parse(root.substring(1));
     if (filesLetGo.contains(number)) return null;
     return fileRoots[number].drawn(int.parse(version.substring(1)));
+  }
+
+  /// The worktree's file the app's server would read for [url], beside a
+  /// Markdown file's page, as a page's image beside it is served (S433's
+  /// files.pageFile): its root's project and worktree and its path; null
+  /// for an address of no root's, its page's own, or a root let go.
+  ({ProjectId project, String worktree, String path})? fileAt(Uri url) {
+    if (url.pathSegments case [
+      final root,
+      final version,
+      ...final path,
+    ] when root.startsWith('f') && version.startsWith('v')) {
+      final number = int.tryParse(root.substring(1));
+      if (number == null ||
+          number >= fileRoots.length ||
+          filesLetGo.contains(number)) {
+        return null;
+      }
+      final (:project, :worktree, path: page, drawn: _) = fileRoots[number];
+      final file = path.join('/');
+      if (file == '$page.html') return null;
+      return (project: project, worktree: worktree, path: file);
+    }
+    return null;
   }
 
   @override
@@ -1445,6 +1478,49 @@ class KeptLivePages extends LivePagesFile {
 
 /// A Markdown file [FakePageWeb] serves for Files, at its made-up
 /// addresses.
+/// A stand-in for the web whose Files' pages the app's own server serves,
+/// over 127.0.0.1, reading [backend] as the app's does: its views stand
+/// in, the addresses they load are real. Its server starts now, as a
+/// widget test's clock reaches no socket's answer outside `runAsync`, and
+/// stops when the test ends.
+Future<FakePageWeb> servingFiles(
+  WidgetTester tester,
+  FakeBackend backend,
+) async {
+  final served = WebPageWeb(backend, windows: false);
+  addTearDown(served.dispose);
+  await tester.runAsync(() => served.urlOf(const PageId(0), 1, 'index.html'));
+  return FakePageWeb()..servesFiles = served;
+}
+
+/// Lets the app's own server's answers come, a turn of their clock at a
+/// time, until [web]'s page has loaded the address it serves: a widget
+/// test's clock runs none of them ([servingFiles]).
+Future<void> untilServedPageLoads(WidgetTester tester, FakePageWeb web) async {
+  for (var turn = 0; web.surfaces.isEmpty || web.shown.loads.isEmpty; turn++) {
+    if (turn == 20) throw StateError("no page loaded from the app's server");
+    await tester.runAsync(() => Future<void>.value());
+    await tester.pump();
+  }
+}
+
+/// What the app's server answers for [url], as a page's view fetches it:
+/// its status, content type and body. Its client is the platform's own,
+/// past the one a widget test puts in, which answers 400 to all.
+Future<(int, String?, String)> fetch(Uri url) async {
+  final client = _PlatformHttp().createHttpClient(null);
+  try {
+    final response = await (await client.getUrl(url)).close();
+    final body = await utf8.decodeStream(response);
+    return (response.statusCode, response.headers.contentType?.mimeType, body);
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// The platform's own HTTP, as no test changes it.
+class _PlatformHttp extends HttpOverrides {}
+
 class _FakeFileRoot implements FilePageRoot {
   _FakeFileRoot(this._web, this._number);
 

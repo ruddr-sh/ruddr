@@ -8,16 +8,22 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 
 import '../model/chat_thread.dart';
 import '../model/project.dart';
+import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
 import '../widgets/glide_column.dart';
 import '../shell/chat_threads.dart';
 import '../shell/code_layout.dart';
 import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
+import '../shell/files_page.dart';
 import '../shell/files_state.dart';
 import '../shell/files_view.dart';
 import '../shell/mentions.dart';
-import '../shell/page_pane.dart' show PagePhoneBar, PageSheet, heldInSheet;
+import '../shell/on_its_way.dart' show WaitsFor, waitOf;
+import '../shell/page_pane.dart'
+    show PagePhoneBar, PageSheet, heldInSheet, pageLayerColors;
+import '../shell/page_web.dart' show PageNoteClick;
+import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
 
@@ -31,6 +37,12 @@ import '../shell/review_code.dart';
 /// threads. A found line opens it there, a third down. Hover,
 /// definitions and an edit stay on the desk. Back steps down the sheet
 /// first, then leaves for the tree.
+///
+/// A Markdown file reads as its page draws it, alone, as a phone's page
+/// does: no switch and no Save (A302; docs.md, *A Markdown file in Files*,
+/// *Read, Edit, Markdown*). A go to a line of it, as a found line's or a
+/// thread's, shows its lines at that line instead, as for any file, its
+/// drawn page having no way to a line yet (A302's answer).
 class FilesFileScreen extends HookConsumerWidget {
   const FilesFileScreen({super.key, required this.files});
 
@@ -64,23 +76,36 @@ class FilesFileScreen extends HookConsumerWidget {
     final path = place.file;
     // The go to a line it went for last.
     final wentFor = useRef(place.goes - 1);
-    final shown = worktree == null || path == null
+    // The Markdown file it shows the lines of, once Files went to a line of
+    // it; any other reads drawn.
+    final inLines = useRef<String?>(null);
+    final shownRead = worktree == null || path == null
         ? null
-        : ref
-              .watch(
-                filesShownProvider((
-                  project: project,
-                  worktree: worktree.path,
-                  path: path,
-                )),
-              )
-              .value;
+        : ref.watch(
+            filesShownProvider((
+              project: project,
+              worktree: worktree.path,
+              path: path,
+            )),
+          );
+    final shown = shownRead?.value;
     final read = shown?.file;
-    // Its rows, made once for each text of it, and its language, once for
-    // each read.
+    if (path != null && place.goes != wentFor.value && place.line != null) {
+      inLines.value = path;
+    }
+    // A Markdown file reads drawn, but once Files went to a line of it;
+    // drawn once its text is here, else its read's state, or its lines
+    // where it has no text to draw (loading.md, *Out of reach*).
+    final asPage =
+        path != null && filesReadsAsPage(path) && inLines.value != path;
+    final drawn = asPage && read?.text != null;
+    // Its rows, made once for each text of it, none while it reads drawn,
+    // and its language, once for each read.
     final rows = useMemoized(
-      () => fileRowsOf(path ?? '', read?.lines ?? const []),
-      [path, read?.text],
+      () => drawn
+          ? const <CodeRow>[]
+          : fileRowsOf(path ?? '', read?.lines ?? const []),
+      [path, read?.text, drawn],
     );
     final language = useMemoized(() => filesLanguageOf(path ?? '', shown), [
       path,
@@ -174,6 +199,18 @@ class FilesFileScreen extends HookConsumerWidget {
         ),
       ),
     );
+    // A long press on lines, or on a drawn block, opens a note on them in
+    // the sheet (A302's round 1 answer).
+    void startNote(CodeLines lines) {
+      places.at(lines.first);
+      listOpen.value = false;
+      writing.value = lines;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (noteFocus.context != null) noteFocus.requestFocus();
+      });
+    }
+
+    final name = path.split('/').last;
     final lines = writing.value;
     final Widget? sheet = switch ((lines, listOpen.value, focused)) {
       (final lines?, _, _) => FileNoteCard(
@@ -239,7 +276,8 @@ class FilesFileScreen extends HookConsumerWidget {
                 // *File icons*).
                 titleLead: FileMark(path: path),
                 detail: [worktreeLabel(worktree), ?folder].join(' · '),
-                actions: const [CodeWrapButton(phone: true)],
+                // Its lines wrap; a drawn page has none to.
+                actions: [if (!asPage) const CodeWrapButton(phone: true)],
               ),
               Container(height: 1, color: palette.line),
               Expanded(
@@ -248,36 +286,57 @@ class FilesFileScreen extends HookConsumerWidget {
                   // The sheet runs under the system's bar, as a page's.
                   clipBehavior: Clip.none,
                   children: [
-                    ReviewPhoneCode(
-                      layout: layout,
-                      wraps: ref.watch(codeWrapsProvider),
-                      across: across,
-                      scroll: scroll,
-                      list: list,
-                      language: language,
-                      marked: const {},
-                      notes: [
-                        for (final thread in notes)
-                          if (fileLinesOf(thread) case final lines?)
-                            (note: '${thread.id.value}', lines: lines),
-                      ],
-                      taken: lines,
-                      onMark: (_, _) {},
-                      onNote: (lines) {
-                        places.at(lines.first);
-                        listOpen.value = false;
-                        writing.value = lines;
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (noteFocus.context != null) {
-                            noteFocus.requestFocus();
-                          }
-                        });
-                      },
-                      onThread: (note) {
-                        listOpen.value = true;
-                        places.focus(ChatThreadId(int.parse(note)));
-                      },
-                      onOpen: (_) {},
+                    // Until it's in, Ruddr's face once it has been on its
+                    // way a while, or why it couldn't be read, with Try
+                    // again, as the desktop's Files says it (loading.md).
+                    WaitsFor(
+                      wait: read == null
+                          ? waitOf(
+                              shownRead ?? const AsyncLoading(),
+                              reading: 'Reading $name',
+                              failed: "Couldn't read $name",
+                              again: () => ref.invalidate(
+                                filesShownProvider((
+                                  project: project,
+                                  worktree: worktree.path,
+                                  path: path,
+                                )),
+                              ),
+                            )
+                          : null,
+                      builder: (_) => drawn
+                          ? _FileAsPage(
+                              key: ValueKey(path),
+                              at: (
+                                project: project,
+                                worktree: worktree.path,
+                                path: path,
+                              ),
+                              shown: shown,
+                              onNote: startNote,
+                            )
+                          : ReviewPhoneCode(
+                              layout: layout,
+                              wraps: ref.watch(codeWrapsProvider),
+                              across: across,
+                              scroll: scroll,
+                              list: list,
+                              language: language,
+                              marked: const {},
+                              notes: [
+                                for (final thread in notes)
+                                  if (fileLinesOf(thread) case final lines?)
+                                    (note: '${thread.id.value}', lines: lines),
+                              ],
+                              taken: lines,
+                              onMark: (_, _) {},
+                              onNote: startNote,
+                              onThread: (note) {
+                                listOpen.value = true;
+                                places.focus(ChatThreadId(int.parse(note)));
+                              },
+                              onOpen: (_) {},
+                            ),
                     ),
                     Positioned.fill(
                       child: PageSheet(
@@ -297,5 +356,70 @@ class FilesFileScreen extends HookConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// A Markdown file on the phone as it reads (A302): the page Files draws of
+/// it, the desktop's ([FilesPages]), read again as Files reads the file
+/// ([FilesPage.read]), in the app's colours, shown as the desktop shows it
+/// ([FilesPageView]), with nothing to switch or save; let go as it closes.
+class _FileAsPage extends HookConsumerWidget {
+  const _FileAsPage({
+    super.key,
+    required this.at,
+    required this.shown,
+    required this.onNote,
+  });
+
+  final FilesAt at;
+
+  /// The file as Files read it last; null while it reads it.
+  final FilesShown? shown;
+
+  /// What a long press on a block notes: its lines of the file, as a
+  /// Ctrl-click on the desktop's notes them (A301; A302's round 1 answer).
+  final ValueChanged<CodeLines> onNote;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pages = ref.watch(filesPagesProvider);
+    final page = useMemoized(() => pages.take(at), [pages, at]);
+    useEffect(() {
+      // A text that moved as its page drew it is Files' to read again.
+      page.onMoved = () => ref.invalidate(filesShownProvider(at));
+      return () {
+        page.onMoved = null;
+        pages.release(page);
+      };
+    }, [page]);
+    final file = shown?.file;
+    useEffect(() {
+      if (file != null) unawaited(page.read(file));
+      return null;
+    }, [page, file]);
+    final noting = useRef(onNote)..value = onNote;
+    useEffect(() {
+      final heard = page.life.events.listen((event) {
+        if (event case PageNoteClick(:final lines?)) {
+          final (:first, :last) = page.linesInFile(lines);
+          noting.value((
+            file: at.path,
+            first: first,
+            last: last,
+            side: CodeSide.head,
+          ));
+        }
+      });
+      return () => unawaited(heard.cancel());
+    }, [page]);
+    final palette = Palette.of(context);
+    useEffect(() {
+      quietly(
+        page.life.theme(pageLayerColors(palette)),
+        "while giving a page the app's colours",
+      );
+      return null;
+    }, [page, palette]);
+    return FilesPageView(page: page, name: at.path.split('/').last);
   }
 }

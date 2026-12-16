@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/code_screen.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/files_view.dart' show WorktreePicker;
+import 'package:ruddr_flutter/src/shell/files_view.dart'
+    show FilesPageView, WorktreePicker;
 
 import '../shell/project_code_test.dart' show workListed, workRow;
 import '../support/app.dart' show showChat;
@@ -11,7 +12,6 @@ import '../support/phone.dart' show phoneDrawing;
 import '../support/files_fixtures.dart';
 import '../support/list_find.dart';
 import '../support/pages.dart';
-import '../support/reviews.dart' show lineTextReading;
 import '../support/work_fixtures.dart';
 import 'chat_head_test.dart' show onScreen;
 import 'files_test.dart' show fileScreen, inFileScreen;
@@ -33,15 +33,23 @@ Future<void> showCodesFiles(WidgetTester tester) async {
 }
 
 /// Opens Brief on the phone, on [backend].
-Future<void> openBrief(WidgetTester tester, FakeBackend backend) async {
-  await startOnKestrelPhone(tester, backend);
+Future<void> openBrief(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakePageWeb? web,
+}) async {
+  await startOnKestrelPhone(tester, backend, web: web);
   await showChat(tester, CodeWork.brief.id);
   await settle(tester);
 }
 
 /// Opens Brief on the phone, on [backend], and taps its doors row's Code.
-Future<void> openBriefsCode(WidgetTester tester, FakeBackend backend) async {
-  await openBrief(tester, backend);
+Future<void> openBriefsCode(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakePageWeb? web,
+}) async {
+  await openBrief(tester, backend, web: web);
   await tester.tap(onScreen(doorTo(PanelKind.code)));
   await letPageSettle(tester);
 }
@@ -157,14 +165,26 @@ void main() {
 
       testWidgets(
         "when its doors row's Code, Files, and the tree's way to SPEC.md are tapped, "
-        "then SPEC.md comes over the tree on its own screen, reading kestrel's # Ruddr.",
+        "then SPEC.md comes over the tree on its own screen, as it reads, its page loaded as the server draws its text, as SPEC.md.html (A302).",
         (tester) async {
-          await openBriefsCode(tester, backend);
+          final web = FakePageWeb();
+          await openBriefsCode(tester, backend, web: web);
           await showCodesFiles(tester);
 
           await openInTree(tester, ['docs', 'SPEC.md']);
 
-          expect(inFileScreen(lineTextReading('# Ruddr')), findsOneWidget);
+          expect(
+            [
+              inFileScreen(find.text('SPEC.md')).evaluate().length,
+              inFileScreen(find.byType(FilesPageView)).evaluate().length,
+              web.shown.loads,
+            ],
+            [
+              1,
+              1,
+              [Uri.parse('http://page.test/f0/v1/docs/SPEC.md.html')],
+            ],
+          );
         },
       );
 

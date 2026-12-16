@@ -53,6 +53,15 @@ class FilesPage extends ChangeNotifier {
   /// Its view's life, and your edit of it ([AgentPageLife.editing]).
   late final AgentPageLife life;
 
+  /// The file's lines, as Save last wrote it, of its page's [lines], which
+  /// its script names its blocks by as you edit it (A301): your changes
+  /// waiting move them; with none, they're the same, as on the phone,
+  /// where it isn't edited (A302).
+  BlockLines linesInFile(BlockLines lines) => switch (life.editing.edits) {
+    final edits? => edits.writtenOf(lines.first, lines.last),
+    null => lines,
+  };
+
   /// The version of the last text it drew, null before any.
   int? get version => _version;
   int? _version;
