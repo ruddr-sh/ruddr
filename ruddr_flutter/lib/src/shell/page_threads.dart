@@ -187,7 +187,7 @@ class PageThreadList extends HookConsumerWidget {
     final fresh = useFreshQuestions(settled);
     final row = ref.watch(agentPageProvider(page));
     final review = row?.review ?? false
-        ? ref.watch(reviewShownProvider(page)).value
+        ? ref.watch(reviewScopedProvider(page)).value
         : null;
     // Its threads as ‹ and › step through them, a PR's review's on GitHub
     // among them (A197).
@@ -417,7 +417,8 @@ typedef SheetListed = ({Standing? group, PageNote? note, ReviewThread? thread});
 /// the order the list shows them, which ‹ and › step through: in a review,
 /// those waiting on you, then those answered, your notes first in each,
 /// then GitHub's; elsewhere in page order. Then its [resolved] notes and
-/// GitHub's threads it resolved, [resolvedOnGitHub].
+/// GitHub's threads it resolved, [resolvedOnGitHub]. A team's review
+/// narrowed to a unit holds that unit's alone (A297).
 ({
   List<SheetListed> open,
   List<PageNote> resolved,
@@ -427,8 +428,9 @@ sheetThreadsOf(WidgetRef ref, PageId page) {
   final reading = ref.watch(pageReadingProvider(page));
   final view = ref.watch(pageViewProvider(page)).value;
   final row = ref.watch(agentPageProvider(page));
+  // A team's review narrowed to a unit holds its threads alone (A297).
   final review = row?.review ?? false
-      ? ref.watch(reviewShownProvider(page)).value
+      ? ref.watch(reviewScopedProvider(page)).value
       : null;
   final gitHub = [
     for (final thread in reviewThreadsOf(review, view?.notes ?? const []))
@@ -439,7 +441,9 @@ sheetThreadsOf(WidgetRef ref, PageId page) {
   final inGitHub = {for (final thread in gitHub) thread.note?.id};
   final notes = [
     for (final note in notesInPageOrder(view?.notes ?? const [], reading))
-      if (!inGitHub.contains(note.id)) note,
+      if (!inGitHub.contains(note.id) &&
+          (review?.holdsNoteOn(note.path) ?? true))
+        note,
   ];
   final List<SheetListed> open = row?.review ?? false
       ? [

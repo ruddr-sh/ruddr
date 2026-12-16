@@ -1126,9 +1126,15 @@ class Review implements ReviewHead {
     this.lensesFailed = const {},
     this.github,
     this.closed,
+    this.scope,
   });
 
   final PageId page;
+
+  /// The unit a team's review is narrowed to (A297; review.md, *A unit
+  /// scopes the review*), by its key ([ReviewUnit.key]), as [scopedTo]
+  /// narrows it; null for the whole review.
+  final String? scope;
 
   /// How it closed (S291; review/p7 A), as its page's thread says
   /// ([reviewCloseIn]): it keeps its threads, not its code ([closedAs]);
@@ -1317,6 +1323,7 @@ class Review implements ReviewHead {
     lensesFailed: lensesFailed ?? this.lensesFailed,
     github: github ?? this.github,
     closed: closed,
+    scope: scope,
   );
 
   /// It closed as [how] says (S291; review/p7 A: "A closed review keeps its
@@ -1345,6 +1352,156 @@ class Review implements ReviewHead {
     ),
     closed: how,
   );
+
+  /// It narrowed to its unit keyed [unit] (A297; review.md, *A unit scopes
+  /// the review*: "The code, the counts, Files, Threads and Commits then
+  /// hold its own alone"): that unit's files, commits, folder and pushes,
+  /// the rows and flags of its state that are theirs, and the commits since
+  /// your review that are its own, its [scope] saying which. Itself for a
+  /// review of no team, a closed one, which holds no code, or a unit it
+  /// doesn't hold, as one that landed.
+  Review scopedTo(String unit) {
+    if (!ofTeam || closed != null || unitOf(unit) == null) return this;
+    final files = _scoped(
+      this.files,
+      unit,
+      () => [
+        for (final file in this.files)
+          if (file.folderKey == unit) file,
+      ],
+    );
+    final commits = _scoped(
+      this.commits,
+      unit,
+      () => [
+        for (final commit in this.commits)
+          if (commit.folderKey == unit) commit,
+      ],
+    );
+    return Review(
+      page: page,
+      source: source,
+      url: url,
+      title: title,
+      branch: branch,
+      baseBranch: baseBranch,
+      base: base,
+      head: head,
+      files: files,
+      commits: commits,
+      state: _scopedState(unit, files, commits),
+      code: code,
+      texts: texts,
+      folders: _scoped(
+        folders,
+        unit,
+        () => [
+          for (final folder in folders)
+            if (folder.key == unit) folder,
+        ],
+      ),
+      units: _scoped(
+        units,
+        unit,
+        () => [
+          for (final each in units)
+            if (each.key == unit) each,
+        ],
+      ),
+      pushes: _scoped(
+        pushes,
+        unit,
+        () => [
+          for (final push in pushes)
+            if (push.folderKey == unit) push,
+        ],
+      ),
+      path: path,
+      wslDistro: wslDistro,
+      linesFailed: linesFailed,
+      lensesFailed: lensesFailed,
+      github: github,
+      scope: unit,
+    );
+  }
+
+  /// Each list a scope narrowed, by the list it narrowed, with the unit it
+  /// narrowed to: the same list narrowed to the same unit is the list it
+  /// gave, so a review that changed only its colours, whose files,
+  /// commits, state, folders, units and pushes are the lists they were,
+  /// narrows to the lists it narrowed to, and what reads them by identity
+  /// builds nothing again (A297). An entry goes with its list.
+  static final _narrowed = Expando<(String, Object)>('narrowed');
+
+  /// [all] narrowed to [unit], as [pick] narrows it: the list it gave
+  /// before for the same [all] and [unit] ([_narrowed]).
+  static List<T> _scoped<T>(List<T> all, String unit, List<T> Function() pick) {
+    if (_narrowed[all] case (final was, final List<T> list) when was == unit) {
+      return list;
+    }
+    final list = List<T>.unmodifiable(pick());
+    _narrowed[all] = (unit, list);
+    return list;
+  }
+
+  /// Its [state] narrowed to [unit], whose [files] and [commits] are
+  /// those given: the rows and flags of its state that are theirs, and the
+  /// commits since your review that are its own; the one it gave before
+  /// for the same state, unit, files and commits ([_narrowed]).
+  ReviewState _scopedState(
+    String unit,
+    List<ReviewFile> files,
+    List<ReviewCommit> commits,
+  ) {
+    if (_narrowed[state]
+        case (
+          final was,
+          (
+            final List<ReviewFile> filesWere,
+            final List<ReviewCommit> commitsWere,
+            final ReviewState narrowed,
+          ),
+        )
+        when was == unit &&
+            identical(filesWere, files) &&
+            identical(commitsWere, commits)) {
+      return narrowed;
+    }
+    final paths = {for (final file in files) file.path};
+    final keys = {for (final commit in commits) commit.key};
+    final narrowed = ReviewState(
+      head: state.head,
+      seenHead: state.seenHead,
+      seenAt: state.seenAt,
+      seen: List.unmodifiable([
+        for (final seen in state.seen)
+          if (seen.folderKey == unit) seen,
+      ]),
+      marked: state.marked,
+      since: List.unmodifiable([
+        for (final key in state.since)
+          if (keys.contains(key)) key,
+      ]),
+      files: List.unmodifiable([
+        for (final row in state.files)
+          if (paths.contains(row.key)) row,
+      ]),
+      commits: List.unmodifiable([
+        for (final row in state.commits)
+          if (keys.contains(row.key)) row,
+      ]),
+      changed: state.changed,
+      places: state.places,
+      resolvedBases: state.resolvedBases,
+    );
+    _narrowed[state] = (unit, (files, commits, narrowed));
+    return narrowed;
+  }
+
+  /// Whether a note on [path] is on its [scope]'s lines (A297): under its
+  /// unit's folder, as a unit's files' paths start with its key; every
+  /// note is while it's whole.
+  bool holdsNoteOn(String path) => scope == null || path.startsWith('$scope/');
 
   /// It where [state] stands, as a move of its state tells.
   Review standing(ReviewState state) => _with(state: state);
@@ -1629,7 +1786,8 @@ class Review implements ReviewHead {
       setEquals(other.linesFailed.keys.toSet(), linesFailed.keys.toSet()) &&
       setEquals(other.lensesFailed.keys.toSet(), lensesFailed.keys.toSet()) &&
       other.github == github &&
-      other.closed == closed;
+      other.closed == closed &&
+      other.scope == scope;
 
   @override
   int get hashCode => Object.hash(
@@ -1652,7 +1810,7 @@ class Review implements ReviewHead {
     wslDistro,
     Object.hashAllUnordered(linesFailed.keys),
     Object.hashAllUnordered(lensesFailed.keys),
-    Object.hash(github, closed),
+    Object.hash(github, closed, scope),
   );
 }
 

@@ -28,7 +28,9 @@ import 'files_state.dart' show FilesTree;
 /// beside it in [declared], the file's own, and goes to the one picked,
 /// [onSymbol]. Wider than its room, it rolls under the wheel, standing at
 /// its end as a file opens ([SideRoll]), the bar's counts and buttons
-/// staying put beside it.
+/// staying put beside it. In a team's review, its first folder, a unit's,
+/// narrows the review to that unit on a click, [onUnit], in place of its
+/// menu, while it's given (A297).
 class CodePathBar extends StatelessWidget {
   const CodePathBar({
     super.key,
@@ -38,6 +40,7 @@ class CodePathBar extends StatelessWidget {
     this.symbols = const [],
     this.declared = const [],
     this.onSymbol,
+    this.onUnit,
   });
 
   final String path;
@@ -46,6 +49,7 @@ class CodePathBar extends StatelessWidget {
   final List<CodeSymbol> symbols;
   final List<CodeSymbol> declared;
   final ValueChanged<CodeSymbol>? onSymbol;
+  final VoidCallback? onUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +82,7 @@ class CodePathBar extends StatelessWidget {
               if (at > 0) chevron(),
               _Segment(
                 label: name,
+                onTap: at == 0 ? onUnit : null,
                 menu: (close) => _EntriesMenu(
                   folder: folderAt(at),
                   file: path,
@@ -204,8 +209,8 @@ enum _SegmentLook { folder, file, symbol, symbolOn }
 
 /// A segment of the bar (`.seg`): its words, a symbol's after its [mark],
 /// on the hover's ground while the pointer rests on it, opening [menu]
-/// under it on a click; its words cut at their end where it's [cut] and its
-/// room is narrower than they are.
+/// under it on a click, or, given [onTap], telling it; its words cut at
+/// their end where it's [cut] and its room is narrower than they are.
 class _Segment extends StatelessWidget {
   const _Segment({
     required this.label,
@@ -213,6 +218,7 @@ class _Segment extends StatelessWidget {
     this.look = _SegmentLook.folder,
     this.mark,
     this.cut = false,
+    this.onTap,
   });
 
   final String label;
@@ -220,6 +226,7 @@ class _Segment extends StatelessWidget {
   final _SegmentLook look;
   final Widget? mark;
   final bool cut;
+  final VoidCallback? onTap;
 
   /// The room at its sides, on the hover's ground.
   static const _sides = 5.0;
@@ -265,30 +272,32 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = _styleOf(look, Palette.of(context));
-    return Popover(
-      anchor: (context, toggle) => _Hovered(
-        label: label,
-        onTap: toggle,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: _markGap,
-          children: [
-            ?mark,
-            if (cut)
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
-              )
-            else
-              Text(label, maxLines: 1, softWrap: false, style: style),
-          ],
-        ),
+    Widget anchor(VoidCallback onTap) => _Hovered(
+      label: label,
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: _markGap,
+        children: [
+          ?mark,
+          if (cut)
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            )
+          else
+            Text(label, maxLines: 1, softWrap: false, style: style),
+        ],
       ),
+    );
+    if (onTap case final onTap?) return anchor(onTap);
+    return Popover(
+      anchor: (context, toggle) => anchor(toggle),
       panel: (context, close) => menu(close),
     );
   }

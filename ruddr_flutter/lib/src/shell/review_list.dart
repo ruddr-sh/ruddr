@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -107,10 +108,19 @@ const _phoneFile = 13.5;
 /// It stands on the key where you stand in the review ([ReviewPlace]),
 /// which it hears itself, so that a pick of another builds it alone, the
 /// code where it was (A321).
+///
+/// A team's narrowed to the unit you picked (A297; review.md, *A unit
+/// scopes the review*), [review] holding its own alone ([Review.scopedTo]):
+/// its chip over the progress and the keys says so ([ReviewScopeChip]),
+/// its × telling [onUnscope]; the progress, Files, Threads and Commits are
+/// its own, and Units lists [team]'s every unit, its row selected, a click
+/// on another's narrowing the review to that one.
 class ReviewList extends HookConsumerWidget {
   const ReviewList({
     super.key,
     required this.review,
+    this.team,
+    this.onUnscope,
     required this.shows,
     required this.onKey,
     required this.onFile,
@@ -130,6 +140,13 @@ class ReviewList extends HookConsumerWidget {
   });
 
   final Review review;
+
+  /// The review whole, whose units Units lists while [review] is narrowed
+  /// to one of them (A297); [review] itself for none.
+  final Review? team;
+
+  /// Brings the team's review back whole, as the unit's chip's × does.
+  final VoidCallback? onUnscope;
 
   /// A PR's Conversation, its row first in the list (S258; review.md, *The
   /// list*), which shows it in the code's place.
@@ -195,7 +212,7 @@ class ReviewList extends HookConsumerWidget {
     // pick (review.md, *Round 5*'s *Threads*); and your open threads on
     // each file's lines, by its path, which Files alone counts. Opening a
     // thread under Resolved leaves Resolved as it stands.
-    final placed = ref.watch(reviewThreadsProvider(review.page));
+    final placed = ref.watch(reviewScopedThreadsProvider(review.page));
     final threads = placed.all;
     final pageRow = ref.watch(agentPageProvider(review.page));
     final standing = placed.standing;
@@ -212,6 +229,8 @@ class ReviewList extends HookConsumerWidget {
     final threadsOn = keyed == ReviewKey.files
         ? _threadsOn(review, threads)
         : const <String, int>{};
+    // Its units, every one, while it's narrowed to one of them (A297).
+    final whole = team ?? review;
     // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
     final phone = FormFactor.of(context) == FormFactor.phone;
     final palette = Palette.of(context);
@@ -229,11 +248,11 @@ class ReviewList extends HookConsumerWidget {
     final keys = switch (keyed) {
       ReviewKey.files => [for (final file in review.files) file.path],
       ReviewKey.commits => [for (final commit in review.commits) commit.key],
-      ReviewKey.units => [for (final unit in review.units) unit.key],
+      ReviewKey.units => [for (final unit in whole.units) unit.key],
       ReviewKey.threads => const <String>[],
     };
-    ReviewGroup groupOf(String key) => switch (review.unitOf(key)) {
-      final unit? when keyed == ReviewKey.units => unitGroupOf(review, unit),
+    ReviewGroup groupOf(String key) => switch (whole.unitOf(key)) {
+      final unit? when keyed == ReviewKey.units => unitGroupOf(whole, unit),
       _ => byKey[key]?.group ?? ReviewGroup.toReview,
     };
     final groups = <ReviewGroup, List<String>>{};
@@ -241,17 +260,18 @@ class ReviewList extends HookConsumerWidget {
       (groups[groupOf(key)] ??= []).add(key);
     }
 
-    // A unit's row.
+    // A unit's row, selected while it shows or the review is narrowed to
+    // it (A297).
     Widget rowOf(String key) {
-      final unit = review.unitOf(key)!;
-      final group = unitGroupOf(review, unit);
+      final unit = whole.unitOf(key)!;
+      final group = unitGroupOf(whole, unit);
       return _Row(
         key: ValueKey(key),
         label: '${unit.name} ${unit.title}',
         group: group,
-        selected: shows == ReviewUnitShows(key),
+        selected: shows == ReviewUnitShows(key) || review.scope == key,
         onTap: () => onUnit(key),
-        sub: Text(unitLineOf(review, unit)),
+        sub: Text(unitLineOf(whole, unit)),
         trailing: _UnitFace(page: review.page, member: unit.member),
         child: Text.rich(
           TextSpan(
@@ -417,7 +437,7 @@ class ReviewList extends HookConsumerWidget {
           ],
           ReviewKey.commits => review.commitOf(key)?.changes ?? const [],
           ReviewKey.units => [
-            for (final file in review.files)
+            for (final file in whole.files)
               if (file.folderKey == key)
                 for (final change in file.changes) change.id,
           ],
@@ -693,6 +713,16 @@ class ReviewList extends HookConsumerWidget {
                       },
                       child: const Text('Conversation'),
                     ),
+                // The unit it's narrowed to, over its progress and its keys
+                // (A297; page 72's `.scope`).
+                if (review.scope case final scope?)
+                  if (review.unitOf(scope) case final unit?)
+                    ReviewScopeChip(
+                      key: const ValueKey(ReviewScopeChip),
+                      review: review,
+                      unit: unit,
+                      onUnscope: onUnscope,
+                    ),
                 if (progress.all > 0)
                   ReviewProgress(
                     key: const ValueKey(ReviewProgress),
@@ -788,6 +818,91 @@ class _ThreadOpen extends InheritedModel<String> {
   ) =>
       oldWidget.open != open &&
       (dependencies.contains(oldWidget.open) || dependencies.contains(open));
+}
+
+/// The words of the ×, which brings a team's review back whole from the
+/// unit it's narrowed to (A297), as Escape does.
+const unscopeLabel = "Back to the team's work";
+
+/// The unit a team's review is narrowed to, over its progress and its keys
+/// (A297; page 72's `.scope`): its member's face, its id and title over
+/// its row's second line ([unitLineOf]), and its × ([onUnscope]), which
+/// brings the team's back, as Escape does.
+class ReviewScopeChip extends StatelessWidget {
+  const ReviewScopeChip({
+    super.key,
+    required this.review,
+    required this.unit,
+    required this.onUnscope,
+  });
+
+  final Review review;
+  final ReviewUnit unit;
+  final VoidCallback? onUnscope;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+      padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
+      decoration: BoxDecoration(
+        border: Border.all(color: palette.line2),
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          _UnitFace(page: review.page, member: unit.member),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: unit.name,
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink3,
+                        ),
+                      ),
+                      TextSpan(text: ' ${unit.title}'),
+                    ],
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                ),
+                Text(
+                  unitLineOf(review, unit),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                ),
+              ],
+            ),
+          ),
+          IconButtonGhost(
+            glyph: Glyphs.x,
+            label: unscopeLabel,
+            keys: const SingleActivator(LogicalKeyboardKey.escape),
+            onPressed: onUnscope,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// A thread's row in Threads (round 4's `.thr`): its icon, then its lines

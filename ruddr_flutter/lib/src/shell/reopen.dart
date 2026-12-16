@@ -387,13 +387,14 @@ List<String> _panelArgs(
       },
       if (panel.code.reviewThreads) flag('review-threads'),
       // Where you stand in it (A251): the list's key, what its code shows,
-      // a file, a commit or a lens, and what a lens on the bar took the
-      // place of.
+      // a file, a commit or a lens, what a lens on the bar took the place
+      // of, and the unit a team's is narrowed to (A297).
       if (places[review] case final place?) ...[
         if (place.key case final key?) flag('review-key', key.name),
         if (place.shows case final shows?) flag('review-shows', _named(shows)),
         if (place.before case final before?)
           flag('review-before', _named(before)),
+        if (place.scope case final unit?) flag('review-scope', unit),
       ],
     ],
   ];
@@ -553,6 +554,10 @@ Map<PageId, ReviewPlace>? _placeIn(Map<String, String> named, PageId? review) {
     key: ReviewKey.values.asNameMap()[named['review-key']],
     shows: _shownIn(named['review-shows']),
     before: _shownIn(named['review-before']),
+    scope: switch (named['review-scope']) {
+      final unit? when unit.isNotEmpty => unit,
+      _ => null,
+    },
   );
   if (review == null || place == const ReviewPlace()) return null;
   return {review: place};

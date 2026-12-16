@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/model/files.dart' show FilesFile;
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/model/state.dart' show StateView;
+import 'package:ruddr_flutter/src/model/state.dart' show StateView, UnitStatus;
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import 'decision_fixtures.dart';
@@ -1524,6 +1524,242 @@ abstract final class TeamReview {
     reviews: {id: review},
     reviewOpens: {chat.id: row},
     states: {chat.id: ?state},
+  );
+}
+
+/// Sync v2's team's work of two units (A297), made up: what landed on
+/// sync-v2, adding a line to lib/sync/retry.dart; A110, A card opens around
+/// your pointer, in review in its second round, adding two lines to
+/// lib/src/shell/card.dart; and S128, The server's timing tests hold,
+/// fixing its first round's findings, adding a line to each of
+/// test/timing_test.dart and test/clock_test.dart; each unit's patch one
+/// commit of its own.
+abstract final class TwoUnits {
+  static Review review() {
+    ReviewFolder unitFolder(String unit, String head) => ReviewFolder(
+      key: unit,
+      name: unit,
+      branch: 'sync-v2',
+      base: TeamReview.landed,
+      head: head,
+    );
+    ReviewCommit patch(
+      String unit,
+      String sha,
+      List<String> paths,
+      List<String> changes,
+    ) => ReviewCommit(
+      sha: sha,
+      key: '$unit@$sha',
+      folderKey: unit,
+      subject: '$unit, its patch',
+      author: 'implementer',
+      at: StatePage.at(17, 0),
+      files: paths,
+      changes: changes,
+    );
+    return TeamReview.reviewOf(
+      folders: [
+        ReviewFolder(
+          key: '',
+          name: Projects.pebbleSync.name,
+          branch: 'sync-v2',
+          base: TeamReview.base,
+          head: TeamReview.landed,
+          started: true,
+        ),
+        unitFolder('A110', TeamReview.a110),
+        unitFolder('S128', TeamReview.s128),
+      ],
+      units: const [
+        ReviewUnit(
+          key: 'A110',
+          name: 'A110',
+          title: 'A card opens around your pointer',
+          member: 'implementer',
+          reviewer: 'reviewer',
+          status: UnitStatus.review,
+          round: 2,
+        ),
+        ReviewUnit(
+          key: 'S128',
+          name: 'S128',
+          title: "The server's timing tests hold",
+          member: 'implementer',
+          reviewer: 'reviewer',
+          status: UnitStatus.fixing,
+          round: 1,
+        ),
+      ],
+      files: [
+        ReviewFile(
+          path: 'lib/sync/retry.dart',
+          folderPath: 'lib/sync/retry.dart',
+          changes: [
+            FoldersReview.added('r1', [
+              'retryOnce(upload);',
+            ], TeamReview.landed),
+          ],
+        ),
+        ReviewFile(
+          path: 'A110/lib/src/shell/card.dart',
+          folderKey: 'A110',
+          folderPath: 'lib/src/shell/card.dart',
+          changes: [
+            FoldersReview.added('a1', [
+              'final card = Card.around(pointer);',
+              'card.show();',
+            ], TeamReview.a110),
+          ],
+        ),
+        ReviewFile(
+          path: 'S128/test/timing_test.dart',
+          folderKey: 'S128',
+          folderPath: 'test/timing_test.dart',
+          changes: [
+            FoldersReview.added('t1', [
+              'clock.elapse(minute);',
+            ], TeamReview.s128),
+          ],
+        ),
+        ReviewFile(
+          path: 'S128/test/clock_test.dart',
+          folderKey: 'S128',
+          folderPath: 'test/clock_test.dart',
+          changes: [
+            FoldersReview.added('t2', ['clock.stop();'], TeamReview.s128),
+          ],
+        ),
+      ],
+      commits: [
+        ReviewCommit(
+          sha: TeamReview.landed,
+          subject: 'feat: Retry each upload once',
+          author: 'coordinator',
+          at: StatePage.at(15, 0),
+          files: const ['lib/sync/retry.dart'],
+          changes: const ['r1'],
+        ),
+        patch(
+          'A110',
+          TeamReview.a110,
+          ['A110/lib/src/shell/card.dart'],
+          ['a1'],
+        ),
+        patch(
+          'S128',
+          TeamReview.s128,
+          ['S128/test/timing_test.dart', 'S128/test/clock_test.dart'],
+          ['t1', 't2'],
+        ),
+      ],
+    );
+  }
+
+  /// The reviewer's open findings on [review]'s units' first lines: on
+  /// A110's card.dart line 1, in its second round, and on S128's
+  /// clock_test.dart line 1, in its first.
+  /// Sync v2's team's work of Conflict resolution, A1, in review in its
+  /// third round, adding a line to lib/sync/merge.dart, and S128, The
+  /// server's timing tests hold, fixing its first round's findings, adding
+  /// a line to test/clock_test.dart: the review the state strip's A1 opens
+  /// (A297).
+  static Review conflictsAndS128() => TeamReview.reviewOf(
+    folders: [
+      ReviewFolder(
+        key: '',
+        name: Projects.pebbleSync.name,
+        branch: 'sync-v2',
+        base: TeamReview.base,
+        head: TeamReview.landed,
+        started: true,
+      ),
+      const ReviewFolder(
+        key: 'A1',
+        name: 'A1',
+        branch: 'sync-v2',
+        base: TeamReview.landed,
+        head: TeamReview.a110,
+      ),
+      const ReviewFolder(
+        key: 'S128',
+        name: 'S128',
+        branch: 'sync-v2',
+        base: TeamReview.landed,
+        head: TeamReview.s128,
+      ),
+    ],
+    units: const [
+      ReviewUnit(
+        key: 'A1',
+        name: 'A1',
+        title: 'Conflict resolution',
+        member: 'implementer',
+        reviewer: 'reviewer',
+        status: UnitStatus.review,
+        round: 3,
+      ),
+      ReviewUnit(
+        key: 'S128',
+        name: 'S128',
+        title: "The server's timing tests hold",
+        member: 'implementer',
+        reviewer: 'reviewer',
+        status: UnitStatus.fixing,
+        round: 1,
+      ),
+    ],
+    files: [
+      ReviewFile(
+        path: 'A1/lib/sync/merge.dart',
+        folderKey: 'A1',
+        folderPath: 'lib/sync/merge.dart',
+        changes: [
+          FoldersReview.added('m1', [
+            'mergeFields(local, remote);',
+          ], TeamReview.a110),
+        ],
+      ),
+      ReviewFile(
+        path: 'S128/test/clock_test.dart',
+        folderKey: 'S128',
+        folderPath: 'test/clock_test.dart',
+        changes: [
+          FoldersReview.added('t2', ['clock.stop();'], TeamReview.s128),
+        ],
+      ),
+    ],
+    commits: const [],
+  );
+
+  static AgentPageView findings() => AgentPageView(
+    page: TeamReview.id,
+    version: 0,
+    file: '',
+    thread: [
+      PageEntry(
+        kind: PageEntryKind.finding,
+        at: StatePage.at(17, 20),
+        id: 'n1',
+        words: "The card opens past the window's edge.",
+        path: 'A110/lib/src/shell/card.dart:1',
+        text: 'final card = Card.around(pointer);',
+        address: TeamReview.a110,
+        by: 'reviewer',
+        round: 2,
+      ),
+      PageEntry(
+        kind: PageEntryKind.finding,
+        at: StatePage.at(17, 30),
+        id: 'n2',
+        words: 'The clock stops before the test ends.',
+        path: 'S128/test/clock_test.dart:1',
+        text: 'clock.stop();',
+        address: TeamReview.s128,
+        by: 'reviewer',
+        round: 1,
+      ),
+    ],
   );
 }
 

@@ -18,7 +18,8 @@ import 'review_code.dart'
         pathAt,
         quotesItsLines,
         withThreads;
-import 'review_state.dart' show reviewShownProvider;
+import 'review_state.dart'
+    show reviewPlaceProvider, reviewScopedProvider, reviewShownProvider;
 
 // A review's threads as the review shows them (A197; review.md, *A GitHub
 // thread*): your notes, each by its number, and a PR's threads of GitHub's,
@@ -71,7 +72,9 @@ class ReviewThread {
 /// threads the review read, in their order, then GitHub's threads of a
 /// PR's, in GitHub's order, each with your note in it. Your note in one
 /// the review hasn't read stands as a note of yours, so that none goes
-/// while GitHub's part is on its way or couldn't be read.
+/// while GitHub's part is on its way or couldn't be read. A team's review
+/// narrowed to a unit holds those on that unit's lines alone (A297;
+/// [Review.holdsNoteOn]).
 List<ReviewThread> reviewThreadsOf(Review? review, List<PageNote> notes) {
   final github = review?.github?.threads ?? const <ReviewGitHubThread>[];
   final read = {for (final thread in github) thread.id};
@@ -80,7 +83,9 @@ List<ReviewThread> reviewThreadsOf(Review? review, List<PageNote> notes) {
   };
   return [
     for (final note in notes)
-      if (!read.contains(note.first.github)) ReviewThread.ofNote(note),
+      if (!read.contains(note.first.github) &&
+          (review?.holdsNoteOn(note.path) ?? true))
+        ReviewThread.ofNote(note),
     for (final thread in github)
       ReviewThread.ofGitHub(thread, note: inGitHub[thread.id]),
   ];
@@ -608,6 +613,23 @@ final reviewThreadsProvider = Provider.autoDispose
         ref.watch(pageViewProvider(page)).value?.notes ?? const [],
       ),
     );
+
+/// Review [page]'s threads as its pane and its list draw them, narrowed to
+/// the unit you picked while one is (A297; [reviewScopedProvider]); the
+/// whole review's ([reviewThreadsProvider]) while none is. What stands for
+/// the review elsewhere, as its page's row counts its threads, reads them
+/// whole.
+final reviewScopedThreadsProvider = Provider.autoDispose
+    .family<ThreadsPlaced, PageId>((ref, page) {
+      final scope = ref.watch(
+        reviewPlaceProvider(page).select((place) => place.scope),
+      );
+      if (scope == null) return ref.watch(reviewThreadsProvider(page));
+      return ThreadsPlaced.of(
+        ref.watch(reviewScopedProvider(page)).value,
+        ref.watch(pageViewProvider(page)).value?.notes ?? const [],
+      );
+    });
 
 /// What stands over [thread]'s card while it stands alone in the code's
 /// place, its file no longer in [review] (round 5's `.tplace .gone`): who

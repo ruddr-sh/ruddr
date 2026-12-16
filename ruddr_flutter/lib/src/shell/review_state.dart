@@ -195,6 +195,21 @@ final reviewShownProvider = Provider.autoDispose
       };
     });
 
+/// Review [page] as its pane, its list and its code draw it where you
+/// stand (A297; review.md, *A unit scopes the review*): as shown
+/// ([reviewShownProvider]), narrowed to the unit you picked while one is
+/// ([ReviewPlace.scope], [Review.scopedTo]). What stands for the review
+/// elsewhere, as its page's row counts its threads, reads it whole.
+final reviewScopedProvider = Provider.autoDispose
+    .family<AsyncValue<Review>, PageId>((ref, page) {
+      final shown = ref.watch(reviewShownProvider(page));
+      final scope = ref.watch(
+        reviewPlaceProvider(page).select((place) => place.scope),
+      );
+      if (scope == null) return shown;
+      return shown.whenData((review) => review.scopedTo(scope));
+    });
+
 /// The card open in review [PageId], one or none (A213; review.md, *The
 /// thread you're in holds still*): a thread's, from your pick of it, or a
 /// new note's box, from your start of it, until your hand closes it or its
@@ -727,8 +742,9 @@ bool onTheBar(ReviewShows? shows) =>
 /// pick one ([keyedIn]), what the code shows, null for nothing picked yet
 /// (docked, the list alone), what a lens on the bar took the place of, the
 /// change in front of you, how many times you went to one, each going
-/// there again, the view's one count ([view]), and whether you asked for
-/// what waits on you ([waiting]).
+/// there again, the view's one count ([view]), whether you asked for
+/// what waits on you ([waiting]), and the unit a team's review is narrowed
+/// to ([scope]).
 @immutable
 class ReviewPlace {
   const ReviewPlace({
@@ -739,6 +755,7 @@ class ReviewPlace {
     this.goes = 0,
     this.view = 0,
     this.waiting = false,
+    this.scope,
   });
 
   final ReviewKey? key;
@@ -761,6 +778,13 @@ class ReviewPlace {
   /// takes its place.
   final bool waiting;
 
+  /// The unit you picked in a team's review, by its key ([ReviewUnit.key]),
+  /// which the review is narrowed to (A297; review.md, *A unit scopes the
+  /// review*), its code, its counts, Files, Threads and Commits holding its
+  /// own alone ([Review.scopedTo]) until you clear it; null for the whole
+  /// review. What the code shows leaves it as it is.
+  final String? scope;
+
   ReviewPlace _with({
     ReviewKey? key,
     required ReviewShows? shows,
@@ -774,6 +798,19 @@ class ReviewPlace {
     at: at,
     goes: goes ? this.goes + 1 : this.goes,
     view: view,
+    scope: scope,
+  );
+
+  /// It narrowed to unit [scope], or, with none, whole.
+  ReviewPlace _scopedTo(String? scope) => ReviewPlace(
+    key: key,
+    shows: shows,
+    before: before,
+    at: at,
+    goes: goes,
+    view: view,
+    waiting: waiting,
+    scope: scope,
   );
 
   @override
@@ -785,10 +822,12 @@ class ReviewPlace {
       other.at == at &&
       other.goes == goes &&
       other.view == view &&
-      other.waiting == waiting;
+      other.waiting == waiting &&
+      other.scope == scope;
 
   @override
-  int get hashCode => Object.hash(key, shows, before, at, goes, view, waiting);
+  int get hashCode =>
+      Object.hash(key, shows, before, at, goes, view, waiting, scope);
 
   /// The key [review]'s list stands on: the one you picked, else a team's
   /// Units (S131), another's Files; one closed, Threads, its one key
@@ -832,6 +871,7 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
     goes: place.goes,
     view: state.view + 1,
     waiting: place.waiting,
+    scope: place.scope,
   );
 
   /// Asks for what waits on you (A230), as a review that waits on you
@@ -854,6 +894,7 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
         at: place.at,
         goes: place.goes,
         waiting: waiting,
+        scope: place.scope,
       );
 
   /// The definition's peek opened over the code, closed, or followed a
@@ -869,6 +910,7 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
       before: state.before,
       at: state.at,
       goes: state.goes,
+      scope: state.scope,
     ),
   );
 
@@ -913,10 +955,54 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
       _set(state._with(shows: const ReviewConversationShows(), goes: true));
 
   /// Shows unit [unit]'s patch, its files each whole, the list on its
-  /// units (S131).
-  void showUnit(String unit) => _set(
-    state._with(key: ReviewKey.units, shows: ReviewUnitShows(unit), goes: true),
-  );
+  /// units (S131), the review narrowed to it (A297), as its row and its
+  /// card in the state strip pick it.
+  void showUnit(String unit) {
+    _closeCardOutside(unit);
+    _set(
+      state
+          ._with(key: ReviewKey.units, shows: ReviewUnitShows(unit), goes: true)
+          ._scopedTo(unit),
+    );
+  }
+
+  /// Narrows the review to unit [unit] (A297), as its folder in the path
+  /// picks it: what the code shows stays, the file you read among it.
+  void scopeTo(String unit) {
+    _closeCardOutside(unit);
+    _set(state._scopedTo(unit));
+  }
+
+  /// Closes the card open, a thread's or a new note's box, as you narrow
+  /// the review to [unit], unless it's on [unit]'s lines, under its
+  /// folder: the scope holds its own alone (A297), and narrowing past a
+  /// card's file leaves it, as another file does (review.md, *The thread
+  /// you're in holds still until you leave it*, review/p5 D), so its hold
+  /// lets a commit waiting go in. A box on the review itself stays.
+  void _closeCardOutside(String unit) {
+    final String? path;
+    switch (ref.read(reviewCardProvider(page))) {
+      case ReviewThreadCard(:final note):
+        path = ref
+            .read(pageViewProvider(page))
+            .value
+            ?.notes
+            .where((each) => each.id == note)
+            .firstOrNull
+            ?.path;
+      case ReviewNoteBox(:final lines?):
+        path = lines.file;
+      case ReviewNoteBox() || null:
+        return;
+    }
+    if (path == null || !path.startsWith('$unit/')) {
+      ref.read(reviewCardProvider(page).notifier).close();
+    }
+  }
+
+  /// Brings the team's review back whole (A297), as the unit's chip's ×
+  /// and Escape do: what the code shows stays.
+  void unscope() => _set(state._scopedTo(null));
 
   /// Since your review: makes the changes since your review the lens, or,
   /// on it, turns it off, back to what it took the place of.
@@ -1452,8 +1538,15 @@ String reviewTitleOf(ReviewHead review) =>
 /// What follows its title given the window: a chat's work's folders and
 /// files, as `2 folders · 4 files`; a team's units and files, as
 /// `4 units in flight · 61 files` (S131), generated code's files left out
-/// (S160); else its head and how many commits, as `74271bd · 15 commits`.
+/// (S160), and one narrowed to a unit its name and files, as
+/// `A225 · 18 files` (A297); else its head and how many commits, as
+/// `74271bd · 15 commits`.
 String reviewHeadOf(ReviewHead review) {
+  // One narrowed to a unit (A297; page 72's #unit-c): its name and files.
+  if (review case Review(scope: final unit?)) {
+    return '${review.unitOf(unit)?.name ?? unit} · '
+        '${_count(review.fileCount, 'file')}';
+  }
   if (review.ofTeam) {
     return '${_count(review.unitCount, 'unit')} in flight · '
         '${_count(review.fileCount, 'file')}';

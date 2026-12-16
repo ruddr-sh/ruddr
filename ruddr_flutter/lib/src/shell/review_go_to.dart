@@ -23,7 +23,7 @@ import 'find_field.dart' show FindField;
 import 'list_groups.dart' show Standing;
 import 'message_text.dart' show messageLineSpans;
 import 'pages_state.dart' show pageViewProvider;
-import 'review_state.dart' show reviewShownProvider;
+import 'review_state.dart' show reviewScopedProvider;
 import 'review_threads.dart';
 import 'window_keys.dart' show Keys;
 
@@ -126,10 +126,11 @@ class ReviewGoTo extends HookConsumerWidget {
   });
 
   /// The review it opened on, which it reads as it's shown from then on
-  /// ([reviewShownProvider]): a sheet over the window keeps the one its
+  /// ([reviewScopedProvider]): a sheet over the window keeps the one its
   /// pane gave it as it opened, and a new head finds in its new code
   /// (S209); one closed, its threads alone, as it keeps no code to find in
-  /// (S291; review/p7 A).
+  /// (S291; review/p7 A); a team's narrowed to a unit, that unit's own
+  /// (A297).
   final Review review;
   final String typed;
   final ValueChanged<GoToPick> onPick;
@@ -147,7 +148,7 @@ class ReviewGoTo extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final review =
-        ref.watch(reviewShownProvider(this.review.page)).value ?? this.review;
+        ref.watch(reviewScopedProvider(this.review.page)).value ?? this.review;
     final typing = useState(typed);
     final focus = useFocusNode(debugLabel: 'Go to');
     final text = typing.value;
@@ -235,8 +236,16 @@ class ReviewGoTo extends HookConsumerWidget {
         }
         pending = !whole;
         final (words: by, :symbols, files: names) = named.value;
+        // A unit's scope offers its own symbols alone, under its folder
+        // (A297): none of another unit's is listed or peeked. The server's
+        // own cap counts every folder's until S459 takes the scope.
         final symbolEntries = [
-          for (final symbol in symbols.take(mostSymbols))
+          for (final symbol
+              in symbols
+                  .where(
+                    (symbol) => review.holdsNoteOn(symbol.place.place.path),
+                  )
+                  .take(mostSymbols))
             GoToEntry(
               lead: SymbolMark(type: symbolKindIsType(symbol.kind)),
               name: symbol.name,
