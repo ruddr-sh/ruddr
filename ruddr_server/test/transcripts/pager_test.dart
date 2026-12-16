@@ -8,8 +8,16 @@ import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
-    show claudePrompt, claudeTurnEnd, codexTurnEnd;
-import '../chats/support/link_lines.dart' show claudeToolUse;
+    show
+        claudePrompt,
+        claudeTurnEnd,
+        codexCompaction,
+        codexPrompt,
+        codexTokenCount,
+        codexTurnEnd;
+import '../chats/support/link_lines.dart' show claudeOutput, claudeToolUse;
+import 'support/counted_parses.dart';
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart';
 
 void main() {
@@ -513,4 +521,483 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a Claude transcript of your message "Run these checks.", its call toolu_far, 120 calls of yours each with its output, then toolu_far\'s output, '
+    'and a pager reading 64-byte windows into pages of one item, looking 4 KiB ahead, and its pages as that pager reads each alone,',
+    () {
+      late TranscriptFile file;
+      late List<String> lines;
+      late List<TranscriptPage> alone;
+      const pager = TranscriptPager(
+        adapter: claude,
+        window: 64,
+        minItems: 1,
+        lookAhead: 4096,
+      );
+
+      setUpAll(() async {
+        final folder = await scratchFolder();
+        file = TranscriptFile(key: 'far', path: '${folder.path}/far.jsonl');
+        DateTime at(int seconds) => DateTime.utc(2026, 12, 15, 9, 0, seconds);
+        lines = [
+          claudePrompt('yours', 'Run these checks.', at(0)),
+          claudeToolUse('toolu_far', 'Bash', {'command': 'sleep 9'}, at(1)),
+          for (var n = 0; n < 120; n++) ...[
+            claudeToolUse('toolu_$n', 'Bash', {'command': 'echo $n'}, at(2)),
+            claudeOutput('out-$n', 'toolu_$n', '$n', at(3)),
+          ],
+          claudeOutput('far-out', 'toolu_far', 'slept', at(4)),
+        ];
+        await writeLines(file.path, lines);
+        alone = [
+          await pager.page([file]),
+        ];
+        while (alone.last.before != null) {
+          alone.add(await pager.page([file], before: alone.last.before));
+        }
+      });
+
+      group(
+        'when it is paged from its end to its start through one pass, as a chat\'s map reads it, its lines counted as they are parsed,',
+        () {
+          late CountedParses counted;
+          late List<TranscriptPage> together;
+
+          setUpAll(() async {
+            counted = CountedParses(claude);
+            final pass = PagesPass();
+            final through = TranscriptPager(
+              adapter: pass.over(counted),
+              window: pager.window,
+              minItems: pager.minItems,
+              lookAhead: pager.lookAhead,
+            );
+            together = [
+              await through.page([file], pass: pass),
+            ];
+            while (together.last.before != null) {
+              together.add(
+                await through.page(
+                  [file],
+                  before: together.last.before,
+                  pass: pass,
+                ),
+              );
+            }
+          });
+
+          test('then each of its lines was parsed once (S475).', () {
+            expect(
+              [counted.parses.length, counted.parses.values.toSet()],
+              [
+                lines.length,
+                {1},
+              ],
+            );
+          });
+
+          test(
+            'then its pages are those read alone, item for item, each ending where that one ends (S475).',
+            () {
+              expect(_shown(together), _shown(alone));
+            },
+          );
+
+          test(
+            'then toolu_far is drawn running on its page, as its output lies past the look-ahead, as it is alone.',
+            () {
+              final far = [
+                for (final page in together)
+                  for (final item in page.items)
+                    if (item.toolCallId == 'toolu_far' &&
+                        item.kind == ChatItemKind.toolCall)
+                      item,
+              ];
+              expect(far.map((item) => item.running), [true]);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex transcript of a reading at 25,000 tokens, 120 messages of yours, a compaction, then 10 more of yours, '
+    'and a pager reading 4 KiB windows into pages of at least 50 items, looking 4 KiB ahead, so the reading lies further before the compaction\'s page than its look-ahead, '
+    'and its pages as that pager reads each alone,',
+    () {
+      late TranscriptFile file;
+      late List<String> lines;
+      late List<TranscriptPage> alone;
+      const pager = TranscriptPager(
+        adapter: codex,
+        window: 4096,
+        minItems: 50,
+        lookAhead: 4096,
+      );
+
+      setUpAll(() async {
+        final folder = await scratchFolder();
+        file = TranscriptFile(key: 'codex', path: '${folder.path}/codex.jsonl');
+        DateTime at(int seconds) => DateTime.utc(2026, 12, 15, 9, 0, seconds);
+        lines = [
+          codexTokenCount(25000, at(0)),
+          for (var n = 0; n < 120; n++)
+            codexPrompt('before-$n', 'Check case $n.', at(1)),
+          codexCompaction('compacted', at(2)),
+          for (var n = 0; n < 10; n++)
+            codexPrompt('after-$n', 'Check case $n again.', at(3)),
+        ];
+        await writeLines(file.path, lines);
+        alone = [
+          await pager.page([file]),
+        ];
+        while (alone.last.before != null) {
+          alone.add(await pager.page([file], before: alone.last.before));
+        }
+      });
+
+      group(
+        'when it is paged from its end to its start through one pass, as a chat\'s map reads it, its lines counted as they are parsed and its file\'s reads as they are made,',
+        () {
+          late CountedParses counted;
+          late CountedReads reads;
+          late List<TranscriptPage> together;
+
+          setUpAll(() async {
+            counted = CountedParses(codex);
+            reads = CountedReads(only: (path) => path == file.path);
+            final pass = PagesPass();
+            final through = TranscriptPager(
+              adapter: pass.over(counted),
+              window: pager.window,
+              minItems: pager.minItems,
+              lookAhead: pager.lookAhead,
+            );
+            await reads.run(() async {
+              together = [
+                await through.page([file], pass: pass),
+              ];
+              while (together.last.before != null) {
+                together.add(
+                  await through.page(
+                    [file],
+                    before: together.last.before,
+                    pass: pass,
+                  ),
+                );
+              }
+            });
+          });
+
+          test(
+            'then the reading\'s line was read from the file once: no page read it for its compaction\'s context (S475).',
+            () {
+              final readingEnd = utf8.encode(lines.first).length + 1;
+              expect(
+                [
+                  for (final range in reads.ranges)
+                    if (range.start == 0 && range.end >= readingEnd) range,
+                ],
+                hasLength(1),
+              );
+            },
+          );
+
+          test(
+            'then each of its lines was parsed once (S475).',
+            () {
+              expect(
+                [counted.parses.length, counted.parses.values.toSet()],
+                [
+                  lines.length,
+                  {1},
+                ],
+              );
+            },
+          );
+
+          test(
+            'then its pages are those read alone, item for item, each ending where that one ends (S475).',
+            () {
+              expect(_shown(together), _shown(alone));
+            },
+          );
+
+          test(
+            'then its compaction, on a page before the reading\'s, tells the 25,000 tokens before it, which the pages after it read.',
+            () {
+              expect(
+                [
+                  for (final (index, page) in together.indexed)
+                    for (final item in page.items)
+                      if (item.kind == ChatItemKind.compaction)
+                        (index, item.contextBefore),
+                ],
+                [(0, 25000)],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat\'s two Codex transcripts, the earlier holding a reading at 25,000 tokens, the later 120 messages of yours then a compaction, '
+    'and a pager reading 4 KiB windows into pages of at least 50 items, so the compaction\'s page ends inside the later,',
+    () {
+      late List<TranscriptFile> files;
+      late List<String> lines;
+      const pager = TranscriptPager(adapter: codex, window: 4096, minItems: 50);
+
+      setUpAll(() async {
+        final folder = await scratchFolder();
+        files = [
+          TranscriptFile(key: 'earlier', path: '${folder.path}/earlier.jsonl'),
+          TranscriptFile(key: 'later', path: '${folder.path}/later.jsonl'),
+        ];
+        DateTime at(int seconds) => DateTime.utc(2026, 12, 15, 9, 0, seconds);
+        final earlier = [codexTokenCount(25000, at(0))];
+        final later = [
+          for (var n = 0; n < 120; n++)
+            codexPrompt('later-$n', 'Check case $n.', at(1)),
+          codexCompaction('compacted', at(2)),
+        ];
+        lines = [...earlier, ...later];
+        await writeLines(files.first.path, earlier);
+        await writeLines(files.last.path, later);
+      });
+
+      group(
+        'when it is paged from its end to its start through one pass, as a chat\'s map reads it, its lines counted as they are parsed,',
+        () {
+          late CountedParses counted;
+          late List<TranscriptPage> together;
+
+          setUpAll(() async {
+            counted = CountedParses(codex);
+            final pass = PagesPass();
+            final through = TranscriptPager(
+              adapter: pass.over(counted),
+              window: pager.window,
+              minItems: pager.minItems,
+            );
+            together = [
+              await through.page(files, pass: pass),
+            ];
+            while (together.last.before != null) {
+              together.add(
+                await through.page(
+                  files,
+                  before: together.last.before,
+                  pass: pass,
+                ),
+              );
+            }
+          });
+
+          test(
+            'then each line of both was parsed once (S475).',
+            () {
+              expect(
+                [for (final line in lines) counted.parses[line]],
+                [for (final _ in lines) 1],
+              );
+            },
+          );
+
+          test(
+            'then its compaction, on the later\'s page, tells the 25,000 tokens of the earlier\'s reading, which the pages after it read.',
+            () {
+              expect(
+                [
+                  for (final (index, page) in together.indexed)
+                    for (final item in page.items)
+                      if (item.kind == ChatItemKind.compaction)
+                        (index, item.contextBefore),
+                ],
+                [(0, 25000)],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex transcript of a reading at 25,000 tokens in a thread\'s message, which its chat\'s pages leave out, 120 messages of yours, a compaction, then 10 more of yours, '
+    'and a pager reading 4 KiB windows into pages of at least 50 items, and its pages as that pager reads each alone,',
+    () {
+      late TranscriptFile file;
+      late List<TranscriptPage> alone;
+      const pager = TranscriptPager(adapter: codex, window: 4096, minItems: 50);
+
+      setUpAll(() async {
+        final folder = await scratchFolder();
+        DateTime at(int seconds) => DateTime.utc(2026, 12, 15, 9, 0, seconds);
+        final reading = codexTokenCount(25000, at(0));
+        final readingEnd = utf8.encode(reading).length + 1;
+        file = TranscriptFile(
+          key: 'codex',
+          path: '${folder.path}/codex.jsonl',
+          leftOut: [(start: 0, end: readingEnd, run: null)],
+        );
+        await writeLines(file.path, [
+          reading,
+          for (var n = 0; n < 120; n++)
+            codexPrompt('before-$n', 'Check case $n.', at(1)),
+          codexCompaction('compacted', at(2)),
+          for (var n = 0; n < 10; n++)
+            codexPrompt('after-$n', 'Check case $n again.', at(3)),
+        ]);
+        alone = [
+          await pager.page([file]),
+        ];
+        while (alone.last.before != null) {
+          alone.add(await pager.page([file], before: alone.last.before));
+        }
+      });
+
+      group(
+        'when it is paged from its end to its start through one pass, as a chat\'s map reads it,',
+        () {
+          late List<TranscriptPage> together;
+
+          setUpAll(() async {
+            final pass = PagesPass();
+            final through = TranscriptPager(
+              adapter: pass.over(codex),
+              window: pager.window,
+              minItems: pager.minItems,
+            );
+            together = [
+              await through.page([file], pass: pass),
+            ];
+            while (together.last.before != null) {
+              together.add(
+                await through.page(
+                  [file],
+                  before: together.last.before,
+                  pass: pass,
+                ),
+              );
+            }
+          });
+
+          test(
+            'then its pages are those read alone, item for item, each ending where that one ends (S475).',
+            () {
+              expect(_shown(together), _shown(alone));
+            },
+          );
+
+          test(
+            'then its compaction, on a page before the reading\'s, tells the 25,000 tokens of the reading its pages leave out, as its page alone finds them.',
+            () {
+              expect(
+                [
+                  for (final (index, page) in together.indexed)
+                    for (final item in page.items)
+                      if (item.kind == ChatItemKind.compaction)
+                        (index, item.contextBefore),
+                ],
+                [(0, 25000)],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript of your message "Run these checks.", 30 calls of yours each with its output, toolu_long\'s call and its output, a line 80 bytes short of 32 KiB, then 30 more calls with their outputs, '
+    'and a pager reading 64-byte windows into pages of one item, looking 4 KiB ahead, so the window that reads that output holds it alone,',
+    () {
+      late TranscriptFile file;
+      late int longAt;
+      const pager = TranscriptPager(
+        adapter: claude,
+        window: 64,
+        minItems: 1,
+        lookAhead: 4096,
+      );
+
+      setUpAll(() async {
+        final folder = await scratchFolder();
+        file = TranscriptFile(key: 'long', path: '${folder.path}/long.jsonl');
+        DateTime at(int seconds) => DateTime.utc(2026, 12, 15, 9, 0, seconds);
+        String longOutput(int bytes) =>
+            claudeOutput('out-long', 'toolu_long', 'x' * bytes, at(2));
+        final long = longOutput(
+          32 * 1024 - 80 - utf8.encode(longOutput(0)).length,
+        );
+        final lines = [
+          claudePrompt('yours', 'Run these checks.', at(0)),
+          for (var n = 0; n < 30; n++) ...[
+            claudeToolUse('toolu_$n', 'Bash', {'command': 'echo $n'}, at(1)),
+            claudeOutput('out-$n', 'toolu_$n', '$n', at(1)),
+          ],
+          claudeToolUse('toolu_long', 'Bash', {'command': 'cat log'}, at(2)),
+          long,
+          for (var n = 30; n < 60; n++) ...[
+            claudeToolUse('toolu_$n', 'Bash', {'command': 'echo $n'}, at(3)),
+            claudeOutput('out-$n', 'toolu_$n', '$n', at(3)),
+          ],
+        ];
+        await writeLines(file.path, lines);
+        final before = lines.takeWhile((line) => line != long);
+        longAt = before.fold(
+          0,
+          (at, line) => at + utf8.encode(line).length + 1,
+        );
+      });
+
+      test(
+        'when it is paged from its end to its start through one pass, as a chat\'s map reads it, its file\'s reads counted, '
+        'then no read starts at the long output\'s line: none reads it again for the pages whose look-ahead ends in it (S475).',
+        () async {
+          final reads = CountedReads(only: (path) => path == file.path);
+          final pass = PagesPass();
+          final through = TranscriptPager(
+            adapter: pass.over(claude),
+            window: pager.window,
+            minItems: pager.minItems,
+            lookAhead: pager.lookAhead,
+          );
+          await reads.run(() async {
+            var page = await through.page([file], pass: pass);
+            while (page.before != null) {
+              page = await through.page(
+                [file],
+                before: page.before,
+                pass: pass,
+              );
+            }
+          });
+
+          expect(
+            [
+              for (final range in reads.ranges)
+                if (range.start == longAt) range,
+            ],
+            isEmpty,
+          );
+        },
+      );
+    },
+  );
 }
+
+/// [pages] as they draw: each item whole, and where each ends.
+List<Object?> _shown(List<TranscriptPage> pages) => [
+  for (final page in pages)
+    [
+      [for (final item in page.items) item.toJson()],
+      page.before?.index,
+      page.before?.offset,
+    ],
+];

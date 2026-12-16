@@ -13,6 +13,7 @@ import '../approvals/support/approval_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../threads/support/thread_world.dart';
+import '../transcripts/support/counted_parses.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
@@ -1342,6 +1343,83 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given a Codex chat on pages of at least 50 items, looking no way ahead, whose session on the 14th held ten of your messages with their replies, '
+        'then after /clear on the 16th your message and the agent\'s view_image call with no output yet, the lines its pages parse counted,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late List<String> lines;
+          final parses = <String, int>{};
+
+          setUpAll(() async {
+            world = await worldOf(
+              minItems: 50,
+              counted: (pager) => TranscriptPager(
+                adapter: CountedParses(pager.adapter, parses),
+                minItems: pager.minItems,
+                window: pager.window,
+                lookAhead: 0,
+              ),
+            );
+            agent = await world.launch(kind: AgentKind.codex);
+            final folder = (await scratchFolder()).path;
+            final earlier = [
+              for (var i = 0; i < 10; i++) ...[
+                codexPrompt(
+                  'p$i',
+                  'Review the parser.',
+                  DateTime.utc(2026, 11, 14, 12, i * 2),
+                ),
+                codexReply(
+                  'r$i',
+                  'Reviewed.',
+                  DateTime.utc(2026, 11, 14, 12, i * 2 + 1),
+                ),
+              ],
+            ];
+            final later = [
+              codexPrompt(
+                'later',
+                'Read the diagram.',
+                DateTime.utc(2026, 11, 16, 12),
+              ),
+              imageCall(DateTime.utc(2026, 11, 16, 12, 1)),
+            ];
+            lines = [...earlier, ...later];
+            await writeLines('$folder/earlier.jsonl', earlier);
+            await writeLines('$folder/later.jsonl', later);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'earlier',
+              path: '$folder/earlier.jsonl',
+              at: 1794657600000,
+            );
+            await world.labelSession(
+              agent.id,
+              sessionId: 'later',
+              path: '$folder/later.jsonl',
+              source: 'clear',
+              at: 1794830400000,
+            );
+          });
+
+          test(
+            'when its map is read, its one page holding both sessions while the call runs, '
+            'then each line of both sessions was parsed once (S475).',
+            () async {
+              parses.clear();
+              await world.streams.map(agent.chatId);
+
+              expect(
+                [for (final line in lines) parses[line]],
+                [for (final _ in lines) 1],
+              );
+            },
+          );
         },
       );
     },

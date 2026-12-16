@@ -2146,27 +2146,25 @@ final class TranscriptService {
     PagePosition? at = files.isEmpty
         ? null
         : PagePosition(files.length - 1, ends[files.last.key]);
+    // One read for all its pages, each line read and parsed once (S475):
+    // each page's look-ahead is the lines the one before it read.
+    final pass = PagesPass();
     while (at != null) {
       final top = at;
-      final pager = _pager(_adapterOf(chat));
+      final pager = _pager(_adapterOf(chat, pass: pass));
       minItems = pager.minItems;
       final ledgerOf = _ledgerOf(chat);
-      final page = await pager.page(files, before: top, ledgerOf: ledgerOf);
+      final page = await pager.page(
+        files,
+        before: top,
+        ledgerOf: ledgerOf,
+        pass: pass,
+      );
       final row = parts[top.index];
-      var ofCurrent = row == current ? page.items.length : 0;
       // A page that went on into older transcripts holds the current
-      // one's newest items alone: those its read of that one gives, needed
-      // only to tell whose its running calls are.
-      if (ofCurrent > 0 &&
-          (page.before?.index ?? 0) < top.index &&
-          page.items.any(_runs)) {
-        final own = await _pager(_adapterOf(chat)).page(
-          [files[top.index]],
-          before: PagePosition(0, top.offset),
-          ledgerOf: ledgerOf,
-        );
-        ofCurrent = own.items.length;
-      }
+      // one's newest items alone: those its read of that one gave, needed
+      // only to tell whose its running calls are (S475).
+      final ofCurrent = row == current ? page.ofFirst : 0;
       pages.add((
         row: row,
         offset: top.offset ?? ends[row.sessionId]!,
@@ -2594,7 +2592,7 @@ final class TranscriptService {
         ? null
         : _decodeThread(before, threadId, files.length);
     final TranscriptPage page = files.isEmpty
-        ? (items: const <ChatItem>[], before: null)
+        ? (items: const <ChatItem>[], before: null, ofFirst: 0)
         : await _pager(_adapterOf(chat)).page(
             files,
             before: cursor == null
@@ -2893,18 +2891,24 @@ final class TranscriptService {
   /// sender's chat, its team lines naming their member's chat (§20), and
   /// your messages showing their images (S72). A tail's, with its
   /// [resends], sends a team line again when its call's output comes.
-  TranscriptAdapter _adapterOf(Chat chat, {_Resends? resends}) =>
-      _readerOf(chat, resends: resends).adapter;
+  TranscriptAdapter _adapterOf(
+    Chat chat, {
+    _Resends? resends,
+    PagesPass? pass,
+  }) => _readerOf(chat, resends: resends, pass: pass).adapter;
 
   /// [chat]'s reader, a tail's with [resends], and what finds its queued
   /// messages' images, when the server keeps them; one that reads tools'
-  /// texts whole with [wholeToolText].
+  /// texts whole with [wholeToolText]; one that reads the lines a [pass]
+  /// holds as it parsed them, once (S475; [PagesPass.over]).
   ({TranscriptAdapter adapter, QueuedImages? queuedImages}) _readerOf(
     Chat chat, {
     _Resends? resends,
     bool wholeToolText = false,
+    PagesPass? pass,
   }) {
-    final read = adapterFor(chat.agentKind, wholeToolText: wholeToolText);
+    final agent = adapterFor(chat.agentKind, wholeToolText: wholeToolText);
+    final read = pass?.over(agent) ?? agent;
     final withImages = switch (images) {
       final images? => _WithImages(
         read,
