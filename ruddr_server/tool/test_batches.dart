@@ -16,6 +16,15 @@
 // a path a line, from the package's folder: the batches, then the files
 // it left out, which run alone, as dart test loads them.
 //
+// Given files after `--`, as the server part's rerun line gives those
+// whose tests failed (S469; SPEC §19, *A check that fails on tests
+// alone*), it writes the same batches and prints only those that hold
+// them, then those of them it left out: what runs their tests again in
+// their company and their order. A file of theirs that isn't one of the
+// folders' test files exits 1.
+//
+//   dart run tool/test_batches.dart --batches 40 test/chats -- test/chats/a_test.dart
+//
 // It reads each file as dart test does (test_core's parseMetadata), with
 // the analyzer's parser: its library annotations, those of its first
 // directive, and its main. @Tags, @Timeout, @Skip and @Retry go onto its
@@ -59,6 +68,50 @@ List<String> writeTestBatches(
   List<String> folders, {
   required int batches,
 }) {
+  final (:written, :leftOut) = _written(root, folders, batches: batches);
+  return [for (final (:name, files: _) in written) name, ...leftOut];
+}
+
+/// Writes the batches [writeTestBatches] writes, and returns what to give
+/// dart test to run the tests of [files] again in their company and
+/// their order (S469), each a test file from [root]: each batch that
+/// holds one of them, then those of them left out, which run alone.
+///
+/// Throws [TestBatchesException] as [writeTestBatches] does, and for a
+/// file of [files] that isn't one of [folders]' test files.
+List<String> batchesHolding(
+  String root,
+  List<String> folders,
+  List<String> files, {
+  required int batches,
+}) {
+  final (:written, :leftOut) = _written(root, folders, batches: batches);
+  final wanted = {
+    for (final file in files) file.replaceFirst(RegExp(r'^(\./)+'), ''),
+  };
+  final known = {
+    for (final (name: _, files: held) in written) ...held,
+    ...leftOut,
+  };
+  for (final file in wanted) {
+    if (!known.contains(file)) {
+      throw TestBatchesException(
+        '$file isn\'t one of the folders\' test files',
+      );
+    }
+  }
+  return [
+    for (final (:name, files: held) in written)
+      if (held.any(wanted.contains)) name,
+    for (final file in leftOut)
+      if (wanted.contains(file)) file,
+  ];
+}
+
+/// Writes [writeTestBatches]' batches: each its name and the files it
+/// holds, in its order, and the files left out.
+({List<({String name, List<String> files})> written, List<String> leftOut})
+_written(String root, List<String> folders, {required int batches}) {
   if (batches < 1) {
     throw TestBatchesException('--batches is $batches, and needs 1 or more');
   }
@@ -89,7 +142,7 @@ List<String> writeTestBatches(
   if (out.existsSync()) out.deleteSync(recursive: true);
   out.createSync(recursive: true);
   final count = min(batches, batched.length);
-  final written = <String>[];
+  final written = <({String name, List<String> files})>[];
   for (var batch = 0; batch < count; batch++) {
     final name =
         '$batchesFolder/batch_${batch.toString().padLeft(3, '0')}_test.dart';
@@ -114,9 +167,12 @@ List<String> writeTestBatches(
         '',
       ].join('\n'),
     );
-    written.add(name);
+    written.add((
+      name: name,
+      files: [for (final (index: _, :file) in files) file.path],
+    ));
   }
-  return [...written, ...leftOut];
+  return (written: written, leftOut: leftOut);
 }
 
 /// The tags whose tests dart_test.yaml in [root] skips: `skip` set on the
@@ -410,23 +466,37 @@ String _quoted(String value) => [
 void main(List<String> args) {
   int? batches;
   final folders = <String>[];
+  // The files after `--`, whose batches it gives (S469); null for none.
+  List<String>? files;
   for (var index = 0; index < args.length; index++) {
-    if (args[index] == '--batches' && index + 1 < args.length) {
+    if (files != null) {
+      files.add(args[index]);
+    } else if (args[index] == '--') {
+      files = [];
+    } else if (args[index] == '--batches' && index + 1 < args.length) {
       batches = int.tryParse(args[++index]);
       if (batches == null) break;
     } else {
       folders.add(args[index]);
     }
   }
-  if (batches == null || folders.isEmpty) {
+  if (batches == null || folders.isEmpty || (files?.isEmpty ?? false)) {
     stderr.writeln(
-      'usage: dart run tool/test_batches.dart --batches <n> <folder>...',
+      'usage: dart run tool/test_batches.dart --batches <n> <folder>... '
+      '[-- <file>...]',
     );
     exit(64);
   }
   final List<String> paths;
   try {
-    paths = writeTestBatches(Directory.current.path, folders, batches: batches);
+    paths = files == null
+        ? writeTestBatches(Directory.current.path, folders, batches: batches)
+        : batchesHolding(
+            Directory.current.path,
+            folders,
+            files,
+            batches: batches,
+          );
   } on TestBatchesException catch (error) {
     stderr.writeln('test_batches: $error');
     exit(1);

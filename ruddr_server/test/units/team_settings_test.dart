@@ -428,6 +428,61 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose part server has a check, its tests, and a rerun of those it\'s given, '
+    'when the server reads it, then server\'s tests and rerun are those lines, beside its check (S469).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    parts:
+      server:
+        paths: [ruddr_server/]
+        check: 'cd ruddr_server && dart analyze'
+        tests: 'cd ruddr_server && dart test -j 5'
+        rerun: 'cd ruddr_server && dart test -j 5 "\$@"'
+''');
+
+      final server = TeamSettings(
+        path: path,
+      ).current.projects['kestrel']?.parts.single;
+
+      expect(
+        [server?.check, server?.tests, server?.rerun],
+        [
+          'cd ruddr_server && dart analyze',
+          'cd ruddr_server && dart test -j 5',
+          'cd ruddr_server && dart test -j 5 "\$@"',
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose part server has a rerun, and no tests, '
+    'when the server reads it, then it is refused on the rerun\'s line (S469).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    parts:
+      server:
+        paths: [ruddr_server/]
+        rerun: 'cd ruddr_server && dart test "\$@"'
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 7: part server\'s rerun runs some of its tests again: give it '
+        'its tests too',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose checker mac is on host you@mac.local, in folder ~/ruddr-checker, under load 3, with guard words of its own, and here has none of those, '
     'when the server reads it, then mac checks on that host, in ruddr-checker from its home, under its own guard words, and here on this machine, under the project\'s.',
     () async {

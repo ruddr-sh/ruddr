@@ -490,8 +490,9 @@ projects:
                   ],
                   [
                     [
-                      'unit S80 and S81 split: its check failed with exit 3, '
-                          'S81 applied three-way · its log $split.log · its '
+                      'unit S80 and S81 split: the lines part\'s check failed '
+                          'with exit 3, S81 applied three-way · its log '
+                          '$split.log · its '
                           'worktree $split · its halves check in turn: S80, '
                           'then S81',
                       'lines.txt reads yours and six',
@@ -499,8 +500,8 @@ projects:
                     [
                       startsWith(
                         'unit S81 went back to server-implementer, round 1: '
-                        'its check failed with exit 3, its patch applied '
-                        'three-way · its log ',
+                        'the lines part\'s check failed with exit 3, its patch '
+                        'applied three-way · its log ',
                       ),
                       'lines.txt reads yours and six',
                     ],
@@ -588,8 +589,8 @@ projects:
                     [
                       startsWith(
                         'unit S80 went back to server-implementer, round 1: '
-                        'its check failed with exit 3, its patch applied '
-                        'three-way · its log ',
+                        'the project\'s check failed with exit 3, its patch '
+                        'applied three-way · its log ',
                       ),
                       'sections.txt reads edited and shared',
                     ],

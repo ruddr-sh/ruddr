@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../tool/test_batches.dart'
-    show TestBatchesException, batchesFolder, writeTestBatches;
+    show TestBatchesException, batchesFolder, batchesHolding, writeTestBatches;
 import '../projects/support/folders.dart';
 
 /// The server part's test files in batches (S457): each batch a test file
@@ -581,6 +581,72 @@ void main() {
               );
               expect(named, hasLength(5));
             },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a package whose dart_test.yaml skips the tag hc, and whose folders test/a and test/b hold test/a/one_test.dart, test/a/deep/two_test.dart, test/b/three_test.dart, test/b/four_test.dart and test/b/core_test.dart, tagged hc,',
+    () {
+      late String package;
+
+      setUp(() async {
+        package = await scratchFolder('package');
+        writeFile(package, 'dart_test.yaml', '''
+tags:
+  hc:
+    skip: 'starts a scratch hc core'
+''');
+        writeFile(package, 'test/a/one_test.dart', passing('one'));
+        writeFile(package, 'test/a/deep/two_test.dart', passing('two'));
+        writeFile(package, 'test/b/three_test.dart', passing('three'));
+        writeFile(package, 'test/b/four_test.dart', passing('four'));
+        writeFile(package, 'test/b/core_test.dart', '''
+@Tags(['hc'])
+library;
+
+import 'package:test/test.dart';
+
+void main() {
+  test('starts a core', () {});
+}
+''');
+      });
+
+      test(
+        'when the tool gives the batches of 2 that hold test/b/three_test.dart and test/b/core_test.dart, '
+        'then it gives the second batch, which holds three_test.dart beside one_test.dart, as the whole run deals them, then core_test.dart, run alone (S469).',
+        () {
+          final paths = batchesHolding(
+            package,
+            ['test/a', 'test/b'],
+            ['test/b/three_test.dart', 'test/b/core_test.dart'],
+            batches: 2,
+          );
+
+          expect(paths, [
+            '$batchesFolder/batch_001_test.dart',
+            'test/b/core_test.dart',
+          ]);
+        },
+      );
+
+      test(
+        'when the tool is asked for the batches that hold test/c/five_test.dart, no file of the folders, '
+        'then it refuses, naming it (S469).',
+        () {
+          expect(
+            refusalOf(
+              () => batchesHolding(
+                package,
+                ['test/a', 'test/b'],
+                ['test/c/five_test.dart'],
+                batches: 2,
+              ),
+            ),
+            'test/c/five_test.dart isn\'t one of the folders\' test files',
           );
         },
       );

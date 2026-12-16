@@ -146,15 +146,25 @@ const LandChecker checkerHere = (
 /// digits and `-`; the paths that are its, each a file or a folder from
 /// the repository's root, as `ruddr_server/`; its check, a shell's
 /// script that a land runs once a patch it lands touches one of them, after
-/// the project's check; its after-step, a command handed the land's
+/// the project's check; its tests, a shell's script run after its check,
+/// last in the part, and its rerun, the line that runs again those of them
+/// in the files it's given, in their company (S469; SPEC §19, *A check
+/// that fails on tests alone*); its after-step, a command handed the land's
 /// last commit and its units, which runs once that land landed; and the
-/// parts it reads, by their names (S280): a commit that lands while a
-/// land of this part checks, touching one of them, checks this part again
-/// before that land commits, as one touching this part does.
+/// parts it reads, by their names (S280): a commit that lands while a land
+/// of this part checks, touching one of them, checks this part again before
+/// that land commits, as one touching this part does.
+///
+/// Its tests run to their end whatever fails, so a rerun that passes
+/// leaves nothing of its part unchecked: whoever writes its lines gives no
+/// `--fail-fast`, in them or in a script they run. The server reads none
+/// of it, as a shell's line can't be read for what it will do.
 typedef LandPartSetting = ({
   String name,
   List<String> paths,
   String? check,
+  String? tests,
+  String? rerun,
   String? after,
   List<String> reads,
 });
@@ -832,7 +842,7 @@ String _name(Object? node, String kind, String example) {
 /// Part [name], as its line under its project's `parts:` gives it (S227).
 LandPartSetting _part(YamlNode node, String name) {
   final fields = _map(node, 'part $name');
-  _known(fields, const {'paths', 'check', 'after', 'reads'});
+  _known(fields, const {'paths', 'check', 'tests', 'rerun', 'after', 'reads'});
   final listed = fields.nodes['paths'];
   if (listed is! YamlList || listed.nodes.isEmpty) {
     throw TeamSettingsException(
@@ -862,10 +872,18 @@ LandPartSetting _part(YamlNode node, String name) {
       '${_at(reads)}: part $name\'s reads are a list: [client]',
     );
   }
+  if (fields.nodes['rerun'] case final node? when text('tests') == null) {
+    throw TeamSettingsException(
+      '${_at(node)}: part $name\'s rerun runs some of its tests again: '
+      'give it its tests too',
+    );
+  }
   return (
     name: name,
     paths: paths,
     check: text('check'),
+    tests: text('tests'),
+    rerun: text('rerun'),
     after: text('after'),
     reads: [
       if (reads is YamlList)

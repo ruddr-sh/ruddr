@@ -309,11 +309,11 @@ void main() {
               });
 
               test(
-                'then you are woken: S80 went back to its member, its check failed with exit 3, with its log, its worktree and its last line.',
+                'then you are woken: S80 went back to its member, the project\'s check failed with exit 3, with its log, its worktree and its last line (S469).',
                 () {
                   expect(wake, [
-                    'unit S80 went back to server-implementer, round 1: its '
-                        'check failed with exit 3 · its log '
+                    'unit S80 went back to server-implementer, round 1: the '
+                        'project\'s check failed with exit 3 · its log '
                         '$repository/.ruddr/land-${land.key}.log · its worktree '
                         '$repository/.ruddr/land-${land.key}',
                     'notes are short',
@@ -326,8 +326,8 @@ void main() {
                   asked,
                   contains(
                     startsWith(
-                      'wake $code · S80 not landed: its check failed with '
-                      'exit 3',
+                      'wake $code · S80 not landed: the project\'s check '
+                      'failed with exit 3',
                     ),
                   ),
                 );

@@ -285,7 +285,8 @@ projects:
                     'unit S83 findings, round 1, from ruddr · fix them, then '
                         'ruddr unit done S83 --patch <file>',
                     startsWith(
-                      'blocker: its check failed with exit 3 on main at ',
+                      'blocker: the s83 part\'s check failed with exit 3 on '
+                      'main at ',
                     ),
                     's83.txt is wrong',
                   ],
@@ -303,15 +304,17 @@ projects:
                   ],
                   [
                     [
-                      'unit S81, S82 and S83 split: its check failed with '
-                          'exit 3 · its log ${splits.first}.log · its worktree '
+                      'unit S81, S82 and S83 split: the s83 part\'s check '
+                          'failed with exit 3 · its log ${splits.first}.log · '
+                          'its worktree '
                           '${splits.first} · its halves check in turn: S81, '
                           'then S82 and S83',
                       's83.txt is wrong',
                     ],
                     [
-                      'unit S82 and S83 split: its check failed with exit 3 · '
-                          'its log ${splits.last}.log · its worktree '
+                      'unit S82 and S83 split: the s83 part\'s check failed '
+                          'with exit 3 · its log ${splits.last}.log · its '
+                          'worktree '
                           '${splits.last} · its halves check in turn: S82, '
                           'then S83',
                       's83.txt is wrong',
@@ -319,7 +322,7 @@ projects:
                     [
                       startsWith(
                         'unit S83 went back to server-implementer, round 1: '
-                        'its check failed with exit 3 · its log ',
+                        'the s83 part\'s check failed with exit 3 · its log ',
                       ),
                       's83.txt is wrong',
                     ],
@@ -438,8 +441,9 @@ projects:
                     [
                       1,
                       [
-                        'unit S81 and S83 split: its check failed with exit 3 '
-                            '· its log ${split.worktree}.log · its worktree '
+                        'unit S81 and S83 split: the s83 part\'s check failed '
+                            'with exit 3 · its log ${split.worktree}.log · its '
+                            'worktree '
                             '${split.worktree} · its halves check in turn: '
                             'S81, then S83',
                         'notes are long',
@@ -720,8 +724,8 @@ projects:
                   [wake.first, wake],
                   [
                     startsWith(
-                      'unit S81 and S83 split: its check failed with exit 1 · '
-                      'its log ',
+                      'unit S81 and S83 split: the project\'s check failed '
+                      'with exit 1 · its log ',
                     ),
                     contains('Changed s83.dart'),
                   ],

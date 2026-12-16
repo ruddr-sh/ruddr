@@ -1,9 +1,12 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/units/land_steps.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/chat_world.dart' show scratchGit;
 import '../projects/support/folders.dart';
 import '../support/executables.dart';
+import '../team/support/team_support.dart' show gitInit;
 
 /// The units part's script (S460; tool/ci/units.sh): its runners side by
 /// side, each a dart test of one file at a time in a copy of the server's
@@ -21,9 +24,13 @@ void main() {
   /// and in `$CALLS.folders` the file, its folder and the kernel it found
   /// there, dart test's .dart_tool/test/incremental_kernel.test; prints
   /// `<file> starts`, then `<file> ends`; and does as its file says:
-  /// `// waits for <name>` until that file's run started, `// leaves the
-  /// kernel <text>` as it ends, and `// exits <code>`. Its folder is
-  /// named [named].
+  /// `// waits for <name>` until that file's run started, `// prints
+  /// <line>` as it ends, `// leaves the kernel <text>` then, `// dies of
+  /// SIGTERM`, as a kill ends a run, `// dies of SIGTERM as <name>
+  /// prints`, once the script prints that file's output, and `// exits
+  /// <code>`. Its `awk`, as the script prints a file's output, holds it
+  /// until the run that dies as it prints is gone. Its folder is named
+  /// [named].
   Future<String> unitsCheckout(
     Map<String, String> files, {
     String named = 'checkout',
@@ -66,13 +73,56 @@ if [ -n "$other" ]; then
   done
 fi
 echo "$file ends"
+sed -n 's|^// prints ||p' "$file"
 left=$(sed -n 's|^// leaves the kernel ||p' "$file")
 if [ -n "$left" ]; then
   mkdir -p .dart_tool/test
   echo "$left" > "$kernel"
 fi
+if grep -qx '// dies of SIGTERM' "$file"; then
+  kill -TERM "$$"
+fi
+printing=$(sed -n 's|^// dies of SIGTERM as \(.*\) prints$|\1|p' "$file")
+if [ -n "$printing" ]; then
+  until [ -e "$CALLS.printing.$printing" ]; do
+    if [ "$SECONDS" -ge 60 ]; then
+      echo "$file: $printing never printed"
+      exit 1
+    fi
+  done
+  echo "$$" > "$CALLS.dying.new"
+  mv "$CALLS.dying.new" "$CALLS.dying"
+  kill -TERM "$$"
+fi
 code=$(sed -n 's|^// exits ||p' "$file")
 exit "${code:-0}"
+''');
+    final awk = [
+      for (final folder in Platform.environment['PATH']!.split(':'))
+        '$folder/awk',
+    ].firstWhere((path) => File(path).existsSync());
+    writeExecutable('$checkout/bin/awk', '''#!/usr/bin/env bash
+set -euo pipefail
+if [ "\${1:-}" = -v ] && [[ \${2:-} == file=* ]]; then
+  name=\${2##*/}
+  touch "\$CALLS.printing.\$name"
+  if grep -qsx "// dies of SIGTERM as \$name prints" test/units/*_test.dart; then
+    until [ -e "\$CALLS.dying" ]; do
+      if [ "\$SECONDS" -ge 60 ]; then
+        echo "no run died as \$name printed" >&2
+        exit 1
+      fi
+    done
+    read -r dying < "\$CALLS.dying"
+    while kill -0 "\$dying" 2> /dev/null; do
+      if [ "\$SECONDS" -ge 60 ]; then
+        echo "\$dying never went" >&2
+        exit 1
+      fi
+    done
+  fi
+fi
+exec $awk "\$@"
 ''');
     return checkout;
   }
@@ -312,6 +362,70 @@ exit "${code:-0}"
   );
 
   group(
+    'Given a units checkout whose land_pool_test.dart fails, its run printing the line of its failing test without its file, as a run of one file does, beside unit_land_restart_test.dart and unit_show_test.dart,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          'land_pool_test.dart':
+              '// prints 00:05 +3 -1: Given a pool, then it holds. [E]\n'
+              '// exits 1\n',
+          'unit_land_restart_test.dart': '',
+          'unit_show_test.dart': '',
+        });
+      });
+
+      group(
+        'when its check runs given land_pool_test.dart alone, as the units part\'s rerun gives it,',
+        () {
+          late ProcessResult ran;
+
+          setUpAll(() async {
+            ran = await runUnits(
+              checkout,
+              ['--here', '1', '1', 'test/units/land_pool_test.dart'],
+              runners: '2',
+              calls: '$checkout/calls',
+            );
+          });
+
+          test(
+            'then dart test runs land_pool_test.dart alone, its company its file (S469).',
+            () {
+              expect(File('$checkout/calls').readAsLinesSync(), [
+                '-j 1 test/units/land_pool_test.dart',
+              ]);
+            },
+          );
+
+          test(
+            'then its failing test\'s line names its file after its counts, as a folder\'s run names it, and it fails (S469).',
+            () {
+              expect(
+                (
+                  exit: ran.exitCode,
+                  line: '${ran.stdout}'
+                      .split('\n')
+                      .where((line) => line.endsWith(' [E]'))
+                      .toList()
+                      .toString(),
+                ),
+                (
+                  exit: 1,
+                  line:
+                      '[00:05 +3 -1: test/units/land_pool_test.dart: Given a '
+                      'pool, then it holds. [E]]',
+                ),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a units checkout of land_pool_test.dart, land_alone_test.dart, unit_land_restart_test.dart, unit_team_review_test.dart, unit_show_test.dart and ci_parts_test.dart, whose tests are all left out, as dart test says with its code 79,',
     () {
       late String checkout;
@@ -534,6 +648,156 @@ exit "${code:-0}"
           });
         },
       );
+    },
+  );
+
+  group(
+    'Given a units checkout whose test/units holds a_test.dart, whose test "a note" fails, '
+    'and b_test.dart, whose run a SIGTERM ends,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          'a_test.dart': '// prints 00:00 +0 -1: a note [E]\n// exits 1\n',
+          'b_test.dart': '// dies of SIGTERM\n',
+        });
+      });
+
+      group('when its check runs in one runner,', () {
+        late ProcessResult ran;
+
+        setUpAll(() async {
+          ran = await runUnits(
+            checkout,
+            ['--here', '1', '1'],
+            runners: '1',
+            calls: '$checkout/calls',
+          );
+        });
+
+        test(
+          'then it fails with exit 143, the kill\'s, as a land\'s check runs no test again after a kill (S469; SPEC §19).',
+          () {
+            expect(ran.exitCode, 143);
+          },
+        );
+
+        test(
+          'then it names both files as failed, then b_test.dart as killed (S469).',
+          () {
+            expect(
+              ran.stderr,
+              'units.sh: failed in test/units/a_test.dart '
+              'test/units/b_test.dart\n'
+              'units.sh: killed in test/units/b_test.dart\n',
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a units checkout whose test/units holds a_test.dart, whose test "a note" fails, '
+    'and b_test.dart, whose run a SIGTERM ends as the script prints a_test.dart\'s output,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          'a_test.dart': '// prints 00:00 +0 -1: a note [E]\n// exits 1\n',
+          'b_test.dart': '// dies of SIGTERM as a_test.dart prints\n',
+        });
+      });
+
+      group('when its check runs in two runners,', () {
+        late ProcessResult ran;
+
+        setUpAll(() async {
+          ran = await runUnits(
+            checkout,
+            ['--here', '1', '1'],
+            runners: '2',
+            calls: '$checkout/calls',
+          );
+        });
+
+        test(
+          'then it fails with exit 143, the kill\'s, as a land\'s check runs no test again after a kill (S469; SPEC §19).',
+          () {
+            expect(ran.exitCode, 143);
+          },
+        );
+
+        test(
+          'then it names both files as failed, then b_test.dart as killed (S469).',
+          () {
+            expect(
+              ran.stderr,
+              'units.sh: failed in test/units/a_test.dart '
+              'test/units/b_test.dart\n'
+              'units.sh: killed in test/units/b_test.dart\n',
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a units checkout in a git repository whose test/units holds a_test.dart, whose test "a note" fails, '
+    'and b_test.dart, whose run a SIGTERM ends, '
+    'and a land whose units part runs its check as its tests, and again given the failing files,',
+    () {
+      late String checkout;
+      late List<LandStep> steps;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          'a_test.dart': '// prints 00:00 +0 -1: a note [E]\n// exits 1\n',
+          'b_test.dart': '// dies of SIGTERM\n',
+        });
+        await gitInit(checkout);
+        steps = [
+          (
+            part: 'units',
+            tests: true,
+            command: 'tool/ci/units.sh --here 1 1',
+            rerun: 'tool/ci/units.sh --here 1 1 "\$@"',
+            changed: const [],
+          ),
+        ];
+      });
+
+      group('when the land\'s check runs it, in one runner,', () {
+        late ProcessResult ran;
+
+        setUpAll(() async {
+          ran = await Process.run(
+            '/bin/bash',
+            ['-c', landStepsScript('s80', steps)],
+            workingDirectory: checkout,
+            environment: {
+              ...scratchGit,
+              'PATH': '$checkout/bin:${Platform.environment['PATH']}',
+              'RUDDR_TEST_JOBS': '1',
+              'CALLS': '$checkout/calls',
+            },
+          );
+        });
+
+        test(
+          'then its tests don\'t run again, as a kill ended them: the check ends with exit 143, saying so (S469; SPEC §19).',
+          () {
+            final steps = LandStepsRan.read(ran.stdout as String, 's80');
+            expect(
+              [ran.exitCode, steps.reruns.length, steps.noRerun],
+              [143, 0, 'they ended with exit 143, as a kill ends them'],
+            );
+          },
+        );
+      });
     },
   );
 }

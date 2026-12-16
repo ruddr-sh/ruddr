@@ -20,6 +20,7 @@ import '../state/state_service.dart';
 import '../team/team_service.dart';
 import '../transcripts/chat_tokens.dart' show RequestTokens;
 import 'finding_kinds.dart';
+import 'land_steps.dart';
 import 'landing.dart';
 import 'pinned_tests.dart';
 import 'remote_checks.dart';
@@ -62,6 +63,14 @@ typedef _Place = ({
   String head,
   ({String name, String named, String branch})? team,
 });
+
+/// What a land's check again checks (S469; S456): its [project]'s check
+/// or not, and its [parts] by their names, each with its check and its
+/// tests; null for each part its patches touch.
+typedef _Chosen = ({bool project, Set<String>? parts});
+
+/// A check again that checks nothing (S469).
+const _Chosen _noneChosen = (project: false, parts: <String>{});
 
 _Step _stepOf(
   UnitStepKind kind,
@@ -1225,11 +1234,7 @@ final class Units implements OwedLines, TeamUnits {
         throw _invalid('$names goes after another land');
       }
     }
-    final (:place, :shifted) = _landPlaceAfter(
-      behind,
-      land.key,
-      _turnOf(land),
-    );
+    final (:place, :shifted) = _landPlaceAfter(behind, land.key, _turnOf(land));
     final moved = land.copyWith(turn: place.turn, goesNext: place.next);
     final saved = await withSession(
       (session) => session.db.transaction((transaction) async {
@@ -1250,10 +1255,7 @@ final class Units implements OwedLines, TeamUnits {
     );
     for (final row in saved) {
       if (_open[row.key] case final open?) {
-        _open[row.key] = open.copyWith(
-          turn: row.turn,
-          goesNext: row.goesNext,
-        );
+        _open[row.key] = open.copyWith(turn: row.turn, goesNext: row.goesNext);
       }
     }
     return '$names · ${_placeLine(_open[land.key] ?? moved)}';
@@ -1718,11 +1720,7 @@ final class Units implements OwedLines, TeamUnits {
       await _write(
         answered,
         steps: [
-          _stepOf(
-            UnitStepKind.answered,
-            TeamService.coordinator,
-            text: text,
-          ),
+          _stepOf(UnitStepKind.answered, TeamService.coordinator, text: text),
         ],
         lines: [
           ?_lineTo(
@@ -2172,10 +2170,7 @@ final class Units implements OwedLines, TeamUnits {
         return '${saved.name} · parked: a repeat, for the owner';
       }
       final saved = await _write(
-        reviewed.copyWith(
-          status: UnitStatus.fixing,
-          handedAt: _now().toUtc(),
-        ),
+        reviewed.copyWith(status: UnitStatus.fixing, handedAt: _now().toUtc()),
         steps: [_stepOf(UnitStepKind.findings, by, text: text)],
         lines: [
           ?_findingsTo(reviewed, by, text),
@@ -2558,9 +2553,7 @@ final class Units implements OwedLines, TeamUnits {
     for (final unit in units) {
       final patch = files.patchOf(teamId, unit.name, unit.round);
       if (await files.shaOf(patch) != unit.patchSha) {
-        throw _invalid(
-          '${unit.name}\'s patch changed since its pass: $patch',
-        );
+        throw _invalid('${unit.name}\'s patch changed since its pass: $patch');
       }
       // What it leaves (S373; checks.md, check 2): its done's and its
       // pass's lines, as they are now.
@@ -2896,6 +2889,8 @@ final class Units implements OwedLines, TeamUnits {
                         name: part.name,
                         paths: part.paths,
                         check: part.check,
+                        tests: part.tests,
+                        rerun: part.rerun,
                         after: part.after,
                         reads: part.reads.isEmpty ? null : part.reads,
                       ),
@@ -3209,12 +3204,7 @@ final class Units implements OwedLines, TeamUnits {
   /// the pool it checks in ([_poolOf]), and coordinator chat [chatId] the
   /// one whose land it would take, told should it never fit its host
   /// (S438). Within the units' lock.
-  bool _hostTakes(
-    LandChecker checker,
-    String? guard,
-    String pool,
-    int chatId,
-  ) {
+  bool _hostTakes(LandChecker checker, String? guard, String pool, int chatId) {
     if (checker.host == null) return true;
     final key = _askKey(pool, checker);
     final last = _hostSaid[key];
@@ -3253,11 +3243,7 @@ final class Units implements OwedLines, TeamUnits {
               words: 'its checks have no guard words to tell what they expect',
               misfit: null,
             )
-          : await landing.askHost(
-              checker.host!,
-              guard,
-              stop: _closing.future,
-            );
+          : await landing.askHost(checker.host!, guard, stop: _closing.future);
     } on Object catch (error) {
       said = (
         answer: HostAnswer.away,
@@ -3571,13 +3557,15 @@ final class Units implements OwedLines, TeamUnits {
   /// The parts of [land] it checks again once a commit touching [moved],
   /// parts by their names, lands on its branch after its check (S280;
   /// the coordinator's default, and its answer to S280's map): each it
-  /// touches, with a check, that's among them or reads one of them.
+  /// touches, with a check or tests (S469), that's among them or reads one
+  /// of them.
   static Set<String> _rechecked(UnitLand land, Set<String> moved) {
     final touched = _partsOf(land);
     return {
       for (final part in land.place.parts ?? const <LandPart>[])
         if (touched.contains(part.name) &&
-            (part.check?.trim().isNotEmpty ?? false) &&
+            ((part.check?.trim().isNotEmpty ?? false) ||
+                (part.tests?.trim().isNotEmpty ?? false)) &&
             (moved.contains(part.name) ||
                 (part.reads ?? const <String>[]).any(moved.contains)))
           part.name,
@@ -3711,9 +3699,8 @@ final class Units implements OwedLines, TeamUnits {
       }
     }
     _left.removeWhere(
-      (key, _) => !_open.values.any(
-        (each) => each.checksOver?.contains(key) ?? false,
-      ),
+      (key, _) =>
+          !_open.values.any((each) => each.checksOver?.contains(key) ?? false),
     );
   }
 
@@ -3724,7 +3711,7 @@ final class Units implements OwedLines, TeamUnits {
   /// back ([_rebased]): the checks of the parts it shares with them, both
   /// ways ([_sharedWith]), and once it's taken, those of the parts the
   /// trees it was checked on and is checked on next tell apart, and its
-  /// project's ([_checksAfter]). One whose commits run now is left to
+  /// project's ([_chosenAfter]). One whose commits run now is left to
   /// them: its move finds what changed. Within the units' lock.
   Future<void> _checksAgainWithout(
     String key,
@@ -3744,12 +3731,9 @@ final class Units implements OwedLines, TeamUnits {
       await _saveLand(
         land.copyWith(
           phase: LandPhase.queued,
-          checks: [
-            for (final part in land.place.parts ?? const <LandPart>[])
-              if (shared.contains(part.name) &&
-                  (part.check?.trim().isNotEmpty ?? false))
-                part.check!,
-          ],
+          checks: const [],
+          againParts: shared.toList(),
+          againProject: false,
           rechecks: (land.rechecks ?? 0) + 1,
         ),
       );
@@ -4306,6 +4290,8 @@ final class Units implements OwedLines, TeamUnits {
                     name: part.name,
                     paths: part.paths,
                     check: part.check,
+                    tests: part.tests,
+                    rerun: part.rerun,
                     after: null,
                     reads: part.reads,
                   )
@@ -5126,10 +5112,7 @@ final class Units implements OwedLines, TeamUnits {
     final names = settings.current.projects.keys.toSet();
     if (names.isEmpty) return const {};
     final projects = await withSession(
-      (session) => Project.db.find(
-        session,
-        where: (t) => t.name.inSet(names),
-      ),
+      (session) => Project.db.find(session, where: (t) => t.name.inSet(names)),
     );
     return {for (final project in projects) project.folder};
   }
@@ -5233,11 +5216,7 @@ final class Units implements OwedLines, TeamUnits {
     final worktree = land.worktree!;
     final folder = worktree.substring(0, worktree.lastIndexOf('/'));
     final name = '$folder/after-land-${land.key}$named';
-    return (
-      lock: '$name.lock',
-      status: '$name.exit',
-      output: '$name.log',
-    );
+    return (lock: '$name.lock', status: '$name.exit', output: '$name.log');
   }
 
   /// [land] checked on [checker] (S280): queued, it's made in its worktree
@@ -5255,7 +5234,7 @@ final class Units implements OwedLines, TeamUnits {
   /// parts they touch written, and the pinned tests its own change read
   /// there ([_refusePinned]). One that passed before checks again those it
   /// went back with, and what changed under it since the tree its last
-  /// check was on ([_checksAfter]). A status a check before it left goes,
+  /// check was on ([_chosenAfter]). A status a check before it left goes,
   /// and its check starts there under its checker's guard words, else its
   /// project's (S281), capped at its checker's cores, its checker's test
   /// jobs handed on ([_checkEnvironment]), or, for a checker on another
@@ -5381,14 +5360,25 @@ final class Units implements OwedLines, TeamUnits {
       }
       final staged = await landing.stagedFrom(worktree, base);
       // Before S227, its checks as it was called; once checked, those it
-      // checks again (S280), and what changed under it (S456).
-      final checks = land.committingAt == null
+      // checks again (S280), and what changed under it (S456), their
+      // steps chosen by both (S469).
+      final again = land.committingAt == null
+          ? null
+          : _bothChosen(
+              _chosenOf(land),
+              last == null ? _noneChosen : await _chosenAfter(land, last, base),
+            );
+      final checks = again == null
           ? land.checks.isNotEmpty
                 ? land.checks
-                : _checksOf(place, staged)
-          : _checksOfBoth(place, land.checks, [
-              if (last != null) ...await _checksAfter(land, last, base),
-            ]);
+                : _checksOf(place, staged, land.key)
+          : _checksOf(
+              place,
+              staged,
+              land.key,
+              only: again.parts,
+              project: again.project,
+            );
       // Its check's status is this check's alone, never one before it.
       await _deleteIfThere(_checkFiles(land).run.status);
       land = await _saveLand(
@@ -5399,6 +5389,8 @@ final class Units implements OwedLines, TeamUnits {
           checks: checks,
           parts: _partsTouched(_partPaths(place), staged),
           checkedOn: base,
+          againParts: again?.parts?.toList(),
+          againProject: again?.project,
         ),
       );
       if (land.checks.isNotEmpty) {
@@ -5451,11 +5443,33 @@ final class Units implements OwedLines, TeamUnits {
           'committed · its log $log · its worktree ${land.worktree}',
         );
       }
+      // Its steps, as its log says them (S469).
+      final steps = LandStepsRan.read(await _logText(log), land.key);
+      land = await _withFlakes(land, names, steps, log);
       if (ran.exit != 0) {
+        final rerun = steps.rerunOfFailed;
+        final lines = await _failingLines(
+          log,
+          run,
+          land.key,
+          logged: rerun?.output.toString(),
+        );
         final failure = _CheckFails(
-          'its check failed with exit ${ran.exit}${_threeWayWords(land)}',
-          tail: ran.tail,
-          lines: await _failingLines(log, run),
+          '${_failedWords(land.place, steps, ran.exit)}'
+          '${_threeWayWords(land)}',
+          tail: withoutStepLines(ran.tail, land.key),
+          lines: rerun == null
+              ? lines
+              : [
+                  'its first run:',
+                  for (final test in rerun.failing)
+                    switch (rerun.failureOf(test)) {
+                      '' => '${test.file} ${test.name}'.trim(),
+                      final failure => failure,
+                    },
+                  'its rerun:',
+                  lines,
+                ].join('\n'),
           log: log,
         );
         if (_overUnpassed(land).isNotEmpty) {
@@ -5582,55 +5596,48 @@ final class Units implements OwedLines, TeamUnits {
     await _unlessClosed(waits.future);
   }
 
-  /// The checks [land] runs again for what changed from [from] to [to],
-  /// trees or commits of its repository (S456; [_checksFor]).
+  /// What [land] checks again for what changed from [from] to [to], trees
+  /// or commits of its repository (S456; S469; [_chosenFor]).
   ///
   /// Throws [LandException] with git's words.
-  Future<List<String>> _checksAfter(
-    UnitLand land,
-    String from,
-    String to,
-  ) async => from == to
-      ? const []
-      : _checksFor(land, await landing.changed(land.place.folder, from, to));
+  Future<_Chosen> _chosenAfter(UnitLand land, String from, String to) async =>
+      from == to
+      ? _noneChosen
+      : _chosenFor(land, await landing.changed(land.place.folder, from, to));
 
-  /// The checks [land] runs again once [changed] changed under it (S280;
-  /// S456): its project's, for any change, as it checks the whole tree,
-  /// then each of its parts' that touches one of them, or reads one that
-  /// does ([_rechecked]), in their order.
-  static List<String> _checksFor(UnitLand land, List<String> changed) {
-    final place = land.place;
-    final again = _rechecked(
+  /// What [land] checks again once [changed] changed under it (S280;
+  /// S456; S469): its project's check, for any change, as it checks the
+  /// whole tree, and each of its parts that touches one of them, or reads
+  /// one that does ([_rechecked]).
+  static _Chosen _chosenFor(UnitLand land, List<String> changed) => (
+    project:
+        (land.place.check?.trim().isNotEmpty ?? false) && changed.isNotEmpty,
+    parts: _rechecked(
       land,
-      _partsTouched(_partPaths(place), changed).toSet(),
-    );
-    return [
-      if (place.check case final check?
-          when check.trim().isNotEmpty && changed.isNotEmpty)
-        check,
-      for (final part in place.parts ?? const <LandPart>[])
-        if (again.contains(part.name)) part.check!,
-    ];
-  }
+      _partsTouched(_partPaths(land.place), changed).toSet(),
+    ),
+  );
 
-  /// [one]'s checks and [other]'s, each once, in the order [place] runs
-  /// them (S456): its project's, then its parts'; any it no longer names
-  /// after.
-  static List<String> _checksOfBoth(
-    LandPlace place,
-    List<String> one,
-    List<String> other,
-  ) {
-    final all = {...one, ...other};
-    final ordered = <String>{
-      for (final check in [
-        ?place.check,
-        for (final part in place.parts ?? const <LandPart>[]) ?part.check,
-      ])
-        if (all.contains(check)) check,
-    };
-    return [...ordered, ...all.where((each) => !ordered.contains(each))];
-  }
+  /// What [land]'s check again checks as it went back (S469; S456): its
+  /// parts and its project's check as [UnitLand.againParts] and
+  /// [UnitLand.againProject] keep them; all of them for a land from before
+  /// S469.
+  static _Chosen _chosenOf(UnitLand land) =>
+      (project: land.againProject ?? true, parts: land.againParts?.toSet());
+
+  /// What [one] and [other] check, together (S456; S469): every part, when
+  /// either checks every part.
+  static _Chosen _bothChosen(_Chosen one, _Chosen other) => (
+    project: one.project || other.project,
+    parts: switch ((one.parts, other.parts)) {
+      (final a?, final b?) => {...a, ...b},
+      _ => null,
+    },
+  );
+
+  /// Whether [chosen] checks nothing again (S469).
+  static bool _choosesNone(_Chosen chosen) =>
+      !chosen.project && (chosen.parts?.isEmpty ?? false);
 
   /// [land] with its entries whose patches are among [threeWay] marked as
   /// applied three-way on its tip, the rest unmarked (S298); one from
@@ -5757,22 +5764,20 @@ final class Units implements OwedLines, TeamUnits {
     final changed = checked == now
         ? const <String>[]
         : await landing.changed(place.folder, checked, now);
-    final checks = _checksFor(land, changed);
-    if (checks.isNotEmpty) {
-      final again = _rechecked(
-        land,
-        _partsTouched(_partPaths(place), changed).toSet(),
-      );
+    final again = _chosenFor(land, changed);
+    if (!_choosesNone(again)) {
       await _saveLand(
         land.copyWith(
           phase: LandPhase.queued,
-          checks: checks,
+          checks: const [],
+          againParts: again.parts?.toList(),
+          againProject: again.project,
           rechecks: (land.rechecks ?? 0) + 1,
         ),
       );
       _log(
         'the land of ${names.join(' ')} checks '
-        '${wordList([if (place.check?.trim().isNotEmpty ?? false) 'its project\'s check', ...again])} '
+        '${wordList([if (again.project) 'its project\'s check', ...?again.parts])} '
         'again: ${place.branch} moved since its check, from '
         '${tip.substring(0, 7)} to ${now.substring(0, 7)}',
       );
@@ -6581,27 +6586,201 @@ final class Units implements OwedLines, TeamUnits {
   /// [run]'s output, its summary and its digest of the failing tests, but
   /// for those the log's already show, as the guard writes its summary to
   /// both.
-  static Future<String> _failingLines(String log, LandFiles run) async {
-    final logged = await Landing.lastLines(log, findingLines);
+  ///
+  /// The lines land [key]'s check says of its steps are left out, and
+  /// for tests that failed again, the log's lines are their rerun's,
+  /// [logged] (S469).
+  static Future<String> _failingLines(
+    String log,
+    LandFiles run,
+    String key, {
+    String? logged,
+  }) async {
+    final String ran;
+    if (logged == null) {
+      ran = withoutStepLines(await Landing.lastLines(log, findingLines), key);
+    } else {
+      final lines = const LineSplitter().convert(logged.trim());
+      ran = lines.skip(max(0, lines.length - findingLines)).join('\n');
+    }
+    return _withGuardLines(ran, log, run, key);
+  }
+
+  /// [logged], a check's failing lines, then under a guard, the guard's own
+  /// last lines from [run]'s output that they don't show (S240), but for
+  /// those land [key]'s check says of its steps (S469).
+  static Future<String> _withGuardLines(
+    String logged,
+    String log,
+    LandFiles run,
+    String key,
+  ) async {
     if (run.output == log) return logged;
     final shown = logged.split('\n').toSet();
-    final guard = (await Landing.lastLines(
-      run.output,
-      findingLines,
-    )).split('\n').where((line) => line.isNotEmpty && !shown.contains(line));
+    final guard = withoutStepLines(
+      await Landing.lastLines(run.output, findingLines),
+      key,
+    ).split('\n').where((line) => line.isNotEmpty && !shown.contains(line));
     return [?logged.isEmpty ? null : logged, ...guard].join('\n');
   }
 
-  /// The checks of a land at [place] whose patches touch [paths] (S227):
-  /// its project's, then each part's that one of them is in, in the order
-  /// the settings give them.
-  static List<String> _checksOf(LandPlace place, List<String> paths) => [
-    ?place.check,
-    for (final part in place.parts ?? const <LandPart>[])
-      if (part.check case final check?
-          when paths.any((path) => partHas(part.paths, path)))
-        check,
-  ].where((each) => each.trim().isNotEmpty).toList();
+  /// [log]'s text, a land's check's, as it ended (S469); none for a log
+  /// that's gone.
+  static Future<String> _logText(String log) async {
+    try {
+      return await File(log).readAsString();
+    } on FileSystemException {
+      return '';
+    }
+  }
+
+  /// What a land at [place] whose check ended with [exit] says of it
+  /// (S469; SPEC §19, *A check that fails on tests alone*): the step that
+  /// failed, the project's check, or a part's check or tests, by its
+  /// name, with its exit; for tests, why they didn't run again, or that
+  /// they failed again, with their rerun's exit. One that says no step
+  /// failed, as a check from before S469, says its check failed with
+  /// [exit].
+  static String _failedWords(LandPlace place, LandStepsRan steps, int exit) {
+    final failed = steps.failed;
+    if (failed == null) return 'its check failed with exit $exit';
+    final step = switch (failed.part) {
+      null when place.team != null => 'its team\'s check',
+      null => 'the project\'s check',
+      final part => 'the $part part\'s ${failed.tests ? 'tests' : 'check'}',
+    };
+    final words = '$step failed with exit ${failed.exit ?? exit}';
+    if (steps.rerunOfFailed case final rerun?) {
+      return '$words, and again as they ran once more in their company, '
+          'with exit ${rerun.exit ?? exit}';
+    }
+    if (failed.tests && steps.noRerun != null) {
+      return '$words, not run again: ${steps.noRerun}';
+    }
+    return words;
+  }
+
+  /// [land] with the flakes its check [steps] ran into recorded (S469;
+  /// SPEC §19, *A check that fails on tests alone*): each test whose part's
+  /// tests ran again in their company and passed then, its first failure
+  /// a flake, written with the land, before any commit, and you woken with
+  /// each, to brief its own unit at its cause. Each part's first run's
+  /// output is kept beside its worktree, `flake-<key>.<attempt>.<part>.log`,
+  /// apart from its rerun's, and stays once the land's own files go. A
+  /// check's flakes are written once: none again for a check whose own
+  /// were, nor for a land whose units aren't still passed, given back or
+  /// dropped as it checked.
+  ///
+  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
+  /// chat's delete began, or once its row went.
+  Future<UnitLand> _withFlakes(
+    UnitLand land,
+    List<String> names,
+    LandStepsRan steps,
+    String log,
+  ) async {
+    final attempt = land.rechecks ?? 0;
+    final passed = [
+      for (final rerun in steps.reruns)
+        if (rerun.passed) rerun,
+    ];
+    if (passed.isEmpty ||
+        !_stillPassed(land) ||
+        (land.flakes ?? const <LandFlake>[]).any(
+          (flake) => flake.attempt == attempt,
+        )) {
+      return land;
+    }
+    if (_closed) throw const _Stopped();
+    if (_isForgotten(land)) throw const _Forgotten();
+    final folder = log.substring(0, log.lastIndexOf('/'));
+    final worktree = '${land.worktree}/';
+    final flakes = <LandFlake>[];
+    for (final rerun in passed) {
+      final kept = '$folder/flake-${land.key}.$attempt.${rerun.part}.log';
+      await File(kept).writeAsString(rerun.first);
+      for (final test in rerun.failing) {
+        flakes.add(
+          LandFlake(
+            attempt: attempt,
+            partName: rerun.part,
+            file: test.file.startsWith(worktree)
+                ? test.file.substring(worktree.length)
+                : test.file,
+            name: test.name,
+            lines: rerun.failureOf(test),
+            log: kept,
+          ),
+        );
+      }
+    }
+    final recorded = land.copyWith(flakes: [...?land.flakes, ...flakes]);
+    final at = _now().toUtc();
+    final written = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        final row = await _writeByKey(
+          session,
+          recorded,
+          transaction: transaction,
+        );
+        if (row == null) return null;
+        return (
+          row: row,
+          owed: [
+            for (final flake in flakes)
+              await UnitLine.db.insertRow(
+                session,
+                _lineRow(row, (
+                  chatId: land.coordinatorChatId,
+                  line: _flakeWords(names, flake),
+                  wakes: true,
+                ), at),
+                transaction: transaction,
+              ),
+          ],
+        );
+      }),
+    );
+    if (written == null) throw const _Forgotten();
+    if (_open.containsKey(written.row.key)) {
+      _open[written.row.key] = written.row;
+    }
+    _keep(written.owed);
+    _log(
+      'the land of ${names.join(' ')} went on past '
+      '${flakes.length == 1 ? 'a flake' : '${flakes.length} flakes'}: '
+      '${wordList([for (final flake in flakes) '${flake.partName}\'s ${flake.file}'])}',
+    );
+    return written.row;
+  }
+
+  /// Your wake for [flake], a test the land of [names] ran again that
+  /// passed then (S469).
+  static String _flakeWords(List<String> names, LandFlake flake) => [
+    'flake in the land of ${names.join(' ')}: the ${flake.partName} '
+        'part\'s ${flake.file}'
+        '${flake.name.isEmpty ? ', as it loaded,' : ', "${flake.name}",'} '
+        'failed, then passed as its tests ran once more in their company, '
+        'so the land went on · its first run\'s log ${flake.log}',
+    if (flake.lines.isNotEmpty) flake.lines,
+  ].join('\n');
+
+  /// The checks of land [key] at [place] whose patches touch [paths]
+  /// (S227): one, the script that runs its project's check, with
+  /// [project], then each part's check and its tests that one of them is
+  /// in, of [only] alone when given, in the order the settings give them,
+  /// a step at a time, its tests that fail alone running once more in
+  /// their company (S469; [landStepsScript]); none for no step.
+  static List<String> _checksOf(
+    LandPlace place,
+    List<String> paths,
+    String key, {
+    Set<String>? only,
+    bool project = true,
+  }) => switch (landStepsOf(place, paths, only: only, project: project)) {
+    [] => const [],
+    final steps => [landStepsScript(key, steps)],
+  };
 
   /// [land], committing, committed and on its branch, its units landed:
   /// its commits made once, in its worktree, each entry's in turn
@@ -7608,10 +7787,8 @@ final class Units implements OwedLines, TeamUnits {
       await files.readBrief(teamId, unit.name) ?? '',
     );
     final briefs = <int, List<String>>{};
-    Future<List<String>> codedIn(TeamUnit other) async =>
-        briefs[other.id!] ??= decisionsCoded(
-          await files.readBrief(teamId, other.name) ?? '',
-        );
+    Future<List<String>> codedIn(TeamUnit other) async => briefs[other.id!] ??=
+        decisionsCoded(await files.readBrief(teamId, other.name) ?? '');
     final lines = <_Line>[];
     for (final topic in {for (final id in named) id.split('/').first}) {
       final page = pageOf(coordinator.place, topic);
@@ -8129,9 +8306,7 @@ final class Units implements OwedLines, TeamUnits {
   /// to start: A275 waits for A273's land, 17th in line`; `server-
   /// implementer rests with no unit` for an empty queue.
   String _idleLine(int teamId, String name) {
-    final held = [
-      for (final unit in _queueOf(teamId, name)) _holdWords(unit),
-    ];
+    final held = [for (final unit in _queueOf(teamId, name)) _holdWords(unit)];
     return held.isEmpty
         ? '$name rests with no unit'
         : '$name rests with nothing to start: ${held.join('; ')}';
@@ -9932,8 +10107,8 @@ final class Units implements OwedLines, TeamUnits {
   /// that says none (S157).
   String? landedAs(TeamUnit unit) => _landedAs[unit.id];
 
-  /// The words of [unit]'s last land, `not landed: its check failed with
-  /// exit 3, …`, when it ended with nothing committed and no land of it was
+  /// The words of [unit]'s last land, `not landed: the project's check
+  /// failed with exit 3, …`, when it ended with nothing committed and no land of it was
   /// called since, as its row keeps them; else null (S157).
   String? landFailed(TeamUnit unit) =>
       _landsNow(unit.id!) ? null : _units[unit.id]?.landFailed;

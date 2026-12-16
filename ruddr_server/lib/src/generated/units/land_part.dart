@@ -15,14 +15,17 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// A part of a project, as the team's settings declare it (S227): the
 /// paths that are its, its check, which a land runs once any patch it
-/// lands touches one of them, its after-step, which runs once that
-/// land landed, and the parts it reads (S280).
+/// lands touches one of them, its tests, which run after its check, and
+/// the line that reruns some of them (S469), its after-step, which runs
+/// once that land landed, and the parts it reads (S280).
 abstract class LandPart
     implements _is.SerializableModel, _is.ProtocolSerialization {
   LandPart._({
     required this.name,
     required this.paths,
     this.check,
+    this.tests,
+    this.rerun,
     this.after,
     this.reads,
   });
@@ -31,6 +34,8 @@ abstract class LandPart
     required String name,
     required List<String> paths,
     String? check,
+    String? tests,
+    String? rerun,
     String? after,
     List<String>? reads,
   }) = _LandPartImpl;
@@ -42,6 +47,8 @@ abstract class LandPart
         jsonSerialization['paths'],
       ),
       check: jsonSerialization['check'] as String?,
+      tests: jsonSerialization['tests'] as String?,
+      rerun: jsonSerialization['rerun'] as String?,
       after: jsonSerialization['after'] as String?,
       reads: jsonSerialization['reads'] == null
           ? null
@@ -57,6 +64,18 @@ abstract class LandPart
 
   String? check;
 
+  /// Its tests, a shell's script run after its check, last in the part,
+  /// to their end whatever fails (S469; SPEC §19, *A check that fails on
+  /// tests alone*); null for none, or on a land from before S469.
+  String? tests;
+
+  /// The line that runs again those of its tests in the files it's
+  /// given, as `$1` on, each as its tests' output named it, in their
+  /// company and their order: their batch, where the part batches its
+  /// files, or else their file (S469); null for none, whose tests never
+  /// run again.
+  String? rerun;
+
   String? after;
 
   /// The parts it reads, by their names (S280): a commit touching one of
@@ -71,6 +90,8 @@ abstract class LandPart
     String? name,
     List<String>? paths,
     String? check,
+    String? tests,
+    String? rerun,
     String? after,
     List<String>? reads = const _is.$UndefinedList<String>(),
   });
@@ -81,6 +102,8 @@ abstract class LandPart
       'name': name,
       'paths': paths.toJson(),
       if (check != null) 'check': check,
+      if (tests != null) 'tests': tests,
+      if (rerun != null) 'rerun': rerun,
       if (after != null) 'after': after,
       if (reads != null) 'reads': reads?.toJson(),
     };
@@ -104,12 +127,16 @@ class _LandPartImpl extends LandPart {
     required String name,
     required List<String> paths,
     String? check,
+    String? tests,
+    String? rerun,
     String? after,
     List<String>? reads,
   }) : super._(
          name: name,
          paths: paths,
          check: check,
+         tests: tests,
+         rerun: rerun,
          after: after,
          reads: reads,
        );
@@ -122,6 +149,8 @@ class _LandPartImpl extends LandPart {
     String? name,
     List<String>? paths,
     Object? check = _Undefined,
+    Object? tests = _Undefined,
+    Object? rerun = _Undefined,
     Object? after = _Undefined,
     List<String>? reads = const _is.$UndefinedList<String>(),
   }) {
@@ -129,6 +158,8 @@ class _LandPartImpl extends LandPart {
       name: name ?? this.name,
       paths: paths ?? this.paths.map((e0) => e0).toList(),
       check: check is String? ? check : this.check,
+      tests: tests is String? ? tests : this.tests,
+      rerun: rerun is String? ? rerun : this.rerun,
       after: after is String? ? after : this.after,
       reads: reads is _is.UndefinedSentinel
           ? this.reads?.map((e0) => e0).toList()

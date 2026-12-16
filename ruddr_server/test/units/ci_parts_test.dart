@@ -71,6 +71,66 @@ projects:
     tags: 'here',
   );
 
+  test(
+    'Given a team.yaml whose project ruddr\'s part server has a check, its tests and a rerun line, '
+    'when the tool writes the CI\'s filters from it, '
+    'then their file holds server\'s name and paths alone, as before (S469).',
+    () async {
+      final folder = await scratchFolder('ci');
+      final team = File('$folder/team.yaml')
+        ..writeAsStringSync('''
+projects:
+  ruddr:
+    branch: projects
+    parts:
+      server: { paths: [ruddr_server/], check: 'dart analyze', tests: 'dart test', rerun: 'dart test "\$@"' }
+''');
+
+      await ci_parts.main(['--team', team.path, '--out', '$folder/parts.txt']);
+
+      expect(partLines(File('$folder/parts.txt').readAsStringSync()), [
+        'server ruddr_server/',
+      ]);
+    },
+  );
+
+  test(
+    'Given this machine\'s team.yaml, the server\'s own, whose project ruddr\'s parts run their tests on lines of their own, '
+    'when its parts are read, '
+    'then server, client, units and app each run tests, with a rerun line, and client\'s check analyzes the app before its tests (S469; checks.md, check 3).',
+    () {
+      final team = teamYamlHere();
+      final parts = team == null || !File(team).existsSync()
+          ? null
+          : ciPartsOf(File(team).readAsStringSync());
+      if (parts == null || parts.every((part) => part.tests == null)) {
+        markTestSkipped(
+          'no team.yaml here whose project ruddr\'s parts run their tests on '
+          'lines of their own',
+        );
+        return;
+      }
+      final named = {for (final part in parts) part.name: part};
+
+      expect(
+        [
+          for (final name in ['server', 'client', 'units', 'app'])
+            '$name ${named[name]?.tests != null} ${named[name]?.rerun != null}',
+          'client analyzes the app '
+              '${named['client']?.check?.contains('flutter analyze') ?? false}',
+        ],
+        [
+          'server true true',
+          'client true true',
+          'units true true',
+          'app true true',
+          'client analyzes the app true',
+        ],
+      );
+    },
+    tags: 'here',
+  );
+
   group('Given tool/ci/parts.txt and the workflow, '
       'when the workflow\'s jobs are read,', () {
     late List<String> parts;

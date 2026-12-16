@@ -34,6 +34,13 @@ projects: # how each project's units land (S80), by its name
     # teams: # a coordinator's team on a branch of its own (S134), by its chat's name;
     #   # it pushes and runs after its land only what it names
     #   Payments: { branch: cloud, worktree: kestrel-cloud } # its path from the repository's parent
+    # parts: # by the paths a land's patches touch (S227), in this order: each its check, then its tests, last;
+    #   # its rerun runs again the tests that failed alone, given their files, in their company (S469)
+    #   server:
+    #     paths: [ruddr_server/]
+    #     check: cd ruddr_server && dart analyze
+    #     tests: cd ruddr_server && dart test # to their end whatever fails: no --fail-fast, here or in a script it runs
+    #     rerun: cd ruddr_server && dart test "$@"
     # checkers: # the pool that checks its lands (S280), by name; none for one here
     #   # each takes the oldest land it can, cores capping its guard (MAX_CPUS),
     #   # jobs handed to its checks (RUDDR_TEST_JOBS), parts the lands it takes

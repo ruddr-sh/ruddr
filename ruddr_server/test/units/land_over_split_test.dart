@@ -415,11 +415,13 @@ projects:
                     UnitStatus.fixing,
                     UnitStatus.fixing,
                     startsWith(
-                      'blocker: its check failed with exit 3 on main at ',
+                      'blocker: the s358 part\'s check failed with exit 3 on '
+                      'main at ',
                     ),
                     's358.txt is wrong',
                     startsWith(
-                      'blocker: its check failed with exit 3 on main at ',
+                      'blocker: the s358 part\'s check failed with exit 3 on '
+                      'main at ',
                     ),
                     's358.txt is wrong',
                   ],
@@ -437,15 +439,15 @@ projects:
                   ],
                   [
                     [
-                      'unit S358 went back to server-implementer, round 1: its '
-                          'check failed with exit 3 · its log '
+                      'unit S358 went back to server-implementer, round 1: the '
+                          's358 part\'s check failed with exit 3 · its log '
                           '${failed.worktree}.log · its worktree '
                           '${failed.worktree}',
                       's358.txt is wrong',
                     ],
                     [
-                      'unit A237 went back to server-implementer, round 1: its '
-                          'check failed with exit 3 · its log '
+                      'unit A237 went back to server-implementer, round 1: the '
+                          's358 part\'s check failed with exit 3 · its log '
                           '${failed.worktree}.log · its worktree '
                           '${failed.worktree}',
                     ],
@@ -537,9 +539,10 @@ projects:
                       .single
                       .split('\n'),
                   [
-                    'unit S358, L400 and A237 split: its check failed with '
-                        'exit 3 · its log ${split.worktree}.log · its worktree '
-                        '${split.worktree} · its halves check in turn: S358 '
+                    'unit S358, L400 and A237 split: the l400 part\'s check '
+                        'failed with exit 3 · its log ${split.worktree}.log · '
+                        'its worktree ${split.worktree} · its halves check in '
+                        'turn: S358 '
                         'and A237, then L400',
                     'l400.txt is wrong',
                   ],

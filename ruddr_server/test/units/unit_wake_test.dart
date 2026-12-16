@@ -196,13 +196,13 @@ $projects''');
                     message.any(
                       (line) => line.startsWith(
                         'unit S80 went back to server-implementer, round 1: '
-                        'its check failed with exit 3',
+                        'the project\'s check failed with exit 3',
                       ),
                     ),
                     message.any(
                       (line) => line.startsWith(
-                        'wake $code · S80 not landed: its check failed with '
-                        'exit 3',
+                        'wake $code · S80 not landed: the project\'s check '
+                        'failed with exit 3',
                       ),
                     ),
                   ],
@@ -491,13 +491,14 @@ $projects''');
               });
 
               test(
-                'then it answers that S80\'s land ended already, not landed as its check failed with exit 3, with its log and its worktree, named by its land.',
+                'then it answers that S80\'s land ended already, not landed as the project\'s check failed with exit 3, with its log and its worktree, named by its land (S469).',
                 () {
                   final repository = world.repositoryOf(coordinator);
                   expect(
                     asked,
-                    'S80\'s land ended already: not landed: its check failed '
-                    'with exit 3, so nothing was committed · its log '
+                    'S80\'s land ended already: not landed: the project\'s '
+                    'check failed with exit 3, so nothing was committed · its '
+                    'log '
                     '$repository/.ruddr/land-${land.key}.log · its worktree '
                     '$repository/.ruddr/land-${land.key}',
                   );
@@ -545,13 +546,14 @@ $projects''');
               });
 
               test(
-                'then it answers that S80\'s land ended already, not landed as its check failed with exit 3, with its log and its worktree, named by its land.',
+                'then it answers that S80\'s land ended already, not landed as the project\'s check failed with exit 3, with its log and its worktree, named by its land (S469).',
                 () {
                   final repository = world.repositoryOf(coordinator);
                   expect(
                     asked,
-                    'S80\'s land ended already: not landed: its check failed '
-                    'with exit 3, so nothing was committed · its log '
+                    'S80\'s land ended already: not landed: the project\'s '
+                    'check failed with exit 3, so nothing was committed · its '
+                    'log '
                     '$repository/.ruddr/land-${land.key}.log · its worktree '
                     '$repository/.ruddr/land-${land.key}',
                   );

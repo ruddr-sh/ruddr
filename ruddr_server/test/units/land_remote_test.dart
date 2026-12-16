@@ -283,9 +283,9 @@ projects:
               });
 
               test(
-                'then while S81 checked in mac-host\'s folder checker, its runner here held a folder of its own in that TMPDIR.',
+                'then while S81 checked in mac-host\'s folder checker, its runner here held a folder of its own in that TMPDIR, beside the one S80\'s check held here for its steps (S469).',
                 () {
-                  expect(whileOnMac, ['$home/checker', 1]);
+                  expect(whileOnMac, ['$home/checker', 2]);
                 },
               );
 
@@ -355,7 +355,8 @@ projects:
                 [
                   UnitStatus.fixing,
                   startsWith(
-                    'blocker: its check failed with exit 3 on main at ',
+                    'blocker: the server part\'s check failed with exit 3 on '
+                    'main at ',
                   ),
                   ['server is fail', checkWord],
                 ],

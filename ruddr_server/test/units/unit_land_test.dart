@@ -245,11 +245,11 @@ projects:
             });
 
             test(
-              'then you are woken: S80 went back to its member, its check failed with exit 3, with its log and its worktree, named by its land, and its last line.',
+              'then you are woken: S80 went back to its member, the project\'s check failed with exit 3, with its log and its worktree, named by its land, and its last line (S469).',
               () {
                 expect(wake, [
-                  'unit S80 went back to server-implementer, round 1: its '
-                      'check failed with exit 3 · its log '
+                  'unit S80 went back to server-implementer, round 1: the '
+                      'project\'s check failed with exit 3 · its log '
                       '$repository/.ruddr/land-${land.key}.log · its worktree '
                       '$repository/.ruddr/land-${land.key}',
                   'notes are short',
@@ -258,12 +258,12 @@ projects:
             );
 
             test(
-              'then server-implementer gets its findings, round 1, from ruddr: a blocker, the check that failed on main at its tip, and its failing lines.',
+              'then server-implementer gets its findings, round 1, from ruddr: a blocker, the step that failed on main at its tip, and its failing lines (S469).',
               () {
                 expect(findings, [
                   'unit S80 findings, round 1, from ruddr · fix them, then '
                       'ruddr unit done S80 --patch <file>',
-                  'blocker: its check failed with exit 3 on main at '
+                  'blocker: the project\'s check failed with exit 3 on main at '
                       '${before.substring(0, 7)} · its log '
                       '$repository/.ruddr/land-${land.key}.log · its worktree '
                       '$repository/.ruddr/land-${land.key}',
@@ -280,9 +280,17 @@ projects:
               expect(unit.status, UnitStatus.fixing);
             });
 
-            test('then its log holds what the check printed.', () {
-              expect(log, 'notes are short\n');
-            });
+            test(
+              'then its log holds what the check printed, between the lines that say its step (S469).',
+              () {
+                expect(
+                  log,
+                  'ruddr-land-${land.key}: step 0 starts - check\n'
+                  'notes are short\n'
+                  'ruddr-land-${land.key}: step 0 exit 3\n',
+                );
+              },
+            );
           });
         },
       );

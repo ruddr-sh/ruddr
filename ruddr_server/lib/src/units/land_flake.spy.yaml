@@ -1,0 +1,23 @@
+### A test a land's check ran again in its company that passed then, its
+### first failure a flake (S469; SPEC §19, *A check that fails on tests
+### alone*), recorded with the land's result before any commit, for the
+### coordinator to brief its own unit at its cause.
+class: LandFlake
+serverOnly: true
+fields:
+  ### The check it came in: how many times its land had gone back to check
+  ### again by then ([UnitLand.rechecks]), 0 for its first.
+  attempt: int
+  ### Its part's name.
+  partName: String
+  ### Its own file, never its batch's, as its tests' output names it,
+  ### from the repository's root where that's in its land's worktree.
+  file: String
+  ### Its full name within its file; none for a file that failed to load.
+  name: String
+  ### Its first run's failure: its line, then its message, its stack left
+  ### out.
+  lines: String
+  ### Where its first run's output is kept, apart from its rerun's, which
+  ### stays once its land's worktree and log go.
+  log: String

@@ -1,13 +1,24 @@
 ### A part of a project, as the team's settings declare it (S227): the
 ### paths that are its, its check, which a land runs once any patch it
-### lands touches one of them, its after-step, which runs once that
-### land landed, and the parts it reads (S280).
+### lands touches one of them, its tests, which run after its check, and
+### the line that reruns some of them (S469), its after-step, which runs
+### once that land landed, and the parts it reads (S280).
 class: LandPart
 serverOnly: true
 fields:
   name: String
   paths: List<String>
   check: String?
+  ### Its tests, a shell's script run after its check, last in the part,
+  ### to their end whatever fails (S469; SPEC §19, *A check that fails on
+  ### tests alone*); null for none, or on a land from before S469.
+  tests: String?
+  ### The line that runs again those of its tests in the files it's
+  ### given, as `$1` on, each as its tests' output named it, in their
+  ### company and their order: their batch, where the part batches its
+  ### files, or else their file (S469); null for none, whose tests never
+  ### run again.
+  rerun: String?
   after: String?
   ### The parts it reads, by their names (S280): a commit touching one of
   ### them that lands while a land of this part checks makes that land

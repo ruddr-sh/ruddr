@@ -6,6 +6,15 @@
 #
 #   tool/ci/units.sh 1 2
 #   tool/ci/units.sh --here 1 1
+#   tool/ci/units.sh --here 1 1 test/units/land_pool_test.dart
+#
+# Given files after its job, as the units part's rerun line gives those
+# whose tests failed (S469; SPEC §19, *A check that fails on tests
+# alone*), it runs those alone, each in a runner of its own, as it runs
+# each of its files: their company is their file. Each test line a file's
+# dart test writes is written with its file's path after its counts, as a
+# folder's dart test writes them, so a land's check reads which file a
+# failing test is of.
 #
 # Its files run in runners side by side, each a dart test -j 1 of one file
 # at a time, a new one for each file (S460). dart:io starts a command by
@@ -27,7 +36,8 @@
 # packages and sets up Cursor's SDK once, for all of them. Each file's
 # output comes whole once it ends, then whether it passed and how long it
 # took; at the end, each runner's files and time, then the files that
-# failed, which fail the job.
+# failed, which fail the job: with the exit of the first a signal ended,
+# past 128, when one did, else 1.
 set -euo pipefail
 here=0
 if [ "${1:-}" = --here ]; then
@@ -36,6 +46,7 @@ if [ "${1:-}" = --here ]; then
 fi
 shard=$1
 total=$2
+shift 2
 cd "$(dirname "$0")/../.."
 root=$PWD
 tool/ci/fetch.sh ruddr_client ruddr_server
@@ -135,7 +146,11 @@ trap stop EXIT
 # Through files, whose pipes fail the job as they fail (pipefail), where
 # mapfile reading them would take no status from them. Each line of the
 # deal: whether the file has no seconds yet, its seconds, its path.
-find test/units -name '*_test.dart' > "$work/found"
+if [ "$#" != 0 ]; then
+  printf '%s\n' "$@" > "$work/found"
+else
+  find test/units -name '*_test.dart' > "$work/found"
+fi
 seconds > "$work/seconds"
 awk '
   NR == FNR { seconds["test/units/" $2] = $1; next }
@@ -191,14 +206,23 @@ for ((runner = 1; runner <= runners; runner++)); do
   folder_of[$runner]=$folder
 done
 
-# Runner $1 takes the next file.
+# Runner $1 takes the next file. Its dart test runs in a shell of its own,
+# which waits for it and ends with its exit, a signal's past 128 too, so
+# no runner ends by a signal: bash takes a job a signal ended out of its
+# table once it says so, as it does after the command it runs in front,
+# such as the awk printing another file's output, and wait -n then finds
+# no such job (S469). A TERM to the runner, as stop's, goes on to its
+# dart test.
 next=0
 take() {
   local runner=$1 index=$next
   next=$((next + 1))
   (
     cd "${folder_of[$runner]}"
-    exec dart test -j 1 "${leave[@]}" "${files[index]}"
+    trap 'kill "${tests:-}" 2> /dev/null' TERM
+    dart test -j 1 "${leave[@]}" "${files[index]}" &
+    tests=$!
+    wait "$tests"
   ) > "$work/$index.log" 2>&1 &
   runner_of[$!]=$runner
   index_of[$!]=$index
@@ -209,6 +233,11 @@ began=$SECONDS
 taken=()
 ended=()
 failed=()
+# A runner a signal ended, as its exit past 128 tells: the job ends with
+# its exit, as a kill's, so a land's check never runs its tests again for
+# it (S469; SPEC §19), whatever else failed.
+killed=()
+killed_with=
 for ((runner = 1; runner <= runners; runner++)); do
   taken[runner]=0
   take "$runner"
@@ -222,14 +251,28 @@ while [ "${#runner_of[@]}" != 0 ]; do
   unset "runner_of[$pid]" "index_of[$pid]" "started_at[$pid]"
   file=${files[index]}
   echo "units.sh: $file, runner $runner:"
-  cat "$work/$index.log"
+  # Its test lines with its path after their counts, as a folder's run
+  # writes them.
+  awk -v file="$file" '
+    match($0, /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: /) {
+      print substr($0, 1, RLENGTH) file ": " substr($0, RLENGTH + 1)
+      next
+    }
+    { print }
+  ' "$work/$index.log"
   case $status in
     0) echo "units.sh: $file passed in $took s" ;;
     # dart test's code for a run that left out each of its tests, as the
     # folder's run passed over such a file.
     79) echo "units.sh: $file ran none of its tests, in $took s" ;;
     *)
-      echo "units.sh: $file failed in $took s"
+      if [ "$status" -gt 128 ]; then
+        echo "units.sh: $file was killed, with exit $status, in $took s"
+        killed+=("$file")
+        killed_with=${killed_with:-$status}
+      else
+        echo "units.sh: $file failed in $took s"
+      fi
       failed+=("$file")
       ;;
   esac
@@ -262,5 +305,9 @@ for name in "${!largest[@]}"; do
 done
 if [ "${#failed[@]}" != 0 ]; then
   echo "units.sh: failed in ${failed[*]}" >&2
+  if [ "${#killed[@]}" != 0 ]; then
+    echo "units.sh: killed in ${killed[*]}" >&2
+    exit "$killed_with"
+  fi
   exit 1
 fi

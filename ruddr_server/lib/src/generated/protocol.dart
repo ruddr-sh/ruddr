@@ -379,6 +379,7 @@ import 'transcripts/scanned_skill.dart' as _iv1p218m;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
 import 'transcripts/tool_kind.dart' as _ix9yl91h;
 import 'units/land_entry.dart' as _igor8ojn;
+import 'units/land_flake.dart' as _ie1tql5m;
 import 'units/land_part.dart' as _imflvbqj;
 import 'units/land_phase.dart' as _i5xd60fo;
 import 'units/land_place.dart' as _io7bxb8w;
@@ -716,6 +717,7 @@ export 'transcripts/scanned_skill.dart';
 export 'transcripts/subscription_line.dart';
 export 'transcripts/tool_kind.dart';
 export 'units/land_entry.dart';
+export 'units/land_flake.dart';
 export 'units/land_part.dart';
 export 'units/land_phase.dart';
 export 'units/land_place.dart';
@@ -1067,6 +1069,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9oje0rk.SubscriptionLine>,
           _is.getType<_ix9yl91h.ToolKind>,
           _is.getType<_igor8ojn.LandEntry>,
+          _is.getType<_ie1tql5m.LandFlake>,
           _is.getType<_imflvbqj.LandPart>,
           _is.getType<_i5xd60fo.LandPhase>,
           _is.getType<_io7bxb8w.LandPlace>,
@@ -1404,6 +1407,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9oje0rk.SubscriptionLine?>,
           _is.getType<_ix9yl91h.ToolKind?>,
           _is.getType<_igor8ojn.LandEntry?>,
+          _is.getType<_ie1tql5m.LandFlake?>,
           _is.getType<_imflvbqj.LandPart?>,
           _is.getType<_i5xd60fo.LandPhase?>,
           _is.getType<_io7bxb8w.LandPlace?>,
@@ -1567,6 +1571,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_imflvbqj.LandPart>?>,
           _is.getType<List<_igor8ojn.LandEntry>>,
           _is.getType<List<_igor8ojn.LandEntry>?>,
+          _is.getType<List<_ie1tql5m.LandFlake>>,
+          _is.getType<List<_ie1tql5m.LandFlake>?>,
           _is.getType<List<_is60tpj7.AgentDescriptor>>,
           _is.getType<List<_iozmkkfm.FoundRepository>>,
           _is.getType<List<_ihhibz0x.MessageChip>>,
@@ -1933,6 +1939,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'SubscriptionLine',
           'ToolKind',
           'LandEntry',
+          'LandFlake',
           'LandPart',
           'LandPhase',
           'LandPlace',
@@ -6566,6 +6573,24 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String?',
         ),
         _isp.ColumnDefinition(
+          name: 'flakes',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:LandFlake>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'againParts',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'againProject',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
           name: 'checkingAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
@@ -8201,6 +8226,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _igor8ojn.LandEntry) {
       return _igor8ojn.LandEntry.fromJson(data) as T;
     }
+    if (t == _ie1tql5m.LandFlake) {
+      return _ie1tql5m.LandFlake.fromJson(data) as T;
+    }
     if (t == _imflvbqj.LandPart) {
       return _imflvbqj.LandPart.fromJson(data) as T;
     }
@@ -9359,6 +9387,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_igor8ojn.LandEntry?>()) {
       return (data != null ? _igor8ojn.LandEntry.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ie1tql5m.LandFlake?>()) {
+      return (data != null ? _ie1tql5m.LandFlake.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_imflvbqj.LandPart?>()) {
       return (data != null ? _imflvbqj.LandPart.fromJson(data) : null) as T;
     }
@@ -10431,6 +10462,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_ie1tql5m.LandFlake>) {
+      return (data as List)
+              .map((e) => deserialize<_ie1tql5m.LandFlake>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ie1tql5m.LandFlake>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ie1tql5m.LandFlake>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_is60tpj7.AgentDescriptor>) {
       return (data as List)
               .map((e) => deserialize<_is60tpj7.AgentDescriptor>(e))
@@ -10960,6 +11005,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
       _ix9yl91h.ToolKind => 'ToolKind',
       _igor8ojn.LandEntry => 'LandEntry',
+      _ie1tql5m.LandFlake => 'LandFlake',
       _imflvbqj.LandPart => 'LandPart',
       _i5xd60fo.LandPhase => 'LandPhase',
       _io7bxb8w.LandPlace => 'LandPlace',
@@ -11643,6 +11689,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ToolKind';
       case _igor8ojn.LandEntry():
         return 'LandEntry';
+      case _ie1tql5m.LandFlake():
+        return 'LandFlake';
       case _imflvbqj.LandPart():
         return 'LandPart';
       case _i5xd60fo.LandPhase():
@@ -12666,6 +12714,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'LandEntry') {
       return deserialize<_igor8ojn.LandEntry>(data['data']);
+    }
+    if (dataClassName == 'LandFlake') {
+      return deserialize<_ie1tql5m.LandFlake>(data['data']);
     }
     if (dataClassName == 'LandPart') {
       return deserialize<_imflvbqj.LandPart>(data['data']);

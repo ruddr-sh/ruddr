@@ -260,6 +260,120 @@ projects:
       );
 
       group(
+        'Given a team whose project app lands on main, with checkers one and two, and a part app, of app/, whose check waits at a gate of its own, passing once it says pass, else failing with exit 3, '
+        'and whose tests name test/notes_test.dart\'s "a note" failing and fail with exit 1 while app/s80.txt is there, and whose rerun waits at a gate of its own, '
+        'and S80 and S81, writing app/s80.txt and app/s81.txt, passed,',
+        () {
+          late LandPool pool;
+
+          setUpAll(() async {
+            pool = await LandPool.start(
+              sessionBuilder,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    parts:
+      app:
+        paths: [app/]
+        check: '${ownGateCheck(scripts, 'app')}'
+        tests: 'if [ -e app/s80.txt ]; then echo "00:01 +0 -1: test/notes_test.dart: a note [E]"; exit 1; fi'
+        rerun: '${ownGateCheck(scripts, 'rerun')}'
+    checkers:
+      one: {}
+      two: {}
+''',
+              passed: {
+                'S80': {'app/s80.txt': 'S80\n'},
+                'S81': {'app/s81.txt': 'S81\n'},
+              },
+            );
+          });
+
+          group(
+            'when you land S80, then S81, S81\'s check passes over S80 and its tests run again, and S80\'s check fails while they do, then S81\'s next check passes,',
+            () {
+              late List<String> rerunning;
+              late bool rerunRuns;
+              late List<Object> next;
+              late UnitLand land;
+              late List<String> flakeWakes;
+              late TeamUnit back;
+              late List<String> landed;
+
+              setUpAll(() async {
+                await pool.land('S80');
+                await pool.land('S81');
+                final first = await untilGated(pool.scripts, 2);
+                final s80 = await pool.checkOf('S80', first);
+                await sayAt(await pool.checkOf('S81', first), 'pass');
+                final rerun = (await untilGated(pool.scripts, 3)).last;
+                rerunning = [rerun.name, await pool.unitOf(rerun)];
+                await sayAt(s80, 'fail');
+                final again = (await untilGated(pool.scripts, 4)).last;
+                rerunRuns = await checkRuns(rerun);
+                next = [await pool.unitOf(again), again.files];
+                await sayAt(again, 'pass');
+                await pool.untilLanded('S81');
+                await pool.world.units.lands;
+                land = await pool.landOf('S81');
+                flakeWakes = [
+                  for (final wake in await pool.world.wakesOf(pool.coordinator))
+                    if (wake.startsWith('flake in the land of')) wake,
+                ];
+                back = await pool.world.unitOf(pool.coordinator, 'S80');
+                landed = await pool.landed();
+              });
+
+              test(
+                'then S81\'s tests ran again over S80, their rerun waiting at its gate as S80\'s check failed (S469; S456).',
+                () {
+                  expect(rerunning, ['rerun', 'S81']);
+                },
+              );
+
+              test(
+                'then S81\'s rerun stopped, and its next check ran on main with its own s81.txt alone (S469; S456).',
+                () {
+                  expect(
+                    [rerunRuns, next],
+                    [
+                      false,
+                      [
+                        'S81',
+                        ['s81.txt'],
+                      ],
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then S81\'s land records no flake, and you are woken of none, as its stopped rerun changed nothing (S469; S456).',
+                () {
+                  expect([land.flakes, flakeWakes], [null, <String>[]]);
+                },
+              );
+
+              test(
+                'then S80 went back to server-implementer, and main holds S81 alone.',
+                () {
+                  expect(
+                    [back.status, landed],
+                    [
+                      UnitStatus.fixing,
+                      ['feat: Add S81'],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, in that order, each part\'s check waiting at a gate of its own, passing once it says pass, else failing with exit 3, '
         'and S80, writing app/s80.txt, and S81, writing server/s81.txt and app/s81.txt, passed,',
         () {
@@ -1193,6 +1307,87 @@ projects:
       );
 
       group(
+        'Given a team whose project app lands on main, with its one checker, its own check, project, and parts server, of server/, and app, of app/, in that order, each check waiting at a gate of its own, passing once it says pass, '
+        'and S80, writing server/s80.txt and app/s80.txt, passed,',
+        () {
+          late LandPool pool;
+
+          setUpAll(() async {
+            pool = await LandPool.start(
+              sessionBuilder,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    check: '${ownGateCheck(scripts, 'project')}'
+    parts:
+      server: { paths: [server/], check: '${ownGateCheck(scripts, 'server')}' }
+      app: { paths: [app/], check: '${ownGateCheck(scripts, 'app')}' }
+    checkers:
+      one: {}
+''',
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n', 'app/s80.txt': 'S80\n'},
+              },
+            );
+          });
+
+          group(
+            'when you land S80, you commit an app/yours.txt of your own on main while its project\'s check waits, '
+            'and each check passes in turn,',
+            () {
+              late List<List<Object>> again;
+              late List<String> landed;
+
+              setUpAll(() async {
+                await pool.land('S80');
+                final project = (await untilGated(pool.scripts, 1)).single;
+                await File('${pool.repository}/app/yours.txt').create(
+                  recursive: true,
+                );
+                await File(
+                  '${pool.repository}/app/yours.txt',
+                ).writeAsString('Yours\n');
+                await pool.world.git(pool.repository, ['add', 'app/yours.txt']);
+                await pool.world.git(pool.repository, [
+                  'commit',
+                  '-q',
+                  '-m',
+                  'Yours',
+                ]);
+                await sayAt(project, 'pass');
+                await pool.passUntilLanded(['S80'], said: 1);
+                await pool.world.units.lands;
+                again = [
+                  for (final check in gatedChecks(pool.scripts).skip(3))
+                    [check.name, check.files],
+                ];
+                landed = await pool.landed();
+              });
+
+              test(
+                'then S80 ran its project\'s check and its app check again, on main with your yours.txt, its server check not again: your commit touched app alone (S469; S456).',
+                () {
+                  expect(again, [
+                    ['project', <String>[]],
+                    [
+                      'app',
+                      ['s80.txt', 'yours.txt'],
+                    ],
+                  ]);
+                },
+              );
+
+              test('then main holds your commit, then S80.', () {
+                expect(landed, ['Yours', 'feat: Add S80']);
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80 and S81, writing app/s80.txt and app/s81.txt, passed,',
         () {
@@ -1397,14 +1592,14 @@ projects:
               });
 
               test(
-                'then S81 went back to server-implementer with its own failure, its check\'s exit 3, once S80\'s check passed.',
+                'then S81 went back to server-implementer with its own failure, its app part\'s check\'s exit 3, once S80\'s check passed (S469; lands-speed/p3 A).',
                 () {
                   expect(
                     [back.status, back.landFailed?.split(' · ').first],
                     [
                       UnitStatus.fixing,
-                      'not landed: its check failed with exit 3, so nothing '
-                          'was committed',
+                      'not landed: the app part\'s check failed with exit 3, '
+                          'so nothing was committed',
                     ],
                   );
                 },

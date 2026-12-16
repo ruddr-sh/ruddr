@@ -14,6 +14,7 @@ import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../units/land_entry.dart' as _iiwuxc51;
+import '../units/land_flake.dart' as _i5jfvb1o;
 import '../units/land_part.dart' as _i2ra9aj0;
 import '../units/land_phase.dart' as _izitdmjb;
 import '../units/land_place.dart' as _iwbg9ei3;
@@ -53,6 +54,9 @@ abstract class UnitLand
     this.rechecks,
     this.checksOver,
     this.checkedOn,
+    this.flakes,
+    this.againParts,
+    this.againProject,
     this.checkingAt,
     this.committingAt,
     this.endedAt,
@@ -103,6 +107,9 @@ abstract class UnitLand
     int? rechecks,
     List<String>? checksOver,
     String? checkedOn,
+    List<_i5jfvb1o.LandFlake>? flakes,
+    List<String>? againParts,
+    bool? againProject,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -184,6 +191,19 @@ abstract class UnitLand
               jsonSerialization['checksOver'],
             ),
       checkedOn: jsonSerialization['checkedOn'] as String?,
+      flakes: jsonSerialization['flakes'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i5jfvb1o.LandFlake>>(
+              jsonSerialization['flakes'],
+            ),
+      againParts: jsonSerialization['againParts'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['againParts'],
+            ),
+      againProject: jsonSerialization['againProject'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['againProject']),
       checkingAt: jsonSerialization['checkingAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['checkingAt']),
@@ -377,6 +397,24 @@ abstract class UnitLand
   /// from before S456, read as its tip.
   String? checkedOn;
 
+  /// The tests its checks ran again in their company that passed then
+  /// (S469), each recorded with the check's result, before any commit;
+  /// null for none.
+  List<_i5jfvb1o.LandFlake>? flakes;
+
+  /// The parts its check again checks, by their names (S469; S456): those
+  /// a move under it touches, or that read one it touches, those it
+  /// shares with a land it was checked over that left, and those the
+  /// tree its last check was on and the one it's checked on next tell
+  /// apart. Its check again runs their steps, each part's check and its
+  /// tests; null for each part its patches touch, as a land's first
+  /// check, and a land from before S469.
+  List<String>? againParts;
+
+  /// Whether its check again runs its project's check (S469; S456), as
+  /// a move under it of any change does; null for yes.
+  bool? againProject;
+
   DateTime? checkingAt;
 
   /// When its check passed first, which the commits go in the order of
@@ -482,6 +520,10 @@ abstract class UnitLand
     int? rechecks,
     List<String>? checksOver = const _is.$UndefinedList<String>(),
     String? checkedOn,
+    List<_i5jfvb1o.LandFlake>? flakes =
+        const _is.$UndefinedList<_i5jfvb1o.LandFlake>(),
+    List<String>? againParts = const _is.$UndefinedList<String>(),
+    bool? againProject,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -537,6 +579,10 @@ abstract class UnitLand
       if (rechecks != null) 'rechecks': rechecks,
       if (checksOver != null) 'checksOver': checksOver?.toJson(),
       if (checkedOn != null) 'checkedOn': checkedOn,
+      if (flakes != null)
+        'flakes': flakes?.toJson(valueToJson: (v) => v.toJson()),
+      if (againParts != null) 'againParts': againParts?.toJson(),
+      if (againProject != null) 'againProject': againProject,
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
       if (committingAt != null) 'committingAt': committingAt?.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
@@ -629,6 +675,9 @@ class _UnitLandImpl extends UnitLand {
     int? rechecks,
     List<String>? checksOver,
     String? checkedOn,
+    List<_i5jfvb1o.LandFlake>? flakes,
+    List<String>? againParts,
+    bool? againProject,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -677,6 +726,9 @@ class _UnitLandImpl extends UnitLand {
          rechecks: rechecks,
          checksOver: checksOver,
          checkedOn: checkedOn,
+         flakes: flakes,
+         againParts: againParts,
+         againProject: againProject,
          checkingAt: checkingAt,
          committingAt: committingAt,
          endedAt: endedAt,
@@ -732,6 +784,10 @@ class _UnitLandImpl extends UnitLand {
     Object? rechecks = _Undefined,
     List<String>? checksOver = const _is.$UndefinedList<String>(),
     Object? checkedOn = _Undefined,
+    List<_i5jfvb1o.LandFlake>? flakes =
+        const _is.$UndefinedList<_i5jfvb1o.LandFlake>(),
+    List<String>? againParts = const _is.$UndefinedList<String>(),
+    Object? againProject = _Undefined,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -789,6 +845,13 @@ class _UnitLandImpl extends UnitLand {
           ? this.checksOver?.map((e0) => e0).toList()
           : checksOver,
       checkedOn: checkedOn is String? ? checkedOn : this.checkedOn,
+      flakes: flakes is _is.UndefinedSentinel
+          ? this.flakes?.map((e0) => e0.copyWith()).toList()
+          : flakes,
+      againParts: againParts is _is.UndefinedSentinel
+          ? this.againParts?.map((e0) => e0).toList()
+          : againParts,
+      againProject: againProject is bool? ? againProject : this.againProject,
       checkingAt: checkingAt is _is.UndefinedSentinel
           ? this.checkingAt
           : checkingAt,
@@ -964,6 +1027,24 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
 
   _is.ColumnValue<String, String> checkedOn(String? value) => _is.ColumnValue(
     table.checkedOn,
+    value,
+  );
+
+  _is.ColumnValue<List<_i5jfvb1o.LandFlake>, List<_i5jfvb1o.LandFlake>> flakes(
+    List<_i5jfvb1o.LandFlake>? value,
+  ) => _is.ColumnValue(
+    table.flakes,
+    value,
+  );
+
+  _is.ColumnValue<List<String>, List<String>> againParts(List<String>? value) =>
+      _is.ColumnValue(
+        table.againParts,
+        value,
+      );
+
+  _is.ColumnValue<bool, bool> againProject(bool? value) => _is.ColumnValue(
+    table.againProject,
     value,
   );
 
@@ -1200,6 +1281,18 @@ class UnitLandTable extends _is.Table<int?> {
       'checkedOn',
       this,
     );
+    flakes = _is.ColumnSerializable<List<_i5jfvb1o.LandFlake>>(
+      'flakes',
+      this,
+    );
+    againParts = _is.ColumnSerializable<List<String>>(
+      'againParts',
+      this,
+    );
+    againProject = _is.ColumnBool(
+      'againProject',
+      this,
+    );
     checkingAt = _is.ColumnDateTime(
       'checkingAt',
       this,
@@ -1402,6 +1495,24 @@ class UnitLandTable extends _is.Table<int?> {
   /// from before S456, read as its tip.
   late final _is.ColumnString checkedOn;
 
+  /// The tests its checks ran again in their company that passed then
+  /// (S469), each recorded with the check's result, before any commit;
+  /// null for none.
+  late final _is.ColumnSerializable<List<_i5jfvb1o.LandFlake>> flakes;
+
+  /// The parts its check again checks, by their names (S469; S456): those
+  /// a move under it touches, or that read one it touches, those it
+  /// shares with a land it was checked over that left, and those the
+  /// tree its last check was on and the one it's checked on next tell
+  /// apart. Its check again runs their steps, each part's check and its
+  /// tests; null for each part its patches touch, as a land's first
+  /// check, and a land from before S469.
+  late final _is.ColumnSerializable<List<String>> againParts;
+
+  /// Whether its check again runs its project's check (S469; S456), as
+  /// a move under it of any change does; null for yes.
+  late final _is.ColumnBool againProject;
+
   late final _is.ColumnDateTime checkingAt;
 
   /// When its check passed first, which the commits go in the order of
@@ -1501,6 +1612,9 @@ class UnitLandTable extends _is.Table<int?> {
     rechecks,
     checksOver,
     checkedOn,
+    flakes,
+    againParts,
+    againProject,
     checkingAt,
     committingAt,
     endedAt,

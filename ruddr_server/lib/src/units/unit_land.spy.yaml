@@ -88,6 +88,21 @@ fields:
   ### tree doesn't, so their commits never send it back. Null on a land
   ### from before S456, read as its tip.
   checkedOn: String?
+  ### The tests its checks ran again in their company that passed then
+  ### (S469), each recorded with the check's result, before any commit;
+  ### null for none.
+  flakes: List<LandFlake>?
+  ### The parts its check again checks, by their names (S469; S456): those
+  ### a move under it touches, or that read one it touches, those it
+  ### shares with a land it was checked over that left, and those the
+  ### tree its last check was on and the one it's checked on next tell
+  ### apart. Its check again runs their steps, each part's check and its
+  ### tests; null for each part its patches touch, as a land's first
+  ### check, and a land from before S469.
+  againParts: List<String>?
+  ### Whether its check again runs its project's check (S469; S456), as
+  ### a move under it of any change does; null for yes.
+  againProject: bool?
   checkingAt: DateTime?
   ### When its check passed first, which the commits go in the order of
   ### (S280), kept through a check again.
