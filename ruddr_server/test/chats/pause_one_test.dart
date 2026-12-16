@@ -265,7 +265,14 @@ void main() {
 
             setUpAll(() async {
               await world.pauses.pause(agent.chatId);
-              await until(() => world.stateOf(agent.chatId).endedAt != null);
+              // Its chat ends as hc reports the kill, before Stop's removal
+              // goes to hc: it waits for both.
+              await until(
+                () =>
+                    world.stateOf(agent.chatId).endedAt != null &&
+                    stopsOf(world, agent.id).contains('terminal.rm'),
+                what: 'its chat to end and hc to be asked its removal',
+              );
               stops = stopsOf(world, agent.id);
               stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
             });
