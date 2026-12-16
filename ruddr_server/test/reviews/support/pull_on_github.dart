@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/team_units.dart';
+import 'package:test/test.dart' show addTearDown;
 
 import '../../decisions/support/decision_world.dart';
 import '../../github/support/fake_github.dart';
@@ -182,6 +183,12 @@ Future<PullOnGitHub> pullOnGitHub(
     ..putList('$api/issues/7/timeline', [], modified: modified)
     ..putList('$api/pulls/7/comments', [], modified: modified)
     ..putList('$api/pulls/7/reviews', [], modified: modified);
+  // Its review closes as its case ends, once its world's server has
+  // stopped, as a merged PR leaves it (L425): a file's cases share one
+  // database, and the server a later case starts follows every review
+  // left open, its clone fetched again, at that case's pace. Registered
+  // before the world, so it runs after the world's own teardown.
+  addTearDown(() => _closeReviewsOf(sessionBuilder));
   final world = await DecisionWorld.start(
     sessionBuilder,
     github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
@@ -208,4 +215,16 @@ Future<PullOnGitHub> pullOnGitHub(
     checkout: repository,
     bare: bare,
   );
+}
+
+/// Closes each review of [PullOnGitHub.url] left open, as its PR merged.
+Future<void> _closeReviewsOf(TestSessionBuilder sessionBuilder) async {
+  final session = sessionBuilder.build();
+  final open = await Review.db.find(
+    session,
+    where: (t) => t.url.equals(PullOnGitHub.url) & t.closed.equals(null),
+  );
+  await Review.db.update(session, [
+    for (final row in open) row.copyWith(closed: ReviewClose.merged),
+  ]);
 }
