@@ -2852,8 +2852,9 @@ class FakeApi implements ServerApi {
   @override
   Future<void> registerDevice(
     wire.DevicePlatform platform,
-    String fcmToken,
-  ) async => calls.add(['registerDevice', platform, fcmToken]);
+    String fcmToken, {
+    String? noteKey,
+  }) async => calls.add(['registerDevice', platform, fcmToken, ?noteKey]);
 
   /// The token each call carries, as the backend last set it (S269).
   @override

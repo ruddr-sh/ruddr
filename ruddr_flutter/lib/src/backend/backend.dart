@@ -1480,7 +1480,8 @@ abstract interface class Backend {
   Future<Call?> readCall(CallItem item);
 
   /// Registers the phone's FCM [token] as a push target, on the platform
-  /// the app runs on; registering it again keeps one.
+  /// the app runs on, with the public half of the note key its pushes are
+  /// sealed to (SPEC §24); registering it again keeps one.
   Future<void> registerDevice(String token);
 
   /// Where this app stands with its server's pairing (S269; platform.md,

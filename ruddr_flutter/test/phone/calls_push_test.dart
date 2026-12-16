@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:serverpod_client/serverpod_client.dart'
     show SerializationManager;
@@ -14,6 +18,7 @@ import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 
+import '../support/android_notifications.dart';
 import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
@@ -27,7 +32,7 @@ import '../support/system.dart' show moveAppTo;
 Future<void> startWithPush(
   WidgetTester tester,
   FakeBackend backend,
-  FakePush push,
+  Push push,
 ) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
@@ -37,6 +42,38 @@ Future<void> startWithPush(
     overrides: [pushProvider.overrideWithValue(push)],
   );
   await readDecisions(tester);
+}
+
+/// FCM's push in front as [FirebasePush] hears it, its notifications
+/// Android's, with no token of FCM's, as Firebase doesn't start in a test.
+class _InFrontPush implements Push {
+  _InFrontPush(this._push);
+
+  final FirebasePush _push;
+
+  @override
+  Future<String?> token() async => null;
+
+  @override
+  Stream<String> get tokens => const Stream.empty();
+
+  @override
+  Future<void> askPermission() => _push.askPermission();
+
+  @override
+  Stream<CallItem> get tapped => _push.tapped;
+
+  @override
+  Stream<CallItem> get gone => _push.gone;
+
+  @override
+  Stream<String> get codes => _push.codes;
+
+  @override
+  Future<List<PushedCall>> showing() => _push.showing();
+
+  @override
+  Future<void> remove(PushedCall call) => _push.remove(call);
 }
 
 /// A backend that never answers a call's read.
@@ -170,6 +207,60 @@ void main() {
       await deliver(tester);
 
       expect([for (final shown in push.notifications) shown.id], [43]);
+    },
+  );
+
+  testWidgets(
+    "Given the phone app in front, its note key in its keychain, with Search's decision's and Retry fix's Allow?'s notifications showing on Android, "
+    "when FCM brings Search's decision's gone sealed to that key, "
+    "then Search's decision's notification is taken down and Retry fix's stays (A311: a sealed gone takes it down in front, as behind).",
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      final android = FakeAndroidNotifications(
+        tester.binding.defaultBinaryMessenger,
+      );
+      final phone = await KeychainTokens().noteKey();
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      await notifications.post(
+        CallsPage.searchDecision.item,
+        CallsPage.searchDecision,
+        posted: CallsPage.at,
+      );
+      await notifications.post(
+        CallsPage.retryPush.item,
+        CallsPage.retryPush,
+        posted: CallsPage.at,
+      );
+      final inFront = StreamController<RemoteMessage>();
+      addTearDown(inFront.close);
+      await startWithPush(
+        tester,
+        callsBackend(),
+        _InFrontPush(
+          FirebasePush(inFront.stream, notifications, keep: KeychainTokens()),
+        ),
+      );
+
+      inFront.add(
+        RemoteMessage(
+          data: {
+            'note': PushNote.seal({
+              ...CallsPage.searchDecision.item.data,
+              'gone': '1',
+            }, phone.publicKey),
+          },
+        ),
+      );
+      await deliver(tester);
+
+      expect(
+        [for (final (_, id) in android.shown.keys) id],
+        [CallsPage.retryPush.id],
+      );
     },
   );
 

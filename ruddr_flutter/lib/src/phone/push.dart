@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/local_server.dart' show findWithin;
+import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../backend/backend.dart';
@@ -119,6 +120,27 @@ String? pairingCodeOf(Map<String, Object?> data) => switch (data) {
 CallItem? goneOf(Map<String, Object?> data) =>
     data['gone'] == '1' ? CallItem.fromData(data) : null;
 
+/// What a push's [data] carries (SPEC §24): through Anywhere's relay, its
+/// `note`, the push's fields sealed to this phone's note key, opened with
+/// the pair [keep] holds; through your own Firebase, the fields themselves,
+/// in the clear. Null for a note that doesn't open, as one sealed to
+/// another key, which says nothing.
+Future<Map<String, Object?>?> pushedFieldsOf(
+  Map<String, Object?> data, {
+  required TokenKeep keep,
+}) async {
+  if (data['note'] case final String note) {
+    try {
+      final pair = await keep.keptNoteKey();
+      return pair == null ? null : PushNote.open(note, pair);
+    } catch (_) {
+      // A keychain that can't be read opens nothing.
+      return null;
+    }
+  }
+  return data;
+}
+
 /// The one channel the calls' notifications go to, at high importance, so
 /// that each comes as a heads-up.
 const _channel = AndroidNotificationChannel(
@@ -224,19 +246,23 @@ final class CallNotifications {
 }
 
 /// FCM's handler of a data message while the app is behind or gone (SPEC
-/// §24; calls.md, *A42's answers*): it reads the call's words from the
-/// server within [readWithin] and posts its notification, or the kind
-/// alone. A call's gone (S112) posts nothing and takes its notification
-/// down. A message in front is FCM's onMessage's: the app drops a call's,
-/// as its stream shows the call there, and takes a gone's down ([Push.gone]).
+/// §24; calls.md, *A42's answers*): its fields, opened from their note when
+/// they come sealed ([pushedFieldsOf]), name a call, whose words it reads
+/// from the server within [readWithin] and posts its notification, or the
+/// kind alone. A call's gone (S112) posts nothing and takes its
+/// notification down; a note that doesn't open does nothing. A message in
+/// front is FCM's onMessage's: the app drops a call's, as its stream shows
+/// the call there, and takes a gone's down ([Push.gone]).
 @pragma('vm:entry-point')
 Future<void> onPushBehind(RemoteMessage message) async {
+  final keep = KeychainTokens();
+  final data = await pushedFieldsOf(message.data, keep: keep);
+  if (data == null) return;
   // A pairing code (S269) pairs the phone here, its token kept in its
   // keychain, where the app finds it as it starts or as its watch says.
-  if (pairingCodeOf(message.data) case final code?) {
+  if (pairingCodeOf(data) case final code?) {
     ClientApi? api;
     try {
-      final keep = KeychainTokens();
       api = await apiBehind(keep: keep, built: _built());
       await pairBehind(code, api: api, keep: keep);
     } catch (_) {
@@ -246,18 +272,17 @@ Future<void> onPushBehind(RemoteMessage message) async {
     }
     return;
   }
-  if (goneOf(message.data) case final gone?) {
+  if (goneOf(data) case final gone?) {
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
     await notifications.takeDown(gone);
     return;
   }
-  final item = CallItem.fromData(message.data);
+  final item = CallItem.fromData(data);
   if (item == null) return;
   Call? call;
   ClientApi? api;
   try {
-    final keep = KeychainTokens();
     api = await apiBehind(keep: keep, built: _built());
     call = await readCallBehind(item, api: api, keep: keep);
   } catch (_) {
@@ -348,7 +373,23 @@ final class HeldUntilHeard<T> {
 
 /// The phone's push through FlutterFire and flutter_local_notifications.
 final class FirebasePush implements Push {
-  FirebasePush._(this._notifications);
+  /// The push posting through [_notifications], which hears [inFront],
+  /// FCM's data messages while the app is in front, in order, each note
+  /// opened with the pair [keep] holds: only gones and pairing codes, as
+  /// the app's stream shows each call there.
+  FirebasePush(
+    Stream<RemoteMessage> inFront,
+    this._notifications, {
+    required TokenKeep keep,
+  }) {
+    inFront
+        .asyncMap((message) => pushedFieldsOf(message.data, keep: keep))
+        .listen((data) {
+          if (data == null) return;
+          if (goneOf(data) case final gone?) _gone.add(gone);
+          if (pairingCodeOf(data) case final code?) _codes.add(code);
+        });
+  }
 
   final CallNotifications _notifications;
 
@@ -375,13 +416,11 @@ final class FirebasePush implements Push {
       return null;
     }
     FirebaseMessaging.onBackgroundMessage(onPushBehind);
-    final push = FirebasePush._(
+    final push = FirebasePush(
+      FirebaseMessaging.onMessage,
       CallNotifications(FlutterLocalNotificationsPlugin()),
+      keep: KeychainTokens(),
     );
-    FirebaseMessaging.onMessage.listen((message) {
-      if (goneOf(message.data) case final gone?) push._gone.add(gone);
-      if (pairingCodeOf(message.data) case final code?) push._codes.add(code);
-    });
     await push._notifications.start(onTap: push._open);
     if (await push._notifications.launchTap() case final tap?) {
       push._open(tap);

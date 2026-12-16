@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/push_note.dart' show NoteKeyPair;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/account.dart';
@@ -3390,8 +3391,31 @@ final class ServerBackend implements Backend {
   }
 
   @override
-  Future<void> registerDevice(String token) =>
-      _api.registerDevice(devicePlatformOf(defaultTargetPlatform), token);
+  Future<void> registerDevice(String token) async => _api.registerDevice(
+    devicePlatformOf(defaultTargetPlatform),
+    token,
+    noteKey: (await _notePair())?.publicKey,
+  );
+
+  /// The note key pair this app registers (SPEC §24), read from its
+  /// keychain or made and kept there once a run, so that the register as it
+  /// starts and one as FCM refreshes its token give the same.
+  Future<NoteKeyPair?>? _noteKey;
+
+  /// The note key pair [_keep] holds, or makes: a phone's [startPairing]
+  /// asks first. None before it, or while the keychain can't be read, which
+  /// the next register reads again.
+  Future<NoteKeyPair?> _notePair() {
+    final keep = _keep;
+    if (keep == null) return Future.value();
+    return _noteKey ??= keep.noteKey().then<NoteKeyPair?>(
+      (pair) => pair,
+      onError: (Object _) {
+        _noteKey = null;
+        return null;
+      },
+    );
+  }
 
   @override
   final ValueNotifier<AppPairing> pairing = ValueNotifier(AppPairing.unknown);
@@ -3488,6 +3512,11 @@ final class ServerBackend implements Backend {
   }) async {
     _keep = keep;
     _ways = ways;
+    _noteKey = null;
+    // A phone's first start makes its note key, kept beside its token
+    // before any register gives it, as one waiting to pair registers none
+    // yet; later starts read it again (SPEC §24).
+    final noting = phone ? _notePair() : null;
     // As the server names it, as a device registers (S272).
     _platform = devicePlatformOf(platform);
     _phone = phone;
@@ -3514,6 +3543,7 @@ final class ServerBackend implements Backend {
       await before?.cancel();
     }
     final token = await kept;
+    await noting;
     // Read: it stands as nothing has told it yet, unless a token taken up
     // meanwhile already told it.
     if (pairing.value == AppPairing.reading) pairing.value = AppPairing.unknown;

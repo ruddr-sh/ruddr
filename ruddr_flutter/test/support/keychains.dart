@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
@@ -69,4 +70,10 @@ final class SlowKeychain implements TokenKeep {
 
   @override
   Future<void> writePc(PairedPc pc) => _kept.writePc(pc);
+
+  @override
+  Future<NoteKeyPair> noteKey() => _kept.noteKey();
+
+  @override
+  Future<NoteKeyPair?> keptNoteKey() => _kept.keptNoteKey();
 }

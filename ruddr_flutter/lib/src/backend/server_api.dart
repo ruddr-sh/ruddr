@@ -914,8 +914,13 @@ abstract interface class ServerApi {
     String? approvalId,
   );
 
-  /// `devices.register(platform, fcmToken)`.
-  Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken);
+  /// `devices.register(platform, fcmToken)`, with the phone's [noteKey],
+  /// the public half its pushes are sealed to (SPEC §24).
+  Future<void> registerDevice(
+    wire.DevicePlatform platform,
+    String fcmToken, {
+    String? noteKey,
+  });
 
   /// `pairing.claim(platform, code)` (S269): this app's token, this once,
   /// with [code], or with none as the open claim.
@@ -2259,9 +2264,14 @@ class ClientApi implements ServerApi {
     String? approvalId,
   ) => client.calls.read(chatId, type, decisionId, approvalId);
 
+  // The server's register takes the note key with S449's client; until
+  // then it takes today's two.
   @override
-  Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken) =>
-      client.devices.register(platform, fcmToken);
+  Future<void> registerDevice(
+    wire.DevicePlatform platform,
+    String fcmToken, {
+    String? noteKey,
+  }) => client.devices.register(platform, fcmToken);
 
   @override
   Future<String> claimPairing(wire.DevicePlatform platform, String? code) =>

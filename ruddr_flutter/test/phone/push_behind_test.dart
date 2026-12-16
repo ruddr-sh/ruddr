@@ -19,26 +19,26 @@ import '../support/pc_tls.dart';
 /// that answers, over the push isolate's own https, which takes that PC's
 /// key alone. The PC is a server on a scratch loopback port, over https
 /// with a certificate made for these tests.
+/// Search's decision's call as the server sends it.
+Object? searchDecisionSent(Map<String, Object?> _) => jsonDecode(
+  SerializationManager.encode(
+    wire.CallView(
+      id: 42,
+      type: wire.CallType.decision,
+      chatId: ChatState.search.id.value,
+      decisionId: DecisionsPage.search.id.value,
+      at: CallsPage.at,
+      chatName: 'Search',
+      avatarSeed: 'search',
+      title: 'Search: empty state',
+    ),
+  ),
+);
+
 void main() {
   // The push handler makes its https its isolate's own: each test puts
   // back the one before.
   setUp(reachLoopback);
-
-  /// Search's decision's call as the server sends it.
-  Object? searchDecisionSent(Map<String, Object?> _) => jsonDecode(
-    SerializationManager.encode(
-      wire.CallView(
-        id: 42,
-        type: wire.CallType.decision,
-        chatId: ChatState.search.id.value,
-        decisionId: DecisionsPage.search.id.value,
-        at: CallsPage.at,
-        chatName: 'Search',
-        avatarSeed: 'search',
-        title: 'Search: empty state',
-      ),
-    ),
-  );
 
   test(
     "Given the test PC over https holding Search's decision's call, answering at its tailnet's way in, 127.0.0.1, and not at its Wi-Fi's, 127.0.0.2, and the phone keeping both with its key, the Wi-Fi's first, "
